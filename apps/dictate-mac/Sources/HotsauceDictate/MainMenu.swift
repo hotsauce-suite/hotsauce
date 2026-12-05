@@ -72,6 +72,8 @@ extension AppDelegate: NSMenuItemValidation {
         go.addItem(entry("Forward", #selector(goForward), "]"))
         let home = entry("Home", #selector(goHome), "H")
         go.addItem(home)
+        // docs/PLAN-year-in-review.md R12.
+        go.addItem(entry(YearInReview.title, #selector(openYearInReview), ""))
         go.addItem(.separator())
         for (index, shortcut) in Brand.railShortcuts.enumerated() {
             let key = index < 9 ? "\(index + 1)" : ""
@@ -244,6 +246,12 @@ extension AppDelegate: NSMenuItemValidation {
     @objc func goHome() {
         suite.show()
         suite.goHome()
+    }
+
+    @objc func openYearInReview() {
+        NSApp.activate(ignoringOtherApps: true)
+        suite.show()
+        suite.open(path: YearInReview.path(on: Date()))
     }
 
     @objc func openRailApp(_ sender: NSMenuItem) {

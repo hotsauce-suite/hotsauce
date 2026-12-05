@@ -503,6 +503,14 @@ export class Dictation {
       durationMs: heard.durationMs,
       ms: { asr: heard.asrMs, llm: llmMs },
     }
+    // Year in review's count of words (docs/PLAN-year-in-review.md R9); never the text.
+    try {
+      this.store.tally(principal.email, wordCount(result.text))
+    } catch (err) {
+      this.#log(
+        `dictation: couldn't count words: ${err instanceof Error ? err.message : String(err)}`,
+      )
+    }
     // Timings only: never the audio or the text.
     this.#log(
       `dictation ${JSON.stringify({ audioMs: result.durationMs, bytes: heard.bytes, asrMs: result.ms.asr, llmMs, words: wordCount(raw), cleaned: result.cleaned, skipped: cleanup.skipped, speculated, mode, style, via: heard.via })}`,

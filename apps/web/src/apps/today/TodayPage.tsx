@@ -23,6 +23,7 @@ import { desktopSignInBridge } from '../../lib/desktop'
 import { useSession } from '../../state/session'
 import { TourHost } from '../../tour/TourHost'
 import { MeetingsPageHeader } from '../meetings/components/common'
+import { RecapBanner } from '../meetings/recap/RecapBanner'
 import { SkyScenePicker } from './sky/SkyScenePicker'
 import { TodaySky } from './sky/TodaySky'
 import { TodayClock, TodayGreeting, useMinuteClock } from './TodayHeader'
@@ -114,6 +115,7 @@ export default function TodayPage() {
               <TodayGreeting view={view} name={session.me?.principal.name} now={now} />
             </TodaySky>
           </div>
+          <RecapBanner now={now} />
           {failed ? <LoadError things="day" onRetry={() => void load()} className="mb-4" /> : null}
           {layouts.error ? (
             <p

@@ -67,6 +67,15 @@ export function scriptedResponse(req: LLMRequest): string {
     ]
     return `<deck>\n${slides.join('\n\n---\n\n')}\n</deck>`
   }
+  // Year in review (docs/PLAN-year-in-review.md): the first line not already shown, and a title.
+  const recapLines = tagged(prompt, 'recap_lines')
+  if (recapLines !== null) {
+    const first = /^(\d+)\. /m.exec(recapLines)
+    return JSON.stringify({ title: 'Chief of Fake Meetings', quote: first ? Number(first[1]) : 0 })
+  }
+  if (prompt.includes('<team_recap ')) {
+    return 'A year of many meetings, a few good docs and steady progress together.'
+  }
   // After-call transcript cleanup's spelling pass: nothing to fix unless a test says so.
   if (tagged(prompt, 'cleanup_transcript') !== null) return '[]'
   // A saved link's summary and tags (§23): named after the page's title, tagged "reading".

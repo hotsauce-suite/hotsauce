@@ -110,6 +110,14 @@ const MIGRATIONS = [
    ALTER TABLE dictation_prefs ADD COLUMN sounds TEXT;`,
   // Phones connected for the Android app's widgets (docs/PLAN-android.md R5).
   `ALTER TABLE dictation_devices ADD COLUMN kind TEXT NOT NULL DEFAULT 'mac';`,
+  // Words dictated per member and day, for Year in review (docs/PLAN-year-in-review.md R9).
+  `CREATE TABLE IF NOT EXISTS dictation_tally (
+    email TEXT NOT NULL,            -- lowercase
+    day TEXT NOT NULL,              -- YYYY-MM-DD, UTC
+    dictations INTEGER NOT NULL,
+    words INTEGER NOT NULL,
+    PRIMARY KEY (email, day)
+  );`,
 ]
 
 /** How a member's dictations are cleaned up (docs/PLAN-dictate-models.md). */
@@ -238,6 +246,31 @@ export class DictationStore {
       )
       .all(userId) as DeviceRow[]
     return rows.map(toDevice)
+  }
+
+  /** Adds one finished dictation of `words` words to the member's tally for `at`'s UTC day. */
+  tally(email: string, words: number, at: Date = new Date()): void {
+    if (!email || !(words > 0)) return
+    this.#db
+      .prepare(
+        `INSERT INTO dictation_tally (email, day, dictations, words) VALUES (?, ?, 1, ?)
+         ON CONFLICT (email, day) DO UPDATE SET dictations = dictations + 1, words = words + excluded.words`,
+      )
+      .run(email.toLowerCase(), at.toISOString().slice(0, 10), Math.round(words))
+  }
+
+  /** Dictations and words per member in a calendar year (UTC days). */
+  tallyForYear(year: number): Array<{ email: string; dictations: number; words: number }> {
+    return this.#db
+      .prepare(
+        `SELECT email, SUM(dictations) AS dictations, SUM(words) AS words FROM dictation_tally
+         WHERE day >= ? AND day <= ? GROUP BY email`,
+      )
+      .all(`${year}-01-01`, `${year}-12-31`) as Array<{
+      email: string
+      dictations: number
+      words: number
+    }>
   }
 
   /** When each connected (not revoked) device was last used, for the usage report; nothing else. */

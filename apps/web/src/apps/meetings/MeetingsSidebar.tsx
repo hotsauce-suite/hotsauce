@@ -52,6 +52,12 @@ export function MeetingsSidebar({
           active={location.pathname === '/meetings/brief'}
         />
         <NavItem
+          to="/meetings/recap"
+          icon="star"
+          label="Year in review"
+          active={location.pathname === '/meetings/recap'}
+        />
+        <NavItem
           to="/meetings/booking"
           icon="link"
           label="Booking links"

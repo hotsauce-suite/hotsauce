@@ -428,12 +428,14 @@ export class ClipStore {
   }
 
   /** Every clip created at or after `from` (any owner, any status), for the usage report. */
-  createdSince(from: string): Array<{ id: string; ownerEmail: string; createdAt: string }> {
+  createdSince(
+    from: string,
+  ): Array<{ id: string; ownerEmail: string; createdAt: string; status: ClipStatus }> {
     return this.#db
       .prepare(
-        'SELECT id, owner_email AS ownerEmail, created_at AS createdAt FROM clips WHERE created_at >= ?',
+        'SELECT id, owner_email AS ownerEmail, created_at AS createdAt, status FROM clips WHERE created_at >= ?',
       )
-      .all(from) as Array<{ id: string; ownerEmail: string; createdAt: string }>
+      .all(from) as Array<{ id: string; ownerEmail: string; createdAt: string; status: ClipStatus }>
   }
 
   /** Clips in one of `statuses`, oldest first (startup recovery and the abandoned-upload sweep). */

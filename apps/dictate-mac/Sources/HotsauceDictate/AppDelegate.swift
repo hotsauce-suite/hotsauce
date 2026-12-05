@@ -559,6 +559,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
         for entry in quickActionItems() { menu.addItem(entry) }
+        // In season only, like the web's Today banner (docs/PLAN-year-in-review.md R12).
+        if YearInReview.seasonYear(Date()) != nil {
+            menu.addItem(.separator())
+            menu.addItem(item(YearInReview.title, #selector(openYearInReview)))
+        }
         return menu
     }
 

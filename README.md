@@ -71,6 +71,8 @@ templates for customer calls, interviews and stand-ups. Also in Meetings:
 
 - **Ask** questions across every past meeting.
 - **Agent brief:** a page about what you're working on, written from your meetings and tasks.
+- **Year in review:** your year in meetings as cards to save and share (meetings, hours, who you
+  met most, a line you said, picked by AI), and the team's year in numbers.
 - **Booking links:** share your free times and let people book a call, checked against your calendar.
 - **Google Calendar** reminders before each call (switch on **Settings → General** on each
   device; task reminders come with it), and **Import from Granola** to bring your history.
