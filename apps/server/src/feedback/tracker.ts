@@ -13,6 +13,8 @@ export interface FeedbackTracker {
   comment(number: number, body: string): Promise<void>
   /** Replaces the issue's `status: …` label with this one. */
   setStatus(number: number, status: FeedbackStatus): Promise<void>
+  /** Adds labels, keeping the ones the issue has. */
+  addLabels(number: number, labels: string[]): Promise<void>
   /**
    * Saves a file (a screenshot) in the feedback repo and returns a URL that shows it inline in an
    * issue (docs/PLAN-feedback-screenshots.md S1).
@@ -107,6 +109,11 @@ export class MemoryTracker implements FeedbackTracker {
     const issue = this.#get(number)
     issue.labels = [...issue.labels.filter((l) => !l.startsWith('status: ')), statusLabel(status)]
     issue.state = status === 'shipped' || status === 'declined' ? 'closed' : 'open'
+  }
+
+  async addLabels(number: number, labels: string[]): Promise<void> {
+    const issue = this.#get(number)
+    issue.labels = [...new Set([...issue.labels, ...labels])]
   }
 
   async upload(path: string, bytes: Uint8Array, message: string): Promise<{ url: string }> {
@@ -211,6 +218,10 @@ export class GitHubTracker implements FeedbackTracker {
       }
     }
     await this.#call('POST', `/issues/${number}/labels`, { labels: [statusLabel(status)] })
+  }
+
+  async addLabels(number: number, labels: string[]): Promise<void> {
+    await this.#call('POST', `/issues/${number}/labels`, { labels })
   }
 
   async upload(path: string, bytes: Uint8Array, message: string): Promise<{ url: string }> {

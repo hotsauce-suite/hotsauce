@@ -57,6 +57,7 @@ import {
 } from './dictation/index.js'
 import {
   Clarifier,
+  DuplicateFinder,
   Feedback,
   type FeedbackTracker,
   GitHubTracker,
@@ -590,6 +591,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     slides: new SlideDrafter({ llm, model: config.SLIDES_MODEL }),
     feedback: new Feedback({
       clarifier: new Clarifier({ llm, model: config.FEEDBACK_MODEL }),
+      duplicates: new DuplicateFinder({ llm, model: config.FEEDBACK_MODEL }),
       tracker:
         overrides.feedbackTracker === undefined
           ? createFeedbackTracker(config)

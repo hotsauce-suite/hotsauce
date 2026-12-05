@@ -28,3 +28,20 @@
   too.
 - **React StrictMode renders state initialisers twice**, so the form reads the held page picture
   without using it up, and clears it after sending.
+
+## Duplicate check (2026-12-05)
+
+- **Any comment the server posts with the feedback token reads as the team's.** The token belongs
+  to a person, so GitHub marks its comments OWNER or MEMBER, and "Your feedback" shows the latest
+  team comment as the team's question. Every comment the server writes needs a marker that
+  `mine()` filters out (`REPLY_MARKER`, `DUPLICATE_MARKER`); a new kind of server comment needs
+  its own marker added to that filter.
+- **Let the model pick numbers, never write text.** The check posts only our own template with
+  titles through `plain()`; the model's answer is parsed down to issue numbers it was offered.
+  That makes prompt injection in a report harmless: the worst case is a wrong link.
+- **Run background work after answering, and give tests a way to wait.** `Feedback.settled()`
+  waits for running checks, so tests stay deterministic without slowing the member's submit.
+- **No embeddings needed at this size.** A few dozen open items fit in one Haiku call; titles and
+  the summary block (`summaryOf`) are enough, and keep the submitter tag and screenshots out.
+- The server package has no fast-check; a small seeded loop does the property test instead of
+  adding a dependency.

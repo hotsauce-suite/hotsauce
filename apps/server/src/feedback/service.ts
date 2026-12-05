@@ -8,6 +8,13 @@ import {
   fallbackTitle,
   type QA,
 } from './clarify.js'
+import {
+  DUPLICATE_LABEL,
+  DUPLICATE_MARKER,
+  type DuplicateFinder,
+  MAX_CANDIDATES,
+  summaryOf,
+} from './duplicates.js'
 import { redactSecrets } from './redact.js'
 import { checkScreenshots } from './screenshots.js'
 import {
@@ -56,6 +63,9 @@ export interface FeedbackItem {
 export class Feedback {
   readonly #clarifier: Clarifier
   readonly #tracker: FeedbackTracker | null
+  readonly #duplicates: DuplicateFinder | null
+  /** Duplicate checks still running; `settled()` waits for them (tests). */
+  readonly #checks = new Set<Promise<void>>()
   readonly #secret: string
   readonly #now: () => number
   readonly #hits = new Map<string, number[]>()
@@ -66,12 +76,15 @@ export class Feedback {
   constructor(opts: {
     clarifier: Clarifier
     tracker: FeedbackTracker | null
+    /** Looks for open feedback the new item repeats (docs/PLAN-feedback-duplicates.md). */
+    duplicates?: DuplicateFinder | null
     /** Keys the submitter tag; the instance's webhook secret is fine. */
     secret: string
     now?: () => number
   }) {
     this.#clarifier = opts.clarifier
     this.#tracker = opts.tracker
+    this.#duplicates = opts.duplicates ?? null
     this.#secret = opts.secret
     this.#now = opts.now ?? Date.now
   }
@@ -157,7 +170,61 @@ export class Feedback {
         createdAt: new Date(at).toISOString(),
       },
     })
+    // D6: after the member has their answer; a failure here never reaches them.
+    const check = this.#linkDuplicates(tracker, {
+      number: filed.number,
+      title: title.slice(0, 200),
+      summary,
+      from: plain(p.name) || 'a member',
+    })
+      .catch((err) =>
+        console.warn(`feedback: duplicate check for #${filed.number}: ${String(err)}`),
+      )
+      .finally(() => this.#checks.delete(check))
+    this.#checks.add(check)
     return filed
+  }
+
+  /** Waits for running duplicate checks. */
+  async settled(): Promise<void> {
+    await Promise.all([...this.#checks])
+  }
+
+  /** D3, D4, D7: labels and links the new item to open feedback it repeats; closes nothing. */
+  async #linkDuplicates(
+    tracker: FeedbackTracker,
+    item: { number: number; title: string; summary: string; from: string },
+  ): Promise<void> {
+    if (!this.#duplicates) return
+    const open = (await this.#cachedList(tracker))
+      .filter((i) => i.state === 'open' && i.number !== item.number)
+      .slice(0, MAX_CANDIDATES)
+    if (open.length === 0) return
+    const same = await this.#duplicates.find(
+      item,
+      open.map((i) => ({ number: i.number, title: i.title, summary: summaryOf(i.body) })),
+    )
+    if (same.length === 0) return
+    const matches = same.flatMap((n) => open.filter((i) => i.number === n))
+    await tracker.addLabels(item.number, [DUPLICATE_LABEL])
+    await tracker.comment(
+      item.number,
+      [
+        DUPLICATE_MARKER,
+        'This may be the same as:',
+        '',
+        ...matches.map((i) => `- #${i.number} ${plain(i.title)}`),
+        '',
+        'Nothing was closed or merged. If they are the same, keep one by hand.',
+      ].join('\n'),
+    )
+    for (const i of matches) {
+      await tracker.comment(
+        i.number,
+        [DUPLICATE_MARKER, `**Also reported by** ${item.from} in #${item.number}.`].join('\n'),
+      )
+    }
+    this.#listed = null
   }
 
   async mine(p: Principal): Promise<FeedbackItem[]> {
@@ -178,7 +245,11 @@ export class Feedback {
         if (status === 'needs info') {
           const question = (await tracker.comments(i.number))
             .filter(
-              (c) => c.team && !c.body.includes(REPLY_MARKER) && !c.body.includes(OLD_REPLY_MARKER),
+              (c) =>
+                c.team &&
+                !c.body.includes(REPLY_MARKER) &&
+                !c.body.includes(OLD_REPLY_MARKER) &&
+                !c.body.includes(DUPLICATE_MARKER),
             )
             .at(-1)
           if (question) item.question = question.body.slice(0, 4000)

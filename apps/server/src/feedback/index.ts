@@ -6,6 +6,14 @@ export {
   parseClarified,
   type QA,
 } from './clarify.js'
+export {
+  DUPLICATE_LABEL,
+  DUPLICATE_MARKER,
+  type DuplicateCandidate,
+  DuplicateFinder,
+  parseDuplicates,
+  summaryOf,
+} from './duplicates.js'
 export { redactSecrets } from './redact.js'
 export { MAX_SCREENSHOT_BYTES, MAX_SCREENSHOTS, sniffImage } from './screenshots.js'
 export {
