@@ -88,7 +88,7 @@ export function parseDuplicates(raw: string, allowed: number[]): number[] {
 
 /** The member's summary from an issue Hotsauce filed (the first fenced block under Summary). */
 export function summaryOf(body: string): string {
-  const match = /### Summary[\s\S]*?(`{3,})text\n([\s\S]*?)\n\1/.exec(body)
+  const match = /### Summary[\s\S]*?(`{3,})text\r?\n([\s\S]*?)\r?\n\1/.exec(body)
   return match?.[2]?.trim() ?? ''
 }
 

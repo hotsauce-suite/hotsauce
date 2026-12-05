@@ -38,7 +38,15 @@
   its own marker added to that filter.
 - **Let the model pick numbers, never write text.** The check posts only our own template with
   titles through `plain()`; the model's answer is parsed down to issue numbers it was offered.
-  That makes prompt injection in a report harmless: the worst case is a wrong link.
+  Prompt injection in a report can then only steer which items get linked: at worst a member
+  could plant up to three templated "Also reported by" notes per send (the 10-an-hour send limit
+  bounds it), which is clean-up work, not a leak.
+- **Look for duplicates in what was filed seconds ago, not only in GitHub's list.** GitHub's issue
+  list lags a new issue by seconds, and the most common duplicate is several members hitting the
+  same outage at once. `#list()` merges the just-filed items; the cached GitHub list alone missed
+  them (caught by the independent review).
+- **Bodies edited on GitHub come back with CRLF.** Anything parsing an issue body should accept
+  `\r?\n`.
 - **Run background work after answering, and give tests a way to wait.** `Feedback.settled()`
   waits for running checks, so tests stay deterministic without slowing the member's submit.
 - **No embeddings needed at this size.** A few dozen open items fit in one Haiku call; titles and

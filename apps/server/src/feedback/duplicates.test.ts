@@ -153,6 +153,8 @@ describe('Send feedback links duplicates (D3 to D7)', () => {
     await send(feedback, BOB, 'Second')
     await feedback.settled()
     const all = tracker.issues.flatMap((i) => i.comments.map((c) => c.body)).join('\n')
+    expect(all).toContain('This may be the same as')
+    expect(all).toContain('**Also reported by** Bob in #2.')
     expect(all).not.toContain('evil')
     expect(all).not.toContain('@everyone')
   })
@@ -165,6 +167,39 @@ describe('Send feedback links duplicates (D3 to D7)', () => {
     await expect(send(feedback, BOB, 'Second')).resolves.toMatchObject({ number: 2 })
     await feedback.settled()
     expect(tracker.issues).toHaveLength(2)
+  })
+
+  it('the submit never waits for the check (D6)', async () => {
+    let calls = 0
+    const { feedback } = make(() => {
+      calls++
+      return calls === 1 ? '<result>{"same":[]}</result>' : (new Promise(() => {}) as never)
+    })
+    await send(feedback, ALICE, 'First')
+    const second = send(feedback, BOB, 'Second')
+    const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('waited')), 500))
+    await expect(Promise.race([second, timeout])).resolves.toMatchObject({ number: 2 })
+  })
+
+  it('finds an item filed seconds ago that GitHub does not list yet (D3)', async () => {
+    class Lagging extends MemoryTracker {
+      override async list() {
+        return []
+      }
+    }
+    const tracker = new Lagging()
+    const llm = new FakeLLM(() => '<result>{"same":[1]}</result>')
+    const feedback = new Feedback({
+      clarifier: new Clarifier({ llm, model: 'm' }),
+      duplicates: new DuplicateFinder({ llm, model: 'm' }),
+      tracker,
+      secret: 'x'.repeat(32),
+    })
+    await send(feedback, ALICE, 'Save fails')
+    await send(feedback, BOB, 'Save fails too')
+    await feedback.settled()
+    expect(tracker.issues.find((i) => i.number === 2)?.labels).toContain(DUPLICATE_LABEL)
+    expect(tracker.issues.find((i) => i.number === 1)?.comments.at(-1)?.body).toContain('Bob in #2')
   })
 
   it('does not show the note to a sender as the team’s question (D5)', async () => {
@@ -185,6 +220,7 @@ describe('summaryOf', () => {
     const body =
       '### Summary\n\n> [!CAUTION]\n> data\n\n````text\nIt ``` breaks\n````\n\n### In their words\n\n```text\nx\n```'
     expect(summaryOf(body)).toBe('It ``` breaks')
+    expect(summaryOf(body.replace(/\n/g, '\r\n'))).toBe('It ``` breaks')
     expect(summaryOf('Filed by hand')).toBe('')
   })
 })

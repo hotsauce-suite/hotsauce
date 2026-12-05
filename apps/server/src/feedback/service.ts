@@ -177,9 +177,11 @@ export class Feedback {
       summary,
       from: plain(p.name) || 'a member',
     })
-      .catch((err) =>
-        console.warn(`feedback: duplicate check for #${filed.number}: ${String(err)}`),
-      )
+      .catch((err) => {
+        // No model on this instance: nothing to check, nothing to say.
+        if (err instanceof HotsauceError && err.code === 'not_configured') return
+        console.warn(`feedback: duplicate check for #${filed.number}: ${String(err)}`)
+      })
       .finally(() => this.#checks.delete(check))
     this.#checks.add(check)
     return filed
@@ -196,7 +198,9 @@ export class Feedback {
     item: { number: number; title: string; summary: string; from: string },
   ): Promise<void> {
     if (!this.#duplicates) return
-    const open = (await this.#cachedList(tracker))
+    // #list, not the cached GitHub list: it also has items filed here seconds ago, which GitHub
+    // doesn't list yet. That is when most duplicates arrive (several members hit one outage).
+    const open = (await this.#list(tracker))
       .filter((i) => i.state === 'open' && i.number !== item.number)
       .slice(0, MAX_CANDIDATES)
     if (open.length === 0) return
