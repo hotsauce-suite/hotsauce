@@ -11,7 +11,7 @@ import {
 } from './stats.js'
 
 const NY = 'America/New_York'
-const ME = 'me@haven.test'
+const ME = 'me@example.test'
 
 function m(date: string, extra: Partial<RecapMeeting> = {}): RecapMeeting {
   return {
@@ -99,7 +99,7 @@ describe('personalMeetingStats', () => {
       companies: ['globex.test'],
     }),
   ]
-  const stats = personalMeetingStats(meetings, NY, 'ME@haven.test')
+  const stats = personalMeetingStats(meetings, NY, 'ME@example.test')
 
   it('counts meetings, minutes, people (not the member) and companies', () => {
     expect(stats.meetings).toBe(3)
@@ -132,9 +132,9 @@ describe('personalMeetingStats', () => {
 describe('meetingTotals', () => {
   it('can leave addresses out of people (outside people only, R7)', () => {
     const totals = meetingTotals(
-      [m('2026-01-05T10:00:00Z', { attendees: ['a@haven.test', 'b@acme.test'] })],
+      [m('2026-01-05T10:00:00Z', { attendees: ['a@example.test', 'b@acme.test'] })],
       'UTC',
-      { exclude: (e) => e.endsWith('@haven.test') },
+      { exclude: (e) => e.endsWith('@example.test') },
     )
     expect(totals.people).toBe(1)
   })
