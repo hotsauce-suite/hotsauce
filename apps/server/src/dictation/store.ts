@@ -248,7 +248,6 @@ export class DictationStore {
     return rows.map(toDevice)
   }
 
-  /** When each connected (not revoked) device was last used, for the usage report; nothing else. */
   /** Adds one finished dictation of `words` words to the member's tally for `at`'s UTC day. */
   tally(email: string, words: number, at: Date = new Date()): void {
     if (!email || !(words > 0)) return
@@ -274,6 +273,7 @@ export class DictationStore {
     }>
   }
 
+  /** When each connected (not revoked) device was last used, for the usage report; nothing else. */
   deviceLastUses(): Array<{ lastUsedAt: string | null }> {
     return this.#db
       .prepare('SELECT last_used_at AS lastUsedAt FROM dictation_devices WHERE revoked_at IS NULL')

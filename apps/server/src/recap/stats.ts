@@ -66,7 +66,10 @@ export function parseAttendee(value: string): { name: string; email: string } | 
     return { name: name || email, email }
   }
   const bare = value.trim()
-  if (/^[^\s@]+@[^\s@]+$/.test(bare)) return { name: bare.toLowerCase(), email: bare.toLowerCase() }
+  if (/^[^\s@]+@[^\s@]+$/.test(bare)) {
+    const email = bare.toLowerCase()
+    return { name: email, email }
+  }
   return null
 }
 
@@ -91,9 +94,17 @@ function zonedLocal(
   return { year, month, day, weekday }
 }
 
-/** The meetings of `year` in `tz`, each calendar event once per day (R2). */
-export function meetingsInYear(meetings: RecapMeeting[], year: number, tz: string): RecapMeeting[] {
-  const seen = new Set<string>()
+/**
+ * The meetings of `year` in `tz`, each calendar event once per day (R2). Of two notes of one
+ * event, the one in `prefer` (the member's own space, whose transcript is theirs) is kept.
+ */
+export function meetingsInYear(
+  meetings: RecapMeeting[],
+  year: number,
+  tz: string,
+  prefer?: string,
+): RecapMeeting[] {
+  const byEvent = new Map<string, number>()
   const out: RecapMeeting[] = []
   // Oldest first, so "first meeting" and duplicate choice are stable.
   const sorted = [...meetings].sort(
@@ -107,8 +118,12 @@ export function meetingsInYear(meetings: RecapMeeting[], year: number, tz: strin
     if (!local || local.year !== year) continue
     if (m.calendarEventId) {
       const key = `${m.calendarEventId}|${local.month}-${local.day}`
-      if (seen.has(key)) continue
-      seen.add(key)
+      const at = byEvent.get(key)
+      if (at !== undefined) {
+        if (prefer && m.space === prefer && out[at]?.space !== prefer) out[at] = m
+        continue
+      }
+      byEvent.set(key, out.length)
     }
     out.push(m)
   }
@@ -213,7 +228,9 @@ export function personalMeetingStats(
     ...totals,
     topPeople: [...people.values()]
       .sort((a, b) => b.meetings - a.meetings || a.name.localeCompare(b.name))
-      .slice(0, 3),
+      .slice(0, 3)
+      // A card may be shared: a bare address shows as the part before "@".
+      .map((p) => (p.name === p.email ? { ...p, name: p.email.split('@')[0] ?? p.email } : p)),
     longest: longest ? ref(longest) : null,
     first: meetings[0] ? ref(meetings[0]) : null,
   }

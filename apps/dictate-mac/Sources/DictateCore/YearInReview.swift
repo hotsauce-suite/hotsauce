@@ -4,7 +4,7 @@ import Foundation
 /// the Dock menu offers it, the same season as the web's Today banner.
 public enum YearInReview {
     public static let title = "Year in Review"
-    public static let path = "/meetings/recap"
+    public static let basePath = "/meetings/recap"
 
     /// This year from December 1, last year until January 15, otherwise nil.
     public static func seasonYear(_ date: Date, calendar: Calendar = .current) -> Int? {
@@ -17,7 +17,7 @@ public enum YearInReview {
 
     /// The page for the season's year, or the current year's page out of season.
     public static func path(on date: Date, calendar: Calendar = .current) -> String {
-        guard let year = seasonYear(date, calendar: calendar) else { return path }
-        return "\(path)?year=\(year)"
+        guard let year = seasonYear(date, calendar: calendar) else { return basePath }
+        return "\(basePath)?year=\(year)"
     }
 }

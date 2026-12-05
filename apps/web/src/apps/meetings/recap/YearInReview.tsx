@@ -117,7 +117,17 @@ export default function YearInReview() {
             </p>
           ) : null}
           {tab === 'you' && you.status === 'ready' ? (
-            <YouCards recap={you.data} onChange={(data) => setYou({ status: 'ready', data })} />
+            <YouCards
+              recap={you.data}
+              // A reply for a year the page has since left is dropped.
+              onChange={(data) =>
+                setYou((was) =>
+                  was.status === 'ready' && was.data.year === data.year
+                    ? { status: 'ready', data }
+                    : was,
+                )
+              }
+            />
           ) : null}
           {tab === 'team' && team.status === 'ready' ? <TeamCards recap={team.data} /> : null}
         </div>
@@ -490,10 +500,12 @@ function RecapCard({
 }) {
   const ref = useRef<HTMLElement>(null)
   const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
   const save = useCallback(async () => {
     const node = ref.current
     if (!node) return
     setSaving(true)
+    setFailed(false)
     try {
       const { domToBlob } = await import('modern-screenshot')
       const blob = await domToBlob(node, {
@@ -508,6 +520,8 @@ function RecapCard({
       a.download = imageName(year, name)
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    } catch {
+      setFailed(true)
     } finally {
       setSaving(false)
     }
@@ -542,7 +556,7 @@ function RecapCard({
             }
           >
             <Icon name="download" />
-            {saving ? 'Saving…' : 'Save as image'}
+            {saving ? 'Saving…' : failed ? 'Couldn’t save. Try again' : 'Save as image'}
           </button>
         </span>
       </div>

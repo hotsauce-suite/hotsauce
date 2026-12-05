@@ -90,7 +90,7 @@
       "Comments and @mentions under team meeting notes",
       "Voice notes from your phone",
       "Import your history from Granola",
-    "Year in review: your year in meetings as cards to save and share, and the team's year in numbers"
+      "Year in review: your year in meetings as cards to save and share, and the team's year in numbers"
     ],
     "needs": "A Deepgram key for transcripts and an Anthropic key for the notes. Connect Google Calendar for attendee names and reminders.",
     "video": "meetings",

@@ -35,6 +35,8 @@ import {
 export const RECAP_CACHE_MS = 10 * 60_000
 /** The current year's title, quote and headline are written again after this long. */
 export const RECAP_REFRESH_DAYS = 7
+/** How long a failed pick waits before a view asks the model again. */
+export const RECAP_RETRY_MS = 10 * 60_000
 /** Below this many meetings there is too little to write a title from. */
 export const MIN_MEETINGS_FOR_AI = 5
 const MAX_SHOWN = 50
@@ -114,7 +116,7 @@ type RecapDeps = {
   index: Pick<Index, 'listFiles'>
   spaces: Pick<SpaceService, 'visibleSpaces' | 'ensureTeamSpace'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
-  clipsSince(from: string): Array<{ ownerEmail: string; createdAt: string }>
+  clipsSince(from: string): Array<{ ownerEmail: string; createdAt: string; status: string }>
   wordsForYear(year: number): Array<{ email: string; words: number }>
   llm: LLM
   model: string
@@ -135,6 +137,7 @@ export class Recaps {
   readonly #now: () => Date
   readonly #log: (message: string) => void
   readonly #lock = new KeyedMutex()
+  readonly #failed = new Map<string, number>()
   readonly #activity = new Map<string, { at: number; commits: Promise<ActivityCommit[]> }>()
 
   constructor(deps: RecapDeps) {
@@ -152,16 +155,29 @@ export class Recaps {
     const year = opts.year ?? this.#currentYear(tz)
     const { personal, visible } = await this.#spaces(principal)
     const all = this.#meetingsFor(principal, personal, visible)
-    const meetings = meetingsInYear(all, year, tz)
+    const meetings = meetingsInYear(all, year, tz, personal)
     const stats = personalMeetingStats(meetings, tz, principal.email)
     const apps = await this.#appCounts(year, tz, visible, (email) => same(email, principal.email))
     const years = withYear(meetingYears(all, tz), year)
 
     return this.#lock.run(principal.email, async () => {
       let file = await this.#readPersonal(personal, year)
-      if (this.#d.ai && this.#stale(file, year, tz) && meetings.length >= MIN_MEETINGS_FOR_AI) {
-        const fresh = await this.#writePicks(principal, personal, year, meetings, stats, file)
-        if (fresh) file = fresh
+      const key = `${principal.email}|${year}`
+      if (
+        this.#d.ai &&
+        this.#stale(file, year, tz) &&
+        meetings.length >= MIN_MEETINGS_FOR_AI &&
+        !this.#backingOff(key)
+      ) {
+        // The numbers always load: a failed pick is logged and tried again later.
+        try {
+          file =
+            (await this.#writePicks(principal, personal, year, meetings, stats, file, 'refresh')) ??
+            file
+        } catch (err) {
+          this.#failed.set(key, this.#now().getTime())
+          this.#log(`recap: couldn't write the year's picks: ${message(err)}`)
+        }
       }
       return {
         year,
@@ -191,6 +207,7 @@ export class Recaps {
           this.#meetingsFor(principal, personal, visible),
           opts.year,
           tz,
+          personal,
         )
         const stats = personalMeetingStats(meetings, tz, principal.email)
         const fresh = await this.#writePicks(
@@ -200,13 +217,9 @@ export class Recaps {
           meetings,
           stats,
           file,
-          {
-            keepTitle: true,
-          },
+          'shuffle',
         )
-        if (!fresh?.quote) {
-          throw new HotsauceError('not_found', 'There isn’t another line to show')
-        }
+        if (!fresh) throw new HotsauceError('not_found', 'There isn’t another line to show')
         return
       }
       if (!file) throw new HotsauceError('not_found', 'There’s no quote for that year yet')
@@ -258,11 +271,24 @@ export class Recaps {
     }
     recap.headline = await this.#lock.run(`team:${year}`, async () => {
       const file = await this.#readTeam(team, year)
-      if (!this.#d.ai || !this.#stale(file, year, tz) || totals.meetings === 0) {
+      const key = `team|${year}`
+      if (
+        !this.#d.ai ||
+        !this.#stale(file, year, tz) ||
+        totals.meetings === 0 ||
+        this.#backingOff(key)
+      ) {
         return file?.headline ?? null
       }
-      const headline = await this.#writeHeadline(principal, team, year, tz, recap)
-      return headline ?? file?.headline ?? null
+      try {
+        const headline = await this.#writeHeadline(principal, team, year, tz, recap)
+        if (!headline) this.#failed.set(key, this.#now().getTime())
+        return headline ?? file?.headline ?? null
+      } catch (err) {
+        this.#failed.set(key, this.#now().getTime())
+        this.#log(`recap: couldn't write the team headline: ${message(err)}`)
+        return file?.headline ?? null
+      }
     })
     return recap
   }
@@ -341,7 +367,9 @@ export class Recaps {
     }
     const clips = this.#d
       .clipsSince(yearStartUtc(year))
-      .filter((c) => who(c.ownerEmail) && inYear(c.createdAt, year, tz)).length
+      .filter(
+        (c) => c.status === 'ready' && who(c.ownerEmail) && inYear(c.createdAt, year, tz),
+      ).length
     const words = this.#d
       .wordsForYear(year)
       .filter((w) => who(w.email))
@@ -419,13 +447,23 @@ export class Recaps {
     return !Number.isFinite(at) || this.#now().getTime() - at > RECAP_REFRESH_DAYS * 86_400_000
   }
 
+  /** After a failed pick, views wait this long before asking the model again. */
+  #backingOff(key: string): boolean {
+    const at = this.#failed.get(key)
+    return at !== undefined && this.#now().getTime() - at < RECAP_RETRY_MS
+  }
+
   #currentYear(tz: string): number {
     return yearOf(this.#now().toISOString(), tz) ?? this.#now().getUTCFullYear()
   }
 
   // ── writing ──────────────────────────────────────────────────────────────
 
-  /** Asks the model for a title and a quote and keeps them; null when it couldn't. */
+  /**
+   * Asks the model for a title and a quote and keeps them. `refresh` keeps a quote the member
+   * already has (only the title is new); `shuffle` keeps the title and wants a new line, and
+   * returns null, writing nothing, when there isn't one. A model failure throws.
+   */
   async #writePicks(
     principal: Principal,
     personal: string,
@@ -433,12 +471,14 @@ export class Recaps {
     meetings: RecapMeeting[],
     stats: PersonalMeetingStats,
     previous: PersonalFile | null,
-    opts: { keepTitle?: boolean } = {},
+    mode: 'refresh' | 'shuffle',
   ): Promise<PersonalFile | null> {
     const shown = new Set(previous?.shown ?? [])
     if (previous?.quote) shown.add(previous.quote.text)
-    const lines = await this.#ownLines(personal, meetings)
+    const keepQuote = mode === 'refresh' && previous?.quote ? previous.quote : null
+    const lines = keepQuote ? [] : await this.#ownLines(personal, meetings)
     const candidates = quoteCandidates(lines.filter((l) => !shown.has(l.text)))
+    if (mode === 'shuffle' && candidates.length === 0) return null
     const numbered: QuoteCandidate[] = candidates.map((c, i) => ({ n: i + 1, text: c.text }))
     const { system, user } = buildPersonalPrompt({
       year,
@@ -463,23 +503,26 @@ export class Recaps {
       ).text
     } catch (err) {
       this.#log(`recap: the model didn't answer: ${message(err)}`)
-      return null
+      throw new HotsauceError('llm_error', 'The AI didn’t answer. Try again in a minute.', {
+        status: 502,
+      })
     }
     const picked = parsePersonalAnswer(answer, candidates.length)
     const line = picked.quote > 0 ? candidates[picked.quote - 1] : undefined
     const quote: RecapQuote | null = line
       ? { text: line.text, space: line.space, path: line.path, title: line.title, date: line.date }
       : null
+    if (mode === 'shuffle' && !quote) return null
     if (quote) shown.add(quote.text)
     const file: PersonalFile = {
       year,
-      generated: this.#now().toISOString(),
+      generated: mode === 'shuffle' && previous ? previous.generated : this.#now().toISOString(),
       model: this.#d.model,
       title:
-        opts.keepTitle && previous?.title
+        mode === 'shuffle' && previous?.title
           ? previous.title
           : (picked.title ?? previous?.title ?? null),
-      quote: quote ?? (opts.keepTitle ? null : (previous?.quote ?? null)),
+      quote: keepQuote ?? quote ?? previous?.quote ?? null,
       hidden: previous?.hidden ?? false,
       shown: [...shown].slice(-MAX_SHOWN),
     }

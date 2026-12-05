@@ -29,7 +29,7 @@ member's personal space (`.hearth/recap/<year>.yaml`), so they survive a reindex
 doesn't change each time it opens. The team recap's one-line headline is kept in the team space
 (`.hearth/recap/team-<year>.yaml`).
 
-- `apps/server/src/recap/stats.ts`: pure counting (tested with fast-check properties).
+- `apps/server/src/recap/stats.ts`: pure counting, covered by example-based unit tests.
 - `apps/server/src/recap/service.ts`: `Recaps` reads the sources, caches numbers for ten
   minutes per member and year, and writes the AI picks.
 - `GET /api/recap?year&tz`, `POST /api/recap/quote { year, action: 'shuffle' | 'hide' | 'show' }`,

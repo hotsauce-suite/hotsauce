@@ -210,6 +210,27 @@ describe('personal year in review', () => {
     expect(shown.quote.text).toBe(second)
   })
 
+  it('keeps the quote when a shuffle fails, and still answers when the model is down', async () => {
+    await fiveMeetings()
+    const first = await api('GET', '/api/recap?tz=UTC')
+    respond = (req) => {
+      if (req.messages[0]?.content.includes('<recap_lines>')) throw new Error('model down')
+      return scriptedResponse(req)
+    }
+    const res = await call('POST', '/api/recap/quote', {
+      as: ALICE,
+      json: { year: YEAR, tz: 'UTC', action: 'shuffle' },
+    })
+    expect(res.status).toBe(502)
+    const after = await api('GET', '/api/recap?tz=UTC')
+    expect(after.quote.text).toBe(first.quote.text)
+    expect(after.title).toBe(first.title)
+
+    // A first look while the model is down still shows the counts.
+    const bobs = await call('GET', '/api/recap?tz=UTC', { as: BOB })
+    expect(bobs.status).toBe(200)
+  })
+
   it('leaves out the AI parts with too few meetings, and refuses a pick it didn’t offer', async () => {
     await writeMeeting('alice', {
       title: 'Solo',
