@@ -1,0 +1,28 @@
+[package]
+name = "hotsauce-office"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "Reads office files (PowerPoint today) into plain JSON for the Hotsauce web app. Built to WebAssembly by scripts/build-office-wasm.sh."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# craft-libs (MIT OR Apache-2.0, used under MIT), pinned to one commit. Bump this rev and the
+# patch's below together, then run scripts/build-office-wasm.sh.
+craft-pptx = { git = "https://github.com/storytold/craft-libs", rev = "f9e5cecc9cf1b701b22f6f24a88719b14456323e" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[patch.crates-io]
+# craft-libs builds against its own copy of kurbo; a git dependency doesn't bring its patches.
+kurbo = { git = "https://github.com/storytold/craft-libs", rev = "f9e5cecc9cf1b701b22f6f24a88719b14456323e" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

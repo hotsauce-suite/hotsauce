@@ -61,3 +61,33 @@ test('a file Docs can’t read is refused with a message', async ({ page }) => {
   })
   await expect(page.getByText('deck.pdf isn’t a file Docs can import')).toBeVisible()
 })
+
+// PowerPoint (docs/PLAN-pptx-import.md): the deck becomes a slides doc that Present shows.
+test('importing a PowerPoint file makes a slides doc that presents', async ({ page }) => {
+  await page.goto('/docs')
+  await page
+    .getByTestId('import-input')
+    .setInputFiles(
+      path.join(import.meta.dirname, '..', 'crates', 'office', 'fixtures', 'sample.pptx'),
+    )
+
+  await expect(page).toHaveURL(/\/docs\/launch-plan(-\d+)?\.md$/, { timeout: 15_000 })
+  await expect(
+    page.getByText('Imported 4 slides. Press Present to show them. Left out 1 hidden slide.'),
+  ).toBeVisible()
+  const editor = page.getByTestId('editor-content')
+  await expect(editor).toContainText('Notes: Welcome everyone.')
+  await expect(editor.locator('.cm-lp-image img')).toHaveJSProperty('complete', true)
+
+  await page.getByTestId('present').click()
+  const slide = page.getByTestId('slide')
+  await expect(slide).toContainText('Launch plan')
+  await expect(page.getByTestId('slide-show')).not.toContainText('Welcome everyone')
+  await page.keyboard.press('ArrowRight')
+  await expect(slide).toContainText('Ten design partners')
+  await page.keyboard.press('ArrowRight')
+  await expect(slide.locator('img')).toHaveJSProperty('complete', true)
+  await expect(slide).toContainText('120')
+  await page.keyboard.press('End')
+  await expect(slide).toContainText('Signups by month')
+})

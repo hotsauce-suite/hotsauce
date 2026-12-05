@@ -1,5 +1,5 @@
-// Turning a file from elsewhere (Markdown, Word, a web page or a Google Docs HTML export) into a
-// Hotsauce doc. Conversion runs in the browser; the converters load only when someone imports.
+// Turning a file from elsewhere (Markdown, Word, PowerPoint, a web page or a Google Docs HTML
+// export) into a Hotsauce doc. Conversion runs in the browser; the converters load only when someone imports.
 
 import { relativeLink, slugify } from '@hotsauce/format'
 import { api, HotsauceApiError } from '../api/client'
@@ -13,6 +13,8 @@ export interface ConvertedDoc {
   images: File[]
   /** The slug the file should be saved under, from its first heading or its file name. */
   stem: string
+  /** Something to tell the member once it's imported (a PowerPoint file is ready to present). */
+  message?: string
 }
 
 /** Stands in for image `i` until the doc has a path to link the uploaded image from. */
@@ -27,6 +29,7 @@ export async function convertFile(file: File): Promise<ConvertedDoc> {
   const name = nameWithoutExtension(file.name)
   let markdown: string
   let images: File[] = []
+  let message: string | undefined
   if (ext === 'md' || ext === 'markdown' || ext === 'txt') {
     // Markdown comes in exactly as written (Hotsauce never reformats markdown it didn't write).
     markdown = await file.text()
@@ -36,13 +39,19 @@ export async function convertFile(file: File): Promise<ConvertedDoc> {
   } else if (ext === 'docx') {
     ;({ markdown, images } = await docxToMarkdown(await file.arrayBuffer()))
     markdown = withHeading(markdown, name)
+  } else if (ext === 'pptx' || ext === 'ppsx' || ext === 'potx') {
+    ;({ markdown, images, message } = await pptxToMarkdown(await file.arrayBuffer(), name))
+  } else if (ext === 'ppt' || ext === 'pps') {
+    throw new UnsupportedImport(
+      `${file.name} is an older PowerPoint file. Open it in PowerPoint or Keynote and save it as .pptx, then import that.`,
+    )
   } else {
     throw new UnsupportedImport(
-      `${file.name} isn’t a file Docs can import. Use Markdown, Word (.docx) or HTML.`,
+      `${file.name} isn’t a file Docs can import. Use Markdown, Word (.docx), PowerPoint (.pptx) or HTML.`,
     )
   }
   const stem = slugify(firstHeading(markdown) ?? name) || 'imported'
-  return { markdown, images, stem }
+  return message === undefined ? { markdown, images, stem } : { markdown, images, stem, message }
 }
 
 /** A converted doc without a top heading gets one from its file name, so it has a title. */
@@ -68,6 +77,28 @@ async function docxToMarkdown(data: ArrayBuffer): Promise<{ markdown: string; im
   )
   const converted = await htmlToMarkdown(html)
   return { markdown: converted.markdown, images }
+}
+
+/** A PowerPoint deck as a slides doc (docs/PLAN-pptx-import.md), read by crates/office. */
+async function pptxToMarkdown(
+  data: ArrayBuffer,
+  name: string,
+): Promise<{ markdown: string; images: File[]; message: string }> {
+  const [{ readPptx }, { deckImages, deckToMarkdown }] = await Promise.all([
+    import('./office/readOffice'),
+    import('./office/deck'),
+  ])
+  const deck = await readPptx(data)
+  const count = deck.slides.length
+  const hidden =
+    deck.hidden === 0
+      ? ''
+      : ` Left out ${deck.hidden} hidden ${deck.hidden === 1 ? 'slide' : 'slides'}.`
+  return {
+    markdown: deckToMarkdown(deck, name, imageToken),
+    images: deckImages(deck),
+    message: `Imported ${count} ${count === 1 ? 'slide' : 'slides'}. Press Present to show them.${hidden}`,
+  }
 }
 
 async function htmlToMarkdown(html: string): Promise<{ markdown: string; images: File[] }> {
@@ -160,6 +191,8 @@ export interface ImportResult {
   paths: string[]
   /** One message per file that couldn't be imported. */
   errors: string[]
+  /** What to tell the member about files that were imported (see `ConvertedDoc.message`). */
+  messages: string[]
 }
 
 /**
@@ -170,12 +203,13 @@ export async function importFiles(
   files: File[],
   { space, dir, tree }: { space: string; dir: string; tree: TreeStore },
 ): Promise<ImportResult> {
-  const result: ImportResult = { paths: [], errors: [] }
+  const result: ImportResult = { paths: [], errors: [], messages: [] }
   for (const file of files) {
     try {
       const doc = await convertFile(file)
       const path = await saveNew(doc, { space, dir, tree, taken: result.paths })
       result.paths.push(path)
+      if (doc.message) result.messages.push(doc.message)
     } catch (err) {
       const why = err instanceof Error && err.message ? err.message : 'it couldn’t be read'
       result.errors.push(

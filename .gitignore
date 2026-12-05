@@ -19,3 +19,6 @@ test-results/
 # The live demo, built on each site deploy (site/wrangler.jsonc).
 /site/public/demo/
 .hotsauce-secrets
+
+# Rust build output (crates/office; scripts/build-office-wasm.sh).
+/crates/*/target/
