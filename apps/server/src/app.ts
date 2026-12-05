@@ -40,6 +40,7 @@ import {
   photoRoutes,
   publicBookingRoutes,
   publicRoutes,
+  recapRoutes,
   searchRoutes,
   setupRoutes,
   shareRoutes,
@@ -98,6 +99,7 @@ export function createApp(deps: AppDeps) {
     .route('/api', taskRoutes(deps))
     .route('/api', noteRoutes(deps))
     .route('/api', briefRoutes(deps))
+    .route('/api', recapRoutes(deps))
     .route('/api', feedbackRoutes(deps))
     .route('/api', slideRoutes(deps))
     .route('/api', boardRoutes(deps))

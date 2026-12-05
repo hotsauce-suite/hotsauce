@@ -126,6 +126,7 @@ import {
 } from './org/unconfigured.js'
 import { Pages } from './pages/index.js'
 import { People } from './people/index.js'
+import { Recaps } from './recap/index.js'
 import {
   Bookings,
   FakeRobotCheck,
@@ -663,6 +664,21 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       activity: (space, since) => git.activity(space, since),
       clipsSince: (from) => clips.store.createdSince(from),
       dictateDevices: () => dictation.store.deviceLastUses(),
+      committerEmail: committer.email,
+    }),
+    // Year in review (docs/PLAN-year-in-review.md): counted from what's kept, picks in Git.
+    recaps: new Recaps({
+      git,
+      index,
+      spaces,
+      syncer,
+      clipsSince: (from) => clips.store.createdSince(from),
+      wordsForYear: (year) => dictation.store.tallyForYear(year),
+      llm,
+      model: config.ENHANCE_MODEL,
+      ai: config.LLM_PROVIDER !== 'none',
+      org: config.ORG_NAME,
+      internalDomains: config.ALLOWED_EMAIL_DOMAINS,
       committerEmail: committer.email,
     }),
   }

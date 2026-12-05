@@ -27,6 +27,7 @@ import type { BrandFonts } from '../org/brandFonts.js'
 import type { OrgStore } from '../org/store.js'
 import type { Pages } from '../pages/index.js'
 import type { People } from '../people/index.js'
+import type { Recaps } from '../recap/index.js'
 import type { Bookings } from '../scheduling/index.js'
 import type { LinkStore, Shares } from '../shares/index.js'
 import type { Sign } from '../sign/index.js'
@@ -99,6 +100,8 @@ export interface AppDeps {
   updates: Updater
   /** The admin Usage page's numbers (docs/PLAN-app-usage.md). */
   usage: Usage
+  /** Year in review (docs/PLAN-year-in-review.md). */
+  recaps: Recaps
   /** Daily backups; null when there's no bucket or BACKUP=off. */
   backups: BackupService | null
   /** Stops gracefully and exits so the process manager starts us with the new settings. */
