@@ -13,3 +13,8 @@
   mark them `data-no-shot` and filter on the dataset.
 - Server unit tests can't import `fast-check` (only `apps/web` has it); a seeded loop over
   generated dates covers the same "never more than given" property without a new dependency.
+- Anything that writes AI picks during a GET must not let a model failure fail the page: catch,
+  back off for a few minutes, and serve the counts. A refresh should renew the title only, and a
+  failed shuffle should leave the saved quote alone; the independent review caught both.
+- The same calendar event can have a note in several spaces. When deduping, keep the member's
+  own copy, since only its transcript has their lines.

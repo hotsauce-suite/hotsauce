@@ -2,6 +2,9 @@
 
 ## Status
 
+Built 2026-12-05 (PR #255): personal and team recaps, Today banner, Meetings link, ⌘K,
+Mac Go menu and Dock items, demo data, help and landing page. Every requirement has a test.
+
 Planned 2026-12-05. Decided with the owner (all recommendations accepted, plus the team recap
 now): each member's recap is private to them and built only from what they can already see;
 it leads with meetings and adds a few lines from the other apps; cards are meetings and hours,
