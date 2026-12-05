@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.73.0",
+      "date": "2026-12-05",
+      "notes": [
+        {
+          "text": "Feedback: when someone sends feedback that repeats an open report, the team sees the two linked, with \"Also reported by\" on the earlier one. Nothing is closed automatically."
+        }
+      ]
+    },
+    {
       "version": "0.72.0",
       "date": "2026-12-05",
       "notes": [
