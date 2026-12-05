@@ -136,7 +136,7 @@ export function meetingUrl(space: string, path: string): string {
 }
 
 /** The files Docs can import (lib/importDoc.ts), for the file picker. */
-export const IMPORT_ACCEPT = '.md,.markdown,.txt,.docx,.html,.htm'
+export const IMPORT_ACCEPT = '.md,.markdown,.txt,.docx,.pptx,.ppsx,.potx,.html,.htm'
 
 /** A whiteboard's file, `boards/<id>.md` (ARCHITECTURE §15.1). */
 export function isBoardFile(path: string): boolean {
