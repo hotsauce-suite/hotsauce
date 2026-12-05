@@ -1788,3 +1788,19 @@ POST /api/for-you/:item   { action: seen|done|undone } | { action: later, when: 
 `ForYouItem`: `{ item, space, path, title, kind, url (…#comment-<id>), comment: { id, author, name, text, created }, mentions, at, unseen }`. `canMark` is false without a personal space.
 
 - **Web.** One store (`apps/for-you/store.ts`) serves the rail count, the page, Today's tile and item pages; it refetches on `changed` events for comment paths or the state file, on reconnect and every ten minutes (a Later coming due changes nothing on the server). `useComments` calls `openedForYouItem` after each load. The desktop rail's For you entry shows the count; the phone bar shows it on For you when the member put it there, else on Today, else as a dot on Apps (PLAN-phone-tab-bar.md R8). `g y` goes there.
+
+## 28. Year in review
+
+Plan: `docs/PLAN-year-in-review.md`. Server `apps/server/src/recap/` (`stats.ts` pure counting, `prompt.ts` the two model asks, `service.ts` `Recaps`), `api/recap.ts`; web `apps/web/src/apps/meetings/recap/`; Mac `DictateCore/YearInReview.swift`.
+
+- **Counted, not stored.** A member's meetings are every meeting note in their personal space plus team-space notes whose `attendees` name them (`matchesPerson`), read from the index's frontmatter; one calendar event on one local day counts once. The year is the calendar year in the zone the browser sends. Docs written are `added` `docs/**.md` files in `GitStore.activity` (kept ten minutes per space and year); tasks done read `completed`/`completed_by` from task frontmatter; clips from the clip store; words from `dictation_tally` (per member and UTC day, in `dictation.sqlite`, added by every finished dictation).
+- **AI picks in Git.** `.hearth/recap/<year>.yaml` in the member's space: `{ year, generated, model, title, quote: { text, space, path, title, date } | null, hidden, shown: [text…] }`. Written on the first view with at least 5 meetings, again when over 7 days old in the current year; commits `recap: write|update|hide|show "Year in review <year>"`. The quote is one of up to 300 of the member's own `Me` lines (6–40 words, their own space only), numbered; the model answers `{"title","quote":N}` and a number it wasn't offered is dropped. `shown` keeps the last 50 so Another never repeats.
+- **Team.** Every clone's meeting rows, as numbers only: no note body or transcript is read, and the answer never names a meeting. "People" there are attendees outside `ALLOWED_EMAIL_DOMAINS`; members are distinct commit authors in the year. The headline is written from the counts, the top company domains and the titles of docs added to the team space, kept in the team space at `.hearth/recap/team-<year>.yaml` (same 7-day rule), committed as the member who opened it.
+
+```
+GET  /api/recap?year&tz        → PersonalRecap
+POST /api/recap/quote          { year, tz, action: shuffle|hide|show } → PersonalRecap
+GET  /api/recap/team?year&tz   → TeamRecap
+```
+
+- **Web.** `/meetings/recap` (`?tab=team`, `?year=`): one card per number, each with Save as image (`modern-screenshot`, the card alone, controls marked `data-no-shot` left out). Meetings sidebar and ⌘K link it; `RecapBanner` on Today from December 1 to January 15 (closing it is remembered per year on the device). The Mac app opens the same page from Go → Year in Review and, in season, the Dock menu.
