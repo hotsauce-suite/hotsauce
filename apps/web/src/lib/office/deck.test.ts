@@ -8,6 +8,7 @@ const link = (i: number) => `img-${i}.png`
 
 const deck: Deck = {
   hidden: 0,
+  unreadable: 0,
   media: [{ name: 'a.png', type: 'image/png', data: 'iVBORw0KGgo=' }],
   slides: [
     {
@@ -95,6 +96,64 @@ describe('a deck as a slides doc', () => {
   })
 })
 
+describe('lists', () => {
+  const para = (level: number, list: 'bullet' | 'number' | 'none', text: string) => ({
+    level,
+    list,
+    runs: [run(text)],
+  })
+  const md = (paragraphs: ReturnType<typeof para>[]) =>
+    deckToMarkdown(
+      {
+        hidden: 0,
+        unreadable: 0,
+        media: [],
+        slides: [{ title: [], blocks: [{ type: 'text', paragraphs }], notes: [] }],
+      },
+      'd',
+      link,
+    )
+
+  it('never starts deep enough to become a code block', () => {
+    expect(md([para(3, 'bullet', 'deep'), para(5, 'bullet', 'deeper')])).toBe(
+      '# d\n\n- deep\n  - deeper\n',
+    )
+  })
+
+  it('nests under a numbered item by the width of its marker', () => {
+    expect(md([para(0, 'number', 'one'), para(1, 'bullet', 'sub')])).toBe(
+      '# d\n\n1. one\n   - sub\n',
+    )
+  })
+})
+
+describe('slide text Markdown would misread', () => {
+  const slide = (title: string, runs: Run[]) =>
+    deckToMarkdown(
+      {
+        hidden: 0,
+        unreadable: 0,
+        media: [],
+        slides: [
+          { title: [run('x')], blocks: [], notes: [] },
+          {
+            title: [run(title)],
+            blocks: [{ type: 'table', rows: [[[{ level: 0, list: 'none', runs }]]] }],
+            notes: [],
+          },
+        ],
+      },
+      'd',
+      link,
+    )
+
+  it('keeps a title’s closing #, a | in a link and an entity as text', () => {
+    const out = slide('Learn C #', [run('see', { link: 'https://a.test/b|c' }), run(' &copy;')])
+    expect(out).toContain('## Learn C \\#')
+    expect(out).toContain('[see](https://a.test/b%7Cc) \\&copy;')
+  })
+})
+
 describe('inline text', () => {
   it('keeps spaces outside emphasis and merges runs of one style', () => {
     expect(inline([run('a '), run('b ', { bold: true }), run('c', { bold: true })])).toBe(
@@ -143,7 +202,19 @@ describe('any text', () => {
   it('splits back into the same number of slides, with no notes', () => {
     fc.assert(
       fc.property(fc.array(slide, { minLength: 1, maxLength: 5 }), (slides) => {
-        const md = deckToMarkdown({ slides, media: [], hidden: 0 }, 'deck', link)
+        const extra = (t: string) => [
+          { type: 'image' as const, media: 0, alt: t },
+          { type: 'chart' as const, title: t, categories: [t], series: [{ name: t, values: [1] }] },
+        ]
+        const withMore = slides.map((sl, i) => ({
+          ...sl,
+          blocks: [...sl.blocks, ...extra(`${i}\n---\nNotes: x`)],
+        }))
+        const md = deckToMarkdown(
+          { slides: withMore, media: [], hidden: 0, unreadable: 0 },
+          'deck',
+          link,
+        )
         const split = splitSlides(md)
         expect(split).toHaveLength(slides.length)
         for (const s of split) expect(s.notes).toBe('')

@@ -200,7 +200,7 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
       event.preventDefault()
       event.stopPropagation()
       setDropTarget(null)
-      const dropped = [...event.dataTransfer.files]
+      const dropped = [...(event.dataTransfer.files ?? [])]
       if (dropped.length > 0) {
         importDir.current = folder
         void importChosen(dropped)

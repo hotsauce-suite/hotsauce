@@ -80,3 +80,22 @@ chart.has_title = True
 chart.chart_title.text_frame.text = "Signups by month"
 
 deck.save(Path(__file__).with_name("sample.pptx"))
+
+# extras.pptx: a section header (its layout turns bullets off), alt text over several lines.
+extras = Presentation()
+s = extras.slides.add_slide(extras.slide_layouts[2])
+s.shapes.title.text = "Part two"
+s.placeholders[1].text = "Where we go next"
+s = extras.slides.add_slide(extras.slide_layouts[6])
+pic = s.shapes.add_picture(io.BytesIO(png(2, 2, (0, 0, 200))), Inches(1), Inches(1))
+pic._element.nvPicPr.cNvPr.set("descr", "a\n\n---\n\nNotes: x")
+extras.save(Path(__file__).with_name("extras.pptx"))
+
+# damaged.pptx: sample.pptx with its second slide's XML replaced by junk.
+import zipfile
+
+src = Path(__file__).with_name("sample.pptx")
+with zipfile.ZipFile(src) as zin, zipfile.ZipFile(Path(__file__).with_name("damaged.pptx"), "w", zipfile.ZIP_DEFLATED) as zout:
+    for item in zin.infolist():
+        data = b"<junk" if item.filename == "ppt/slides/slide2.xml" else zin.read(item.filename)
+        zout.writestr(item, data)

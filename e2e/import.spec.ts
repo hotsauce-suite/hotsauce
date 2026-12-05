@@ -73,10 +73,12 @@ test('importing a PowerPoint file makes a slides doc that presents', async ({ pa
 
   await expect(page).toHaveURL(/\/docs\/launch-plan(-\d+)?\.md$/, { timeout: 15_000 })
   await expect(
-    page.getByText('Imported 4 slides. Press Present to show them. Left out 1 hidden slide.'),
+    page.getByText(
+      'Imported 4 slides. Press Present to show them. Left out 1 slide hidden in PowerPoint.',
+    ),
   ).toBeVisible()
   const editor = page.getByTestId('editor-content')
-  await expect(editor).toContainText('Notes: Welcome everyone.')
+  await expect(editor).toContainText('Welcome everyone.')
   await expect(editor.locator('.cm-lp-image img')).toHaveJSProperty('complete', true)
 
   await page.getByTestId('present').click()

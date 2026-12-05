@@ -36,12 +36,18 @@ export interface DeckSlide {
 export interface Deck {
   slides: DeckSlide[]
   media: { name: string; type: string; data: string }[]
+  /** Slides hidden in PowerPoint, left out. */
   hidden: number
+  /** Slides the file lists but that couldn't be read, left out. */
+  unreadable: number
 }
+
+/** Text for one line of Markdown (alt text, a table cell): line breaks become spaces. */
+const oneLine = (text: string) => escapeInline(text.replace(/\s+/g, ' ').trim())
 
 /** Backslash-escapes what Markdown would read as formatting inside a run of text. */
 export function escapeInline(text: string): string {
-  return text.replace(/[\\`*_[\]<>~|]/g, '\\$&')
+  return text.replace(/[\\`*_[\]<>~|]/g, '\\$&').replace(/&(?=#?\w+;)/g, '\\&')
 }
 
 /**
@@ -66,7 +72,9 @@ function wrap(text: string, marker: string): string {
 }
 
 function linkTarget(url: string): string {
-  return /[\s()<>]/.test(url) ? `<${url.replace(/[<>]/g, encodeURIComponent)}>` : url
+  // A `|` would split a table cell, wherever the link sits.
+  const safe = url.replace(/\|/g, '%7C')
+  return /[\s()<>]/.test(safe) ? `<${safe.replace(/[<>]/g, encodeURIComponent)}>` : safe
 }
 
 /** A paragraph's runs as inline Markdown; `breakWith` is what a line break inside it becomes. */
@@ -98,16 +106,23 @@ export function inline(runs: Run[], breakWith = '  \n'): string {
 function paragraphs(paras: Para[]): string {
   const out: string[] = []
   let previousWasList = false
+  // The open list items, outermost first, by the width of their markers. A paragraph nests at
+  // most one level below the one before it, and under its parent's text, so it never becomes an
+  // indented code block or slips out of its parent.
+  const open: number[] = []
   for (const para of paras) {
+    if (!inline(para.runs)) continue
     const isList = para.list !== 'none'
-    const indent = isList ? (para.list === 'number' ? '   ' : '  ').repeat(para.level) : ''
     const marker = para.list === 'bullet' ? '- ' : para.list === 'number' ? '1. ' : ''
+    open.length = isList ? Math.min(para.level, open.length) : 0
+    const indent = ' '.repeat(open.reduce((sum, w) => sum + w, 0))
     const continuation = `  \n${indent}${' '.repeat(marker.length)}`
     const body = inline(para.runs, continuation)
     if (!body) continue
     const line = `${indent}${marker}${escapeLineStart(body)}`
     if (out.length > 0) out.push(isList && previousWasList ? '\n' : '\n\n')
     out.push(line)
+    if (isList) open.push(marker.length)
     previousWasList = isList
   }
   return out.join('')
@@ -137,22 +152,20 @@ function block(b: Block, imageLink: (media: number) => string): string {
     case 'text':
       return paragraphs(b.paragraphs)
     case 'image':
-      return `![${escapeInline(b.alt)}](${imageLink(b.media)})`
+      return `![${oneLine(b.alt)}](${imageLink(b.media)})`
     case 'table':
       return b.rows.length ? table(b.rows.map((row) => row.map(tableCell))) : ''
     case 'chart': {
       const count = Math.max(b.categories.length, ...b.series.map((s) => s.values.length))
-      if (b.series.length === 0 || count === 0) return b.title ? `**${escapeInline(b.title)}**` : ''
+      if (b.series.length === 0 || count === 0) return b.title ? `**${oneLine(b.title)}**` : ''
       const rows = [
-        ['', ...b.series.map((s) => escapeInline(s.name))],
+        ['', ...b.series.map((s) => oneLine(s.name))],
         ...Array.from({ length: count }, (_, i) => [
-          escapeInline(b.categories[i] ?? String(i + 1)),
+          oneLine(b.categories[i] ?? String(i + 1)),
           ...b.series.map((s) => number(s.values[i] ?? null)),
         ]),
       ]
-      return [b.title ? `**${escapeInline(b.title)}**` : '', table(rows)]
-        .filter(Boolean)
-        .join('\n\n')
+      return [b.title ? `**${oneLine(b.title)}**` : '', table(rows)].filter(Boolean).join('\n\n')
     }
   }
 }
@@ -168,12 +181,15 @@ export function deckToMarkdown(
 ): string {
   const slides = deck.slides.map((slide, i) => {
     const title = inline(slide.title, ' ')
-    const heading = i === 0 ? `# ${title || escapeInline(name)}` : title ? `## ${title}` : ''
+    // A heading's closing `#`s are markup: "C #" would lose its `#`.
+    const titled = (text: string) => text.replace(/(\s)(#+)$/, '$1\\$2')
+    const heading =
+      i === 0 ? `# ${titled(title || escapeInline(name))}` : title ? `## ${titled(title)}` : ''
     const notes = paragraphs(slide.notes)
     return [
       heading,
       ...slide.blocks.map((b) => block(b, imageLink)),
-      notes ? `Notes: ${notes}` : '',
+      notes ? `Notes:\n\n${notes}` : '',
     ]
       .filter(Boolean)
       .join('\n\n')

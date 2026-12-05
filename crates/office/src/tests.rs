@@ -71,3 +71,29 @@ fn base64_matches_the_standard_alphabet() {
     assert_eq!(base64(b"fo"), "Zm8=");
     assert_eq!(base64(b"foobar"), "Zm9vYmFy");
 }
+
+fn read_fixture(bytes: &[u8]) -> serde_json::Value {
+    let json: serde_json::Value = serde_json::from_str(&read(KIND_PPTX, bytes)).unwrap();
+    assert_eq!(json["ok"], true, "{json}");
+    json["deck"].clone()
+}
+
+#[test]
+fn bullets_follow_the_layout() {
+    let deck = read_fixture(include_bytes!("../fixtures/extras.pptx"));
+    // The section header's text box has no bullets in its layout.
+    assert_eq!(deck["slides"][0]["blocks"][0]["paragraphs"][0]["list"], "none");
+}
+
+#[test]
+fn alt_text_is_one_line() {
+    let deck = read_fixture(include_bytes!("../fixtures/extras.pptx"));
+    assert_eq!(deck["slides"][1]["blocks"][0]["alt"], "a --- Notes: x");
+}
+
+#[test]
+fn slides_that_cant_be_read_are_counted() {
+    let deck = read_fixture(include_bytes!("../fixtures/damaged.pptx"));
+    assert_eq!(deck["slides"].as_array().unwrap().len(), 3);
+    assert_eq!(deck["unreadable"], 1);
+}

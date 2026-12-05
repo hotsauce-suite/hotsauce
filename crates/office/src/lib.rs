@@ -10,8 +10,10 @@
 use std::collections::HashMap;
 
 use craft_pptx::{
-    Paragraph, PhType, Presentation, Run, Shape, ShapeKind, TextBody, chart::Chart,
-    text::{Action, Bullet, RunKind},
+    Paragraph, PhType, Presentation, Run, Shape, ShapeKind, TextBody,
+    chart::Chart,
+    placeholder::{Owner, parents},
+    text::{Action, Bullet, ListStyle, RunKind},
 };
 use serde::Serialize;
 
@@ -21,13 +23,23 @@ pub const KIND_PPTX: u32 = 1;
 /// The result of [`read`], as JSON: `{"ok":true,"deck":…}` or `{"ok":false,"error":"…"}`.
 pub fn read(kind: u32, bytes: &[u8]) -> String {
     let result = match kind {
-        KIND_PPTX => read_pptx(bytes).map(|deck| serde_json::json!({ "ok": true, "deck": deck })),
+        // Serialized straight to text: a deck's pictures can be large, and a `serde_json::Value`
+        // would hold a second copy of them.
+        KIND_PPTX => read_pptx(bytes).and_then(|deck| {
+            serde_json::to_string(&Answer { ok: true, deck }).map_err(|e| e.to_string())
+        }),
         _ => Err(format!("unknown file kind {kind}")),
     };
     match result {
-        Ok(value) => value.to_string(),
+        Ok(value) => value,
         Err(error) => serde_json::json!({ "ok": false, "error": error }).to_string(),
     }
+}
+
+#[derive(Serialize)]
+struct Answer<T: Serialize> {
+    ok: bool,
+    deck: T,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -40,6 +52,8 @@ pub struct Deck {
     pub media: Vec<MediaOut>,
     /// Slides PowerPoint hides in a show, left out of `slides`.
     pub hidden: usize,
+    /// Slides the file lists but that couldn't be read, left out of `slides`.
+    pub unreadable: usize,
 }
 
 #[derive(Serialize, Debug, Default)]
@@ -99,10 +113,17 @@ pub struct MediaOut {
 
 fn read_pptx(bytes: &[u8]) -> Result<Deck, String> {
     if !craft_pptx::sniff(bytes) {
-        return Err("this isn’t a PowerPoint file".into());
+        return Err(if bytes.starts_with(b"PK") {
+            "the file is damaged".into()
+        } else {
+            "this isn’t a PowerPoint file".into()
+        });
     }
-    let pres = craft_pptx::import(bytes, &craft_pptx::Plain).map_err(|e| e.to_string())?;
-    Ok(deck_of(&pres))
+    let (pres, missing) =
+        craft_pptx::import_checked(bytes, &craft_pptx::Plain).map_err(|e| e.to_string())?;
+    let mut deck = deck_of(&pres);
+    deck.unreadable = missing.len();
+    Ok(deck)
 }
 
 /// Pictures used so far: each media id once, in the order slides first use it.
@@ -140,6 +161,41 @@ fn is_picture(content_type: &str) -> bool {
     )
 }
 
+/// Where a slide's placeholders take their bullets from: its layout and master.
+struct Context<'a> {
+    pres: &'a Presentation,
+    slide: &'a craft_pptx::Slide,
+}
+
+impl<'a> Context<'a> {
+    /// The list styles a shape's paragraphs inherit, nearest first: its own, its layout and
+    /// master placeholders', and for body text the master's body style.
+    fn styles(&self, shape: &'a Shape) -> (Vec<&'a ListStyle>, bool) {
+        let mut styles = Vec::new();
+        if let Some(text) = &shape.text {
+            styles.push(&text.list_style);
+        }
+        let Some(ph) = &shape.ph else { return (styles, false) };
+        let mut body = matches!(ph.kind, PhType::Body | PhType::Obj);
+        if let Some((master, layout)) = self.pres.layout(self.slide.layout) {
+            let (lp, mp) = parents(master, Some(layout), Owner::Slide, shape);
+            for parent in [lp, mp].into_iter().flatten() {
+                if let Some(text) = &parent.text {
+                    styles.push(&text.list_style);
+                }
+            }
+            // A placeholder inherits by type: a body box on a layout can become a subtitle.
+            if let Some(kind) = lp.and_then(Shape::ph_type) {
+                body = matches!(kind, PhType::Body | PhType::Obj);
+            }
+            if body {
+                styles.push(&master.body_style);
+            }
+        }
+        (styles, body)
+    }
+}
+
 pub fn deck_of(pres: &Presentation) -> Deck {
     let mut pictures = Pictures { pres, index: HashMap::new(), out: Vec::new() };
     let mut deck = Deck::default();
@@ -149,8 +205,9 @@ pub fn deck_of(pres: &Presentation) -> Deck {
             continue;
         }
         let mut out = SlideOut::default();
+        let cx = Context { pres, slide };
         for shape in &slide.shapes {
-            shape_into(shape, &mut out, &mut pictures);
+            shape_into(shape, &mut out, &mut pictures, &cx);
         }
         out.notes = notes_of(&slide.notes);
         deck.slides.push(out);
@@ -170,12 +227,7 @@ fn is_furniture(shape: &Shape) -> bool {
     })
 }
 
-/// Body and content placeholders show bullets from the master unless a paragraph turns them off.
-fn bulleted_by_default(shape: &Shape) -> bool {
-    shape.ph.as_ref().is_some_and(|ph| matches!(ph.kind, PhType::Body | PhType::Obj))
-}
-
-fn shape_into(shape: &Shape, slide: &mut SlideOut, pictures: &mut Pictures) {
+fn shape_into<'a>(shape: &'a Shape, slide: &mut SlideOut, pictures: &mut Pictures, cx: &Context<'a>) {
     if shape.hidden || is_furniture(shape) {
         return;
     }
@@ -202,7 +254,7 @@ fn shape_into(shape: &Shape, slide: &mut SlideOut, pictures: &mut Pictures) {
     match &shape.kind {
         ShapeKind::Group { children, .. } => {
             for child in children {
-                shape_into(child, slide, pictures);
+                shape_into(child, slide, pictures, cx);
             }
             return;
         }
@@ -225,7 +277,7 @@ fn shape_into(shape: &Shape, slide: &mut SlideOut, pictures: &mut Pictures) {
             let rows: Vec<Vec<Vec<ParaOut>>> = table
                 .rows
                 .iter()
-                .map(|row| row.cells.iter().map(|cell| paragraphs_of(&cell.text, false)).collect())
+                .map(|row| row.cells.iter().map(|cell| paragraphs_of(&cell.text, &[], false)).collect())
                 .collect();
             if !rows.is_empty() {
                 slide.blocks.push(Block::Table { rows });
@@ -235,7 +287,8 @@ fn shape_into(shape: &Shape, slide: &mut SlideOut, pictures: &mut Pictures) {
         _ => {}
     }
     if let Some(text) = &shape.text {
-        let paragraphs = paragraphs_of(text, bulleted_by_default(shape));
+        let (styles, body) = cx.styles(shape);
+        let paragraphs = paragraphs_of(text, &styles, body);
         if !paragraphs.is_empty() {
             slide.blocks.push(Block::Text { paragraphs });
         }
@@ -244,23 +297,29 @@ fn shape_into(shape: &Shape, slide: &mut SlideOut, pictures: &mut Pictures) {
 
 fn alt_of(shape: &Shape) -> String {
     let alt = if shape.descr.trim().is_empty() { &shape.title } else { &shape.descr };
-    alt.trim().to_string()
+    one_line(alt)
+}
+
+/// Alt text and chart labels go on one line of Markdown, so any line breaks become spaces.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn chart_of(chart: &Chart) -> Block {
     Block::Chart {
-        title: chart.title.clone().unwrap_or_default(),
-        categories: chart.categories.clone(),
+        title: one_line(chart.title.as_deref().unwrap_or_default()),
+        categories: chart.categories.iter().map(|c| one_line(c)).collect(),
         series: chart
             .series
             .iter()
-            .map(|s| SeriesOut { name: s.name.clone(), values: s.values.clone() })
+            .map(|s| SeriesOut { name: one_line(&s.name), values: s.values.clone() })
             .collect(),
     }
 }
 
-/// A text body's paragraphs, without empty ones.
-fn paragraphs_of(text: &TextBody, bulleted: bool) -> Vec<ParaOut> {
+/// A text body's paragraphs, without empty ones. A paragraph without a bullet of its own takes
+/// the first one `styles` give for its level; with none, body placeholders are bulleted.
+fn paragraphs_of(text: &TextBody, styles: &[&ListStyle], body: bool) -> Vec<ParaOut> {
     text.paragraphs
         .iter()
         .filter_map(|p| {
@@ -268,11 +327,18 @@ fn paragraphs_of(text: &TextBody, bulleted: bool) -> Vec<ParaOut> {
             if runs.iter().all(|r| r.text.trim().is_empty()) {
                 return None;
             }
-            let list = match &p.props.bullet {
+            let level = usize::from(p.level.min(8));
+            let inherited = || {
+                styles.iter().find_map(|style| {
+                    let at_level = style.levels.get(level).and_then(Option::as_ref);
+                    at_level.and_then(|l| l.para.bullet.as_ref())
+                })
+            };
+            let list = match p.props.bullet.as_ref().or_else(inherited) {
                 Some(Bullet::None) => "none",
                 Some(Bullet::AutoNum { .. }) => "number",
                 Some(Bullet::Char { .. } | Bullet::Picture { .. }) => "bullet",
-                None if bulleted => "bullet",
+                None if body => "bullet",
                 None => "none",
             };
             Some(ParaOut { level: p.level.min(8), list, runs })
@@ -282,7 +348,7 @@ fn paragraphs_of(text: &TextBody, bulleted: bool) -> Vec<ParaOut> {
 
 /// Notes are plain paragraphs: the slide-image and slide-number placeholders aren't in them.
 fn notes_of(notes: &TextBody) -> Vec<ParaOut> {
-    paragraphs_of(notes, false)
+    paragraphs_of(notes, &[], false)
 }
 
 fn runs_of(p: &Paragraph) -> Vec<RunOut> {

@@ -40,18 +40,21 @@ that Markdown would read as a list, heading, new slide or notes is escaped.
 
 1. R1. Docs' import (the button and dropping files onto a folder) takes `.pptx`, `.ppsx` and
    `.potx`, in the browser and the Mac app.
-2. R2. Each slide shown in PowerPoint becomes one slide of the doc, in order; hidden slides are
-   left out and counted.
+2. R2. Each slide shown in PowerPoint becomes one slide of the doc, in order; hidden slides, and
+   slides the file lists but that can't be read, are left out and counted.
 3. R3. A slide's title, text (bullets, numbering, levels, bold, italic, links), pictures, tables
    and charts (as tables) come through; date, footer and slide-number boxes don't.
 4. R4. Speaker notes come in under `Notes:`; the audience never sees them.
-5. R5. Text from a slide never starts a new slide or the notes, whatever it says.
+5. R5. Text from a slide (body, alt text, chart labels) never starts a new slide or the notes,
+   whatever it says, and a list never turns into a code block. Bullets follow the slide's layout
+   and master.
 6. R6. After the import the doc opens and says "Imported N slides. Press Present to show them.",
-   naming any hidden slides left out.
+   counting what Present will show and naming any slides left out.
 7. R7. A file that isn't a deck gives a message, not a crash; an old `.ppt` asks for `.pptx`.
 8. R8. The reader is built from the pinned craft-libs commit; its third-party code is all
    MIT/Apache-style (checked 2026-12-05).
-9. R9. Help, the README, the landing page and the demo say so.
+9. R9. Help, the README and the landing page say so, and importing works in the live demo.
+10. R10. Files over 200 MB are refused with a message (the reader works in 32-bit memory).
 
 ## Out of scope
 

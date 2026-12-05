@@ -30,6 +30,9 @@ function stubImports(module: WebAssembly.Module): WebAssembly.Imports {
   return imports
 }
 
+/** The largest file the reader is given. */
+export const MAX_BYTES = 200 * 1024 * 1024
+
 let loaded: Promise<WebAssembly.Module> | null = null
 
 async function fetchModule(): Promise<WebAssembly.Module> {
@@ -53,21 +56,29 @@ export function loadOffice(bytes?: BufferSource): Promise<WebAssembly.Module> {
  * reader's memory can't affect the next one.
  */
 async function readOffice(kind: number, data: ArrayBuffer): Promise<unknown> {
+  // The reader holds the file, its pictures and the answer at once in 32-bit memory (4 GB).
+  if (data.byteLength > MAX_BYTES) {
+    throw new Error('it’s too large to import (the limit is 200 MB)')
+  }
   const module = await loadOffice()
   const instance = await WebAssembly.instantiate(module, stubImports(module))
   const wasm = instance.exports as unknown as OfficeExports
   const input = new Uint8Array(data)
-  const ptr = wasm.office_alloc(input.length)
-  new Uint8Array(wasm.memory.buffer, ptr, input.length).set(input)
   let result: bigint
   try {
+    const ptr = wasm.office_alloc(input.length)
+    new Uint8Array(wasm.memory.buffer, ptr, input.length).set(input)
     result = wasm.office_read(kind, ptr, input.length)
   } catch {
-    // A panic aborts the instance (panic = "abort"): the file is too damaged to read.
-    throw new Error('the file is damaged or uses something the reader doesn’t understand')
+    // A panic aborts the instance (panic = "abort"): out of memory, or a file too damaged.
+    throw new Error(
+      'the file is damaged, too large, or uses something the reader doesn’t understand',
+    )
   }
-  const outPtr = Number(result >> 32n)
-  const outLen = Number(result & 0xffffffffn)
+  // The u64 comes back as a signed i64: a pointer past 2 GB would read as negative.
+  const packed = BigInt.asUintN(64, result)
+  const outPtr = Number(packed >> 32n)
+  const outLen = Number(packed & 0xffffffffn)
   const json = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, outPtr, outLen))
   const answer = JSON.parse(json) as { ok: true; deck: unknown } | { ok: false; error: string }
   if (!answer.ok) throw new Error(answer.error)

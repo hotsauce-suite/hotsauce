@@ -1,7 +1,7 @@
 // Turning a file from elsewhere (Markdown, Word, PowerPoint, a web page or a Google Docs HTML
 // export) into a Hotsauce doc. Conversion runs in the browser; the converters load only when someone imports.
 
-import { relativeLink, slugify } from '@hotsauce/format'
+import { relativeLink, slugify, splitSlides } from '@hotsauce/format'
 import { api, HotsauceApiError } from '../api/client'
 import { freeDocPath, type TreeStore } from '../state/treeStore'
 import { firstHeading } from './format'
@@ -89,15 +89,18 @@ async function pptxToMarkdown(
     import('./office/deck'),
   ])
   const deck = await readPptx(data)
-  const count = deck.slides.length
-  const hidden =
-    deck.hidden === 0
-      ? ''
-      : ` Left out ${deck.hidden} hidden ${deck.hidden === 1 ? 'slide' : 'slides'}.`
+  const markdown = deckToMarkdown(deck, name, imageToken)
+  // As many as Present will show (a slide with nothing on it that Docs can show is left out).
+  const count = splitSlides(markdown).length
+  const slides = (n: number) => `${n} ${n === 1 ? 'slide' : 'slides'}`
+  const leftOut = [
+    deck.hidden > 0 ? ` Left out ${slides(deck.hidden)} hidden in PowerPoint.` : '',
+    deck.unreadable > 0 ? ` Couldn’t read ${slides(deck.unreadable)}.` : '',
+  ].join('')
   return {
-    markdown: deckToMarkdown(deck, name, imageToken),
+    markdown,
     images: deckImages(deck),
-    message: `Imported ${count} ${count === 1 ? 'slide' : 'slides'}. Press Present to show them.${hidden}`,
+    message: `Imported ${slides(count)}. Press Present to show them.${leftOut}`,
   }
 }
 

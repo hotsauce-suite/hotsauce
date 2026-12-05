@@ -51,7 +51,9 @@ describe('importing a PowerPoint file', () => {
 
       Q1 review
 
-      Notes: Welcome everyone.
+      Notes:
+
+      Welcome everyone.
 
       Keep this short.
 
@@ -64,7 +66,9 @@ describe('importing a PowerPoint file', () => {
       - **Bold** and *italic*
       - [Read the plan](https://example.com/plan)
 
-      Notes: Mention the waitlist.
+      Notes:
+
+      Mention the waitlist.
 
       ---
 
@@ -91,7 +95,15 @@ describe('importing a PowerPoint file', () => {
     expect(doc.images).toHaveLength(1)
     expect(doc.images[0]?.type).toBe('image/png')
     expect(doc.message).toBe(
-      'Imported 4 slides. Press Present to show them. Left out 1 hidden slide.',
+      'Imported 4 slides. Press Present to show them. Left out 1 slide hidden in PowerPoint.',
+    )
+  })
+
+  it('says which slides it couldn’t read, and imports the rest', async () => {
+    const damaged = readFileSync(here('../../../../../crates/office/fixtures/damaged.pptx'))
+    const doc = await convertFile(new File([damaged], 'Launch.pptx'))
+    expect(doc.message).toBe(
+      'Imported 3 slides. Press Present to show them. Left out 1 slide hidden in PowerPoint. Couldn’t read 1 slide.',
     )
   })
 
