@@ -28,6 +28,10 @@ export const meetingsRoutes: RouteObject[] = [
     lazy: async () => ({ Component: (await import('./AgentBrief')).default }),
   },
   {
+    path: 'recap',
+    lazy: async () => ({ Component: (await import('./recap/YearInReview')).default }),
+  },
+  {
     path: 'import',
     lazy: async () => ({ Component: (await import('./ImportGranola')).default }),
   },

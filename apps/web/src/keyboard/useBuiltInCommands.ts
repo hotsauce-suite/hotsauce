@@ -178,6 +178,14 @@ export function useBuiltInCommands({ openShortcuts }: { openShortcuts: () => voi
       run: () => navigate('/meetings/brief'),
     },
     {
+      id: 'go-year-in-review',
+      title: 'Year in review',
+      group: 'go',
+      icon: 'star',
+      keywords: ['recap', 'wrapped', 'my year', 'stats', 'team year'],
+      run: () => navigate('/meetings/recap'),
+    },
+    {
       id: 'go-connect-claude',
       title: 'Connect an AI tool',
       group: 'go',

@@ -18,6 +18,7 @@ import { FakeLinks, linkHandlers, seedFakeLinks } from './linkHandlers'
 import { meetingHandlers } from './meetingHandlers'
 import { FakeNotes, noteHandlers } from './noteHandlers'
 import { peopleHandlers } from './peopleHandlers'
+import { recapHandlers } from './recapHandlers'
 import { seed, seedPersonal } from './seed'
 import { FakeSign, seedSign, signHandlers } from './signHandlers'
 import { slideHandlers } from './slideHandlers'
@@ -679,6 +680,7 @@ function createHandlers(
       meetingCount: (user) => meetings.list(['team', user.handle], {}).length,
     }),
   )
+  handlers.push(...recapHandlers({ latencyMs, principal }))
   handlers.push(
     ...briefcastHandlers({
       briefcasts: new FakeBriefcasts(),
