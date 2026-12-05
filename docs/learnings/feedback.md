@@ -45,6 +45,9 @@
   list lags a new issue by seconds, and the most common duplicate is several members hitting the
   same outage at once. `#list()` merges the just-filed items; the cached GitHub list alone missed
   them (caught by the independent review).
+- **Background work must not fill a shared cache.** The first version reused the 30 s issue-list
+  cache, so a team question added just after a send stayed hidden from the sender; the
+  integration test for "Your feedback" caught it in CI. The check now fetches its own list.
 - **Bodies edited on GitHub come back with CRLF.** Anything parsing an issue body should accept
   `\r?\n`.
 - **Run background work after answering, and give tests a way to wait.** `Feedback.settled()`

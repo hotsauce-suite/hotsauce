@@ -198,9 +198,17 @@ export class Feedback {
     item: { number: number; title: string; summary: string; from: string },
   ): Promise<void> {
     if (!this.#duplicates) return
-    // #list, not the cached GitHub list: it also has items filed here seconds ago, which GitHub
-    // doesn't list yet. That is when most duplicates arrive (several members hit one outage).
-    const open = (await this.#list(tracker))
+    // A fresh list of its own: filling the shared 30 s cache here would hide a change made on
+    // GitHub just after (a team question) from the sender's "Your feedback". Items filed here
+    // seconds ago are added, because GitHub doesn't list them yet and that is when most
+    // duplicates arrive (several members hitting one outage).
+    const listed = await tracker.list()
+    const shown = new Set(listed.map((i) => i.number))
+    const recent = this.#filed
+      .map((f) => f.issue)
+      .filter((i) => !shown.has(i.number))
+      .reverse()
+    const open = [...recent, ...listed]
       .filter((i) => i.state === 'open' && i.number !== item.number)
       .slice(0, MAX_CANDIDATES)
     if (open.length === 0) return
