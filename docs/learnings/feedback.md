@@ -28,3 +28,31 @@
   too.
 - **React StrictMode renders state initialisers twice**, so the form reads the held page picture
   without using it up, and clears it after sending.
+
+## Duplicate check (2026-12-05)
+
+- **Any comment the server posts with the feedback token reads as the team's.** The token belongs
+  to a person, so GitHub marks its comments OWNER or MEMBER, and "Your feedback" shows the latest
+  team comment as the team's question. Every comment the server writes needs a marker that
+  `mine()` filters out (`REPLY_MARKER`, `DUPLICATE_MARKER`); a new kind of server comment needs
+  its own marker added to that filter.
+- **Let the model pick numbers, never write text.** The check posts only our own template with
+  titles through `plain()`; the model's answer is parsed down to issue numbers it was offered.
+  Prompt injection in a report can then only steer which items get linked: at worst a member
+  could plant up to three templated "Also reported by" notes per send (the 10-an-hour send limit
+  bounds it), which is clean-up work, not a leak.
+- **Look for duplicates in what was filed seconds ago, not only in GitHub's list.** GitHub's issue
+  list lags a new issue by seconds, and the most common duplicate is several members hitting the
+  same outage at once. `#list()` merges the just-filed items; the cached GitHub list alone missed
+  them (caught by the independent review).
+- **Background work must not fill a shared cache.** The first version reused the 30 s issue-list
+  cache, so a team question added just after a send stayed hidden from the sender; the
+  integration test for "Your feedback" caught it in CI. The check now fetches its own list.
+- **Bodies edited on GitHub come back with CRLF.** Anything parsing an issue body should accept
+  `\r?\n`.
+- **Run background work after answering, and give tests a way to wait.** `Feedback.settled()`
+  waits for running checks, so tests stay deterministic without slowing the member's submit.
+- **No embeddings needed at this size.** A few dozen open items fit in one Haiku call; titles and
+  the summary block (`summaryOf`) are enough, and keep the submitter tag and screenshots out.
+- The server package has no fast-check; a small seeded loop does the property test instead of
+  adding a dependency.
