@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "0.72.0",
+      "date": "2026-12-05",
+      "notes": [
+        {
+          "text": "Year in review in Meetings: your year in big cards (meetings, hours, people, your top people, busiest month, a quote of yours and a title picked by AI), with Save as image."
+        },
+        {
+          "text": "A team tab with the whole team's year, counts only."
+        },
+        {
+          "text": "A banner on Today from December 1 to January 15."
+        },
+        {
+          "text": "Go → Year in Review, and a Dock menu item in season.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.71.7",
       "date": "2026-11-26",
       "notes": [
