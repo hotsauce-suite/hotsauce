@@ -108,6 +108,10 @@ Learnings from building Sign (`packages/sign`, `apps/server/src/sign/`, `apps/we
   real case: check the earlier file is the exact prefix of the new one and there are two
   `/ByteRange`s. pdf.js skips a Form XObject without `/Subtype`, so `makeTestPdf`'s `filledField`
   (an unlabelled appearance) shows the form bug through plain text extraction.
+- **Removing a dependency: edit the lockfile, don't re-resolve it.** A plain `pnpm install` after
+  dropping `@signpdf/signpdf` also re-resolved the root vitest without its msw peer, and a dozen
+  unrelated web tests failed in CI with empty error messages. Delete the package's three entries
+  from `pnpm-lock.yaml` by hand and check with `pnpm install --frozen-lockfile`.
 - **Upstream types run ahead.** Patches that mention a field type Hotsauce lacks (`name`) fail the
   typecheck, not the tests: run `tsc` on the package after patching.
 
