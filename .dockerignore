@@ -24,3 +24,6 @@ coverage
 playwright-report
 test-results
 **/.DS_Store
+
+# Rust build output (scripts/build-office-wasm.sh); the image never builds Rust.
+crates/*/target
