@@ -377,6 +377,50 @@ describe('signing it yourself (R9)', () => {
     await pdf.cleanup()
   })
 
+  // Brought from SignuDoc (docs/PLAN-sign.md slice 3e): two ways a finished copy lost what the
+  // source already held.
+  async function signAlone(name: string, bytes: Uint8Array) {
+    const file = await upload(name, bytes)
+    const made = await api('POST', '/api/sign', { json: { fileSpace: 'team', fileId: file.id } })
+    const env = await api('PUT', `/api/sign/alice/${made.id}`, {
+      json: { title: name, fields: FIELDS.slice(0, 1), blobOid: made.blobOid },
+    })
+    const done = await api('POST', `/api/sign/alice/${env.id}/sign`, {
+      json: {
+        consent: true,
+        blobOid: env.blobOid,
+        values: [{ field: 'f1', value: 'Alice Archer' }],
+      },
+    })
+    const signed = await services.files.bytes('team', done.result.signedFile, 50_000_000)
+    if (!signed) throw new Error('missing output')
+    return signed
+  }
+
+  it('keeps a filled-in form’s answers in the signed PDF', async () => {
+    const form = makeTestPdf([['Application form']], 'Form', {
+      filledField: { name: 'Employer', value: 'Harbour and Finch' },
+    })
+    expect(await textOf(form)).not.toContain('Harbour and Finch') // only a live form shows it
+    const signed = await signAlone('form.pdf', form)
+    const text = await textOf(signed)
+    expect(text).toContain('Harbour and Finch')
+    expect(text).toContain('Alice Archer')
+  })
+
+  it('keeps the digital signature a PDF already had, adding its own after it', async () => {
+    // A copy Hotsauce sealed is itself a digitally signed PDF, like one from a bank.
+    const first = await signAlone('offer.pdf', offer())
+    const second = await signAlone('countersign.pdf', first)
+    // Every byte the earlier seal covers is still there, unchanged, at the start of the file.
+    expect(Buffer.from(second.subarray(0, first.length)).equals(Buffer.from(first))).toBe(true)
+    expect(second.length).toBeGreaterThan(first.length)
+    const latin = Buffer.from(second).toString('latin1')
+    expect(latin.match(/\/ByteRange\s*\[/g)?.length).toBe(2)
+    expect(latin).toMatch(/\/T\s*\(Signature2\)/)
+    expect((await textOf(second)).match(/Alice Archer/g)?.length).toBe(2)
+  })
+
   it('takes a drawn signature', async () => {
     const { env } = await ready()
     const done = await api('POST', `/api/sign/alice/${env.id}/sign`, {

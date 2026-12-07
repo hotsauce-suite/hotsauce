@@ -98,11 +98,12 @@ export function FieldBox({
     if (field.type === 'date') {
       return (
         <span
-          className="absolute flex items-center rounded-sm bg-paper-sunk/80 px-1 text-[clamp(8px,1.4vw,14px)] text-ink-soft ring-1 ring-ash-strong"
+          className="absolute flex items-center justify-center overflow-hidden rounded-sm bg-paper-sunk/80 text-ink-soft ring-1 ring-ash-strong"
           style={style}
           data-testid={`sign-field-${field.id}`}
         >
-          {localDay()}
+          {/* Centred on one line, shrinking to fit, as the signed PDF stamps it. */}
+          <FitLine text={localDay()} />
         </span>
       )
     }
@@ -124,7 +125,7 @@ export function FieldBox({
         ) : value?.image ? (
           <img src={value.image} alt="" className="size-full object-contain" />
         ) : value?.value ? (
-          <FitScript text={value.value} />
+          <FitLine text={value.value} script />
         ) : (
           <span className="font-medium text-ink">{FIELD_LABEL[field.type]}</span>
         )}
@@ -176,8 +177,11 @@ export function FieldBox({
   )
 }
 
-/** A typed signature as big as its field allows, shrinking to fit, as on the signed PDF. */
-function FitScript({ text }: { text: string }) {
+/**
+ * One line, centred in its field and shrunk to fit, as the signed PDF stamps it: a typed signature
+ * as big as its field allows (`script`), or a date at the usual text size.
+ */
+function FitLine({ text, script = false }: { text: string; script?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: refit when the text changes
   useLayoutEffect(() => {
@@ -185,7 +189,9 @@ function FitScript({ text }: { text: string }) {
     const box = el?.parentElement
     if (!el || !box) return
     const fit = () => {
-      let size = box.clientHeight * 0.62
+      let size = script
+        ? box.clientHeight * 0.62
+        : Math.min(box.clientHeight * 0.7, Math.max(8, Math.min(14, window.innerWidth * 0.014)))
       el.style.fontSize = `${size}px`
       while (size > 6 && el.offsetWidth > box.clientWidth - 6) {
         size *= 0.9
@@ -196,9 +202,12 @@ function FitScript({ text }: { text: string }) {
     const observer = new ResizeObserver(fit)
     observer.observe(box)
     return () => observer.disconnect()
-  }, [text])
+  }, [text, script])
   return (
-    <span ref={ref} className="sign-script inline-block whitespace-nowrap px-1 leading-none">
+    <span
+      ref={ref}
+      className={`${script ? 'sign-script ' : ''}inline-block whitespace-nowrap px-1 leading-none`}
+    >
       {text}
     </span>
   )

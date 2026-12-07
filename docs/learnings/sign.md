@@ -93,6 +93,24 @@ Learnings from building Sign (`packages/sign`, `apps/server/src/sign/`, `apps/we
 - The server's `makeTestPdf` takes `{ rotate }`, so integration tests can make a turned page
   without adding pdf-lib to the server.
 
+## Bringing SignuDoc fixes across a third time (slice 3e, Dec 7)
+
+- **Some upstream fixes sit on files Hotsauce never vendored.** The signed-source fix lives in
+  `pdf-incremental.ts` and `pdf-revision.ts`, which came upstream with long-term validation and
+  signer revisions. Copying `pdf-incremental.ts` whole (it imports only pdf-lib and node:crypto) and
+  leaving `pdf-revision.ts`, `pdf-ltv.ts` and `seal-identity.ts` out was the smallest correct step;
+  their tests then drop the cases that call them.
+- **Check the fallback is where Hotsauce calls.** SignuDoc's "seal without a timestamp" fallback is
+  in `seal-identity.ts`; Hotsauce calls `saveSealedPdf` directly, so the fallback moved there
+  (marked "Hotsauce:"). Hotsauce passes no time-stamping service today.
+- **A sealed Hotsauce copy is a ready-made pre-signed PDF.** The server tests can't build a signed
+  PDF without pdf-lib, but finishing an envelope made from an earlier envelope's signed copy is the
+  real case: check the earlier file is the exact prefix of the new one and there are two
+  `/ByteRange`s. pdf.js skips a Form XObject without `/Subtype`, so `makeTestPdf`'s `filledField`
+  (an unlabelled appearance) shows the form bug through plain text extraction.
+- **Upstream types run ahead.** Patches that mention a field type Hotsauce lacks (`name`) fail the
+  typecheck, not the tests: run `tsc` on the package after patching.
+
 ## Uploading and saving a signature (Nov 25)
 
 - **Compare with the paper around each pixel, not one cut-off.** A phone photo of a signature
