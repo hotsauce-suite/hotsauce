@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.74.0",
+      "date": "2026-12-07",
+      "notes": [
+        {
+          "text": "Docs imports PowerPoint files (.pptx): each slide comes in with its title, text, pictures, tables, charts (as tables) and speaker notes, ready to Present."
+        },
+        {
+          "text": "Drop files onto a folder in the docs list to import them."
+        }
+      ]
+    },
+    {
       "version": "0.73.0",
       "date": "2026-12-05",
       "notes": [
