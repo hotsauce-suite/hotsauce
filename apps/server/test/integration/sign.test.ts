@@ -417,6 +417,10 @@ describe('signing it yourself (R9)', () => {
     expect(second.length).toBeGreaterThan(first.length)
     const latin = Buffer.from(second).toString('latin1')
     expect(latin.match(/\/ByteRange\s*\[/g)?.length).toBe(2)
+    // The new seal covers the whole file: its byte range ends where the file ends.
+    const ranges = [...latin.matchAll(/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g)]
+    const last = ranges.at(-1)?.slice(1).map(Number) ?? []
+    expect((last[2] ?? 0) + (last[3] ?? 0)).toBe(second.length)
     expect(latin).toMatch(/\/T\s*\(Signature2\)/)
     expect((await textOf(second)).match(/Alice Archer/g)?.length).toBe(2)
   })

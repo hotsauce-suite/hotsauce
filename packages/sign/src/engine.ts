@@ -86,7 +86,9 @@ export function makeSealer(identity: SealIdentity, label: SealLabel): PdfSealer 
 }
 
 /**
- * R3: stamps every filled field onto the source PDF, flattens any form and seals it. Refuses
+ * R3: stamps every filled field onto the source PDF, flattens any form and seals it. A source that
+ * already carries a digital signature keeps its form and bytes: the stamps and seal are appended
+ * after it (R38). Refuses
  * (SourceDocumentChangedError) a source whose SHA-256 is not the envelope's `sourcePdfHash`.
  * `images` holds the PNG of each drawn signature by its field's `imageKey`.
  */
