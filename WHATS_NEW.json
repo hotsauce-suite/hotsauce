@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "0.76.0",
+      "date": "2026-12-08",
+      "notes": [
+        {
+          "text": "Click a meeting under Coming up on Meetings home to see its prep: your last meetings with those people and what was decided, open tasks and action items with them, docs that mention them, and a line on each guest from outside"
+        },
+        {
+          "text": "Ask for a fuller brief on the prep card writes a cited brief in Ask"
+        },
+        {
+          "text": "Meeting reminders now say what you agreed last time and how many tasks are open"
+        },
+        {
+          "text": "The reminder and the Take notes card when a call starts show the meeting's prep in one line",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.75.0",
       "date": "2026-12-08",
       "notes": [
