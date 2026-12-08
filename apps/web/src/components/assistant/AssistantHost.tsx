@@ -7,6 +7,8 @@ import { useShortcut } from '../../keyboard/shortcuts'
 import { useOnline } from '../../lib/connection'
 import { Icon } from '../Icon'
 import { needsConnection } from '../Offline'
+import { MacRecipes } from '../recipes/MacRecipes'
+import { findRecipe, runRecipe } from '../recipes/store'
 import { closeAssistant, openAssistant, toggleAssistant, useAssistantState } from './state'
 
 const AssistantPanel = lazy(() => import('./AssistantPanel'))
@@ -20,7 +22,14 @@ export function AssistantHost({ page, compact }: { page: PageContext | null; com
   const online = useOnline()
   const [loaded, setLoaded] = useState(false)
   // On a whiteboard the board's help button sits in the bottom-right corner: sit above it.
-  const onBoard = /^\/boards\/[^/]+\/[^/]+/.test(useLocation().pathname)
+  const { pathname } = useLocation()
+  const onBoard = /^\/boards\/[^/]+\/[^/]+/.test(pathname)
+  // On a phone, Meetings home and a meeting note have an ask bar and recipe chips at their foot:
+  // sit above them.
+  const overAskBar =
+    pathname === '/meetings' ||
+    pathname === '/meetings/' ||
+    (pathname.startsWith('/meetings/') && (page?.path.startsWith('meetings/') ?? false))
   if (open && !loaded) setLoaded(true)
 
   // The phone's Ask shortcut (lib/phoneShortcuts.ts) opens any page with ?ask=1: open the panel
@@ -32,6 +41,17 @@ export function AssistantHost({ page, compact }: { page: PageContext | null; com
     const rest = new URLSearchParams(search)
     rest.delete('ask')
     setSearch(rest, { replace: true })
+  }, [search, setSearch])
+
+  // ?recipe=<id> (the Mac app's Recipes menus, docs/PLAN-recipes.md R12): run it in Ask, then
+  // tidy the address. An unknown id just opens Ask.
+  useEffect(() => {
+    const id = search.get('recipe')
+    if (!id) return
+    const rest = new URLSearchParams(search)
+    rest.delete('recipe')
+    setSearch(rest, { replace: true })
+    void findRecipe(id).then((recipe) => (recipe ? runRecipe(recipe) : openAssistant()))
   }, [search, setSearch])
 
   // ⌘J / Ctrl+J, through the app's one key listener (keyboard/catalog.ts).
@@ -55,6 +75,7 @@ export function AssistantHost({ page, compact }: { page: PageContext | null; com
 
   return (
     <>
+      <MacRecipes />
       {open ? null : (
         <button
           type="button"
@@ -63,7 +84,7 @@ export function AssistantHost({ page, compact }: { page: PageContext | null; com
           aria-keyshortcuts={ariaKeys('mod+j')}
           {...needsConnection(online, `Ask the assistant (${formatSpec('mod+j').join('')})`)}
           onClick={() => openAssistant()}
-          className={`fixed right-4 z-30 flex size-11 disabled:opacity-50 items-center justify-center rounded-full border border-ash bg-paper-raised text-ink shadow-float hover:bg-paper-sunk ${compact ? (onBoard ? 'bottom-[calc(9rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]') : onBoard ? 'bottom-20' : 'bottom-4'}`}
+          className={`fixed right-4 z-30 flex size-11 disabled:opacity-50 items-center justify-center rounded-full border border-ash bg-paper-raised text-ink shadow-float hover:bg-paper-sunk ${compact ? (onBoard ? 'bottom-[calc(9rem+env(safe-area-inset-bottom))]' : overAskBar ? 'bottom-[calc(14rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]') : onBoard ? 'bottom-20' : 'bottom-4'}`}
         >
           <Icon name="sparkle" className="size-5" />
         </button>

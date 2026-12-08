@@ -19,6 +19,7 @@ import { Icon } from '../../components/Icon'
 import { ListBar, ListColumn, listHeading, matchesName } from '../../components/ListBar'
 import { LoadError } from '../../components/LoadError'
 import { MainButton } from '../../components/PageHeader'
+import { RecipeAskBar } from '../../components/recipes/RecipeAskBar'
 import { useListKeys } from '../../keyboard/listKeys'
 import { meetingUrl } from '../../lib/paths'
 import { useSession } from '../../state/session'
@@ -286,6 +287,7 @@ export default function MeetingsHome() {
           )}
         </ListColumn>
       </div>
+      <RecipeAskBar placeholder="Ask anything, or type / for a recipe" />
     </>
   )
 }

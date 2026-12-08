@@ -19,6 +19,7 @@ import { meetingHandlers } from './meetingHandlers'
 import { FakeNotes, noteHandlers } from './noteHandlers'
 import { peopleHandlers } from './peopleHandlers'
 import { recapHandlers } from './recapHandlers'
+import { recipeHandlers } from './recipeHandlers'
 import { seed, seedPersonal } from './seed'
 import { FakeSign, seedSign, signHandlers } from './signHandlers'
 import { slideHandlers } from './slideHandlers'
@@ -648,6 +649,7 @@ function createHandlers(
   )
   handlers.push(...todayHandlers())
   handlers.push(...breakHandlers())
+  handlers.push(...recipeHandlers())
   handlers.push(...themeHandlers({ principal, latencyMs }))
   handlers.push(...slideHandlers({ principal, latencyMs }))
   handlers.push(...checkinHandlers({ principal }))

@@ -11,6 +11,7 @@ import { hotsauceSocket } from '../api/ws'
 import { forgetPins } from '../apps/pins'
 import { resetBreaksForTests } from '../breaks/breaks'
 import { resetBreakSettingsForTests } from '../breaks/settings'
+import { resetRecipes } from '../components/recipes/store'
 import { resetConnectionForTests } from '../lib/connection'
 import { resetMusicForTests } from '../music/player'
 import { resetMockApi, server, TEST_USER } from './mockServer'
@@ -55,6 +56,7 @@ afterEach(() => {
   forgetMemberPhotos()
   reloadDelight()
   resetMusicForTests()
+  resetRecipes()
   resetBreaksForTests()
   resetBreakSettingsForTests()
   forgetPins()

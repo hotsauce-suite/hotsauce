@@ -41,6 +41,7 @@ import {
   publicBookingRoutes,
   publicRoutes,
   recapRoutes,
+  recipeRoutes,
   searchRoutes,
   setupRoutes,
   shareRoutes,
@@ -105,6 +106,7 @@ export function createApp(deps: AppDeps) {
     .route('/api', boardRoutes(deps))
     .route('/api', todayRoutes(deps))
     .route('/api', breakRoutes(deps))
+    .route('/api', recipeRoutes(deps))
     .route('/api', peopleRoutes(deps))
     .route('/api', bookingRoutes(deps))
     .route('/api', driveRoutes(deps))

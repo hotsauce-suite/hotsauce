@@ -160,7 +160,9 @@ An AI assistant on every page. Press ⌘J (Ctrl+J), or the round button in the c
 anything in your workspace: “What did we decide about pricing?”, “Prep me for my next meeting”,
 “Turn this meeting’s action items into tasks”. It’s named after your workspace (“Ask Acme”), knows the
 doc or meeting you have open, answers with links to what it used, and makes docs, tasks and notes
-when you ask, each with an Undo. Deleting or moving a file, sharing a link or publishing a page waits for your Confirm. It works through
+when you ask, each with an Undo. **Recipes** keep the questions you ask often one click away: chips in
+Ask, on meeting notes and at the foot of Meetings home, or type `/` to pick one; save any question as a
+recipe for yourself or the whole team. Deleting or moving a file, sharing a link or publishing a page waits for your Confirm. It works through
 the same tools as [the MCP server](docs/mcp.md), as you, so it sees only what you can see. An admin
 can also let it read chosen team chat rooms (Ember, Campfire, or any chat whose bots have a room
 address): switch on **Read for context** for a room in Settings → Workspace → Chat rooms, and its
