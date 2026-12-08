@@ -24,11 +24,12 @@ export function AssistantHost({ page, compact }: { page: PageContext | null; com
   // On a whiteboard the board's help button sits in the bottom-right corner: sit above it.
   const { pathname } = useLocation()
   const onBoard = /^\/boards\/[^/]+\/[^/]+/.test(pathname)
-  // Meetings home has its own ask bar at its foot, which asks Ask: no corner button there. On a
-  // phone, a meeting note's ask bar and recipe chips fill the foot: sit above them.
-  const onMeetingsHome = pathname === '/meetings' || pathname === '/meetings/'
-  const onMeetingNote =
-    pathname.startsWith('/meetings/') && (page?.path.startsWith('meetings/') ?? false)
+  // On a phone, Meetings home and a meeting note have an ask bar and recipe chips at their foot:
+  // sit above them.
+  const overAskBar =
+    pathname === '/meetings' ||
+    pathname === '/meetings/' ||
+    (pathname.startsWith('/meetings/') && (page?.path.startsWith('meetings/') ?? false))
   if (open && !loaded) setLoaded(true)
 
   // The phone's Ask shortcut (lib/phoneShortcuts.ts) opens any page with ?ask=1: open the panel
@@ -75,7 +76,7 @@ export function AssistantHost({ page, compact }: { page: PageContext | null; com
   return (
     <>
       <MacRecipes />
-      {open || onMeetingsHome ? null : (
+      {open ? null : (
         <button
           type="button"
           data-testid="assistant-open"
@@ -83,7 +84,7 @@ export function AssistantHost({ page, compact }: { page: PageContext | null; com
           aria-keyshortcuts={ariaKeys('mod+j')}
           {...needsConnection(online, `Ask the assistant (${formatSpec('mod+j').join('')})`)}
           onClick={() => openAssistant()}
-          className={`fixed right-4 z-30 flex size-11 disabled:opacity-50 items-center justify-center rounded-full border border-ash bg-paper-raised text-ink shadow-float hover:bg-paper-sunk ${compact ? (onBoard ? 'bottom-[calc(9rem+env(safe-area-inset-bottom))]' : onMeetingNote ? 'bottom-[calc(14rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]') : onBoard ? 'bottom-20' : 'bottom-4'}`}
+          className={`fixed right-4 z-30 flex size-11 disabled:opacity-50 items-center justify-center rounded-full border border-ash bg-paper-raised text-ink shadow-float hover:bg-paper-sunk ${compact ? (onBoard ? 'bottom-[calc(9rem+env(safe-area-inset-bottom))]' : overAskBar ? 'bottom-[calc(14rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]') : onBoard ? 'bottom-20' : 'bottom-4'}`}
         >
           <Icon name="sparkle" className="size-5" />
         </button>
