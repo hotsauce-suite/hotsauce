@@ -74,6 +74,11 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     /// The page's background music, as it last said (docs/PLAN-background-music.md M9); nil until
     /// a page with the player has loaded.
     private(set) var music: MusicBridge.State?
+    /// The member's recipes, as the page last said (docs/PLAN-recipes.md R13); kept between
+    /// launches so the menus have them before the page loads.
+    private(set) var recipes: [RecipesBridge.Recipe] = RecipesBridge.restore(
+        UserDefaults.standard.array(forKey: RecipesBridge.defaultsKey)
+    )
     /// Screen breaks (docs/PLAN-breaks.md): what the page posts, and the app's own recordings.
     var breaksMessage: ((BreaksBridge.Message) -> Void)?
     var holdBreaks: ((String, Bool) -> Void)?
@@ -120,6 +125,8 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         configuration.userContentController.add(WeakScriptHandler(self), name: DocExport.saveHandlerName)
         // The background music's player tells the app what it's doing, for the menus (M9).
         configuration.userContentController.add(WeakScriptHandler(self), name: MusicBridge.handlerName)
+        // The member's recipes, for the Recipes submenus (docs/PLAN-recipes.md R13).
+        configuration.userContentController.add(WeakScriptHandler(self), name: RecipesBridge.handlerName)
         // Screen breaks: the page's settings and recording state; the app keeps the timer.
         configuration.userContentController.add(WeakScriptHandler(self), name: BreaksBridge.handlerName)
         // Presenting a Doc as slides: how many displays, and the main window's full screen.
@@ -1003,6 +1010,13 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         if message.name == "hearthSignIn" { return signInWithBrowser() }
         if message.name == DocExport.saveHandlerName { return savePosted(message.body) }
         if message.name == MusicBridge.handlerName { return musicPosted(message.body) }
+        if message.name == RecipesBridge.handlerName {
+            if let list = RecipesBridge.parse(message.body) {
+                recipes = list
+                UserDefaults.standard.set(RecipesBridge.stored(list), forKey: RecipesBridge.defaultsKey)
+            }
+            return
+        }
         if message.name == SlidesBridge.handlerName {
             if case let .fullScreen(on) = SlidesBridge.parse(message.body) { setFullScreenForSlides(on) }
             return

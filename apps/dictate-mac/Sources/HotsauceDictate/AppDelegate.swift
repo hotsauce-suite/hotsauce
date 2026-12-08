@@ -559,6 +559,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
         for entry in quickActionItems() { menu.addItem(entry) }
+        if let recipes = recipesItem() { menu.addItem(recipes) }
         // In season only, like the web's Today banner (docs/PLAN-year-in-review.md R12).
         if YearInReview.seasonYear(Date()) != nil {
             menu.addItem(.separator())
@@ -573,6 +574,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.tag = index
             return entry
         }
+    }
+
+    /// A Recipes submenu with the member's recipes (docs/PLAN-recipes.md R13); nil until the page
+    /// has told the app what they are.
+    private func recipesItem() -> NSMenuItem? {
+        let recipes = suite.recipes
+        guard !recipes.isEmpty else { return nil }
+        let submenu = NSMenu(title: RecipesBridge.menuTitle)
+        for recipe in recipes {
+            let entry = item(recipe.name, #selector(runRecipe(_:)))
+            entry.representedObject = recipe.id
+            submenu.addItem(entry)
+        }
+        let parent = NSMenuItem(title: RecipesBridge.menuTitle, action: nil, keyEquivalent: "")
+        parent.submenu = submenu
+        return parent
+    }
+
+    @objc private func runRecipe(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        suite.show()
+        suite.open(path: RecipesBridge.path(for: id))
     }
 
     @objc private func runQuickAction(_ sender: NSMenuItem) {
@@ -768,6 +792,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         for entry in quickActionItems() { menu.addItem(entry) }
+        if let recipes = recipesItem() { menu.addItem(recipes) }
         menu.addItem(.separator())
         menu.addItem(item("Open \(Brand.name)", #selector(showSuite)))
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
