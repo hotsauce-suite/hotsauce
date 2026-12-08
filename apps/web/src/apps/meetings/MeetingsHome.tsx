@@ -452,7 +452,7 @@ function UnsavedRow({ session, now }: { session: MeetingSession; now: number }) 
 
 function EventRow({ event, now }: { event: CalendarEvent; now: number }) {
   const session = useSession()
-  // Click a meeting for its prep (PLAN-meeting-prep R7); `?prep=<id>` opens one from a reminder.
+  // Click a meeting for its prep (PLAN-meeting-prep R7); `?prep=<id>` opens one from a link.
   const [params] = useSearchParams()
   const [open, setOpen] = useState(() => params.get('prep') === event.id)
   const start = Date.parse(event.start)
@@ -480,7 +480,7 @@ function EventRow({ event, now }: { event: CalendarEvent; now: number }) {
           type="button"
           data-testid="prep-toggle"
           aria-expanded={open}
-          aria-controls={`prep-${event.id}`}
+          aria-controls={open ? `prep-${event.id}` : undefined}
           title={open ? 'Hide prep' : 'Show prep for this meeting'}
           onClick={() => setOpen((o) => !o)}
           className="flex max-w-full items-center gap-1.5 text-left font-medium text-ink hover:text-ember-strong"

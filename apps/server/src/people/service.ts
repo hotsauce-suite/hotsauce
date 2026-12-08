@@ -106,6 +106,8 @@ export const PREP_MEETINGS = 3
 export const PREP_TASKS = 8
 export const PREP_ACTION_ITEMS = 6
 export const PREP_DOCS = 3
+/** Attendees whose names are looked for in docs and task titles: a big all-hands stops here. */
+export const PREP_PEOPLE = 25
 
 /** Meeting prep for one calendar event (docs/PLAN-meeting-prep.md R1–R6). */
 export interface MeetingPrep {
@@ -292,7 +294,9 @@ export class People {
     const start = Date.parse(event.start)
 
     // Earlier notes: the same series first, then any sharing someone else in the meeting.
-    const candidates: Array<MeetingRef & { time: number; series: boolean; shared: number }> = []
+    const candidates: Array<
+      MeetingRef & { time: number; series: boolean; shared: number; eventId: string | null }
+    > = []
     for (const s of g.spaces) {
       for (const file of index.listFiles({ space: s.name, kind: 'meeting' })) {
         const fm = file.frontmatter
@@ -315,6 +319,7 @@ export class People {
           time,
           series,
           shared,
+          eventId: typeof fm.calendar_event_id === 'string' ? fm.calendar_event_id : null,
         })
       }
     }
@@ -323,7 +328,7 @@ export class People {
     const chosen = candidates
       .sort((a, b) => Number(b.series) - Number(a.series) || b.time - a.time)
       .filter((m) => {
-        const key = `${m.date}\n${m.title}`
+        const key = m.eventId ? `event\n${m.eventId}` : `${m.date}\n${m.title}`
         if (seen.has(key)) return false
         seen.add(key)
         return true
@@ -353,6 +358,7 @@ export class People {
     const fromNotes = new Set(meetings.map((m) => `${m.space}\n${m.path}`))
     // Tasks go only to members, so a guest's show as the member's own tasks that name them.
     const firstNames = others
+      .slice(0, PREP_PEOPLE)
       .map((e) => {
         const a = g.byEmail.get(e)
         const name =
@@ -386,12 +392,14 @@ export class People {
 
     // Docs naming someone by their full name; a bare first name would match too much.
     const names = others
+      .slice(0, PREP_PEOPLE)
       .map((e) => g.byEmail.get(e))
       .map((a) => (a ? this.#summary(a, g).name : null))
       .filter((n): n is string => !!n && /\S\s+\S/.test(n))
     const docs: MeetingPrep['docs'] = []
     const spaceNames = g.spaces.map((s) => s.name)
     for (const name of names) {
+      if (docs.length >= PREP_DOCS) break
       for (const hit of index.search(`"${name.replace(/"/g, '')}"`, {
         spaces: spaceNames,
         kinds: ['docs'],

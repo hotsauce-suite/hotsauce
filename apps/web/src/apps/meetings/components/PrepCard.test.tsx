@@ -63,7 +63,7 @@ describe('meeting prep on Coming up', () => {
     ).toBeInTheDocument()
   })
 
-  it('R7: ?prep=<event> opens that meeting’s prep, as a reminder does', async () => {
+  it('R7: ?prep=<event> opens that meeting’s prep', async () => {
     renderApp('/meetings?prep=evt-acme-sync')
     await waitFor(async () =>
       expect(within(await acmeRow()).getByTestId('prep-toggle')).toHaveAttribute(

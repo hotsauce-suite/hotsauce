@@ -12,7 +12,7 @@ const LINE_CHARS = 160
 const DECISIONS_HEADING =
   /^#{1,6}\s+(?:key\s+)?(?:decisions?|decided|what\s+we\s+decided|agreed|agreements|next\s+steps)\b/i
 const HEADING = /^#{1,6}\s/
-const NONE = /^(none|nothing)\b/i
+const NONE = /^(none|nothing)(\s+(recorded|yet|decided|agreed))?\.?$/i
 
 function clip(text: string, max = LINE_CHARS): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text

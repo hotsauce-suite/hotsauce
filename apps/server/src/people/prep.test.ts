@@ -23,6 +23,9 @@ describe('decisionsOf', () => {
     expect(decisionsOf('# Key decisions\n* Go')).toEqual(['Go'])
     expect(decisionsOf('## Decisions\nNone recorded.')).toEqual([])
     expect(decisionsOf('## Decision log\nNothing yet')).toEqual([])
+    expect(decisionsOf('## Decisions\n- Nothing ships before Q2')).toEqual([
+      'Nothing ships before Q2',
+    ])
     expect(decisionsOf('## Summary\n- Go')).toEqual([])
     expect(decisionsOf('## Next steps\n- Send the one-pager')).toEqual(['Send the one-pager'])
   })

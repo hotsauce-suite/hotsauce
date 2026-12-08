@@ -18,10 +18,16 @@ export function briefPrompt(event: CalendarEvent, me: string | undefined): strin
     .map((a) => (a.name ? `${a.name} <${a.email}>` : a.email))
     .join(', ')
   return (
-    `Prep me for my meeting "${event.title}" on ${dayLabel(start)} at ${timeLabel(start)}` +
+    `Prep me for my meeting "${event.title}" ${when(start)} at ${timeLabel(start)}` +
     `${who ? ` with ${who}` : ''}. What did we last discuss and decide, what's still open, ` +
     'and what should I know about anyone from outside? Cite each note, task or doc you use.'
   )
+}
+
+/** "today", "tomorrow", or "on Thu, Dec 10", to read in a sentence. */
+function when(start: Date): string {
+  const label = dayLabel(start)
+  return label === 'Today' || label === 'Tomorrow' ? label.toLowerCase() : `on ${label}`
 }
 
 /** Plain month and day for a past note. */
@@ -40,10 +46,12 @@ function shortDate(iso: string): string {
 export function PrepCard({ event, me }: { event: CalendarEvent; me: string | undefined }) {
   const [prep, setPrep] = useState<MeetingPrep | null>(null)
   const [failed, setFailed] = useState(false)
+  // The calendar reloads every minute with new objects: refetch only for another event.
+  const { id, start } = event
   useEffect(() => {
     let cancelled = false
     setFailed(false)
-    calendarApi.prep(event).then(
+    calendarApi.prep({ id, start }).then(
       (p) => {
         if (!cancelled) setPrep(p)
       },
@@ -54,7 +62,7 @@ export function PrepCard({ event, me }: { event: CalendarEvent; me: string | und
     return () => {
       cancelled = true
     }
-  }, [event])
+  }, [id, start])
 
   const ask = (
     <button

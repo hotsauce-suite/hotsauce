@@ -105,12 +105,19 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         planner.remindedMeeting(at: now)
     }
 
-    /// The meeting's prep in one line, when the suite has something to say; asked once per reminder.
+    /// The meeting's prep in one line, when the suite has something to say; asked once per
+    /// reminder and waited on for at most 3 seconds, so a slow answer never holds the reminder.
     private func prepLine(_ meeting: UpcomingMeeting) async -> String? {
-        guard let result = await suite.apiGet(meeting.prepAPIPath), result.status == 200,
-              let body = result.body
-        else { return nil }
-        return UpcomingMeeting.prepLine(from: body)
+        let box = PrepAnswer()
+        Task { @MainActor in
+            if let result = await self.suite.apiGet(meeting.prepAPIPath), result.status == 200,
+               let body = result.body {
+                box.line = UpcomingMeeting.prepLine(from: body)
+            }
+            box.done = true
+        }
+        for _ in 0 ..< 12 where !box.done { try? await Task.sleep(nanoseconds: 250_000_000) }
+        return box.done ? box.line : nil
     }
 
     /// The prep line the reminder for this meeting carried, for the call card that replaces it.
@@ -202,4 +209,11 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             completionHandler()
         }
     }
+}
+
+/// A prep answer that may arrive after the reminder stopped waiting for it.
+@MainActor
+private final class PrepAnswer {
+    var line: String?
+    var done = false
 }
