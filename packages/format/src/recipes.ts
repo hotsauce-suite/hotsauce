@@ -44,7 +44,9 @@ export function parseRecipe(text: string, id: string): RecipeFile | null {
   const hidden = data.hidden === true
   const prompt = body.trim()
   if (!hidden && prompt === '') return null
-  const name = typeof data.name === 'string' && data.name.trim() !== '' ? data.name.trim() : id
+  const named = typeof data.name === 'string' && data.name.trim() !== '' ? data.name.trim() : id
+  // A hand-written file may run long; every place that shows it expects a short name.
+  const name = named.length > RECIPE_NAME_MAX ? `${named.slice(0, RECIPE_NAME_MAX - 1)}…` : named
   return { id, name, prompt, meeting: data.meeting === true, hidden }
 }
 

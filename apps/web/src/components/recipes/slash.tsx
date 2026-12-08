@@ -21,6 +21,8 @@ export function useRecipeSlash(
   const [active, setActive] = useState(0)
   const [closedFor, setClosedFor] = useState<string | null>(null)
   const query = slashQuery(value)
+  // Escape closes the list for what's typed; once the box no longer starts with "/", forget it.
+  if (closedFor !== null && query === null) setClosedFor(null)
   const items = query === null || closedFor === value ? [] : matchRecipes(recipes ?? [], query)
   const open = items.length > 0
   const current = Math.min(active, Math.max(items.length - 1, 0))

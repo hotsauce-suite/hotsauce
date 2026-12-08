@@ -33,7 +33,7 @@ public enum RecipesBridge {
               let name = dict["name"] as? String
         else { return nil }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= 60 else { return nil }
+        guard !trimmed.isEmpty, trimmed.count <= 80 else { return nil }
         return Recipe(id: id, name: trimmed)
     }
 

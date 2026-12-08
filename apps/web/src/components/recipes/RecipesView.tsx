@@ -19,8 +19,15 @@ export function RecipesView({
 }) {
   const recipes = useRecipes()
   const [notice, setNotice] = useState<string | null>(null)
+  // A team recipe goes for everyone: its Remove asks once more, in place.
+  const [confirming, setConfirming] = useState<string | null>(null)
 
   const remove = async (recipe: Recipe) => {
+    if (recipe.source === 'team' && confirming !== recipe.id) {
+      setConfirming(recipe.id)
+      return
+    }
+    setConfirming(null)
     setNotice(null)
     try {
       await recipesApi.remove(recipe)
@@ -86,14 +93,26 @@ export function RecipesView({
                 >
                   <Icon name="pencil" className="size-3.5" />
                 </button>
-                <button
-                  type="button"
-                  aria-label={`Remove “${r.name}”`}
-                  onClick={() => void remove(r)}
-                  className="flex size-7 items-center justify-center rounded-lg text-ink-faint hover:bg-paper hover:text-ink"
-                >
-                  <Icon name="trash" className="size-3.5" />
-                </button>
+                {confirming === r.id && r.source === 'team' ? (
+                  <button
+                    type="button"
+                    data-testid="recipe-remove-confirm"
+                    onClick={() => void remove(r)}
+                    onBlur={() => setConfirming(null)}
+                    className="shrink-0 rounded-lg border border-ash px-2 py-1 text-xs text-ink hover:bg-paper"
+                  >
+                    Remove for everyone
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={`Remove “${r.name}”`}
+                    onClick={() => void remove(r)}
+                    className="flex size-7 items-center justify-center rounded-lg text-ink-faint hover:bg-paper hover:text-ink"
+                  >
+                    <Icon name="trash" className="size-3.5" />
+                  </button>
+                )}
               </div>
               <p className="truncate text-xs text-ink-faint">{r.prompt}</p>
             </li>

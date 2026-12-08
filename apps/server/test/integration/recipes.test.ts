@@ -154,6 +154,16 @@ describe('Recipes', () => {
     expect((await list(BOB)).map((r) => r.id)).toContain('prep-my-day')
   })
 
+  it('R5: removing a changed starter does not bring the original back', async () => {
+    await call('PUT', '/api/recipes/starter/prep-my-day', ALICE, { name: 'Mine', prompt: 'x' })
+    expect((await call('DELETE', '/api/recipes/personal/prep-my-day', ALICE)).status).toBe(204)
+    expect((await list(ALICE)).map((r) => r.id)).not.toContain('prep-my-day')
+
+    await call('PUT', '/api/recipes/starter/my-open-to-dos', BOB, { name: 'Ours', prompt: 'y' })
+    // Bob's change is personal; Alice still has the starter and removes it for herself only.
+    expect((await list(ALICE)).find((r) => r.id === 'my-open-to-dos')?.source).toBe('starter')
+  })
+
   it('R6: bad input is a 400, an unknown recipe a 404', async () => {
     expect(
       (await call('POST', '/api/recipes', ALICE, { name: '', prompt: 'x', where: 'team' })).status,

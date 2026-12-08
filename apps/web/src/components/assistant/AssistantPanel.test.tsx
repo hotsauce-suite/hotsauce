@@ -148,7 +148,10 @@ describe('recipes in the assistant panel (PLAN-recipes)', () => {
     await userEvent.click(screen.getByTestId('recipe-save'))
     expect(await screen.findByText('Replies I’m owed')).toBeInTheDocument()
 
+    // A team recipe goes for everyone, so its Remove asks once more.
     await userEvent.click(screen.getByRole('button', { name: 'Remove “Replies I’m owed”' }))
+    expect(screen.getByText('Replies I’m owed')).toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('recipe-remove-confirm'))
     await waitFor(() => expect(screen.queryByText('Replies I’m owed')).not.toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: 'Remove “Prep my day”' }))
     await waitFor(() => expect(screen.queryByText('Prep my day')).not.toBeInTheDocument())

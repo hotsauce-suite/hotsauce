@@ -37,7 +37,11 @@ export function recipeHandlers(): AnyHandler[] {
           })
       }
     }
-    return [...merged.values()]
+    const order = new Map(STARTER_RECIPES.map((r, i) => [r.id, i]))
+    const rank = (r: Recipe) => order.get(r.id) ?? Number.POSITIVE_INFINITY
+    return [...merged.values()].sort((a, b) =>
+      rank(a) !== rank(b) ? rank(a) - rank(b) : a.name.localeCompare(b.name),
+    )
   }
 
   const check = (body: Record<string, unknown> | null) => {
@@ -97,8 +101,9 @@ export function recipeHandlers(): AnyHandler[] {
       const me = who(request)
       const current = list(me).find((r) => r.id === params.id && r.source === params.source)
       if (!current) return missing()
-      if (current.source === 'starter') {
-        put({ ...current, source: 'personal', owner: me, hidden: true })
+      if (STARTER_RECIPES.some((r) => r.id === current.id)) {
+        const source = current.source === 'starter' ? 'personal' : current.source
+        put({ ...current, source, owner: me, hidden: true })
       } else {
         const at = stored.findIndex(
           (r) =>

@@ -21,7 +21,7 @@ struct RecipesBridgeTests {
         let recipes = RecipesBridge.parse(["recipes": [
             ["id": "../x", "name": "Bad id"],
             ["id": "ok", "name": ""],
-            ["id": "long", "name": String(repeating: "a", count: 61)],
+            ["id": "long", "name": String(repeating: "a", count: 81)],
             ["id": "fine", "name": "Fine"],
             "string",
         ]])

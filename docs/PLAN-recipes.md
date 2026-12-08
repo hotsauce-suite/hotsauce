@@ -45,8 +45,10 @@ Each maps to a test, named in brackets when built.
   sorted starters first, then by name. [server recipes.test]
 - R4. Saving writes `.hearth/recipes/<id>.md` in the chosen space with a slug id from the name;
   a name already used gets `-2`. Editing keeps the id. [server recipes.test]
-- R5. Removing a team or personal recipe deletes its file; removing a starter (or a team recipe
-  from Just me) writes a hidden file in the personal space. [server recipes.test]
+- R5. Removing a team or personal recipe deletes its file; removing a starter writes a hidden file
+  in the personal space, and removing a changed starter hides it in the space that changed it, so
+  the starter doesn't come back. Removing a team recipe asks once more ("Remove for everyone").
+  [server recipes.test, AssistantPanel.test]
 - R6. `/api/recipes` GET, POST, PUT `/:space/:id`, DELETE `/:space/:id`; bad input is a 400.
   [server api recipes.test]
 - R7. Ask shows the chips when empty; a chip runs its question with the page attached; a blank
@@ -54,12 +56,13 @@ Each maps to a test, named in brackets when built.
 - R8. `/` at the start of Ask's box lists recipes filtered by what follows; Enter runs the
   highlighted one; Escape closes the list. [AssistantPanel.test]
 - R9. Save as recipe under a question creates it; Recipes view edits and removes. [AssistantPanel.test]
-- R10. A meeting note shows the `meeting` recipes above its ask bar, and `/` there lists them;
-  each opens Ask with the note attached. [ChatPanel.test]
+- R10. A meeting note shows the `meeting` recipes above its ask bar, and `/` there (and on Ask
+  across meetings) lists every recipe; each opens Ask with the note attached. [ChatPanel.test]
 - R11. Meetings home has the ask bar at its foot: chips, and typing then Enter asks Ask.
   [MeetingsHome.test]
-- R12. `?recipe=<id>` opens Ask and runs that recipe, then leaves the address. [AssistantHost.test]
+- R12. `?recipe=<id>` opens Ask and runs that recipe, then leaves the address. [components/recipes/recipes.test]
 - R13. The page posts `{ recipes: [{ id, name }] }` to the Mac app; the app reads it strictly and
-  its Recipes submenu opens `/today?recipe=<id>`. [RecipesBridgeTests.swift, macBridge.test]
+  its Recipes submenu opens `/today?recipe=<id>`. [RecipesBridgeTests.swift, components/recipes/recipes.test]
 - R14. The demo (demo.hotsauce.work) has the starter recipes. [mocks]
-- R15. One browser journey: open Ask, click My open to-dos, see the question asked. [e2e recipes]
+- R15. One browser journey: a chip on Meetings home runs in Ask; Save as recipe for the team; it
+  shows as a chip and runs from /. [e2e recipes.spec]

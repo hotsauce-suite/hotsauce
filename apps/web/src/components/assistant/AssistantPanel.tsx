@@ -106,10 +106,12 @@ export default function AssistantPanel({
   const [info, setInfo] = useState<AssistantInfo | null>(null)
   const [view, setView] = useState<'chat' | 'history' | 'recipes' | 'editor'>('chat')
   // What the recipe editor opens on: a recipe to change, or a question to save as a new one.
-  const [editing, setEditing] = useState<{ recipe: Recipe | null; prompt: string }>({
-    recipe: null,
-    prompt: '',
-  })
+  const [editing, setEditing] = useState<{
+    recipe: Recipe | null
+    prompt: string
+    /** Where Cancel goes back to. */
+    from: 'chat' | 'recipes'
+  }>({ recipe: null, prompt: '', from: 'recipes' })
   const recipes = useRecipes()
   const [conversationId, setConversationId] = useState(newConversationId)
   const [messages, setMessages] = useState<DisplayMessage[]>([])
@@ -200,7 +202,9 @@ export default function AssistantPanel({
     if (!open) return
     const prompt = takePrompt()
     if (prompt) {
-      void send(prompt, { fresh: true })
+      // Mid-answer, a new question would be dropped: leave it in the box to send next.
+      if (busy) setInput(prompt)
+      else void send(prompt, { fresh: true })
       return
     }
     const draft = takeDraft()
@@ -218,6 +222,11 @@ export default function AssistantPanel({
   /** A recipe picked inside the panel: asked in this conversation, or put in the box to finish. */
   const pickRecipe = (recipe: Recipe) => {
     setView('chat')
+    // Mid-answer, a recipe can't be sent yet: leave its question in the box to send next.
+    if (busy && !recipe.fill) {
+      setInput(recipe.prompt)
+      return
+    }
     if (recipe.fill) {
       const draft = recipeDraft(recipe.prompt)
       setInput(draft)
@@ -233,8 +242,8 @@ export default function AssistantPanel({
     pickRecipe(recipe)
   })
 
-  const editRecipe = (recipe: Recipe | null, prompt = '') => {
-    setEditing({ recipe, prompt })
+  const editRecipe = (recipe: Recipe | null, prompt = '', from: 'chat' | 'recipes' = 'recipes') => {
+    setEditing({ recipe, prompt, from })
     setView('editor')
   }
 
@@ -384,7 +393,7 @@ export default function AssistantPanel({
         <RecipeEditor
           recipe={editing.recipe}
           prompt={editing.prompt}
-          onDone={() => setView('recipes')}
+          onDone={(saved) => setView(saved ? 'recipes' : editing.from)}
         />
       ) : view === 'history' ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="assistant-history">
@@ -454,7 +463,7 @@ export default function AssistantPanel({
                     data-testid="save-as-recipe"
                     aria-label="Save as recipe"
                     title="Save as recipe"
-                    onClick={() => editRecipe(null, m.text)}
+                    onClick={() => editRecipe(null, m.text, 'chat')}
                     className="ml-1 flex size-7 shrink-0 items-center justify-center self-center rounded-lg text-ink-faint opacity-60 hover:bg-paper-sunk hover:text-ink hover:opacity-100 focus-visible:opacity-100"
                   >
                     <Icon name="book" className="size-3.5" />

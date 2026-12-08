@@ -104,20 +104,22 @@ export class Recipes {
     return view({ id, ...recipe, hidden: false }, where)
   }
 
-  /** Deletes a team or personal recipe's file; a starter is hidden for this member. */
+  /**
+   * Deletes a team or personal recipe's file. A starter is hidden instead (for this member, or
+   * for the team when the team had changed it), so it doesn't come back from underneath.
+   */
   async remove(principal: Principal, source: string, id: string): Promise<void> {
     const current = await this.#find(principal, source, id)
-    if (current.source === 'starter') {
-      await this.#write(
-        principal,
-        'personal',
-        id,
-        { name: current.name, prompt: '', meeting: false, hidden: true },
-        'remove',
-      )
-      return
-    }
-    await this.#write(principal, current.source, id, null, 'remove', current.name)
+    const where = current.source === 'starter' ? 'personal' : current.source
+    const hide = STARTER_RECIPES.some((r) => r.id === id)
+    await this.#write(
+      principal,
+      where,
+      id,
+      hide ? { name: current.name, prompt: '', meeting: false, hidden: true } : null,
+      'remove',
+      current.name,
+    )
   }
 
   async #find(principal: Principal, source: string, id: string): Promise<RecipeView> {
@@ -199,12 +201,15 @@ function checkInput(input: unknown): RecipeInput {
   const prompt = typeof o.prompt === 'string' ? o.prompt.trim() : ''
   if (name === '') throw new HotsauceError('bad_request', 'Give the recipe a name')
   if (name.length > RECIPE_NAME_MAX)
-    throw new HotsauceError('bad_request', `Keep the name under ${RECIPE_NAME_MAX} characters`)
+    throw new HotsauceError(
+      'bad_request',
+      `Keep the name to ${RECIPE_NAME_MAX} characters or fewer`,
+    )
   if (prompt === '') throw new HotsauceError('bad_request', 'Write what the recipe asks')
   if (prompt.length > RECIPE_PROMPT_MAX)
     throw new HotsauceError(
       'bad_request',
-      `Keep the question under ${RECIPE_PROMPT_MAX} characters`,
+      `Keep the question to ${RECIPE_PROMPT_MAX} characters or fewer`,
     )
   return { name, prompt, meeting: o.meeting === true }
 }
