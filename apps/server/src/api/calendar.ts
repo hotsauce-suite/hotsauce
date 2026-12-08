@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
+import { findEvent } from '../meetings/calendar/types.js'
 import { coverage, matchMeetEvent, type NoteRef } from '../meetings/index.js'
 import type { AppDeps, AppEnv } from './env.js'
 import { valid } from './validate.js'
@@ -53,74 +54,92 @@ export function calendarRoutes(deps: AppDeps) {
       .sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name))
   }
 
-  return new Hono<AppEnv>()
-    .get(
-      '/calendar/upcoming',
-      valid('query', z.object({ from: Instant.optional(), to: Instant.optional() })),
-      async (c) => {
-        const query = c.req.valid('query')
-        const from = query.from ?? new Date().toISOString()
-        const to = query.to ?? new Date(Date.parse(from) + DAY_MS).toISOString()
-        return c.json(await calendar.upcoming(c.get('principal'), { from, to }))
-      },
-    )
-    .get('/calendar/status', (c) => c.json(status(c.get('principal'))))
-    .post('/calendar/refresh', async (c) => {
-      const principal = c.get('principal')
-      await calendar.refresh?.(principal, { maxAgeMs: REFRESH_MAX_AGE_MS })
-      return c.json(status(principal))
-    })
-    .get(
-      '/calendar/match',
-      valid('query', z.object({ meet: z.string().max(64).default('') })),
-      async (c) => {
+  return (
+    new Hono<AppEnv>()
+      .get(
+        '/calendar/upcoming',
+        valid('query', z.object({ from: Instant.optional(), to: Instant.optional() })),
+        async (c) => {
+          const query = c.req.valid('query')
+          const from = query.from ?? new Date().toISOString()
+          const to = query.to ?? new Date(Date.parse(from) + DAY_MS).toISOString()
+          return c.json(await calendar.upcoming(c.get('principal'), { from, to }))
+        },
+      )
+      .get('/calendar/status', (c) => c.json(status(c.get('principal'))))
+      .post('/calendar/refresh', async (c) => {
         const principal = c.get('principal')
-        const now = Date.now()
-        const events = await calendar.upcoming(principal, {
-          from: new Date(now - 12 * HOUR_MS).toISOString(),
-          to: new Date(now + 12 * HOUR_MS).toISOString(),
-        })
-        return c.json(matchMeetEvent(events, c.req.valid('query').meet, principal.email, now))
-      },
-    )
-    .get(
-      '/calendar/coverage',
-      valid('query', z.object({ from: Instant.optional(), to: Instant.optional() })),
-      async (c) => {
-        const principal = c.get('principal')
-        const query = c.req.valid('query')
-        const now = Date.now()
-        const to = query.to ?? new Date(now).toISOString()
-        const from = query.from ?? new Date(Date.parse(to) - 14 * DAY_MS).toISOString()
-        const events = await calendar.upcoming(principal, { from, to })
-        const until = Math.min(now, Date.parse(to))
-        return c.json(coverage(events, await notesByEvent(principal), principal.email, until))
-      },
-    )
-    .get('/calendar/calendars', async (c) =>
-      c.json({ calendars: await choices(c.get('principal')) }),
-    )
-    .put(
-      '/calendar/calendars',
-      valid('json', z.object({ ids: z.array(z.string().min(1).max(500)).max(50) })),
-      async (c) => {
-        const principal = c.get('principal')
-        if (!calendarSync) throw new HotsauceError('bad_request', 'This calendar has no choices')
-        const listed = await calendarSync.google.listCalendars(principal)
-        const others = new Set(listed.filter((l) => !l.primary).map((l) => l.id))
-        const primary = new Set(listed.filter((l) => l.primary).map((l) => l.id))
-        const ids = c.req.valid('json').ids.filter((id) => id !== 'primary' && !primary.has(id))
-        const unknown = ids.filter((id) => !others.has(id))
-        if (unknown.length > 0) {
-          throw new HotsauceError('bad_request', `Not one of your calendars: ${unknown.join(', ')}`)
-        }
-        calendarSync.cache.register(principal)
-        calendarSync.cache.setCalendars(principal.userId, ids)
-        // Fill the newly chosen calendars now; a failure is recorded and retried on the next pass.
-        await calendarSync.resync(principal).catch(() => {})
-        return c.json({ calendars: await choices(principal) })
-      },
-    )
+        await calendar.refresh?.(principal, { maxAgeMs: REFRESH_MAX_AGE_MS })
+        return c.json(status(principal))
+      })
+      .get(
+        '/calendar/match',
+        valid('query', z.object({ meet: z.string().max(64).default('') })),
+        async (c) => {
+          const principal = c.get('principal')
+          const now = Date.now()
+          const events = await calendar.upcoming(principal, {
+            from: new Date(now - 12 * HOUR_MS).toISOString(),
+            to: new Date(now + 12 * HOUR_MS).toISOString(),
+          })
+          return c.json(matchMeetEvent(events, c.req.valid('query').meet, principal.email, now))
+        },
+      )
+      .get(
+        '/calendar/coverage',
+        valid('query', z.object({ from: Instant.optional(), to: Instant.optional() })),
+        async (c) => {
+          const principal = c.get('principal')
+          const query = c.req.valid('query')
+          const now = Date.now()
+          const to = query.to ?? new Date(now).toISOString()
+          const from = query.from ?? new Date(Date.parse(to) - 14 * DAY_MS).toISOString()
+          const events = await calendar.upcoming(principal, { from, to })
+          const until = Math.min(now, Date.parse(to))
+          return c.json(coverage(events, await notesByEvent(principal), principal.email, until))
+        },
+      )
+      // Meeting prep for one upcoming event (docs/PLAN-meeting-prep.md): `at` is its start, which
+      // finds it in the cache without reading the whole calendar.
+      .get(
+        '/calendar/prep',
+        valid('query', z.object({ event: z.string().min(1).max(1024), at: Instant })),
+        async (c) => {
+          const principal = c.get('principal')
+          const { event: id, at } = c.req.valid('query')
+          const event = await findEvent(calendar, principal, id, new Date(at))
+          if (!event) throw new HotsauceError('not_found', 'That meeting isn’t on your calendar')
+          return c.json(await deps.people.prep(principal, event))
+        },
+      )
+      .get('/calendar/calendars', async (c) =>
+        c.json({ calendars: await choices(c.get('principal')) }),
+      )
+      .put(
+        '/calendar/calendars',
+        valid('json', z.object({ ids: z.array(z.string().min(1).max(500)).max(50) })),
+        async (c) => {
+          const principal = c.get('principal')
+          if (!calendarSync) throw new HotsauceError('bad_request', 'This calendar has no choices')
+          const listed = await calendarSync.google.listCalendars(principal)
+          const others = new Set(listed.filter((l) => !l.primary).map((l) => l.id))
+          const primary = new Set(listed.filter((l) => l.primary).map((l) => l.id))
+          const ids = c.req.valid('json').ids.filter((id) => id !== 'primary' && !primary.has(id))
+          const unknown = ids.filter((id) => !others.has(id))
+          if (unknown.length > 0) {
+            throw new HotsauceError(
+              'bad_request',
+              `Not one of your calendars: ${unknown.join(', ')}`,
+            )
+          }
+          calendarSync.cache.register(principal)
+          calendarSync.cache.setCalendars(principal.userId, ids)
+          // Fill the newly chosen calendars now; a failure is recorded and retried on the next pass.
+          await calendarSync.resync(principal).catch(() => {})
+          return c.json({ calendars: await choices(principal) })
+        },
+      )
+  )
 }
 
 /** Meeting notes by `calendar_event_id` in spaces the member reads, their own space first. */

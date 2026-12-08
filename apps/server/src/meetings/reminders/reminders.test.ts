@@ -78,6 +78,21 @@ describe('MeetingReminders', () => {
     })
   })
 
+  it('adds the meeting’s prep line to the body, and a failing prep leaves it out (PLAN-meeting-prep R10)', async () => {
+    await store.subscribe(ALICE, sub(1))
+    events = [event('a', 60_000), event('b', 60_000)]
+    const r = reminders()
+    r.prepLine = async (_p, e) => {
+      if (e.id === 'b') throw new Error('index busy')
+      return 'Last time: Run a pilot · 2 open tasks'
+    }
+    await r.tick()
+    expect(sender.sent.map((s) => s.payload.body).sort()).toEqual([
+      'It starts in about a minute.',
+      'It starts in about a minute. Last time: Run a pilot · 2 open tasks',
+    ])
+  })
+
   it('reminds an event with a meeting link even when nobody else is invited', async () => {
     await store.subscribe(ALICE, sub(1))
     events = [

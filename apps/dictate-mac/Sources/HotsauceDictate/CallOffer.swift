@@ -11,6 +11,8 @@ final class CallOffer {
     final class Model: ObservableObject {
         @Published var title = "Meeting detected"
         @Published var app = ""
+        /// The meeting's prep in one line, when the reminder had one (PLAN-meeting-prep R11).
+        @Published var detail: String?
     }
 
     private let model = Model()
@@ -53,11 +55,14 @@ final class CallOffer {
         panel.contentView = FirstClickHostingView(rootView: view)
     }
 
-    /// Shows the card for a call in `app`; `takeNotes` runs when its button is pressed.
-    func show(title: String, app: String, takeNotes: @escaping () -> Void) {
+    /// Shows the card for a call in `app`, with the meeting's prep line under it when there is
+    /// one; `takeNotes` runs when its button is pressed.
+    func show(title: String, app: String, detail: String? = nil, takeNotes: @escaping () -> Void) {
         hideWork?.cancel()
         model.title = title
         model.app = app
+        model.detail = detail?.isEmpty == false ? detail : nil
+        panel.setContentSize(NSSize(width: 356, height: model.detail == nil ? 80 : 116))
         self.takeNotes = takeNotes
         position()
         panel.orderFrontRegardless()
@@ -111,6 +116,14 @@ private struct CallOfferView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(1)
+                if let detail = model.detail {
+                    Text(detail)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("call-offer-prep")
+                }
             }
             Spacer(minLength: 4)
             Button(action: takeNotes) {
@@ -131,7 +144,7 @@ private struct CallOfferView: View {
         }
         .padding(.leading, 16)
         .padding(.trailing, 12)
-        .frame(width: 340, height: 64)
+        .frame(width: 340, height: model.detail == nil ? 64 : 100)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color(red: 0.16, green: 0.13, blue: 0.11).opacity(0.96)))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.08)))
         .overlay(alignment: .topLeading) {

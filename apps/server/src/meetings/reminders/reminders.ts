@@ -29,6 +29,12 @@ export class MeetingReminders {
   /** Each member's last calendar error, so a broken connection is logged once, not every tick. */
   readonly #calendarErrors = new Map<string, string>()
   #running: Promise<void> | null = null
+  /**
+   * The meeting's prep in one line (PLAN-meeting-prep R10), added to the reminder's body; set by
+   * services once People exists. A failure or an empty line leaves the body as it was.
+   */
+  prepLine: ((principal: Subscriber['principal'], event: CalendarEvent) => Promise<string>) | null =
+    null
 
   constructor(opts: {
     store: ReminderStore
@@ -94,9 +100,10 @@ export class MeetingReminders {
         for (const event of events) {
           const key = reminderKey(email, event)
           if (await this.#store.wasSent(key)) continue
+          const prep = this.prepLine ? await this.prepLine(principal, event).catch(() => '') : ''
           const payload = {
             title: `Take notes for “${event.title}”?`,
-            body: 'It starts in about a minute.',
+            body: prep ? `It starts in about a minute. ${prep}` : 'It starts in about a minute.',
             url: `/meetings/start?event=${encodeURIComponent(event.id)}`,
             tag: `meeting-${event.id}`,
           }

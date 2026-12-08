@@ -23,6 +23,7 @@ import type {
   CreateSessionBody,
   EnhanceResult,
   MeetingFilters,
+  MeetingPrep,
   MeetingSession,
   MeetingSummary,
   MeetingTemplate,
@@ -213,6 +214,24 @@ export function transcriptText(
 /** The transcript that sits next to a note, by the `meetingPaths` naming. */
 export const transcriptPathOf = (notePath: string) => notePath.replace(/\.md$/i, '.transcript.md')
 
+/** The lines under a note's Decisions or Next steps heading (the server's decisionsOf). */
+function fakeDecisions(body: string): string[] {
+  const out: string[] = []
+  let inside = false
+  for (const raw of body.split('\n')) {
+    const line = raw.trim()
+    if (/^#{1,6}\s/.test(line)) {
+      if (inside) break
+      inside = /^#{1,6}\s+(decisions?|agreed|next\s+steps)\b/i.test(line)
+      continue
+    }
+    const text = line.replace(/^([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/, '').trim()
+    if (inside && text && !text.startsWith('<!--') && !/^none\b/i.test(text)) out.push(text)
+    if (out.length === 3) break
+  }
+  return out
+}
+
 const isNotePath = (path: string) =>
   path.startsWith('meetings/') && path.endsWith('.md') && !path.endsWith('.transcript.md')
 
@@ -386,6 +405,108 @@ export class FakeMeetings {
       })
       .sort((a, b) => b.start.localeCompare(a.start))
       .map((event) => ({ event, note: notes.get(event.id) ?? null }))
+  }
+
+  /**
+   * Meeting prep, as the server's People.prep (PLAN-meeting-prep): earlier notes with these people
+   * (the series first), what they settled, their open action items, and a line per outside guest.
+   */
+  prep(eventId: string, spaces: string[], me: string): MeetingPrep | null {
+    const event = this.events.find((e) => e.id === eventId)
+    if (!event) return null
+    const others = event.attendees.map((a) => a.email).filter((e) => e !== me)
+    const people = new Set(others)
+    const start = Date.parse(event.start)
+    const found: Array<
+      MeetingPrep['meetings'][number] & { time: number; body: string; attendees: string[] }
+    > = []
+    for (const space of spaces) {
+      for (const [path, content] of this.repo.space(space).files) {
+        if (!isNotePath(path)) continue
+        const { data, body } = parseFrontmatter(content)
+        const date = typeof data.date === 'string' ? data.date : ''
+        const time = Date.parse(date)
+        if (Number.isNaN(time) || time >= start) continue
+        const attendees = (Array.isArray(data.attendees) ? data.attendees : []).map((a) =>
+          String(a)
+            .replace(/^.*<([^>]+)>\s*$/, '$1')
+            .toLowerCase(),
+        )
+        const series = !!event.seriesId && data.calendar_series_id === event.seriesId
+        if (!series && !attendees.some((a) => people.has(a))) continue
+        const title = typeof data.title === 'string' ? data.title : path
+        found.push({
+          space,
+          path,
+          title,
+          date,
+          time,
+          body,
+          attendees,
+          sameSeries: series,
+          decisions: [],
+          line: '',
+        })
+      }
+    }
+    const meetings = found
+      .sort((a, b) => Number(b.sameSeries) - Number(a.sameSeries) || b.time - a.time)
+      .slice(0, 3)
+      .sort((a, b) => b.time - a.time)
+    const actionItems: MeetingPrep['actionItems'] = []
+    for (const m of meetings) {
+      m.decisions = fakeDecisions(m.body)
+      m.line =
+        m.body
+          .split('\n')
+          .map((l) => l.trim())
+          .find((l) => l && !l.startsWith('#'))
+          ?.replace(/^[-*]\s+/, '') ?? ''
+      for (const line of m.body.split('\n')) {
+        const item = /^\s*[-*]\s+\[ \]\s+(.+)$/.exec(line)?.[1]
+        if (item && actionItems.length < 6)
+          actionItems.push({ space: m.space, path: m.path, title: m.title, text: item.trim() })
+      }
+    }
+    const guests: MeetingPrep['guests'] = others
+      .filter((e) => !e.endsWith('@example.test'))
+      .map((email) => {
+        const mine = found
+          .filter((m) => m.attendees.includes(email))
+          .sort((a, b) => b.time - a.time)
+        const last = mine[0]
+        return {
+          email,
+          name: event.attendees.find((a) => a.email === email)?.name ?? null,
+          company: email.split('@')[1] ?? null,
+          meetings: mine.length,
+          last: last
+            ? { space: last.space, path: last.path, title: last.title, date: last.date }
+            : null,
+          about: '',
+        }
+      })
+    const last = meetings[0]
+    const said = last ? (last.decisions[0] ?? last.line) : ''
+    const parts = [
+      ...(said
+        ? [`Last time: ${said}`]
+        : !last && others.length > 0
+          ? ['First meeting with them']
+          : []),
+      ...(actionItems.length > 0
+        ? [`${actionItems.length} open ${actionItems.length === 1 ? 'task' : 'tasks'}`]
+        : []),
+    ]
+    return {
+      event: { id: event.id, title: event.title, start: event.start },
+      meetings: meetings.map(({ time: _t, body: _b, attendees: _a, ...m }) => m),
+      tasks: [],
+      actionItems,
+      docs: [],
+      guests,
+      line: parts.join(' · '),
+    }
   }
 
   calendars(email: string): CalendarChoice[] {

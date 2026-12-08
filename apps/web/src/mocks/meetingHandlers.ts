@@ -215,6 +215,16 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
       return HttpResponse.json(meetings.coverage(visible(user), user.email, from, to))
     }),
 
+    http.get('/api/calendar/prep', async ({ request }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const id = new URL(request.url).searchParams.get('event') ?? ''
+      const prep = meetings.prep(id, visible(user), user.email)
+      if (!prep) return error(404, 'not_found', 'That meeting isn’t on your calendar')
+      return HttpResponse.json(prep)
+    }),
+
     http.get('/api/calendar/calendars', async ({ request }) => {
       await wait()
       const user = principal(request)

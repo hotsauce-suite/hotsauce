@@ -17,6 +17,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// Keeps App Nap from stretching the 30 s check past the 90 s lead while no window is seen.
     private var activity: NSObjectProtocol?
     private static let tick: TimeInterval = 30
+    /// Each reminded meeting's prep line, by meeting id, for the call card (PLAN-meeting-prep R11).
+    private var prepLines: [String: String] = [:]
 
     init(suite: SuiteWindow, isEnabled: @escaping () -> Bool) {
         self.suite = suite
@@ -89,7 +91,11 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                   let meetings = try? UpcomingMeeting.decodeList(body)
             else { return }
             UserDefaults.standard.set(Date(), forKey: "status.remindersLastChecked")
-            for meeting in planner.due(meetings, now: now) { notify(meeting) }
+            for meeting in planner.due(meetings, now: now) {
+                let prep = await prepLine(meeting)
+                if let prep { prepLines[meeting.id] = prep }
+                notify(meeting, prep: prep)
+            }
             authorizationStatus { UserDefaults.standard.set($0.rawValue, forKey: "status.notificationAuthorization") }
         }
     }
@@ -97,6 +103,26 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// The meeting a call starting now belongs to, when it was reminded (CallDetector).
     func remindedMeeting(at now: Date) -> UpcomingMeeting? {
         planner.remindedMeeting(at: now)
+    }
+
+    /// The meeting's prep in one line, when the suite has something to say; asked once per
+    /// reminder and waited on for at most 3 seconds, so a slow answer never holds the reminder.
+    private func prepLine(_ meeting: UpcomingMeeting) async -> String? {
+        let box = PrepAnswer()
+        Task { @MainActor in
+            if let result = await self.suite.apiGet(meeting.prepAPIPath), result.status == 200,
+               let body = result.body {
+                box.line = UpcomingMeeting.prepLine(from: body)
+            }
+            box.done = true
+        }
+        for _ in 0 ..< 12 where !box.done { try? await Task.sleep(nanoseconds: 250_000_000) }
+        return box.done ? box.line : nil
+    }
+
+    /// The prep line the reminder for this meeting carried, for the call card that replaces it.
+    func prepLine(for meeting: UpcomingMeeting) -> String? {
+        prepLines[meeting.id]
     }
 
     /// Takes a meeting's reminder out of Notification Center: the call offer replaces it.
@@ -117,16 +143,16 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    private func notify(_ meeting: UpcomingMeeting) {
+    private func notify(_ meeting: UpcomingMeeting, prep: String?) {
         let content = UNMutableNotificationContent()
         content.title = "Take notes for “\(meeting.title)”?"
         content.sound = .default
         if let join = meeting.joinURL {
-            content.body = "It starts in about a minute. Click to join the call and take notes."
+            content.body = meeting.reminderBody(prep: prep)
             content.categoryIdentifier = Self.withLink
             content.userInfo = ["path": meeting.startPath, "join": join.absoluteString]
         } else {
-            content.body = "It starts in about a minute. Click to take notes."
+            content.body = meeting.reminderBody(prep: prep)
             content.categoryIdentifier = Self.withoutLink
             content.userInfo = ["path": meeting.startPath]
         }
@@ -183,4 +209,11 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             completionHandler()
         }
     }
+}
+
+/// A prep answer that may arrive after the reminder stopped waiting for it.
+@MainActor
+private final class PrepAnswer {
+    var line: String?
+    var done = false
 }

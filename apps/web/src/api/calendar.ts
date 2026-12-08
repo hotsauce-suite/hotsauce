@@ -8,6 +8,7 @@ import type {
   CalendarMatch,
   CalendarStatus,
   CoverageItem,
+  MeetingPrep,
 } from './types'
 
 export const calendarApi = {
@@ -22,6 +23,9 @@ export const calendarApi = {
   /** Past meetings with others and their notes; the server defaults to the last 14 days. */
   coverage: (range: { from?: string; to?: string } = {}) =>
     request<CoverageItem[]>('/api/calendar/coverage', { query: range }),
+  /** Prep for one upcoming event; `at` is its start. */
+  prep: (event: { id: string; start: string }) =>
+    request<MeetingPrep>('/api/calendar/prep', { query: { event: event.id, at: event.start } }),
   calendars: () => request<{ calendars: CalendarChoice[] }>('/api/calendar/calendars'),
   /** The extra calendars to sync; primary is implied. */
   setCalendars: (ids: string[]) =>

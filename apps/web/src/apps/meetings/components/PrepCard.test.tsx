@@ -1,0 +1,127 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it } from 'vitest'
+import { server } from '../../../test/mockServer'
+import { renderApp } from '../../../test/renderApp'
+import { briefPrompt } from './PrepCard'
+
+// Meeting prep on Coming up (docs/PLAN-meeting-prep.md R7–R9).
+
+const acmeRow = async () => {
+  const events = await screen.findAllByTestId('calendar-event')
+  const row = events.find((e) => e.dataset.eventId === 'evt-acme-sync')
+  if (!row) throw new Error('no Acme row')
+  return row
+}
+
+describe('meeting prep on Coming up', () => {
+  it('R7: clicking a meeting opens its prep with every line linked; a second click closes it', async () => {
+    renderApp('/meetings')
+    const row = await acmeRow()
+    const toggle = within(row).getByTestId('prep-toggle')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(row).queryByTestId('prep-card')).toBeNull()
+
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const card = await within(row).findByTestId('prep-card')
+    const meeting = await within(card).findByTestId('prep-meeting')
+    expect(within(meeting).getByRole('link', { name: 'Acme kickoff' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/meetings\/ada\/meetings\/.*acme-kickoff\.md$/),
+    )
+    // The kickoff's Next steps, and its open action items.
+    expect(
+      within(meeting).getByText('Send the pricing one-pager and the SSO roadmap.'),
+    ).toBeVisible()
+    const items = within(card).getAllByTestId('prep-action-item')
+    expect(items.map((i) => i.textContent)).toEqual([
+      expect.stringContaining('Ada: send pricing one-pager (Fri)'),
+      expect.stringContaining('Dana: intro to their ops lead'),
+    ])
+    // Dana is from outside: her company, how often you've met, and a link to her in People.
+    const guest = within(card).getByTestId('prep-guest')
+    expect(guest).toHaveTextContent('Dana Lee, acme.com · met once')
+    expect(within(guest).getByRole('link', { name: 'Dana Lee' })).toHaveAttribute(
+      'href',
+      '/people/dana%40acme.com',
+    )
+
+    await userEvent.click(toggle)
+    expect(within(row).queryByTestId('prep-card')).toBeNull()
+  })
+
+  it('R8: Ask for a fuller brief opens Ask with the meeting spelled out', async () => {
+    renderApp('/meetings')
+    const row = await acmeRow()
+    await userEvent.click(within(row).getByTestId('prep-toggle'))
+    await userEvent.click(await within(row).findByTestId('prep-ask'))
+    const panel = await screen.findByTestId('assistant-panel')
+    expect(
+      await within(panel).findByText(/^Prep me for my meeting "Acme sync"/),
+    ).toBeInTheDocument()
+  })
+
+  it('R7: ?prep=<event> opens that meeting’s prep', async () => {
+    renderApp('/meetings?prep=evt-acme-sync')
+    await waitFor(async () =>
+      expect(within(await acmeRow()).getByTestId('prep-toggle')).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      ),
+    )
+    expect(await within(await acmeRow()).findByTestId('prep-meeting')).toBeInTheDocument()
+  })
+
+  it('R9: nothing on file says so, and a failed load still offers Ask', async () => {
+    server.use(
+      http.get('/api/calendar/prep', () =>
+        HttpResponse.json({
+          event: { id: 'evt-acme-sync', title: 'Acme sync', start: new Date().toISOString() },
+          meetings: [],
+          tasks: [],
+          actionItems: [],
+          docs: [],
+          guests: [],
+          line: '',
+        }),
+      ),
+    )
+    renderApp('/meetings')
+    let row = await acmeRow()
+    await userEvent.click(within(row).getByTestId('prep-toggle'))
+    expect(await within(row).findByText('Nothing on file with these people yet.')).toBeVisible()
+
+    server.use(
+      http.get('/api/calendar/prep', () =>
+        HttpResponse.json({ error: { code: 'internal', message: 'x' } }, { status: 500 }),
+      ),
+    )
+    const weekly = (await screen.findAllByTestId('calendar-event')).find(
+      (e) => e.dataset.eventId === 'evt-weekly-planning',
+    ) as HTMLElement
+    await userEvent.click(within(weekly).getByTestId('prep-toggle'))
+    expect(await within(weekly).findByText('The prep didn’t load.')).toBeVisible()
+    expect(within(weekly).getByTestId('prep-ask')).toBeVisible()
+    row = await acmeRow()
+    await waitFor(() => expect(within(row).getByTestId('prep-card')).toBeInTheDocument())
+  })
+
+  it('the brief question names the meeting and the others, not me', () => {
+    const q = briefPrompt(
+      {
+        id: 'e',
+        title: 'Acme sync',
+        start: '2026-12-09T15:00:00Z',
+        end: '2026-12-09T15:30:00Z',
+        attendees: [{ email: 'me@example.test' }, { email: 'dana@acme.com', name: 'Dana Lee' }],
+      },
+      'ME@example.test',
+    )
+    expect(q).toContain('"Acme sync"')
+    expect(q).toContain('with Dana Lee <dana@acme.com>.')
+    expect(q).not.toContain('me@example.test')
+    expect(q).toContain('Cite each')
+  })
+})
