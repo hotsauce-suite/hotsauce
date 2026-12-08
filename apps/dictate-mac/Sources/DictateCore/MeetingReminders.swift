@@ -65,6 +65,36 @@ public struct UpcomingMeeting: Decodable, Equatable, Sendable {
         return pagePath + "&via=mac-call&app=" + (app.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
     }
 
+    /// The suite's prep for this meeting (docs/PLAN-meeting-prep.md R11): `GET /api/calendar/prep`.
+    public var prepAPIPath: String {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+#?/:")
+        let at = ISO8601DateFormatter().string(from: start)
+        return "/api/calendar/prep?event=" + (id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id)
+            + "&at=" + (at.addingPercentEncoding(withAllowedCharacters: allowed) ?? at)
+    }
+
+    /// The prep's one line from the server's answer, read strictly: a string `line`, trimmed, on
+    /// one line, at most 200 characters. Nil when there is none or the answer isn't one.
+    public static func prepLine(from data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let line = object["line"] as? String
+        else { return nil }
+        let flat = line.components(separatedBy: .newlines).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !flat.isEmpty else { return nil }
+        return flat.count > 200 ? String(flat.prefix(199)) + "…" : flat
+    }
+
+    /// The reminder's text: when it starts and what a click does, then the prep line if any.
+    public func reminderBody(prep: String?) -> String {
+        let base = joinURL != nil
+            ? "It starts in about a minute. Click to join the call and take notes."
+            : "It starts in about a minute. Click to take notes."
+        guard let prep, !prep.isEmpty else { return base }
+        return base + "\n" + prep
+    }
+
     /// Whether the event has a call link of any kind, as the server's web push counts it.
     public var hasCallLink: Bool {
         meetLink?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false

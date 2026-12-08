@@ -684,6 +684,11 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       committerEmail: committer.email,
     }),
   }
+  // Meeting reminders carry the meeting's prep in one line (docs/PLAN-meeting-prep.md R10).
+  if (meetings.reminders) {
+    meetings.reminders.prepLine = async (principal, event) =>
+      (await services.people.prep(principal, event)).line
+  }
   // The built-in assistant (docs/PLAN-assistant.md): the member's own MCP tools, in-process.
   const assistant = new Assistant({
     deps: services,

@@ -1,0 +1,71 @@
+// Meeting prep (docs/PLAN-meeting-prep.md): the pure parts. What a note decided, and the one line
+// a reminder or the Mac app shows. People.prep gathers the rest.
+
+/** Lines read from one earlier note's decisions. */
+export const MAX_DECISIONS = 3
+const LINE_CHARS = 160
+
+/**
+ * A heading that starts what a note settled: "Decisions", "What we decided", "Agreed"… and, for
+ * templates with no Decisions section (customer call, 1:1), "Next steps".
+ */
+const DECISIONS_HEADING =
+  /^#{1,6}\s+(?:key\s+)?(?:decisions?|decided|what\s+we\s+decided|agreed|agreements|next\s+steps)\b/i
+const HEADING = /^#{1,6}\s/
+const NONE = /^(none|nothing)\b/i
+
+function clip(text: string, max = LINE_CHARS): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+/**
+ * The lines under a note's Decisions heading, as plain text: list markers, checkboxes and emphasis
+ * stripped, comments and "None recorded." left out. Up to MAX_DECISIONS.
+ */
+export function decisionsOf(body: string): string[] {
+  const out: string[] = []
+  let inside = false
+  let comment = false
+  for (const raw of body.split(/\r?\n/)) {
+    const trimmed = raw.trim()
+    if (HEADING.test(trimmed)) {
+      if (inside) break
+      inside = DECISIONS_HEADING.test(trimmed)
+      continue
+    }
+    if (!inside) continue
+    if (comment || trimmed.startsWith('<!--')) {
+      comment = !trimmed.includes('-->')
+      continue
+    }
+    const line = trimmed
+      .replace(/^([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/, '')
+      .replace(/[*_`]/g, '')
+      .trim()
+    if (!line || NONE.test(line)) continue
+    out.push(clip(line))
+    if (out.length === MAX_DECISIONS) break
+  }
+  return out
+}
+
+/**
+ * The prep in one line, for a reminder or the Mac's call card: what was decided last time (else
+ * the first thing the last note says), then how many things are open with these people.
+ * Empty when there's nothing to say.
+ */
+export function prepSummary(input: {
+  last: { decisions: string[]; line: string } | null
+  open: number
+  firstMeeting: boolean
+}): string {
+  const parts: string[] = []
+  if (input.last) {
+    const said = input.last.decisions[0] ?? input.last.line
+    if (said) parts.push(`Last time: ${clip(said, 100)}`)
+  } else if (input.firstMeeting) {
+    parts.push('First meeting with them')
+  }
+  if (input.open > 0) parts.push(`${input.open} open ${input.open === 1 ? 'task' : 'tasks'}`)
+  return parts.join(' · ')
+}

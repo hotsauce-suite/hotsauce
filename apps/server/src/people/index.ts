@@ -3,6 +3,7 @@ export {
   type CompanyView,
   MAX_ABOUT,
   MAX_PEOPLE,
+  type MeetingPrep,
   type MeetingRef,
   normalizeEmail,
   PERSONAL_MAIL_DOMAINS,

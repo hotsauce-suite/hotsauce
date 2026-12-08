@@ -69,6 +69,9 @@ notes** button. Watch the transcript arrive live
 with speaker names from the invite, jot your own notes, and Hotsauce writes clean notes from them using
 templates for customer calls, interviews and stand-ups. Also in Meetings:
 
+- **Meeting prep:** click a meeting under Coming up to see what you last decided with those people,
+  what's still open with them, docs that name them and a line on anyone from outside. The reminder
+  and the Mac app's call card carry it in one line.
 - **Ask** questions across every past meeting.
 - **Agent brief:** a page about what you're working on, written from your meetings and tasks.
 - **Year in review:** your year in meetings as cards to save and share (meetings, hours, who you
