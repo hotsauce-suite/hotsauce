@@ -1,3 +1,4 @@
+import { recipeDraft } from '@hotsauce/format'
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import Markdown, { type Components, defaultUrlTransform } from 'react-markdown'
 import { Link } from 'react-router'
@@ -13,10 +14,15 @@ import {
   type PageContext,
   type ToolView,
 } from '../../api/assistant'
+import type { Recipe } from '../../api/recipes'
 import { formatSpec } from '../../keyboard/keys'
 import { fileUrl } from '../../lib/paths'
 import { Icon } from '../Icon'
-import { takePrompt, useAssistantState } from './state'
+import { RecipeChips } from '../recipes/RecipeChips'
+import { RecipeEditor, RecipesView } from '../recipes/RecipesView'
+import { RecipeSlashList, useRecipeSlash } from '../recipes/slash'
+import { useRecipes } from '../recipes/store'
+import { takeDraft, takePrompt, useAssistantState } from './state'
 import { hotsauceTarget, toolLine } from './tools'
 
 const urlTransform = (url: string) => (url.startsWith('hearth:') ? url : defaultUrlTransform(url))
@@ -98,7 +104,13 @@ export default function AssistantPanel({
 }) {
   const { seq } = useAssistantState()
   const [info, setInfo] = useState<AssistantInfo | null>(null)
-  const [view, setView] = useState<'chat' | 'history'>('chat')
+  const [view, setView] = useState<'chat' | 'history' | 'recipes' | 'editor'>('chat')
+  // What the recipe editor opens on: a recipe to change, or a question to save as a new one.
+  const [editing, setEditing] = useState<{ recipe: Recipe | null; prompt: string }>({
+    recipe: null,
+    prompt: '',
+  })
+  const recipes = useRecipes()
   const [conversationId, setConversationId] = useState(newConversationId)
   const [messages, setMessages] = useState<DisplayMessage[]>([])
   const [history, setHistory] = useState<ConversationSummary[] | null>(null)
@@ -181,13 +193,50 @@ export default function AssistantPanel({
     [busy, conversationId, context],
   )
 
-  // A question handed over by openAssistant(prompt) starts a new conversation.
+  // A question handed over by openAssistant(prompt) starts a new conversation; words handed over
+  // to finish (a recipe ending in "…") go in the box of a new one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a prompt is handed over.
   useEffect(() => {
     if (!open) return
     const prompt = takePrompt()
-    if (prompt) void send(prompt, { fresh: true })
+    if (prompt) {
+      void send(prompt, { fresh: true })
+      return
+    }
+    const draft = takeDraft()
+    if (draft) {
+      newChat()
+      setInput(draft)
+      requestAnimationFrame(() => {
+        const box = inputRef.current
+        box?.focus()
+        box?.setSelectionRange(draft.length, draft.length)
+      })
+    }
   }, [open, seq])
+
+  /** A recipe picked inside the panel: asked in this conversation, or put in the box to finish. */
+  const pickRecipe = (recipe: Recipe) => {
+    setView('chat')
+    if (recipe.fill) {
+      const draft = recipeDraft(recipe.prompt)
+      setInput(draft)
+      requestAnimationFrame(() => {
+        inputRef.current?.focus()
+        inputRef.current?.setSelectionRange(draft.length, draft.length)
+      })
+    } else void send(recipe.prompt)
+  }
+
+  const slash = useRecipeSlash(input, recipes, (recipe) => {
+    setInput('')
+    pickRecipe(recipe)
+  })
+
+  const editRecipe = (recipe: Recipe | null, prompt = '') => {
+    setEditing({ recipe, prompt })
+    setView('editor')
+  }
 
   const newChat = () => {
     generation.current++
@@ -262,6 +311,7 @@ export default function AssistantPanel({
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slash.onKeyDown(event)) return
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       void send(input)
@@ -288,6 +338,17 @@ export default function AssistantPanel({
         <h2 className="ml-1 flex-1 truncate font-display text-base font-semibold text-ink">
           {name}
         </h2>
+        <button
+          type="button"
+          aria-label="Recipes"
+          title="Recipes"
+          data-testid="assistant-recipes"
+          aria-pressed={view === 'recipes'}
+          onClick={() => setView(view === 'recipes' ? 'chat' : 'recipes')}
+          className="flex size-8 items-center justify-center rounded-lg text-ink-soft hover:bg-paper-sunk hover:text-ink"
+        >
+          <Icon name="book" />
+        </button>
         <button
           type="button"
           aria-label="Past conversations"
@@ -317,7 +378,15 @@ export default function AssistantPanel({
         </button>
       </header>
 
-      {view === 'history' ? (
+      {view === 'recipes' ? (
+        <RecipesView onRun={pickRecipe} onEdit={(r) => editRecipe(r)} />
+      ) : view === 'editor' ? (
+        <RecipeEditor
+          recipe={editing.recipe}
+          prompt={editing.prompt}
+          onDone={() => setView('recipes')}
+        />
+      ) : view === 'history' ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="assistant-history">
           <h3 className="px-1 pb-2 text-sm font-semibold text-ink-soft">Past conversations</h3>
           {history === null ? (
@@ -361,7 +430,15 @@ export default function AssistantPanel({
           aria-busy={busy}
         >
           {messages.length === 0 ? (
-            <Empty name={name} configured={info?.configured !== false} />
+            <>
+              <Empty name={name} configured={info?.configured !== false} />
+              {info?.configured !== false && recipes && recipes.length > 0 ? (
+                <div className="mt-4">
+                  <h3 className="mb-1.5 text-xs font-semibold text-ink-faint">Recipes</h3>
+                  <RecipeChips recipes={recipes} onPick={pickRecipe} />
+                </div>
+              ) : null}
+            </>
           ) : (
             messages.map((m, i) =>
               m.role === 'user' ? (
@@ -372,6 +449,16 @@ export default function AssistantPanel({
                       <div className="mt-1 text-xs text-ink-faint">About: {m.context.title}</div>
                     ) : null}
                   </div>
+                  <button
+                    type="button"
+                    data-testid="save-as-recipe"
+                    aria-label="Save as recipe"
+                    title="Save as recipe"
+                    onClick={() => editRecipe(null, m.text)}
+                    className="ml-1 flex size-7 shrink-0 items-center justify-center self-center rounded-lg text-ink-faint opacity-60 hover:bg-paper-sunk hover:text-ink hover:opacity-100 focus-visible:opacity-100"
+                  >
+                    <Icon name="book" className="size-3.5" />
+                  </button>
                 </div>
               ) : (
                 <div key={`${m.role}-${m.at}`} className="mb-4" data-testid="assistant-answer">
@@ -434,14 +521,23 @@ export default function AssistantPanel({
             </span>
           </div>
         ) : null}
-        <div className="flex items-end gap-2">
+        <div className="relative flex items-end gap-2">
+          <RecipeSlashList slash={slash} id="assistant-recipe-slash" />
           <textarea
             ref={inputRef}
             data-testid="assistant-input"
             aria-label={`Message ${name}`}
+            aria-controls={slash.open ? 'assistant-recipe-slash' : undefined}
+            aria-activedescendant={
+              slash.open ? `assistant-recipe-slash-${slash.active}` : undefined
+            }
             value={input}
             rows={2}
-            placeholder={page && attach ? 'Ask about this page or anything else…' : 'Ask anything…'}
+            placeholder={
+              page && attach
+                ? 'Ask about this page, or type / for a recipe…'
+                : 'Ask anything, or type / for a recipe…'
+            }
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKeyDown}
             className="min-h-[2.75rem] flex-1 resize-none rounded-lg border border-ash bg-paper px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-ink-faint focus:outline-none"

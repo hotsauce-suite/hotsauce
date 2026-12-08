@@ -7,6 +7,8 @@ import { useShortcut } from '../../keyboard/shortcuts'
 import { useOnline } from '../../lib/connection'
 import { Icon } from '../Icon'
 import { needsConnection } from '../Offline'
+import { MacRecipes } from '../recipes/MacRecipes'
+import { findRecipe, runRecipe } from '../recipes/store'
 import { closeAssistant, openAssistant, toggleAssistant, useAssistantState } from './state'
 
 const AssistantPanel = lazy(() => import('./AssistantPanel'))
@@ -34,6 +36,17 @@ export function AssistantHost({ page, compact }: { page: PageContext | null; com
     setSearch(rest, { replace: true })
   }, [search, setSearch])
 
+  // ?recipe=<id> (the Mac app's Recipes menus, docs/PLAN-recipes.md R12): run it in Ask, then
+  // tidy the address. An unknown id just opens Ask.
+  useEffect(() => {
+    const id = search.get('recipe')
+    if (!id) return
+    const rest = new URLSearchParams(search)
+    rest.delete('recipe')
+    setSearch(rest, { replace: true })
+    void findRecipe(id).then((recipe) => (recipe ? runRecipe(recipe) : openAssistant()))
+  }, [search, setSearch])
+
   // ⌘J / Ctrl+J, through the app's one key listener (keyboard/catalog.ts).
   useShortcut('global.assistant', () => {
     toggleAssistant()
@@ -55,6 +68,7 @@ export function AssistantHost({ page, compact }: { page: PageContext | null; com
 
   return (
     <>
+      <MacRecipes />
       {open ? null : (
         <button
           type="button"
