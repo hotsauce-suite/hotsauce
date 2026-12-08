@@ -234,6 +234,7 @@ export function ChatPanel({
           onPick={runRecipe}
           label="Recipes for this meeting"
           className="mb-2"
+          scroll
         />
         {form}
       </div>

@@ -39,7 +39,7 @@ export function RecipeAskBar({ placeholder }: { placeholder: string }) {
       className="shrink-0 border-t border-ash/70 bg-paper/85 py-2.5 backdrop-blur-sm"
     >
       <div className="mx-auto w-full max-w-[var(--measure)] px-3 md:px-6">
-        <RecipeChips recipes={recipes ?? []} onPick={runRecipe} className="mb-2" />
+        <RecipeChips recipes={recipes ?? []} onPick={runRecipe} className="mb-2" scroll />
         <form
           onSubmit={ask}
           className="relative flex items-end gap-2 rounded-xl border border-ash bg-paper-raised px-3 py-2 shadow-[0_1px_2px_rgb(70_34_12/0.08)] focus-within:border-ember"
