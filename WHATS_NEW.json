@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "0.75.0",
+      "date": "2026-12-08",
+      "notes": [
+        {
+          "text": "Recipes: one-click saved asks in Ask (⌘J): My open to-dos, Prep my day, Draft a follow-up email, What did we decide about…, plus your own (Save as recipe)."
+        },
+        {
+          "text": "Meetings: recipe chips above a meeting note's ask bar, and an ask bar at the foot of Meetings home."
+        },
+        {
+          "text": "Type / in Ask to pick a recipe."
+        },
+        {
+          "text": "A Recipes submenu in the menu bar menu and the Dock menu.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.74.0",
       "date": "2026-12-07",
       "notes": [
