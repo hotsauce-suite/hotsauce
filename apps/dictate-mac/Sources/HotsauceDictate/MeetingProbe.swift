@@ -21,7 +21,7 @@ enum MeetingProbe {
             recorder.preferredInput = { mic }
             let began = Date()
             var firstAudioMs = -1
-            recorder.onFirstAudio = { firstAudioMs = Int(Date().timeIntervalSince(began) * 1000) }
+            recorder.onFirstAudio = { _ in firstAudioMs = Int(Date().timeIntervalSince(began) * 1000) }
             do { try recorder.start() } catch {
                 print(#"{"error":"\#(error)"}"#)
                 return 1

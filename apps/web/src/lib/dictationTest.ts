@@ -43,11 +43,11 @@ export function parseDictationTestEvent(detail: unknown): DictationTestEvent | n
     case 'released':
       return { stage: d.stage }
     case 'listening':
-      return typeof d.mic === 'string' && typeof d.ms === 'number'
+      return typeof d.mic === 'string' && typeof d.ms === 'number' && Number.isFinite(d.ms)
         ? { stage: 'listening', mic: d.mic, ms: d.ms }
         : null
     case 'text':
-      return typeof d.ms === 'number' ? { stage: 'text', ms: d.ms } : null
+      return typeof d.ms === 'number' && Number.isFinite(d.ms) ? { stage: 'text', ms: d.ms } : null
     case 'failed':
       return typeof d.message === 'string' ? { stage: 'failed', message: d.message } : null
     default:

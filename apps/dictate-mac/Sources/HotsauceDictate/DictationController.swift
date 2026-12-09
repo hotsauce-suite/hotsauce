@@ -82,15 +82,18 @@ final class DictationController {
                 if silent { self.overlay.showHint("No sound from the mic") }
             }
         }
-        recorder.onFirstAudio = { [weak self] in
+        recorder.onFirstAudio = { [weak self] mic in
             guard let self, let pressedAt = self.pressedAt else { return }
-            let ms = Int((ProcessInfo.processInfo.systemUptime - pressedAt) * 1000)
-            let mic = Recorder.device(uid: self.settings.microphoneUID)?.localizedName ?? "Microphone"
+            let ms = max(0, Int((ProcessInfo.processInfo.systemUptime - pressedAt) * 1000))
             self.onTest(.listening(mic: mic, ms: ms))
             if SlowMic.isSlow(ms: ms), !self.toldSlowMic {
                 self.toldSlowMic = true
                 self.overlay.showHint(SlowMic.tip)
             }
+        }
+        recorder.onNoAudio = { [weak self] in
+            self?.overlay.showHint("No sound from the mic")
+            self?.onTest(.failed("No sound came from the microphone"))
         }
         refreshChoices()
     }
@@ -156,7 +159,9 @@ final class DictationController {
         case let .keyDown(time):
             action = machine.keyDown(at: time)
             if action == .start {
-                pressedAt = time
+                // When main handled it, on the same clock as `onFirstAudio` (event timestamps
+                // aren't nanoseconds since boot on every Mac).
+                pressedAt = ProcessInfo.processInfo.systemUptime
                 onTest(.pressed)
             }
         case let .keyUp(time):
@@ -547,10 +552,11 @@ final class DictationController {
             // After the paste has landed (R9). Only in the app it started in: Inserter pastes
             // only there, and copies otherwise.
             if sending { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Inserter.pressReturn() } }
+            onTest(.text(ms: timings["keyUpToTextMs"] ?? -1))
         case .copied:
             overlay.showMessage(sending ? "Not sent: you’re in another app. Copied — press ⌘V" : "Copied — press ⌘V")
+            onTest(.failed("Your words were copied, not typed: click in the box, then press ⌘V"))
         }
-        onTest(.text(ms: timings["keyUpToTextMs"] ?? -1))
         // After the paste, so writing history never delays the text.
         history.add(DictationRecord(
             date: Date(),

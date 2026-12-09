@@ -21,8 +21,13 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     var onLevel: ((Float) -> Void)?
     /// Each block of converted 16 kHz samples as it is ready, on the capture queue (for streaming).
     var onSamples: (([Int16]) -> Void)?
-    /// The recording's first block of sound arrived: on the main thread, once per recording.
-    var onFirstAudio: (() -> Void)?
+    /// The mic is on: the recording's first block arrived (it may still be quiet), with the name
+    /// of the mic that sent it. On the main thread, once per recording.
+    var onFirstAudio: ((String) -> Void)?
+    /// The mic failed or sent nothing for `noAudioAfter` seconds: on the main thread, at most once
+    /// per recording. Capture reports failures by notification, never by throwing.
+    var onNoAudio: (() -> Void)?
+    static let noAudioAfter: TimeInterval = 2.5
 
     /// The microphone picked in Settings → This Mac, by its UID; nil (or one that's unplugged)
     /// records from the Mac's default input.
@@ -34,6 +39,11 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private var samples: [Int16] = []
     private var recording = false
     private var heardFirst = false
+    private var toldNoAudio = false
+    /// The output of the recording now under way: blocks from a session still stopping are dropped.
+    private var activeOutput: AVCaptureOutput?
+    private var deviceName = "Microphone"
+    private var observers: [NSObjectProtocol] = []
     private let lock = NSLock()
     /// Starts and stops the session, in order, off the main thread.
     private let control = DispatchQueue(label: "dev.hotsauce.dictate.mic", qos: .userInteractive)
@@ -80,19 +90,39 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         resampler = nil
         recording = true
         heardFirst = false
+        toldNoAudio = false
+        activeOutput = output
+        deviceName = device.localizedName
         lock.unlock()
         self.session = session
+        let center = NotificationCenter.default
+        observers = [AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification].map {
+            center.addObserver(forName: $0, object: session, queue: .main) { [weak self] _ in self?.reportNoAudio(output) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.noAudioAfter) { [weak self] in self?.reportNoAudio(output) }
         control.async { session.startRunning() }
+    }
+
+    /// On main: tells `onNoAudio` once, if `output`'s recording is still under way and silent.
+    private func reportNoAudio(_ output: AVCaptureOutput) {
+        lock.lock()
+        let tell = recording && activeOutput === output && !heardFirst && !toldNoAudio
+        if tell { toldNoAudio = true }
+        lock.unlock()
+        if tell { onNoAudio?() }
     }
 
     /// Stops and returns everything recorded.
     func stop() -> [Int16] {
         guard let session else { return [] }
         self.session = nil
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
         control.async { session.stopRunning() }
         lock.lock()
         defer { lock.unlock() }
         recording = false
+        activeOutput = nil
         let tail = resampler?.finish() ?? []
         resampler = nil
         onSamples?(tail)
@@ -111,7 +141,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let (mono, rate) = Self.mono(sampleBuffer), !mono.isEmpty else { return }
         lock.lock()
-        guard recording else {
+        guard recording, output === activeOutput else {
             lock.unlock()
             return
         }
@@ -123,10 +153,11 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         onSamples?(converted)
         let first = !heardFirst
         heardFirst = true
+        let name = deviceName
         lock.unlock()
         let level = StreamingResampler.level(mono)
         DispatchQueue.main.async { [weak self] in
-            if first { self?.onFirstAudio?() }
+            if first { self?.onFirstAudio?(name) }
             self?.onLevel?(level)
         }
     }
