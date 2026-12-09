@@ -59,6 +59,13 @@ final class DictationController {
     var onChange: () -> Void = {}
     /// Just before the microphone starts, so the page's music is already held (music M10).
     var willRecord: () -> Void = {}
+    /// Each step of a dictation, for Settings → This Mac → Test dictation key
+    /// (docs/PLAN-fast-shortcut.md, R7). Numbers and the mic's name only.
+    var onTest: (DictationTestEvent) -> Void = { _ in }
+    /// When the key that started this recording went down (system uptime, as key events carry it).
+    private var pressedAt: TimeInterval?
+    /// The slow-mic tip shows once per run (R5).
+    private var toldSlowMic = false
 
     init(settings: Settings, history: HistoryStore) {
         self.settings = settings
@@ -73,6 +80,16 @@ final class DictationController {
                 let silent = watch.push(level: level, at: ProcessInfo.processInfo.systemUptime)
                 self.silence = watch
                 if silent { self.overlay.showHint("No sound from the mic") }
+            }
+        }
+        recorder.onFirstAudio = { [weak self] in
+            guard let self, let pressedAt = self.pressedAt else { return }
+            let ms = Int((ProcessInfo.processInfo.systemUptime - pressedAt) * 1000)
+            let mic = Recorder.device(uid: self.settings.microphoneUID)?.localizedName ?? "Microphone"
+            self.onTest(.listening(mic: mic, ms: ms))
+            if SlowMic.isSlow(ms: ms), !self.toldSlowMic {
+                self.toldSlowMic = true
+                self.overlay.showHint(SlowMic.tip)
             }
         }
         refreshChoices()
@@ -136,8 +153,15 @@ final class DictationController {
     func handle(_ event: HotkeyMonitor.Event) -> Bool {
         let action: HotkeyAction
         switch event {
-        case let .keyDown(time): action = machine.keyDown(at: time)
-        case let .keyUp(time): action = machine.keyUp(at: time)
+        case let .keyDown(time):
+            action = machine.keyDown(at: time)
+            if action == .start {
+                pressedAt = time
+                onTest(.pressed)
+            }
+        case let .keyUp(time):
+            action = machine.keyUp(at: time)
+            if action == .finish { onTest(.released) }
         case .otherKey: action = machine.otherKeyDown()
         case .escape: action = machine.escape()
         case .send: action = machine.send()
@@ -177,16 +201,19 @@ final class DictationController {
         guard inFlight == nil else {
             machine.reset()
             overlay.showMessage("Still writing up the last one…", seconds: 1.5)
+            onTest(.failed("Still writing up the last one…"))
             return
         }
         guard ConnectionStore.connection() != nil else {
             machine.reset()
             overlay.showMessage("Connect this Mac at your workspace’s /dictate page")
+            onTest(.failed("Connect this Mac at your workspace’s /dictate page"))
             return
         }
         guard Permissions.microphoneGranted else {
             machine.reset()
             overlay.showMessage("Dictate needs the microphone")
+            onTest(.failed("Dictate needs the microphone"))
             Permissions.requestMicrophone { _ in }
             return
         }
@@ -217,6 +244,7 @@ final class DictationController {
             machine.reset()
             status = .error(error.localizedDescription)
             overlay.showMessage(error.localizedDescription)
+            onTest(.failed(error.localizedDescription))
             return
         }
         status = .recording
@@ -303,7 +331,10 @@ final class DictationController {
         let stream = stream
         self.stream = nil
         guard Double(samples.count) / 16_000 >= Self.minSeconds else {
-            if wasAnnounced { sounds.play(.cancel) }
+            if wasAnnounced {
+                sounds.play(.cancel)
+                onTest(.failed(samples.isEmpty ? "No sound came from the microphone" : "Too short: keep holding the key while you speak"))
+            }
             sendAfterPaste = false
             stream?.cancel()
             overlay.hide()
@@ -356,6 +387,7 @@ final class DictationController {
             glow.finish()
             status = .error("Not connected")
             overlay.showMessage("Connect this Mac at your workspace’s /dictate page")
+            onTest(.failed("Connect this Mac at your workspace’s /dictate page"))
             return
         }
         status = .processing
@@ -427,6 +459,7 @@ final class DictationController {
                 failed = (request, target, samples)
                 status = .error("Couldn’t send the last dictation")
                 overlay.showMessage("Couldn’t reach \(Brand.name) — Retry is in the menu", seconds: 3.5)
+                onTest(.failed("Couldn’t reach \(Brand.name) — Retry is in the menu"))
                 return
             }
             let ms = { (from: Date?) in from.map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1 }
@@ -452,6 +485,7 @@ final class DictationController {
             status = .error("Couldn’t write up the last dictation")
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             overlay.showMessage(message, seconds: 4.5)
+            onTest(.failed(message))
         }
     }
 
@@ -504,6 +538,7 @@ final class DictationController {
         let text = result.text
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             overlay.showMessage("Didn’t catch anything", seconds: 1.5)
+            onTest(.failed("Didn’t catch anything"))
             return
         }
         switch Inserter.insert(text, into: target, fit: true) {
@@ -515,6 +550,7 @@ final class DictationController {
         case .copied:
             overlay.showMessage(sending ? "Not sent: you’re in another app. Copied — press ⌘V" : "Copied — press ⌘V")
         }
+        onTest(.text(ms: timings["keyUpToTextMs"] ?? -1))
         // After the paste, so writing history never delays the text.
         history.add(DictationRecord(
             date: Date(),
@@ -538,15 +574,18 @@ final class DictationController {
             failed = (request, target, samples)
             status = .error("Couldn’t send the last dictation")
             overlay.showMessage("Couldn’t reach \(Brand.name) — Retry is in the menu", seconds: 3.5)
+            onTest(.failed("Couldn’t reach \(Brand.name) — Retry is in the menu"))
         } else if dictationError == .notConnected {
             failed = nil
             ConnectionStore.delete()
             status = .error("Not connected")
             overlay.showMessage("Disconnected — connect again at your workspace’s /dictate page", seconds: 3.5)
+            onTest(.failed("Disconnected — connect again at your workspace’s /dictate page"))
         } else {
             failed = nil
             status = .error(dictationError.localizedDescription)
             overlay.showMessage(dictationError.localizedDescription, seconds: 3.5)
+            onTest(.failed(dictationError.localizedDescription))
         }
     }
 

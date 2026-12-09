@@ -97,6 +97,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         controller.willRecord = { [weak self] in self?.suite.holdMusic(.dictate, true) }
+        // Settings → This Mac → Test dictation key (docs/PLAN-fast-shortcut.md, R7).
+        controller.onTest = { [weak self] event in self?.suite.tellDictationTest(event) }
         updateIcon()
 
         monitor.handler = { [weak self] event in self?.controller.handle(event) ?? false }

@@ -528,6 +528,13 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         webView.evaluateJavaScript("window.dispatchEvent(new Event('hotsauce:mac-dictations'))", in: nil, in: .page) { _ in }
     }
 
+    /// One step of a dictation, for Settings → This Mac → Test dictation key (R7). Only the suite's
+    /// own pages hear it; it carries numbers and the mic's name, never the words.
+    func tellDictationTest(_ event: DictationTestEvent) {
+        guard let current = webView.url, isSuite(current) else { return }
+        webView.evaluateJavaScript(event.script, in: nil, in: .page) { _ in }
+    }
+
     /// The frame's own origin is the suite's, and so is the page the web view shows.
     private func isSuiteFrame(_ frame: WKFrameInfo) -> Bool {
         let origin = frame.securityOrigin
