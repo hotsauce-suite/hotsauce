@@ -122,7 +122,7 @@ final class DictationController {
 
     /// Whether the mic stays open once this dictation ends (R8).
     private var keepMicWarm: Bool {
-        WarmMic.staysWarm(settingOn: WarmMic.isOn(), bluetooth: recorder.inputIsBluetooth)
+        WarmMic.staysWarm(settingOn: WarmMic.isOn(), bluetooth: recorder.recordingIsBluetooth)
     }
 
     /// Asks the server for the member's Dictate choices and remembers them for the next key
@@ -664,21 +664,28 @@ final class DictationController {
         }
         // Fitted to the text around the cursor off the main thread, then pasted here.
         let pid = (target ?? NSWorkspace.shared.frontmostApplication)?.processIdentifier
+        let takeNow = take
         Task { @MainActor [weak self] in
             let fitted = await Inserter.fitted(text, pid: pid)
+            // A new dictation started while the text was being fitted: don't type into it or hide
+            // its pill. The words wait on the clipboard.
+            guard let self, self.take == takeNow, !self.recorder.isRecording else {
+                Inserter.copy(fitted)
+                return
+            }
             switch Inserter.insert(fitted, into: target) {
             case .pasted:
-                self?.overlay.hide()
+                self.overlay.hide()
                 // After the paste has landed (R9). Only in the app it started in: Inserter pastes
                 // only there, and copies otherwise.
                 if sending { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Inserter.pressReturn() } }
-                self?.onTest(.text(ms: timings["keyUpToTextMs"] ?? -1))
+                self.onTest(.text(ms: timings["keyUpToTextMs"] ?? -1))
             case .copied:
-                self?.overlay.showMessage(sending ? "Not sent: you’re in another app. Copied — press ⌘V" : "Copied — press ⌘V")
-                self?.onTest(.failed("Your words were copied, not typed: click in the box, then press ⌘V"))
+                self.overlay.showMessage(sending ? "Not sent: you’re in another app. Copied — press ⌘V" : "Copied — press ⌘V")
+                self.onTest(.failed("Your words were copied, not typed: click in the box, then press ⌘V"))
             }
         }
-        // After the paste, so writing history never delays the text.
+        // While the paste is fitted, so writing history never delays the text.
         history.add(DictationRecord(
             date: Date(),
             text: text,

@@ -40,8 +40,8 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private var session: AVCaptureSession?
     /// A session kept running between dictations (R8), with the mic it was started on.
     private var kept: AVCaptureSession?
-    private var sessionInput: String?
-    private var keptInput: String?
+    /// The unique ID of the mic the current (or kept) session actually reads.
+    private var sessionDevice: String?
     private var coolTimer: Timer?
     private var keptObservers: [NSObjectProtocol] = []
     /// Kept ready: only the last half second, never sent anywhere unless a dictation starts.
@@ -98,7 +98,9 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         coolTimer?.invalidate()
         coolTimer = nil
         let choice = preferredInput()
-        if let kept, keptInput == choice, kept.isRunning {
+        // Reused only for the very mic it would open now: with "Mac default", a new default since
+        // the last dictation means a new session.
+        if let kept, kept.isRunning, let device = sessionDevice, device == Self.device(uid: choice)?.uniqueID {
             self.kept = nil
             keptObservers.forEach(NotificationCenter.default.removeObserver)
             keptObservers = []
@@ -112,9 +114,10 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
             // The half second before the press goes to the stream first, ahead of any live block.
             if !samples.isEmpty { onSamples?(samples) }
             let name = deviceName
+            let output = activeOutput
             lock.unlock()
             session = kept
-            sessionInput = choice
+            if let output { watch(kept, output) }
             DispatchQueue.main.async { [weak self] in self?.onFirstAudio?(name) }
             return true
         }
@@ -149,14 +152,19 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         deviceName = device.localizedName
         lock.unlock()
         self.session = session
-        sessionInput = choice
+        sessionDevice = device.uniqueID
+        watch(session, output)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.noAudioAfter) { [weak self] in self?.reportNoAudio(output) }
+        control.async { session.startRunning() }
+        return false
+    }
+
+    /// A recording's session failed or was interrupted: said once, like a silent mic.
+    private func watch(_ session: AVCaptureSession, _ output: AVCaptureOutput) {
         let center = NotificationCenter.default
         observers = [AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification].map {
             center.addObserver(forName: $0, object: session, queue: .main) { [weak self] _ in self?.reportNoAudio(output) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.noAudioAfter) { [weak self] in self?.reportNoAudio(output) }
-        control.async { session.startRunning() }
-        return false
     }
 
     /// On main: tells `onNoAudio` once, if `output`'s recording is still under way and silent.
@@ -210,7 +218,6 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     /// Keeps `session` running between dictations; the next half second fills the pre-roll.
     private func keep(_ session: AVCaptureSession) {
         kept = session
-        keptInput = sessionInput
         let center = NotificationCenter.default
         // The mic failed or was unplugged: it's let go (a recording reports it as before).
         keptObservers = [
@@ -232,7 +239,6 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         keptObservers = []
         guard let kept else { return }
         self.kept = nil
-        keptInput = nil
         control.async { kept.stopRunning() }
         lock.lock()
         if !recording {
@@ -249,8 +255,10 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
             ?? AudioInputs.defaultInput()
     }
 
-    /// Whether the mic dictation would use now is Bluetooth (AirPods and other headsets).
-    var inputIsBluetooth: Bool { inputDevice.map(AudioInputs.isBluetooth) ?? false }
+    /// Whether the mic this recording reads is Bluetooth: it decides whether it's kept ready.
+    var recordingIsBluetooth: Bool {
+        sessionDevice.flatMap(AudioInputs.deviceID(uid:)).map(AudioInputs.isBluetooth) ?? false
+    }
 
     /// Whether the mic dictation would use now is the Mac's own (R13).
     var inputIsBuiltIn: Bool { inputDevice.map(AudioInputs.isBuiltIn) ?? false }

@@ -198,8 +198,17 @@ final class HotkeyMonitor {
     /// On the tap's thread: ends a side-button press whose release this tap won't see.
     private func releaseMouseButton() {
         guard mouseButtonIsDown else { return }
-        mouseButtonIsDown = false
-        deliver(.keyUp(ProcessInfo.processInfo.systemUptime))
+        setDown(mouse: false, time: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// On the tap's thread. The keyboard key and the side button are one dictation key: it goes
+    /// down when the first of them does and up when the last of them is let go.
+    private func setDown(hotkey: Bool? = nil, mouse: Bool? = nil, time: TimeInterval) {
+        let before = hotkeyIsDown || mouseButtonIsDown
+        if let hotkey { hotkeyIsDown = hotkey }
+        if let mouse { mouseButtonIsDown = mouse }
+        let after = hotkeyIsDown || mouseButtonIsDown
+        if before != after { deliver(after ? .keyDown(time) : .keyUp(time)) }
     }
 
     /// On the tap's thread. Never waits for the main thread.
@@ -231,8 +240,7 @@ final class HotkeyMonitor {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             let flags = CGEventSource.flagsState(.combinedSessionState).rawValue
             if hotkeyIsDown, flags & hotkey.flagMask == 0 {
-                hotkeyIsDown = false
-                deliver(.keyUp(ProcessInfo.processInfo.systemUptime))
+                setDown(hotkey: false, time: ProcessInfo.processInfo.systemUptime)
             }
             if mouseButtonIsDown, let number = mouseButton.buttonNumber,
                let button = CGMouseButton(rawValue: UInt32(number)),
@@ -243,9 +251,7 @@ final class HotkeyMonitor {
         case .flagsChanged:
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
             if let down = hotkey.isDown(keyCode: keyCode, flags: event.flags.rawValue), down != hotkeyIsDown {
-                hotkeyIsDown = down
-                let time = TimeInterval(event.timestamp) / 1_000_000_000
-                deliver(down ? .keyDown(time) : .keyUp(time))
+                setDown(hotkey: down, time: TimeInterval(event.timestamp) / 1_000_000_000)
             }
             return Unmanaged.passUnretained(event)
         case .keyDown:
@@ -288,9 +294,7 @@ final class HotkeyMonitor {
             guard mouseButton.matches(buttonNumber: button) else { return Unmanaged.passUnretained(event) }
             let down = type == .otherMouseDown
             if down != mouseButtonIsDown {
-                mouseButtonIsDown = down
-                let time = TimeInterval(event.timestamp) / 1_000_000_000
-                deliver(down ? .keyDown(time) : .keyUp(time))
+                setDown(mouse: down, time: TimeInterval(event.timestamp) / 1_000_000_000)
             }
             return nil
         default:
