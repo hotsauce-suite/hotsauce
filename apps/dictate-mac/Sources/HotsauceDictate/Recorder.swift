@@ -42,7 +42,12 @@ final class Recorder {
             // Before the format is read: it's the chosen device's.
             AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioDeviceID>.size))
         }
-        let format = input.outputFormat(forBus: 0)
+        // The picked mic's own format. After a device change the node can still report the
+        // default mic's (a Bluetooth headset's 1 ch 16 kHz), and a tap in a format the hardware
+        // doesn't have raises an exception that stops the recording (docs/PLAN-fast-shortcut.md,
+        // R6: a 2 ch 48 kHz webcam mic never recorded).
+        let hardware = input.inputFormat(forBus: 0)
+        let format = hardware.sampleRate > 0 && hardware.channelCount > 0 ? hardware : input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw RecorderError.noMicrophone }
         let resampler = StreamingResampler(inputRate: format.sampleRate)
         lock.lock()
