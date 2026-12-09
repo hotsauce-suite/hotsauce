@@ -19,12 +19,14 @@ function swiftFiles(dir: string): string[] {
   })
 }
 
-/** Placeholders, this Mac and Hotsauce's own public source and help (About and Help link to them); never a real
- * organization's server. */
+/** Placeholders, this Mac, Hotsauce's own public source and help (About and Help link to them) and
+ * the public model host the offline speech model comes from (docs/PLAN-offline-speech-model.md);
+ * never a real organization's server. */
 function isPlaceholder(host: string): boolean {
   return (
     host === 'github.com' ||
     host === 'hotsauce.work' ||
+    host === 'huggingface.co' ||
     host === 'localhost' ||
     host === '127.0.0.1' ||
     host === 'example.com' ||
