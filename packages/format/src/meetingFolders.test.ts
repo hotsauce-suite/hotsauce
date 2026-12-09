@@ -7,7 +7,7 @@ import {
   folderOf,
   type SuggestNote,
   suggestFolders,
-} from './folders.js'
+} from './meetingFolders.js'
 
 // docs/PLAN-meeting-folders.md R6: where a meeting is filed, and the "Add to" rule.
 
@@ -36,14 +36,14 @@ describe('folderOf and filedPath', () => {
     expect(filedPath('meetings/Acme/2026/12/a.md', 'Beta')).toBe('meetings/Beta/2026/12/a.md')
     expect(filedPath('meetings/Acme/2026/12/a.md', null)).toBe('meetings/2026/12/a.md')
     expect(filedPath('meetings/2026/12/a.md', null)).toBe('meetings/2026/12/a.md')
-    expect(() => filedPath('docs/a.md', 'Acme')).toThrow(/meeting/)
+    expect(filedPath('docs/a.md', 'Acme')).toBeNull()
   })
 
   it('accepts plain names and refuses years, slashes, dots and empty ones', () => {
-    expect(checkFolderName('  Acme   Corp ')).toBe('Acme Corp')
-    expect(checkFolderName('Hiring (2027)')).toBe('Hiring (2027)')
+    expect(checkFolderName('  Acme   Corp ')).toEqual({ name: 'Acme Corp' })
+    expect(checkFolderName('Hiring (2027)')).toEqual({ name: 'Hiring (2027)' })
     for (const bad of ['', '   ', '2026', 'a/b', '.hidden', '..', 'x'.repeat(61), 'a\\b']) {
-      expect(() => checkFolderName(bad), bad).toThrow()
+      expect(checkFolderName(bad), bad).toHaveProperty('problem')
     }
   })
 })

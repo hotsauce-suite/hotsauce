@@ -1,3 +1,4 @@
+import { suggestFolders, suggestNote } from '@hotsauce/format'
 import { Hono } from 'hono'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
@@ -24,8 +25,6 @@ import {
   readDismissed,
   removeFolder,
   renameFolder,
-  suggestFolders,
-  suggestNote,
 } from '../meetings/index.js'
 import { PushSubscriptionSchema } from '../meetings/reminders/index.js'
 import { type AppDeps, type AppEnv, authorOf } from './env.js'
@@ -243,7 +242,7 @@ export function meetingRoutes(deps: AppDeps) {
         const notes = names.flatMap((space) =>
           deps.index
             .listFiles({ space, kind: 'meeting', prefix: 'meetings/' })
-            .map(suggestNote)
+            .map((f) => suggestNote(space, f.path, f.frontmatter))
             .filter((n) => n !== null),
         )
         const dismissed = await readDismissed(git, names)

@@ -199,6 +199,19 @@ export {
 } from './link-highlights.js'
 export { extractLinks, type Link, rewriteLinksForMove } from './links.js'
 export {
+  alike,
+  checkFolderName,
+  dismissKey,
+  FOLDER_NAME_MAX,
+  type FolderSuggestion,
+  filedPath,
+  folderOf,
+  MIN_MATCHES,
+  type SuggestNote,
+  suggestFolders,
+  suggestNote,
+} from './meetingFolders.js'
+export {
   cleanSpeakerName,
   dropEchoes,
   ECHO_WINDOW_MS,

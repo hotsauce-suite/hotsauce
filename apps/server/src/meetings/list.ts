@@ -1,6 +1,5 @@
-import { SPACE_LAYOUT, transcriptPathFor } from '@hotsauce/format'
+import { folderOf, SPACE_LAYOUT, transcriptPathFor } from '@hotsauce/format'
 import type { Index } from '../index/index.js'
-import { folderOf } from './folders.js'
 
 export interface MeetingListItem {
   space: string

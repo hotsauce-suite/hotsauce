@@ -1,21 +1,39 @@
-import { SPACE_LAYOUT } from '@hotsauce/format'
+import {
+  checkFolderName as check,
+  dismissKey,
+  filedPath as filed,
+  folderOf,
+  SPACE_LAYOUT,
+  suggestNote,
+} from '@hotsauce/format'
 import { parse as parseYaml, stringify } from 'yaml'
 import { HotsauceError } from '../errors.js'
 import type { Author, GitStore } from '../git/index.js'
 import type { FileRow } from '../index/db.js'
-import { attendeeEmail, strings } from './list.js'
 
 /**
- * Folders in Meetings (docs/PLAN-meeting-folders.md): a folder is a directory `meetings/<name>/`
- * in one space, one level deep. Notes inside keep their `YYYY/MM/` path under it; an empty folder
- * holds a `.gitkeep`. The year directories are never folders.
+ * Folders in Meetings (docs/PLAN-meeting-folders.md). The layout and the suggestion rule are in
+ * `@hotsauce/format` (meetingFolders.ts), shared with the web app's demo; this is the Git side.
  */
 
 const ROOT = SPACE_LAYOUT.meetings
 const YEAR = /^\d{4}$/
 const KEEP = '.gitkeep'
-export const FOLDER_NAME_MAX = 60
 /** Where a space keeps the suggestions someone answered ✕ to. */
+/** A tidied folder name, or a 400 saying what's wrong with it. */
+export function checkFolderName(raw: string): string {
+  const result = check(raw)
+  if ('problem' in result) throw new HotsauceError('bad_request', result.problem)
+  return result.name
+}
+
+/** Where a note goes when filed into `folder` (null: unfiled); a 400 outside `meetings/`. */
+export function filedPath(path: string, folder: string | null): string {
+  const to = filed(path, folder)
+  if (to === null) throw new HotsauceError('bad_request', `${path} isn’t a meeting note`)
+  return to
+}
+
 export const DISMISSED_PATH = `${SPACE_LAYOUT.meta}/meetings/folder-suggestions.yaml`
 
 export interface MeetingFolder {
@@ -23,49 +41,6 @@ export interface MeetingFolder {
   name: string
   /** Meeting notes in it. */
   count: number
-}
-
-export interface FolderSuggestion {
-  space: string
-  path: string
-  folder: string
-}
-
-/** A trimmed folder name, or a 400 saying what's wrong with it. */
-export function checkFolderName(raw: string): string {
-  const name = raw.trim().replace(/\s+/g, ' ')
-  if (name === '') throw new HotsauceError('bad_request', 'Give the folder a name')
-  if (name.length > FOLDER_NAME_MAX) {
-    throw new HotsauceError('bad_request', `Keep folder names to ${FOLDER_NAME_MAX} characters`)
-  }
-  if (YEAR.test(name)) {
-    throw new HotsauceError('bad_request', 'A folder can’t be named like a year')
-  }
-  if (name.startsWith('.') || !/^[\p{L}\p{N} &'’(),.+_-]+$/u.test(name)) {
-    throw new HotsauceError(
-      'bad_request',
-      "Use letters, numbers, spaces and & ' ( ) , . + _ - in folder names",
-    )
-  }
-  return name
-}
-
-/** The folder a meeting note is in, or null when it is unfiled (or not under `meetings/`). */
-export function folderOf(path: string): string | null {
-  const parts = path.split('/')
-  if (parts[0] !== ROOT || parts.length < 3) return null
-  const first = parts[1] ?? ''
-  return YEAR.test(first) || first.startsWith('.') ? null : first
-}
-
-/** Where a note goes when it is filed into `folder` (null: back to unfiled), keeping `YYYY/MM/`. */
-export function filedPath(path: string, folder: string | null): string {
-  if (!path.startsWith(`${ROOT}/`)) {
-    throw new HotsauceError('bad_request', `${path} isn’t a meeting note`)
-  }
-  const current = folderOf(path)
-  const rest = path.slice(ROOT.length + 1 + (current === null ? 0 : current.length + 1))
-  return folder === null ? `${ROOT}/${rest}` : `${ROOT}/${folder}/${rest}`
 }
 
 /** Every folder of these spaces, empty ones too, with their meeting counts; by space then name. */
@@ -213,91 +188,7 @@ export async function removeFolder(
   return { moved }
 }
 
-// ---- Suggestions -------------------------------------------------------------------------------
-
-export interface SuggestNote {
-  space: string
-  path: string
-  /** Frontmatter `id`, else the path: what a ✕ is kept against. */
-  key: string
-  attendees: string[]
-  companies: string[]
-  series: string | null
-}
-
-/** A meeting note from the index as the suggestion rule reads it, or null if it isn't one. */
-export function suggestNote(file: FileRow): SuggestNote | null {
-  const fm = file.frontmatter
-  if (fm?.type !== 'meeting') return null
-  return {
-    space: file.space,
-    path: file.path,
-    key: typeof fm.id === 'string' && fm.id ? fm.id : file.path,
-    attendees: strings(fm.attendees),
-    companies: strings(fm.companies),
-    series: typeof fm.calendar_series_id === 'string' ? fm.calendar_series_id : null,
-  }
-}
-
-/** How many filed meetings must agree before a folder is suggested. */
-export const MIN_MATCHES = 2
-
-/**
- * Two meetings are alike when they are the same calendar series, share a company, or share at
- * least half of the people in the bigger one (the member reading left out, by email).
- */
-export function alike(a: SuggestNote, b: SuggestNote, viewer: string): boolean {
-  if (a.series && a.series === b.series) return true
-  const companies = new Set(a.companies.map((c) => c.trim().toLowerCase()).filter(Boolean))
-  if (b.companies.some((c) => companies.has(c.trim().toLowerCase()))) return true
-  const me = viewer.trim().toLowerCase()
-  const people = (n: SuggestNote) =>
-    new Set(n.attendees.map(attendeeEmail).filter((e) => e !== '' && e !== me))
-  const pa = people(a)
-  const pb = people(b)
-  if (pa.size === 0 || pb.size === 0) return false
-  let shared = 0
-  for (const e of pa) if (pb.has(e)) shared++
-  return shared > 0 && shared * 2 >= Math.max(pa.size, pb.size)
-}
-
-/**
- * For each unfiled meeting: the folder of its own space that at least MIN_MATCHES alike filed
- * meetings went to, and more than any other folder (a tie suggests nothing), unless that folder
- * was dismissed for that meeting (`dismissed` holds `space\tkey\tfolder`).
- */
-export function suggestFolders(
-  notes: SuggestNote[],
-  viewer: string,
-  dismissed: ReadonlySet<string>,
-): FolderSuggestion[] {
-  const out: FolderSuggestion[] = []
-  const bySpace = new Map<string, SuggestNote[]>()
-  for (const n of notes) bySpace.set(n.space, [...(bySpace.get(n.space) ?? []), n])
-  for (const [space, list] of bySpace) {
-    const filed = list
-      .map((n) => ({ n, folder: folderOf(n.path) }))
-      .filter((f): f is { n: SuggestNote; folder: string } => f.folder !== null)
-    if (filed.length === 0) continue
-    for (const note of list) {
-      if (folderOf(note.path) !== null) continue
-      const votes = new Map<string, number>()
-      for (const f of filed) {
-        if (alike(note, f.n, viewer)) votes.set(f.folder, (votes.get(f.folder) ?? 0) + 1)
-      }
-      const ranked = [...votes].sort((x, y) => y[1] - x[1])
-      const [best, second] = ranked
-      if (!best || best[1] < MIN_MATCHES || (second && second[1] === best[1])) continue
-      if (dismissed.has(dismissKey(space, note.key, best[0]))) continue
-      out.push({ space, path: note.path, folder: best[0] })
-    }
-  }
-  return out
-}
-
-export function dismissKey(space: string, key: string, folder: string): string {
-  return `${space}\t${key}\t${folder}`
-}
+// ---- Suggestions ✕ ----------------------------------------------------------------------------
 
 interface DismissedFile {
   dismissed: Array<{ meeting: string; folder: string }>
@@ -338,7 +229,7 @@ export async function dismissSuggestion(
   author: Author,
 ): Promise<void> {
   const file = deps.index.getFile(input.space, input.path)
-  const note = file ? suggestNote(file) : null
+  const note = file ? suggestNote(file.space, file.path, file.frontmatter) : null
   if (!note) {
     throw new HotsauceError('not_found', `${input.path} isn’t a meeting note in ${input.space}`)
   }

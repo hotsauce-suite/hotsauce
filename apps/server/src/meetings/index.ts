@@ -72,17 +72,13 @@ export {
   createFolder,
   DISMISSED_PATH,
   dismissSuggestion,
-  type FolderSuggestion,
   filedPath,
-  folderOf,
   listFolders,
   type MeetingFolder,
   moveMeeting,
   readDismissed,
   removeFolder,
   renameFolder,
-  suggestFolders,
-  suggestNote,
 } from './folders.js'
 export { audioFrame, parseAudioFrame } from './frames.js'
 export { listMeetings, type MeetingFilters, type MeetingListItem } from './list.js'
