@@ -82,6 +82,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         breaks.start()
         suite.updateState = { [weak self] in self?.updater.state ?? .none }
         suite.installUpdate = { [weak self] in self?.installUpdate() }
+        // A pushed new build (docs/PLAN-mac-update-push.md R3): at most one check every 30 seconds,
+        // however many pages ask; one that comes sooner checks when the 30 seconds are up, since
+        // the check just before may have seen the build before this one.
+        suite.checkForUpdate = { [weak self] in
+            guard let self, !self.pushedCheckWaiting else { return }
+            let last = self.lastUpdateCheck ?? .distantPast
+            let wait = max(0, 30 - Date().timeIntervalSince(last))
+            self.pushedCheckWaiting = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.pushedCheckWaiting = false
+                    self?.checkForUpdate()
+                }
+            }
+        }
         updater.onChange = { [weak self] in self?.updateStateChanged($0) }
         reminders.installUpdate = { [weak self] in self?.installUpdate() }
         reminders.showUpdate = { [weak self] in
@@ -193,8 +208,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             MainActor.assumeIsolated { self?.pruneHistory() }
         }
         checkForUpdate()
-        updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3_600, repeats: true) { [weak self] _ in
+        updateTimer = Timer.scheduledTimer(withTimeInterval: UpdateCheck.interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkForUpdate() }
+        }
+        // Switching to the app checks too, so a build published minutes ago is offered at once.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, UpdateCheck.due(lastCheck: self.lastUpdateCheck, now: Date(), every: UpdateCheck.onActivate) else { return }
+                self.checkForUpdate()
+            }
         }
         // Timers don't count sleep, so a Mac that sleeps every night could go days without a
         // check; check again a minute after waking (the network is back by then) when it's due.
@@ -1022,6 +1044,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// `report` (Check for Updates…) hears what the check found, failures included.
     /// When the app last asked the server, for the check after waking.
     private var lastUpdateCheck: Date?
+    /// A pushed check is waiting out the 30 seconds after the last one.
+    private var pushedCheckWaiting = false
 
     private func checkForUpdate(report: (@MainActor (UpdateCheck.Outcome) -> Void)? = nil) {
         lastUpdateCheck = Date()

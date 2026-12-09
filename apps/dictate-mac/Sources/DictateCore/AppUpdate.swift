@@ -267,9 +267,11 @@ public enum UpdateBridge {
     public enum Request: String, Sendable {
         case state
         case install
+        /// The server said a new build is out: look for it now (docs/PLAN-mac-update-push.md R3).
+        case check
     }
 
-    /// Strict: only the exact strings 'state' and 'install'.
+    /// Strict: only the exact strings 'state', 'install' and 'check'.
     public static func request(_ body: Any) -> Request? {
         (body as? String).flatMap(Request.init(rawValue:))
     }

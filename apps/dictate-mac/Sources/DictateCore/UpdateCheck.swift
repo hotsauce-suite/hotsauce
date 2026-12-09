@@ -34,10 +34,50 @@ public enum UpdateCheck {
         public let action: Action
     }
 
-    /// After waking: check when the last check was over an hour ago (or never happened).
-    public static func dueOnWake(lastCheck: Date?, now: Date, every interval: TimeInterval = 3_600) -> Bool {
+    /// How often the app asks its server for a newer build while the Mac is awake, when no push
+    /// came (docs/PLAN-mac-update-push.md R4). One small request to the member's own server.
+    public static let interval: TimeInterval = 15 * 60
+    /// Switching to the app checks too, when the last check is this old.
+    public static let onActivate: TimeInterval = 5 * 60
+
+    /// Check when the last check is at least `interval` old (or never happened).
+    public static func due(lastCheck: Date?, now: Date, every interval: TimeInterval) -> Bool {
         guard let lastCheck else { return true }
         return now.timeIntervalSince(lastCheck) >= interval
+    }
+
+    /// After a download of `version` failed for a reason that may pass (network, a disk image that
+    /// didn't mount), when to try that version again: 10 minutes, doubling to at most 2 hours, so
+    /// frequent checks on a bad connection don't fetch the app over and over.
+    public struct RetryAfterFailure: Equatable, Sendable {
+        public let version: String
+        public let notBefore: Date
+        public let wait: TimeInterval
+
+        public static let first: TimeInterval = 10 * 60
+        public static let longest: TimeInterval = 2 * 3_600
+
+        public init(version: String, notBefore: Date, wait: TimeInterval) {
+            self.version = version
+            self.notBefore = notBefore
+            self.wait = wait
+        }
+
+        /// The wait after another failure of `version`, following `previous`.
+        public static func after(_ previous: RetryAfterFailure?, version: String, now: Date) -> RetryAfterFailure {
+            let wait = previous?.version == version ? min(previous!.wait * 2, longest) : first
+            return RetryAfterFailure(version: version, notBefore: now.addingTimeInterval(wait), wait: wait)
+        }
+
+        /// Whether a download of `version` should wait.
+        public func holds(_ version: String, now: Date) -> Bool {
+            self.version == version && now < notBefore
+        }
+    }
+
+    /// After waking: check when the last check is a whole interval old.
+    public static func dueOnWake(lastCheck: Date?, now: Date) -> Bool {
+        due(lastCheck: lastCheck, now: now, every: interval)
     }
 
     /// "0.62.4 (build 140)", "0.62.4", or nil.

@@ -188,6 +188,18 @@ describe('Broadcaster', () => {
     expect(bob.socket.messages.slice(1)).toEqual([team])
   })
 
+  it('announces a new Mac app build to every signed-in client, and to no one unsigned', async () => {
+    const alice = await connect(ALICE.email)
+    const bob = await connect(BOB.email)
+    const stranger = new FakeSocket()
+    broadcaster.connect(stranger)
+    broadcaster.announce({ type: 'mac-app', version: '0.80.0', build: '187' })
+    const event = { type: 'mac-app', version: '0.80.0', build: '187' }
+    expect(alice.socket.messages.slice(1)).toEqual([event])
+    expect(bob.socket.messages.slice(1)).toEqual([event])
+    expect(stranger.messages).toEqual([])
+  })
+
   it('pings on a heartbeat and drops clients that stop answering', async () => {
     const answers = await connect(ALICE.email)
     const silent = await connect(BOB.email)

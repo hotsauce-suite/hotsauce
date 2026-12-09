@@ -5,6 +5,11 @@ export type SyncEvent =
   | { type: 'changed'; space: string; headOid: string; paths: string[] }
   | { type: 'conflict'; space: string; path: string; ref: string }
 
+/** Events for every signed-in client, whatever spaces it can see. */
+export type AppEvent =
+  /** A new Mac app build is out: open Mac apps check for it now (docs/PLAN-mac-update-push.md). */
+  { type: 'mac-app'; version: string; build: string }
+
 /** What the broadcaster needs from a WebSocket. The `ws` library's socket provides all four. */
 export interface ClientSocket {
   send(data: string): void
@@ -89,6 +94,14 @@ export class Broadcaster {
     for (const client of this.#clients) {
       if (client.state !== 'ready' || client.principal === null) continue
       if (this.#canAccess(client.principal, event.space)) client.socket.send(data)
+    }
+  }
+
+  /** Sends an event to every signed-in client. */
+  announce(event: AppEvent): void {
+    const data = JSON.stringify(event)
+    for (const client of this.#clients) {
+      if (client.state === 'ready' && client.principal !== null) client.socket.send(data)
     }
   }
 

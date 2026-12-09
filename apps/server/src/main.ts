@@ -147,14 +147,19 @@ async function main(): Promise<void> {
       })
     }
   }
-  serveWebApp(
-    app,
-    WEB_DIST,
-    config.PRODUCT_NAME,
+  // The newest Mac app is looked up every three minutes (GitHub allows 60 lookups an hour without
+  // a token), and open Mac apps are told the moment a new one is here (docs/PLAN-mac-update-push.md).
+  const macApp =
     config.NODE_ENV === 'production'
-      ? new MacAppDownloads({ cacheDir: path.join(config.DATA_DIR, 'downloads') })
-      : null,
+      ? new MacAppDownloads({
+          cacheDir: path.join(config.DATA_DIR, 'downloads'),
+          infoMaxAgeMs: 3 * 60_000,
+        })
+      : null
+  const stopMacAppWatch = macApp?.watch((info) =>
+    broadcaster.announce({ type: 'mac-app', version: info.version, build: info.build }),
   )
+  serveWebApp(app, WEB_DIST, config.PRODUCT_NAME, macApp)
 
   const poller = new Poller({
     syncer,
@@ -189,6 +194,7 @@ async function main(): Promise<void> {
     stopping = true
     server.close()
     await poller.stop()
+    stopMacAppWatch?.()
     broadcaster.stop()
     meetings.sockets.stop()
     services.boardRooms.stop()

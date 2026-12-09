@@ -52,6 +52,18 @@ describe('Settings → Data and updates → Updates', () => {
     expect(screen.queryByTestId('update-now')).toBeNull()
   })
 
+  it('says the update is done once this server runs the new version', async () => {
+    serve({
+      ...base,
+      current: '0.3.0',
+      updating: { from: '0.2.0', to: '0.3.0', at: '2026-12-09T22:00:00Z' },
+    })
+    render(<UpdatesSection />)
+    const note = await screen.findByTestId('update-running')
+    expect(note).toHaveTextContent('Updated to 0.3.0')
+    expect(note).not.toHaveTextContent('Updating to')
+  })
+
   it('turns automatic updates off', async () => {
     serve(base)
     render(<UpdatesSection />)

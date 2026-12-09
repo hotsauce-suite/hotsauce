@@ -196,6 +196,7 @@ import Testing
         #expect(UpdateState.ready("0.44.0").reply == ["state": "ready", "version": "0.44.0"])
         #expect(UpdateBridge.request("state") == .state)
         #expect(UpdateBridge.request("install") == .install)
+        #expect(UpdateBridge.request("check") == .check)
         #expect(UpdateBridge.request("Install") == nil)
         #expect(UpdateBridge.request(["type": "install"]) == nil)
     }

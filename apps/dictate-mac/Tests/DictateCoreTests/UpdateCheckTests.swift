@@ -55,7 +55,29 @@ struct UpdateCheckTests {
     @Test func checksAfterWakingWhenDue() {
         let now = Date(timeIntervalSince1970: 1_000_000)
         #expect(UpdateCheck.dueOnWake(lastCheck: nil, now: now))
-        #expect(UpdateCheck.dueOnWake(lastCheck: now.addingTimeInterval(-3_600), now: now))
+        #expect(UpdateCheck.dueOnWake(lastCheck: now.addingTimeInterval(-15 * 60), now: now))
         #expect(!UpdateCheck.dueOnWake(lastCheck: now.addingTimeInterval(-600), now: now))
+    }
+
+    @Test func waitsLongerAfterEachFailedDownloadOfOneVersion() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let first = UpdateCheck.RetryAfterFailure.after(nil, version: "0.80.0", now: now)
+        #expect(first.wait == 600)
+        #expect(first.holds("0.80.0", now: now.addingTimeInterval(599)))
+        #expect(!first.holds("0.80.0", now: now.addingTimeInterval(600)))
+        #expect(!first.holds("0.80.1", now: now))
+        let second = UpdateCheck.RetryAfterFailure.after(first, version: "0.80.0", now: now)
+        #expect(second.wait == 1_200)
+        var wait = second
+        for _ in 0..<10 { wait = .after(wait, version: "0.80.0", now: now) }
+        #expect(wait.wait == 7_200)
+        #expect(UpdateCheck.RetryAfterFailure.after(wait, version: "0.80.1", now: now).wait == 600)
+    }
+
+    @Test func checksOftenEnoughForANewBuildWithinAQuarterHour() {
+        #expect(UpdateCheck.interval == 15 * 60)
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        #expect(UpdateCheck.due(lastCheck: now.addingTimeInterval(-UpdateCheck.onActivate), now: now, every: UpdateCheck.onActivate))
+        #expect(!UpdateCheck.due(lastCheck: now.addingTimeInterval(-60), now: now, every: UpdateCheck.onActivate))
     }
 }

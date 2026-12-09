@@ -50,6 +50,18 @@ export function newestMacRelease(releases: unknown): string {
  */
 export const MAC_APP_INFO = 'mac-app.json'
 
+/** The version and build in a `mac-app.json`, or null when it isn't one. */
+export function parseMacAppInfo(text: string): { version: string; build: string } | null {
+  try {
+    const json = JSON.parse(text) as { version?: unknown; build?: unknown }
+    if (typeof json.version !== 'string' || !/^\d+(\.\d+){1,3}$/.test(json.version)) return null
+    if (typeof json.build !== 'string' || !/^\d{1,9}$/.test(json.build)) return null
+    return { version: json.version, build: json.build }
+  } catch {
+    return null
+  }
+}
+
 /** The names the app is offered under, including old ones in links already shared. */
 export function releaseAsset(name: string): string | null {
   if (name === MAC_APP_INFO) return MAC_APP_INFO
@@ -71,6 +83,7 @@ export class MacAppDownloads {
   readonly #base: string | null
   readonly #api: string
   #tag: { name: string; at: number } | null = null
+  #etag: string | null = null
   readonly #fetch: typeof fetch
   readonly #now: () => number
   readonly #maxAgeMs: number
@@ -99,7 +112,7 @@ export class MacAppDownloads {
 
   /**
    * A local copy of `Hotsauce.dmg`, `.zip` or `mac-app.json`. The small version file is asked for
-   * again after ten minutes, so a new build is offered soon after it is published; the app and its
+   * again after `infoMaxAgeMs` (three minutes on a server), so a new build is offered soon after it is published; the app and its
    * zip are fetched when missing, older than six hours, or older than a version file that changed.
    */
   async file(asset: string): Promise<string | null> {
@@ -127,6 +140,46 @@ export class MacAppDownloads {
     return pending
   }
 
+  /**
+   * Looks at the newest build every `everyMs` (docs/PLAN-mac-update-push.md R1): when it changes,
+   * fetches the new app first, so Macs download it from here at once, then calls `onNewBuild`.
+   * The first look only learns the build we have. Returns a function that stops watching.
+   */
+  watch(
+    onNewBuild: (info: { version: string; build: string }) => void,
+    everyMs = this.#infoMaxAgeMs,
+  ): () => void {
+    let known: string | null | undefined
+    let busy = false
+    const look = async () => {
+      if (busy) return
+      busy = true
+      try {
+        const file = await this.file(MAC_APP_INFO)
+        const info = file ? parseMacAppInfo(readFileSync(file, 'utf8')) : null
+        if (!info) return
+        if (known !== undefined && known !== info.build) {
+          // Only once both are the new build here: a Mac told now would otherwise fetch the old
+          // one and give up on this version. The next look tries again.
+          for (const asset of ['Hotsauce.dmg', 'Hotsauce.zip']) {
+            const local = await this.file(asset)
+            if (!local || this.#behindInfo(local)) return
+          }
+          onNewBuild(info)
+        }
+        known = info.build
+      } catch (err) {
+        console.error('Mac app watch failed:', err instanceof Error ? err.message : err)
+      } finally {
+        busy = false
+      }
+    }
+    void look()
+    const timer = setInterval(() => void look(), everyMs)
+    timer.unref?.()
+    return () => clearInterval(timer)
+  }
+
   async #download(asset: string, local: string): Promise<string | null> {
     // A failed fetch keeps serving the copy we have, and waits the usual time before asking again.
     const fallback = existsSync(local) ? local : null
@@ -134,7 +187,9 @@ export class MacAppDownloads {
     if (isInfo) this.#infoCheckedAt = this.#now()
     const keep = () => {
       // The version file's date is left alone: a newer date would send the app to be fetched again.
-      if (fallback && !isInfo) {
+      // A copy older than the version file is the build before it: left old, so the next ask
+      // fetches again instead of serving it as fresh.
+      if (fallback && !isInfo && !this.#behindInfo(fallback)) {
         const t = new Date(this.#now())
         utimesSync(fallback, t, t)
       }
@@ -160,7 +215,7 @@ export class MacAppDownloads {
       )
       await pipeline(limited, createWriteStream(tmp))
       // The same version file as before is not a change: keep its date, so the app isn't fetched
-      // again every ten minutes.
+      // again every few minutes.
       if (isInfo && fallback && readFileSync(tmp).equals(readFileSync(fallback))) {
         rmSync(tmp, { force: true })
         return fallback
@@ -177,22 +232,41 @@ export class MacAppDownloads {
     }
   }
 
-  /** Where the newest build is: looked up at most once every ten minutes, so the app, its zip
-   * and its version file come from the same release. A failed lookup keeps the last answer. */
+  /** Whether a local copy is older than the version file: the build before it. */
+  #behindInfo(local: string): boolean {
+    const info = path.join(this.#dir, MAC_APP_INFO)
+    return (
+      existsSync(info) && (!existsSync(local) || statSync(info).mtimeMs > statSync(local).mtimeMs)
+    )
+  }
+
+  /** Where the newest build is: looked up at most once per `infoMaxAgeMs`, so the app, its zip
+   * and its version file come from the same release. A failed lookup keeps the last answer. The
+   * lookup is conditional (ETag): GitHub doesn't count an unchanged answer against the 60 an hour
+   * it allows without a token. */
   async #baseUrl(): Promise<string> {
     if (this.#base) return this.#base
     if (!this.#tag || this.#now() - this.#tag.at >= this.#infoMaxAgeMs) {
+      // Counted from when it was asked, so the version file asked right after sees a fresh tag.
+      const askedAt = this.#now()
       let name = this.#tag?.name ?? LEGACY_TAG
       try {
-        const res = await this.#fetch(this.#api, {
-          headers: { accept: 'application/vnd.github+json' },
-          signal: AbortSignal.timeout(30_000),
-        })
-        if (res.ok) name = newestMacRelease(await res.json())
+        const headers: Record<string, string> = { accept: 'application/vnd.github+json' }
+        if (this.#etag && this.#tag) headers['if-none-match'] = this.#etag
+        const res = await this.#fetch(this.#api, { headers, signal: AbortSignal.timeout(30_000) })
+        if (res.ok) {
+          name = newestMacRelease(await res.json())
+          this.#etag = res.headers.get('etag')
+        } else if (res.status !== 304) {
+          console.error(
+            `Mac app release lookup answered ${res.status}` +
+              (res.headers.get('x-ratelimit-remaining') === '0' ? ' (GitHub rate limit)' : ''),
+          )
+        }
       } catch (err) {
         console.error('Mac app release lookup failed:', err instanceof Error ? err.message : err)
       }
-      this.#tag = { name, at: this.#now() }
+      this.#tag = { name, at: askedAt }
     }
     return `${MAC_APP_RELEASES}/${this.#tag.name}`
   }

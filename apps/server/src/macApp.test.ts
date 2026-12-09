@@ -1,8 +1,14 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { assetType, MacAppDownloads, newestMacRelease, releaseAsset } from './macApp.js'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  assetType,
+  MacAppDownloads,
+  newestMacRelease,
+  parseMacAppInfo,
+  releaseAsset,
+} from './macApp.js'
 
 function setup(responses: Array<Response | Error>) {
   const calls: string[] = []
@@ -195,5 +201,70 @@ describe('the newest Mac app build (one immutable release per build)', () => {
     expect(calls[1]).toBe(
       'https://github.com/hotsauce-suite/hotsauce/releases/download/mac-app/Hotsauce.dmg',
     )
+  })
+})
+
+describe('MacAppDownloads.watch (docs/PLAN-mac-update-push.md R1)', () => {
+  it('says nothing about the build it starts with, then tells once a new one is out, app fetched first', async () => {
+    let info = { version: '0.79.1', build: '186' }
+    const calls: string[] = []
+    const downloads = new MacAppDownloads({
+      cacheDir: path.join(mkdtempSync(path.join(tmpdir(), 'hs-mac-')), 'cache'),
+      base: 'https://releases.example.test/mac-app',
+      fetchFn: (async (url: string) => {
+        calls.push(url)
+        return new Response(url.endsWith('.json') ? JSON.stringify(info) : `app ${info.build}`)
+      }) as unknown as typeof fetch,
+      infoMaxAgeMs: 1,
+    })
+    const heard: Array<{ version: string; build: string }> = []
+    const stop = downloads.watch((next) => heard.push(next), 10)
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2))
+    expect(heard).toEqual([])
+    info = { version: '0.80.0', build: '187' }
+    await vi.waitFor(() => expect(heard).toEqual([{ version: '0.80.0', build: '187' }]))
+    const dmg = await downloads.file('Hotsauce.dmg')
+    expect(dmg && readFileSync(dmg, 'utf8')).toBe('app 187')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(heard).toHaveLength(1)
+    stop()
+  })
+
+  it('waits to tell until the new app is really here, so no Mac fetches the old one', async () => {
+    let info = { version: '0.79.1', build: '186' }
+    let dmgFails = false
+    const downloads = new MacAppDownloads({
+      cacheDir: path.join(mkdtempSync(path.join(tmpdir(), 'hs-mac-')), 'cache'),
+      base: 'https://releases.example.test/mac-app',
+      fetchFn: (async (url: string) => {
+        if (url.endsWith('.json')) return new Response(JSON.stringify(info))
+        if (dmgFails && url.endsWith('.dmg')) throw new Error('GitHub hiccup')
+        return new Response(`app ${info.build}`)
+      }) as unknown as typeof fetch,
+      infoMaxAgeMs: 1,
+    })
+    await downloads.file('Hotsauce.dmg')
+    const heard: string[] = []
+    const stop = downloads.watch((next) => heard.push(next.build), 10)
+    await new Promise((r) => setTimeout(r, 30))
+    dmgFails = true
+    await new Promise((r) => setTimeout(r, 5))
+    info = { version: '0.80.0', build: '187' }
+    await new Promise((r) => setTimeout(r, 60))
+    expect(heard).toEqual([])
+    dmgFails = false
+    await vi.waitFor(() => expect(heard).toEqual(['187']))
+    const dmg = await downloads.file('Hotsauce.dmg')
+    expect(dmg && readFileSync(dmg, 'utf8')).toBe('app 187')
+    stop()
+  })
+
+  it('reads only a real version file', () => {
+    expect(parseMacAppInfo('{"version":"0.80.0","build":"187"}')).toEqual({
+      version: '0.80.0',
+      build: '187',
+    })
+    expect(parseMacAppInfo('{"version":"<b>","build":"187"}')).toBeNull()
+    expect(parseMacAppInfo('not json')).toBeNull()
   })
 })

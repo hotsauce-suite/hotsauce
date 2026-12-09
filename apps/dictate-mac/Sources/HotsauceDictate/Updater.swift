@@ -17,6 +17,8 @@ final class Updater {
     private var destination: URL?
     private var requirement: SecRequirement?
     private var preparing: Task<Void, Never>?
+    /// A download that failed for a reason that may pass: when to try that version again.
+    private var retry: UpdateCheck.RetryAfterFailure?
 
     private static let failedKey = "update.failedVersion"
     private static let attemptedKey = "update.attempted"
@@ -56,6 +58,11 @@ final class Updater {
         }
         // Failed for good last time (wrong signer, a swap that didn't take): just the download.
         if UserDefaults.standard.string(forKey: Self.failedKey) == version { return reset(to: .available(version)) }
+        // Failed a moment ago (network, a disk image that didn't mount): wait before fetching again.
+        if let retry, retry.holds(version, now: Date()) {
+            if case .available(version) = state { return }
+            return reset(to: .available(version))
+        }
         let files = FileManager.default
         let root = Self.stagingRoot
         try? files.createDirectory(at: root, withIntermediateDirectories: true)
@@ -82,6 +89,7 @@ final class Updater {
                 self.state = .ready(staged.version)
             case .failure(let failure):
                 Self.remember(failure, for: version)
+                if !failure.isPermanent { self.retry = .after(self.retry, version: version, now: Date()) }
                 try? FileManager.default.removeItem(at: folder)
                 self.state = .available(version)
             }
