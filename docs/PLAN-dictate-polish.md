@@ -15,7 +15,7 @@ plan and owns `OnDeviceSpeech`).
 
 ## Decisions
 
-Proposed to Morgan 2026-12-09 with a recommendation each, built on the recommendation meanwhile:
+Proposed to Morgan 2026-12-09 with a recommendation each; he accepted all five the same day ("yes"):
 
 1. Keep the mic ready only when it is Bluetooth, for 3 minutes after each dictation, with half a
    second kept from before the key press; the start sound plays once sound really arrives. A
