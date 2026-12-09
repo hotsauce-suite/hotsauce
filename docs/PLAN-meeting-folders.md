@@ -2,9 +2,9 @@
 
 ## Status
 
-2026-12-09: building on the recommended answers (thread "Add folders with filing suggestions";
-idea #3 on the Granola ideas list the owner said yes to, after Recipes and Meeting prep). Server,
-web and Mac app in one PR.
+2026-12-09: built (server, web, Mac app) in one PR with the recommended answers; review fixes
+in (concurrent ✕, moves during transcript cleanup, older folder names, free-mail companies).
+Each requirement below has a test. Not done: dismissals don't carry over a folder rename.
 
 ## What it is
 
