@@ -95,6 +95,49 @@ describe('also heard as (docs/PLAN-dictate-punctuation-and-fixes.md, H5)', () =>
   })
 })
 
+describe('word list imports (docs/PLAN-dictate-polish.md R16–R18)', () => {
+  it('previews a Wispr Flow list and adds it to the team words', async () => {
+    const user = userEvent.setup()
+    renderApp('/dictate')
+    const team = await screen.findByTestId('dictate-words-team')
+    expect(await within(team).findByText('← Amber')).toBeInTheDocument()
+    const file = new File(['Acme\nRajeev,Rajiv\nAmber,Zorblax\n'], 'wispr.csv', {
+      type: 'text/csv',
+    })
+    await user.upload(within(team).getByLabelText('Import a word list into team words'), file)
+    const preview = await within(team).findByTestId('dictate-import-team')
+    expect(preview).toHaveTextContent(
+      'wispr.csv: 2 new words, 1 already there, 1 “also heard as” spelling, 1 left out',
+    )
+    expect(preview).toHaveTextContent('New: Rajiv, Zorblax')
+    expect(preview).toHaveTextContent('Also heard as: Rajeev → Rajiv')
+    // Nothing is saved before the member says so.
+    expect(within(team).queryByRole('button', { name: 'Rajiv: also heard as' })).toBeNull()
+
+    await user.click(within(preview).getByRole('button', { name: 'Add them' }))
+    expect(
+      await within(team).findByRole('button', { name: 'Rajiv: also heard as' }),
+    ).toBeInTheDocument()
+    expect(within(team).getByRole('button', { name: 'Zorblax: also heard as' })).toBeInTheDocument()
+    expect(await within(team).findByText('← Rajeev')).toBeInTheDocument()
+    expect(within(team).getByText('← Amber')).toBeInTheDocument()
+    expect(within(team).queryByTestId('dictate-import-team')).toBeNull()
+  })
+
+  it('says what a word list looks like when a file is not one', async () => {
+    const user = userEvent.setup()
+    renderApp('/dictate')
+    const mine = await screen.findByTestId('dictate-words-mine')
+    await within(mine).findByText('None yet.')
+    const file = new File(['{"count": 3}'], 'notes.json', { type: 'application/json' })
+    await user.upload(within(mine).getByLabelText('Import a word list into my words'), file)
+    expect(await within(mine).findByRole('alert')).toHaveTextContent(
+      'This file has no word list in it. A word list is one word per line, or a CSV, TSV or JSON file.',
+    )
+    await user.click(within(mine).getByRole('button', { name: 'Import…' }))
+  })
+})
+
 describe('Dictate models (docs/PLAN-dictate-models.md)', () => {
   it('shows the models in use and saves my cleanup choice (R5)', async () => {
     const user = userEvent.setup()
