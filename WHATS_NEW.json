@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.80.0",
+      "date": "2026-12-09",
+      "notes": [
+        {
+          "text": "Settings: every setting sits in a card with the same spacing and dividers, on every page (This Mac, General, Appearance, Connections and the organization pages)."
+        },
+        {
+          "text": "Settings → This Mac's Send key and Sounds line up with the rows above them.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.79.1",
       "date": "2026-12-09",
       "notes": [
