@@ -153,6 +153,7 @@
   },
   {
     "id": "clips",
+    "demo": "/clips",
     "app": "clips",
     "name": "Clips",
     "instead": "instead of a screen recording service",
@@ -249,6 +250,7 @@
   },
   {
     "id": "tables",
+    "demo": "/tables",
     "app": "tables",
     "name": "Tables",
     "instead": "instead of a spreadsheet app",

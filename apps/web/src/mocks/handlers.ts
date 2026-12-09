@@ -8,21 +8,24 @@ import { breakHandlers } from './breakHandlers'
 import { briefcastHandlers, FakeBriefcasts } from './briefcastHandlers'
 import { briefHandlers, FakeBriefs } from './briefHandlers'
 import { checkinHandlers } from './checkinHandlers'
+import { clipHandlers, FakeClips, seedClips } from './clipHandlers'
 import { commentHandlers } from './commentHandlers'
 import { dictationHandlers } from './dictationHandlers'
 import { FakeMeetings } from './fakeMeetings'
 import { FakeRepo, type FakeUser } from './fakeRepo'
 import { FakeFiles, fileHandlers, seedFiles } from './fileHandlers'
-import { FakeForms, formHandlers, seedForms } from './formHandlers'
+import { FakeForms, formAnswerTable, formHandlers, seedForms } from './formHandlers'
 import { FakeLinks, linkHandlers, seedFakeLinks } from './linkHandlers'
 import { meetingHandlers } from './meetingHandlers'
 import { FakeNotes, noteHandlers } from './noteHandlers'
+import { FakePages, pageHandlers, seedPages } from './pageHandlers'
 import { peopleHandlers } from './peopleHandlers'
 import { recapHandlers } from './recapHandlers'
 import { recipeHandlers } from './recipeHandlers'
 import { seed, seedPersonal } from './seed'
 import { FakeSign, seedSign, signHandlers } from './signHandlers'
 import { slideHandlers } from './slideHandlers'
+import { FakeTables, seedTables, tableHandlers } from './tableHandlers'
 import { FakeTasks, seedTasksOnce, taskHandlers } from './taskHandlers'
 import { themeHandlers } from './themeHandlers'
 import { todayHandlers } from './todayHandlers'
@@ -72,6 +75,9 @@ export interface MockApi {
   files: FakeFiles
   forms: FakeForms
   links: FakeLinks
+  clips: FakeClips
+  tables: FakeTables
+  pages: FakePages
   /** The first-run tour's seen flag; tests flip it to see the welcome card. */
   tour: FakeTour
   handlers: AnyHandler[]
@@ -89,12 +95,31 @@ function createHandlers(
   meetings: FakeMeetings,
   tasks: FakeTasks,
   notes: FakeNotes,
-  work: { boards: FakeBoards; files: FakeFiles; forms: FakeForms; links: FakeLinks },
+  work: {
+    boards: FakeBoards
+    files: FakeFiles
+    forms: FakeForms
+    links: FakeLinks
+    clips: FakeClips
+    tables: FakeTables
+    pages: FakePages
+  },
   latencyMs: number,
   seeded: boolean,
 ): Omit<
   MockApi,
-  'repo' | 'meetings' | 'tasks' | 'notes' | 'boards' | 'files' | 'forms' | 'links' | 'tour'
+  | 'repo'
+  | 'meetings'
+  | 'tasks'
+  | 'notes'
+  | 'boards'
+  | 'files'
+  | 'forms'
+  | 'links'
+  | 'clips'
+  | 'tables'
+  | 'pages'
+  | 'tour'
 > {
   const ready = new Set<{ send: (data: string) => void }>()
 
@@ -647,6 +672,17 @@ function createHandlers(
   handlers.push(
     ...linkHandlers({ links: work.links, files: work.files, repo, latencyMs, principal }),
   )
+  handlers.push(...clipHandlers({ clips: work.clips, latencyMs, principal }))
+  handlers.push(
+    ...tableHandlers({
+      tables: work.tables,
+      latencyMs,
+      principal,
+      seeded,
+      answerTable: (user, space, id) => formAnswerTable(work.forms, user, space, id),
+    }),
+  )
+  handlers.push(...pageHandlers({ pages: work.pages, latencyMs, principal, seeded }))
   handlers.push(...todayHandlers())
   handlers.push(...breakHandlers())
   handlers.push(...recipeHandlers())
@@ -709,8 +745,14 @@ export function createMockApi(
     files: new FakeFiles(),
     forms: new FakeForms(),
     links: new FakeLinks(),
+    clips: new FakeClips(),
+    tables: new FakeTables(),
+    pages: new FakePages(),
   }
   if (seeded) {
+    seedClips(work.clips)
+    seedTables(work.tables)
+    seedPages(work.pages)
     seedBoards(work.boards)
     seedFiles(work.files)
     seedForms(work.forms)
