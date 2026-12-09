@@ -19,6 +19,10 @@ When the Mac has no network, or the server didn't answer in the last minute, the
 
 - `HotsauceDictate --on-device-file <16 kHz mono WAV> --out <result.json>` writes a file up the same way. Open it through Launch Services (`open -n -a build/Hotsauce.app --args …`) so the Speech Recognition permission is the app's own; `say -o x.wav --file-format=WAVE --data-format=LEI16@16000 "…"` makes a test file without playing anything.
 
+## Fitting the text around the cursor
+
+Just before a paste, `TextAround` reads up to 200 characters before the cursor and 80 after it in the focused field with the Accessibility API (never a password field; nothing is kept or logged), and `SmartSpacing` in DictateCore fits the dictation to it: a space after a word, none after a space; mid-sentence, a lower-case first word and no closing full stop when the sentence carries on. Words on the member's and the team's lists keep their capitals (`dictateKeepCase` in UserDefaults, refreshed with the choices). An app that won't answer gets the text as heard. The cases are `Tests/fixtures/smart-spacing.json`, shared with the web's `apps/web/src/lib/smartSpacing.ts`. Plan: `docs/PLAN-dictate-polish.md`.
+
 ## Edge glow
 
 While Dictate listens, a glow lines the edges of the focused window (found with the Accessibility API; the pointer's screen when there's no window or it's full screen), with flames along the bottom that follow the mic level. It pulses while the text is written up and fades after the paste. Settings → This Mac → "Edge glow while dictating" turns it off; Reduce motion makes it still. Colours, sizes and timings are constants in `EdgeGlowLook` (`Sources/DictateCore/EdgeGlow.swift`); the plan is `docs/PLAN-dictate-edge-glow.md`.
