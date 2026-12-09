@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.77.1",
+      "date": "2026-12-09",
+      "notes": [
+        {
+          "text": "Sign: answers already filled in on a PDF form stay in the signed copy instead of coming out blank"
+        },
+        {
+          "text": "Sign: a PDF that was already signed digitally (by a bank or another e-signing service) keeps that signature valid, with Hotsauce's seal added after it"
+        },
+        {
+          "text": "Sign: typed signatures and dates are stamped centred in their boxes, and dates stay on one line, as the signing page shows them"
+        }
+      ]
+    },
+    {
       "version": "0.77.0",
       "date": "2026-12-09",
       "notes": [
