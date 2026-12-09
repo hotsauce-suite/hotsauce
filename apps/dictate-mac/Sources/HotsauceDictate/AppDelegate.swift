@@ -419,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         model.reloadRecords = { [weak self] in
             guard let self else { return }
-            model.records = self.historyStore.records
+            model.records = self.historyStore.records.heard
             // Asks a system service, so not on the 2 s tick.
             model.launchAtLogin = SMAppService.mainApp.status == .enabled
         }

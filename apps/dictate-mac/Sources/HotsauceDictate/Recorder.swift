@@ -193,6 +193,13 @@ final class Recorder {
         return AudioInputs.isBluetooth(device)
     }
 
+    /// Whether the mic dictation would use now is the Mac's own (R13).
+    var inputIsBuiltIn: Bool {
+        let device = preferredInput().flatMap(AudioInputs.deviceID(uid:)) ?? AudioInputs.defaultInput()
+        guard let device else { return false }
+        return AudioInputs.isBuiltIn(device)
+    }
+
     private static func mono(_ buffer: AVAudioPCMBuffer) -> [Float] {
         guard let data = buffer.floatChannelData else { return [] }
         let frames = Int(buffer.frameLength)

@@ -48,6 +48,8 @@ final class DictationController {
     private var firstSound = FirstSound()
     /// When this recording started, on the uptime clock.
     private var startedAt: TimeInterval = 0
+    /// The loudest this recording has been, to tell a dictation that heard nothing (R11).
+    private var quiet = QuietRecording()
 
     private(set) var status: Status = .idle { didSet { onChange() } }
     /// The last dictation that failed in a way a retry could fix, with where it was going.
@@ -75,6 +77,7 @@ final class DictationController {
             self.overlay.model.push(level: level)
             self.glow.push(level: level)
             self.firstSound.push(level: level)
+            self.quiet.push(level: level)
             if var watch = self.silence {
                 let silent = watch.push(level: level, at: ProcessInfo.processInfo.systemUptime)
                 self.silence = watch
@@ -248,6 +251,11 @@ final class DictationController {
         silence = SilenceWatch(startedAt: startedAt)
         // A mic kept ready has been hearing the room all along (R9).
         firstSound = FirstSound(heard: warmStart)
+        quiet = QuietRecording()
+        // A closed MacBook lid muffles its own mic to nothing (R13).
+        if QuietRecording.lidWarning(lidClosed: Lid.isClosed, builtIn: recorder.inputIsBuiltIn) {
+            overlay.showHint(QuietRecording.lidMessage)
+        }
         announced = false
         take += 1
         announceTimer?.invalidate()
@@ -340,6 +348,16 @@ final class DictationController {
             overlay.hide()
             glow.finish()
             status = .idle
+            return
+        }
+        // Nothing but the room: sent, the speech service would only guess ("Thank you.") (R11).
+        if quiet.heardNothing {
+            if wasAnnounced { sounds.play(.cancel) }
+            sendAfterPaste = false
+            stream?.cancel()
+            glow.finish()
+            status = .idle
+            overlay.showMessage(QuietRecording.nothingMessage, seconds: 1.5)
             return
         }
         if wasAnnounced { sounds.play(sendAfterPaste ? .send : .stop) }
