@@ -68,6 +68,27 @@ function SectionForm({
     e.preventDefault()
     void onSubmit()
   }
+  const body = (
+    <>
+      {children}
+      {error ? (
+        <p role="alert" className="text-sm text-ember-strong">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button
+          type="submit"
+          disabled={busy}
+          className={primaryButton}
+          data-testid={`${testId}-save`}
+        >
+          {busy ? 'Saving…' : submitLabel}
+        </button>
+        {actions}
+      </div>
+    </>
+  )
   return (
     <form onSubmit={submit} data-testid={testId} className="flex flex-col gap-5" noValidate>
       <div>
@@ -78,46 +99,10 @@ function SectionForm({
       </div>
       {framed ? (
         <SettingsCard flush>
-          <SettingsBlock className="flex flex-col gap-5">
-            {children}
-            {error ? (
-              <p role="alert" className="text-sm text-ember-strong">
-                {error}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="submit"
-                disabled={busy}
-                className={primaryButton}
-                data-testid={`${testId}-save`}
-              >
-                {busy ? 'Saving…' : submitLabel}
-              </button>
-              {actions}
-            </div>
-          </SettingsBlock>
+          <SettingsBlock className="flex flex-col gap-5">{body}</SettingsBlock>
         </SettingsCard>
       ) : (
-        <>
-          {children}
-          {error ? (
-            <p role="alert" className="text-sm text-ember-strong">
-              {error}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button
-              type="submit"
-              disabled={busy}
-              className={primaryButton}
-              data-testid={`${testId}-save`}
-            >
-              {busy ? 'Saving…' : submitLabel}
-            </button>
-            {actions}
-          </div>
-        </>
+        body
       )}
     </form>
   )
@@ -929,6 +914,7 @@ export function StorageSection(props: SectionProps) {
 
   return (
     <SectionForm
+      framed={false}
       testId="storage-section"
       title="Where your files live"
       intro="Every doc and meeting note is a plain Markdown file in a git repository, so your data is always yours to take."
@@ -998,7 +984,8 @@ export function StorageSection(props: SectionProps) {
           .map(([value, label, hint]) => (
             <label
               key={value}
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 ${hostKind === value ? 'border-ember bg-ember-wash' : 'border-ash'}`}
+              data-settings-card=""
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${hostKind === value ? 'border-ember bg-ember-wash' : 'border-ash bg-paper-raised/60'}`}
             >
               <input
                 type="radio"
@@ -1018,7 +1005,10 @@ export function StorageSection(props: SectionProps) {
       </fieldset>
 
       {hostKind === 'github' ? (
-        <div className="flex flex-col gap-3 rounded-xl border border-ash p-4">
+        <div
+          data-settings-card=""
+          className="flex flex-col gap-3 rounded-xl border border-ash bg-paper-raised/60 p-4"
+        >
           <ol className="flex flex-col gap-3">
             <StepLink
               n={1}
@@ -1069,7 +1059,8 @@ export function StorageSection(props: SectionProps) {
 
       {hostKind === 'forgejo' ? (
         <div
-          className="flex flex-col gap-3 rounded-xl border border-ash p-4"
+          data-settings-card=""
+          className="flex flex-col gap-3 rounded-xl border border-ash bg-paper-raised/60 p-4"
           data-testid="forgejo-fields"
         >
           <p className="text-sm text-ink-soft">
@@ -1128,7 +1119,8 @@ export function StorageSection(props: SectionProps) {
       ) : null}
 
       <details
-        className="rounded-xl border border-ash p-4"
+        data-settings-card=""
+        className="rounded-xl border border-ash bg-paper-raised/60 p-4"
         open={onCloudflare || Boolean(s.r2Bucket)}
       >
         <summary className="cursor-pointer text-sm font-medium text-ink">

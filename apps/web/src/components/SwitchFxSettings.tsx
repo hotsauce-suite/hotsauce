@@ -42,7 +42,7 @@ export function SwitchFxSettings() {
   const prefs = useSwitchFxPrefs()
   const delight = useDelight()
   return (
-    <SettingsCard testId="switch-fx-settings" className="mt-6">
+    <SettingsCard flush testId="switch-fx-settings" className="mt-6">
       <Switch
         title="Ripple when switching tools"
         detail="A liquid ripple runs from your click across the window when you open another tool. Skipped when your device is set to reduce motion."

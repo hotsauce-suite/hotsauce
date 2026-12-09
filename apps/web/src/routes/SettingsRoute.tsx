@@ -20,7 +20,12 @@ import { InstallButton, InstallSheet } from '../components/InstallBar'
 import { MacAppCard } from '../components/MacApp'
 import { NotificationsSection } from '../components/NotificationsSection'
 import { PhoneShortcutsCard } from '../components/PhoneShortcuts'
-import { SettingsBlock, SettingsCard, settingsRowPad } from '../components/SettingsCard'
+import {
+  SettingsBlock,
+  SettingsCard,
+  settingsCardClass,
+  settingsRowPad,
+} from '../components/SettingsCard'
 import { Keys } from '../keyboard/KeyCaps'
 import { setSingleKeys, useSingleKeys } from '../keyboard/prefs'
 import { useInstallPrompt } from '../lib/install'
@@ -213,7 +218,7 @@ function AiToolsSection() {
         ) : null}
 
         {created ? (
-          <SettingsBlock>
+          <SettingsBlock className="bg-ember-wash/40">
             <NewToken token={created} origin={origin} onDone={() => setCreated(null)} />
           </SettingsBlock>
         ) : null}
@@ -465,15 +470,16 @@ function CalendarPicker() {
         </p>
       ) : null}
       {calendars ? (
-        <ul className="mt-4 divide-y divide-ash/70 rounded-xl border border-ash">
+        <ul data-settings-card="" className={settingsCardClass}>
           {calendars.map((c) => (
             <li key={c.id} data-testid="calendar-choice" data-calendar-id={c.id}>
-              <label className="flex items-center gap-3 px-4 py-3 text-sm">
+              <label className={`flex cursor-pointer items-center gap-3 text-sm ${settingsRowPad}`}>
                 <input
                   type="checkbox"
                   checked={c.primary || c.selected}
                   disabled={c.primary || saving}
                   onChange={() => void toggle(c)}
+                  className="accent-ember"
                 />
                 <span
                   aria-hidden="true"

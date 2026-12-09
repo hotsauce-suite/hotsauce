@@ -44,7 +44,7 @@ function unpadded(): string[] {
 const PAGES: { path: string; ready: string; admin?: boolean }[] = [
   { path: '/settings', ready: 'breaks-on' },
   { path: '/settings/appearance', ready: 'settings-today-sky-sky' },
-  { path: '/settings/connections', ready: 'token-name' },
+  { path: '/settings/connections', ready: 'calendar-choice' },
   { path: '/settings/organization', ready: 'org-summary', admin: true },
   { path: '/settings/organization/brand', ready: 'brand-preview', admin: true },
   { path: '/settings/organization/people', ready: 'org-link-sharing', admin: true },
@@ -57,7 +57,7 @@ describe('Settings: every setting sits in a padded card (R1)', () => {
     it(p.path, { timeout: 15_000 }, async () => {
       serveOrg({ admin: p.admin ?? false })
       renderApp(p.path)
-      await screen.findByTestId(p.ready, {}, { timeout: 5000 })
+      await screen.findAllByTestId(p.ready, {}, { timeout: 5000 })
       await waitFor(() => expect(loose()).toEqual([]))
       expect(unpadded()).toEqual([])
     })

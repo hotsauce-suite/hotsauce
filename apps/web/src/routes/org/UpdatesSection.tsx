@@ -75,10 +75,7 @@ export function UpdatesSection() {
           ) : null}
 
           {status?.updateAvailable && status.latest && !status.updating ? (
-            <div
-              data-testid="update-available"
-              className="rounded-xl border border-ember/40 bg-paper-raised/70 p-4"
-            >
+            <div data-testid="update-available" className="rounded-lg bg-ember-wash/40 p-4">
               <p className="font-medium text-ink">Version {status.latest.version} is out</p>
               {status.latest.notes ? (
                 <p className="mt-2 max-h-48 overflow-y-auto text-sm whitespace-pre-wrap text-ink-soft">

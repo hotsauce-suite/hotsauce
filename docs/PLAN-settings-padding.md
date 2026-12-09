@@ -34,8 +34,9 @@ in it (the Breaks choices, Send test notification).
 5. **The Mac app gets it for free.** This Mac is the web page inside the Mac app's window, so the
    Mac app picks the change up when Haven updates. No Mac build is needed.
 
-AI's two numbered key cards stay cards of their own (`SectionForm framed={false}`), so that page
-doesn't nest a card in a card.
+AI's two numbered key cards and Data's repository choices stay cards of their own
+(`SectionForm framed={false}`), so neither page nests a card in a card. Connections → Calendars is
+a card of rows too.
 
 ## Round 2 (next)
 
