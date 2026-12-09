@@ -67,6 +67,19 @@ export { Enhancer } from './enhance/enhancer.js'
 export { type EnhanceNoteDeps, type EnhanceResult, enhanceNote } from './enhance/note.js'
 export { buildEnhancePrompt, type EnhanceInput } from './enhance/prompt.js'
 export { KeptAudioSchema, keptAudioKey, keptAudioPath } from './files.js'
+export {
+  checkFolderName,
+  createFolder,
+  DISMISSED_PATH,
+  dismissSuggestion,
+  filedPath,
+  listFolders,
+  type MeetingFolder,
+  moveMeeting,
+  readDismissed,
+  removeFolder,
+  renameFolder,
+} from './folders.js'
 export { audioFrame, parseAudioFrame } from './frames.js'
 export { listMeetings, type MeetingFilters, type MeetingListItem } from './list.js'
 export { AnthropicLLM, type MessagesClient } from './llm/anthropic.js'

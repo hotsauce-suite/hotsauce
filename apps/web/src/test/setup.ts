@@ -8,6 +8,7 @@ import { cleanup } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest'
 import { setAuthHeaders, setUnauthorizedHandler } from '../api/client'
 import { hotsauceSocket } from '../api/ws'
+import { resetFolders } from '../apps/meetings/folders/store'
 import { forgetPins } from '../apps/pins'
 import { resetBreaksForTests } from '../breaks/breaks'
 import { resetBreakSettingsForTests } from '../breaks/settings'
@@ -57,6 +58,7 @@ afterEach(() => {
   reloadDelight()
   resetMusicForTests()
   resetRecipes()
+  resetFolders()
   resetBreaksForTests()
   resetBreakSettingsForTests()
   forgetPins()

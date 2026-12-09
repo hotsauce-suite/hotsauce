@@ -14,6 +14,7 @@ import type {
   ChatScope,
   CreateSessionBody,
   EnhanceBody,
+  FolderSuggestion,
   MeetingFilters,
   MeetingServerMessage,
   MeetingState,
@@ -28,6 +29,8 @@ const ALLOWED_DOMAIN = 'example.test'
 const meetingSocket = ws.link(
   new URL('/ws/meetings/:id', window.location.origin).href.replace(/^http/, 'ws'),
 )
+
+const authorOf = (user: FakeUser) => ({ name: user.name, email: user.email })
 
 const error = (status: number, code: string, message: string) =>
   HttpResponse.json({ error: { code, message } }, { status })
@@ -297,6 +300,83 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
         if (value) filters[key] = value
       }
       return HttpResponse.json(meetings.list(visible(user), filters))
+    }),
+
+    // Folders (docs/PLAN-meeting-folders.md).
+    http.get('/api/meetings/folders', async ({ request }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      return HttpResponse.json(meetings.folders(visible(user)))
+    }),
+
+    http.post('/api/meetings/folders', async ({ request }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const body = (await request.json()) as { space: string; name: string }
+      if (!visible(user).includes(body.space)) return error(403, 'forbidden', 'Not your space')
+      const checked = meetings.folderName(body.name)
+      if ('status' in checked) return error(checked.status, 'bad_request', checked.message)
+      const paths = meetings.createFolder(body.space, checked.name, authorOf(user))
+      if (!paths) return error(409, 'conflict', `There’s already a folder called ${checked.name}`)
+      deps.afterCommit(body.space, paths)
+      return HttpResponse.json({ space: body.space, name: checked.name, count: 0 })
+    }),
+
+    http.post('/api/meetings/folders/rename', async ({ request }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const body = (await request.json()) as { space: string; name: string; to: string }
+      if (!visible(user).includes(body.space)) return error(403, 'forbidden', 'Not your space')
+      const checked = meetings.folderName(body.to)
+      if ('status' in checked) return error(checked.status, 'bad_request', checked.message)
+      const paths = meetings.renameFolder(body.space, body.name, checked.name, authorOf(user))
+      if (!paths) return error(409, 'conflict', `There’s already a folder called ${checked.name}`)
+      deps.afterCommit(body.space, paths)
+      return HttpResponse.json({ space: body.space, name: checked.name, count: 0 })
+    }),
+
+    http.post('/api/meetings/folders/remove', async ({ request }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const body = (await request.json()) as { space: string; name: string }
+      if (!visible(user).includes(body.space)) return error(403, 'forbidden', 'Not your space')
+      const paths = meetings.removeFolder(body.space, body.name, authorOf(user))
+      deps.afterCommit(body.space, paths)
+      return HttpResponse.json({ moved: paths.filter((p) => !p.endsWith('.gitkeep')).length / 2 })
+    }),
+
+    http.post('/api/meetings/move', async ({ request }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const body = (await request.json()) as { space: string; path: string; folder: string | null }
+      if (!visible(user).includes(body.space)) return error(403, 'forbidden', 'Not your space')
+      const paths = meetings.moveNote(body.space, body.path, body.folder, authorOf(user))
+      if (!paths) return error(404, 'not_found', 'That folder or meeting isn’t here')
+      deps.afterCommit(body.space, paths)
+      const to = paths.find((p) => p !== body.path && !p.endsWith('.transcript.md')) ?? body.path
+      return HttpResponse.json({ path: to })
+    }),
+
+    http.get('/api/meetings/suggestions', async ({ request }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      return HttpResponse.json(meetings.suggestions(visible(user), user.email))
+    }),
+
+    http.post('/api/meetings/suggestions/dismiss', async ({ request }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const body = (await request.json()) as FolderSuggestion
+      meetings.dismiss(body)
+      deps.afterCommit(body.space, ['.hearth/meetings/folder-suggestions.yaml'])
+      return new HttpResponse(null, { status: 204 })
     }),
 
     http.post('/api/meetings/sessions', async ({ request }) => {

@@ -3,12 +3,18 @@
 // second), a fake calendar, enhancement and chat that behave like their contracts.
 
 import {
+  checkFolderName,
+  dismissKey,
+  filedPath,
+  folderOf,
   formatTranscriptLine,
   meetingPaths,
   newId,
   parseFrontmatter,
   parseTranscript,
   patchFrontmatter,
+  suggestFolders,
+  suggestNote,
 } from '@hotsauce/format'
 import type {
   Author,
@@ -22,7 +28,9 @@ import type {
   CoverageItem,
   CreateSessionBody,
   EnhanceResult,
+  FolderSuggestion,
   MeetingFilters,
+  MeetingFolder,
   MeetingPrep,
   MeetingSession,
   MeetingSummary,
@@ -673,7 +681,10 @@ export class FakeMeetings {
       const space = this.repo.space(spaceName)
       for (const [path, content] of space.files) {
         if (!isNotePath(path)) continue
-        if (filters.folder && !path.startsWith(`${filters.folder.replace(/\/$/, '')}/`)) continue
+        if (filters.folder) {
+          const name = filters.folder.replace(/^meetings\//, '').replace(/\/$/, '')
+          if (folderOf(path) !== name) continue
+        }
         const { data } = parseFrontmatter(content)
         const date = typeof data.date === 'string' ? data.date : ''
         const time = Date.parse(date)
@@ -693,10 +704,103 @@ export class FakeMeetings {
           companies,
           template: typeof data.template === 'string' ? data.template : null,
           hasTranscript: space.files.has(transcriptPathOf(path)),
+          folder: folderOf(path),
         })
       }
     }
     return out.sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+  }
+
+  // ---- Folders (docs/PLAN-meeting-folders.md), as the server keeps them ----
+
+  /** ✕ answers, as `dismissKey`s; the server keeps them in each space's .hearth. */
+  readonly dismissed = new Set<string>()
+
+  folders(spaces: string[]): MeetingFolder[] {
+    const out: MeetingFolder[] = []
+    for (const spaceName of spaces) {
+      const counts = new Map<string, number>()
+      for (const path of this.repo.space(spaceName).files.keys()) {
+        const folder = folderOf(path)
+        if (folder === null) continue
+        if (!counts.has(folder)) counts.set(folder, 0)
+        if (isNotePath(path)) counts.set(folder, (counts.get(folder) ?? 0) + 1)
+      }
+      for (const [name, count] of counts) out.push({ space: spaceName, name, count })
+    }
+    return out.sort((a, b) => a.space.localeCompare(b.space) || a.name.localeCompare(b.name))
+  }
+
+  /** A folder's tidy name, or an error to answer with. */
+  folderName(raw: string): { name: string } | { status: number; message: string } {
+    const checked = checkFolderName(raw)
+    return 'problem' in checked ? { status: 400, message: checked.problem } : checked
+  }
+
+  createFolder(space: string, name: string, author: Author): string[] | null {
+    if (this.folders([space]).some((f) => f.name === name)) return null
+    const keep = `meetings/${name}/.gitkeep`
+    this.repo
+      .space(space)
+      .commit(new Map([[keep, '']]), author, `meetings: create folder "${name}"`)
+    return [keep]
+  }
+
+  /** Moves a note and its transcript; the paths that changed, or null if it can't. */
+  moveNote(space: string, path: string, folder: string | null, author: Author): string[] | null {
+    const repo = this.repo.space(space)
+    const note = repo.files.get(path)
+    if (note === undefined || parseFrontmatter(note).data.type !== 'meeting') return null
+    if (folder !== null && !this.folders([space]).some((f) => f.name === folder)) return null
+    const to = filedPath(path, folder)
+    if (to === null) return null
+    if (to === path) return []
+    const changes = new Map<string, string | null>([
+      [path, null],
+      [to, note],
+    ])
+    const transcript = repo.files.get(transcriptPathOf(path))
+    if (transcript !== undefined) {
+      changes.set(transcriptPathOf(path), null)
+      changes.set(transcriptPathOf(to), transcript)
+    }
+    repo.commit(changes, author, `hotsauce: move "${path}" to "${to}"`)
+    return [...changes.keys()]
+  }
+
+  renameFolder(space: string, name: string, to: string, author: Author): string[] | null {
+    const from = `meetings/${name}`
+    if (name !== to && this.folders([space]).some((f) => f.name === to)) return null
+    const moved = this.repo.move(space, from, `meetings/${to}`, author)
+    return moved ? [from, `meetings/${to}`] : null
+  }
+
+  removeFolder(space: string, name: string, author: Author): string[] {
+    const repo = this.repo.space(space)
+    const changes = new Map<string, string | null>()
+    for (const [path, content] of repo.files) {
+      if (folderOf(path) !== name) continue
+      changes.set(path, null)
+      if (!path.endsWith('/.gitkeep')) changes.set(filedPath(path, null) ?? path, content)
+    }
+    if (changes.size > 0) repo.commit(changes, author, `meetings: remove folder "${name}"`)
+    return [...changes.keys()]
+  }
+
+  suggestions(spaces: string[], viewer: string): FolderSuggestion[] {
+    const notes = spaces.flatMap((spaceName) =>
+      [...this.repo.space(spaceName).files]
+        .filter(([path]) => isNotePath(path))
+        .map(([path, content]) => suggestNote(spaceName, path, parseFrontmatter(content).data))
+        .filter((n) => n !== null),
+    )
+    return suggestFolders(notes, viewer, this.dismissed)
+  }
+
+  dismiss(s: FolderSuggestion): void {
+    const note = this.repo.space(s.space).files.get(s.path)
+    const n = note ? suggestNote(s.space, s.path, parseFrontmatter(note).data) : null
+    if (n) this.dismissed.add(dismissKey(s.space, n.key, s.folder))
   }
 
   /** `edited` when the note changed since its last enhance and `force` isn't set. */

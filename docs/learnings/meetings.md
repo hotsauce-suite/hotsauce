@@ -20,3 +20,26 @@
   than holding a reminder on it.
 - Landing feature lists live in `site/public/apps.json`; `node site/sync-apps.mjs` rewrites
   index.html. Editing index.html alone fails the site test.
+
+## Folders (Dec 2026)
+
+- A folder is just `meetings/<name>/`. Filing is a `git.move` with `linksInto` and
+  `transcriptFollows`, so the transcript and links come along; audio, comments and raw notes are
+  keyed by meeting id and need nothing. Put pure rules (names, paths, the suggestion rule) in
+  `@hotsauce/format` from the start: the server's list and folder modules imported each other, and
+  the demo mocks need the same rule anyway.
+- Anything kept in one shared YAML file (the ✕ answers) must commit with `unchanged:` on the blob it
+  read and retry on `conflict`. Two optimistic clicks a second apart otherwise drop one answer.
+- A move of a meeting note races the post-call cleanup and Enhance, which write to the stop-time
+  path. Refuse moves while `sessions.cleanupRunning(id)`.
+- Validate only *new* folder names. Folders made through Docs before the feature can have any
+  name; look those up by their exact listed name for move, rename and remove. Compare names
+  case-insensitively before creating: Macs can't check out `Acme` and `acme` side by side.
+- Company match for suggestions must skip gmail.com and friends (`PERSONAL_MAIL_DOMAINS`, now in
+  format); `externalDomains` puts them in `companies`.
+- The meetings socket fires on every autosave; debounce folder reloads, skip transcript and raw
+  files, and drop stale responses with a sequence number.
+- Lazy demo seeding: seeding a second set of files before the first `meetingsApi.list()` stops the
+  personal space's own seed. Call `list()` first in tests.
+- The landing page's app windows come from `site/public/apps.json`; a test fails when
+  `index.html` and it differ. Edit both.

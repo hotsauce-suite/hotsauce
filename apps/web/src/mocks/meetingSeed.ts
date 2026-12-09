@@ -160,11 +160,20 @@ need better sample tracking
   ],
 }
 
-function writeMeeting(repo: FakeRepo, space: string, m: SeedMeeting, author: Author): void {
+function writeMeeting(
+  repo: FakeRepo,
+  space: string,
+  m: SeedMeeting,
+  author: Author,
+  folder?: string,
+): void {
   const date = new Date()
   date.setDate(date.getDate() - m.daysAgo)
   date.setHours(m.hour, m.minute, 0, 0)
-  const { note, transcript } = meetingPaths(date, m.title)
+  const paths = meetingPaths(date, m.title)
+  const into = (p: string) => (folder ? p.replace(/^meetings\//, `meetings/${folder}/`) : p)
+  const note = into(paths.note)
+  const transcript = into(paths.transcript)
   const file: MeetingFile = {
     id: m.id,
     title: m.title,
@@ -196,4 +205,64 @@ export function seedTeamMeetings(repo: FakeRepo, author: Author): void {
 export function seedPersonalMeetings(repo: FakeRepo, space: string, author: Author): void {
   writeMeeting(repo, space, ACME_KICKOFF, author)
   writeMeeting(repo, space, PRIYA_ONE_ON_ONE, author)
+}
+
+// Folders (docs/PLAN-meeting-folders.md): an Acme folder holding two earlier calls with Dana, so
+// the unfiled Acme kickoff shows "Add to Acme", and an empty Hiring folder.
+const ACME_EARLIER: SeedMeeting[] = [
+  {
+    id: '01JA3B7K2N8X4P6Q9R0S5T1AC1',
+    title: 'Acme intro call',
+    daysAgo: 21,
+    hour: 15,
+    minute: 0,
+    durationMin: 25,
+    template: 'customer-call',
+    attendees: ['Ada Lovelace <ada@example.test>', 'Dana Lee <dana@acme.com>'],
+    rawNotes: 'three sites, Boston first\n',
+    body: `# Acme intro call
+
+## Summary
+- Dana runs lab operations at Acme across three sites, starting with Boston.
+- They want a kit pilot before the new year.
+
+## Next steps
+- Send the pilot outline.
+`,
+    transcript: [
+      { at: 4, speaker: 'Them', text: 'We have three sites, and Boston would go first.' },
+      { at: 20, speaker: 'Me', text: 'I’ll send over a pilot outline this week.' },
+    ],
+  },
+  {
+    id: '01JA3B7K2N8X4P6Q9R0S5T1AC2',
+    title: 'Acme pilot scoping',
+    daysAgo: 9,
+    hour: 14,
+    minute: 30,
+    durationMin: 30,
+    template: 'customer-call',
+    attendees: ['Ada Lovelace <ada@example.test>', 'Dana Lee <dana@acme.com>'],
+    rawNotes: '40 bench scientists\n',
+    body: `# Acme pilot scoping
+
+## Summary
+- About 40 bench scientists would use the kits in the pilot.
+- Their IT team needs SSO before rollout.
+
+## Next steps
+- Book a kickoff with Dana and IT.
+`,
+    transcript: [
+      { at: 8, speaker: 'Them', text: 'Around forty bench scientists would use them.' },
+      { at: 31, speaker: 'Them', text: 'IT will ask about single sign-on first.' },
+    ],
+  },
+]
+
+export function seedMeetingFolders(repo: FakeRepo, space: string, author: Author): void {
+  for (const m of ACME_EARLIER) writeMeeting(repo, space, m, author, 'Acme')
+  repo
+    .space(space)
+    .commit(new Map([['meetings/Hiring/.gitkeep', '']]), author, 'meetings: create folder "Hiring"')
 }
