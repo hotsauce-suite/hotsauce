@@ -141,7 +141,7 @@
       "Sound themes, and music turned down while you talk",
       "Your word counts, time saved and recent dictations, kept on your Mac",
       "A shared team word list keeps names spelled right, even when they’re misheard",
-      "See which models hear you, keep your voice on your Mac if you like, and pick Fast, Careful or Off for the tidying",
+      "See which models hear you, keep your voice on your Mac if you like, and pick Fast, Careful or Off for the tidying","Works offline on the Mac too, with a free open speech model you download once",
       "Voice notes on a phone come back with a title, summary and to-dos"
     ],
     "needs": "A Deepgram key for speech, and an Anthropic key for the clean-up.",
