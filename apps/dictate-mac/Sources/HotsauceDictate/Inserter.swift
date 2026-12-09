@@ -16,13 +16,20 @@ enum Inserter {
     /// Marks the events Hotsauce Dictate posts, so its own key tap ignores them.
     static let syntheticMarker: Int64 = 0x4844_4354 // "HDCT"
 
-    static func insert(_ text: String, into target: NSRunningApplication?) -> Outcome {
+    /// `fit`: a new dictation, fitted to the text around the cursor first (SmartSpacing,
+    /// docs/PLAN-dictate-polish.md R1). Pasting from the history puts the text in as it was kept.
+    static func insert(_ text: String, into target: NSRunningApplication?, fit: Bool = false) -> Outcome {
         let pasteboard = NSPasteboard.general
         let frontmost = NSWorkspace.shared.frontmostApplication
         let sameApp = target == nil || frontmost?.processIdentifier == target?.processIdentifier
         guard Permissions.accessibilityGranted, sameApp else {
             copy(text)
             return .copied
+        }
+        var text = text
+        if fit {
+            let around = TextAround.read(pid: frontmost?.processIdentifier)
+            text = SmartSpacing.fit(text, before: around?.before, after: around?.after, keep: SmartSpacing.keptWords())
         }
         let snapshot = PasteboardSnapshot.capture(pasteboard)
         let ours = PasteboardSnapshot.write(text, to: pasteboard)

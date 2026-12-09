@@ -1,0 +1,258 @@
+{
+  "about": "Smart spacing and capitals (docs/PLAN-dictate-polish.md, R1-R6). Read by DictateCoreTests (SmartSpacingTests) and the web (apps/web/src/lib/smartSpacing.test.ts), so the Mac and the web fit dictated text the same way. before/after: the text either side of the cursor, null when it couldn't be read.",
+  "keep": ["Rajiv", "Hotsauce", "New York"],
+  "cases": [
+    {
+      "name": "unreadable field: as heard",
+      "before": null,
+      "after": null,
+      "text": "Hello there.",
+      "want": "Hello there."
+    },
+    {
+      "name": "empty field",
+      "before": "",
+      "after": "",
+      "text": "Hello there.",
+      "want": "Hello there."
+    },
+    {
+      "name": "new line",
+      "before": "Dear Sam,\n",
+      "after": "",
+      "text": "Thanks for the notes.",
+      "want": "Thanks for the notes."
+    },
+    {
+      "name": "after a sentence and a space",
+      "before": "That works. ",
+      "after": "",
+      "text": "See you Friday.",
+      "want": "See you Friday."
+    },
+    {
+      "name": "after a sentence, no space",
+      "before": "That works.",
+      "after": "",
+      "text": "See you Friday.",
+      "want": " See you Friday."
+    },
+    {
+      "name": "after a question mark",
+      "before": "Ready?",
+      "after": "",
+      "text": "Let's go.",
+      "want": " Let's go."
+    },
+    {
+      "name": "mid-sentence after a word",
+      "before": "I think we should",
+      "after": "",
+      "text": "Meet on Friday.",
+      "want": " meet on Friday."
+    },
+    {
+      "name": "mid-sentence after a space",
+      "before": "I think we should ",
+      "after": "",
+      "text": "Meet on Friday.",
+      "want": "meet on Friday."
+    },
+    {
+      "name": "after a comma",
+      "before": "Thanks,",
+      "after": "",
+      "text": "That helps.",
+      "want": " that helps."
+    },
+    {
+      "name": "a sentence continues after the cursor: no closing full stop",
+      "before": "We can ",
+      "after": " if it rains.",
+      "text": "Move it inside.",
+      "want": "move it inside"
+    },
+    {
+      "name": "text right after the cursor gets a space",
+      "before": "We can ",
+      "after": "tomorrow.",
+      "text": "Do it.",
+      "want": "do it "
+    },
+    {
+      "name": "question mark kept mid-sentence",
+      "before": "She asked ",
+      "after": " and left.",
+      "text": "Is it done?",
+      "want": "is it done?"
+    },
+    {
+      "name": "ellipsis kept",
+      "before": "Well ",
+      "after": " maybe.",
+      "text": "I don't know...",
+      "want": "I don't know..."
+    },
+    {
+      "name": "I stays capital",
+      "before": "Yes and",
+      "after": "",
+      "text": "I'll send it.",
+      "want": " I'll send it."
+    },
+    {
+      "name": "acronym stays capital",
+      "before": "We use the",
+      "after": "",
+      "text": "API for that.",
+      "want": " API for that."
+    },
+    {
+      "name": "a team word stays capital",
+      "before": "Ask",
+      "after": "",
+      "text": "Rajiv about it.",
+      "want": " Rajiv about it."
+    },
+    {
+      "name": "only the first word changes",
+      "before": "and then",
+      "after": "",
+      "text": "We left. Then it rained.",
+      "want": " we left. Then it rained."
+    },
+    {
+      "name": "after an opening bracket",
+      "before": "Call me (",
+      "after": ")",
+      "text": "After lunch.",
+      "want": "after lunch"
+    },
+    {
+      "name": "after an opening quote",
+      "before": "He said “",
+      "after": "",
+      "text": "Hello.",
+      "want": "Hello."
+    },
+    {
+      "name": "punctuation joins the word before",
+      "before": "Sounds good",
+      "after": "",
+      "text": ", thanks.",
+      "want": ", thanks."
+    },
+    {
+      "name": "spoken space doubled is trimmed",
+      "before": "One more ",
+      "after": "",
+      "text": " Thing.",
+      "want": "thing."
+    },
+    {
+      "name": "Chinese gets no spaces",
+      "before": "我们明天",
+      "after": "",
+      "text": "见面。",
+      "want": "见面。"
+    },
+    {
+      "name": "after a colon",
+      "before": "Agenda:",
+      "after": "",
+      "text": "Budget first.",
+      "want": " budget first."
+    },
+    {
+      "name": "after a dash",
+      "before": "It was great —",
+      "after": "",
+      "text": "Truly.",
+      "want": " truly."
+    },
+    {
+      "name": "after a bullet",
+      "before": "- ",
+      "after": "",
+      "text": "Buy milk.",
+      "want": "Buy milk."
+    },
+    {
+      "name": "a day keeps its capital",
+      "before": "Let's meet on",
+      "after": ".",
+      "text": "Friday.",
+      "want": " Friday"
+    },
+    {
+      "name": "a full stop on its own stays",
+      "before": "hello world",
+      "after": "foo bar",
+      "text": ".",
+      "want": ". "
+    },
+    {
+      "name": "I before a comma stays capital",
+      "before": "and",
+      "after": "",
+      "text": "I, for one, agree.",
+      "want": " I, for one, agree."
+    },
+    {
+      "name": "dotted acronym stays",
+      "before": "and the",
+      "after": "",
+      "text": "U.S. markets fell.",
+      "want": " U.S. markets fell."
+    },
+    {
+      "name": "after a closing straight quote",
+      "before": "He said \"Stop.\"",
+      "after": "",
+      "text": "Next point.",
+      "want": " Next point."
+    },
+    {
+      "name": "after a straight quote mid-sentence and a space",
+      "before": "He said \"stop\" ",
+      "after": "",
+      "text": "Then left.",
+      "want": "then left."
+    },
+    {
+      "name": "after an opening straight quote",
+      "before": "He said \"",
+      "after": "",
+      "text": "Hello.",
+      "want": "Hello."
+    },
+    {
+      "name": "a no-break space after a sentence",
+      "before": "Hello world. ",
+      "after": "",
+      "text": "Next.",
+      "want": "Next."
+    },
+    {
+      "name": "a phrase from the lists keeps its capitals",
+      "before": "We flew to",
+      "after": "",
+      "text": "New York on Friday.",
+      "want": " New York on Friday."
+    },
+    {
+      "name": "a name not on the lists goes lower case",
+      "before": "We flew to",
+      "after": "",
+      "text": "Paris.",
+      "want": " paris."
+    },
+    {
+      "name": "empty text stays empty",
+      "before": "abc",
+      "after": "",
+      "text": "",
+      "want": ""
+    }
+  ]
+}

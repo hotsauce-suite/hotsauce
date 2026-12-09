@@ -135,6 +135,7 @@
     "how": "Install the Mac app, hold the right Option key, and talk. Let go, and clean, punctuated text appears wherever your cursor is, in any app.",
     "feats": [
       "Works in any Mac app: Slack, Mail, docs, the terminal",
+      "Fits in mid-sentence: the right spaces and capitals around your cursor",
       "A warm glow around your window while it listens, with flames that follow your voice",
       "Drops the “ums” and fixes “no wait, Wednesday”",
       "Press Space as you finish to send it in Slack or Messages",
