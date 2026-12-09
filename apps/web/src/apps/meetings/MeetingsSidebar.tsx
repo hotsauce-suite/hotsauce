@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router'
 import { Icon, type IconName } from '../../components/Icon'
 import { meetingUrl } from '../../lib/paths'
 import { useSession } from '../../state/session'
+import { SidebarFolders } from './folders/Folders'
 import { dayLabel } from './format'
 import { useMeetingList } from './useMeetingList'
 
@@ -76,6 +77,8 @@ export function MeetingsSidebar({
           active={location.pathname === '/meetings/import'}
         />
       </nav>
+
+      <SidebarFolders />
 
       <section
         aria-label="Recent meetings"

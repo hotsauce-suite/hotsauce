@@ -614,6 +614,7 @@ describe('a meeting from capture to chat', () => {
         companies: ['acme.com'],
         template: 'customer-call',
         hasTranscript: true,
+        folder: null,
       },
     ])
 

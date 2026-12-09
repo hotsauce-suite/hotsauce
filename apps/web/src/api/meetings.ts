@@ -9,8 +9,10 @@ import type {
   CreateSessionBody,
   EnhanceBody,
   EnhanceResult,
+  FolderSuggestion,
   MeetingActionItems,
   MeetingFilters,
+  MeetingFolder,
   MeetingSession,
   MeetingSummary,
   MeetingTemplate,
@@ -37,6 +39,7 @@ function toSummary(row: MeetingRow): MeetingSummary {
     companies: strings(row.companies),
     template: typeof row.template === 'string' ? row.template : null,
     hasTranscript: row.hasTranscript === true,
+    folder: typeof row.folder === 'string' && row.folder ? row.folder : null,
   }
 }
 
@@ -120,6 +123,24 @@ export const meetingsApi = {
     request<StopResult>(`${session(id)}/stop`, { method: 'POST', json: opts }),
 
   /** Deletes a meeting note with its transcript, raw notes and kept audio, in one commit. */
+  /** Folders (docs/PLAN-meeting-folders.md). */
+  folders: () => request<MeetingFolder[]>(`${BASE}/folders`),
+  createFolder: (space: string, name: string) =>
+    request<MeetingFolder>(`${BASE}/folders`, { method: 'POST', json: { space, name } }),
+  renameFolder: (space: string, name: string, to: string) =>
+    request<MeetingFolder>(`${BASE}/folders/rename`, {
+      method: 'POST',
+      json: { space, name, to },
+    }),
+  removeFolder: (space: string, name: string) =>
+    request<{ moved: number }>(`${BASE}/folders/remove`, { method: 'POST', json: { space, name } }),
+  /** Files a meeting into a folder of its space (null: out of any); its new path. */
+  move: (space: string, path: string, folder: string | null) =>
+    request<{ path: string }>(`${BASE}/move`, { method: 'POST', json: { space, path, folder } }),
+  suggestions: () => request<FolderSuggestion[]>(`${BASE}/suggestions`),
+  dismissSuggestion: (s: FolderSuggestion) =>
+    request<void>(`${BASE}/suggestions/dismiss`, { method: 'POST', json: s }),
+
   deleteNote: (space: string, path: string) =>
     request<{ deleted: string[] }>(`${BASE}/delete`, { method: 'POST', json: { space, path } }),
 

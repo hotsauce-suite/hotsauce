@@ -1,4 +1,4 @@
-import { SPACE_LAYOUT, transcriptPathFor } from '@hotsauce/format'
+import { folderOf, SPACE_LAYOUT, transcriptPathFor } from '@hotsauce/format'
 import type { Index } from '../index/index.js'
 
 export interface MeetingListItem {
@@ -11,6 +11,8 @@ export interface MeetingListItem {
   companies: string[]
   template: string | null
   hasTranscript: boolean
+  /** The folder it's filed in (docs/PLAN-meeting-folders.md), or null. */
+  folder: string | null
 }
 
 export interface MeetingFilters {
@@ -59,6 +61,7 @@ export function listMeetings(
         attendees: strings(fm.attendees),
         companies: strings(fm.companies),
         template: typeof fm.template === 'string' ? fm.template : null,
+        folder: folderOf(file.path),
         hasTranscript: (() => {
           const transcriptPath = transcriptPathFor(file.path, fm)
           return transcriptPath !== null && transcripts.has(transcriptPath)

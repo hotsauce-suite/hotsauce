@@ -38,6 +38,8 @@ extension AppDelegate: NSMenuItemValidation {
         file.addItem(.separator())
         // A Doc as Word or PDF (docs/PLAN-doc-download.md R10): ⌘⇧E.
         file.addItem(entry("Export…", #selector(exportDoc), "E"))
+        // A meeting note into a folder (docs/PLAN-meeting-folders.md R11): ⌘⇧M.
+        file.addItem(entry(MeetingFolder.menuTitle, #selector(moveMeetingToFolder), MeetingFolder.keyEquivalent))
         file.addItem(.separator())
         file.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
 
@@ -236,6 +238,10 @@ extension AppDelegate: NSMenuItemValidation {
     @objc func exportDoc() {
         suite.show()
         suite.exportOpenDoc()
+    }
+    @objc func moveMeetingToFolder() {
+        suite.show()
+        suite.moveOpenMeetingToFolder()
     }
     @objc func presentDoc() {
         suite.show()

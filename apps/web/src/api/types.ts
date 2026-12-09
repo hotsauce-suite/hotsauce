@@ -320,6 +320,22 @@ export interface MeetingSummary {
   companies: string[]
   template: string | null
   hasTranscript: boolean
+  /** The folder it's filed in, or null (docs/PLAN-meeting-folders.md). */
+  folder: string | null
+}
+
+/** A folder in Meetings: `meetings/<name>/` in one space. */
+export interface MeetingFolder {
+  space: string
+  name: string
+  count: number
+}
+
+/** "Add to <folder>" for an unfiled meeting, from where alike meetings were filed. */
+export interface FolderSuggestion {
+  space: string
+  path: string
+  folder: string
 }
 
 export interface MeetingFilters {
