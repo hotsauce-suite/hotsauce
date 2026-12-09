@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { HotsauceApiError } from '../../api/client'
 import {
@@ -11,6 +11,15 @@ import {
 import { org, product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { MAC_APP_SETTINGS } from '../../components/MacApp'
+import {
+  describePlan,
+  IMPORT_ACCEPT,
+  type ImportPlan,
+  type ImportRow,
+  MAX_IMPORT_BYTES,
+  parseWordFile,
+  planImport,
+} from '../../lib/wordImport'
 import { MeetingsPageHeader, primaryButton, secondaryButton } from '../meetings/components/common'
 import { DictateModels } from './DictateModels'
 import { DictateShortcuts } from './DictateShortcuts'
@@ -371,6 +380,8 @@ export function WordEditor({
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [imported, setImported] = useState<{ name: string; rows: ImportRow[] } | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
 
   const save = async (next: string[]) => {
     setSaving(true)
@@ -394,7 +405,64 @@ export function WordEditor({
       .map((w) => w.trim())
       .filter(Boolean)
     if (added.length === 0 || !words) return
+    // A spelling Dictate already writes as another word would stop being written as it.
+    const owner = Object.entries(heardAs ?? {}).find(([, heard]) =>
+      heard.some((h) => added.some((a) => a.toLowerCase() === h.toLowerCase())),
+    )
+    if (owner) {
+      const [word, heard] = owner
+      const clash = heard.find((h) => added.some((a) => a.toLowerCase() === h.toLowerCase()))
+      setError(`“${clash}” is written as ${word} now: remove it from ${word}’s spellings first`)
+      return
+    }
     if (await save([...words, ...added])) setDraft('')
+  }
+
+  // Word list imports (docs/PLAN-dictate-polish.md R16–R18): read the file, show what it would
+  // change, and save only when asked.
+  const onFile = async (file: File | undefined) => {
+    if (fileInput.current) fileInput.current.value = ''
+    if (!file) return
+    setError(null)
+    setImported(null)
+    if (file.size > MAX_IMPORT_BYTES) {
+      setError('That file is too big for a word list.')
+      return
+    }
+    try {
+      setImported({ name: file.name, rows: parseWordFile(file.name, await file.text()) })
+    } catch (err) {
+      setError(`${messageOf(err)}. A word list is one word per line, or a CSV, TSV or JSON file.`)
+    }
+  }
+
+  const plan = imported && words ? planImport(imported.rows, words, heardAs ?? {}) : null
+
+  const onImport = async (rows: ImportRow[]) => {
+    setSaving(true)
+    setError(null)
+    try {
+      // Planned again against the lists as they are now: a teammate may have changed them.
+      const fresh = await dictationApi.words()
+      const next = planImport(rows, fresh[scope], fresh.heardAs?.[scope] ?? {})
+      // Adds only: nothing already on the list is replaced or removed (R18).
+      const saved = next.add.length
+        ? (await dictationApi.addWords(scope, next.add)).words
+        : fresh[scope]
+      onSaved(saved)
+      for (const [word, heard] of Object.entries(fresh.heardAs?.[scope] ?? {})) {
+        if (!next.heardAs[word]) onHeardAsSaved?.({ word, heard })
+      }
+      for (const [word, heard] of Object.entries(next.heardAs)) {
+        const result = await dictationApi.setHeardAs(scope, word, heard)
+        onHeardAsSaved?.({ word, heard: result.heard })
+      }
+      setImported(null)
+    } catch (err) {
+      setError(messageOf(err))
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -479,12 +547,122 @@ export function WordEditor({
         >
           Add
         </button>
+        {heardAs ? (
+          <>
+            <button
+              type="button"
+              disabled={saving || words === null}
+              onClick={() => fileInput.current?.click()}
+              title="Add the words from a CSV, TSV, text or JSON file, such as a Wispr Flow or Aqua Voice export"
+              className={`${secondaryButton} h-9 px-3`}
+            >
+              Import…
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept={IMPORT_ACCEPT}
+              aria-label={`Import a word list into ${title.toLowerCase()}`}
+              className="hidden"
+              onChange={(e) => void onFile(e.target.files?.[0])}
+            />
+          </>
+        ) : null}
       </form>
+      {imported && plan ? (
+        <ImportPreview
+          scope={scope}
+          name={imported.name}
+          plan={plan}
+          heardAs={heardAs ?? {}}
+          saving={saving}
+          onImport={() => void onImport(imported.rows)}
+          onCancel={() => setImported(null)}
+        />
+      ) : null}
       {error ? (
         <p role="alert" className="mt-2 text-xs text-ember-strong">
           {error}
         </p>
       ) : null}
+    </div>
+  )
+}
+
+/** What a word list file would add, shown before anything is saved (R18). */
+function ImportPreview({
+  scope,
+  name,
+  plan,
+  heardAs,
+  saving,
+  onImport,
+  onCancel,
+}: {
+  scope: WordScope
+  name: string
+  plan: ImportPlan
+  heardAs: Record<string, string[]>
+  saving: boolean
+  onImport: () => void
+  onCancel: () => void
+}) {
+  const spellings = Object.entries(plan.heardAs).flatMap(([word, heard]) =>
+    heard.filter((h) => !heardAs[word]?.includes(h)).map((h) => `${h} → ${word}`),
+  )
+  const changes = plan.add.length > 0 || spellings.length > 0
+  const some = (list: string[]) =>
+    list.length > 40
+      ? `${list.slice(0, 40).join(', ')} and ${list.length - 40} more`
+      : list.join(', ')
+  return (
+    <div
+      data-testid={`dictate-import-${scope}`}
+      className="mt-3 rounded-lg border border-ash bg-paper p-3 text-sm text-ink"
+    >
+      <p>
+        <strong className="break-all">{name}</strong>: {describePlan(plan)}
+      </p>
+      {plan.add.length ? (
+        <p className="mt-2 text-xs text-ink-soft">
+          <span className="font-medium text-ink">New:</span> {some(plan.add)}
+        </p>
+      ) : null}
+      {spellings.length ? (
+        <p className="mt-1 text-xs text-ink-soft">
+          <span className="font-medium text-ink">Also heard as:</span> {some(spellings)}
+        </p>
+      ) : null}
+      {plan.already.length ? (
+        <p className="mt-1 text-xs text-ink-faint">Already there: {some(plan.already)}</p>
+      ) : null}
+      {plan.skipped.length ? (
+        <details className="mt-1 text-xs text-ink-faint">
+          <summary className="cursor-pointer">Left out ({plan.skipped.length})</summary>
+          <ul className="mt-1 list-disc pl-4">
+            {plan.skipped.slice(0, 50).map((s) => (
+              <li key={`${s.entry}:${s.reason}`}>
+                {s.entry}: {s.reason}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      <div className="mt-3 flex gap-2">
+        {changes ? (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={onImport}
+            className={`${primaryButton} h-8 px-3`}
+          >
+            {plan.add.length ? 'Add them' : 'Add the spellings'}
+          </button>
+        ) : null}
+        <button type="button" onClick={onCancel} className={`${secondaryButton} h-8 px-3`}>
+          {changes ? 'Cancel' : 'Close'}
+        </button>
+      </div>
     </div>
   )
 }

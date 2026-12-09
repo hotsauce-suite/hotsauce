@@ -40,6 +40,22 @@ final class HotkeyMonitor {
         set { locked { _hotkey = newValue } }
     }
     private var _hotkey: Hotkey
+    /// A mouse side button that works as the dictation key (docs/PLAN-dictate-polish.md, R15).
+    /// Set on the main thread, read on the tap's.
+    var mouseButton: MouseButton {
+        get { locked { _mouseButton } }
+        set {
+            locked {
+                // A press of the old button can't be released any more: ended at the next event.
+                if newValue != _mouseButton { mouseButtonChanged = true }
+                _mouseButton = newValue
+            }
+        }
+    }
+    private var _mouseButton: MouseButton = .off
+    private var mouseButtonChanged = false
+    /// Only touched on the tap's thread.
+    private var mouseButtonIsDown = false
     /// Called on the main thread. For `.escape` and `.send`, return whether it did something: the
     /// tap swallowed the key, and puts it back for the app when it didn't.
     var handler: (Event) -> Bool = { _ in false }
@@ -138,6 +154,7 @@ final class HotkeyMonitor {
             stop()
         }
         let mask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
+            | (1 << CGEventType.otherMouseDown.rawValue) | (1 << CGEventType.otherMouseUp.rawValue)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -178,6 +195,22 @@ final class HotkeyMonitor {
         locked { needsReset = true }
     }
 
+    /// On the tap's thread: ends a side-button press whose release this tap won't see.
+    private func releaseMouseButton() {
+        guard mouseButtonIsDown else { return }
+        setDown(mouse: false, time: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// On the tap's thread. The keyboard key and the side button are one dictation key: it goes
+    /// down when the first of them does and up when the last of them is let go.
+    private func setDown(hotkey: Bool? = nil, mouse: Bool? = nil, time: TimeInterval) {
+        let before = hotkeyIsDown || mouseButtonIsDown
+        if let hotkey { hotkeyIsDown = hotkey }
+        if let mouse { mouseButtonIsDown = mouse }
+        let after = hotkeyIsDown || mouseButtonIsDown
+        if before != after { deliver(after ? .keyDown(time) : .keyUp(time)) }
+    }
+
     /// On the tap's thread. Never waits for the main thread.
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // Our own ⌘V must not read as a shortcut that cancels the next dictation.
@@ -188,6 +221,9 @@ final class HotkeyMonitor {
         let hotkey = _hotkey
         let screenshotShortcut = _screenshotShortcut
         let armed = _armed
+        let mouseButton = _mouseButton
+        let mouseChanged = mouseButtonChanged
+        mouseButtonChanged = false
         let tap = self.tap
         let reset = needsReset
         needsReset = false
@@ -195,23 +231,27 @@ final class HotkeyMonitor {
         if reset {
             hotkeyIsDown = false
             sentWith = nil
+            mouseButtonIsDown = false
         }
+        if mouseChanged { releaseMouseButton() }
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // macOS turns a slow tap off; turn it back on, and catch up on a release missed meanwhile.
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             let flags = CGEventSource.flagsState(.combinedSessionState).rawValue
             if hotkeyIsDown, flags & hotkey.flagMask == 0 {
-                hotkeyIsDown = false
-                deliver(.keyUp(ProcessInfo.processInfo.systemUptime))
+                setDown(hotkey: false, time: ProcessInfo.processInfo.systemUptime)
+            }
+            if mouseButtonIsDown, let number = mouseButton.buttonNumber,
+               let button = CGMouseButton(rawValue: UInt32(number)),
+               !CGEventSource.buttonState(.combinedSessionState, button: button) {
+                releaseMouseButton()
             }
             return Unmanaged.passUnretained(event)
         case .flagsChanged:
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
             if let down = hotkey.isDown(keyCode: keyCode, flags: event.flags.rawValue), down != hotkeyIsDown {
-                hotkeyIsDown = down
-                let time = TimeInterval(event.timestamp) / 1_000_000_000
-                deliver(down ? .keyDown(time) : .keyUp(time))
+                setDown(hotkey: down, time: TimeInterval(event.timestamp) / 1_000_000_000)
             }
             return Unmanaged.passUnretained(event)
         case .keyDown:
@@ -248,6 +288,15 @@ final class HotkeyMonitor {
             // Key repeats of a held key aren't new shortcuts.
             if !repeated { deliver(.otherKey) }
             return Unmanaged.passUnretained(event)
+        case .otherMouseDown, .otherMouseUp:
+            // The picked side button is the dictation key, and never reaches the app (R15).
+            let button = event.getIntegerValueField(.mouseEventButtonNumber)
+            guard mouseButton.matches(buttonNumber: button) else { return Unmanaged.passUnretained(event) }
+            let down = type == .otherMouseDown
+            if down != mouseButtonIsDown {
+                setDown(mouse: down, time: TimeInterval(event.timestamp) / 1_000_000_000)
+            }
+            return nil
         default:
             return Unmanaged.passUnretained(event)
         }

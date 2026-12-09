@@ -135,13 +135,14 @@
     "how": "Install the Mac app, hold the right Option key, and talk. Let go, and clean, punctuated text appears wherever your cursor is, in any app.",
     "feats": [
       "Works in any Mac app: Slack, Mail, docs, the terminal",
+      "Keeps your first words with AirPods, and starts from a mouse side button or a Shortcuts link",
       "Fits in mid-sentence: the right spaces and capitals around your cursor",
       "A warm glow around your window while it listens, with flames that follow your voice",
       "Drops the “ums” and fixes “no wait, Wednesday”",
       "Press Space as you finish to send it in Slack or Messages",
       "Sound themes, and music turned down while you talk",
       "Your word counts, time saved and recent dictations, kept on your Mac",
-      "A shared team word list keeps names spelled right, even when they’re misheard",
+      "A shared team word list keeps names spelled right, even when they’re misheard, and imports your Wispr Flow or Aqua Voice words",
       "See which models hear you, keep your voice on your Mac if you like, and pick Fast, Careful or Off for the tidying",
       "Works offline on the Mac too, with a free open speech model you download once",
       "Voice notes on a phone come back with a title, summary and to-dos"

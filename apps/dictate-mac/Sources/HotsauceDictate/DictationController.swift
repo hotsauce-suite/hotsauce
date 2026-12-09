@@ -43,6 +43,13 @@ final class DictationController {
     private var slowTimer: Timer?
     /// Set between the send key and the send, while the mic catches the last word.
     private var finishingSend: Timer?
+    /// Whether real sound has come from the mic yet, so the start sound means it's listening
+    /// (docs/PLAN-dictate-polish.md, R9).
+    private var firstSound = FirstSound()
+    /// When this recording started, on the uptime clock.
+    private var startedAt: TimeInterval = 0
+    /// The loudest this recording has been, to tell a dictation that heard nothing (R11).
+    private var quiet = QuietRecording()
 
     private(set) var status: Status = .idle { didSet { onChange() } }
     /// The last dictation that failed in a way a retry could fix, with where it was going.
@@ -76,6 +83,8 @@ final class DictationController {
             guard let self else { return }
             self.overlay.model.push(level: level)
             self.glow.push(level: level)
+            self.firstSound.push(level: level)
+            self.quiet.push(level: level)
             if var watch = self.silence {
                 let silent = watch.push(level: level, at: ProcessInfo.processInfo.systemUptime)
                 self.silence = watch
@@ -96,6 +105,24 @@ final class DictationController {
             self?.onTest(.failed("No sound came from the microphone"))
         }
         refreshChoices()
+        watchFrontApp()
+        // A mic kept ready is let go when the Mac sleeps or the screen locks (R8).
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.letMicGo() }
+            }
+        }
+    }
+
+    /// Closes a mic kept ready between dictations (R8, R10). A recording carries on.
+    func letMicGo() {
+        if recorder.isWarm { recorder.shutDown() }
+    }
+
+    /// Whether the mic stays open once this dictation ends (R8).
+    private var keepMicWarm: Bool {
+        WarmMic.staysWarm(settingOn: WarmMic.isOn(), bluetooth: recorder.recordingIsBluetooth)
     }
 
     /// Asks the server for the member's Dictate choices and remembers them for the next key
@@ -142,12 +169,57 @@ final class DictationController {
 
     var isRecording: Bool { machine.isRecording }
 
+    // MARK: Links (docs/PLAN-dictate-polish.md, R14)
+
+    /// The last app in front other than this one: opening a link can bring this app forward, and
+    /// the words belong in the app the member was in.
+    private var lastOtherApp: NSRunningApplication?
+
+    /// Starts watching which app is in front. Called once.
+    private func watchFrontApp() {
+        lastOtherApp = Self.otherApp(NSWorkspace.shared.frontmostApplication)
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated {
+                if let app = Self.otherApp(app) { self?.lastOtherApp = app }
+            }
+        }
+    }
+
+    private static func otherApp(_ app: NSRunningApplication?) -> NSRunningApplication? {
+        guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
+        return app
+    }
+
+    /// The app to dictate into: the one in front, or the one before this app came forward.
+    private var frontApp: NSRunningApplication? {
+        Self.otherApp(NSWorkspace.shared.frontmostApplication) ?? lastOtherApp
+    }
+
+    /// The next start comes from a link.
+    private var startedByLink = false
+    private var pillShown = false
+    private var pillOnDevice = false
+    private var pillLabel = ""
+    private var lidClosed = false
+
+    /// `hotsauce://dictate/start`, `/stop`, `/toggle`, `/cancel`.
+    func handle(link: DictateLink) {
+        let action = machine.link(link)
+        startedByLink = action == .start
+        // Opening the link brought this app forward: give the front back to the member's app.
+        if action != .none, NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier {
+            lastOtherApp?.activate()
+        }
+        perform(action)
+    }
+
     /// Dictation history on this Mac (never uploaded); the main window reads it too.
     let history: HistoryStore
     /// Called after a dictation is added, so open windows can update.
     var onHistoryChange: () -> Void = {}
 
-    var lastText: String? { history.records.first?.text }
+    var lastText: String? { history.records.heard.first?.text }
 
     var isBusy: Bool { inFlight != nil }
 
@@ -197,6 +269,9 @@ final class DictationController {
     }
 
     private func startRecording() {
+        // Only this start was asked for by a link; a refused one leaves nothing for the next press.
+        let byLink = startedByLink
+        startedByLink = false
         // The last one is still catching its final word before it sends.
         guard finishingSend == nil else {
             machine.reset()
@@ -222,7 +297,9 @@ final class DictationController {
             Permissions.requestMicrophone { _ in }
             return
         }
-        target = NSWorkspace.shared.frontmostApplication
+        // A key press dictates into whatever is in front, this app's own window included; a link
+        // into the app the member was in before the link brought this one forward.
+        target = byLink ? frontApp : NSWorkspace.shared.frontmostApplication
         loadChoices()
         route = SpeechRouting.choose(networkUp: NetworkWatch.shared.isUp, serverFailedAt: serverFailedAt, now: Date(), keepOnMac: keptOnMac)
         // For the next one: the member may have changed it on the web since.
@@ -241,8 +318,9 @@ final class DictationController {
         let stream = stream
         recorder.onSamples = { samples in stream?.send(samples) }
         willRecord()
+        let warmStart: Bool
         do {
-            try recorder.start()
+            warmStart = try recorder.start()
         } catch {
             stream?.cancel()
             self.stream = nil
@@ -253,16 +331,32 @@ final class DictationController {
             return
         }
         status = .recording
-        overlay.showRecording(onDevice: route == .onDevice, label: keptOnMac ? "On this Mac" : "Offline: on-device")
         // After the microphone has started, so the glow never delays the recording.
         if settings.edgeGlow { glow.listen(pid: target?.processIdentifier) }
         if route == .server { prewarm() }
-        silence = SilenceWatch(startedAt: ProcessInfo.processInfo.systemUptime)
+        startedAt = ProcessInfo.processInfo.systemUptime
+        silence = SilenceWatch(startedAt: startedAt)
+        // A mic kept ready has been hearing the room all along (R9).
+        firstSound = FirstSound(heard: warmStart)
+        quiet = QuietRecording()
+        pillShown = false
+        pillOnDevice = route == .onDevice
+        pillLabel = keptOnMac ? "On this Mac" : "Offline: on-device"
+        lidClosed = QuietRecording.lidWarning(lidClosed: Lid.isClosed, builtIn: recorder.inputIsBuiltIn)
+        if firstSound.heard || lidClosed { showPill() }
         announced = false
         take += 1
         announceTimer?.invalidate()
-        announceTimer = Timer.scheduledTimer(withTimeInterval: machine.minimumHold, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.announce() }
+        // The start sound once the press is a dictation and sound is really coming in (R9).
+        announceTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { return timer.invalidate() }
+                let held = ProcessInfo.processInfo.systemUptime - self.startedAt
+                if self.firstSound.ready(heldFor: held, minimumHold: 0) { self.showPill() }
+                guard self.firstSound.ready(heldFor: held, minimumHold: self.machine.minimumHold) else { return }
+                timer.invalidate()
+                self.announce()
+            }
         }
         maxTimer?.invalidate()
         // Timers fire on the main run loop.
@@ -272,6 +366,15 @@ final class DictationController {
                 self?.finishRecording(checkShift: false)
             }
         }
+    }
+
+    /// The recording pill, once sound really comes in, so a Bluetooth mic still waking up never
+    /// looks like it's hearing (R9). A closed lid is said at once (R13).
+    private func showPill() {
+        guard !pillShown, recorder.isRecording else { return }
+        pillShown = true
+        overlay.showRecording(onDevice: pillOnDevice, label: pillLabel)
+        if lidClosed { overlay.showHint(QuietRecording.lidMessage) }
     }
 
     /// The press has lasted long enough to be a dictation: the start sound, then other apps are
@@ -287,7 +390,8 @@ final class DictationController {
             OutputVolume.quiet(quiet)
         }
         let stream = stream
-        DispatchQueue.main.asyncAfter(deadline: .now() + SlowConnection.streamNotReadyAfter - machine.minimumHold) { [weak self] in
+        let sinceStart = ProcessInfo.processInfo.systemUptime - startedAt
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, SlowConnection.streamNotReadyAfter - sinceStart)) { [weak self] in
             guard let self, self.recorder.isRecording, let stream, stream === self.stream, !stream.wasReady else { return }
             self.overlay.showHint("Slow connection")
         }
@@ -308,7 +412,7 @@ final class DictationController {
         endRecording()
         if announced { sounds.play(.cancel) }
         announced = false
-        recorder.cancel()
+        recorder.cancel(keepWarm: keepMicWarm)
         recorder.onSamples = nil
         stream?.cancel()
         stream = nil
@@ -331,8 +435,10 @@ final class DictationController {
         let wasAnnounced = announced
         announced = false
         keyUpAt = Date()
-        let samples = recorder.stop()
+        let samples = recorder.stop(keepWarm: keepMicWarm)
         recorder.onSamples = nil
+        // Blocks still on their way to main count too: a last-moment "yes" is heard (R11).
+        quiet.push(level: recorder.loudest)
         let stream = stream
         self.stream = nil
         guard Double(samples.count) / 16_000 >= Self.minSeconds else {
@@ -345,6 +451,16 @@ final class DictationController {
             overlay.hide()
             glow.finish()
             status = .idle
+            return
+        }
+        // Nothing but the room: sent, the speech service would only guess ("Thank you.") (R11).
+        if quiet.heardNothing {
+            if wasAnnounced { sounds.play(.cancel) }
+            sendAfterPaste = false
+            stream?.cancel()
+            glow.finish()
+            status = .idle
+            overlay.showMessage(QuietRecording.nothingMessage, seconds: 1.5)
             return
         }
         if wasAnnounced { sounds.play(sendAfterPaste ? .send : .stop) }
@@ -546,18 +662,30 @@ final class DictationController {
             onTest(.failed("Didn’t catch anything"))
             return
         }
-        switch Inserter.insert(text, into: target, fit: true) {
-        case .pasted:
-            overlay.hide()
-            // After the paste has landed (R9). Only in the app it started in: Inserter pastes
-            // only there, and copies otherwise.
-            if sending { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Inserter.pressReturn() } }
-            onTest(.text(ms: timings["keyUpToTextMs"] ?? -1))
-        case .copied:
-            overlay.showMessage(sending ? "Not sent: you’re in another app. Copied — press ⌘V" : "Copied — press ⌘V")
-            onTest(.failed("Your words were copied, not typed: click in the box, then press ⌘V"))
+        // Fitted to the text around the cursor off the main thread, then pasted here.
+        let pid = (target ?? NSWorkspace.shared.frontmostApplication)?.processIdentifier
+        let takeNow = take
+        Task { @MainActor [weak self] in
+            let fitted = await Inserter.fitted(text, pid: pid)
+            // A new dictation started while the text was being fitted: don't type into it or hide
+            // its pill. The words wait on the clipboard.
+            guard let self, self.take == takeNow, !self.recorder.isRecording else {
+                Inserter.copy(fitted)
+                return
+            }
+            switch Inserter.insert(fitted, into: target) {
+            case .pasted:
+                self.overlay.hide()
+                // After the paste has landed (R9). Only in the app it started in: Inserter pastes
+                // only there, and copies otherwise.
+                if sending { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Inserter.pressReturn() } }
+                self.onTest(.text(ms: timings["keyUpToTextMs"] ?? -1))
+            case .copied:
+                self.overlay.showMessage(sending ? "Not sent: you’re in another app. Copied — press ⌘V" : "Copied — press ⌘V")
+                self.onTest(.failed("Your words were copied, not typed: click in the box, then press ⌘V"))
+            }
         }
-        // After the paste, so writing history never delays the text.
+        // While the paste is fitted, so writing history never delays the text.
         history.add(DictationRecord(
             date: Date(),
             text: text,

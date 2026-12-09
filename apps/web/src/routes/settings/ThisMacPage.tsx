@@ -16,6 +16,8 @@ import {
   type MacSettingsAction,
   type MacSettingsBridge,
   type MacSettingValues,
+  MOUSE_BUTTONS,
+  type MouseButton,
   macSettingsAction,
   macSettingsBridge,
   QUIET_AUDIO,
@@ -191,6 +193,37 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
             ) : null}
           </select>
         </Row>
+        {settings.mouseButton ? (
+          <Row
+            label="Dictate with a mouse button"
+            hint="Hold the side button to talk, or click it twice for hands-free, like the dictation key. That button stops going back or forward in other apps."
+          >
+            <select
+              aria-label="Dictate with a mouse button"
+              data-testid="mac-mouse-button"
+              value={settings.mouseButton}
+              aria-disabled={busy}
+              onChange={(e) => void change('mouseButton', e.target.value as MouseButton)}
+              className="h-9 rounded-lg border border-ash-strong bg-paper-raised px-2 text-sm"
+            >
+              {MOUSE_BUTTONS.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.label}
+                </option>
+              ))}
+            </select>
+          </Row>
+        ) : null}
+        {settings.keepMicReady !== null ? (
+          <SwitchRow
+            id="keepMicReady"
+            label="Keep the mic ready for Bluetooth headsets"
+            hint="With AirPods or another Bluetooth mic, the mic stays on for 3 minutes after each dictation, so your first words aren’t cut off. macOS shows its mic dot meanwhile, and nothing is recorded or sent until you press the key."
+            on={settings.keepMicReady}
+            busy={busy}
+            onChange={(v) => void change('keepMicReady', v)}
+          />
+        ) : null}
         <Row
           label="Mode"
           hint={

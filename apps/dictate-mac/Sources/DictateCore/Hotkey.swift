@@ -163,4 +163,9 @@ public struct HotkeyStateMachine: Equatable, Sendable {
     public mutating func reset() {
         state = .idle
     }
+
+    /// Straight into hands-free, as a double tap does (a dictation link, docs/PLAN-dictate-polish.md R14).
+    public mutating func startHandsFree() {
+        state = .handsFree
+    }
 }
