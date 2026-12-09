@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import { promisify } from "node:util";
 
 import forge from "node-forge";
@@ -196,9 +196,13 @@ test("a sealed PDF verifies, and any change to it is detected", async () => {
 // A stand-in time-stamping service. It answers "granted" with a token
 // shaped like a real one (ContentInfo > SignedData > TSTInfo) that echoes
 // the request's hash and nonce, or a wrong hash when told to. The token's
-// own signature is not made: readers check that, not this code.
+// own signature is not made: readers check that, not this code. `padding`
+// adds that many bytes to the token's certificates, as a long chain would.
 async function withTimestampServer(
-  { wrongImprint = false }: { wrongImprint?: boolean },
+  {
+    padding = 0,
+    wrongImprint = false,
+  }: { padding?: number; wrongImprint?: boolean },
   run: (url: string, seen: { contentType?: string }) => Promise<void>,
 ) {
   const a = forge.asn1;
@@ -261,6 +265,18 @@ async function withTimestampServer(
                 ),
               ]),
             ]),
+            ...(padding > 0
+              ? [
+                  a.create(a.Class.CONTEXT_SPECIFIC, 0, true, [
+                    a.create(
+                      a.Class.UNIVERSAL,
+                      a.Type.OCTETSTRING,
+                      false,
+                      "\u0000".repeat(padding),
+                    ),
+                  ]),
+                ]
+              : []),
           ]),
         ]),
       ]);
@@ -313,6 +329,38 @@ test("a timestamp token for some other request is refused", async () => {
         timestampUrl,
       }),
       /does not answer this request/,
+    );
+  });
+});
+
+test("a timestamp too large for the seal's slot falls back to a seal without one", async () => {
+  const identity = makeIdentity();
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  // With this much in the token, the signature no longer fits its slot.
+  await withTimestampServer({ padding: 30_000 }, async (timestampUrl) => {
+    // Hotsauce: the fallback lives in saveSealedPdf (seal-identity.ts is not vendored).
+    const sealed = await saveSealedPdf(await makePdf(), identity, {
+      name: "Test seal",
+      reason: "Testing",
+      timestampUrl,
+    });
+
+    verifyByteRange(sealed);
+    assert.ok(
+      !Buffer.from(sealed)
+        .toString("latin1")
+        .includes(
+          Buffer.from(
+            forge.asn1.oidToDer(SEAL_TEST_OIDS.timeStampToken).getBytes(),
+            "binary",
+          ).toString("hex"),
+        ),
+      "the seal has no timestamp token",
+    );
+    assert.match(
+      String(logged.mock.calls[0]?.[0]),
+      /Timestamping failed; sealing without it/,
     );
   });
 });

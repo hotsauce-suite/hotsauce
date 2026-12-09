@@ -13,14 +13,34 @@ export interface TestPdfLine {
 export function makeTestPdf(
   pages: Array<Array<string | TestPdfLine>>,
   title?: string,
-  /** Each page's /Rotate, in degrees: 90 makes a portrait page show as landscape. */
-  opts: { rotate?: number } = {},
+  opts: {
+    /** Each page's /Rotate, in degrees: 90 makes a portrait page show as landscape. */
+    rotate?: number
+    /**
+     * A filled-in text field on page 1, its appearance written as some form-filling programs do:
+     * without /Subtype /Form or /BBox, which viewers forgive on a live form.
+     */
+    filledField?: { name: string; value: string }
+  } = {},
 ): Uint8Array {
   const objects: string[] = []
   const add = (body: string) => objects.push(body) // object n is objects[n - 1]
   add('<< /Type /Catalog /Pages 2 0 R >>')
   add('') // the page tree, filled in below
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>')
+  let widget = 0
+  if (opts.filledField) {
+    const { name, value } = opts.filledField
+    const look = `/Tx BMC BT /F1 12 Tf 2 6 Td (${pdfString(value)}) Tj ET EMC`
+    add(
+      `<< /Length ${Buffer.byteLength(look, 'latin1')} /Resources << /Font << /F1 3 0 R >> >> >>\nstream\n${look}\nendstream`,
+    )
+    add(
+      `<< /Type /Annot /Subtype /Widget /FT /Tx /F 4 /T (${pdfString(name)}) /V (${pdfString(value)}) /DA (/F1 12 Tf 0 g) /Rect [72 500 320 520] /AP << /N ${objects.length} 0 R >> >>`,
+    )
+    widget = objects.length
+    objects[0] = `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${widget} 0 R] /DR << /Font << /F1 3 0 R >> >> >> >>`
+  }
   const kids: number[] = []
   for (const lines of pages) {
     let y = 760
@@ -35,7 +55,7 @@ export function makeTestPdf(
     add(`<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`)
     const contents = objects.length
     add(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]${opts.rotate ? ` /Rotate ${opts.rotate}` : ''} /Resources << /Font << /F1 3 0 R >> >> /Contents ${contents} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]${opts.rotate ? ` /Rotate ${opts.rotate}` : ''}${widget && kids.length === 0 ? ` /Annots [${widget} 0 R]` : ''} /Resources << /Font << /F1 3 0 R >> >> /Contents ${contents} 0 R >>`,
     )
     kids.push(objects.length)
   }

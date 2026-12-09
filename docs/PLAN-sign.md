@@ -8,6 +8,8 @@ started. Plan page for people: https://claude.ai/artifact/FvwFRznCcUskbBffkE4G24
 Slice 3c (2026-11-25, R27–R33): SignuDoc's engine fixes from 2026-11-17 to 2026-11-25 brought
 across (Morgan said yes in the NYLLON watch thread); approvers and signing in parallel steps left out.
 Slice 3d (2026-11-25, R34–R36): the controls moved to a right rail.
+Slice 3e (2026-12-07, R37–R43): SignuDoc's engine fixes from 2026-11-25 to 2026-12-05 (upstream
+00d536a) brought across: filled-in forms and earlier digital signatures survive finishing.
 
 Send a PDF for signature from Hotsauce. People inside or outside the organization sign it from a
 link on any device, with no account. The sealed PDF and its audit certificate are kept in Files.
@@ -120,6 +122,28 @@ R34. On a wide screen (1024 px and up) the Sign pages show the document full hei
      and while someone signs it stays pinned at the top so Finish is always in reach.
 R35. While placing, the field types come first in the rail, two to a row, so they stay in view.
 R36. The outside signer's page uses the same layout, with the title and Start signing in the rail.
+
+### Slice 3e: SignuDoc's engine fixes, 2026-11-25 to 2026-12-05 (upstream 00d536a)
+
+R37. A filled-in PDF form keeps its answers in the signed copy, even when the program that filled
+     it wrote each answer's appearance without /Subtype /Form or /BBox. (57adcab, af5a523)
+R38. A PDF that was digitally signed before it was uploaded keeps that signature valid: the stamps
+     and Hotsauce's seal are appended after the file's own bytes, its form is not flattened, and the
+     seal's field takes a free name (Signature2 when Signature1 is taken). A signed file whose end
+     can't be read is finished the old way, with a warning in the log. (1dc7102, e89076e, b76f004)
+R39. Sealing writes the file once and signs it in place, with no extra copies in memory;
+     `@signpdf/signpdf` is gone. A time-stamping failure, or a token too large for the seal's slot,
+     seals without the timestamp. Hotsauce seals without a timestamp today. (bfcd075, ede6c31)
+R40. A typed signature is stamped centred in its box, as the signing page shows it. (603a52f)
+R41. A date is stamped on one line, centred, made smaller if the box is narrow; the signing page
+     shows it the same way. (603a52f, 5c60139, 1fafcf7)
+R42. Dropdown choices are cut at whole characters (the engine's schema; Sign places no dropdowns
+     yet). (#233, f528a03)
+R43. Part 11 signature manifestations side by side never overlap (engine only; Hotsauce doesn't use
+     Part 11 envelopes). (#220, 09d5d2e, dfff4f9)
+
+Left out: the time-of-signing date format, the name field, two signers sharing an email (needs a
+schema change), "Sign now" after sending, asking at Finish, embedded and API-only fixes (#246, #205).
 
 ### Slice 4 and 5 (later, requirements written when each starts)
 

@@ -356,9 +356,6 @@ importers:
       '@signpdf/placeholder-pdf-lib':
         specifier: 3.3.0
         version: 3.3.0(pdf-lib@1.17.1)
-      '@signpdf/signpdf':
-        specifier: 3.3.0
-        version: 3.3.0
       '@signpdf/utils':
         specifier: 3.3.0
         version: 3.3.0
@@ -2352,10 +2349,6 @@ packages:
     engines: {node: '>=12', yarn: '>=1.22.18'}
     peerDependencies:
       pdf-lib: ^1.17.1
-
-  '@signpdf/signpdf@3.3.0':
-    resolution: {integrity: sha512-/vy3dPTsTbLHdsKRarPQw8++UqN8GXxjEVnl4ZRl+o/zMWFqVb861RM5bxoRMGGMuPSvb1Rgt2lmVobEc0YUpw==}
-    engines: {node: '>=12'}
 
   '@signpdf/utils@3.3.0':
     resolution: {integrity: sha512-ArOP0MIhCfdChh1oZkog81TPeSY2e5TvHQmXJ682T4+SKb6Z609uAZhqMQZ9xm+YenEf/eNMSE5KVwU+EudXug==}
@@ -7842,10 +7835,6 @@ snapshots:
     dependencies:
       '@signpdf/utils': 3.3.0
       pdf-lib: 1.17.1
-
-  '@signpdf/signpdf@3.3.0':
-    dependencies:
-      '@signpdf/utils': 3.3.0
 
   '@signpdf/utils@3.3.0': {}
 

@@ -388,6 +388,7 @@
       "Type your signature, draw it with a mouse, trackpad or finger, or upload a photo of it: the paper turns see-through and it's cropped to the ink",
       "Save your signature and initials once and sign with one click next time",
       "A sealed PDF (PAdES) that Adobe Reader and other PDF readers check for changes",
+      "Filled-in form answers stay, and a PDF already signed digitally keeps that signature valid",
       "An audit certificate listing each step, who did it and when, with the PDFs' fingerprints",
       "An audit trail whose events are chained, so an edit to it shows",
       "Envelopes are private to you; the signed copies sit in Files beside the original"
