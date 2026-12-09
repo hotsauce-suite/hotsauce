@@ -60,12 +60,21 @@ describe('demo clips', () => {
     expect(restored.durationMs).toBe(own.sourceDurationMs)
   })
 
-  it('lets only the person who recorded a clip rename it', async () => {
+  it('says recording needs storage the demo doesn’t have', async () => {
+    expect(await clipsApi.config()).toEqual({ available: false })
+  })
+
+  it('lets only the person who recorded a clip trim or rename it', async () => {
     const others = (await clipsApi.list('team')).clips.find((c) => !c.isOwner)
     if (!others) throw new Error('no clip of a teammate')
     await expect(clipsApi.rename(others.id, 'Mine now')).rejects.toMatchObject({
       code: 'forbidden',
     })
+    await expect(clipsApi.setCuts(others.id, [{ startMs: 0, endMs: 1_000 }])).rejects.toMatchObject(
+      {
+        code: 'forbidden',
+      },
+    )
     const own = (await clipsApi.list('mine')).clips[0]
     if (!own) throw new Error('no own clip')
     expect((await clipsApi.rename(own.id, 'Renamed in the demo')).title).toBe('Renamed in the demo')
@@ -77,7 +86,12 @@ describe('demo tables', () => {
     const { tables } = await tablesApi.list()
     const titles = tables.map((t) => t.title)
     expect(titles).toEqual(
-      expect.arrayContaining(['Q1 budget', 'Hiring pipeline', 'Field visits', 'Reading list']),
+      expect.arrayContaining([
+        'Q1 budget',
+        'Hiring pipeline',
+        'Customer workshops',
+        'Reading list',
+      ]),
     )
     expect(tables.every((t) => isTableId(t.id))).toBe(true)
     expect(new Set(tables.map((t) => t.space)).size).toBe(2)
@@ -132,6 +146,13 @@ describe('demo tables', () => {
 })
 
 describe('demo pages', () => {
+  it('keeps a deleted page deleted', async () => {
+    const own = (await pagesApi.list()).pages.find((p) => p.space !== 'team')
+    if (!own) throw new Error('no personal page')
+    await pagesApi.remove(own.space, own.id)
+    expect((await pagesApi.list()).pages.map((p) => p.id)).not.toContain(own.id)
+  })
+
   it('lists sample pages and opens each version', async () => {
     const { pages } = await pagesApi.list()
     expect(pages.map((p) => p.title)).toEqual(

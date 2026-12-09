@@ -1,6 +1,6 @@
 // MSW routes for Hotsauce Tables (`/api/tables`, ARCHITECTURE §22), in memory and shaped like the
 // server's (apps/server/src/tables). Formulas work as they do in the app: the grid works them out
-// in the browser. Excel export and import aren't in the demo.
+// in the browser. Excel export and import aren't in the demo; CSV export gives worked-out values, as the server's does.
 
 import {
   type Column,
@@ -13,7 +13,6 @@ import {
   parseCsv,
   TableFrontmatter,
   tableProblem,
-  writeCsv,
 } from '@hotsauce/format'
 import { type AnyHandler, delay, HttpResponse, http } from 'msw'
 import type { AnswerTable, TableSummary, TableView } from '../api/tables'
@@ -27,6 +26,8 @@ const error = (status: number, code: string, message: string) =>
   HttpResponse.json({ error: { code, message } }, { status })
 
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
+/** A date `n` days from today, as a date column holds it, so the samples never go stale. */
+const day = (n: number) => iso(Date.now() + n * DAY).slice(0, 10)
 
 let version = 0
 const nextBlobOid = () => `table-blob-${++version}`
@@ -124,11 +125,11 @@ export function seedTables(fake: FakeTables): void {
       ],
       [
         ['Candidate', 'Role', 'Stage', 'Owner', 'Next step', 'References checked'],
-        ['Jordan Reyes', 'Lab scientist', 'Interview', ADA.email, '2026-12-14', 'FALSE'],
-        ['Mei Chen', 'Operations lead', 'Offer', PRIYA.email, '2026-12-11', 'TRUE'],
-        ['Tomás Silva', 'Lab scientist', 'Phone screen', SAM.email, '2026-12-12', 'FALSE'],
-        ['Aisha Bello', 'Data engineer', 'Applied', ADA.email, '2026-12-16', 'FALSE'],
-        ['Noah Fischer', 'Operations lead', 'Hired', PRIYA.email, '2026-12-01', 'TRUE'],
+        ['Jordan Reyes', 'Product designer', 'Interview', ADA.email, day(5), 'FALSE'],
+        ['Mei Chen', 'Operations lead', 'Offer', PRIYA.email, day(2), 'TRUE'],
+        ['Tomás Silva', 'Product designer', 'Phone screen', SAM.email, day(3), 'FALSE'],
+        ['Aisha Bello', 'Data engineer', 'Applied', ADA.email, day(7), 'FALSE'],
+        ['Noah Fischer', 'Operations lead', 'Hired', PRIYA.email, day(-8), 'TRUE'],
       ],
     ),
   )
@@ -136,7 +137,7 @@ export function seedTables(fake: FakeTables): void {
     sample(
       'team',
       seedId('TB', 3),
-      'Field visits',
+      'Customer workshops',
       ADA.email,
       4 * DAY,
       [
@@ -147,11 +148,11 @@ export function seedTables(fake: FakeTables): void {
         { type: 'link' },
       ],
       [
-        ['Site', 'Visited', 'Samples', 'Hours', 'Report'],
-        ['North clinic', '2026-11-18', '42', '5.5', 'https://example.com/reports/north'],
-        ['River school', '2026-11-20', '36', '4', 'https://example.com/reports/river'],
-        ['Harbor office', '2026-11-25', '51', '6', 'https://example.com/reports/harbor'],
-        ['Hill library', '2026-12-02', '28', '3.5', 'https://example.com/reports/hill'],
+        ['Customer', 'Held', 'Attendees', 'Hours', 'Notes'],
+        ['Northwind', day(-21), '14', '2.5', 'https://example.com/notes/northwind'],
+        ['Riverside Co', day(-19), '9', '2', 'https://example.com/notes/riverside'],
+        ['Harbor & Sons', day(-14), '21', '3', 'https://example.com/notes/harbor'],
+        ['Hilltop Labs', day(-7), '6', '1.5', 'https://example.com/notes/hilltop'],
         ['Total', '', '=SUM(C2:C5)', '=SUM(D2:D5)', ''],
       ],
     ),
@@ -259,7 +260,7 @@ export function tableHandlers(deps: TableHandlerDeps): AnyHandler[] {
       blobOid: nextBlobOid(),
     }
     fake.put(table)
-    return HttpResponse.json(viewOf(table), { status: 201 })
+    return HttpResponse.json(viewOf(table))
   }
 
   return [
@@ -392,11 +393,24 @@ export function tableHandlers(deps: TableHandlerDeps): AnyHandler[] {
 
     http.get(
       '/api/tables/:space/:id/csv',
-      authed(({ user, params }) => {
+      authed(async ({ user, params }) => {
         const table = one(user, params)
         if (table instanceof Response) return table
         const name = `${table.title.replace(/[^\w .-]+/g, '').trim() || 'table'}.csv`
-        return new HttpResponse(`﻿${writeCsv(table.cells)}`, {
+        // Worked-out values, as the server exports them; the grid's own engine does the sums.
+        const { loadEngine, Sheet } = await import('../apps/tables/sheet')
+        await loadEngine()
+        const sheet = new Sheet(table.cells)
+        const lines = table.cells.map((row, r) =>
+          row
+            .map((_, c) => {
+              const v = sheet.value(r, c)
+              const safe = /^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? `'${v}` : v
+              return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+            })
+            .join(','),
+        )
+        return new HttpResponse(`\uFEFF${lines.join('\r\n')}\r\n`, {
           headers: {
             'content-type': 'text/csv; charset=utf-8',
             'content-disposition': `attachment; filename="${name}"`,

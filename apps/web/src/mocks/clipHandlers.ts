@@ -155,7 +155,7 @@ export function seedClips(fake: FakeClips, now = Date.now()): void {
         start: 0,
         end: 6,
         speaker: 0,
-        text: 'Rough sketch of the pilot: kickoff, two weeks of setup, then the first site visit.',
+        text: 'Rough sketch of the pilot: kickoff, two weeks of setup, then the first customer check-in.',
       },
       {
         start: 6,
@@ -169,7 +169,7 @@ export function seedClips(fake: FakeClips, now = Date.now()): void {
     aiActions: null,
     canned: {
       summary:
-        'Sam sketches the pilot timeline on a board: kickoff, two weeks of setup, then the first site visit, and invites changes to the dates.',
+        'Sam sketches the pilot timeline on a board: kickoff, two weeks of setup, then the first customer check-in, and invites changes to the dates.',
       actions: '- [ ] Check the pilot dates on the board',
     },
   })
@@ -266,10 +266,10 @@ export function clipHandlers(deps: ClipHandlerDeps): AnyHandler[] {
   }
 
   return [
-    // Recording itself isn't in the demo: starting one gets the demo's "not in the demo yet".
+    // No video storage behind the demo: Record says so instead of recording for nothing.
     http.get(
       '/api/clips/config',
-      authed(() => HttpResponse.json({ available: true })),
+      authed(() => HttpResponse.json({ available: false })),
     ),
 
     http.get(
@@ -346,8 +346,8 @@ export function clipHandlers(deps: ClipHandlerDeps): AnyHandler[] {
         if (kind !== 'summary' && kind !== 'actions') {
           return error(400, 'bad_request', 'Ask for a summary or action items')
         }
-        // A moment, as Claude would take.
-        await delay(900)
+        // A moment, as Claude would take (not in tests, which run without latency).
+        if (deps.latencyMs > 0) await delay(900)
         if (kind === 'summary') clip.aiSummary = clip.canned.summary
         else clip.aiActions = clip.canned.actions
         return HttpResponse.json(view(clip, user))

@@ -27,6 +27,8 @@ interface FakePage {
 
 export class FakePages {
   readonly pages = new Map<string, FakePage>()
+  /** Members whose personal sample page is in already, so deleting it sticks. */
+  readonly seeded = new Set<string>()
 
   key(space: string, id: string): string {
     return `${space}/${id}`
@@ -64,22 +66,22 @@ const launchPlan = (weeks: string) =>
   html(
     'Pilot launch plan',
     `<h1>Pilot launch plan</h1>
-<p class="lede">What has to be true before the first site goes live, and who owns each part.</p>
+<p class="lede">What has to be true before the first customer goes live, and who owns each part.</p>
 <div class="cards">
   <div class="card"><b>${weeks}</b>until launch</div>
-  <div class="card"><b>3</b>pilot sites</div>
+  <div class="card"><b>3</b>pilot customers</div>
   <div class="card"><b>12</b>open tasks</div>
 </div>
 <h2>Milestones</h2>
 <table>
   <tr><th>Milestone</th><th>Owner</th><th>Due</th></tr>
-  <tr><td>Kit assembled and tested</td><td>Sam</td><td>Week 1</td></tr>
-  <tr><td>Site agreements signed</td><td>Priya</td><td>Week 2</td></tr>
-  <tr><td>Staff training at each site</td><td>Ada</td><td>Week 3</td></tr>
-  <tr><td>First samples collected</td><td>Sam</td><td>Week 4</td></tr>
+  <tr><td>Accounts set up and tested</td><td>Sam</td><td>Week 1</td></tr>
+  <tr><td>Pilot agreements signed</td><td>Priya</td><td>Week 2</td></tr>
+  <tr><td>Training call with each customer</td><td>Ada</td><td>Week 3</td></tr>
+  <tr><td>First weekly check-in</td><td>Sam</td><td>Week 4</td></tr>
 </table>
 <h2>Risks</h2>
-<p>Shipping the kits could slip a week over the holidays. We order early and keep one spare kit per site.</p>`,
+<p>Sign-off could slip a week over the holidays. We send the agreements early and keep a backup date for each training call.</p>`,
   )
 
 /** Two team pages (one with an earlier version) and one in the visitor's own space. */
@@ -130,7 +132,7 @@ export function seedPages(fake: FakePages, now = Date.now()): void {
   <tr><td>Price is fine if it replaces a manual step</td><td>4 of 8</td></tr>
 </table>
 <h2>What we’ll try next</h2>
-<p>A guided first-run that gets a new site set up in under an hour, and alerts that go straight to the person on call.</p>`,
+<p>A guided first run that gets a new team set up in under an hour, and alerts that go straight to the person who needs them.</p>`,
         ),
       },
     ],
@@ -138,8 +140,9 @@ export function seedPages(fake: FakePages, now = Date.now()): void {
 }
 
 function seedPersonalPage(fake: FakePages, user: FakeUser, now = Date.now()): void {
+  if (fake.seeded.has(user.email)) return
+  fake.seeded.add(user.email)
   const id = seedId('PG', 9)
-  if (fake.pages.has(fake.key(user.handle, id))) return
   fake.pages.set(fake.key(user.handle, id), {
     space: user.handle,
     id,

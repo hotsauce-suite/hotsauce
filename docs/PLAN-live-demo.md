@@ -17,7 +17,7 @@
 4. The demo makes no API requests that leave the browser. Unhandled `/api` calls get a polite error, not a network request.
 5. App routes such as `demo.hotsauce.work/tasks` load directly.
 6. Only hotsauce.work may frame the demo (`frame-ancestors`), and the landing page never frames anything else.
-7. Every window except Dictate has "Try it yourself"; Dictate needs the Mac app, so it keeps the video only. Clips opens on sample clips to watch, summarize and trim; recording one needs a camera and storage, so it gets the demo's polite error.
+7. Every window except Dictate has "Try it yourself"; Dictate needs the Mac app, so it keeps the video only. Clips opens on sample clips to watch, summarize and trim; recording needs video storage, so Record says it isn't set up.
 8. A thin banner in the demo says it's sample data that resets on reload.
 
 ## Status
