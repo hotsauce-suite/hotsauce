@@ -307,6 +307,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     // Only one this Mac has now; anything else keeps the choice as it was.
                     if uid == nil || AudioInputs.all().contains(where: { $0.id == uid }) { self.settings.microphoneUID = uid }
                 case let .quietAudio(choice): self.settings.quietAudio = choice
+                case let .keepMicReady(on):
+                    WarmMic.set(on)
+                    if !on { self.controller.letMicGo() }
                 case .screenshotShortcut, .screenshotCopy, .screenshotSave, .screenshotPreview:
                     self.screenshots.apply(change)
                     self.monitor.screenshotShortcut = self.screenshots.shortcut
@@ -378,6 +381,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
             snapshot.screenshots = self.screenshots.settingsSnapshot
             snapshot.quietAudio = self.settings.quietAudio
+            snapshot.keepMicReady = WarmMic.isOn()
             done(snapshot)
         }
     }

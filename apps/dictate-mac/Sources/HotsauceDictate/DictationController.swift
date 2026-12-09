@@ -43,6 +43,11 @@ final class DictationController {
     private var slowTimer: Timer?
     /// Set between the send key and the send, while the mic catches the last word.
     private var finishingSend: Timer?
+    /// Whether real sound has come from the mic yet, so the start sound means it's listening
+    /// (docs/PLAN-dictate-polish.md, R9).
+    private var firstSound = FirstSound()
+    /// When this recording started, on the uptime clock.
+    private var startedAt: TimeInterval = 0
 
     private(set) var status: Status = .idle { didSet { onChange() } }
     /// The last dictation that failed in a way a retry could fix, with where it was going.
@@ -69,6 +74,7 @@ final class DictationController {
             guard let self else { return }
             self.overlay.model.push(level: level)
             self.glow.push(level: level)
+            self.firstSound.push(level: level)
             if var watch = self.silence {
                 let silent = watch.push(level: level, at: ProcessInfo.processInfo.systemUptime)
                 self.silence = watch
@@ -76,6 +82,23 @@ final class DictationController {
             }
         }
         refreshChoices()
+        // A mic kept ready is let go when the Mac sleeps or the screen locks (R8).
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.letMicGo() }
+            }
+        }
+    }
+
+    /// Closes a mic kept ready between dictations (R8, R10). A recording carries on.
+    func letMicGo() {
+        if recorder.isWarm { recorder.shutDown() }
+    }
+
+    /// Whether the mic stays open once this dictation ends (R8).
+    private var keepMicWarm: Bool {
+        WarmMic.staysWarm(settingOn: WarmMic.isOn(), bluetooth: recorder.inputIsBluetooth)
     }
 
     /// Asks the server for the member's Dictate choices and remembers them for the next key
@@ -205,8 +228,9 @@ final class DictationController {
         let stream = stream
         recorder.onSamples = { samples in stream?.send(samples) }
         willRecord()
+        let warmStart: Bool
         do {
-            try recorder.start()
+            warmStart = try recorder.start()
         } catch {
             stream?.cancel()
             self.stream = nil
@@ -220,12 +244,22 @@ final class DictationController {
         // After the microphone has started, so the glow never delays the recording.
         if settings.edgeGlow { glow.listen(pid: target?.processIdentifier) }
         if route == .server { prewarm() }
-        silence = SilenceWatch(startedAt: ProcessInfo.processInfo.systemUptime)
+        startedAt = ProcessInfo.processInfo.systemUptime
+        silence = SilenceWatch(startedAt: startedAt)
+        // A mic kept ready has been hearing the room all along (R9).
+        firstSound = FirstSound(heard: warmStart)
         announced = false
         take += 1
         announceTimer?.invalidate()
-        announceTimer = Timer.scheduledTimer(withTimeInterval: machine.minimumHold, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.announce() }
+        // The start sound once the press is a dictation and sound is really coming in (R9).
+        announceTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { return timer.invalidate() }
+                let held = ProcessInfo.processInfo.systemUptime - self.startedAt
+                guard self.firstSound.ready(heldFor: held, minimumHold: self.machine.minimumHold) else { return }
+                timer.invalidate()
+                self.announce()
+            }
         }
         maxTimer?.invalidate()
         // Timers fire on the main run loop.
@@ -250,7 +284,8 @@ final class DictationController {
             OutputVolume.quiet(quiet)
         }
         let stream = stream
-        DispatchQueue.main.asyncAfter(deadline: .now() + SlowConnection.streamNotReadyAfter - machine.minimumHold) { [weak self] in
+        let sinceStart = ProcessInfo.processInfo.systemUptime - startedAt
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, SlowConnection.streamNotReadyAfter - sinceStart)) { [weak self] in
             guard let self, self.recorder.isRecording, let stream, stream === self.stream, !stream.wasReady else { return }
             self.overlay.showHint("Slow connection")
         }
@@ -271,7 +306,7 @@ final class DictationController {
         endRecording()
         if announced { sounds.play(.cancel) }
         announced = false
-        recorder.cancel()
+        recorder.cancel(keepWarm: keepMicWarm)
         recorder.onSamples = nil
         stream?.cancel()
         stream = nil
@@ -294,7 +329,7 @@ final class DictationController {
         let wasAnnounced = announced
         announced = false
         keyUpAt = Date()
-        let samples = recorder.stop()
+        let samples = recorder.stop(keepWarm: keepMicWarm)
         recorder.onSamples = nil
         let stream = stream
         self.stream = nil

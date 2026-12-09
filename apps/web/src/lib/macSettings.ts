@@ -59,6 +59,8 @@ export interface MacSettings {
   screenshots: MacScreenshotSettings | null
   /** Quiet other audio while dictating; null from an app that predates it. */
   quietAudio: QuietAudio | null
+  /** Keep a Bluetooth mic ready between dictations (docs/PLAN-dictate-polish.md, R10); null from an app that predates it. */
+  keepMicReady: boolean | null
 }
 
 export interface MacScreenshotSettings {
@@ -89,6 +91,7 @@ export interface MacSettingValues {
   screenshotSave: boolean
   screenshotPreview: boolean
   quietAudio: QuietAudio
+  keepMicReady: boolean
 }
 
 export type MacSettingKey = keyof MacSettingValues
@@ -213,6 +216,7 @@ export function parseMacSettings(reply: unknown): MacSettings | null {
     quietAudio: QUIET_AUDIO.some((q) => q.id === r.quietAudio)
       ? (r.quietAudio as QuietAudio)
       : null,
+    keepMicReady: typeof r.keepMicReady === 'boolean' ? r.keepMicReady : null,
   }
 }
 

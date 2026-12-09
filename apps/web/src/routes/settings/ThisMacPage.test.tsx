@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
@@ -307,5 +307,25 @@ describe('Screenshots (docs/PLAN-screenshots.md R15)', () => {
     expect(screen.getByTestId('mac-screenshotPreview')).not.toBeChecked()
     expect(mac.requests).toContainEqual({ type: 'set', key: 'screenshotPreview', value: false })
     await act(async () => {})
+  })
+})
+
+describe('Keep the mic ready (docs/PLAN-dictate-polish.md R10)', () => {
+  it('turns it off on the Mac', async () => {
+    const mac = new FakeMac()
+    show(mac)
+    await ready()
+    const keep = screen.getByTestId('mac-keepMicReady')
+    expect(keep).toBeChecked()
+    await userEvent.click(keep)
+    expect(mac.requests).toContainEqual({ type: 'set', key: 'keepMicReady', value: false })
+    await waitFor(() => expect(screen.getByTestId('mac-keepMicReady')).not.toBeChecked())
+  })
+
+  it('is left out for an app that predates it', async () => {
+    const mac = new FakeMac({ ...defaultMacSettings(), keepMicReady: null })
+    show(mac)
+    await ready()
+    expect(screen.queryByTestId('mac-keepMicReady')).toBeNull()
   })
 })

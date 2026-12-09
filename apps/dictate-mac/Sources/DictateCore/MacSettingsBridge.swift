@@ -26,6 +26,8 @@ public enum MacSettingsBridge {
         case screenshotSave(Bool)
         case screenshotPreview(Bool)
         case quietAudio(QuietAudio)
+        /// Keep a Bluetooth mic ready between dictations (docs/PLAN-dictate-polish.md, R10).
+        case keepMicReady(Bool)
     }
 
     /// One of the Mac's microphones, as Settings lists it.
@@ -115,6 +117,7 @@ public enum MacSettingsBridge {
         case "screenshotSave": return flag(value).map(Change.screenshotSave)
         case "screenshotPreview": return flag(value).map(Change.screenshotPreview)
         case "quietAudio": return string(value).flatMap(QuietAudio.init(rawValue:)).map(Change.quietAudio)
+        case "keepMicReady": return flag(value).map(Change.keepMicReady)
         case "historyDays":
             guard let days = number(value), historyDays.contains(days) else { return nil }
             return .historyDays(days)
@@ -169,6 +172,8 @@ public enum MacSettingsBridge {
         public var screenshots: Screenshots?
         /// Other apps' sound while dictating (docs/PLAN-dictate-send-and-sounds.md, R12).
         public var quietAudio: QuietAudio = .off
+        /// Keep a Bluetooth mic ready between dictations (docs/PLAN-dictate-polish.md, R10).
+        public var keepMicReady = true
 
         public struct Screenshots: Equatable, Sendable {
             public var shortcut: ScreenshotShortcut
@@ -225,6 +230,7 @@ public enum MacSettingsBridge {
             var reply = base
             if let screenshots { reply["screenshots"] = screenshots.reply }
             reply["quietAudio"] = quietAudio.rawValue
+            reply["keepMicReady"] = keepMicReady
             return reply
         }
 

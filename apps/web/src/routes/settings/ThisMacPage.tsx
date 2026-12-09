@@ -190,6 +190,16 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
             ) : null}
           </select>
         </Row>
+        {settings.keepMicReady !== null ? (
+          <SwitchRow
+            id="keepMicReady"
+            label="Keep the mic ready for Bluetooth headsets"
+            hint="With AirPods or another Bluetooth mic, the mic stays on for 3 minutes after each dictation, so your first words aren’t cut off. macOS shows its mic dot meanwhile, and nothing is recorded or sent until you press the key."
+            on={settings.keepMicReady}
+            busy={busy}
+            onChange={(v) => void change('keepMicReady', v)}
+          />
+        ) : null}
         <Row
           label="Mode"
           hint={
