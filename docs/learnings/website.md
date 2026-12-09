@@ -68,3 +68,15 @@
   `apps/server/dist/clips/media.js` over the first 21 s of the fresh `docs.mp4`.
 - **Copy claims about calls need the Safari caveat.** The Mac app notices calls in call apps and
   browsers other than Safari; "any call" is wrong.
+- **Find demo gaps by crawling, not by reading the mocks.** In demo mode every unhandled `/api`
+  call gets a 404 whose error code is `demo` (`apps/web/src/mocks/browser.ts`). Build with
+  `pnpm --filter @hotsauce/web build:demo`, serve `site/public/demo/` with an index.html fallback,
+  open each app route in Playwright and list the responses with that code: Clips, Tables and Pages
+  all failed that way until Dec 9 while every other app passed. In the cloud, give Chromium
+  `proxy.bypass: 'localhost'` or the local server gets the agent proxy's error page.
+- **A jsdom test can't upload a named file to an MSW route.** FormData loses the name (it arrives
+  as `blob`) and `instanceof File` fails across realms, so check the upload in a real browser and
+  have the mock test the field with `typeof` rather than `instanceof`.
+- **Sample clips borrow the site's loops.** The demo has no clip storage, so its clips play
+  `hotsauce.work/video/apps/*.mp4`; give each clip the loop's real length, or the trim editor's
+  timeline and the player disagree.

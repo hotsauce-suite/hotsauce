@@ -17,10 +17,11 @@
 4. The demo makes no API requests that leave the browser. Unhandled `/api` calls get a polite error, not a network request.
 5. App routes such as `demo.hotsauce.work/tasks` load directly.
 6. Only hotsauce.work may frame the demo (`frame-ancestors`), and the landing page never frames anything else.
-7. Every window except Clips and Dictate has "Try it yourself"; those two need a camera, a microphone or the Mac app, so they keep the video only.
+7. Every window except Dictate has "Try it yourself"; Dictate needs the Mac app, so it keeps the video only. Clips opens on sample clips to watch, summarize and trim; recording needs video storage, so Record says it isn't set up.
 8. A thin banner in the demo says it's sample data that resets on reload.
 
 ## Status
 
 - Done: requirements 1 to 7 (site/worker.test.js covers 5 and 6; the build and windows were checked in a real browser). Requirement 8: the window's "Live demo" bar on hotsauce.work, and a small notice in the app when it's opened on its own.
-- Done: Whiteboard, Files and Forms run on in-memory mocks too (apps/web/src/mocks/{board,file,form}Handlers.ts). Clips and Dictate keep their videos: they need a camera, a microphone or the Mac app.
+- Done: Whiteboard, Files and Forms run on in-memory mocks too (apps/web/src/mocks/{board,file,form}Handlers.ts). Dictate keeps its video: it needs the Mac app.
+- Done (2026-12-09): Clips, Tables and Pages run on in-memory mocks (apps/web/src/mocks/{clip,table,page}Handlers.ts; apps/web/src/mocks/demoSamples.test.ts). Before this all three said "Couldn't load" in the demo. Sample clips play the site's looping app videos from hotsauce.work; a trim is kept but the same video plays. A form's answers open as a table too.

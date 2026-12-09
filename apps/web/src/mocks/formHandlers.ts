@@ -5,6 +5,7 @@
 import {
   type Answers,
   answersCsv,
+  type Column,
   checkAnswers,
   displayValue,
   FormFrontmatter,
@@ -17,6 +18,7 @@ import {
 } from '@hotsauce/format'
 import { type AnyHandler, delay, HttpResponse, http } from 'msw'
 import type { AnswerRow, FormSummary, FormView, Tally } from '../api/forms'
+import type { AnswerTable } from '../api/tables'
 import type { FakeUser } from './fakeRepo'
 import type { FakeFiles } from './fileHandlers'
 import { ADA, PRIYA, SAM, seedId } from './seed'
@@ -315,6 +317,47 @@ function demoSummary(questions: readonly Question[], rows: readonly AnswerRow[])
   ].join('\n')
 }
 
+/** A question's column in Tables, as the server picks it. */
+function columnFor(q: Question): Column {
+  if (q.type === 'choice' || q.type === 'dropdown')
+    return { type: 'choice', options: q.options ?? [] }
+  if (q.type === 'rating') return { type: 'number' }
+  if (q.type === 'date') return { type: 'date' }
+  return { type: 'text' }
+}
+
+/**
+ * Every answer as a table (ARCHITECTURE §22.6), as the server builds it: a header row, then one
+ * row per answer, newest first. Answers are data: one starting `=` is shown as text.
+ */
+export function formAnswerTable(
+  fake: FakeForms,
+  user: FakeUser,
+  space: string,
+  id: string,
+): AnswerTable | Response {
+  if (space !== 'team' && space !== user.handle) {
+    return error(403, 'forbidden', `You don't have access to the space "${space}"`)
+  }
+  const form = isFormId(id) ? fake.get(space, id) : undefined
+  if (!form) return error(404, 'not_found', 'No such form')
+  const { questions } = form.fm
+  const rows = [...form.answers].sort((a, b) => b.submitted.localeCompare(a.submitted))
+  const cells = [
+    ['Submitted', 'From', ...questions.map((q) => q.label)],
+    ...rows.map((a) => [
+      a.submitted.replace('T', ' ').replace(/:\d\dZ$/, ''),
+      a.submittedBy ?? '',
+      ...questions.map((q) => displayValue(a.answers[q.id])),
+    ]),
+  ]
+  return {
+    title: form.fm.title,
+    columns: [{ type: 'text' }, { type: 'person' }, ...questions.map(columnFor)],
+    cells: cells.map((row) => row.map((c) => (c.startsWith('=') ? `'${c}` : c))),
+  }
+}
+
 export interface FormHandlerDeps {
   forms: FakeForms
   files: FakeFiles
@@ -464,6 +507,14 @@ export function formHandlers(deps: FormHandlerDeps): AnyHandler[] {
         if (i === -1) return error(404, 'not_found', 'No such answer')
         form.answers.splice(i, 1)
         return new HttpResponse(null, { status: 204 })
+      }),
+    ),
+
+    http.get(
+      '/api/forms/:space/:id/table',
+      authed(({ user, params }) => {
+        const table = formAnswerTable(fake, user, String(params.space), String(params.id))
+        return table instanceof Response ? table : HttpResponse.json(table)
       }),
     ),
 
