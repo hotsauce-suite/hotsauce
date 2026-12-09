@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { HotsauceApiError } from '../../api/client'
 import { type DictationSettings, dictationApi, type SendKey } from '../../api/dictation'
 import { forgetDictateChoices } from '../../components/DictateButton'
+import { settingsRowPad } from '../../components/SettingsCard'
 import {
   playDictateSound,
   SOUND_THEME_LABELS,
@@ -41,7 +42,7 @@ export function DictateShortcuts({ compact = false }: { compact?: boolean }) {
 
   if (!settings) {
     return loadError ? (
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+      <div className={`${compact ? settingsRowPad : 'mt-3'} flex flex-wrap items-center gap-3`}>
         <p role="alert" className="text-sm text-ember-strong">
           {loadError}
         </p>
@@ -50,7 +51,7 @@ export function DictateShortcuts({ compact = false }: { compact?: boolean }) {
         </button>
       </div>
     ) : (
-      <p className="mt-3 text-sm text-ink-faint">Loading…</p>
+      <p className={`${compact ? settingsRowPad : 'mt-3'} text-sm text-ink-faint`}>Loading…</p>
     )
   }
 
@@ -84,59 +85,65 @@ export function DictateShortcuts({ compact = false }: { compact?: boolean }) {
   return (
     <div
       data-testid="dictate-shortcuts"
-      className={compact ? '' : 'mt-4 rounded-xl border border-ash bg-paper-raised/60 p-4'}
+      className={
+        compact ? 'divide-y divide-ash' : 'mt-4 rounded-xl border border-ash bg-paper-raised/60 p-4'
+      }
     >
-      <fieldset>
-        <legend className={legendClass}>Send key</legend>
-        <p className="mt-1 text-sm text-ink-soft">
-          Press it while you dictate to stop, put the words in and press Return, so a chat message
-          goes out. In the browser it adds the words without sending. Holding ⇧ as you finish does
-          the same in the Mac app.
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {SEND_KEYS.map((key) => (
-            <Pill
-              key={key}
-              group="dictate-send-key"
-              testId={`dictate-send-key-${key}`}
-              label={SEND_KEY_LABELS[key]}
-              checked={settings.sendKey === key}
-              onPick={() => void choose({ sendKey: key })}
-            />
-          ))}
-        </div>
-      </fieldset>
+      <div className={compact ? settingsRowPad : ''}>
+        <fieldset>
+          <legend className={legendClass}>Send key</legend>
+          <p className="mt-1 text-sm text-ink-soft">
+            Press it while you dictate to stop, put the words in and press Return, so a chat message
+            goes out. In the browser it adds the words without sending. Holding ⇧ as you finish does
+            the same in the Mac app.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {SEND_KEYS.map((key) => (
+              <Pill
+                key={key}
+                group="dictate-send-key"
+                testId={`dictate-send-key-${key}`}
+                label={SEND_KEY_LABELS[key]}
+                checked={settings.sendKey === key}
+                onPick={() => void choose({ sendKey: key })}
+              />
+            ))}
+          </div>
+        </fieldset>
+      </div>
 
-      <fieldset className="mt-5">
-        <legend className={legendClass}>Sounds</legend>
-        <p className="mt-1 text-sm text-ink-soft">
-          A short sound when dictation starts, stops, sends or is cancelled. Picking one plays it.
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {SOUND_THEMES.map((theme) => (
-            <Pill
-              key={theme}
-              group="dictate-sounds"
-              testId={`dictate-sounds-${theme}`}
-              label={SOUND_THEME_LABELS[theme]}
-              checked={settings.sounds === theme}
-              onPick={() => {
-                playDictateSound(theme, 'start')
-                void choose({ sounds: theme })
-              }}
-            />
-          ))}
-        </div>
-      </fieldset>
+      <div className={compact ? settingsRowPad : 'mt-5'}>
+        <fieldset>
+          <legend className={legendClass}>Sounds</legend>
+          <p className="mt-1 text-sm text-ink-soft">
+            A short sound when dictation starts, stops, sends or is cancelled. Picking one plays it.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {SOUND_THEMES.map((theme) => (
+              <Pill
+                key={theme}
+                group="dictate-sounds"
+                testId={`dictate-sounds-${theme}`}
+                label={SOUND_THEME_LABELS[theme]}
+                checked={settings.sounds === theme}
+                onPick={() => {
+                  playDictateSound(theme, 'start')
+                  void choose({ sounds: theme })
+                }}
+              />
+            ))}
+          </div>
+        </fieldset>
 
-      <p aria-live="polite" className="mt-3 min-h-4 text-xs text-ink-soft">
-        {saved ? 'Saved. Your next dictation uses it, here and in the Mac app.' : ''}
-      </p>
-      {error ? (
-        <p role="alert" className="mt-1 text-xs text-ember-strong">
-          {error}
+        <p aria-live="polite" className="mt-3 min-h-4 text-xs text-ink-soft">
+          {saved ? 'Saved. Your next dictation uses it, here and in the Mac app.' : ''}
         </p>
-      ) : null}
+        {error ? (
+          <p role="alert" className="mt-1 text-xs text-ember-strong">
+            {error}
+          </p>
+        ) : null}
+      </div>
     </div>
   )
 }

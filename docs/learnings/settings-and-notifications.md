@@ -140,3 +140,21 @@
   (`fcm.googleapis.com`) as "maybe this Mac" until a Settings visit records the real one.
 - Only check in while macOS allows the app's notifications, or the browser goes quiet and
   nothing shows.
+
+## Settings padding (2026-12-09)
+
+- Every Settings section had rolled its own card and row classes, so a section added later (Send
+  key and Sounds on This Mac) went in without padding and nobody noticed. The shared pieces now
+  live in `components/SettingsCard.tsx`. `settingsCards.test.tsx` walks every Settings page and
+  fails on a control outside a card, or one with no `p-4` between it and the card's edge. Use the
+  pieces and the test stays green.
+- A `<legend>` sits on its fieldset's border. Put padding on a wrapping div, not on the fieldset,
+  or the legend floats above the padding.
+- Use `divide-y` on the card and don't give rows their own `border-t first:border-t-0`. Rows that
+  appear conditionally (an error line, a `null` row) then never leave a double or missing line.
+- Org sections are flex columns with a gap, so a card there needs `flush`, or the gap and the
+  card's `mt-4` add up.
+- To screenshot Settings → This Mac in a plain browser, run the web dev server against a real
+  server (`API_PROXY_TARGET`). Install a fake bridge with `addInitScript` and have it lazily
+  `import('/src/test/fakeMac.ts')`: Vite serves test helpers to the page too. Organization pages
+  need `ADMIN_EMAILS` on the server, because the mock API isn't an admin.

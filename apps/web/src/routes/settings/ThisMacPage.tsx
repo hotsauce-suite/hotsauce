@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { DictateShortcuts } from '../../apps/dictate/DictateShortcuts'
 import { secondaryButton } from '../../apps/meetings/components/common'
 import { product } from '../../brand/product'
+import { SettingsCard, SettingsRow, settingsRowClass } from '../../components/SettingsCard'
 import { chordFromKey, chordRefusal } from '../../lib/macScreenshotShortcut'
 import {
   HISTORY_DAYS,
@@ -15,6 +16,8 @@ import {
   type MacSettingsAction,
   type MacSettingsBridge,
   type MacSettingValues,
+  MOUSE_BUTTONS,
+  type MouseButton,
   macSettingsAction,
   macSettingsBridge,
   QUIET_AUDIO,
@@ -25,8 +28,7 @@ import {
 import { DictationKeyTest } from './DictationKeyTest'
 
 const sectionTitle = 'font-display text-[1.6rem] font-semibold tracking-tight'
-const rowClass =
-  'flex flex-col items-start gap-3 border-ash border-t p-4 first:border-t-0 sm:flex-row sm:items-center'
+const rowClass = settingsRowClass
 
 /**
  * `/settings/mac`: the Mac app's own settings (docs/PLAN-one-settings.md). The values live on the
@@ -191,6 +193,37 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
             ) : null}
           </select>
         </Row>
+        {settings.mouseButton ? (
+          <Row
+            label="Dictate with a mouse button"
+            hint="Hold the side button to talk, or click it twice for hands-free, like the dictation key. That button stops going back or forward in other apps."
+          >
+            <select
+              aria-label="Dictate with a mouse button"
+              data-testid="mac-mouse-button"
+              value={settings.mouseButton}
+              aria-disabled={busy}
+              onChange={(e) => void change('mouseButton', e.target.value as MouseButton)}
+              className="h-9 rounded-lg border border-ash-strong bg-paper-raised px-2 text-sm"
+            >
+              {MOUSE_BUTTONS.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.label}
+                </option>
+              ))}
+            </select>
+          </Row>
+        ) : null}
+        {settings.keepMicReady !== null ? (
+          <SwitchRow
+            id="keepMicReady"
+            label="Keep the mic ready for Bluetooth headsets"
+            hint="With AirPods or another Bluetooth mic, the mic stays on for 3 minutes after each dictation, so your first words aren’t cut off. macOS shows its mic dot meanwhile, and nothing is recorded or sent until you press the key."
+            on={settings.keepMicReady}
+            busy={busy}
+            onChange={(v) => void change('keepMicReady', v)}
+          />
+        ) : null}
         <Row
           label="Mode"
           hint={
@@ -242,9 +275,7 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
             </select>
           </Row>
         ) : null}
-        <div className="py-3">
-          <DictateShortcuts compact />
-        </div>
+        <DictateShortcuts compact />
         <DictationKeyTest
           hotkeyLabel={HOTKEYS.find((h) => h.id === settings.hotkey)?.label ?? 'the dictation key'}
         />
@@ -494,7 +525,7 @@ function ScreenshotsSection({
         <p
           role="alert"
           data-testid="mac-screenshot-shortcut-problem"
-          className="border-ash border-t px-4 py-2 text-sm text-ember"
+          className="px-4 py-2 text-sm text-ember"
         >
           {problem}
         </p>
@@ -551,32 +582,12 @@ function Section({ id, title, children }: { id: string; title: string; children:
       <h2 id={`mac-${id}-title`} className={sectionTitle}>
         {title}
       </h2>
-      <div className="mt-4 rounded-xl border border-ash bg-paper-raised/60">{children}</div>
+      <SettingsCard>{children}</SettingsCard>
     </section>
   )
 }
 
-function Row({
-  label,
-  hint,
-  testId,
-  children,
-}: {
-  label: string
-  hint?: string
-  testId?: string
-  children?: ReactNode
-}) {
-  return (
-    <div className={rowClass} data-testid={testId}>
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium text-ink">{label}</span>
-        {hint ? <span className="block text-sm text-ink-soft">{hint}</span> : null}
-      </span>
-      {children}
-    </div>
-  )
-}
+const Row = SettingsRow
 
 function SwitchRow(props: {
   id: string

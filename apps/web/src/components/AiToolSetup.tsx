@@ -47,10 +47,7 @@ export function NewToken({
 }) {
   const [tool, setTool] = useState<AiTool>('claude-code')
   return (
-    <section
-      data-testid="token-created"
-      className="mt-6 rounded-xl border border-ember/40 bg-paper-raised/70 p-4"
-    >
+    <section data-testid="token-created">
       <p className="text-sm font-medium text-ink">
         Copy “{token.name}” now. {product()} won’t show it again.
       </p>

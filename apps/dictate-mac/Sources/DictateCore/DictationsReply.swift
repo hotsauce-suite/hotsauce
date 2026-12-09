@@ -40,6 +40,8 @@ public enum DictationsReply {
         calendar: Calendar = .current,
         icon: (String) -> String? = { _ in nil }
     ) -> [String: Any] {
+        // Dictations that heard nothing aren't shown or counted (docs/PLAN-dictate-polish.md, R12).
+        let records = records.heard
         let stats = DictationStats.compute(records, since: range.since(now))
         let month = MonthActivity.month(containing: now, records: records, calendar: calendar)
         let matches = recent(records, search: search)

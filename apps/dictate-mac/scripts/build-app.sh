@@ -93,7 +93,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <array>
     <dict>
       <key>CFBundleURLName</key><string>dev.hotsauce.dictate</string>
-      <key>CFBundleURLSchemes</key><array><string>hearth-dictate</string><string>${URL_SCHEME}</string></array>
+      <key>CFBundleURLSchemes</key><array><string>hearth-dictate</string><string>${URL_SCHEME}</string><string>hotsauce</string></array>
     </dict>
   </array>
 </dict>

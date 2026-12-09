@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
@@ -342,5 +342,40 @@ describe('Screenshots (docs/PLAN-screenshots.md R15)', () => {
     expect(screen.getByTestId('mac-screenshotPreview')).not.toBeChecked()
     expect(mac.requests).toContainEqual({ type: 'set', key: 'screenshotPreview', value: false })
     await act(async () => {})
+  })
+})
+
+describe('Keep the mic ready (docs/PLAN-dictate-polish.md R10)', () => {
+  it('turns it off on the Mac', async () => {
+    const mac = new FakeMac()
+    show(mac)
+    await ready()
+    const keep = screen.getByTestId('mac-keepMicReady')
+    expect(keep).toBeChecked()
+    await userEvent.click(keep)
+    expect(mac.requests).toContainEqual({ type: 'set', key: 'keepMicReady', value: false })
+    await waitFor(() => expect(screen.getByTestId('mac-keepMicReady')).not.toBeChecked())
+  })
+
+  it('is left out for an app that predates it', async () => {
+    const mac = new FakeMac({ ...defaultMacSettings(), keepMicReady: null })
+    show(mac)
+    await ready()
+    expect(screen.queryByTestId('mac-keepMicReady')).toBeNull()
+  })
+})
+
+describe('Dictate with a mouse button (docs/PLAN-dictate-polish.md R15)', () => {
+  it('picks a side button on the Mac', async () => {
+    const mac = new FakeMac()
+    show(mac)
+    await ready()
+    const pick = screen.getByLabelText('Dictate with a mouse button')
+    expect(pick).toHaveValue('off')
+    await userEvent.selectOptions(pick, 'forward')
+    expect(mac.requests).toContainEqual({ type: 'set', key: 'mouseButton', value: 'forward' })
+    await waitFor(() =>
+      expect(screen.getByLabelText('Dictate with a mouse button')).toHaveValue('forward'),
+    )
   })
 })

@@ -16,20 +16,27 @@ enum Inserter {
     /// Marks the events Hotsauce Dictate posts, so its own key tap ignores them.
     static let syntheticMarker: Int64 = 0x4844_4354 // "HDCT"
 
-    /// `fit`: a new dictation, fitted to the text around the cursor first (SmartSpacing,
-    /// docs/PLAN-dictate-polish.md R1). Pasting from the history puts the text in as it was kept.
-    static func insert(_ text: String, into target: NSRunningApplication?, fit: Bool = false) -> Outcome {
+    /// A new dictation fitted to the text around the cursor (SmartSpacing, docs/PLAN-dictate-polish.md
+    /// R1). The Accessibility reads can take up to `TextAround.budget`, so they run off the main
+    /// thread: the hotkey and the pill never wait on them. Without permission, the text as heard.
+    static func fitted(_ text: String, pid: pid_t?) async -> String {
+        guard let pid else { return text }
+        // Detached, so it runs off the main actor whatever the caller's isolation.
+        return await Task.detached(priority: .userInitiated) {
+            guard AXIsProcessTrusted() else { return text }
+            let around = TextAround.read(pid: pid)
+            return SmartSpacing.fit(text, before: around?.before, after: around?.after, keep: SmartSpacing.keptWords())
+        }.value
+    }
+
+    /// Pasting from the history puts the text in as it was kept; a new dictation is `fitted` first.
+    static func insert(_ text: String, into target: NSRunningApplication?) -> Outcome {
         let pasteboard = NSPasteboard.general
         let frontmost = NSWorkspace.shared.frontmostApplication
         let sameApp = target == nil || frontmost?.processIdentifier == target?.processIdentifier
         guard Permissions.accessibilityGranted, sameApp else {
             copy(text)
             return .copied
-        }
-        var text = text
-        if fit {
-            let around = TextAround.read(pid: frontmost?.processIdentifier)
-            text = SmartSpacing.fit(text, before: around?.before, after: around?.after, keep: SmartSpacing.keptWords())
         }
         let snapshot = PasteboardSnapshot.capture(pasteboard)
         let ours = PasteboardSnapshot.write(text, to: pasteboard)

@@ -19,6 +19,39 @@ enum AudioInputs {
         deviceIDs().first { hasInput($0) && string($0, kAudioDevicePropertyDeviceUID) == uid }
     }
 
+    /// The Mac's default input now.
+    static func defaultInput() -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain
+        )
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id) == noErr, id != 0 else { return nil }
+        return id
+    }
+
+    /// How the device is connected (kAudioDeviceTransportType…), or nil when it won't say.
+    static func transportType(_ id: AudioDeviceID) -> UInt32? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyTransportType, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain
+        )
+        var value = UInt32(0)
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value
+    }
+
+    /// AirPods and other Bluetooth headsets (docs/PLAN-dictate-polish.md, R8).
+    static func isBluetooth(_ id: AudioDeviceID) -> Bool {
+        guard let transport = transportType(id) else { return false }
+        return transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE
+    }
+
+    /// The Mac's own microphone (docs/PLAN-dictate-polish.md, R13).
+    static func isBuiltIn(_ id: AudioDeviceID) -> Bool {
+        transportType(id) == kAudioDeviceTransportTypeBuiltIn
+    }
+
     private static func deviceIDs() -> [AudioDeviceID] {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain

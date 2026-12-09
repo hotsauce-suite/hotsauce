@@ -11,6 +11,7 @@ import type {
 import { primaryButton, secondaryButton } from '../../apps/meetings/components/common'
 import { brandCss, ensureFonts } from '../../brand/applyBrand'
 import { Icon, ProductMark } from '../../components/Icon'
+import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
 import {
   Callout,
   CopyValue,
@@ -49,7 +50,10 @@ function SectionForm({
   actions,
   onSubmit,
   testId,
+  framed = true,
 }: {
+  /** False for a section whose parts are cards of their own (AI's numbered steps). */
+  framed?: boolean
   title: string
   intro?: ReactNode
   children: ReactNode
@@ -64,14 +68,8 @@ function SectionForm({
     e.preventDefault()
     void onSubmit()
   }
-  return (
-    <form onSubmit={submit} data-testid={testId} className="flex flex-col gap-5" noValidate>
-      <div>
-        <h2 className="font-display text-[1.6rem] leading-tight font-semibold tracking-tight text-ink">
-          {title}
-        </h2>
-        {intro ? <div className="mt-2 text-ink-soft">{intro}</div> : null}
-      </div>
+  const body = (
+    <>
       {children}
       {error ? (
         <p role="alert" className="text-sm text-ember-strong">
@@ -89,6 +87,23 @@ function SectionForm({
         </button>
         {actions}
       </div>
+    </>
+  )
+  return (
+    <form onSubmit={submit} data-testid={testId} className="flex flex-col gap-5" noValidate>
+      <div>
+        <h2 className="font-display text-[1.6rem] leading-tight font-semibold tracking-tight text-ink">
+          {title}
+        </h2>
+        {intro ? <div className="mt-2 text-ink-soft">{intro}</div> : null}
+      </div>
+      {framed ? (
+        <SettingsCard flush>
+          <SettingsBlock className="flex flex-col gap-5">{body}</SettingsBlock>
+        </SettingsCard>
+      ) : (
+        body
+      )}
     </form>
   )
 }
@@ -793,6 +808,7 @@ export function AiSection(props: SectionProps) {
 
   return (
     <SectionForm
+      framed={false}
       testId="ai-section"
       title="AI and transcription"
       intro="Bring your own keys: you pay the providers directly, usually a few dollars a month for a small team. Both are optional, and you can add them later."
@@ -808,7 +824,10 @@ export function AiSection(props: SectionProps) {
         )
       }
     >
-      <div className="flex flex-col gap-3 rounded-xl border border-ash p-4">
+      <div
+        data-settings-card=""
+        className="flex flex-col gap-3 rounded-xl border border-ash bg-paper-raised/60 p-4"
+      >
         <ol className="flex flex-col gap-3">
           <StepLink n={1} href="https://console.anthropic.com/settings/keys" cta="Anthropic keys">
             <strong className="text-ink">Anthropic</strong> writes meeting notes, summaries and chat
@@ -830,7 +849,10 @@ export function AiSection(props: SectionProps) {
         />
         <TestResult result={results.anthropic ?? null} />
       </div>
-      <div className="flex flex-col gap-3 rounded-xl border border-ash p-4">
+      <div
+        data-settings-card=""
+        className="flex flex-col gap-3 rounded-xl border border-ash bg-paper-raised/60 p-4"
+      >
         <ol className="flex flex-col gap-3">
           <StepLink n={2} href="https://console.deepgram.com/" cta="Deepgram console">
             <strong className="text-ink">Deepgram</strong> turns speech into text for Meetings,
@@ -892,6 +914,7 @@ export function StorageSection(props: SectionProps) {
 
   return (
     <SectionForm
+      framed={false}
       testId="storage-section"
       title="Where your files live"
       intro="Every doc and meeting note is a plain Markdown file in a git repository, so your data is always yours to take."
@@ -961,7 +984,8 @@ export function StorageSection(props: SectionProps) {
           .map(([value, label, hint]) => (
             <label
               key={value}
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 ${hostKind === value ? 'border-ember bg-ember-wash' : 'border-ash'}`}
+              data-settings-card=""
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${hostKind === value ? 'border-ember bg-ember-wash' : 'border-ash bg-paper-raised/60'}`}
             >
               <input
                 type="radio"
@@ -981,7 +1005,10 @@ export function StorageSection(props: SectionProps) {
       </fieldset>
 
       {hostKind === 'github' ? (
-        <div className="flex flex-col gap-3 rounded-xl border border-ash p-4">
+        <div
+          data-settings-card=""
+          className="flex flex-col gap-3 rounded-xl border border-ash bg-paper-raised/60 p-4"
+        >
           <ol className="flex flex-col gap-3">
             <StepLink
               n={1}
@@ -1032,7 +1059,8 @@ export function StorageSection(props: SectionProps) {
 
       {hostKind === 'forgejo' ? (
         <div
-          className="flex flex-col gap-3 rounded-xl border border-ash p-4"
+          data-settings-card=""
+          className="flex flex-col gap-3 rounded-xl border border-ash bg-paper-raised/60 p-4"
           data-testid="forgejo-fields"
         >
           <p className="text-sm text-ink-soft">
@@ -1091,7 +1119,8 @@ export function StorageSection(props: SectionProps) {
       ) : null}
 
       <details
-        className="rounded-xl border border-ash p-4"
+        data-settings-card=""
+        className="rounded-xl border border-ash bg-paper-raised/60 p-4"
         open={onCloudflare || Boolean(s.r2Bucket)}
       >
         <summary className="cursor-pointer text-sm font-medium text-ink">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { absoluteShareUrl, type LinkRow, sharesApi } from '../../api/shares'
 import { org } from '../../brand/product'
 import { describeLink, forgetLinkSetting } from '../../components/ReadOnlyLink'
+import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
 
 const KIND: Record<LinkRow['kind'], string> = {
   doc: 'Doc',
@@ -71,74 +72,78 @@ export function LinkSharingSection() {
           otherwise). Turning one off stops it at once.
         </p>
       </div>
-      <label className="flex items-start gap-2 text-sm text-ink">
-        <input
-          type="checkbox"
-          data-testid="public-share-links"
-          checked={on === true}
-          disabled={on === null || busy}
-          onChange={(e) => void change(e.target.checked)}
-          className="mt-0.5 accent-[var(--ember)]"
-        />
-        <span>
-          Let members make links anyone can open, without signing in
-          <span className="block text-ink-faint">
-            {on
-              ? `On: a member can choose "Anyone with the link" to share with people outside ${who}. Turning this off stops all of those links at once.`
-              : `Off: every link opens only for people who can sign in to ${who}.`}
-          </span>
-        </span>
-      </label>
-      {error ? (
-        <p role="alert" className="text-sm text-ember-strong">
-          {error}
-        </p>
-      ) : null}
-      <div>
-        <h3 className="text-sm font-medium text-ink">Links</h3>
-        {links === null ? (
-          <p className="mt-1 text-sm text-ink-faint">Loading…</p>
-        ) : links.length === 0 ? (
-          <p className="mt-1 text-sm text-ink-faint" data-testid="links-empty">
-            No links yet. Links made from a Share menu show here.
-          </p>
-        ) : (
-          <ul className="mt-2 flex flex-col divide-y divide-ash" data-testid="links-list">
-            {[...live, ...ended].map((l) => (
-              <li
-                key={l.token}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm"
-              >
-                <span className="min-w-0 flex-1">
-                  <a
-                    href={absoluteShareUrl(l.url)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`font-medium break-words ${l.ended ? 'text-ink-faint' : 'text-ink hover:underline'}`}
+      <SettingsCard flush>
+        <SettingsBlock className="flex flex-col gap-4">
+          <label className="flex items-start gap-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              data-testid="public-share-links"
+              checked={on === true}
+              disabled={on === null || busy}
+              onChange={(e) => void change(e.target.checked)}
+              className="mt-0.5 accent-[var(--ember)]"
+            />
+            <span>
+              Let members make links anyone can open, without signing in
+              <span className="block text-ink-faint">
+                {on
+                  ? `On: a member can choose "Anyone with the link" to share with people outside ${who}. Turning this off stops all of those links at once.`
+                  : `Off: every link opens only for people who can sign in to ${who}.`}
+              </span>
+            </span>
+          </label>
+          {error ? (
+            <p role="alert" className="text-sm text-ember-strong">
+              {error}
+            </p>
+          ) : null}
+          <div>
+            <h3 className="text-sm font-medium text-ink">Links</h3>
+            {links === null ? (
+              <p className="mt-1 text-sm text-ink-faint">Loading…</p>
+            ) : links.length === 0 ? (
+              <p className="mt-1 text-sm text-ink-faint" data-testid="links-empty">
+                No links yet. Links made from a Share menu show here.
+              </p>
+            ) : (
+              <ul className="mt-2 flex flex-col divide-y divide-ash" data-testid="links-list">
+                {[...live, ...ended].map((l) => (
+                  <li
+                    key={l.token}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm"
                   >
-                    {l.title || 'Untitled'}
-                  </a>
-                  <span className="block text-xs text-ink-faint">
-                    {KIND[l.kind]} · {describeLink(l)} · made by {l.createdBy.name}
-                  </span>
-                </span>
-                {l.ended ? (
-                  <span className="text-xs text-ink-faint">Ended</span>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid="link-end"
-                    onClick={() => void end(l.token)}
-                    className="rounded-lg border border-ash-strong px-3 py-1 text-sm text-ember-strong hover:border-ember"
-                  >
-                    Turn off
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+                    <span className="min-w-0 flex-1">
+                      <a
+                        href={absoluteShareUrl(l.url)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`font-medium break-words ${l.ended ? 'text-ink-faint' : 'text-ink hover:underline'}`}
+                      >
+                        {l.title || 'Untitled'}
+                      </a>
+                      <span className="block text-xs text-ink-faint">
+                        {KIND[l.kind]} · {describeLink(l)} · made by {l.createdBy.name}
+                      </span>
+                    </span>
+                    {l.ended ? (
+                      <span className="text-xs text-ink-faint">Ended</span>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="link-end"
+                        onClick={() => void end(l.token)}
+                        className="rounded-lg border border-ash-strong px-3 py-1 text-sm text-ember-strong hover:border-ember"
+                      >
+                        Turn off
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </SettingsBlock>
+      </SettingsCard>
     </section>
   )
 }

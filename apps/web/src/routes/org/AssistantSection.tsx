@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { type AssistantSettings, assistantApi, type MemberUsage } from '../../api/assistant'
 import { primaryButton } from '../../apps/meetings/components/common'
+import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
 import { Field, inputClass } from './fields'
 
 const dollars = (n: number) =>
@@ -77,92 +78,98 @@ export function AssistantSection() {
           private to them.
         </p>
       </div>
-      <Field label="Model" locked={settings?.fromEnv.model}>
-        {(id) => (
-          <select
-            id={id}
-            data-testid="assistant-model"
-            className={inputClass}
-            value={model}
-            disabled={!settings || settings.fromEnv.model}
-            onChange={(e) => setModel(e.target.value)}
+      <SettingsCard flush>
+        <SettingsBlock className="flex flex-col gap-4">
+          <Field label="Model" locked={settings?.fromEnv.model}>
+            {(id) => (
+              <select
+                id={id}
+                data-testid="assistant-model"
+                className={inputClass}
+                value={model}
+                disabled={!settings || settings.fromEnv.model}
+                onChange={(e) => setModel(e.target.value)}
+              >
+                {(settings?.models ?? []).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+                {settings && !settings.models.some((m) => m.id === model) ? (
+                  <option value={model}>{model}</option>
+                ) : null}
+              </select>
+            )}
+          </Field>
+          <Field
+            label="Monthly limit per member, in US dollars"
+            hint="Leave empty for no limit. A member who reaches it is told so until next month. Costs are estimates from Anthropic’s list prices."
+            locked={settings?.fromEnv.monthlyLimitUsd}
           >
-            {(settings?.models ?? []).map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-            {settings && !settings.models.some((m) => m.id === model) ? (
-              <option value={model}>{model}</option>
+            {(id) => (
+              <input
+                id={id}
+                data-testid="assistant-limit"
+                className={inputClass}
+                inputMode="decimal"
+                placeholder="No limit"
+                value={limit}
+                disabled={!settings || settings.fromEnv.monthlyLimitUsd}
+                onChange={(e) => setLimit(e.target.value)}
+              />
+            )}
+          </Field>
+          {error ? (
+            <p role="alert" className="text-sm text-ember-strong">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex items-center gap-3">
+            <button type="submit" className={primaryButton} disabled={busy || !settings}>
+              Save
+            </button>
+            {saved ? (
+              <span className="text-sm text-ink-soft">Saved. It applies at once.</span>
             ) : null}
-          </select>
-        )}
-      </Field>
-      <Field
-        label="Monthly limit per member, in US dollars"
-        hint="Leave empty for no limit. A member who reaches it is told so until next month. Costs are estimates from Anthropic’s list prices."
-        locked={settings?.fromEnv.monthlyLimitUsd}
-      >
-        {(id) => (
-          <input
-            id={id}
-            data-testid="assistant-limit"
-            className={inputClass}
-            inputMode="decimal"
-            placeholder="No limit"
-            value={limit}
-            disabled={!settings || settings.fromEnv.monthlyLimitUsd}
-            onChange={(e) => setLimit(e.target.value)}
-          />
-        )}
-      </Field>
-      {error ? (
-        <p role="alert" className="text-sm text-ember-strong">
-          {error}
-        </p>
-      ) : null}
-      <div className="flex items-center gap-3">
-        <button type="submit" className={primaryButton} disabled={busy || !settings}>
-          Save
-        </button>
-        {saved ? <span className="text-sm text-ink-soft">Saved. It applies at once.</span> : null}
-      </div>
-      <div className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium text-ink">This month’s use</h3>
-        {members === null ? (
-          <p className="text-sm text-ink-faint">Loading…</p>
-        ) : members.length === 0 ? (
-          <p className="text-sm text-ink-faint" data-testid="assistant-usage-empty">
-            Nobody has asked the assistant anything this month.
-          </p>
-        ) : (
-          <table className="w-full text-sm" data-testid="assistant-usage">
-            <thead>
-              <tr className="text-left text-ink-faint">
-                <th className="py-1 font-normal">Member</th>
-                <th className="py-1 text-right font-normal">Questions</th>
-                <th className="py-1 text-right font-normal">Estimated cost</th>
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((m) => (
-                <tr key={m.email} className="border-t border-ash text-ink">
-                  <td className="py-1.5">{m.name || m.email}</td>
-                  <td className="py-1.5 text-right tabular-nums">{m.questions}</td>
-                  <td className="py-1.5 text-right tabular-nums">{dollars(m.costUsd)}</td>
-                </tr>
-              ))}
-              <tr className="border-t border-ash-strong font-medium text-ink">
-                <td className="py-1.5">Everyone</td>
-                <td className="py-1.5 text-right tabular-nums">
-                  {members.reduce((sum, m) => sum + m.questions, 0)}
-                </td>
-                <td className="py-1.5 text-right tabular-nums">{dollars(total)}</td>
-              </tr>
-            </tbody>
-          </table>
-        )}
-      </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <h3 className="text-sm font-medium text-ink">This month’s use</h3>
+            {members === null ? (
+              <p className="text-sm text-ink-faint">Loading…</p>
+            ) : members.length === 0 ? (
+              <p className="text-sm text-ink-faint" data-testid="assistant-usage-empty">
+                Nobody has asked the assistant anything this month.
+              </p>
+            ) : (
+              <table className="w-full text-sm" data-testid="assistant-usage">
+                <thead>
+                  <tr className="text-left text-ink-faint">
+                    <th className="py-1 font-normal">Member</th>
+                    <th className="py-1 text-right font-normal">Questions</th>
+                    <th className="py-1 text-right font-normal">Estimated cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {members.map((m) => (
+                    <tr key={m.email} className="border-t border-ash text-ink">
+                      <td className="py-1.5">{m.name || m.email}</td>
+                      <td className="py-1.5 text-right tabular-nums">{m.questions}</td>
+                      <td className="py-1.5 text-right tabular-nums">{dollars(m.costUsd)}</td>
+                    </tr>
+                  ))}
+                  <tr className="border-t border-ash-strong font-medium text-ink">
+                    <td className="py-1.5">Everyone</td>
+                    <td className="py-1.5 text-right tabular-nums">
+                      {members.reduce((sum, m) => sum + m.questions, 0)}
+                    </td>
+                    <td className="py-1.5 text-right tabular-nums">{dollars(total)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
+          </div>
+        </SettingsBlock>
+      </SettingsCard>
     </form>
   )
 }

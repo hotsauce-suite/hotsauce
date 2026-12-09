@@ -7,7 +7,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = Settings()
     private let historyStore = HistoryStore()
     private lazy var controller = DictationController(settings: settings, history: historyStore)
-    private lazy var monitor = HotkeyMonitor(hotkey: settings.hotkey)
+    private lazy var monitor: HotkeyMonitor = {
+        let monitor = HotkeyMonitor(hotkey: settings.hotkey)
+        monitor.mouseButton = MouseButton.saved()
+        return monitor
+    }()
     lazy var screenshots = ScreenshotController()
     lazy var recentScreenshotsMenu = RecentScreenshotsMenu { [unowned self] in self.screenshots }
     private let onboarding = OnboardingWindow()
@@ -84,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.suite.show()
             self?.suite.open(path: "/settings/apps")
         }
-        suite.handleAppLink = { [weak self] in self?.openAppLink($0.absoluteString) }
+        suite.handleAppLink = { [weak self] in self?.openAppLink($0.absoluteString, fromPage: true) }
         suite.signInWithBrowser = { [weak self] in self?.startBrowserSignIn() }
         suite.serverMoved = { [weak self] old, new in self?.serverMoved(from: old, to: new) }
         suite.changeWorkspace = { [weak self] in self?.onboarding.showWorkspace() }
@@ -331,8 +335,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case let .historyDays(days): model.setRetention(days)
                 case let .microphone(uid):
                     // Only one this Mac has now; anything else keeps the choice as it was.
-                    if uid == nil || AudioInputs.all().contains(where: { $0.id == uid }) { self.settings.microphoneUID = uid }
+                    if uid == nil || AudioInputs.all().contains(where: { $0.id == uid }) {
+                        self.settings.microphoneUID = uid
+                        // A mic kept ready is the old one: let it go now, not in 3 minutes.
+                        self.controller.letMicGo()
+                    }
                 case let .quietAudio(choice): self.settings.quietAudio = choice
+                case let .mouseButton(button):
+                    MouseButton.save(button)
+                    self.monitor.mouseButton = button
+                case let .keepMicReady(on):
+                    WarmMic.set(on)
+                    if !on { self.controller.letMicGo() }
                 case .screenshotShortcut, .screenshotCopy, .screenshotSave, .screenshotPreview:
                     self.screenshots.apply(change)
                     self.monitor.screenshotShortcut = self.screenshots.shortcut
@@ -404,6 +418,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
             snapshot.screenshots = self.screenshots.settingsSnapshot
             snapshot.quietAudio = self.settings.quietAudio
+            snapshot.keepMicReady = WarmMic.isOn()
+            snapshot.mouseButton = MouseButton.saved()
             done(snapshot)
         }
     }
@@ -441,7 +457,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         model.reloadRecords = { [weak self] in
             guard let self else { return }
-            model.records = self.historyStore.records
+            model.records = self.historyStore.records.heard
             // Asks a system service, so not on the 2 s tick.
             model.launchAtLogin = SMAppService.mainApp.status == .enabled
         }
@@ -772,7 +788,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        let history = controller.history.records.prefix(10).map(\.text)
+        let history = controller.history.records.heard.prefix(10).map(\.text)
         if history.isEmpty {
             menu.addItem(disabled("No dictations yet"))
         } else {
@@ -854,7 +870,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Actions
 
     @objc private func copyHistory(_ sender: NSMenuItem) {
-        let entries = controller.history.records.prefix(10).map(\.text)
+        let entries = controller.history.records.heard.prefix(10).map(\.text)
         guard entries.indices.contains(sender.tag) else { return }
         Inserter.copy(entries[sender.tag])
         controller.showMessage("Copied")
@@ -1191,7 +1207,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// A deep link opens its path in the window; a connect link connects, asking first; a
     /// browser sign-in's callback signs the window in, if this app started that sign-in.
-    private func openAppLink(_ text: String) {
+    /// `fromPage`: the in-app window navigated to it. A page (or a frame in it) never starts the
+    /// microphone: dictation links count only when macOS hands them over (Shortcuts, a script).
+    private func openAppLink(_ text: String, fromPage: Bool = false) {
+        // hotsauce://dictate/start and the like (docs/PLAN-dictate-polish.md, R14).
+        if let url = URL(string: text), let link = DictateLink.parse(url) {
+            if !fromPage { controller.handle(link: link) }
+            return
+        }
+        // hotsauce:// is read like the app's older scheme.
+        let text = URL(string: text).map { DictateLink.normalized($0).absoluteString } ?? text
         if let url = URL(string: text), BrowserSignIn.callback(url) != nil {
             guard let ticket = browserSignIn?.ticket(from: url) else {
                 controller.showMessage("That sign-in expired — press Sign in with your browser again")

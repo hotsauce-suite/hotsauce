@@ -3,7 +3,8 @@
 ## Status
 
 - Slice 1 (smart spacing and capitals, Mac + web check-in box): built and tested (R1 to R7).
-- Slices 2 to 5: not started.
+- Slices 2 to 4: built and tested, each landing in its own pull request.
+- Slice 5 (word list imports, web and the Mac app's Dictate page): built and tested (R16 to R18).
 
 ## Why
 
@@ -14,7 +15,7 @@ plan and owns `OnDeviceSpeech`).
 
 ## Decisions
 
-Proposed to Morgan 2026-12-09 with a recommendation each, built on the recommendation meanwhile:
+Proposed to Morgan 2026-12-09 with a recommendation each; he accepted all five the same day ("yes"):
 
 1. Keep the mic ready only when it is Bluetooth, for 3 minutes after each dictation, with half a
    second kept from before the key press; the start sound plays once sound really arrives. A

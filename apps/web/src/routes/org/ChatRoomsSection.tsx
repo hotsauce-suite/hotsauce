@@ -3,6 +3,7 @@ import { type ChatRoom, formsApi } from '../../api/forms'
 import { primaryButton } from '../../apps/meetings/components/common'
 import { chat, product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
+import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
 import { relativeTime } from '../../lib/time'
 import { inputClass } from './fields'
 
@@ -130,87 +131,91 @@ export function ChatRoomsSection() {
           room again.
         </p>
       </div>
-      {rooms && rooms.length > 0 ? (
-        <ul className="divide-y divide-ash/70 rounded-lg border border-ash">
-          {rooms.map((r) => (
-            <li
-              key={r.id}
-              className="flex flex-col gap-1 px-3 py-2 text-sm"
-              data-testid="chat-room"
-            >
-              <div className="flex items-center gap-3">
-                <Icon name="chat" className="size-4 text-ink-faint" />
-                <span className="min-w-0 flex-1 truncate text-ink">{r.name}</span>
-                <span className="text-ink-faint">…{r.last4}</span>
-                {r.readable ? (
-                  <label className="flex items-center gap-2 text-ink-soft">
-                    Read for context
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      aria-checked={r.read === true}
-                      aria-label={`Read ${r.name} for context`}
-                      data-testid="chat-room-read"
-                      checked={r.read === true}
-                      disabled={saving.has(r.id)}
-                      onChange={(e) => void setRead(r.id, e.target.checked)}
-                      className="size-4 accent-ember"
-                    />
-                  </label>
-                ) : null}
-                <button
-                  type="button"
-                  className="text-ink-faint hover:text-ink"
-                  aria-label={`Remove ${r.name}`}
-                  onClick={() => void remove(r.id)}
+      <SettingsCard flush>
+        <SettingsBlock className="flex flex-col gap-4">
+          {rooms && rooms.length > 0 ? (
+            <ul className="divide-y divide-ash/70 rounded-lg border border-ash">
+              {rooms.map((r) => (
+                <li
+                  key={r.id}
+                  className="flex flex-col gap-1 px-3 py-2 text-sm"
+                  data-testid="chat-room"
                 >
-                  <Icon name="trash" className="size-4" />
-                </button>
-              </div>
-              {r.read ? <CopyStatus room={r} /> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <form
-        className="flex flex-col gap-2 sm:flex-row"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void add()
-        }}
-      >
-        <input
-          aria-label="Name shown in Forms"
-          placeholder="Name, like Form answers"
-          className={`${inputClass} sm:w-48`}
-          value={name}
-          maxLength={80}
-          data-testid="chat-room-name"
-          onChange={(e) => setName(e.target.value)}
-        />
-        <input
-          aria-label="Webhook link"
-          placeholder="https://…"
-          className={inputClass}
-          value={url}
-          autoComplete="off"
-          data-testid="chat-room-url"
-          onChange={(e) => setUrl(e.target.value)}
-        />
-        <button
-          type="submit"
-          className={`${primaryButton} shrink-0`}
-          disabled={busy || !name.trim() || !url.trim()}
-          data-testid="chat-room-add"
-        >
-          {busy ? 'Checking…' : 'Add room'}
-        </button>
-      </form>
-      {error ? (
-        <p role="alert" className="text-sm text-ember-strong">
-          {error}
-        </p>
-      ) : null}
+                  <div className="flex items-center gap-3">
+                    <Icon name="chat" className="size-4 text-ink-faint" />
+                    <span className="min-w-0 flex-1 truncate text-ink">{r.name}</span>
+                    <span className="text-ink-faint">…{r.last4}</span>
+                    {r.readable ? (
+                      <label className="flex items-center gap-2 text-ink-soft">
+                        Read for context
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          aria-checked={r.read === true}
+                          aria-label={`Read ${r.name} for context`}
+                          data-testid="chat-room-read"
+                          checked={r.read === true}
+                          disabled={saving.has(r.id)}
+                          onChange={(e) => void setRead(r.id, e.target.checked)}
+                          className="size-4 accent-ember"
+                        />
+                      </label>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="text-ink-faint hover:text-ink"
+                      aria-label={`Remove ${r.name}`}
+                      onClick={() => void remove(r.id)}
+                    >
+                      <Icon name="trash" className="size-4" />
+                    </button>
+                  </div>
+                  {r.read ? <CopyStatus room={r} /> : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <form
+            className="flex flex-col gap-2 sm:flex-row"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void add()
+            }}
+          >
+            <input
+              aria-label="Name shown in Forms"
+              placeholder="Name, like Form answers"
+              className={`${inputClass} sm:w-48`}
+              value={name}
+              maxLength={80}
+              data-testid="chat-room-name"
+              onChange={(e) => setName(e.target.value)}
+            />
+            <input
+              aria-label="Webhook link"
+              placeholder="https://…"
+              className={inputClass}
+              value={url}
+              autoComplete="off"
+              data-testid="chat-room-url"
+              onChange={(e) => setUrl(e.target.value)}
+            />
+            <button
+              type="submit"
+              className={`${primaryButton} shrink-0`}
+              disabled={busy || !name.trim() || !url.trim()}
+              data-testid="chat-room-add"
+            >
+              {busy ? 'Checking…' : 'Add room'}
+            </button>
+          </form>
+          {error ? (
+            <p role="alert" className="text-sm text-ember-strong">
+              {error}
+            </p>
+          ) : null}
+        </SettingsBlock>
+      </SettingsCard>
     </section>
   )
 }

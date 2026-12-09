@@ -4,6 +4,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { type StartHereDoc, todayApi } from '../../api/today'
+import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
 import { docUrl } from '../../lib/paths'
 
 const button =
@@ -48,59 +49,63 @@ export function OrgStartHereSection() {
           step opens Docs.
         </p>
       </div>
-      <p className="text-sm text-ink" data-testid="org-start-here-now">
-        {doc === undefined ? null : doc ? (
-          <>
-            New teammates start with{' '}
-            <Link
-              to={docUrl('team', doc.path)}
-              className="underline decoration-ash-strong underline-offset-2 hover:decoration-ink"
+      <SettingsCard flush>
+        <SettingsBlock className="flex flex-col gap-4">
+          <p className="text-sm text-ink" data-testid="org-start-here-now">
+            {doc === undefined ? null : doc ? (
+              <>
+                New teammates start with{' '}
+                <Link
+                  to={docUrl('team', doc.path)}
+                  className="underline decoration-ash-strong underline-offset-2 hover:decoration-ink"
+                >
+                  {doc.title}
+                </Link>
+                .
+              </>
+            ) : (
+              'No doc picked. The step opens Docs.'
+            )}
+          </p>
+          <form onSubmit={submit} className="flex max-w-xl flex-wrap items-end gap-2">
+            <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm text-ink-soft">
+              Open the doc, copy its address from the browser, and paste it here
+              <input
+                type="text"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                placeholder="https://…/docs/team/…"
+                data-testid="org-start-here-link"
+                className="rounded-lg border border-ash-strong bg-paper-raised px-3 py-1.5 text-sm text-ink placeholder:text-ink-faint"
+              />
+            </label>
+            <button
+              type="submit"
+              className={button}
+              disabled={busy || doc === undefined || link.trim() === ''}
+              data-testid="org-start-here-save"
             >
-              {doc.title}
-            </Link>
-            .
-          </>
-        ) : (
-          'No doc picked. The step opens Docs.'
-        )}
-      </p>
-      <form onSubmit={submit} className="flex max-w-xl flex-wrap items-end gap-2">
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm text-ink-soft">
-          Open the doc, copy its address from the browser, and paste it here
-          <input
-            type="text"
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            placeholder="https://…/docs/team/…"
-            data-testid="org-start-here-link"
-            className="rounded-lg border border-ash-strong bg-paper-raised px-3 py-1.5 text-sm text-ink placeholder:text-ink-faint"
-          />
-        </label>
-        <button
-          type="submit"
-          className={button}
-          disabled={busy || doc === undefined || link.trim() === ''}
-          data-testid="org-start-here-save"
-        >
-          {doc ? 'Change doc' : 'Use this doc'}
-        </button>
-        {doc ? (
-          <button
-            type="button"
-            className={button}
-            disabled={busy}
-            onClick={() => void save(null)}
-            data-testid="org-start-here-clear"
-          >
-            Remove
-          </button>
-        ) : null}
-      </form>
-      {error ? (
-        <p role="alert" className="text-sm text-ember-strong">
-          {error}
-        </p>
-      ) : null}
+              {doc ? 'Change doc' : 'Use this doc'}
+            </button>
+            {doc ? (
+              <button
+                type="button"
+                className={button}
+                disabled={busy}
+                onClick={() => void save(null)}
+                data-testid="org-start-here-clear"
+              >
+                Remove
+              </button>
+            ) : null}
+          </form>
+          {error ? (
+            <p role="alert" className="text-sm text-ember-strong">
+              {error}
+            </p>
+          ) : null}
+        </SettingsBlock>
+      </SettingsCard>
     </section>
   )
 }

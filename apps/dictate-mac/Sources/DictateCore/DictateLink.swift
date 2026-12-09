@@ -1,0 +1,52 @@
+import Foundation
+
+/// Links that start and stop dictation, for Apple Shortcuts, Raycast, a Stream Deck or a web page
+/// (docs/PLAN-dictate-polish.md, R14): `hotsauce://dictate/start`, `/stop`, `/toggle`, `/cancel`.
+/// A dictation started by a link is hands-free: it runs until a link, the dictation key or the
+/// send key ends it.
+public enum DictateLink: String, CaseIterable, Sendable {
+    case start, stop, toggle, cancel
+
+    /// The schemes the app answers: its own name, and the one older builds registered.
+    public static let schemes: Set<String> = ["hotsauce", Brand.urlScheme]
+
+    public static func parse(_ url: URL) -> DictateLink? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(), schemes.contains(scheme)
+        else { return nil }
+        // hotsauce://dictate/start parses "dictate" as the host; hotsauce:///dictate/start has none.
+        var parts = ((components.host ?? "") + components.path).split(separator: "/").map { $0.lowercased() }
+        guard parts.first == "dictate", parts.count == 2 else { return nil }
+        parts.removeFirst()
+        return DictateLink(rawValue: parts[0])
+    }
+
+    /// Any other `hotsauce://` link, spelled with the scheme the rest of the app reads.
+    public static func normalized(_ url: URL) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "hotsauce", Brand.urlScheme != "hotsauce"
+        else { return url }
+        components.scheme = Brand.urlScheme
+        return components.url ?? url
+    }
+}
+
+extension HotkeyStateMachine {
+    /// What a dictation link does now.
+    public mutating func link(_ link: DictateLink) -> HotkeyAction {
+        switch (link, isRecording) {
+        case (.start, false), (.toggle, false):
+            reset()
+            startHandsFree()
+            return .start
+        case (.stop, true), (.toggle, true):
+            reset()
+            return .finish
+        case (.cancel, true):
+            reset()
+            return .cancel
+        default:
+            return .none
+        }
+    }
+}
