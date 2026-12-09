@@ -11,7 +11,8 @@ The owner accepted both recommendations on 2026-11-17: download quietly, restart
 ## How it works
 
 1. The app already checks `/downloads/mac-app.json` at launch, every 15 minutes, after waking and when the app is switched to (at most every 5
-   minutes; was every six hours until Dec 2026). When a
+   minutes; was every six hours until Dec 2026), and at once when the server pushes word of a new
+   build (docs/PLAN-mac-update-push.md). When a
    newer build is out, it downloads `/downloads/Hotsauce.dmg` quietly into a private folder on the
    same disk as the installed app.
 2. It mounts the disk image (read-only, hidden), copies the app out, unmounts it, and accepts the

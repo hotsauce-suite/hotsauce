@@ -50,6 +50,18 @@ export function newestMacRelease(releases: unknown): string {
  */
 export const MAC_APP_INFO = 'mac-app.json'
 
+/** The version and build in a `mac-app.json`, or null when it isn't one. */
+export function parseMacAppInfo(text: string): { version: string; build: string } | null {
+  try {
+    const json = JSON.parse(text) as { version?: unknown; build?: unknown }
+    if (typeof json.version !== 'string' || !/^\d+(\.\d+){1,3}$/.test(json.version)) return null
+    if (typeof json.build !== 'string' || !/^\d{1,9}$/.test(json.build)) return null
+    return { version: json.version, build: json.build }
+  } catch {
+    return null
+  }
+}
+
 /** The names the app is offered under, including old ones in links already shared. */
 export function releaseAsset(name: string): string | null {
   if (name === MAC_APP_INFO) return MAC_APP_INFO
@@ -125,6 +137,42 @@ export class MacAppDownloads {
       this.#inFlight.set(asset, pending)
     }
     return pending
+  }
+
+  /**
+   * Looks at the newest build every `everyMs` (docs/PLAN-mac-update-push.md R1): when it changes,
+   * fetches the new app first, so Macs download it from here at once, then calls `onNewBuild`.
+   * The first look only learns the build we have. Returns a function that stops watching.
+   */
+  watch(
+    onNewBuild: (info: { version: string; build: string }) => void,
+    everyMs = this.#infoMaxAgeMs,
+  ): () => void {
+    let known: string | null | undefined
+    let busy = false
+    const look = async () => {
+      if (busy) return
+      busy = true
+      try {
+        const file = await this.file(MAC_APP_INFO)
+        const info = file ? parseMacAppInfo(readFileSync(file, 'utf8')) : null
+        if (!info) return
+        if (known !== undefined && known !== info.build) {
+          await this.file('Hotsauce.dmg')
+          await this.file('Hotsauce.zip')
+          onNewBuild(info)
+        }
+        known = info.build
+      } catch (err) {
+        console.error('Mac app watch failed:', err instanceof Error ? err.message : err)
+      } finally {
+        busy = false
+      }
+    }
+    void look()
+    const timer = setInterval(() => void look(), everyMs)
+    timer.unref?.()
+    return () => clearInterval(timer)
   }
 
   async #download(asset: string, local: string): Promise<string | null> {

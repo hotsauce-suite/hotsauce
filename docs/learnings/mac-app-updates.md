@@ -56,5 +56,5 @@ Learnings from the Granola-style app menu (`docs/PLAN-mac-app-menu.md`).
 - **Six hours felt broken.** Morgan merges several Mac builds a day and saw "not offering me the
   most recent app" an hour after a release. The server already knew within ten minutes; the app
   asked every six hours. A 15-minute check plus one on switching to the app (throttled to 5
-  minutes) costs one tiny JSON request to the member's own server and fixes it without a push
-  channel. Tell people about Hotsauce → Check for Updates… in the meantime.
+  minutes) costs one tiny JSON request to the member's own server and fixes most of it; Morgan then asked for instant push, which rides on the sync WebSocket
+  (Broadcaster.announce) and the existing hotsauceMacUpdate bridge, no new channel needed. Tell people about Hotsauce → Check for Updates… in the meantime.

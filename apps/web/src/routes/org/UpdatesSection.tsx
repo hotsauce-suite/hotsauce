@@ -69,8 +69,18 @@ export function UpdatesSection() {
               data-testid="update-running"
               className="rounded-lg border border-ash px-3 py-2 text-sm"
             >
-              Updating to {status.updating.to}. {name} restarts in the next few minutes; if the new
-              version doesn’t start properly, it goes back to {status.updating.from} on its own.
+              {status.updating.to === status.current ? (
+                <>
+                  Updated to {status.updating.to}. {name} is making sure it keeps running; if it
+                  stops in the next few minutes, it goes back to {status.updating.from} on its own.
+                </>
+              ) : (
+                <>
+                  Updating to {status.updating.to}. {name} restarts in the next few minutes; if the
+                  new version doesn’t start properly, it goes back to {status.updating.from} on its
+                  own.
+                </>
+              )}
             </p>
           ) : null}
 

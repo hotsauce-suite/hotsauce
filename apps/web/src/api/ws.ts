@@ -3,6 +3,7 @@ import type { ServerEvent } from './types'
 
 export type ChangedEvent = Extract<ServerEvent, { type: 'changed' }>
 export type ConflictEvent = Extract<ServerEvent, { type: 'conflict' }>
+export type MacAppEvent = Extract<ServerEvent, { type: 'mac-app' }>
 
 export type SocketAuthMessage = { type: 'auth'; token: string } | { type: 'auth'; devUser: string }
 
@@ -38,6 +39,7 @@ export class HotsauceSocket {
   private readonly changed = new Set<(event: ChangedEvent) => void>()
   private readonly conflict = new Set<(event: ConflictEvent) => void>()
   private readonly reconnect = new Set<() => void>()
+  private readonly macApp = new Set<(event: MacAppEvent) => void>()
 
   start(): void {
     if (!this.stopped) return
@@ -52,6 +54,12 @@ export class HotsauceSocket {
     const socket = this.socket
     this.socket = null
     socket?.close()
+  }
+
+  /** A new Mac app build is out. */
+  onMacApp(listener: (event: MacAppEvent) => void): () => void {
+    this.macApp.add(listener)
+    return () => this.macApp.delete(listener)
   }
 
   onChanged(listener: (event: ChangedEvent) => void): () => void {
@@ -115,6 +123,7 @@ export class HotsauceSocket {
     }
     if (event.type === 'changed') for (const listener of this.changed) listener(event)
     if (event.type === 'conflict') for (const listener of this.conflict) listener(event)
+    if (event.type === 'mac-app') for (const listener of this.macApp) listener(event)
   }
 }
 

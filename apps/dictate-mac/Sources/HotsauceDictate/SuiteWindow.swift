@@ -42,6 +42,8 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     var updateState: () -> UpdateState = { .none }
     /// Settings → Apps' "Restart to update".
     var installUpdate: () -> Void = {}
+    /// The server pushed word of a new build: look for it now.
+    var checkForUpdate: () -> Void = {}
     /// The page is using the microphone (a meeting or clip recording): an update waits (U9).
     var isUsingMicrophone: Bool { webView.microphoneCaptureState != .none || meetingCapture != nil }
     /// The page loaded now said it has This Mac (R11); a new document starts without.
@@ -493,6 +495,7 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
               let request = UpdateBridge.request(message.body)
         else { return reply(nil) }
         if request == .install { installUpdate() }
+        if request == .check { checkForUpdate() }
         reply(updateState().reply)
     }
 

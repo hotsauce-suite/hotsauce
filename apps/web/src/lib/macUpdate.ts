@@ -26,7 +26,7 @@ export function hasMacUpdate(): boolean {
 
 const STATES: readonly MacUpdateState[] = ['none', 'available', 'downloading', 'ready']
 
-async function ask(request: 'state' | 'install'): Promise<MacUpdate | null> {
+async function ask(request: 'state' | 'install' | 'check'): Promise<MacUpdate | null> {
   try {
     const reply = (await bridge()?.postMessage(request)) as
       | { state?: unknown; version?: unknown }
@@ -40,6 +40,14 @@ async function ask(request: 'state' | 'install'): Promise<MacUpdate | null> {
   } catch {
     return null
   }
+}
+
+/**
+ * Asks the app to look for its update now: the server said a new build is out
+ * (docs/PLAN-mac-update-push.md R2). Older apps ignore it and find it on their own timer.
+ */
+export function checkMacUpdate(): Promise<MacUpdate | null> {
+  return ask('check')
 }
 
 export function macUpdateState(): Promise<MacUpdate | null> {

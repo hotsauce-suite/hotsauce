@@ -14,6 +14,7 @@ import { hotsauceSocket } from '../api/ws'
 import { org } from '../brand/product'
 import { isOnline, onBackOnline } from '../lib/connection'
 import { keepTabAlive } from '../lib/drafts'
+import { checkMacUpdate, hasMacUpdate } from '../lib/macUpdate'
 import { offlineMe, rememberedMember, rememberMember } from '../lib/offlineStart'
 import { displayName } from '../lib/paths'
 import { sendWaitingDrafts } from '../lib/sendWaiting'
@@ -147,9 +148,14 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
       store.refreshPaths(event.space, event.paths),
     )
     const offReconnect = hotsauceSocket.onReconnect(() => store.refreshAll())
+    // Inside the Mac app, a new build is fetched the moment the server has it.
+    const offMacApp = hotsauceSocket.onMacApp(() => {
+      if (hasMacUpdate()) void checkMacUpdate()
+    })
     return () => {
       offChanged()
       offReconnect()
+      offMacApp()
       hotsauceSocket.stop()
     }
   }, [store])

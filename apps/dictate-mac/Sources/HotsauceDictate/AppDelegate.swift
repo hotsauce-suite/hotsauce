@@ -78,6 +78,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         breaks.start()
         suite.updateState = { [weak self] in self?.updater.state ?? .none }
         suite.installUpdate = { [weak self] in self?.installUpdate() }
+        // A pushed new build (docs/PLAN-mac-update-push.md): at most one check every 30 seconds,
+        // however many pages ask.
+        suite.checkForUpdate = { [weak self] in
+            guard let self, UpdateCheck.due(lastCheck: self.lastUpdateCheck, now: Date(), every: 30) else { return }
+            self.checkForUpdate()
+        }
         updater.onChange = { [weak self] in self?.updateStateChanged($0) }
         reminders.installUpdate = { [weak self] in self?.installUpdate() }
         reminders.showUpdate = { [weak self] in
