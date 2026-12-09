@@ -7,6 +7,7 @@ import { Dialog } from '../../components/Dialog'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon } from '../../components/Icon'
 import { ListBar, ListColumn, matchesName } from '../../components/ListBar'
+import { ListCard, listLinkRowClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { MainButton, PageHeader } from '../../components/PageHeader'
 import { secondaryButton } from '../meetings/components/common'
@@ -121,13 +122,10 @@ export default function CheckinsPage() {
               Search looks at check-in names.
             </EmptyState>
           ) : null}
-          <ul className="divide-y divide-ash/70" data-testid="checkins-list">
+          <ListCard data-testid="checkins-list">
             {shown.map((c) => (
               <li key={c.id}>
-                <Link
-                  to={`/checkins/${c.id}`}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-3 hover:bg-paper-sunk"
-                >
+                <Link to={`/checkins/${c.id}`} className={listLinkRowClass}>
                   <Icon name="checklist" className="size-4 shrink-0 text-ink-faint" />
                   <span className="min-w-0 flex-1 truncate font-medium text-ink">{c.title}</span>
                   <span className="flex items-center gap-2 text-xs text-ink-faint">
@@ -145,7 +143,7 @@ export default function CheckinsPage() {
                 </Link>
               </li>
             ))}
-          </ul>
+          </ListCard>
         </ListColumn>
       </div>
       {draft ? (

@@ -7,6 +7,7 @@ import type { MeetingSession, MeetingSummary, TranscriptSegment } from '../../ap
 import { org, product } from '../../brand/product'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon } from '../../components/Icon'
+import { listCardClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { MAC_APP_SETTINGS } from '../../components/MacApp'
 import { MainButton, PageHeader } from '../../components/PageHeader'
@@ -519,10 +520,7 @@ function RecentNotes({
           Your voice notes show up here, and in Meetings.
         </EmptyState>
       ) : (
-        <ul
-          data-testid="voice-notes"
-          className="mt-3 divide-y divide-ash/70 rounded-xl border border-ash bg-paper-raised/60"
-        >
+        <ul data-testid="voice-notes" data-list-card="" className={`${listCardClass} mt-3`}>
           {notes.map((note) => {
             const date = note.date ? new Date(note.date) : null
             return (

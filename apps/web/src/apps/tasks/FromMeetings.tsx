@@ -5,6 +5,7 @@ import { type TaskView, tasksApi } from '../../api/tasks'
 import type { MeetingActionItems } from '../../api/types'
 import { hotsauceSocket } from '../../api/ws'
 import { Icon } from '../../components/Icon'
+import { listCardClass } from '../../components/ListCard'
 import { meetingUrl } from '../../lib/paths'
 import { errorMessage, useTasksChanged } from './useTaskList'
 
@@ -123,7 +124,7 @@ export function FromMeetings({
         From your meetings
         <span className="font-ui text-sm font-normal text-ink-faint">{items.length}</span>
       </h2>
-      <ul className="divide-y divide-ash/60 rounded-xl border border-ash bg-paper-raised/50">
+      <ul data-list-card="" className={listCardClass}>
         {items.map((item) => (
           <li
             key={item.key}

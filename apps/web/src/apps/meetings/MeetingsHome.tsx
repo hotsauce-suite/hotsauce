@@ -17,6 +17,7 @@ import { useShell } from '../../components/AppShell'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon } from '../../components/Icon'
 import { ListBar, ListColumn, listHeading, matchesName } from '../../components/ListBar'
+import { listCardClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { MainButton } from '../../components/PageHeader'
 import { RecipeAskBar } from '../../components/recipes/RecipeAskBar'
@@ -326,10 +327,7 @@ function RecentMeetings({ items, now }: { items: CoverageItem[]; now: number }) 
       <h2 id="recent-meetings" className={listHeading}>
         Recent meetings
       </h2>
-      <ul
-        data-testid="coverage"
-        className="mt-4 divide-y divide-ash/60 rounded-xl border border-ash bg-paper-raised/50"
-      >
+      <ul data-testid="coverage" data-list-card="" className={`${listCardClass} mt-4`}>
         {items.map(({ event, note }) => {
           const start = new Date(event.start)
           const day = dayLabel(start, new Date(now))
@@ -672,7 +670,7 @@ export function MeetingList({
           <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-ink-faint uppercase">
             {dayLabel(group.day, new Date(now))}
           </h3>
-          <ul className="divide-y divide-ash/60 rounded-xl border border-ash bg-paper-raised/50">
+          <ul data-list-card="" className={listCardClass}>
             {group.items.map((m) => {
               const suggestion = suggestionFor(folders.suggestions, m.space, m.path)
               return (

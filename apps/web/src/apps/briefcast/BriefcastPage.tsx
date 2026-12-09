@@ -5,6 +5,7 @@ import { HotsauceApiError } from '../../api/client'
 import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { readingColumn } from '../../components/ItemColumn'
+import { listCardClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { NEEDS_CONNECTION } from '../../components/Offline'
 import { MainButton } from '../../components/PageHeader'
@@ -315,7 +316,7 @@ function PastEpisodes({
   return (
     <section className="mt-8" data-testid="briefcast-past">
       <h2 className="text-sm font-medium text-ink-soft">Past briefings</h2>
-      <ul className="mt-2 divide-y divide-ash/70 rounded-xl border border-ash bg-paper-raised">
+      <ul data-list-card="" className={`${listCardClass} mt-2`}>
         {past.map((e) => (
           <li key={e.date}>
             <Link

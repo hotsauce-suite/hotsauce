@@ -8,6 +8,7 @@ import { Dialog } from '../../components/Dialog'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon, type IconName } from '../../components/Icon'
 import { ListBar, ListColumn } from '../../components/ListBar'
+import { ListCard, listRowPad } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { Menu, type MenuAnchor, MenuItem } from '../../components/Menu'
 import { needsConnection } from '../../components/Offline'
@@ -421,11 +422,11 @@ export default function FilesPage() {
                   : 'Drag files here, or choose Upload. PDFs, images, video and audio open right in the browser.'}
             </EmptyState>
           ) : null}
-          <ul className="divide-y divide-ash/70" data-testid="files-list">
+          <ListCard data-testid="files-list">
             {folders.map((f) => (
               <li
                 key={f}
-                className="flex items-center gap-3 py-2"
+                className={`flex items-center gap-3 ${listRowPad}`}
                 data-testid="files-folder"
                 data-list-row
               >
@@ -449,7 +450,7 @@ export default function FilesPage() {
             {files.map((f) => (
               <li
                 key={`${f.space}/${f.id}`}
-                className="flex items-center gap-3 py-2"
+                className={`flex items-center gap-3 ${listRowPad}`}
                 data-testid="files-row"
                 data-list-row
               >
@@ -482,7 +483,7 @@ export default function FilesPage() {
                 />
               </li>
             ))}
-          </ul>
+          </ListCard>
         </ListColumn>
       </section>
       <UploadTray />

@@ -21,6 +21,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { Icon, type IconName } from '../../components/Icon'
 import { readingColumn } from '../../components/ItemColumn'
 import { ListBar, ListColumn } from '../../components/ListBar'
+import { ListCard, listRowPad } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { useListKeys } from '../../keyboard/listKeys'
 import { meetingUrl, taskUrl } from '../../lib/paths'
@@ -254,13 +255,13 @@ export function PeopleList() {
             : 'People show up here once they’re in a meeting note, on your calendar or assigned a task.'}
         </EmptyState>
       ) : (
-        <ul className="divide-y divide-ash/60" data-testid="people-list">
+        <ListCard data-testid="people-list">
           {people.map((p) => (
             <li key={p.email} data-testid="people-row" data-email={p.email}>
               <Link
                 to={personUrl(p.email)}
                 data-list-item
-                className="flex items-center gap-3 py-2.5 hover:text-ember-strong"
+                className={`flex items-center gap-3 ${listRowPad} hover:bg-paper-sunk hover:text-ember-strong`}
               >
                 <Avatar person={p} />
                 <span className="min-w-0 flex-1">
@@ -283,7 +284,7 @@ export function PeopleList() {
               </Link>
             </li>
           ))}
-        </ul>
+        </ListCard>
       )}
     </Page>
   )
