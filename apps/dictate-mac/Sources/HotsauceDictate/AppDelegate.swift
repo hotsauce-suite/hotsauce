@@ -103,10 +103,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Asked on the key tap's thread, which never waits for this one (docs/PLAN-fast-shortcut.md).
         monitor.isSendKey = { keyCode, flags in DictatePrefs.sendKey().matches(keyCode: keyCode, flags: flags) }
         controller.onArmedChange = { [weak self] recording, sendReady in
-            self?.monitor.armed.recording = recording
-            self?.monitor.armed.sendReady = sendReady
+            self?.monitor.updateArmed {
+                $0.recording = recording
+                $0.sendReady = sendReady
+            }
         }
-        screenshots.onCapturingChange = { [weak self] capturing in self?.monitor.armed.capturing = capturing }
+        screenshots.onCapturingChange = { [weak self] capturing in self?.monitor.updateArmed { $0.capturing = capturing } }
         monitor.screenshotShortcut = screenshots.shortcut
         monitor.screenshotHandler = { [weak self] key in self?.screenshots.handle(key) ?? false }
         screenshots.showMessage = { [weak self] in self?.controller.showMessage($0) }

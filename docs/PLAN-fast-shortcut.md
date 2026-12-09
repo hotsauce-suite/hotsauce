@@ -20,6 +20,8 @@ key on the Mac waited for that switch, and macOS can switch off a tap that answe
    from `TapArming`, which the main thread keeps current (recording, send ready, capturing). Esc
    is also kept while the dictation key is held, since a recording is starting. The tap never
    waits for the main thread, even for these keys.
+   When the main thread had moved on and a swallowed key did nothing (a stale snapshot), the key
+   is posted again so the front app still gets it, a moment late but never lost.
 4. Ordinary typing never waits for the main thread.
 5. (Slice 2) A Bluetooth headset input is skipped for the Mac's own microphone, if Morgan agrees.
 

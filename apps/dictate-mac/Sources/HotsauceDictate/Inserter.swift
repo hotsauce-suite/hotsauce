@@ -56,6 +56,20 @@ enum Inserter {
         up?.post(tap: .cghidEventTap)
     }
 
+    /// A key the dictation tap swallowed that then did nothing (the main thread had moved on), put
+    /// back so the front app still gets it (docs/PLAN-fast-shortcut.md, R3).
+    static func repost(keyCode: Int64, flags: CGEventFlags) {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(keyCode), keyDown: true)
+        let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(keyCode), keyDown: false)
+        for event in [down, up] {
+            event?.flags = flags
+            event?.setIntegerValueField(.eventSourceUserData, value: syntheticMarker)
+        }
+        down?.post(tap: .cghidEventTap)
+        up?.post(tap: .cghidEventTap)
+    }
+
     /// Plain copy, for the member to paste themselves (and for "click to copy" in the menu).
     static func copy(_ text: String) {
         let pasteboard = NSPasteboard.general

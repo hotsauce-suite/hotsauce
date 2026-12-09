@@ -143,8 +143,9 @@ final class DictationController {
         case .send: action = machine.send()
         }
         perform(action)
-        // Swallow Esc only when it cancelled a recording.
+        // Whether Esc or the send key did something; when not, the tap puts the key back.
         if case .escape = event { return action == .cancel }
+        if case .send = event { return action == .send }
         return false
     }
 

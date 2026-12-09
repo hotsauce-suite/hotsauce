@@ -21,12 +21,14 @@ final class HotkeyMonitor {
         case send
     }
 
-    /// What the tap may swallow now (R3). Set on the main thread whenever it changes; read on the tap's.
-    var armed: TapArming {
-        get { locked { _armed } }
-        set { locked { _armed = newValue } }
+    /// What the tap may swallow now (R3). Changed on the main thread, in one step, whenever it
+    /// changes; read on the tap's.
+    func updateArmed(_ change: (inout TapArming) -> Void) {
+        locked { change(&_armed) }
     }
     private var _armed = TapArming()
+    /// Set by `stop`: the tap's own state is reset at its next event, before that event counts.
+    private var needsReset = false
 
     /// Whether a key press is the member's send key. Asked on the tap's thread, only while
     /// `armed.sendReady`, so it must be quick and safe off the main thread.
@@ -38,8 +40,8 @@ final class HotkeyMonitor {
         set { locked { _hotkey = newValue } }
     }
     private var _hotkey: Hotkey
-    /// Called on the main thread. For `.escape`, the return value is no longer used: the tap has
-    /// already decided from `armed`.
+    /// Called on the main thread. For `.escape` and `.send`, return whether it did something: the
+    /// tap swallowed the key, and puts it back for the app when it didn't.
     var handler: (Event) -> Bool = { _ in false }
 
     /// The screenshot chord (docs/PLAN-screenshots.md R7). A keyDown that matches it is always
@@ -60,7 +62,7 @@ final class HotkeyMonitor {
     /// Written on the main thread under `lock`; the tap's thread reads it under `lock`.
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
-    /// Only touched on the tap's thread (`stop` resets them there too).
+    /// Only touched on the tap's thread (`stop` has them reset there, through `needsReset`).
     private var hotkeyIsDown = false
     /// The send key that just ended a dictation: its auto-repeats are swallowed too, so holding it
     /// a moment long doesn't type spaces before the words land.
@@ -84,11 +86,19 @@ final class HotkeyMonitor {
         DispatchQueue.main.async { [weak self] in _ = self?.handler(event) }
     }
 
-    /// Esc on the main thread: a capture under way takes it first, as before.
-    private func deliverEscape() {
+    /// A key the tap swallowed (Esc, the send key), handled on the main thread; when the main
+    /// thread had moved on and it did nothing, the key is put back so the app still gets it.
+    private func deliverSwallowed(_ event: Event, keyCode: Int64, flags: CGEventFlags) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            if !self.screenshotHandler(.escape) { _ = self.handler(.escape) }
+            let acted: Bool
+            if case .escape = event {
+                // A capture under way takes Esc first, as before.
+                acted = self.screenshotHandler(.escape) || self.handler(.escape)
+            } else {
+                acted = self.handler(event)
+            }
+            if !acted { Inserter.repost(keyCode: keyCode, flags: flags) }
         }
     }
 
@@ -164,12 +174,8 @@ final class HotkeyMonitor {
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
         if let source { CFRunLoopRemoveSource(Self.tapRunLoop, source, .commonModes) }
         if let tap { CFMachPortInvalidate(tap) }
-        // The tap's own state is reset on its thread, after any callback still running.
-        CFRunLoopPerformBlock(Self.tapRunLoop, CFRunLoopMode.commonModes.rawValue) { [weak self] in
-            self?.hotkeyIsDown = false
-            self?.sentWith = nil
-        }
-        CFRunLoopWakeUp(Self.tapRunLoop)
+        // The tap's own state is reset on its thread, at the next event (of this tap or a new one).
+        locked { needsReset = true }
     }
 
     /// On the tap's thread. Never waits for the main thread.
@@ -183,7 +189,13 @@ final class HotkeyMonitor {
         let screenshotShortcut = _screenshotShortcut
         let armed = _armed
         let tap = self.tap
+        let reset = needsReset
+        needsReset = false
         lock.unlock()
+        if reset {
+            hotkeyIsDown = false
+            sentWith = nil
+        }
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // macOS turns a slow tap off; turn it back on, and catch up on a release missed meanwhile.
@@ -217,15 +229,20 @@ final class HotkeyMonitor {
             if repeated, keyCode == sentWith { return nil }
             if !repeated { sentWith = nil }
             // The send key ends the dictation and never reaches the app (R8).
-            if armed.sends(isSendKey: armed.sendReady && isSendKey(keyCode, flags), repeated: repeated) {
+            if !repeated, armed.sends(isSendKey: armed.sendReady && isSendKey(keyCode, flags), repeated: false) {
                 sentWith = keyCode
-                deliver(.send)
+                // The send ends the recording: later keys aren't swallowed while main catches up.
+                updateArmed {
+                    $0.recording = false
+                    $0.sendReady = false
+                }
+                deliverSwallowed(.send, keyCode: keyCode, flags: event.flags)
                 return nil
             }
             if keyCode == Self.escapeKeyCode {
                 // While the hotkey is held a recording is starting, even if main hasn't said so yet.
                 guard armed.swallowsEscape(hotkeyHeld: hotkeyIsDown) else { return Unmanaged.passUnretained(event) }
-                deliverEscape()
+                deliverSwallowed(.escape, keyCode: keyCode, flags: event.flags)
                 return nil
             }
             // Key repeats of a held key aren't new shortcuts.
