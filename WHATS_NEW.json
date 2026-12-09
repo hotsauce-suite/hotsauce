@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.78.2",
+      "date": "2026-12-09",
+      "notes": [
+        {
+          "text": "Dictating into the middle of a sentence adds a space after a word and none after a space, starts in lower case and leaves off the closing full stop when the sentence carries on. \"I\", acronyms, days, months and your word-list words keep their capitals.",
+          "area": "Mac app"
+        },
+        {
+          "text": "The Dictate button in Check-ins puts your words at the cursor, fitted the same way."
+        }
+      ]
+    },
+    {
       "version": "0.78.1",
       "date": "2026-12-09",
       "notes": [
