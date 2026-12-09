@@ -60,3 +60,25 @@
 - A send key is pressed while the last word is still being said, unlike letting go of a held key
   (people stop talking first). Stopping the mic at once cut that word off; keep listening ~0.5 s
   after the send key (`SendKey.tailSeconds`, `SEND_TAIL_MS`, kept equal by a test).
+- DictateCore's pure logic can be tested on Linux before the macOS job runs: install a Linux Swift
+  toolchain and build a scratch package that symlinks the Foundation-only sources. It needs a
+  small shim (`@_exported import FoundationNetworking`, plus stand-ins for `CFGetTypeID`) and
+  leaves out the files that import AppKit or CoreGraphics. That turns a 30-minute macOS queue
+  into a few seconds.
+- Shared fixture cases (`Tests/fixtures/smart-spacing.json`, read by both `swift test` and
+  vitest) keep the Mac and web versions of the same rule from drifting apart.
+- Writing TS that holds ` `/` ` escapes through a heredoc or a file tool can turn them
+  into the raw characters, and the parser then reads them as line breaks. Run
+  `grep -c $' '` after writing such a file.
+- Lowercasing the first word in mid-sentence breaks names. Keep acronyms (any capital after the
+  first letter), "I", days and months, and every phrase on the word lists (multi-word ones too).
+- A warm mic's pre-roll must reach the stream as well as the WAV, and it must arrive before the
+  first live block. Send it under the same lock as the tap.
+- Count the loudest level in the recorder's tap, under its lock, rather than on main. The last
+  blocks of a short "yes" are still queued for main when the key comes up.
+- A page in the app's WebView can navigate to the app's own URL scheme. A link that starts the
+  microphone must only be accepted from the Apple Event path, never from the WebView.
+- A list import must only add. Use the server's `{add}` edit and re-plan against fresh lists,
+  or a whole-list PUT from a stale page deletes a teammate's words.
+- The landing page's app cards come from `site/public/apps.json`. Edit that file and run
+  `node site/sync-apps.mjs`, never `index.html` directly (a site test compares them).
