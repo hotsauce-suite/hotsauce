@@ -1,0 +1,32 @@
+# Downloads the Mac app's offline speech model and writes up spoken clips with it on a Mac
+# (docs/PLAN-offline-speech-model.md R11). Free: public repo.
+name: Offline speech model
+
+on:
+  pull_request:
+    paths:
+      - apps/dictate-mac/Package.swift
+      - apps/dictate-mac/Sources/DictateCore/OfflineSpeechModel.swift
+      - apps/dictate-mac/Sources/DictateCore/SpeechModelInstaller.swift
+      - apps/dictate-mac/Sources/HotsauceDictate/CohereSpeech.swift
+      - apps/dictate-mac/Sources/HotsauceDictate/OnDeviceSpeech.swift
+      - apps/dictate-mac/Sources/HotsauceDictate/SpeechModelStore.swift
+      - apps/dictate-mac/scripts/check-offline-model.sh
+      - .github/workflows/offline-speech-model.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        working-directory: apps/dictate-mac
+        run: swift build -c release
+      - name: Write up clips with the model
+        working-directory: apps/dictate-mac
+        run: scripts/check-offline-model.sh "$(swift build -c release --show-bin-path)/HotsauceDictate"

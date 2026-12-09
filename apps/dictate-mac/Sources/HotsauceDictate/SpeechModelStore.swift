@@ -115,3 +115,33 @@ private final class ProgressDelegate: NSObject, URLSessionDownloadDelegate, @unc
     // The async download(for:delegate:) hands the file back itself.
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
 }
+
+/// `HotsauceDictate --download-speech-model <folder>`: downloads and checks the model exactly as
+/// Dictate → Models does, into `<folder>`, and prints the installed model's folder (for the Mac
+/// runner's check, docs/PLAN-offline-speech-model.md R11).
+enum SpeechModelProbe {
+    static func download(into path: String) -> Int32 {
+        let installer = SpeechModelInstaller(base: URL(fileURLWithPath: path, isDirectory: true), fetch: SpeechModelStore.fetch)
+        let done = DispatchSemaphore(value: 0)
+        let result = Box()
+        Task.detached {
+            do {
+                try await installer.download { received, total in
+                    if received == total || received % 50_000_000 < 1_000_000 {
+                        FileHandle.standardError.write(Data("\(received / 1_000_000) of \(total / 1_000_000) MB\n".utf8))
+                    }
+                }
+                result.code = 0
+            } catch {
+                FileHandle.standardError.write(Data("failed: \(error)\n".utf8))
+                result.code = 1
+            }
+            done.signal()
+        }
+        done.wait()
+        if result.code == 0 { print(installer.folder.path) }
+        return result.code
+    }
+
+    private final class Box: @unchecked Sendable { var code: Int32 = 1 }
+}
