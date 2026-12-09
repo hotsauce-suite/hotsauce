@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { type AppUsage, type UsageReport, usageApi } from '../../api/usage'
 import { APPS } from '../../apps/registry'
 import { Icon, type IconName } from '../../components/Icon'
+import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
 
 /**
  * Settings → Organization → Usage (docs/PLAN-app-usage.md, U11–U12): how much each app was used
@@ -31,13 +32,17 @@ export function UsageSection() {
           shows names or titles.
         </p>
       </div>
-      {error ? (
-        <p role="alert" className="text-ember-strong">
-          {error}
-        </p>
-      ) : null}
-      {report === null && !error ? <p className="text-sm text-ink-faint">Counting…</p> : null}
-      {report ? <UsageList report={report} /> : null}
+      <SettingsCard flush>
+        <SettingsBlock className="flex flex-col gap-4">
+          {error ? (
+            <p role="alert" className="text-ember-strong">
+              {error}
+            </p>
+          ) : null}
+          {report === null && !error ? <p className="text-sm text-ink-faint">Counting…</p> : null}
+          {report ? <UsageList report={report} /> : null}
+        </SettingsBlock>
+      </SettingsCard>
     </section>
   )
 }

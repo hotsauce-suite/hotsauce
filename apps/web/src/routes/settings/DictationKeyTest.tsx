@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { settingsRowPad } from '../../components/SettingsCard'
 import {
   type DictationTestState,
   IDLE_TEST,
@@ -43,7 +44,7 @@ export function DictationKeyTest({ hotkeyLabel }: { hotkeyLabel: string }) {
   ]
 
   return (
-    <div className="border-ash border-t p-4" data-testid="mac-dictation-test">
+    <div className={settingsRowPad} data-testid="mac-dictation-test">
       <span className="block font-medium text-ink">Test dictation key</span>
       <span className="block text-sm text-ink-soft">
         Click in the box, hold {hotkeyLabel} and say a few words. Each step lights up as it happens.

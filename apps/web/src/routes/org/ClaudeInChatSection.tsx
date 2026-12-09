@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { type ChatClaudeStatus, chatClaudeApi, ROUTINE_INSTRUCTIONS } from '../../api/chatClaude'
 import { primaryButton, secondaryButton } from '../../apps/meetings/components/common'
 import { product } from '../../brand/product'
+import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
 import { relativeTime } from '../../lib/time'
 import { inputClass } from './fields'
 
@@ -89,150 +90,153 @@ export function ClaudeInChatSection() {
           then only its instructions keep it out of your own space.
         </p>
       </div>
-
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium text-ink">Instructions for the routine</span>
-          <button
-            type="button"
-            className={secondaryButton}
-            data-testid="claude-chat-copy-instructions"
-            onClick={() => copy('instructions', ROUTINE_INSTRUCTIONS)}
-          >
-            {copied === 'instructions' ? 'Copied' : 'Copy'}
-          </button>
-        </div>
-        <pre className="max-h-48 overflow-auto rounded-lg border border-ash bg-paper-sunk p-3 text-xs whitespace-pre-wrap text-ink-soft">
-          {ROUTINE_INSTRUCTIONS}
-        </pre>
-      </div>
-
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void run(() =>
-            chatClaudeApi.save({
-              routineId: routineId.trim(),
-              ...(token.trim() ? { token: token.trim() } : {}),
-            }),
-          )
-        }}
-      >
-        <input
-          aria-label="Routine ID"
-          placeholder="Routine ID, like trig_01…"
-          className={inputClass}
-          value={routineId}
-          autoComplete="off"
-          data-testid="claude-chat-routine"
-          onChange={(e) => setRoutineId(e.target.value)}
-        />
-        <input
-          aria-label="Routine token"
-          type="password"
-          placeholder={
-            status?.token.set
-              ? `Token saved (…${status.token.last4}). Paste a new one to replace it.`
-              : 'Routine token (sk-ant-…)'
-          }
-          className={inputClass}
-          value={token}
-          autoComplete="off"
-          data-testid="claude-chat-token"
-          onChange={(e) => setToken(e.target.value)}
-        />
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="submit"
-            className={primaryButton}
-            disabled={busy || !dirty}
-            data-testid="claude-chat-save"
-          >
-            Save
-          </button>
-          {status?.routineId || status?.token.set ? (
-            <button
-              type="button"
-              className={secondaryButton}
-              disabled={busy}
-              data-testid="claude-chat-off"
-              onClick={() => void run(() => chatClaudeApi.turnOff())}
-            >
-              Turn off
-            </button>
-          ) : null}
-        </div>
-      </form>
-
-      {status ? (
-        <div className="flex flex-col gap-2 text-sm">
-          <p
-            data-testid="claude-chat-state"
-            className={status.ready ? 'text-ink' : 'text-ink-soft'}
-          >
-            {status.ready
-              ? `Ready. ${status.wakesLastHour} of 20 mentions used in the last hour.`
-              : `Still needed: ${status.missing.join(', ')}.`}
-          </p>
-          <div className="flex flex-col gap-1">
-            <span className="font-medium text-ink">The bot’s webhook address</span>
-            <div className="flex flex-wrap gap-2">
-              <input
-                readOnly
-                aria-label="The bot’s webhook address"
-                className={`${inputClass} min-w-0 flex-1 basis-64 font-mono text-xs`}
-                value={status.webhookUrl}
-                data-testid="claude-chat-webhook"
-                onFocus={(e) => e.target.select()}
-              />
+      <SettingsCard flush>
+        <SettingsBlock className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium text-ink">Instructions for the routine</span>
               <button
                 type="button"
-                className={`${secondaryButton} shrink-0`}
-                onClick={() => copy('webhook', status.webhookUrl)}
+                className={secondaryButton}
+                data-testid="claude-chat-copy-instructions"
+                onClick={() => copy('instructions', ROUTINE_INSTRUCTIONS)}
               >
-                {copied === 'webhook' ? 'Copied' : 'Copy'}
-              </button>
-              <button
-                type="button"
-                className={`${secondaryButton} shrink-0`}
-                disabled={busy}
-                title="The old address stops working at once"
-                onClick={() => void run(() => chatClaudeApi.newAddress())}
-              >
-                New address
+                {copied === 'instructions' ? 'Copied' : 'Copy'}
               </button>
             </div>
-            <span className="text-ink-faint">
-              Anyone with this address can wake the routine, so keep it in the chat bot only.
-            </span>
+            <pre className="max-h-48 overflow-auto rounded-lg border border-ash bg-paper-sunk p-3 text-xs whitespace-pre-wrap text-ink-soft">
+              {ROUTINE_INSTRUCTIONS}
+            </pre>
           </div>
-          {status.recent.length > 0 ? (
-            <ul className="divide-y divide-ash/70 rounded-lg border border-ash">
-              {status.recent.map((w) => (
-                <li
-                  key={`${w.at}-${w.who}`}
-                  className="flex gap-3 px-3 py-2"
-                  data-testid="claude-chat-wake"
+
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void run(() =>
+                chatClaudeApi.save({
+                  routineId: routineId.trim(),
+                  ...(token.trim() ? { token: token.trim() } : {}),
+                }),
+              )
+            }}
+          >
+            <input
+              aria-label="Routine ID"
+              placeholder="Routine ID, like trig_01…"
+              className={inputClass}
+              value={routineId}
+              autoComplete="off"
+              data-testid="claude-chat-routine"
+              onChange={(e) => setRoutineId(e.target.value)}
+            />
+            <input
+              aria-label="Routine token"
+              type="password"
+              placeholder={
+                status?.token.set
+                  ? `Token saved (…${status.token.last4}). Paste a new one to replace it.`
+                  : 'Routine token (sk-ant-…)'
+              }
+              className={inputClass}
+              value={token}
+              autoComplete="off"
+              data-testid="claude-chat-token"
+              onChange={(e) => setToken(e.target.value)}
+            />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                className={primaryButton}
+                disabled={busy || !dirty}
+                data-testid="claude-chat-save"
+              >
+                Save
+              </button>
+              {status?.routineId || status?.token.set ? (
+                <button
+                  type="button"
+                  className={secondaryButton}
+                  disabled={busy}
+                  data-testid="claude-chat-off"
+                  onClick={() => void run(() => chatClaudeApi.turnOff())}
                 >
-                  <span className="min-w-0 flex-1 truncate text-ink">
-                    {w.who} in {w.room}
-                  </span>
-                  <span className={w.ok ? 'text-ink-faint' : 'text-ember-strong'}>
-                    {w.ok ? 'Started' : w.error === 'busy' ? 'Busy' : w.error}
-                  </span>
-                  <span className="shrink-0 text-ink-faint">{relativeTime(w.at)}</span>
-                </li>
-              ))}
-            </ul>
+                  Turn off
+                </button>
+              ) : null}
+            </div>
+          </form>
+
+          {status ? (
+            <div className="flex flex-col gap-2 text-sm">
+              <p
+                data-testid="claude-chat-state"
+                className={status.ready ? 'text-ink' : 'text-ink-soft'}
+              >
+                {status.ready
+                  ? `Ready. ${status.wakesLastHour} of 20 mentions used in the last hour.`
+                  : `Still needed: ${status.missing.join(', ')}.`}
+              </p>
+              <div className="flex flex-col gap-1">
+                <span className="font-medium text-ink">The bot’s webhook address</span>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    readOnly
+                    aria-label="The bot’s webhook address"
+                    className={`${inputClass} min-w-0 flex-1 basis-64 font-mono text-xs`}
+                    value={status.webhookUrl}
+                    data-testid="claude-chat-webhook"
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <button
+                    type="button"
+                    className={`${secondaryButton} shrink-0`}
+                    onClick={() => copy('webhook', status.webhookUrl)}
+                  >
+                    {copied === 'webhook' ? 'Copied' : 'Copy'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${secondaryButton} shrink-0`}
+                    disabled={busy}
+                    title="The old address stops working at once"
+                    onClick={() => void run(() => chatClaudeApi.newAddress())}
+                  >
+                    New address
+                  </button>
+                </div>
+                <span className="text-ink-faint">
+                  Anyone with this address can wake the routine, so keep it in the chat bot only.
+                </span>
+              </div>
+              {status.recent.length > 0 ? (
+                <ul className="divide-y divide-ash/70 rounded-lg border border-ash">
+                  {status.recent.map((w) => (
+                    <li
+                      key={`${w.at}-${w.who}`}
+                      className="flex gap-3 px-3 py-2"
+                      data-testid="claude-chat-wake"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-ink">
+                        {w.who} in {w.room}
+                      </span>
+                      <span className={w.ok ? 'text-ink-faint' : 'text-ember-strong'}>
+                        {w.ok ? 'Started' : w.error === 'busy' ? 'Busy' : w.error}
+                      </span>
+                      <span className="shrink-0 text-ink-faint">{relativeTime(w.at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
           ) : null}
-        </div>
-      ) : null}
-      {error ? (
-        <p role="alert" className="text-sm text-ember-strong">
-          {error}
-        </p>
-      ) : null}
+          {error ? (
+            <p role="alert" className="text-sm text-ember-strong">
+              {error}
+            </p>
+          ) : null}
+        </SettingsBlock>
+      </SettingsCard>
     </section>
   )
 }

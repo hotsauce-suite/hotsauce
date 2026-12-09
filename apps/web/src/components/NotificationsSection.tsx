@@ -15,6 +15,7 @@ import {
   macNotificationState,
   openMacNotifications,
 } from '../lib/macNotifications'
+import { SettingsCard, settingsCardClass, settingsRowClass, settingsRowPad } from './SettingsCard'
 
 /**
  * Settings' "Notifications on this device": one switch for everything pushed to this browser
@@ -87,8 +88,8 @@ function BrowserNotificationsSection() {
         task is due, check-in questions when they’re asked, and your daily briefing when it’s ready.
       </p>
       {state === null ? null : state === 'on' || state === 'off' ? (
-        <>
-          <label className="mt-4 flex items-center gap-3 rounded-xl border border-ash bg-paper-raised/60 p-4">
+        <SettingsCard>
+          <label className={`flex items-center gap-3 ${settingsRowPad}`}>
             <span className="min-w-0 flex-1">
               <span className="block font-medium text-ink">Notifications on this device</span>
               <span className="block text-sm text-ink-soft">
@@ -107,7 +108,7 @@ function BrowserNotificationsSection() {
             />
           </label>
           {state === 'on' ? (
-            <div className="mt-3 flex flex-wrap items-center gap-3">
+            <div className={`flex flex-wrap items-center gap-3 ${settingsRowPad}`}>
               <button
                 type="button"
                 data-testid="notifications-test"
@@ -127,7 +128,7 @@ function BrowserNotificationsSection() {
               </p>
             </div>
           ) : null}
-        </>
+        </SettingsCard>
       ) : (
         <Note state={state}>{stateNote(state)}</Note>
       )}
@@ -183,7 +184,7 @@ function MacNotificationsSection() {
       <div
         data-testid="mac-notifications"
         data-state={state ?? 'unknown'}
-        className="mt-4 flex flex-col items-start gap-3 rounded-xl border border-ash bg-paper-raised/60 p-4 sm:flex-row sm:items-center"
+        className={`${settingsCardClass} ${settingsRowClass}`}
       >
         <span className="min-w-0 flex-1">
           <span className="block font-medium text-ink">Notifications on this Mac</span>
