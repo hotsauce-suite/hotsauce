@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.82.1",
+      "date": "2026-12-09",
+      "notes": [
+        {
+          "text": "The live demo at demo.hotsauce.work now opens Clips, Tables and Pages on sample data instead of \"Couldn't load\"."
+        },
+        {
+          "text": "The Clips and Tables windows on hotsauce.work get \"Try it yourself\"."
+        }
+      ]
+    },
+    {
       "version": "0.82.0",
       "date": "2026-12-09",
       "notes": [
