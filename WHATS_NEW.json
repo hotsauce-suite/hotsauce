@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.82.0",
+      "date": "2026-12-09",
+      "notes": [
+        {
+          "text": "A new version is offered within a few minutes of release: your Hotsauce server tells the app the moment it's out, and the app also looks every 15 minutes and when you switch to it (it used to look every 6 hours).",
+          "area": "Mac app"
+        },
+        {
+          "text": "Settings → Organization → Updates says \"Updated to X\" once the server runs the new version, instead of still saying \"Updating to X\"."
+        }
+      ]
+    },
+    {
       "version": "0.81.0",
       "date": "2026-12-09",
       "notes": [
