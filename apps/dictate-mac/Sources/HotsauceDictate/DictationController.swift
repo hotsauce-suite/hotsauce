@@ -85,6 +85,7 @@ final class DictationController {
         if newConnection {
             SpeechPreference.forget()
             WordFixes.forget()
+            SmartSpacing.forget()
         }
         guard let connection = ConnectionStore.connection() else { return }
         let client = DictationClient(server: connection.server, token: connection.token)
@@ -94,8 +95,10 @@ final class DictationController {
                 DictatePrefs.remember(sendKey: choices.sendKey, sounds: choices.sounds)
             }
             // Kept for dictations written up without the server (H6).
-            if let words = try? await client.words(), let fixes = words.fixes {
-                WordFixes.save(fixes)
+            if let words = try? await client.words() {
+                if let fixes = words.fixes { WordFixes.save(fixes) }
+                // Words that keep their capitals mid-sentence (docs/PLAN-dictate-polish.md, R4).
+                SmartSpacing.remember(words: words.mine + words.team)
             }
         }
     }
@@ -499,7 +502,7 @@ final class DictationController {
             overlay.showMessage("Didn’t catch anything", seconds: 1.5)
             return
         }
-        switch Inserter.insert(text, into: target) {
+        switch Inserter.insert(text, into: target, fit: true) {
         case .pasted:
             overlay.hide()
             // After the paste has landed (R9). Only in the app it started in: Inserter pastes

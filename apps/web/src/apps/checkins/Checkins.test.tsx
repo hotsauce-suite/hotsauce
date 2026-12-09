@@ -85,6 +85,38 @@ describe('Check-ins', () => {
     await waitFor(() => expect(screen.getByTestId('checkin-answer')).toHaveValue(DICTATED_WORDS))
   })
 
+  it('Dictate fits the words to the sentence already typed (dictate polish R7)', async () => {
+    class FakeRecorder {
+      state = 'inactive'
+      mimeType = 'audio/webm'
+      ondataavailable: ((e: { data: Blob }) => void) | null = null
+      onstop: (() => void) | null = null
+      static isTypeSupported = () => true
+      start() {
+        this.state = 'recording'
+      }
+      stop() {
+        this.state = 'inactive'
+        this.ondataavailable?.({ data: new Blob(['audio'], { type: 'audio/webm' }) })
+        this.onstop?.()
+      }
+    }
+    vi.stubGlobal('MediaRecorder', FakeRecorder)
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
+    })
+    await openCheckin()
+    const answer = screen.getByTestId('checkin-answer')
+    await userEvent.type(answer, 'This week I')
+    const dictate = screen.getByTestId('checkin-dictate')
+    await userEvent.click(dictate)
+    await waitFor(() => expect(dictate).toHaveAttribute('data-phase', 'recording'))
+    await userEvent.click(dictate)
+    const fitted = DICTATED_WORDS.charAt(0).toLowerCase() + DICTATED_WORDS.slice(1)
+    await waitFor(() => expect(answer).toHaveValue(`This week I ${fitted}`))
+  })
+
   it('the send key stops dictating and adds the words, without submitting (dictate send R5)', async () => {
     class FakeRecorder {
       state = 'inactive'

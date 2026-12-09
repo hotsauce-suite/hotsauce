@@ -16,6 +16,7 @@ import { Icon } from '../../components/Icon'
 import { readingColumn } from '../../components/ItemColumn'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
+import { insertDictation } from '../../lib/smartSpacing'
 import { PersonFace } from '../../profile/MemberFace'
 import { inputClass } from '../../routes/org/fields'
 import { MeetingsPageHeader, primaryButton, secondaryButton } from '../meetings/components/common'
@@ -334,8 +335,16 @@ function AnswerBox({
         <DictateButton
           testId="checkin-dictate"
           onText={(words) => {
-            setText((t) => (t.trim() ? `${t.trimEnd()} ${words}` : words))
-            box.current?.focus()
+            // At the cursor, fitted to the words around it (docs/PLAN-dictate-polish.md, R7).
+            const el = box.current
+            const at = el ? el.selectionStart : text.length
+            const end = el ? el.selectionEnd : text.length
+            const next = insertDictation(text, at, end, words)
+            setText(next.value)
+            requestAnimationFrame(() => {
+              el?.focus()
+              el?.setSelectionRange(next.cursor, next.cursor)
+            })
           }}
           onError={setError}
         />
