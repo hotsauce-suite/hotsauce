@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "0.77.0",
+      "date": "2026-12-09",
+      "notes": [
+        {
+          "text": "Meetings has folders: group meetings by customer or project from the sidebar, and file a meeting from its page or the list with Move to folder."
+        },
+        {
+          "text": "Meetings you haven't filed show an \"Add to\" suggestion when earlier meetings with the same people went to a folder; press ✓ to file it or ✕ to hide it."
+        },
+        {
+          "text": "Open a folder to see its meetings and ask questions about just those meetings."
+        },
+        {
+          "text": "File → Move to Folder… (⇧⌘M) files the meeting you have open.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.76.0",
       "date": "2026-12-08",
       "notes": [
