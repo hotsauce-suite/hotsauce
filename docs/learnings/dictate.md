@@ -60,3 +60,15 @@
 - A send key is pressed while the last word is still being said, unlike letting go of a held key
   (people stop talking first). Stopping the mic at once cut that word off; keep listening ~0.5 s
   after the send key (`SendKey.tailSeconds`, `SEND_TAIL_MS`, kept equal by a test).
+
+## Slow or dead shortcut: read the Mac before guessing (Dec 9)
+- The app keeps its last 20 timings in `defaults read dev.hotsauce.dictate timings` and logs them
+  under subsystem `dev.hotsauce.dictate`. A Remote Control session that only reads those, plus
+  `log show` for Core Audio, found the cause in minutes; the code alone pointed at the wrong build.
+- A Bluetooth headset as input (Bose, AirPods) makes macOS switch it to call mode on every mic
+  start. That can stall about 3 s and fail ("SetBluetoothAudioFormatAndWait … timed out",
+  "iounit configuration changed > stopping the engine"), and those presses save no timing at all.
+- The CGEventTap used to run on the main run loop and started the mic inside its callback, so every
+  key on the Mac waited for the mic. The tap now has its own thread; only Esc and the send key wait
+  for main, at most 150 ms (`BoundedAsk`). New tap event types: use `deliver(_:)`, never call
+  `handler` from the tap thread.
