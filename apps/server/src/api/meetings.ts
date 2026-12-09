@@ -5,7 +5,9 @@ import { commentRemovals } from '../comments/index.js'
 import { HotsauceError } from '../errors.js'
 import {
   completeActionItem,
+  createFolder,
   deleteMeeting,
+  dismissSuggestion,
   enhanceNote,
   GranolaMeeting,
   importGranola,
@@ -13,13 +15,21 @@ import {
   keptAudioKey,
   keptAudioPath,
   listActionItems,
+  listFolders,
   listMeetings,
   MAX_IMPORT_MEETINGS,
+  moveMeeting,
   nameSpeakers,
   previousInSeries,
+  readDismissed,
+  removeFolder,
+  renameFolder,
+  suggestFolders,
+  suggestNote,
 } from '../meetings/index.js'
 import { PushSubscriptionSchema } from '../meetings/reminders/index.js'
-import type { AppDeps, AppEnv } from './env.js'
+import { type AppDeps, type AppEnv, authorOf } from './env.js'
+import { linksInto, transcriptFollows } from './files.js'
 import { afterCommit, writablePath } from './save.js'
 import { sessionOnly, viaFor } from './tokens.js'
 import { PathParam, valid } from './validate.js'
@@ -36,6 +46,20 @@ export function meetingRoutes(deps: AppDeps) {
       throw new HotsauceError('forbidden', `You don't have access to the space "${space}"`)
     }
   }
+
+  /** Folders' moves (docs/PLAN-meeting-folders.md): the files API's move, links and transcript. */
+  const folderDeps = (principal: AppEnv['Variables']['principal']) => ({
+    git,
+    index: deps.index,
+    move: async (space: string, from: string, to: string) => {
+      await git.move(space, from, to, authorOf(principal), async (headOid) => [
+        ...(await linksInto(git, space, from, to)),
+        ...(await transcriptFollows(git, space, from, to, headOid)),
+      ])
+    },
+    afterChange: (space: string) => deps.syncer.afterHeadChanged(space),
+  })
+  const FolderName = z.string().min(1).max(200)
 
   return (
     new Hono<AppEnv>()
@@ -162,6 +186,78 @@ export function meetingRoutes(deps: AppDeps) {
           if (space) assertAccess(principal, space)
           const names = space ? [space] : (await spaces.visibleSpaces(principal)).map((s) => s.name)
           return c.json(listMeetings(deps.index, names, filters))
+        },
+      )
+      /** Folders in Meetings (docs/PLAN-meeting-folders.md R1–R7). */
+      .get('/folders', async (c) => {
+        const names = (await spaces.visibleSpaces(c.get('principal'))).map((s) => s.name)
+        return c.json(await listFolders({ git, index: deps.index }, names))
+      })
+      .post(
+        '/folders',
+        valid('json', z.object({ space: z.string().min(1), name: FolderName })),
+        async (c) => {
+          const principal = c.get('principal')
+          const { space, name } = c.req.valid('json')
+          assertAccess(principal, space)
+          return c.json(await createFolder(folderDeps(principal), space, name, authorOf(principal)))
+        },
+      )
+      .post(
+        '/folders/rename',
+        valid('json', z.object({ space: z.string().min(1), name: FolderName, to: FolderName })),
+        async (c) => {
+          const principal = c.get('principal')
+          const body = c.req.valid('json')
+          assertAccess(principal, body.space)
+          return c.json(await renameFolder(folderDeps(principal), body))
+        },
+      )
+      .post(
+        '/folders/remove',
+        valid('json', z.object({ space: z.string().min(1), name: FolderName })),
+        async (c) => {
+          const principal = c.get('principal')
+          const body = c.req.valid('json')
+          assertAccess(principal, body.space)
+          return c.json(await removeFolder(folderDeps(principal), body, authorOf(principal)))
+        },
+      )
+      .post(
+        '/move',
+        valid(
+          'json',
+          z.object({ space: z.string().min(1), path: PathParam, folder: FolderName.nullable() }),
+        ),
+        async (c) => {
+          const principal = c.get('principal')
+          const body = c.req.valid('json')
+          assertAccess(principal, body.space)
+          const path = writablePath(body.path)
+          return c.json(await moveMeeting(folderDeps(principal), { ...body, path }))
+        },
+      )
+      .get('/suggestions', async (c) => {
+        const principal = c.get('principal')
+        const names = (await spaces.visibleSpaces(principal)).map((s) => s.name)
+        const notes = names.flatMap((space) =>
+          deps.index
+            .listFiles({ space, kind: 'meeting', prefix: 'meetings/' })
+            .map(suggestNote)
+            .filter((n) => n !== null),
+        )
+        const dismissed = await readDismissed(git, names)
+        return c.json(suggestFolders(notes, principal.email, dismissed))
+      })
+      .post(
+        '/suggestions/dismiss',
+        valid('json', z.object({ space: z.string().min(1), path: PathParam, folder: FolderName })),
+        async (c) => {
+          const principal = c.get('principal')
+          const body = c.req.valid('json')
+          assertAccess(principal, body.space)
+          await dismissSuggestion(folderDeps(principal), body, authorOf(principal))
+          return c.body(null, 204)
         },
       )
       .post(
