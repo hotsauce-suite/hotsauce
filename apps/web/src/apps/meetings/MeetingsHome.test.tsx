@@ -372,3 +372,28 @@ describe('calendar sync on Home', () => {
     expect(screen.queryByTestId('coverage')).toBeNull()
   })
 })
+
+describe('the ask bar on Home (PLAN-recipes R11)', () => {
+  it('has the recipes as chips, and what is typed goes to Ask', async () => {
+    renderApp('/meetings')
+    const bar = await screen.findByTestId('recipe-ask-bar')
+    expect((await within(bar).findAllByTestId('recipe-chip')).map((c) => c.textContent)).toContain(
+      'Prep my day',
+    )
+    await userEvent.type(
+      within(bar).getByTestId('recipe-ask-input'),
+      'Who did I meet last week?{Enter}',
+    )
+    const panel = await screen.findByTestId('assistant-panel')
+    expect(await within(panel).findByText('Who did I meet last week?')).toBeInTheDocument()
+    expect(within(bar).getByTestId('recipe-ask-input')).toHaveValue('')
+  })
+
+  it('a chip runs its recipe in Ask', async () => {
+    renderApp('/meetings')
+    const bar = await screen.findByTestId('recipe-ask-bar')
+    await userEvent.click(await within(bar).findByRole('button', { name: 'My open to-dos' }))
+    const panel = await screen.findByTestId('assistant-panel')
+    expect(await within(panel).findByText(/^List my open tasks/)).toBeInTheDocument()
+  })
+})

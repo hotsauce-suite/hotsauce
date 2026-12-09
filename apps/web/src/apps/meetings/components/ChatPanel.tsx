@@ -3,6 +3,9 @@ import { Link } from 'react-router'
 import { meetingsApi } from '../../../api/meetings'
 import type { ChatAnswer, ChatCitation, ChatScope } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
+import { RecipeChips } from '../../../components/recipes/RecipeChips'
+import { RecipeSlashList, useRecipeSlash } from '../../../components/recipes/slash'
+import { runRecipe, useRecipes } from '../../../components/recipes/store'
 import { meetingUrl } from '../../../lib/paths'
 import { isTranscriptPath, meetingLabel } from '../format'
 
@@ -98,6 +101,13 @@ export function ChatPanel({
   const [draft, setDraft] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const scopeKey = JSON.stringify(scope)
+  // Recipes run in Ask (⌘J), with this note attached (docs/PLAN-recipes.md R10).
+  const recipes = useRecipes()
+  const slash = useRecipeSlash(draft, recipes, (recipe) => {
+    setDraft('')
+    runRecipe(recipe)
+  })
+  const meetingRecipes = variant === 'dock' ? (recipes ?? []).filter((r) => r.meeting) : []
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll to each new turn or answer.
   useEffect(() => {
@@ -125,6 +135,7 @@ export function ChatPanel({
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slash.onKeyDown(event)) return
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       void ask()
@@ -156,12 +167,15 @@ export function ChatPanel({
   const form = (
     <form
       onSubmit={(event) => void ask(event)}
-      className="flex items-end gap-2 rounded-xl border border-ash bg-paper-raised px-3 py-2 shadow-[0_1px_2px_rgb(70_34_12/0.08)] focus-within:border-ember"
+      className="relative flex items-end gap-2 rounded-xl border border-ash bg-paper-raised px-3 py-2 shadow-[0_1px_2px_rgb(70_34_12/0.08)] focus-within:border-ember"
     >
+      <RecipeSlashList slash={slash} id="meeting-recipe-slash" />
       <Icon name="sparkle" className="mb-2 size-4 shrink-0 text-ember" />
       <textarea
         data-testid="meeting-chat-input"
         aria-label={placeholder}
+        aria-controls={slash.open ? 'meeting-recipe-slash' : undefined}
+        aria-activedescendant={slash.open ? `meeting-recipe-slash-${slash.active}` : undefined}
         rows={1}
         value={draft}
         placeholder={placeholder}
@@ -215,6 +229,13 @@ export function ChatPanel({
             <div ref={end} />
           </div>
         ) : null}
+        <RecipeChips
+          recipes={meetingRecipes}
+          onPick={runRecipe}
+          label="Recipes for this meeting"
+          className="mb-2"
+          scroll
+        />
         {form}
       </div>
     </div>

@@ -10,12 +10,15 @@ import { isTeamOnly, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import type { Index } from '../index/index.js'
-import type { CalendarSource } from '../meetings/calendar/types.js'
+import { openActionItems } from '../meetings/action-items.js'
+import type { CalendarEvent, CalendarSource } from '../meetings/calendar/types.js'
 import { attendeeEmail, strings } from '../meetings/list.js'
 import type { Space, SpaceService } from '../spaces/index.js'
 import { TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
 import type { Tasks, TaskView } from '../tasks/index.js'
+import { prepLine } from '../today/service.js'
+import { decisionsOf, prepSummary } from './prep.js'
 
 const DAY_MS = 86_400_000
 /** How far ahead the calendar is read for a person's next meeting. */
@@ -98,8 +101,49 @@ export interface CompanyView {
   meetings: MeetingRef[]
 }
 
+/** Earlier meetings a prep card shows, open tasks, action items and docs (PLAN-meeting-prep). */
+export const PREP_MEETINGS = 3
+export const PREP_TASKS = 8
+export const PREP_ACTION_ITEMS = 6
+export const PREP_DOCS = 3
+/** Attendees whose names are looked for in docs and task titles: a big all-hands stops here. */
+export const PREP_PEOPLE = 25
+
+/** Meeting prep for one calendar event (docs/PLAN-meeting-prep.md R1–R6). */
+export interface MeetingPrep {
+  event: { id: string; title: string; start: string }
+  /** Earlier notes with these people, newest first: the same series first, then shared people. */
+  meetings: Array<
+    MeetingRef & {
+      /** From the note's Decisions section; empty when it has none. */
+      decisions: string[]
+      /** The first line worth reading, for a note with no decisions. */
+      line: string
+      sameSeries: boolean
+    }
+  >
+  /** Open tasks assigned to someone in the meeting, and the member's own from those notes. */
+  tasks: Array<Pick<TaskView, 'space' | 'id' | 'title' | 'assignee' | 'due' | 'mine'>>
+  /** Unticked `- [ ]` items still in those notes. */
+  actionItems: Array<{ space: string; path: string; title: string; text: string }>
+  /** Docs that name someone in the meeting. */
+  docs: Array<{ space: string; path: string; title: string }>
+  /** Attendees from outside the organization. */
+  guests: Array<{
+    email: string
+    name: string | null
+    company: string | null
+    meetings: number
+    last: MeetingRef | null
+    /** The first line of their About note in People. */
+    about: string
+  }>
+  /** The prep in one line, for reminders and the Mac app; empty when there's nothing to say. */
+  line: string
+}
+
 export interface PeopleDeps {
-  index: Pick<Index, 'listFiles' | 'bodyAt'>
+  index: Pick<Index, 'listFiles' | 'bodyAt' | 'search'>
   spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
   tasks: Pick<Tasks, 'list' | 'people'>
   calendar: CalendarSource
@@ -231,6 +275,174 @@ export class People {
       team: this.#ours.has(d),
       people: people.sort((a, b) => b.meetings - a.meetings || a.email.localeCompare(b.email)),
       meetings: meetings.sort(byNewest).slice(0, MAX_HISTORY),
+    }
+  }
+
+  /**
+   * Prep for one event (PLAN-meeting-prep R1–R6), only from what the member can read: earlier
+   * notes with these people and what they decided, open tasks and action items with them, docs
+   * that name them, and a line on each outside guest. No model call.
+   */
+  async prep(principal: Principal, event: CalendarEvent): Promise<MeetingPrep> {
+    const { index } = this.#deps
+    const me = principal.email.toLowerCase()
+    const g = await this.#gather(principal)
+    const others = [
+      ...new Set(event.attendees.map((a) => a.email.trim().toLowerCase()).filter((e) => e !== me)),
+    ]
+    const people = new Set(others)
+    const start = Date.parse(event.start)
+
+    // Earlier notes: the same series first, then any sharing someone else in the meeting.
+    const candidates: Array<
+      MeetingRef & { time: number; series: boolean; shared: number; eventId: string | null }
+    > = []
+    for (const s of g.spaces) {
+      for (const file of index.listFiles({ space: s.name, kind: 'meeting' })) {
+        const fm = file.frontmatter
+        if (fm?.type !== 'meeting') continue
+        const date = typeof fm.date === 'string' ? fm.date : ''
+        const time = Date.parse(date)
+        if (Number.isNaN(time) || time >= start || fm.calendar_event_id === event.id) continue
+        const series = !!event.seriesId && fm.calendar_series_id === event.seriesId
+        const shared = new Set(
+          strings(fm.attendees)
+            .map(attendeeEmail)
+            .filter((e) => people.has(e)),
+        ).size
+        if (!series && shared === 0) continue
+        candidates.push({
+          space: s.name,
+          path: file.path,
+          title: file.title,
+          date,
+          time,
+          series,
+          shared,
+          eventId: typeof fm.calendar_event_id === 'string' ? fm.calendar_event_id : null,
+        })
+      }
+    }
+    // The member's own copy and the team's of one event are one meeting: keep the newer path once.
+    const seen = new Set<string>()
+    const chosen = candidates
+      .sort((a, b) => Number(b.series) - Number(a.series) || b.time - a.time)
+      .filter((m) => {
+        const key = m.eventId ? `event\n${m.eventId}` : `${m.date}\n${m.title}`
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      .slice(0, PREP_MEETINGS)
+      .sort((a, b) => b.time - a.time)
+
+    const meetings: MeetingPrep['meetings'] = []
+    const actionItems: MeetingPrep['actionItems'] = []
+    for (const m of chosen) {
+      const body = index.bodyAt(m.space, m.path)?.body ?? ''
+      meetings.push({
+        space: m.space,
+        path: m.path,
+        title: m.title,
+        date: m.date,
+        decisions: decisionsOf(body),
+        line: prepLine(body),
+        sameSeries: m.series,
+      })
+      for (const item of openActionItems(body)) {
+        if (actionItems.length < PREP_ACTION_ITEMS)
+          actionItems.push({ space: m.space, path: m.path, title: m.title, text: item.text })
+      }
+    }
+
+    const fromNotes = new Set(meetings.map((m) => `${m.space}\n${m.path}`))
+    // Tasks go only to members, so a guest's show as the member's own tasks that name them.
+    const firstNames = others
+      .slice(0, PREP_PEOPLE)
+      .map((e) => {
+        const a = g.byEmail.get(e)
+        const name =
+          (a ? this.#summary(a, g).name : null) ??
+          event.attendees.find((x) => x.email.toLowerCase() === e)?.name
+        return name?.trim().split(/\s+/)[0] ?? ''
+      })
+      .filter((n) => n.length >= 3)
+      .map(
+        (n) =>
+          new RegExp(`(^|[^\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'iu'),
+      )
+    const tasks = g.openTasks
+      .filter(
+        (t) =>
+          (t.assignee !== null && people.has(t.assignee.toLowerCase())) ||
+          (t.mine &&
+            t.source?.kind === 'meeting' &&
+            fromNotes.has(`${t.source.space ?? ''}\n${t.source.path ?? ''}`)) ||
+          (t.mine && firstNames.some((re) => re.test(t.title))),
+      )
+      .slice(0, PREP_TASKS)
+      .map(({ space, id, title, assignee, due, mine }) => ({
+        space,
+        id,
+        title,
+        assignee,
+        due,
+        mine,
+      }))
+
+    // Docs naming someone by their full name; a bare first name would match too much.
+    const names = others
+      .slice(0, PREP_PEOPLE)
+      .map((e) => g.byEmail.get(e))
+      .map((a) => (a ? this.#summary(a, g).name : null))
+      .filter((n): n is string => !!n && /\S\s+\S/.test(n))
+    const docs: MeetingPrep['docs'] = []
+    const spaceNames = g.spaces.map((s) => s.name)
+    for (const name of names) {
+      if (docs.length >= PREP_DOCS) break
+      for (const hit of index.search(`"${name.replace(/"/g, '')}"`, {
+        spaces: spaceNames,
+        kinds: ['docs'],
+        limit: PREP_DOCS,
+      })) {
+        if (
+          docs.length < PREP_DOCS &&
+          !docs.some((d) => d.space === hit.space && d.path === hit.path)
+        )
+          docs.push({ space: hit.space, path: hit.path, title: hit.title })
+      }
+    }
+
+    const guests: MeetingPrep['guests'] = []
+    for (const email of others) {
+      const a = g.byEmail.get(email)
+      const summary = a ? this.#summary(a, g) : null
+      const domain = domainOf(email)
+      if (summary?.team || this.#ours.has(domain) || g.members.has(email)) continue
+      const named = event.attendees.find((x) => x.email.toLowerCase() === email)?.name?.trim()
+      guests.push({
+        email,
+        name: summary?.name ?? named ?? null,
+        company: PERSONAL_MAIL_DOMAINS.has(domain) ? null : domain,
+        meetings: summary?.meetings ?? 0,
+        last: summary?.last ?? null,
+        about: prepLine(this.#about(email, g.spaces).text),
+      })
+    }
+
+    const last = meetings[0] ?? null
+    return {
+      event: { id: event.id, title: event.title, start: event.start },
+      meetings,
+      tasks,
+      actionItems,
+      docs,
+      guests,
+      line: prepSummary({
+        last,
+        open: tasks.length + actionItems.length,
+        firstMeeting: others.length > 0 && meetings.length === 0,
+      }),
     }
   }
 

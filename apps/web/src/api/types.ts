@@ -258,6 +258,40 @@ export interface CoverageItem {
   note: { space: string; path: string; title: string } | null
 }
 
+/** A note's place, title and date, as People gives it. */
+export interface MeetingRef {
+  space: string
+  path: string
+  title: string
+  date: string
+}
+
+/** Prep for one upcoming event (docs/PLAN-meeting-prep.md), from what the member can read. */
+export interface MeetingPrep {
+  event: { id: string; title: string; start: string }
+  meetings: Array<MeetingRef & { decisions: string[]; line: string; sameSeries: boolean }>
+  tasks: Array<{
+    space: string
+    id: string
+    title: string
+    assignee: string | null
+    due: string | null
+    mine: boolean
+  }>
+  actionItems: Array<{ space: string; path: string; title: string; text: string }>
+  docs: Array<{ space: string; path: string; title: string }>
+  guests: Array<{
+    email: string
+    name: string | null
+    company: string | null
+    meetings: number
+    last: MeetingRef | null
+    about: string
+  }>
+  /** The prep in one line; empty when there's nothing to say. */
+  line: string
+}
+
 /** One of the member's Google calendars; primary is always synced. */
 export interface CalendarChoice {
   id: string

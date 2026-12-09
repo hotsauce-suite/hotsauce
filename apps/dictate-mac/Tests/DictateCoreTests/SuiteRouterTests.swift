@@ -205,6 +205,29 @@ import Testing
             == "/meetings/start?event=a%26b&via=mac-call&app=Microsoft%20Teams")
     }
 
+    @Test func prepPathNamesTheEventAndItsStart() {
+        let m = UpcomingMeeting(id: "a&b", title: "T", start: Date(timeIntervalSince1970: 1_800_000_000), attendees: [])
+        #expect(m.prepAPIPath == "/api/calendar/prep?event=a%26b&at=2027-01-15T08%3A00%3A00Z")
+    }
+
+    @Test func prepLineIsReadStrictly() {
+        func line(_ json: String) -> String? { UpcomingMeeting.prepLine(from: Data(json.utf8)) }
+        #expect(line(#"{"line":"Last time: Run a pilot · 2 open tasks","meetings":[]}"#) == "Last time: Run a pilot · 2 open tasks")
+        #expect(line(#"{"line":"  two\nlines  "}"#) == "two lines")
+        #expect(line(#"{"line":""}"#) == nil)
+        #expect(line(#"{"line":3}"#) == nil)
+        #expect(line("not json") == nil)
+        #expect(line(#"{"line":"\#(String(repeating: "a", count: 300))"}"#)?.count == 200)
+    }
+
+    @Test func reminderBodyAddsThePrepLine() {
+        let withLink = UpcomingMeeting(id: "x", title: "T", start: now, attendees: [], meetLink: "https://meet.google.com/abc")
+        let plain = UpcomingMeeting(id: "y", title: "T", start: now, attendees: [.init(email: "a@b.com")])
+        #expect(withLink.reminderBody(prep: nil) == "It starts in about a minute. Click to join the call and take notes.")
+        #expect(plain.reminderBody(prep: "") == "It starts in about a minute. Click to take notes.")
+        #expect(plain.reminderBody(prep: "First meeting with them") == "It starts in about a minute. Click to take notes.\nFirst meeting with them")
+    }
+
     @Test func startPathEncodesTheId() {
         #expect(meeting("abc_123", in: 0).pagePath == "/meetings/start?event=abc_123")
         #expect(meeting("abc_123", in: 0).startPath == "/meetings/start?event=abc_123&via=mac-reminder")

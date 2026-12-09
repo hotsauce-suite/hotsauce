@@ -1,6 +1,56 @@
 {
   "releases": [
     {
+      "version": "0.76.0",
+      "date": "2026-12-08",
+      "notes": [
+        {
+          "text": "Click a meeting under Coming up on Meetings home to see its prep: your last meetings with those people and what was decided, open tasks and action items with them, docs that mention them, and a line on each guest from outside"
+        },
+        {
+          "text": "Ask for a fuller brief on the prep card writes a cited brief in Ask"
+        },
+        {
+          "text": "Meeting reminders now say what you agreed last time and how many tasks are open"
+        },
+        {
+          "text": "The reminder and the Take notes card when a call starts show the meeting's prep in one line",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.75.0",
+      "date": "2026-12-08",
+      "notes": [
+        {
+          "text": "Recipes: one-click saved asks in Ask (⌘J): My open to-dos, Prep my day, Draft a follow-up email, What did we decide about…, plus your own (Save as recipe)."
+        },
+        {
+          "text": "Meetings: recipe chips above a meeting note's ask bar, and an ask bar at the foot of Meetings home."
+        },
+        {
+          "text": "Type / in Ask to pick a recipe."
+        },
+        {
+          "text": "A Recipes submenu in the menu bar menu and the Dock menu.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.74.0",
+      "date": "2026-12-07",
+      "notes": [
+        {
+          "text": "Docs imports PowerPoint files (.pptx): each slide comes in with its title, text, pictures, tables, charts (as tables) and speaker notes, ready to Present."
+        },
+        {
+          "text": "Drop files onto a folder in the docs list to import them."
+        }
+      ]
+    },
+    {
       "version": "0.73.0",
       "date": "2026-12-05",
       "notes": [

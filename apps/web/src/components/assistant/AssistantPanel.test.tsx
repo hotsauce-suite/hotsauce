@@ -69,3 +69,91 @@ describe('the assistant panel', () => {
     )
   })
 })
+
+/** Answers every question with its own words, and keeps what was asked. */
+function serveEcho(asked: string[]) {
+  server.use(
+    http.get('*/api/assistant', () => HttpResponse.json({ name: 'Ask Acme', configured: true })),
+    http.post('*/api/assistant/conversations/:id/messages', async ({ request }) => {
+      const body = (await request.json()) as { text: string }
+      asked.push(body.text)
+      return new HttpResponse(
+        `data: ${JSON.stringify({ type: 'text', delta: `Answered: ${body.text}` })}\n\ndata: {"type":"done"}\n\n`,
+        { headers: { 'content-type': 'text/event-stream' } },
+      )
+    }),
+  )
+}
+
+describe('recipes in the assistant panel (PLAN-recipes)', () => {
+  it('R7: shows the recipes as chips; one runs its question, a blank fills the box', async () => {
+    const asked: string[] = []
+    serveEcho(asked)
+    renderPanel()
+    const chips = await screen.findAllByTestId('recipe-chip')
+    expect(chips.map((c) => c.textContent)).toEqual([
+      'My open to-dos',
+      'Prep my day',
+      'Draft a follow-up email',
+      'What did we decide about…',
+    ])
+    await userEvent.click(screen.getByRole('button', { name: 'What did we decide about…' }))
+    expect(screen.getByTestId('assistant-input')).toHaveValue('What did we decide about ')
+    expect(asked).toEqual([])
+
+    await userEvent.clear(screen.getByTestId('assistant-input'))
+    await userEvent.click(screen.getByRole('button', { name: 'My open to-dos' }))
+    await waitFor(() => expect(asked).toHaveLength(1))
+    expect(asked[0]).toMatch(/^List my open tasks/)
+  })
+
+  it('R8: / lists recipes, narrows as you type, Enter runs one, Escape closes', async () => {
+    const asked: string[] = []
+    serveEcho(asked)
+    renderPanel()
+    await screen.findAllByTestId('recipe-chip')
+    const box = screen.getByTestId('assistant-input')
+    await userEvent.type(box, '/')
+    expect(screen.getAllByTestId('recipe-slash-item')).toHaveLength(4)
+    await userEvent.type(box, 'pr')
+    expect(screen.getAllByTestId('recipe-slash-item').map((i) => i.textContent)).toEqual([
+      '/Prep my day',
+    ])
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByTestId('recipe-slash')).not.toBeInTheDocument()
+    await userEvent.clear(box)
+    await userEvent.type(box, '/dr{Enter}')
+    await waitFor(() => expect(asked).toHaveLength(1))
+    expect(asked[0]).toMatch(/^Draft a short follow-up email/)
+    expect(box).toHaveValue('')
+  })
+
+  it('R9: saves a question as a recipe, then edits and removes it', async () => {
+    serveEcho([])
+    renderPanel()
+    await userEvent.type(screen.getByTestId('assistant-input'), 'Who owes me a reply?{Enter}')
+    await screen.findByText('Answered: Who owes me a reply?')
+    await userEvent.click(screen.getByTestId('save-as-recipe'))
+    expect(screen.getByTestId('recipe-prompt')).toHaveValue('Who owes me a reply?')
+    await userEvent.type(screen.getByTestId('recipe-name'), 'Owed replies')
+    await userEvent.click(screen.getByTestId('recipe-meeting'))
+    await userEvent.click(screen.getByRole('radio', { name: 'Whole team' }))
+    await userEvent.click(screen.getByTestId('recipe-save'))
+    const row = await screen.findByText('Owed replies')
+    expect(row.closest('li')).toHaveTextContent('Whole team · meeting notes')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit “Owed replies”' }))
+    await userEvent.clear(screen.getByTestId('recipe-name'))
+    await userEvent.type(screen.getByTestId('recipe-name'), 'Replies I’m owed')
+    await userEvent.click(screen.getByTestId('recipe-save'))
+    expect(await screen.findByText('Replies I’m owed')).toBeInTheDocument()
+
+    // A team recipe goes for everyone, so its Remove asks once more.
+    await userEvent.click(screen.getByRole('button', { name: 'Remove “Replies I’m owed”' }))
+    expect(screen.getByText('Replies I’m owed')).toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('recipe-remove-confirm'))
+    await waitFor(() => expect(screen.queryByText('Replies I’m owed')).not.toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: 'Remove “Prep my day”' }))
+    await waitFor(() => expect(screen.queryByText('Prep my day')).not.toBeInTheDocument())
+  })
+})

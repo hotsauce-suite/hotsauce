@@ -52,7 +52,8 @@ final class CallDetector {
                 // The calendar reminder for this meeting goes; one offer, named for the meeting.
                 reminders.withdraw(meeting)
                 record(name, "offered for “\(meeting.title)”")
-                offerNotes(title: meeting.title, app: name, path: meeting.callStartPath(app: name))
+                offerNotes(title: meeting.title, app: name, detail: reminders.prepLine(for: meeting),
+                           path: meeting.callStartPath(app: name))
             } else {
                 record(name, "offered")
                 offerNotes(title: "Meeting detected", app: name, path: MicApps.startPath(app: name))
@@ -91,8 +92,8 @@ final class CallDetector {
 
     /// "Meeting detected" with one button, like Granola's (docs/PLAN-granola-calls.md): Take notes
     /// opens the meeting, which starts listening to the mic and the Mac's sound at once.
-    private func offerNotes(title: String, app: String, path: String) {
-        offer.show(title: title, app: app) { [weak self] in
+    private func offerNotes(title: String, app: String, detail: String? = nil, path: String) {
+        offer.show(title: title, app: app, detail: detail) { [weak self] in
             guard let self else { return }
             self.record(app, "take notes pressed")
             self.suite.show()

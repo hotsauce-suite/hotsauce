@@ -114,8 +114,9 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
     const dir = importDir.current
     notify(files.length === 1 ? `Importing ${files[0]?.name}…` : `Importing ${files.length} files…`)
     const { importFiles } = await import('../lib/importDoc')
-    const { paths, errors } = await importFiles(files, { space, dir, tree })
+    const { paths, errors, messages } = await importFiles(files, { space, dir, tree })
     for (const error of errors) notify(error)
+    if (paths.length === 1) for (const message of messages) notify(message)
     if (paths.length > 1) notify(`Imported ${paths.length} docs.`)
     setExpanded((current) => new Set([...current, dir]))
     const last = paths.at(-1)
@@ -187,9 +188,11 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
 
   const dropProps = (folder: string) => ({
     onDragOver: (event: DragEvent) => {
-      if (!event.dataTransfer.types.includes(DRAG_TYPE)) return
+      // A doc or folder being moved, or files from the computer to import here.
+      const files = event.dataTransfer.types.includes('Files')
+      if (!files && !event.dataTransfer.types.includes(DRAG_TYPE)) return
       event.preventDefault()
-      event.dataTransfer.dropEffect = 'move'
+      event.dataTransfer.dropEffect = files ? 'copy' : 'move'
       setDropTarget(folder)
     },
     onDragLeave: () => setDropTarget((current) => (current === folder ? null : current)),
@@ -197,6 +200,12 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
       event.preventDefault()
       event.stopPropagation()
       setDropTarget(null)
+      const dropped = [...(event.dataTransfer.files ?? [])]
+      if (dropped.length > 0) {
+        importDir.current = folder
+        void importChosen(dropped)
+        return
+      }
       const raw = event.dataTransfer.getData(DRAG_TYPE)
       if (!raw) return
       const entry = JSON.parse(raw) as Entry
@@ -351,7 +360,7 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
           type="button"
           data-testid="import-docs"
           aria-label="Import docs"
-          title="Import Markdown, Word or HTML files"
+          title="Import Markdown, Word, PowerPoint or HTML files"
           onClick={() => chooseImport(activePath ? dirname(activePath) : DOCS_ROOT)}
           className="flex size-8 items-center justify-center rounded-md text-ink-soft hover:bg-paper/70 hover:text-ink"
         >

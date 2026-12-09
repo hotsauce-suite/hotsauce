@@ -127,4 +127,24 @@ describe('FileTree', () => {
     )
     expect(mockApi().repo.read('team', 'docs/team-rituals.md')).toBeNull()
   })
+
+  it('imports files dropped onto a folder from the computer into that folder', async () => {
+    const { router } = renderTree()
+    const target = await item('docs/archive')
+    const files = [
+      new File(['# Dropped notes\n\nHello\n'], 'dropped.md', { type: 'text/markdown' }),
+    ]
+    const dataTransfer = { types: ['Files'], files, getData: () => '', dropEffect: 'none' }
+    fireEvent.dragOver(target, { dataTransfer })
+    expect(dataTransfer.dropEffect).toBe('copy')
+    fireEvent.drop(target, { dataTransfer })
+    await waitFor(() =>
+      expect(mockApi().repo.read('team', 'docs/archive/dropped-notes.md')?.content).toContain(
+        'Hello',
+      ),
+    )
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/docs/team/docs/archive/dropped-notes.md'),
+    )
+  })
 })

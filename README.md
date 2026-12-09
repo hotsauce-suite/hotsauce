@@ -69,6 +69,9 @@ notes** button. Watch the transcript arrive live
 with speaker names from the invite, jot your own notes, and Hotsauce writes clean notes from them using
 templates for customer calls, interviews and stand-ups. Also in Meetings:
 
+- **Meeting prep:** click a meeting under Coming up to see what you last decided with those people,
+  what's still open with them, docs that name them and a line on anyone from outside. The reminder
+  and the Mac app's call card carry it in one line.
 - **Ask** questions across every past meeting.
 - **Agent brief:** a page about what you're working on, written from your meetings and tasks.
 - **Year in review:** your year in meetings as cards to save and share (meetings, hours, who you
@@ -103,9 +106,10 @@ Quick notes and checklists on colored cards, with labels, pins and an archive. I
 
 Markdown documents with a fast, source-first editor. Several people edit at once, every save is a git
 commit with a readable history, links survive renames, and search covers every space you can see.
-Import Markdown, Word and HTML files, drop live task lists into a page, download any doc as a
-Word file or a PDF in your team's fonts, colours and logo, and present any doc as slides (split by
-`---`, with presenter view, speaker notes and a laser pointer; the AI can draft the deck).
+Import Markdown, Word, PowerPoint and HTML files, drop live task lists into a page, download any doc
+as a Word file or a PDF in your team's fonts, colours and logo, and present any doc as slides (split
+by `---`, with presenter view, speaker notes and a laser pointer; the AI can draft the deck, and an
+imported PowerPoint file becomes one, speaker notes and all).
 
 Every team doc, meeting note and task has a conversation under it: comment where the work is, quote
 a passage, and @mention a teammate to send them a notification that opens on your comment. Every
@@ -159,7 +163,9 @@ An AI assistant on every page. Press ⌘J (Ctrl+J), or the round button in the c
 anything in your workspace: “What did we decide about pricing?”, “Prep me for my next meeting”,
 “Turn this meeting’s action items into tasks”. It’s named after your workspace (“Ask Acme”), knows the
 doc or meeting you have open, answers with links to what it used, and makes docs, tasks and notes
-when you ask, each with an Undo. Deleting or moving a file, sharing a link or publishing a page waits for your Confirm. It works through
+when you ask, each with an Undo. **Recipes** keep the questions you ask often one click away: chips in
+Ask, on meeting notes and at the foot of Meetings home, or type `/` to pick one; save any question as a
+recipe for yourself or the whole team. Deleting or moving a file, sharing a link or publishing a page waits for your Confirm. It works through
 the same tools as [the MCP server](docs/mcp.md), as you, so it sees only what you can see. An admin
 can also let it read chosen team chat rooms (Ember, Campfire, or any chat whose bots have a room
 address): switch on **Read for context** for a room in Settings → Workspace → Chat rooms, and its

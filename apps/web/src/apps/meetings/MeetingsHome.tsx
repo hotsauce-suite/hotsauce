@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { calendarApi } from '../../api/calendar'
 import { HotsauceApiError } from '../../api/client'
 import { meetingsApi } from '../../api/meetings'
@@ -19,11 +19,13 @@ import { Icon } from '../../components/Icon'
 import { ListBar, ListColumn, listHeading, matchesName } from '../../components/ListBar'
 import { LoadError } from '../../components/LoadError'
 import { MainButton } from '../../components/PageHeader'
+import { RecipeAskBar } from '../../components/recipes/RecipeAskBar'
 import { useListKeys } from '../../keyboard/listKeys'
 import { meetingUrl } from '../../lib/paths'
 import { useSession } from '../../state/session'
 import { ActionItems } from './ActionItems'
 import { MeetingsPageHeader, primaryButton, secondaryButton } from './components/common'
+import { PrepCard } from './components/PrepCard'
 import { useNow } from './components/RecordingIndicator'
 import { attendeeName, dayKey, dayLabel, startOfDay, timeLabel } from './format'
 import { useMeetingList } from './useMeetingList'
@@ -286,6 +288,7 @@ export default function MeetingsHome() {
           )}
         </ListColumn>
       </div>
+      <RecipeAskBar placeholder="Ask anything, or type / for a recipe" />
     </>
   )
 }
@@ -449,6 +452,9 @@ function UnsavedRow({ session, now }: { session: MeetingSession; now: number }) 
 
 function EventRow({ event, now }: { event: CalendarEvent; now: number }) {
   const session = useSession()
+  // Click a meeting for its prep (PLAN-meeting-prep R7); `?prep=<id>` opens one from a link.
+  const [params] = useSearchParams()
+  const [open, setOpen] = useState(() => params.get('prep') === event.id)
   const start = Date.parse(event.start)
   const soon = start - now < SOON_MS
   const others = event.attendees.filter((a) => a.email !== session.me?.principal.email)
@@ -470,7 +476,21 @@ function EventRow({ event, now }: { event: CalendarEvent; now: number }) {
         </span>
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium text-ink">{event.title}</p>
+        <button
+          type="button"
+          data-testid="prep-toggle"
+          aria-expanded={open}
+          aria-controls={open ? `prep-${event.id}` : undefined}
+          title={open ? 'Hide prep' : 'Show prep for this meeting'}
+          onClick={() => setOpen((o) => !o)}
+          className="flex max-w-full items-center gap-1.5 text-left font-medium text-ink hover:text-ember-strong"
+        >
+          <span className="truncate">{event.title}</span>
+          <Icon
+            name="chevron"
+            className={`size-3.5 shrink-0 text-ink-faint transition-transform ${open ? 'rotate-90' : ''}`}
+          />
+        </button>
         <p className="truncate text-sm text-ink-soft">
           {others.length > 0
             ? others.map((a) => a.name ?? attendeeName(a.email)).join(', ')
@@ -496,6 +516,11 @@ function EventRow({ event, now }: { event: CalendarEvent; now: number }) {
       >
         Take notes
       </Link>
+      {open ? (
+        <div id={`prep-${event.id}`} className="basis-full border-t border-ash/70 pt-3">
+          <PrepCard event={event} me={session.me?.principal.email} />
+        </div>
+      ) : null}
     </li>
   )
 }
