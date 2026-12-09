@@ -1,7 +1,7 @@
 # Plan: a Dictate shortcut that never waits
 
 ## Status
-- 2026-12-09: #269 = R1-R4 + R6 (key tap thread, picked-mic format). Next PR: R5 tip + R7 test section.
+- 2026-12-09: #269 = R1-R7 (key tap thread, recording on AVCaptureSession so any picked mic works, slow-mic tip, Test dictation key in Settings → This Mac). #268 ports warm mic and pre-roll onto the new Recorder after this merges.
 
 ## Why
 Morgan's shortcut felt late and sometimes did nothing (Mac app build 183, Dec 9). Read from his Mac:
