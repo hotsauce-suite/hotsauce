@@ -14,16 +14,31 @@ enum TextAround {
     /// How much is read each side: enough for the line the cursor is on.
     static let beforeLimit = 200
     static let afterLimit = 80
+    /// A field longer than this isn't copied whole when the app won't give a range (a big document).
+    static let wholeValueLimit = 20_000
+    /// The paste never waits longer than this for the app to answer.
+    static let budget: TimeInterval = 0.25
 
     static func read(pid: pid_t?) -> Around? {
         guard let pid else { return nil }
+        let began = ProcessInfo.processInfo.systemUptime
+        let late = { ProcessInfo.processInfo.systemUptime - began > budget }
         let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.15)
+        AXUIElementSetMessagingTimeout(app, 0.1)
         guard let element: AXUIElement = copy(app, kAXFocusedUIElementAttribute) else { return nil }
-        AXUIElementSetMessagingTimeout(element, 0.15)
-        // Never read a password field.
-        if let role: String = copy(element, kAXRoleAttribute), role == "AXSecureTextField" { return nil }
-        if let subrole: String = copy(element, kAXSubroleAttribute), subrole == (kAXSecureTextFieldSubrole as String) { return nil }
+        AXUIElementSetMessagingTimeout(element, 0.1)
+        // Never read a password field. A field that has no subrole says so; one that didn't answer
+        // (a timeout) isn't read at all.
+        var subrole: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subrole) {
+        case .success:
+            if (subrole as? String) == (kAXSecureTextFieldSubrole as String) { return nil }
+        case .noValue, .attributeUnsupported:
+            break
+        default:
+            return nil
+        }
+        guard !late() else { return nil }
         guard let rangeValue: AXValue = copy(element, kAXSelectedTextRangeAttribute),
               AXValueGetType(rangeValue) == .cfRange else { return nil }
         var selection = CFRange()
@@ -32,10 +47,13 @@ enum TextAround {
         let start = selection.location
         let end = selection.location + max(selection.length, 0)
         let beforeStart = max(0, start - beforeLimit)
+        let total: Int? = copy(element, kAXNumberOfCharactersAttribute)
+        guard !late() else { return nil }
         guard let before = string(element, CFRange(location: beforeStart, length: start - beforeStart)) else {
+            guard let total, total <= wholeValueLimit, !late() else { return nil }
             return fromValue(element, start: start, end: end)
         }
-        let total: Int? = copy(element, kAXNumberOfCharactersAttribute)
+        guard !late() else { return nil }
         let afterLength = total.map { max(0, min(afterLimit, $0 - end)) } ?? afterLimit
         let after = afterLength > 0 ? (string(element, CFRange(location: end, length: afterLength)) ?? "") : ""
         return Around(before: before, after: after)

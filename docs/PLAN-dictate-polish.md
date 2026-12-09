@@ -39,8 +39,9 @@ Smart spacing and capitals (slice 1)
 - R3. In the middle of a sentence (not after . ! ? …, a new line, a bullet or an opening quote) the
   first word starts lower case, and a closing full stop is dropped when the sentence carries on
   past the cursor. "?", "!" and "..." stay.
-- R4. "I", acronyms, mixed-case names, days and months, and every word on the member's and the
-  team's word lists keep their capitals.
+- R4. "I", acronyms (also dotted, "U.S."), mixed-case names, days and months, and every word or
+  phrase on the member's and the team's word lists keep their capitals (Mac and web). Other names
+  go lower case mid-sentence: add them to a word list.
 - R5. Pasting from the history puts the text in as it was kept.
 - R6. The Mac (`SmartSpacing`) and the web (`fitDictation`) pass the same cases
   (`apps/dictate-mac/Tests/fixtures/smart-spacing.json`).

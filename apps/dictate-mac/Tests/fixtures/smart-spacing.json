@@ -1,6 +1,6 @@
 {
   "about": "Smart spacing and capitals (docs/PLAN-dictate-polish.md, R1-R6). Read by DictateCoreTests (SmartSpacingTests) and the web (apps/web/src/lib/smartSpacing.test.ts), so the Mac and the web fit dictated text the same way. before/after: the text either side of the cursor, null when it couldn't be read.",
-  "keep": ["Rajiv", "Hotsauce"],
+  "keep": ["Rajiv", "Hotsauce", "New York"],
   "cases": [
     {
       "name": "unreadable field: as heard",
@@ -183,6 +183,69 @@
       "after": ".",
       "text": "Friday.",
       "want": " Friday"
+    },
+    {
+      "name": "a full stop on its own stays",
+      "before": "hello world",
+      "after": "foo bar",
+      "text": ".",
+      "want": ". "
+    },
+    {
+      "name": "I before a comma stays capital",
+      "before": "and",
+      "after": "",
+      "text": "I, for one, agree.",
+      "want": " I, for one, agree."
+    },
+    {
+      "name": "dotted acronym stays",
+      "before": "and the",
+      "after": "",
+      "text": "U.S. markets fell.",
+      "want": " U.S. markets fell."
+    },
+    {
+      "name": "after a closing straight quote",
+      "before": "He said \"Stop.\"",
+      "after": "",
+      "text": "Next point.",
+      "want": " Next point."
+    },
+    {
+      "name": "after a straight quote mid-sentence and a space",
+      "before": "He said \"stop\" ",
+      "after": "",
+      "text": "Then left.",
+      "want": "then left."
+    },
+    {
+      "name": "after an opening straight quote",
+      "before": "He said \"",
+      "after": "",
+      "text": "Hello.",
+      "want": "Hello."
+    },
+    {
+      "name": "a no-break space after a sentence",
+      "before": "Hello world. ",
+      "after": "",
+      "text": "Next.",
+      "want": "Next."
+    },
+    {
+      "name": "a phrase from the lists keeps its capitals",
+      "before": "We flew to",
+      "after": "",
+      "text": "New York on Friday.",
+      "want": " New York on Friday."
+    },
+    {
+      "name": "a name not on the lists goes lower case",
+      "before": "We flew to",
+      "after": "",
+      "text": "Paris.",
+      "want": " paris."
     },
     {
       "name": "empty text stays empty",

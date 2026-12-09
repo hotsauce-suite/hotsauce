@@ -16,7 +16,7 @@ import { Icon } from '../../components/Icon'
 import { readingColumn } from '../../components/ItemColumn'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
-import { insertDictation } from '../../lib/smartSpacing'
+import { insertDictation, useKeepWords } from '../../lib/smartSpacing'
 import { PersonFace } from '../../profile/MemberFace'
 import { inputClass } from '../../routes/org/fields'
 import { MeetingsPageHeader, primaryButton, secondaryButton } from '../meetings/components/common'
@@ -265,6 +265,8 @@ function AnswerBox({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
+  // Words that keep their capitals mid-sentence (docs/PLAN-dictate-polish.md, R4).
+  const keepWords = useKeepWords()
 
   if (!editing && existing) {
     return (
@@ -336,10 +338,12 @@ function AnswerBox({
           testId="checkin-dictate"
           onText={(words) => {
             // At the cursor, fitted to the words around it (docs/PLAN-dictate-polish.md, R7).
+            // The box as it is now: the member may have typed while the words were on their way.
             const el = box.current
-            const at = el ? el.selectionStart : text.length
-            const end = el ? el.selectionEnd : text.length
-            const next = insertDictation(text, at, end, words)
+            const now = el ? el.value : text
+            const at = el ? el.selectionStart : now.length
+            const end = el ? el.selectionEnd : now.length
+            const next = insertDictation(now, at, end, words, keepWords)
             setText(next.value)
             requestAnimationFrame(() => {
               el?.focus()

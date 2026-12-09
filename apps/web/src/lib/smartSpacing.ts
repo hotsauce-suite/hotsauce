@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react'
+import { dictationApi } from '../api/dictation'
+
 /**
  * Fits dictated text to the text around the cursor (docs/PLAN-dictate-polish.md, R1 to R6): a
  * space after a word and none after a space; lower case and no closing full stop in the middle of
@@ -7,8 +10,10 @@
 
 const SENTENCE_ENDS = new Set(['.', '!', '?', '…', '。', '！', '？'])
 const BRACKETS = new Set(['(', '[', '{'])
-const QUOTES = new Set(['“', '‘', '"', '«', '„'])
-const OPENING = new Set([...BRACKETS, ...QUOTES, '/', '@', '#'])
+/** Quotes that only ever open. Straight quotes open after a space or at the start, and close otherwise. */
+const QUOTES = new Set(['“', '‘', '«', '„'])
+const STRAIGHT_QUOTES = new Set(['"', "'"])
+const CLOSERS = new Set([')', ']', '}', '”', '’', '»', '"', "'"])
 const CLOSING = new Set([',', '.', ';', ':', '!', '?', ')', ']', '}', '”', '’', '…', '%'])
 const BULLETS = new Set(['-', '*', '•', '–', '—', '>'])
 
@@ -19,8 +24,10 @@ export const ALWAYS_CAPITAL = new Set(
   ),
 )
 
-const isSpace = (c: string) => /\s/u.test(c)
-const isNewline = (c: string) => c === '\n' || c === '\r' || c === '\u2028' || c === '\u2029'
+const NEWLINES = new Set(['\n', '\r', '\v', '\f', '\u0085', '\u2028', '\u2029'])
+const isNewline = (c: string) => NEWLINES.has(c)
+/** Spaces, tabs and the invisible U+FEFF; never a new line. Matches the Mac's `isSpace`. */
+const isSpace = (c: string) => !isNewline(c) && /[\s﻿]/u.test(c)
 const isLetter = (c: string) => /\p{L}/u.test(c)
 const isLetterOrNumber = (c: string) => /[\p{L}\p{N}]/u.test(c)
 const isUpper = (c: string) => c !== c.toLowerCase() && c === c.toUpperCase()
@@ -37,23 +44,39 @@ export function isCJK(c: string): boolean {
   )
 }
 
+function trimChars(chars: string[], drop: (c: string) => boolean): string[] {
+  let a = 0
+  let b = chars.length
+  while (a < b && drop(chars[a] as string)) a++
+  while (b > a && drop(chars[b - 1] as string)) b--
+  return chars.slice(a, b)
+}
+
+/** Whether this character opens something, so no space follows it. */
+function opens(c: string, previous: string | undefined): boolean {
+  if (BRACKETS.has(c) || QUOTES.has(c) || c === '/' || c === '@' || c === '#') return true
+  if (STRAIGHT_QUOTES.has(c)) return previous === undefined || isSpace(previous)
+  return false
+}
+
 function isBullet(line: string): boolean {
   if (BULLETS.has(line)) return true
   return /^\d{1,3}[.)]$/u.test(line)
 }
 
 /** Whether the cursor is at the start of a field, line, bullet, quotation or sentence. */
-function isStart(before: string): boolean {
-  const chars = [...before]
-  const last = chars.at(-1)
-  if (last === undefined || isNewline(last) || QUOTES.has(last)) return true
-  if (BRACKETS.has(last)) return false
-  const line = (before.split(/[\n\r\u2028\u2029]/u).at(-1) ?? before).replace(
-    /^[ \t]+|[ \t]+$/gu,
-    '',
-  )
-  if (line === '' || isBullet(line)) return true
-  const mark = [...line].at(-1) as string
+function isStart(beforeChars: string[]): boolean {
+  const last = beforeChars.at(-1)
+  if (last === undefined || isNewline(last)) return true
+  if (opens(last, beforeChars.at(-2))) return !(BRACKETS.has(last) || '/@#'.includes(last))
+  let lineStart = beforeChars.length
+  while (lineStart > 0 && !isNewline(beforeChars[lineStart - 1] as string)) lineStart--
+  const line = trimChars(beforeChars.slice(lineStart), isSpace)
+  if (line.length === 0 || isBullet(line.join(''))) return true
+  // A sentence that ended inside quotes or brackets: `He said "Stop."` or `(done.)`.
+  while (line.length && CLOSERS.has(line.at(-1) as string)) line.pop()
+  const mark = line.at(-1)
+  if (mark === undefined) return true
   return SENTENCE_ENDS.has(mark) || isCJK(mark)
 }
 
@@ -66,11 +89,10 @@ function continuesOnSameLine(after: string | null): boolean {
   return false
 }
 
-function lowercasingFirstWord(text: string, keep: ReadonlySet<string>): string {
-  const chars = [...text]
+function lowercasingFirstWord(chars: string[], keep: ReadonlySet<string>): string[] {
   const start = chars.findIndex(isLetter)
-  if (start < 0) return text
-  let end = chars.findIndex((c, i) => i > start && isSpace(c))
+  if (start < 0) return chars
+  let end = chars.findIndex((c, i) => i > start && (isSpace(c) || isNewline(c)))
   if (end < 0) end = chars.length
   const word = chars.slice(start, end)
   const core: string[] = []
@@ -79,13 +101,16 @@ function lowercasingFirstWord(text: string, keep: ReadonlySet<string>): string {
     else break
   }
   const initial = core[0]
-  if (!initial || !isUpper(initial)) return text
-  if (core.slice(1).some(isUpper)) return text
-  if (core.join('') === 'I' && (word.length === 1 || "'’".includes(word[1] ?? ''))) return text
+  if (!initial || !isUpper(initial)) return chars
+  if (word.slice(1).some(isUpper)) return chars
   const name = core.join('')
-  if (ALWAYS_CAPITAL.has(name) || keep.has(name) || keep.has(word.join(''))) return text
-  chars[start] = initial.toLowerCase()
-  return chars.join('')
+  if (name === 'I') return chars
+  if (ALWAYS_CAPITAL.has(name) || keep.has(name) || keep.has(word.join(''))) return chars
+  const rest = chars.slice(start).join('')
+  for (const k of keep) if (k.includes(' ') && rest.startsWith(k)) return chars
+  const out = [...chars]
+  out[start] = initial.toLowerCase()
+  return out
 }
 
 /**
@@ -99,29 +124,37 @@ export function fitDictation(
   keep: ReadonlySet<string> = new Set(),
 ): string {
   if (before === null) return text
-  let body = text.trim()
-  if (!body) return ''
-  const last = [...before].at(-1)
-  const first = [...body][0] as string
-  if (!isStart(before)) {
+  let body = trimChars([...text], (c) => isSpace(c) || isNewline(c))
+  if (body.length === 0) return ''
+  const beforeChars = [...before]
+  const last = beforeChars.at(-1)
+  const first = body[0] as string
+  if (!isStart(beforeChars)) {
     body = lowercasingFirstWord(body, keep)
-    if (continuesOnSameLine(after) && body.endsWith('.') && !body.endsWith('..'))
+    const joined = body.join('')
+    if (
+      continuesOnSameLine(after) &&
+      body.length > 1 &&
+      joined.endsWith('.') &&
+      !joined.endsWith('..')
+    )
       body = body.slice(0, -1)
   }
   const lead =
     last !== undefined &&
     !isSpace(last) &&
-    !OPENING.has(last) &&
+    !isNewline(last) &&
+    !opens(last, beforeChars.at(-2)) &&
     !CLOSING.has(first) &&
     !isCJK(last) &&
     !isCJK(first)
       ? ' '
       : ''
   const next = after === null ? undefined : [...after][0]
-  const tail = [...body].at(-1) as string
+  const tail = body.at(-1) as string
   const trail =
     next !== undefined && isLetterOrNumber(next) && !isCJK(next) && !isCJK(tail) ? ' ' : ''
-  return lead + body + trail
+  return lead + body.join('') + trail
 }
 
 /**
@@ -139,4 +172,28 @@ export function insertDictation(
   const after = value.slice(selectionEnd)
   const fitted = fitDictation(text, before, after, keep)
   return { value: before + fitted + after, cursor: before.length + fitted.length }
+}
+
+let keepWordsAsk: Promise<ReadonlySet<string>> | null = null
+
+/** The member's and the team's words, asked for once per page load; none until they arrive. */
+export function useKeepWords(): ReadonlySet<string> {
+  const [words, setWords] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    let live = true
+    keepWordsAsk ??= dictationApi.words().then(
+      (w) => new Set([...w.mine, ...w.team]),
+      () => {
+        keepWordsAsk = null
+        return new Set<string>()
+      },
+    )
+    void keepWordsAsk.then((w) => {
+      if (live) setWords(w)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+  return words
 }
