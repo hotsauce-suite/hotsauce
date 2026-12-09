@@ -303,7 +303,7 @@ export class Dictation {
       cleanupAvailable: this.#cleanupAvailable,
       models: {
         speech: this.#speechName,
-        offline: 'Apple, on the Mac',
+        offline: 'Cohere Transcribe 2 Nano or Apple, on the Mac',
         fast: modelName(this.#model),
         careful: modelName(this.#carefulModel),
       },

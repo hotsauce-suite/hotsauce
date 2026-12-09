@@ -165,7 +165,7 @@ describe('Dictate models (docs/PLAN-dictate-models.md)', () => {
     renderApp('/dictate')
     const line = await screen.findByTestId('dictate-models-line')
     expect(line).toHaveTextContent('Speech:Deepgram Nova-3')
-    expect(line).toHaveTextContent('Offline:Apple, on the Mac')
+    expect(line).toHaveTextContent('Offline:Cohere Transcribe 2 Nano or Apple, on the Mac')
     expect(line).toHaveTextContent('Cleanup:Claude Haiku 5.5')
     expect(within(screen.getByTestId('dictate-cleanup-fast')).getByRole('radio')).toBeChecked()
     expect(screen.getByRole('link', { name: 'Models' })).toHaveAttribute(
@@ -188,7 +188,7 @@ describe('Dictate models (docs/PLAN-dictate-models.md)', () => {
     expect(within(screen.getByTestId('dictate-speech-online')).getByRole('radio')).toBeChecked()
     await user.click(within(screen.getByTestId('dictate-speech-device')).getByRole('radio'))
     expect(await screen.findByText('Saved. Your next dictation uses it.')).toBeInTheDocument()
-    expect(line).toHaveTextContent('Speech:Apple, on the Mac only')
+    expect(line).toHaveTextContent('Speech:Cohere Transcribe 2 Nano or Apple, on the Mac only')
     expect(within(screen.getByTestId('dictate-cleanup-fast')).getByRole('radio')).toBeChecked()
   })
 })

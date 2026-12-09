@@ -23,7 +23,7 @@ final class DictationController {
     private let overlay = Overlay()
     /// The glow around the window being dictated into ("Edge glow while dictating").
     private let glow = EdgeGlow()
-    private var machine = HotkeyStateMachine()
+    private var machine = HotkeyStateMachine() { didSet { publishArmed() } }
     private var target: NSRunningApplication?
     private var maxTimer: Timer?
     private var inFlight: Task<Void, Never>?
@@ -36,7 +36,7 @@ final class DictationController {
     /// Plays the start sound once a press has lasted long enough to be a dictation, not a tap.
     private var announceTimer: Timer?
     /// The start sound played, so stopping or cancelling has a sound too.
-    private var announced = false
+    private var announced = false { didSet { publishArmed() } }
     /// Counts recordings, so a delayed step can tell it still belongs to the one that asked.
     private var take = 0
     /// Says the connection is slow while the words are on their way (R13).
@@ -66,6 +66,13 @@ final class DictationController {
     var onChange: () -> Void = {}
     /// Just before the microphone starts, so the page's music is already held (music M10).
     var willRecord: () -> Void = {}
+    /// Each step of a dictation, for Settings → This Mac → Test dictation key
+    /// (docs/PLAN-fast-shortcut.md, R7). Numbers and the mic's name only.
+    var onTest: (DictationTestEvent) -> Void = { _ in }
+    /// When the key that started this recording went down (system uptime, as key events carry it).
+    private var pressedAt: TimeInterval?
+    /// The slow-mic tip shows once per run (R5).
+    private var toldSlowMic = false
 
     init(settings: Settings, history: HistoryStore) {
         self.settings = settings
@@ -83,6 +90,19 @@ final class DictationController {
                 self.silence = watch
                 if silent { self.overlay.showHint("No sound from the mic") }
             }
+        }
+        recorder.onFirstAudio = { [weak self] mic in
+            guard let self, let pressedAt = self.pressedAt else { return }
+            let ms = max(0, Int((ProcessInfo.processInfo.systemUptime - pressedAt) * 1000))
+            self.onTest(.listening(mic: mic, ms: ms))
+            if SlowMic.isSlow(ms: ms), !self.toldSlowMic {
+                self.toldSlowMic = true
+                self.overlay.showHint(SlowMic.tip)
+            }
+        }
+        recorder.onNoAudio = { [weak self] in
+            self?.overlay.showHint("No sound from the mic")
+            self?.onTest(.failed("No sound came from the microphone"))
         }
         refreshChoices()
         watchFrontApp()
@@ -130,10 +150,13 @@ final class DictationController {
         }
     }
 
-    /// Whether a key press is the member's send key now: only once the press has become a
-    /// dictation (R8). Before that, Right ⌥+Space and the like are chords and reach the app.
-    func isSendKey(keyCode: Int64, flags: UInt64) -> Bool {
-        machine.isRecording && announced && DictatePrefs.sendKey().matches(keyCode: keyCode, flags: flags)
+    /// Tells the key tap what it may swallow, whenever that changes (docs/PLAN-fast-shortcut.md,
+    /// R3): Esc while recording, and the send key only once the press has become a dictation (R8).
+    /// Before that, Right ⌥+Space and the like are chords and reach the app.
+    var onArmedChange: (_ recording: Bool, _ sendReady: Bool) -> Void = { _, _ in }
+
+    private func publishArmed() {
+        onArmedChange(machine.isRecording, machine.isRecording && announced)
     }
 
     /// The choices for this key press. Not known yet (a new connection the server hasn't
@@ -205,15 +228,25 @@ final class DictationController {
     func handle(_ event: HotkeyMonitor.Event) -> Bool {
         let action: HotkeyAction
         switch event {
-        case let .keyDown(time): action = machine.keyDown(at: time)
-        case let .keyUp(time): action = machine.keyUp(at: time)
+        case let .keyDown(time):
+            action = machine.keyDown(at: time)
+            if action == .start {
+                // When main handled it, on the same clock as `onFirstAudio` (event timestamps
+                // aren't nanoseconds since boot on every Mac).
+                pressedAt = ProcessInfo.processInfo.systemUptime
+                onTest(.pressed)
+            }
+        case let .keyUp(time):
+            action = machine.keyUp(at: time)
+            if action == .finish { onTest(.released) }
         case .otherKey: action = machine.otherKeyDown()
         case .escape: action = machine.escape()
         case .send: action = machine.send()
         }
         perform(action)
-        // Swallow Esc only when it cancelled a recording.
+        // Whether Esc or the send key did something; when not, the tap puts the key back.
         if case .escape = event { return action == .cancel }
+        if case .send = event { return action == .send }
         return false
     }
 
@@ -248,16 +281,19 @@ final class DictationController {
         guard inFlight == nil else {
             machine.reset()
             overlay.showMessage("Still writing up the last one…", seconds: 1.5)
+            onTest(.failed("Still writing up the last one…"))
             return
         }
         guard ConnectionStore.connection() != nil else {
             machine.reset()
             overlay.showMessage("Connect this Mac at your workspace’s /dictate page")
+            onTest(.failed("Connect this Mac at your workspace’s /dictate page"))
             return
         }
         guard Permissions.microphoneGranted else {
             machine.reset()
             overlay.showMessage("Dictate needs the microphone")
+            onTest(.failed("Dictate needs the microphone"))
             Permissions.requestMicrophone { _ in }
             return
         }
@@ -291,6 +327,7 @@ final class DictationController {
             machine.reset()
             status = .error(error.localizedDescription)
             overlay.showMessage(error.localizedDescription)
+            onTest(.failed(error.localizedDescription))
             return
         }
         status = .recording
@@ -405,7 +442,10 @@ final class DictationController {
         let stream = stream
         self.stream = nil
         guard Double(samples.count) / 16_000 >= Self.minSeconds else {
-            if wasAnnounced { sounds.play(.cancel) }
+            if wasAnnounced {
+                sounds.play(.cancel)
+                onTest(.failed(samples.isEmpty ? "No sound came from the microphone" : "Too short: keep holding the key while you speak"))
+            }
             sendAfterPaste = false
             stream?.cancel()
             overlay.hide()
@@ -468,6 +508,7 @@ final class DictationController {
             glow.finish()
             status = .error("Not connected")
             overlay.showMessage("Connect this Mac at your workspace’s /dictate page")
+            onTest(.failed("Connect this Mac at your workspace’s /dictate page"))
             return
         }
         status = .processing
@@ -539,6 +580,7 @@ final class DictationController {
                 failed = (request, target, samples)
                 status = .error("Couldn’t send the last dictation")
                 overlay.showMessage("Couldn’t reach \(Brand.name) — Retry is in the menu", seconds: 3.5)
+                onTest(.failed("Couldn’t reach \(Brand.name) — Retry is in the menu"))
                 return
             }
             let ms = { (from: Date?) in from.map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1 }
@@ -564,6 +606,7 @@ final class DictationController {
             status = .error("Couldn’t write up the last dictation")
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             overlay.showMessage(message, seconds: 4.5)
+            onTest(.failed(message))
         }
     }
 
@@ -616,6 +659,7 @@ final class DictationController {
         let text = result.text
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             overlay.showMessage("Didn’t catch anything", seconds: 1.5)
+            onTest(.failed("Didn’t catch anything"))
             return
         }
         // Fitted to the text around the cursor off the main thread, then pasted here.
@@ -628,8 +672,10 @@ final class DictationController {
                 // After the paste has landed (R9). Only in the app it started in: Inserter pastes
                 // only there, and copies otherwise.
                 if sending { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Inserter.pressReturn() } }
+                self?.onTest(.text(ms: timings["keyUpToTextMs"] ?? -1))
             case .copied:
                 self?.overlay.showMessage(sending ? "Not sent: you’re in another app. Copied — press ⌘V" : "Copied — press ⌘V")
+                self?.onTest(.failed("Your words were copied, not typed: click in the box, then press ⌘V"))
             }
         }
         // After the paste, so writing history never delays the text.
@@ -655,15 +701,18 @@ final class DictationController {
             failed = (request, target, samples)
             status = .error("Couldn’t send the last dictation")
             overlay.showMessage("Couldn’t reach \(Brand.name) — Retry is in the menu", seconds: 3.5)
+            onTest(.failed("Couldn’t reach \(Brand.name) — Retry is in the menu"))
         } else if dictationError == .notConnected {
             failed = nil
             ConnectionStore.delete()
             status = .error("Not connected")
             overlay.showMessage("Disconnected — connect again at your workspace’s /dictate page", seconds: 3.5)
+            onTest(.failed("Disconnected — connect again at your workspace’s /dictate page"))
         } else {
             failed = nil
             status = .error(dictationError.localizedDescription)
             overlay.showMessage(dictationError.localizedDescription, seconds: 3.5)
+            onTest(.failed(dictationError.localizedDescription))
         }
     }
 

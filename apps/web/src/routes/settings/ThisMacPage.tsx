@@ -24,6 +24,7 @@ import {
   readMacSettings,
   setMacSetting,
 } from '../../lib/macSettings'
+import { DictationKeyTest } from './DictationKeyTest'
 
 const sectionTitle = 'font-display text-[1.6rem] font-semibold tracking-tight'
 const rowClass =
@@ -277,6 +278,9 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
         <div className="py-3">
           <DictateShortcuts compact />
         </div>
+        <DictationKeyTest
+          hotkeyLabel={HOTKEYS.find((h) => h.id === settings.hotkey)?.label ?? 'the dictation key'}
+        />
       </Section>
 
       {settings.screenshots ? (

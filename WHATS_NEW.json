@@ -1,6 +1,29 @@
 {
   "releases": [
     {
+      "version": "0.79.0",
+      "date": "2026-12-09",
+      "notes": [
+        {
+          "text": "Dictate → Models has \"Offline speech on this Mac\" with a Download button (about 530 MB). Once it's on the Mac, offline and \"On this Mac only\" dictations are written up by Cohere Transcribe 2 Nano: more accurate than Apple's speech, 14 languages, no \"uh\"s.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.78.2",
+      "date": "2026-12-09",
+      "notes": [
+        {
+          "text": "Dictating into the middle of a sentence adds a space after a word and none after a space, starts in lower case and leaves off the closing full stop when the sentence carries on. \"I\", acronyms, days, months and your word-list words keep their capitals.",
+          "area": "Mac app"
+        },
+        {
+          "text": "The Dictate button in Check-ins puts your words at the cursor, fitted the same way."
+        }
+      ]
+    },
+    {
       "version": "0.78.1",
       "date": "2026-12-09",
       "notes": [

@@ -89,6 +89,13 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['mic', 'input', 'headset', 'airpods', 'usb', 'audio device'],
   },
   {
+    id: 'mac-dictation-test',
+    title: 'Test dictation key',
+    ...MAC,
+    summary: 'Hold the key and speak to see each step: key seen, mic on, words in.',
+    words: ['test', 'not working', 'shortcut', 'hotkey', 'mic', 'slow', 'check'],
+  },
+  {
     id: 'mac-mode',
     title: 'Mode',
     ...MAC,

@@ -1,51 +1,73 @@
-import AudioToolbox
 import AVFoundation
 import CoreAudio
+import CoreMedia
 import DictateCore
 
-/// The microphone, converted as it records to 16 kHz mono Int16 in memory. A new engine per
-/// dictation, so a microphone plugged in since the last one is the one used, except while a
-/// Bluetooth mic is kept ready (docs/PLAN-dictate-polish.md, R8): then the engine runs on for
-/// `WarmMic.seconds` after a dictation, keeping only the last half second in `PreRoll`, and the
-/// next dictation starts with it.
-final class Recorder {
+/// The microphone, converted as it records to 16 kHz mono Int16 in memory. A new capture session
+/// per dictation, so a microphone plugged in since the last one is the one used.
+///
+/// With a Bluetooth mic, the session keeps running for `WarmMic.seconds` after a dictation, and
+/// the last half second it heard seeds the next one (docs/PLAN-dictate-polish.md, R8).
+///
+/// AVCaptureSession, not AVAudioEngine (docs/PLAN-fast-shortcut.md, R6): the engine pairs the mic
+/// with the Mac's sound output, and while a Bluetooth headset is that output (16 kHz call mode) it
+/// got no audio at all from any other mic (a Logitech BRIO, the MacBook's own), measured Dec 9.
+/// Capture gets every mic, first audio in 140 to 250 ms. Starting and stopping happen on a queue
+/// of their own, so the main thread never waits for the device.
+final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     enum RecorderError: LocalizedError {
         case noMicrophone
 
         var errorDescription: String? { "No microphone is available." }
     }
 
-    /// The level (0…1) of each block as it arrives, on the main thread, while recording.
+    /// The level (0…1) of each block as it arrives, on the main thread.
     var onLevel: ((Float) -> Void)?
-    /// Each block of converted 16 kHz samples as it is ready, on the audio thread (for streaming).
+    /// Each block of converted 16 kHz samples as it is ready, on the capture queue (for streaming).
     var onSamples: (([Int16]) -> Void)?
-
-    private var engine: AVAudioEngine?
-    private var resampler: StreamingResampler?
-    private var samples: [Int16] = []
-    /// Recording a dictation (not only kept ready).
-    private var recording = false
-    private var preRoll = PreRoll()
-    /// The loudest block of the recording so far, counted as it arrives (not when main gets to it).
-    private var peak: Float = 0
-    /// The input the running engine was started on: the picked mic's UID, or nil for the default.
-    private var engineInput: String?
-    private var coolTimer: Timer?
-    private var configObserver: NSObjectProtocol?
-    private let lock = NSLock()
-
-    var isRecording: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return recording
-    }
-
-    /// The mic is open between dictations (R8).
-    var isWarm: Bool { engine != nil && !isRecording }
+    /// The mic is on: the recording's first block arrived (it may still be quiet), with the name
+    /// of the mic that sent it. On the main thread, once per recording.
+    var onFirstAudio: ((String) -> Void)?
+    /// The mic failed or sent nothing for `noAudioAfter` seconds: on the main thread, at most once
+    /// per recording. Capture reports failures by notification, never by throwing.
+    var onNoAudio: (() -> Void)?
+    static let noAudioAfter: TimeInterval = 2.5
 
     /// The microphone picked in Settings → This Mac, by its UID; nil (or one that's unplugged)
     /// records from the Mac's default input.
     var preferredInput: () -> String? = { nil }
+
+    private var session: AVCaptureSession?
+    /// A session kept running between dictations (R8), with the mic it was started on.
+    private var kept: AVCaptureSession?
+    private var sessionInput: String?
+    private var keptInput: String?
+    private var coolTimer: Timer?
+    private var keptObservers: [NSObjectProtocol] = []
+    /// Kept ready: only the last half second, never sent anywhere unless a dictation starts.
+    private var preRoll = PreRoll()
+    /// The loudest block of the recording, counted as it arrives (not when main gets to it).
+    private var peak: Float = 0
+    /// Made at the first block, from the rate the device actually delivers.
+    private var resampler: StreamingResampler?
+    private var samples: [Int16] = []
+    private var recording = false
+    private var heardFirst = false
+    private var toldNoAudio = false
+    /// The output of the recording now under way: blocks from a session still stopping are dropped.
+    private var activeOutput: AVCaptureOutput?
+    private var deviceName = "Microphone"
+    private var observers: [NSObjectProtocol] = []
+    private let lock = NSLock()
+    /// Starts and stops the session, in order, off the main thread.
+    private let control = DispatchQueue(label: "dev.hotsauce.dictate.mic", qos: .userInteractive)
+    /// Where the audio arrives.
+    private let audio = DispatchQueue(label: "dev.hotsauce.dictate.mic.audio", qos: .userInteractive)
+
+    var isRecording: Bool { session != nil }
+
+    /// The mic is open between dictations (R8).
+    var isWarm: Bool { kept != nil }
 
     /// The loudest block of the last recording, including blocks main hasn't seen yet (R11).
     var loudest: Float {
@@ -61,139 +83,118 @@ final class Recorder {
         return TimeInterval(samples.count) / 16_000
     }
 
+    /// The mic dictation would use now: the picked one if it's plugged in, else the default.
+    static func device(uid: String?) -> AVCaptureDevice? {
+        if let uid, let picked = AVCaptureDevice(uniqueID: uid) { return picked }
+        return AVCaptureDevice.default(for: .audio)
+    }
+
     /// Starts recording. Returns true when it started from a mic kept ready, with the half second
     /// before the press already in.
     @discardableResult
     func start() throws -> Bool {
+        // A recording still under way is thrown away; a mic kept ready stays for the check below.
+        if session != nil { cancel() }
         coolTimer?.invalidate()
         coolTimer = nil
-        if engine != nil, !isRecording, engine?.isRunning == true, engineInput == preferredInput() {
+        let choice = preferredInput()
+        if let kept, keptInput == choice, kept.isRunning {
+            self.kept = nil
+            keptObservers.forEach(NotificationCenter.default.removeObserver)
+            keptObservers = []
             lock.lock()
             samples = preRoll.drain()
             samples.reserveCapacity(16_000 * 30)
             peak = 0
             recording = true
+            heardFirst = true
+            toldNoAudio = false
             // The half second before the press goes to the stream first, ahead of any live block.
             if !samples.isEmpty { onSamples?(samples) }
+            let name = deviceName
             lock.unlock()
+            session = kept
+            sessionInput = choice
+            DispatchQueue.main.async { [weak self] in self?.onFirstAudio?(name) }
             return true
         }
         shutDown()
-        let engine = AVAudioEngine()
-        let input = engine.inputNode
-        let choice = preferredInput()
-        if let uid = choice, var device = AudioInputs.deviceID(uid: uid), let unit = input.audioUnit {
-            // Before the format is read: it's the chosen device's.
-            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioDeviceID>.size))
-        }
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { throw RecorderError.noMicrophone }
-        let resampler = StreamingResampler(inputRate: format.sampleRate)
+        guard let device = Self.device(uid: preferredInput()) else { throw RecorderError.noMicrophone }
+        let session = AVCaptureSession()
+        let input = try AVCaptureDeviceInput(device: device)
+        guard session.canAddInput(input) else { throw RecorderError.noMicrophone }
+        session.addInput(input)
+        let output = AVCaptureAudioDataOutput()
+        output.audioSettings = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 16_000,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 32,
+            AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsNonInterleaved: false,
+        ]
+        output.setSampleBufferDelegate(self, queue: audio)
+        guard session.canAddOutput(output) else { throw RecorderError.noMicrophone }
+        session.addOutput(output)
         lock.lock()
         samples = []
         samples.reserveCapacity(16_000 * 30)
+        resampler = nil
         preRoll = PreRoll()
         peak = 0
         recording = true
+        heardFirst = false
+        toldNoAudio = false
+        activeOutput = output
+        deviceName = device.localizedName
         lock.unlock()
-        input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
-            guard let self else { return }
-            let mono = Self.mono(buffer)
-            let converted = resampler.process(mono)
-            let level = StreamingResampler.level(mono)
-            self.lock.lock()
-            let recording = self.recording
-            if recording {
-                self.samples.append(contentsOf: converted)
-                self.peak = max(self.peak, level)
-                // Under the lock, so a warm start's pre-roll always reaches the stream first.
-                self.onSamples?(converted)
-            } else {
-                // Kept ready: only the last half second, never sent anywhere.
-                self.preRoll.append(converted)
-            }
-            self.lock.unlock()
-            guard recording else { return }
-            DispatchQueue.main.async { self.onLevel?(level) }
+        self.session = session
+        sessionInput = choice
+        let center = NotificationCenter.default
+        observers = [AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification].map {
+            center.addObserver(forName: $0, object: session, queue: .main) { [weak self] _ in self?.reportNoAudio(output) }
         }
-        engine.prepare()
-        do {
-            try engine.start()
-        } catch {
-            input.removeTap(onBus: 0)
-            lock.lock()
-            recording = false
-            lock.unlock()
-            throw error
-        }
-        self.engine = engine
-        self.resampler = resampler
-        engineInput = choice
-        // The mic was unplugged or changed: a warm engine is let go (a recording carries on as before).
-        configObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
-        ) { [weak self] _ in
-            guard let self, self.isWarm else { return }
-            self.shutDown()
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.noAudioAfter) { [weak self] in self?.reportNoAudio(output) }
+        control.async { session.startRunning() }
         return false
     }
 
-    /// Stops recording and returns everything recorded. `keepWarm`: the mic stays open for
-    /// `WarmMic.seconds`, ready for the next dictation (R8).
+    /// On main: tells `onNoAudio` once, if `output`'s recording is still under way and silent.
+    private func reportNoAudio(_ output: AVCaptureOutput) {
+        lock.lock()
+        let tell = recording && activeOutput === output && !heardFirst && !toldNoAudio
+        if tell { toldNoAudio = true }
+        lock.unlock()
+        if tell { onNoAudio?() }
+    }
+
+    /// Stops and returns everything recorded. `keepWarm`: the mic stays open for `WarmMic.seconds`,
+    /// ready for the next dictation (R8).
     func stop(keepWarm: Bool = false) -> [Int16] {
-        guard engine != nil, isRecording else {
+        guard let session else {
             if !keepWarm { shutDown() }
             return []
         }
-        guard keepWarm else {
-            let out = finish()
-            shutDown()
+        self.session = nil
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        if keepWarm {
+            lock.lock()
+            recording = false
+            preRoll = PreRoll()
+            let out = samples
+            samples = []
+            lock.unlock()
+            keep(session)
             return out
         }
-        lock.lock()
-        recording = false
-        let out = samples
-        samples = []
-        lock.unlock()
-        coolTimer?.invalidate()
-        coolTimer = Timer.scheduledTimer(withTimeInterval: WarmMic.seconds, repeats: false) { [weak self] _ in
-            self?.shutDown()
-        }
-        return out
-    }
-
-    /// Stops and throws the recording away; the mic is let go too.
-    func cancel(keepWarm: Bool = false) {
-        _ = stop(keepWarm: keepWarm)
-    }
-
-    /// Closes the mic, recording or not.
-    func shutDown() {
-        coolTimer?.invalidate()
-        coolTimer = nil
-        if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
-        configObserver = nil
-        guard let engine else { return }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-        self.engine = nil
-        resampler = nil
-        engineInput = nil
-        lock.lock()
-        recording = false
-        samples = []
-        preRoll = PreRoll()
-        lock.unlock()
-    }
-
-    /// The recording with the resampler's last few samples.
-    private func finish() -> [Int16] {
-        guard let resampler else { return [] }
+        control.async { session.stopRunning() }
         lock.lock()
         defer { lock.unlock() }
         recording = false
-        let tail = resampler.finish()
+        activeOutput = nil
+        let tail = resampler?.finish() ?? []
+        resampler = nil
         onSamples?(tail)
         samples.append(contentsOf: tail)
         let out = samples
@@ -201,33 +202,127 @@ final class Recorder {
         return out
     }
 
-    /// Whether the mic dictation would use now is Bluetooth (AirPods and other headsets).
-    var inputIsBluetooth: Bool {
-        let device = preferredInput().flatMap(AudioInputs.deviceID(uid:)) ?? AudioInputs.defaultInput()
-        guard let device else { return false }
-        return AudioInputs.isBluetooth(device)
+    /// Stops and throws the recording away.
+    func cancel(keepWarm: Bool = false) {
+        _ = stop(keepWarm: keepWarm)
     }
+
+    /// Keeps `session` running between dictations; the next half second fills the pre-roll.
+    private func keep(_ session: AVCaptureSession) {
+        kept = session
+        keptInput = sessionInput
+        let center = NotificationCenter.default
+        // The mic failed or was unplugged: it's let go (a recording reports it as before).
+        keptObservers = [
+            center.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: .main) { [weak self] _ in self?.shutDown() },
+            center.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: .main) { [weak self] _ in self?.shutDown() },
+            center.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: nil, queue: .main) { [weak self] _ in self?.shutDown() },
+        ]
+        coolTimer?.invalidate()
+        coolTimer = Timer.scheduledTimer(withTimeInterval: WarmMic.seconds, repeats: false) { [weak self] _ in
+            self?.shutDown()
+        }
+    }
+
+    /// Closes a mic kept ready. A recording carries on.
+    func shutDown() {
+        coolTimer?.invalidate()
+        coolTimer = nil
+        keptObservers.forEach(NotificationCenter.default.removeObserver)
+        keptObservers = []
+        guard let kept else { return }
+        self.kept = nil
+        keptInput = nil
+        control.async { kept.stopRunning() }
+        lock.lock()
+        if !recording {
+            activeOutput = nil
+            resampler = nil
+        }
+        preRoll = PreRoll()
+        lock.unlock()
+    }
+
+    /// The mic dictation would use now, as CoreAudio knows it.
+    private var inputDevice: AudioDeviceID? {
+        Self.device(uid: preferredInput()).flatMap { AudioInputs.deviceID(uid: $0.uniqueID) }
+            ?? AudioInputs.defaultInput()
+    }
+
+    /// Whether the mic dictation would use now is Bluetooth (AirPods and other headsets).
+    var inputIsBluetooth: Bool { inputDevice.map(AudioInputs.isBluetooth) ?? false }
 
     /// Whether the mic dictation would use now is the Mac's own (R13).
-    var inputIsBuiltIn: Bool {
-        let device = preferredInput().flatMap(AudioInputs.deviceID(uid:)) ?? AudioInputs.defaultInput()
-        guard let device else { return false }
-        return AudioInputs.isBuiltIn(device)
+    var inputIsBuiltIn: Bool { inputDevice.map(AudioInputs.isBuiltIn) ?? false }
+
+    // MARK: AVCaptureAudioDataOutputSampleBufferDelegate
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard let (mono, rate) = Self.mono(sampleBuffer), !mono.isEmpty else { return }
+        let level = StreamingResampler.level(mono)
+        lock.lock()
+        guard output === activeOutput else {
+            lock.unlock()
+            return
+        }
+        let resampler = self.resampler ?? StreamingResampler(inputRate: rate)
+        self.resampler = resampler
+        let converted = resampler.process(mono)
+        guard recording else {
+            // Kept ready (R8): only the last half second.
+            preRoll.append(converted)
+            lock.unlock()
+            return
+        }
+        samples.append(contentsOf: converted)
+        peak = max(peak, level)
+        // Under the lock, so the stream gets blocks in order and none after `stop`'s tail.
+        onSamples?(converted)
+        let first = !heardFirst
+        heardFirst = true
+        let name = deviceName
+        lock.unlock()
+        DispatchQueue.main.async { [weak self] in
+            if first { self?.onFirstAudio?(name) }
+            self?.onLevel?(level)
+        }
     }
 
-    private static func mono(_ buffer: AVAudioPCMBuffer) -> [Float] {
-        guard let data = buffer.floatChannelData else { return [] }
-        let frames = Int(buffer.frameLength)
-        let channels = Int(buffer.format.channelCount)
-        if buffer.format.isInterleaved {
-            let all = UnsafeBufferPointer(start: data[0], count: frames * channels)
-            return (0..<frames).map { frame in
-                var sum: Float = 0
-                for c in 0..<channels { sum += all[frame * channels + c] }
-                return sum / Float(channels)
+    /// The block as mono floats, with its sample rate: 16 kHz mono float as asked, or whatever the
+    /// device gave if it didn't follow the settings (float or 16-bit, any number of channels).
+    static func mono(_ sampleBuffer: CMSampleBuffer) -> ([Float], Double)? {
+        guard let description = CMSampleBufferGetFormatDescription(sampleBuffer),
+              let format = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee,
+              format.mFormatID == kAudioFormatLinearPCM, format.mSampleRate > 0,
+              let block = CMSampleBufferGetDataBuffer(sampleBuffer)
+        else { return nil }
+        let length = CMBlockBufferGetDataLength(block)
+        var bytes = [UInt8](repeating: 0, count: length)
+        guard CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: &bytes) == kCMBlockBufferNoErr else { return nil }
+        let channels = max(Int(format.mChannelsPerFrame), 1)
+        let isFloat = format.mFormatFlags & kAudioFormatFlagIsFloat != 0
+        let nonInterleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0
+        let values: [Float] = bytes.withUnsafeBytes { raw in
+            if isFloat, format.mBitsPerChannel == 32 {
+                return Array(raw.bindMemory(to: Float.self))
             }
+            if !isFloat, format.mBitsPerChannel == 16 {
+                return raw.bindMemory(to: Int16.self).map { Float($0) / 32_768 }
+            }
+            return []
         }
-        let perChannel = (0..<channels).map { Array(UnsafeBufferPointer(start: data[$0], count: frames)) }
-        return StreamingResampler.downmix(perChannel)
+        guard !values.isEmpty else { return nil }
+        if channels == 1 { return (values, format.mSampleRate) }
+        let frames = values.count / channels
+        if nonInterleaved {
+            let perChannel = (0..<channels).map { c in Array(values[(c * frames)..<((c + 1) * frames)]) }
+            return (StreamingResampler.downmix(perChannel), format.mSampleRate)
+        }
+        let mono = (0..<frames).map { frame in
+            var sum: Float = 0
+            for c in 0..<channels { sum += values[frame * channels + c] }
+            return sum / Float(channels)
+        }
+        return (mono, format.mSampleRate)
     }
 }

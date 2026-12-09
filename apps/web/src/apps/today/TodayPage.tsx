@@ -24,6 +24,7 @@ import { useSession } from '../../state/session'
 import { TourHost } from '../../tour/TourHost'
 import { MeetingsPageHeader } from '../meetings/components/common'
 import { RecapBanner } from '../meetings/recap/RecapBanner'
+import { OfflineModelCard } from './OfflineModelCard'
 import { SkyScenePicker } from './sky/SkyScenePicker'
 import { TodaySky } from './sky/TodaySky'
 import { TodayClock, TodayGreeting, useMinuteClock } from './TodayHeader'
@@ -152,6 +153,8 @@ export default function TodayPage() {
               <MacAppCard />
             </div>
           ) : null}
+          {/* Inside the Mac app only: the offline speech model, until it's on the Mac. */}
+          {view && layouts.shown ? <OfflineModelCard /> : null}
           {/* At the bottom, small: arranging Today is occasional, so it stays out of the way. */}
           {view && layouts.shown && !layouts.draft ? <EditBar {...layouts} /> : null}
         </div>

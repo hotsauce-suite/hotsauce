@@ -40,7 +40,7 @@ export function dictationHandlers(opts: {
     cleanupAvailable: true,
     models: {
       speech: 'Deepgram Nova-3',
-      offline: 'Apple, on the Mac',
+      offline: 'Cohere Transcribe 2 Nano or Apple, on the Mac',
       fast: 'Claude Haiku 5.5',
       careful: 'Claude Sonnet 5.5',
     },
