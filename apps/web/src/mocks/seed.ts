@@ -1,7 +1,7 @@
 import type { Author } from '../api/types'
 import type { FakeRepo, FakeUser } from './fakeRepo'
 import longHandbook from './fixtures/long.md?raw'
-import { seedPersonalMeetings, seedTeamMeetings } from './meetingSeed'
+import { seedMeetingFolders, seedPersonalMeetings, seedTeamMeetings } from './meetingSeed'
 
 export const PRIYA: Author = { name: 'Priya Natarajan', email: 'priya@example.test' }
 export const SAM: Author = { name: 'Sam Okafor', email: 'sam@example.test' }
@@ -263,6 +263,9 @@ export function seedPersonal(repo: FakeRepo, user: FakeUser): void {
     'docs: seed personal space',
   )
   seedPersonalMeetings(repo, user.handle, author)
+  // The live demo files two earlier Acme calls (docs/PLAN-meeting-folders.md R12); tests that
+  // count meetings see the three above alone.
+  if (import.meta.env.MODE === 'demo') seedMeetingFolders(repo, user.handle, author)
 }
 
 export function seed(repo: FakeRepo): void {

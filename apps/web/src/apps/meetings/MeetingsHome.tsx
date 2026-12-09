@@ -27,6 +27,8 @@ import { ActionItems } from './ActionItems'
 import { MeetingsPageHeader, primaryButton, secondaryButton } from './components/common'
 import { PrepCard } from './components/PrepCard'
 import { useNow } from './components/RecordingIndicator'
+import { FolderSuggestionChip, MoveToFolderButton } from './folders/Folders'
+import { suggestionFor, useMeetingFolders } from './folders/store'
 import { attendeeName, dayKey, dayLabel, startOfDay, timeLabel } from './format'
 import { useMeetingList } from './useMeetingList'
 
@@ -545,9 +547,7 @@ function Filters({
         if (email !== session.me?.principal.email) people.set(email, attendeeName(a))
       }
       for (const c of m.companies) companies.add(c)
-      // A folder is a directory under meetings/ above the year/month ones.
-      const folder = m.path.slice(0, m.path.lastIndexOf('/')).replace(/\/\d{4}\/\d{2}$/, '')
-      if (folder.startsWith('meetings/')) folders.add(folder)
+      if (m.folder) folders.add(m.folder)
     }
     return {
       people: [...people].sort((a, b) => a[1].localeCompare(b[1])),
@@ -617,7 +617,7 @@ function Filters({
           <option value="">Every folder</option>
           {options.folders.map((f) => (
             <option key={f} value={f}>
-              {f.slice('meetings/'.length)}
+              {f}
             </option>
           ))}
         </select>
@@ -626,12 +626,13 @@ function Filters({
   )
 }
 
-function MeetingList({
+export function MeetingList({
   list,
   status,
   onRetry,
   now,
   searching = false,
+  inFolder = false,
 }: {
   list: MeetingSummary[]
   status: 'loading' | 'ready' | 'error'
@@ -639,8 +640,11 @@ function MeetingList({
   now: number
   /** The list is what the row's search found. */
   searching?: boolean
+  /** A folder's page: rows don't repeat its name, and an empty one says so. */
+  inFolder?: boolean
 }) {
   const session = useSession()
+  const folders = useMeetingFolders()
   useListKeys()
   const dated = list.filter((m) => m.date)
   return (
@@ -652,6 +656,10 @@ function MeetingList({
         searching ? (
           <EmptyState icon="calendar" title="No meetings match that" testId="meetings-no-match">
             Search looks at meeting names and who was there.
+          </EmptyState>
+        ) : inFolder ? (
+          <EmptyState icon="folder" title="Nothing in this folder yet" testId="folder-empty">
+            Use the folder button on a meeting, or its Add to suggestion, to file it here.
           </EmptyState>
         ) : (
           <EmptyState icon="calendar" title="No meetings here yet" testId="meetings-empty">
@@ -665,32 +673,56 @@ function MeetingList({
             {dayLabel(group.day, new Date(now))}
           </h3>
           <ul className="divide-y divide-ash/60 rounded-xl border border-ash bg-paper-raised/50">
-            {group.items.map((m) => (
-              <li key={`${m.space}:${m.path}`}>
-                <Link
-                  to={meetingUrl(m.space, m.path)}
-                  data-testid="meeting-item"
-                  data-list-item
-                  data-path={m.path}
-                  className="flex items-center gap-4 px-4 py-3 hover:bg-paper-raised"
+            {group.items.map((m) => {
+              const suggestion = suggestionFor(folders.suggestions, m.space, m.path)
+              return (
+                <li
+                  key={`${m.space}:${m.path}`}
+                  className="group flex items-center gap-2 pr-3 hover:bg-paper-raised"
                 >
-                  <span className="w-16 shrink-0 text-sm text-ink-faint tabular-nums">
-                    {timeLabel(new Date(m.date))}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium text-ink">{m.title}</span>
-                    <span className="block truncate text-sm text-ink-soft">
-                      {m.attendees.map(attendeeName).join(', ') || 'No attendees'}
-                      {m.duration_min !== null ? ` · ${m.duration_min} min` : ''}
+                  <Link
+                    to={meetingUrl(m.space, m.path)}
+                    data-testid="meeting-item"
+                    data-list-item
+                    data-path={m.path}
+                    className="flex min-w-0 flex-1 items-center gap-4 py-3 pl-4"
+                  >
+                    <span className="w-16 shrink-0 text-sm text-ink-faint tabular-nums">
+                      {timeLabel(new Date(m.date))}
                     </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-ink">{m.title}</span>
+                      <span className="block truncate text-sm text-ink-soft">
+                        {m.attendees.map(attendeeName).join(', ') || 'No attendees'}
+                        {m.duration_min !== null ? ` · ${m.duration_min} min` : ''}
+                      </span>
+                    </span>
+                    <span className="hidden shrink-0 items-center gap-2 text-xs text-ink-faint sm:flex">
+                      {m.hasTranscript ? <Icon name="transcript" className="size-3.5" /> : null}
+                      {m.folder && !inFolder ? (
+                        <span className="inline-flex items-center gap-1" data-testid="row-folder">
+                          <Icon name="folder" className="size-3.5" />
+                          {m.folder}
+                        </span>
+                      ) : null}
+                      {session.spaceLabel(m.space)}
+                    </span>
+                  </Link>
+                  {suggestion && !m.folder ? (
+                    <FolderSuggestionChip suggestion={suggestion} onFiled={() => onRetry()} />
+                  ) : null}
+                  <span className="opacity-100 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 sm:opacity-0">
+                    <MoveToFolderButton
+                      variant="row"
+                      space={m.space}
+                      path={m.path}
+                      current={m.folder}
+                      onMoved={() => onRetry()}
+                    />
                   </span>
-                  <span className="hidden shrink-0 items-center gap-2 text-xs text-ink-faint sm:flex">
-                    {m.hasTranscript ? <Icon name="transcript" className="size-3.5" /> : null}
-                    {session.spaceLabel(m.space)}
-                  </span>
-                </Link>
-              </li>
-            ))}
+                </li>
+              )
+            })}
           </ul>
         </div>
       ))}

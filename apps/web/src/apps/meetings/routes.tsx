@@ -40,6 +40,10 @@ export const meetingsRoutes: RouteObject[] = [
     lazy: async () => ({ Component: (await import('./booking/BookingLinks')).default }),
   },
   {
+    path: 'folder/:space/:name',
+    lazy: async () => ({ Component: (await import('./folders/FolderPage')).default }),
+  },
+  {
     path: ':space/*',
     lazy: async () => ({ Component: (await import('./MeetingNote')).default }),
   },

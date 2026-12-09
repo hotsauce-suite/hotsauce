@@ -1,12 +1,16 @@
-import { parseFrontmatter } from '@hotsauce/format'
+import { folderOf, parseFrontmatter } from '@hotsauce/format'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { HotsauceApiError } from '../../../api/client'
 import { type AudioTrack, meetingsApi } from '../../../api/meetings'
 import { Icon } from '../../../components/Icon'
 import { NEEDS_CONNECTION } from '../../../components/Offline'
 import type { DocumentHandle } from '../../../hooks/useDocument'
 import { useOnline } from '../../../lib/connection'
+import { meetingUrl } from '../../../lib/paths'
 import { emailOf, PersonLinks } from '../../people/PersonLinks'
+import { FolderSuggestionChip, MoveToFolderButton } from '../folders/Folders'
+import { suggestionFor, useMeetingFolders } from '../folders/store'
 import { attendeeName, dayLabel, timeLabel } from '../format'
 import { TemplateSelect, useTemplates } from './common'
 import { VoiceNoteActions } from './VoiceNoteActions'
@@ -77,6 +81,16 @@ export function MeetingHeader({
   const [picked, setPicked] = useState<string | null>(null)
   const template = picked ?? meta.template ?? 'general'
   const [phase, setPhase] = useState<Phase>({ name: 'idle' })
+  const navigate = useNavigate()
+  const { suggestions } = useMeetingFolders()
+  const suggestion = suggestionFor(suggestions, space, path)
+  const folder = folderOf(path)
+  /** Saves what's on screen before the note moves, then follows it to its new address. */
+  const saveFirst = async () => {
+    const saved = await doc.commit()
+    return saved !== 'conflict' && saved !== 'error'
+  }
+  const follow = (to: string) => navigate(meetingUrl(space, to), { replace: true })
 
   const enhance = async (force: boolean) => {
     setPhase({ name: 'enhancing' })
@@ -163,6 +177,19 @@ export function MeetingHeader({
               {enhancing ? 'Enhancing…' : meta.enhanced ? 'Re-enhance' : 'Enhance'}
             </button>
           </div>
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-2" data-testid="meeting-folder-row">
+          <MoveToFolderButton
+            space={space}
+            path={path}
+            current={folder}
+            register
+            beforeMove={saveFirst}
+            onMoved={follow}
+          />
+          {suggestion && folder === null ? (
+            <FolderSuggestionChip suggestion={suggestion} beforeMove={saveFirst} onFiled={follow} />
+          ) : null}
         </div>
         {meta.template === 'voice-note' && !enhancing ? (
           <VoiceNoteActions doc={doc} space={space} path={path} />
