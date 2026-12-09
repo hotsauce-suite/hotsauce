@@ -54,6 +54,9 @@ if let index = CommandLine.arguments.firstIndex(of: "--render-screenshot-overlay
 if CommandLine.arguments.contains("--edge-glow-demo") {
     exit(MainActor.assumeIsolated { EdgeGlowDemo.run(arguments: CommandLine.arguments) })
 }
+if let index = CommandLine.arguments.firstIndex(of: "--download-speech-model"), index + 1 < CommandLine.arguments.count {
+    exit(SpeechModelProbe.download(into: CommandLine.arguments[index + 1]))
+}
 if CommandLine.arguments.contains("--on-device-file") {
     exit(OnDeviceProbe.run(arguments: CommandLine.arguments))
 }

@@ -80,3 +80,27 @@
   16 kHz mono float `audioSettings` reads any mic; device UIDs are the same as Core Audio's.
 - To test a mic on a real Mac without the app: `HotsauceDictate --meeting-audio-probe 3
   --dictation-mic --mic <UID>` (UIDs from `AVCaptureDevice.DiscoverySession` or This Mac's list).
+
+## A downloadable offline speech model (Dec 2026, docs/PLAN-offline-speech-model.md)
+
+- Check the weights' licence and the Swift package's optional parts, not just the package's
+  licence: FluidAudio is Apache-2.0, but its default traits pull in a GPL-derived lexicon (TTS)
+  and a prebuilt binary. Depending with `traits: []` drops them, and traits need swift-tools 6.2.
+- Pin the package to a commit when the model files you need (the Neural Engine-safe exports) are
+  newer than its last tag, and pin the model download to a Hugging Face revision with a SHA-256
+  per file, so neither moves under you.
+- The async `URLSession.download(for:delegate:)` doesn't report bytes as they arrive. For a
+  progress bar use a download task with a `URLSessionDownloadDelegate` (`didWriteData`), and wrap
+  it in `withTaskCancellationHandler` so Cancel really stops the transfer.
+- Racing a model call against a timeout with a task group still waits for the loser: a cold model
+  load blocked the timeout for minutes. Resume a continuation once from whichever finishes first.
+- GitHub's macOS runners are virtual Macs with no Neural Engine: a Core ML model compiled for it
+  can hang there on first load. Run the CI check on CPU/GPU (an env var the app reads), give every
+  probe its own time limit, and print each step's output so a hang is visible.
+- A page that polls the Mac while a download runs must stop polling when it stops asking (card
+  closed, bridge gone), or the timer outlives the reason for it.
+- `accent-color` doesn't colour a `<progress>` in Chrome; style `::-webkit-progress-value` and
+  `::-moz-progress-bar` instead.
+- To check a Mac-only web screen in a real browser, inject a fake
+  `window.webkit.messageHandlers.<name>` with Playwright's `addInitScript` before the page loads,
+  and press Escape to clear the demo's welcome dialog before clicking.
