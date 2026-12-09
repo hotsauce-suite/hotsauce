@@ -11,13 +11,16 @@ import UserNotifications
 @MainActor
 final class ServerNoticesPoller {
     private let suite: SuiteWindow
+    /// Whether the app's own meeting reminders are on (Reminders.swift): then the suite sends none.
+    private let ownMeetings: () -> Bool
     private var timer: Timer?
     private var running = false
     /// Keeps App Nap from stretching the 30 s check past the 90 s the server counts the app running.
     private var activity: NSObjectProtocol?
 
-    init(suite: SuiteWindow) {
+    init(suite: SuiteWindow, ownMeetings: @escaping () -> Bool) {
         self.suite = suite
+        self.ownMeetings = ownMeetings
     }
 
     func start() {
@@ -54,7 +57,7 @@ final class ServerNoticesPoller {
     private func fetch(server: URL) async {
         let key = ServerNotices.cursorKey(server: server)
         let saved = UserDefaults.standard.object(forKey: key) as? NSNumber
-        guard let result = await suite.apiGet(ServerNotices.path(after: saved?.int64Value)),
+        guard let result = await suite.apiGet(ServerNotices.path(after: saved?.int64Value, ownMeetings: ownMeetings())),
               result.status == 200, let body = result.body,
               let reply = ServerNotices.decode(body)
         else { return }

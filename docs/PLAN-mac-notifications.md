@@ -18,7 +18,9 @@ chasing Chrome, the Mac app now shows the server's notifications itself while it
 3. While a member's Mac app is running, their browsers that could be on that Mac (subscribed from
    a Mac, or, for subscriptions from before platforms were kept, Chrome's push service when the
    member has no subscription known to be on a Mac) don't get the notification. Phones and other
-   computers still do. Meeting reminders stay with the browser: the app makes its own.
+   computers still do. Meeting reminders too: the app shows its own (with Join) when its meeting
+   reminders are on and says so with `own=meetings`, so the suite keeps none for it; otherwise
+   it shows the suite's. A meeting reminder the app missed by more than 5 minutes is dropped.
 4. A notification a browser on the Mac already took (the app wasn't running) isn't shown again
    by the app when it comes back; one the browser failed to take is.
 5. Settings' "Send test notification" always goes to the browsers, never the app.

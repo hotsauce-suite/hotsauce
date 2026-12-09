@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var musicMenu = MusicMenu(suite: { [unowned self] in self.suite })
     private lazy var reminders = Reminders(suite: suite) { [weak self] in self?.settings.meetingReminders ?? false }
     /// The suite's own notifications, shown by the app (docs/PLAN-mac-notifications.md).
-    private lazy var serverNotices = ServerNoticesPoller(suite: suite)
+    private lazy var serverNotices = ServerNoticesPoller(suite: suite) { [weak self] in self?.settings.meetingReminders ?? false }
     /// Screen breaks over every display, with or without the window (docs/PLAN-breaks.md B12).
     private let breaks = BreakController()
     /// A `CallDetector` on macOS 14.2+ (stored untyped for the availability check).

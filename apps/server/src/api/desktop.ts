@@ -27,9 +27,9 @@ export function desktopRoutes(deps: AppDeps) {
        */
       .get('/desktop/notifications', valid('query', NoticesQuery), (c) => {
         const principal = sessionOnly(c.get('principal'))
-        const { after } = c.req.valid('query')
+        const { after, own } = c.req.valid('query')
         const notices = deps.meetings.macNotices
-        notices.seen(principal.userId)
+        notices.seen(principal.userId, own === 'meetings')
         const { cursor, notices: list } = notices.since(principal.userId, after)
         c.header('Cache-Control', 'no-store')
         return c.json({
@@ -40,4 +40,8 @@ export function desktopRoutes(deps: AppDeps) {
   )
 }
 
-const NoticesQuery = z.object({ after: z.coerce.number().int().nonnegative().optional() })
+const NoticesQuery = z.object({
+  after: z.coerce.number().int().nonnegative().optional(),
+  /** `meetings`: the app makes its own meeting reminders (its setting is on). */
+  own: z.enum(['meetings']).optional(),
+})
