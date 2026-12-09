@@ -78,11 +78,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         breaks.start()
         suite.updateState = { [weak self] in self?.updater.state ?? .none }
         suite.installUpdate = { [weak self] in self?.installUpdate() }
-        // A pushed new build (docs/PLAN-mac-update-push.md): at most one check every 30 seconds,
-        // however many pages ask.
+        // A pushed new build (docs/PLAN-mac-update-push.md R3): at most one check every 30 seconds,
+        // however many pages ask; one that comes sooner checks when the 30 seconds are up, since
+        // the check just before may have seen the build before this one.
         suite.checkForUpdate = { [weak self] in
-            guard let self, UpdateCheck.due(lastCheck: self.lastUpdateCheck, now: Date(), every: 30) else { return }
-            self.checkForUpdate()
+            guard let self, !self.pushedCheckWaiting else { return }
+            let last = self.lastUpdateCheck ?? .distantPast
+            let wait = max(0, 30 - Date().timeIntervalSince(last))
+            self.pushedCheckWaiting = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.pushedCheckWaiting = false
+                    self?.checkForUpdate()
+                }
+            }
         }
         updater.onChange = { [weak self] in self?.updateStateChanged($0) }
         reminders.installUpdate = { [weak self] in self?.installUpdate() }
@@ -1019,6 +1028,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// `report` (Check for Updates…) hears what the check found, failures included.
     /// When the app last asked the server, for the check after waking.
     private var lastUpdateCheck: Date?
+    /// A pushed check is waiting out the 30 seconds after the last one.
+    private var pushedCheckWaiting = false
 
     private func checkForUpdate(report: (@MainActor (UpdateCheck.Outcome) -> Void)? = nil) {
         lastUpdateCheck = Date()
