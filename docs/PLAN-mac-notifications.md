@@ -16,10 +16,11 @@ chasing Chrome, the Mac app now shows the server's notifications itself while it
    to start, so a new app doesn't replay the day. Each call marks the member's Mac app running
    for 90 seconds.
 3. While a member's Mac app is running, their browsers that could be on that Mac (subscribed from
-   a Mac, or, for subscriptions from before platforms were kept, Chrome's push service) don't get
-   the notification. Phones and other computers still do.
-4. A notification a browser on the Mac already showed (the app wasn't running) isn't shown again
-   by the app when it comes back.
+   a Mac, or, for subscriptions from before platforms were kept, Chrome's push service when the
+   member has no subscription known to be on a Mac) don't get the notification. Phones and other
+   computers still do. Meeting reminders stay with the browser: the app makes its own.
+4. A notification a browser on the Mac already took (the app wasn't running) isn't shown again
+   by the app when it comes back; one the browser failed to take is.
 5. Settings' "Send test notification" always goes to the browsers, never the app.
 6. Subscribing records the browser's platform from its User-Agent.
 7. The Mac app checks every 30 seconds through its signed-in page, only while macOS allows its

@@ -138,3 +138,30 @@ describe('MacNotices', () => {
     expect(notices.since('u1', start).notices).toHaveLength(1)
   })
 })
+
+describe('MacAwareSender, edge cases', () => {
+  it('leaves meeting reminders to the browser, since the app makes its own', async () => {
+    const { browsers, notices, sendAll } = setup([sub(CHROME_EP, 'u1', 'mac')])
+    const start = notices.since('u1', undefined).cursor
+    notices.seen('u1')
+    await sendAll({ ...briefcast, tag: 'meeting-abc', url: '/meetings' })
+    expect(browsers.sent).toHaveLength(1)
+    expect(notices.since('u1', start).notices).toEqual([])
+  })
+
+  it("keeps an old Chrome subscription when the member's Mac browser is known", async () => {
+    const phone = 'https://fcm.googleapis.com/fcm/send/old-android'
+    const { browsers, notices, sendAll } = setup([sub(CHROME_EP, 'u1', 'mac'), sub(phone, 'u1')])
+    notices.seen('u1')
+    await sendAll(briefcast)
+    expect(browsers.sent.map((s) => s.endpoint)).toEqual([phone])
+  })
+
+  it('lets the app show one the Mac browser failed to take', async () => {
+    const { browsers, notices, sendAll } = setup([sub(CHROME_EP, 'u1', 'mac')])
+    const start = notices.since('u1', undefined).cursor
+    browsers.gone.add(CHROME_EP)
+    await sendAll(briefcast)
+    expect(notices.since('u1', start).notices).toHaveLength(1)
+  })
+})

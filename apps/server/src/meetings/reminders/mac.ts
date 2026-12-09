@@ -46,17 +46,28 @@ export function platformOf(userAgent: string | undefined): PushPlatform | undefi
 
 /**
  * Whether a subscription could be the browser on the member's Mac. One made before platforms were
- * recorded counts when it's Chrome's push service: that is the common case (a Mac's Chrome), and a
- * visit to Settings there records the real platform.
+ * recorded counts when it's Chrome's push service (the common case: a Mac's Chrome) and the member
+ * has no browser known to be on a Mac; a visit to Settings there records the real platform.
  */
-export function maybeOnMac(platform: PushPlatform | undefined, endpoint: string): boolean {
+export function maybeOnMac(
+  platform: PushPlatform | undefined,
+  endpoint: string,
+  memberHasMac = false,
+): boolean {
   if (platform) return platform === 'mac'
+  if (memberHasMac) return false
   try {
     return new URL(endpoint).hostname === 'fcm.googleapis.com'
   } catch {
     return false
   }
 }
+
+/**
+ * Meeting reminders stay with the browser: the Mac app makes its own, with Join and Take notes
+ * (Reminders.swift), so a second copy from here would show twice.
+ */
+const BROWSER_ONLY_TAGS = /^meeting-/
 
 export class MacNotices {
   readonly #now: () => number
@@ -139,16 +150,28 @@ export class MacAwareSender implements PushSender {
     payload: ReminderPayload,
     opts?: PushOptions,
   ): Promise<'sent' | 'gone'> {
-    const subscriber = (await this.store.subscribers()).find(
-      (s) => s.subscription.endpoint === subscription.endpoint,
-    )
-    if (subscriber && !opts?.browserOnly) {
-      const { userId } = subscriber.principal
-      const onMac = maybeOnMac(subscriber.platform, subscription.endpoint)
-      const skip = onMac && this.mac.active(userId)
-      this.mac.add(userId, payload, onMac && !skip)
-      if (skip) return 'sent'
+    const all = await this.store.subscribers()
+    const subscriber = all.find((s) => s.subscription.endpoint === subscription.endpoint)
+    if (!subscriber || opts?.browserOnly || BROWSER_ONLY_TAGS.test(payload.tag)) {
+      return this.inner.send(subscription, payload, opts)
     }
-    return this.inner.send(subscription, payload, opts)
+    const { userId } = subscriber.principal
+    const memberHasMac = all.some((s) => s.principal.userId === userId && s.platform === 'mac')
+    const onMac = maybeOnMac(subscriber.platform, subscription.endpoint, memberHasMac)
+    if (onMac && this.mac.active(userId)) {
+      this.mac.add(userId, payload, false)
+      return 'sent'
+    }
+    let result: 'sent' | 'gone'
+    try {
+      result = await this.inner.send(subscription, payload, opts)
+    } catch (err) {
+      // The browser didn't show it: the app still can.
+      this.mac.add(userId, payload, false)
+      throw err
+    }
+    // Only a Mac browser that took it counts as having shown it.
+    this.mac.add(userId, payload, onMac && result === 'sent')
+    return result
   }
 }

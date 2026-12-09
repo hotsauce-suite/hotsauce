@@ -13,12 +13,17 @@ final class ServerNoticesPoller {
     private let suite: SuiteWindow
     private var timer: Timer?
     private var running = false
+    /// Keeps App Nap from stretching the 30 s check past the 90 s the server counts the app running.
+    private var activity: NSObjectProtocol?
 
     init(suite: SuiteWindow) {
         self.suite = suite
     }
 
     func start() {
+        if activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Notifications")
+        }
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: ServerNotices.interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
