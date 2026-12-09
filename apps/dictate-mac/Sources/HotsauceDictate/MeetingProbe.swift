@@ -16,6 +16,12 @@ enum MeetingProbe {
             .flatMap { $0 + 1 < arguments.count ? Double(arguments[$0 + 1]) : nil } ?? 4
         if arguments.contains("--dictation-mic") {
             let recorder = Recorder()
+            // `--mic <UID>`: a picked mic, as Settings → This Mac would pass it.
+            let mic = arguments.firstIndex(of: "--mic").flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
+            recorder.preferredInput = { mic }
+            let began = Date()
+            var firstAudioMs = -1
+            recorder.onFirstAudio = { _ in firstAudioMs = Int(Date().timeIntervalSince(began) * 1000) }
             do { try recorder.start() } catch {
                 print(#"{"error":"\#(error)"}"#)
                 return 1
@@ -23,7 +29,7 @@ enum MeetingProbe {
             RunLoop.main.run(until: Date().addingTimeInterval(seconds))
             let samples = recorder.stop()
             let peak = samples.map { abs(Int($0)) }.max() ?? 0
-            print(#"{"dictationMic":{"samples":\#(samples.count),"peak":\#(peak)}}"#)
+            print(#"{"dictationMic":{"samples":\#(samples.count),"peak":\#(peak),"firstAudioMs":\#(firstAudioMs)}}"#)
             return 0
         }
         var bytes: [String: Int] = ["me": 0, "them": 0]

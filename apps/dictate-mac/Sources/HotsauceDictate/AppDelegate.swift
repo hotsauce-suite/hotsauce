@@ -113,10 +113,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         controller.willRecord = { [weak self] in self?.suite.holdMusic(.dictate, true) }
+        // Settings → This Mac → Test dictation key (docs/PLAN-fast-shortcut.md, R7).
+        controller.onTest = { [weak self] event in self?.suite.tellDictationTest(event) }
         updateIcon()
 
         monitor.handler = { [weak self] event in self?.controller.handle(event) ?? false }
-        monitor.isSendKey = { [weak self] keyCode, flags in self?.controller.isSendKey(keyCode: keyCode, flags: flags) ?? false }
+        // Asked on the key tap's thread, which never waits for this one (docs/PLAN-fast-shortcut.md).
+        monitor.isSendKey = { keyCode, flags in DictatePrefs.sendKey().matches(keyCode: keyCode, flags: flags) }
+        controller.onArmedChange = { [weak self] recording, sendReady in
+            self?.monitor.updateArmed {
+                $0.recording = recording
+                $0.sendReady = sendReady
+            }
+        }
+        screenshots.onCapturingChange = { [weak self] capturing in self?.monitor.updateArmed { $0.capturing = capturing } }
         monitor.screenshotShortcut = screenshots.shortcut
         monitor.screenshotHandler = { [weak self] key in self?.screenshots.handle(key) ?? false }
         screenshots.showMessage = { [weak self] in self?.controller.showMessage($0) }

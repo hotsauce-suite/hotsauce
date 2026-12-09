@@ -61,6 +61,26 @@
   (people stop talking first). Stopping the mic at once cut that word off; keep listening ~0.5 s
   after the send key (`SendKey.tailSeconds`, `SEND_TAIL_MS`, kept equal by a test).
 
+## Slow or dead shortcut: read the Mac before guessing (Dec 9)
+- The app keeps its last 20 timings in `defaults read dev.hotsauce.dictate timings` and logs them
+  under subsystem `dev.hotsauce.dictate`. A Remote Control session that only reads those, plus
+  `log show` for Core Audio, found the cause in minutes; the code alone pointed at the wrong build.
+- A Bluetooth headset as input (Bose, AirPods) makes macOS switch it to call mode on every mic
+  start. That can stall about 3 s and fail ("SetBluetoothAudioFormatAndWait … timed out",
+  "iounit configuration changed > stopping the engine"), and those presses save no timing at all.
+- The CGEventTap used to run on the main run loop and started the mic inside its callback, so every
+  key on the Mac waited for the mic. The tap now has its own thread and never waits for main: Esc and
+  the send key are decided from `TapArming`, a snapshot main keeps current. A first try that asked
+  main with a timeout still stalled typing (the default send key is Space) and ran slow work while
+  the tap waited. New tap event types: use `deliver(_:)`, never call `handler` from the tap thread.
+- AVAudioEngine pairs its input with the Mac's sound output in one aggregate device. With a
+  Bluetooth headset in call mode (16 kHz) as the output, it got zero audio from a USB webcam mic or
+  the MacBook mic, and first threw "Format mismatch" (the node reported the headset's format). A
+  picked mic had probably never worked for anyone on a Bluetooth output. AVCaptureSession with
+  16 kHz mono float `audioSettings` reads any mic; device UIDs are the same as Core Audio's.
+- To test a mic on a real Mac without the app: `HotsauceDictate --meeting-audio-probe 3
+  --dictation-mic --mic <UID>` (UIDs from `AVCaptureDevice.DiscoverySession` or This Mac's list).
+
 ## A downloadable offline speech model (Dec 2026, docs/PLAN-offline-speech-model.md)
 
 - Check the weights' licence and the Swift package's optional parts, not just the package's

@@ -195,6 +195,41 @@ describe('Microphone for dictation (R14)', () => {
   })
 })
 
+describe('Test dictation key (docs/PLAN-fast-shortcut.md R7)', () => {
+  const tell = (detail: object) =>
+    act(() => {
+      window.dispatchEvent(new CustomEvent('hotsauce:dictation-test', { detail }))
+    })
+
+  it('lights each step as the Mac app reports it', async () => {
+    show(new FakeMac())
+    await ready()
+    const test = screen.getByTestId('mac-dictation-test')
+    expect(within(test).getByText('Waiting for you to hold Right Option (⌥)')).toBeInTheDocument()
+    expect(within(test).getByLabelText('Dictate here to test')).toBeInTheDocument()
+    tell({ stage: 'pressed' })
+    tell({ stage: 'listening', mic: 'Logitech BRIO', ms: 250 })
+    tell({ stage: 'released' })
+    tell({ stage: 'text', ms: 330 })
+    expect(within(test).getByText('Key seen')).toBeInTheDocument()
+    expect(
+      within(test).getByText('Logitech BRIO heard you 250 ms after the press'),
+    ).toBeInTheDocument()
+    expect(within(test).getByText('Words in 330 ms after you let go')).toBeInTheDocument()
+    expect(screen.queryByTestId('mac-dictation-test-slow')).toBeNull()
+  })
+
+  it('says where it stopped, and when the mic is slow', async () => {
+    show(new FakeMac())
+    await ready()
+    tell({ stage: 'pressed' })
+    tell({ stage: 'listening', mic: 'BoseQCBox', ms: 3100 })
+    tell({ stage: 'failed', message: 'No sound came from the microphone' })
+    expect(screen.getByTestId('mac-dictation-test-slow')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('No sound came from the microphone')
+  })
+})
+
 describe('while the Mac answers', () => {
   it('keeps the control in use focused and takes one change at a time', async () => {
     const mac = new FakeMac()
