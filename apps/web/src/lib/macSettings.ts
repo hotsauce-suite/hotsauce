@@ -25,6 +25,14 @@ export const QUIET_AUDIO = [
   { id: 'lower', label: 'Lower it' },
   { id: 'mute', label: 'Mute it' },
 ] as const
+/** A mouse side button as the dictation key (docs/PLAN-dictate-polish.md, R15). */
+export const MOUSE_BUTTONS = [
+  { id: 'off', label: 'Off' },
+  { id: 'back', label: 'Back side button' },
+  { id: 'forward', label: 'Forward side button' },
+] as const
+export type MouseButton = (typeof MOUSE_BUTTONS)[number]['id']
+
 export type QuietAudio = (typeof QUIET_AUDIO)[number]['id']
 
 /** What the Mac reports. */
@@ -61,6 +69,8 @@ export interface MacSettings {
   quietAudio: QuietAudio | null
   /** Keep a Bluetooth mic ready between dictations (docs/PLAN-dictate-polish.md, R10); null from an app that predates it. */
   keepMicReady: boolean | null
+  /** A mouse side button as the dictation key (R15); null from an app that predates it. */
+  mouseButton: MouseButton | null
 }
 
 export interface MacScreenshotSettings {
@@ -92,6 +102,7 @@ export interface MacSettingValues {
   screenshotPreview: boolean
   quietAudio: QuietAudio
   keepMicReady: boolean
+  mouseButton: MouseButton
 }
 
 export type MacSettingKey = keyof MacSettingValues
@@ -217,6 +228,9 @@ export function parseMacSettings(reply: unknown): MacSettings | null {
       ? (r.quietAudio as QuietAudio)
       : null,
     keepMicReady: typeof r.keepMicReady === 'boolean' ? r.keepMicReady : null,
+    mouseButton: MOUSE_BUTTONS.some((b) => b.id === r.mouseButton)
+      ? (r.mouseButton as MouseButton)
+      : null,
   }
 }
 

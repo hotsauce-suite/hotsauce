@@ -7,7 +7,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = Settings()
     private let historyStore = HistoryStore()
     private lazy var controller = DictationController(settings: settings, history: historyStore)
-    private lazy var monitor = HotkeyMonitor(hotkey: settings.hotkey)
+    private lazy var monitor: HotkeyMonitor = {
+        let monitor = HotkeyMonitor(hotkey: settings.hotkey)
+        monitor.mouseButton = MouseButton.saved()
+        return monitor
+    }()
     lazy var screenshots = ScreenshotController()
     lazy var recentScreenshotsMenu = RecentScreenshotsMenu { [unowned self] in self.screenshots }
     private let onboarding = OnboardingWindow()
@@ -307,6 +311,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     // Only one this Mac has now; anything else keeps the choice as it was.
                     if uid == nil || AudioInputs.all().contains(where: { $0.id == uid }) { self.settings.microphoneUID = uid }
                 case let .quietAudio(choice): self.settings.quietAudio = choice
+                case let .mouseButton(button):
+                    MouseButton.save(button)
+                    self.monitor.mouseButton = button
                 case let .keepMicReady(on):
                     WarmMic.set(on)
                     if !on { self.controller.letMicGo() }
@@ -382,6 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             snapshot.screenshots = self.screenshots.settingsSnapshot
             snapshot.quietAudio = self.settings.quietAudio
             snapshot.keepMicReady = WarmMic.isOn()
+            snapshot.mouseButton = MouseButton.saved()
             done(snapshot)
         }
     }
@@ -1170,6 +1178,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// A deep link opens its path in the window; a connect link connects, asking first; a
     /// browser sign-in's callback signs the window in, if this app started that sign-in.
     private func openAppLink(_ text: String) {
+        // hotsauce://dictate/start and the like (docs/PLAN-dictate-polish.md, R14).
+        if let url = URL(string: text), let link = DictateLink.parse(url) {
+            controller.handle(link: link)
+            return
+        }
+        // hotsauce:// is read like the app's older scheme.
+        let text = URL(string: text).map { DictateLink.normalized($0).absoluteString } ?? text
         if let url = URL(string: text), BrowserSignIn.callback(url) != nil {
             guard let ticket = browserSignIn?.ticket(from: url) else {
                 controller.showMessage("That sign-in expired — press Sign in with your browser again")

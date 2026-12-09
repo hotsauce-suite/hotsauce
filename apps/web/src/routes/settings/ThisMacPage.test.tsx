@@ -329,3 +329,18 @@ describe('Keep the mic ready (docs/PLAN-dictate-polish.md R10)', () => {
     expect(screen.queryByTestId('mac-keepMicReady')).toBeNull()
   })
 })
+
+describe('Dictate with a mouse button (docs/PLAN-dictate-polish.md R15)', () => {
+  it('picks a side button on the Mac', async () => {
+    const mac = new FakeMac()
+    show(mac)
+    await ready()
+    const pick = screen.getByLabelText('Dictate with a mouse button')
+    expect(pick).toHaveValue('off')
+    await userEvent.selectOptions(pick, 'forward')
+    expect(mac.requests).toContainEqual({ type: 'set', key: 'mouseButton', value: 'forward' })
+    await waitFor(() =>
+      expect(screen.getByLabelText('Dictate with a mouse button')).toHaveValue('forward'),
+    )
+  })
+})

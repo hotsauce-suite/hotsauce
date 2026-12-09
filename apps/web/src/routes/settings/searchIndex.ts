@@ -110,6 +110,20 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['music', 'volume', 'mute', 'duck', 'quiet', 'spotify', 'youtube', 'audio'],
   },
   {
+    id: 'mac-keep-mic-ready',
+    title: 'Keep the mic ready for Bluetooth headsets',
+    ...MAC,
+    summary: 'Keeps AirPods listening between dictations so first words aren’t cut off.',
+    words: ['airpods', 'bluetooth', 'headset', 'first words', 'cut off', 'mic', 'microphone'],
+  },
+  {
+    id: 'mac-mouse-button',
+    title: 'Dictate with a mouse button',
+    ...MAC,
+    summary: 'Use a mouse side button as the dictation key.',
+    words: ['mouse', 'side button', 'back button', 'forward button', 'hotkey', 'shortcut'],
+  },
+  {
     id: 'mac-send-key',
     title: 'Send key',
     ...MAC,

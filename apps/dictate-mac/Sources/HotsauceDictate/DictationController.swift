@@ -85,6 +85,7 @@ final class DictationController {
             }
         }
         refreshChoices()
+        watchFrontApp()
         // A mic kept ready is let go when the Mac sleeps or the screen locks (R8).
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
@@ -144,6 +145,47 @@ final class DictationController {
     }
 
     var isRecording: Bool { machine.isRecording }
+
+    // MARK: Links (docs/PLAN-dictate-polish.md, R14)
+
+    /// The last app in front other than this one: opening a link can bring this app forward, and
+    /// the words belong in the app the member was in.
+    private var lastOtherApp: NSRunningApplication?
+
+    /// Starts watching which app is in front. Called once.
+    private func watchFrontApp() {
+        lastOtherApp = Self.otherApp(NSWorkspace.shared.frontmostApplication)
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated {
+                if let app = Self.otherApp(app) { self?.lastOtherApp = app }
+            }
+        }
+    }
+
+    private static func otherApp(_ app: NSRunningApplication?) -> NSRunningApplication? {
+        guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
+        return app
+    }
+
+    /// The app to dictate into: the one in front, or the one before this app came forward.
+    private var frontApp: NSRunningApplication? {
+        Self.otherApp(NSWorkspace.shared.frontmostApplication) ?? lastOtherApp
+    }
+
+    /// The next start comes from a link.
+    private var startedByLink = false
+
+    /// `hotsauce://dictate/start`, `/stop`, `/toggle`, `/cancel`.
+    func handle(link: DictateLink) {
+        let action = machine.link(link)
+        startedByLink = action == .start
+        // Opening the link brought this app forward: give the front back to the member's app.
+        if action != .none, NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier {
+            lastOtherApp?.activate()
+        }
+        perform(action)
+    }
 
     /// Dictation history on this Mac (never uploaded); the main window reads it too.
     let history: HistoryStore
@@ -212,7 +254,10 @@ final class DictationController {
             Permissions.requestMicrophone { _ in }
             return
         }
-        target = NSWorkspace.shared.frontmostApplication
+        // A key press dictates into whatever is in front, this app's own window included; a link
+        // into the app the member was in before the link brought this one forward.
+        target = startedByLink ? frontApp : NSWorkspace.shared.frontmostApplication
+        startedByLink = false
         loadChoices()
         route = SpeechRouting.choose(networkUp: NetworkWatch.shared.isUp, serverFailedAt: serverFailedAt, now: Date(), keepOnMac: keptOnMac)
         // For the next one: the member may have changed it on the web since.

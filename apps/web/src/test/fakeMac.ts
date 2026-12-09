@@ -174,6 +174,7 @@ export function defaultMacSettings(): MacSettings {
     historyDays: 30,
     quietAudio: 'off',
     keepMicReady: true,
+    mouseButton: 'off',
     microphoneChoice: null,
     microphones: [
       { id: 'BuiltInMicrophoneDevice', name: 'MacBook Pro Microphone' },

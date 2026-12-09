@@ -6,6 +6,7 @@ import {
   HOTKEYS,
   hasMacSettings,
   type MacSettings,
+  MOUSE_BUTTONS,
   parseMacSettings,
   parseScreenshotSettings,
   QUIET_AUDIO,
@@ -28,6 +29,7 @@ const settingsArb: fc.Arbitrary<MacSettings> = fc.record({
   historyDays: fc.constantFrom(...HISTORY_DAYS),
   quietAudio: fc.option(fc.constantFrom(...QUIET_AUDIO.map((q) => q.id)), { nil: null }),
   keepMicReady: fc.option(fc.boolean(), { nil: null }),
+  mouseButton: fc.option(fc.constantFrom(...MOUSE_BUTTONS.map((b) => b.id)), { nil: null }),
   microphoneChoice: fc.option(fc.string(), { nil: null }),
   microphones: fc.array(fc.record({ id: fc.string(), name: fc.string() })),
   permissions: fc.record({

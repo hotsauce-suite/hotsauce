@@ -28,6 +28,8 @@ public enum MacSettingsBridge {
         case quietAudio(QuietAudio)
         /// Keep a Bluetooth mic ready between dictations (docs/PLAN-dictate-polish.md, R10).
         case keepMicReady(Bool)
+        /// A mouse side button as the dictation key (R15).
+        case mouseButton(MouseButton)
     }
 
     /// One of the Mac's microphones, as Settings lists it.
@@ -118,6 +120,7 @@ public enum MacSettingsBridge {
         case "screenshotPreview": return flag(value).map(Change.screenshotPreview)
         case "quietAudio": return string(value).flatMap(QuietAudio.init(rawValue:)).map(Change.quietAudio)
         case "keepMicReady": return flag(value).map(Change.keepMicReady)
+        case "mouseButton": return string(value).flatMap(MouseButton.init(rawValue:)).map(Change.mouseButton)
         case "historyDays":
             guard let days = number(value), historyDays.contains(days) else { return nil }
             return .historyDays(days)
@@ -174,6 +177,8 @@ public enum MacSettingsBridge {
         public var quietAudio: QuietAudio = .off
         /// Keep a Bluetooth mic ready between dictations (docs/PLAN-dictate-polish.md, R10).
         public var keepMicReady = true
+        /// A mouse side button as the dictation key (R15).
+        public var mouseButton: MouseButton = .off
 
         public struct Screenshots: Equatable, Sendable {
             public var shortcut: ScreenshotShortcut
@@ -231,6 +236,7 @@ public enum MacSettingsBridge {
             if let screenshots { reply["screenshots"] = screenshots.reply }
             reply["quietAudio"] = quietAudio.rawValue
             reply["keepMicReady"] = keepMicReady
+            reply["mouseButton"] = mouseButton.rawValue
             return reply
         }
 

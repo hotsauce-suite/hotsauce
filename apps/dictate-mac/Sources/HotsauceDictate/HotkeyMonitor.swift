@@ -20,6 +20,9 @@ final class HotkeyMonitor {
     var isSendKey: (_ keyCode: Int64, _ flags: UInt64) -> Bool = { _, _ in false }
 
     var hotkey: Hotkey
+    /// A mouse side button that works as the dictation key (docs/PLAN-dictate-polish.md, R15).
+    var mouseButton: MouseButton = .off
+    private var mouseButtonIsDown = false
     /// Called on the main thread. For `.escape`, return true to swallow the key.
     var handler: (Event) -> Bool = { _ in false }
 
@@ -59,6 +62,7 @@ final class HotkeyMonitor {
             stop()
         }
         let mask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
+            | (1 << CGEventType.otherMouseDown.rawValue) | (1 << CGEventType.otherMouseUp.rawValue)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -86,6 +90,7 @@ final class HotkeyMonitor {
         tap = nil
         source = nil
         hotkeyIsDown = false
+        mouseButtonIsDown = false
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -137,6 +142,17 @@ final class HotkeyMonitor {
             // Key repeats of a held key aren't new shortcuts.
             if !repeated { _ = handler(.otherKey) }
             return Unmanaged.passUnretained(event)
+        case .otherMouseDown, .otherMouseUp:
+            // The picked side button is the dictation key, and never reaches the app (R15).
+            let button = event.getIntegerValueField(.mouseEventButtonNumber)
+            guard mouseButton.matches(buttonNumber: button) else { return Unmanaged.passUnretained(event) }
+            let down = type == .otherMouseDown
+            if down != mouseButtonIsDown {
+                mouseButtonIsDown = down
+                let time = TimeInterval(event.timestamp) / 1_000_000_000
+                _ = handler(down ? .keyDown(time) : .keyUp(time))
+            }
+            return nil
         default:
             return Unmanaged.passUnretained(event)
         }
