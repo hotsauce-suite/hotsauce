@@ -189,8 +189,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             MainActor.assumeIsolated { self?.pruneHistory() }
         }
         checkForUpdate()
-        updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3_600, repeats: true) { [weak self] _ in
+        updateTimer = Timer.scheduledTimer(withTimeInterval: UpdateCheck.interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkForUpdate() }
+        }
+        // Switching to the app checks too, so a build published minutes ago is offered at once.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, UpdateCheck.due(lastCheck: self.lastUpdateCheck, now: Date(), every: UpdateCheck.onActivate) else { return }
+                self.checkForUpdate()
+            }
         }
         // Timers don't count sleep, so a Mac that sleeps every night could go days without a
         // check; check again a minute after waking (the network is back by then) when it's due.

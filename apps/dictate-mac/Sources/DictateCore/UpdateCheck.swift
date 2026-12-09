@@ -34,10 +34,21 @@ public enum UpdateCheck {
         public let action: Action
     }
 
-    /// After waking: check when the last check was over an hour ago (or never happened).
-    public static func dueOnWake(lastCheck: Date?, now: Date, every interval: TimeInterval = 3_600) -> Bool {
+    /// How often the app asks its server for a newer build while the Mac is awake. The server
+    /// learns of a new build within ten minutes, so one shows up in about 15 (one small request).
+    public static let interval: TimeInterval = 15 * 60
+    /// Switching to the app checks too, when the last check is this old.
+    public static let onActivate: TimeInterval = 5 * 60
+
+    /// Check when the last check is at least `interval` old (or never happened).
+    public static func due(lastCheck: Date?, now: Date, every interval: TimeInterval) -> Bool {
         guard let lastCheck else { return true }
         return now.timeIntervalSince(lastCheck) >= interval
+    }
+
+    /// After waking: check when the last check is a whole interval old.
+    public static func dueOnWake(lastCheck: Date?, now: Date) -> Bool {
+        due(lastCheck: lastCheck, now: now, every: interval)
     }
 
     /// "0.62.4 (build 140)", "0.62.4", or nil.

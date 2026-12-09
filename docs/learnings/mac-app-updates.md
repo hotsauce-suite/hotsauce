@@ -52,3 +52,9 @@ Learnings from the Granola-style app menu (`docs/PLAN-mac-app-menu.md`).
   new number (`scripts/next-release.mjs`), and Settings names the build if it ever happens again.
 - If you add anything that tells a person about an update, check it on a same-version, newer-build
   case too; the menu and alerts still name only the version.
+
+- **Six hours felt broken.** Morgan merges several Mac builds a day and saw "not offering me the
+  most recent app" an hour after a release. The server already knew within ten minutes; the app
+  asked every six hours. A 15-minute check plus one on switching to the app (throttled to 5
+  minutes) costs one tiny JSON request to the member's own server and fixes it without a push
+  channel. Tell people about Hotsauce → Check for Updates… in the meantime.

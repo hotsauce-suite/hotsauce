@@ -55,7 +55,14 @@ struct UpdateCheckTests {
     @Test func checksAfterWakingWhenDue() {
         let now = Date(timeIntervalSince1970: 1_000_000)
         #expect(UpdateCheck.dueOnWake(lastCheck: nil, now: now))
-        #expect(UpdateCheck.dueOnWake(lastCheck: now.addingTimeInterval(-3_600), now: now))
+        #expect(UpdateCheck.dueOnWake(lastCheck: now.addingTimeInterval(-15 * 60), now: now))
         #expect(!UpdateCheck.dueOnWake(lastCheck: now.addingTimeInterval(-600), now: now))
+    }
+
+    @Test func checksOftenEnoughForANewBuildWithinAQuarterHour() {
+        #expect(UpdateCheck.interval == 15 * 60)
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        #expect(UpdateCheck.due(lastCheck: now.addingTimeInterval(-UpdateCheck.onActivate), now: now, every: UpdateCheck.onActivate))
+        #expect(!UpdateCheck.due(lastCheck: now.addingTimeInterval(-60), now: now, every: UpdateCheck.onActivate))
     }
 }
