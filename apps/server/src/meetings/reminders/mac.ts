@@ -64,14 +64,19 @@ export function maybeOnMac(
 }
 
 /**
- * Meeting reminders stay with the browser: the Mac app makes its own, with Join and Take notes
- * (Reminders.swift), so a second copy from here would show twice.
+ * Meeting reminders. While the Mac app runs they never show in the Mac's browser either; the app
+ * shows them itself, its own (with Join and Take notes, Reminders.swift) when its meeting
+ * reminders are on, else these. A reminder is worthless once the meeting has started, so one the
+ * app missed (asleep) is dropped after a few minutes.
  */
-const BROWSER_ONLY_TAGS = /^meeting-/
+const MEETING_TAG = /^meeting-/
+const MEETING_STALE_MS = 5 * 60_000
 
 export class MacNotices {
   readonly #now: () => number
   readonly #seen = new Map<string, number>()
+  /** Members whose Mac app makes its own meeting reminders. */
+  readonly #ownMeetings = new Set<string>()
   readonly #notices = new Map<string, MacNotice[]>()
   #next: number
 
@@ -81,9 +86,16 @@ export class MacNotices {
     this.#next = now()
   }
 
-  /** The Mac app checked in for this member. */
-  seen(userId: string): void {
+  /** The Mac app checked in for this member, saying whether it makes its own meeting reminders. */
+  seen(userId: string, ownMeetings = false): void {
     this.#seen.set(userId, this.#now())
+    if (ownMeetings) this.#ownMeetings.add(userId)
+    else this.#ownMeetings.delete(userId)
+  }
+
+  /** Whether this member's Mac app makes its own meeting reminders. */
+  ownsMeetings(userId: string): boolean {
+    return this.#ownMeetings.has(userId)
   }
 
   /** Whether this member's Mac app is running. */
@@ -128,7 +140,9 @@ export class MacNotices {
     const newer = all.filter((n) => n.id > after)
     return {
       cursor: Math.max(after, ...newer.map((n) => n.id)),
-      notices: newer.filter((n) => !n.inBrowser),
+      notices: newer.filter(
+        (n) => !n.inBrowser && !(MEETING_TAG.test(n.tag) && now - n.at > MEETING_STALE_MS),
+      ),
     }
   }
 }
@@ -152,12 +166,15 @@ export class MacAwareSender implements PushSender {
   ): Promise<'sent' | 'gone'> {
     const all = await this.store.subscribers()
     const subscriber = all.find((s) => s.subscription.endpoint === subscription.endpoint)
-    if (!subscriber || opts?.browserOnly || BROWSER_ONLY_TAGS.test(payload.tag)) {
-      return this.inner.send(subscription, payload, opts)
-    }
+    if (!subscriber || opts?.browserOnly) return this.inner.send(subscription, payload, opts)
     const { userId } = subscriber.principal
     const memberHasMac = all.some((s) => s.principal.userId === userId && s.platform === 'mac')
     const onMac = maybeOnMac(subscriber.platform, subscription.endpoint, memberHasMac)
+    if (MEETING_TAG.test(payload.tag) && this.mac.ownsMeetings(userId)) {
+      // The app reminds of meetings itself: never a second copy, from here or the Mac's browser.
+      if (onMac && this.mac.active(userId)) return 'sent'
+      return this.inner.send(subscription, payload, opts)
+    }
     if (onMac && this.mac.active(userId)) {
       this.mac.add(userId, payload, false)
       return 'sent'

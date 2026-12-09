@@ -32,9 +32,12 @@ public enum ServerNotices {
     public static let interval: TimeInterval = 30
 
     /// The check, from the last cursor; without one, the server only says where to start.
-    public static func path(after cursor: Int64?) -> String {
-        guard let cursor else { return "/api/desktop/notifications" }
-        return "/api/desktop/notifications?after=\(cursor)"
+    /// `ownMeetings`: the app makes its own meeting reminders, so the suite sends none.
+    public static func path(after cursor: Int64?, ownMeetings: Bool = false) -> String {
+        var query: [String] = []
+        if let cursor { query.append("after=\(cursor)") }
+        if ownMeetings { query.append("own=meetings") }
+        return "/api/desktop/notifications" + (query.isEmpty ? "" : "?" + query.joined(separator: "&"))
     }
 
     public static func decode(_ data: Data) -> ServerNoticesReply? {

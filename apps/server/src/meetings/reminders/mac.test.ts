@@ -140,13 +140,32 @@ describe('MacNotices', () => {
 })
 
 describe('MacAwareSender, edge cases', () => {
-  it('leaves meeting reminders to the browser, since the app makes its own', async () => {
+  it("quiets the Mac's browser for meetings when the app makes its own reminders", async () => {
+    const phone = sub(APPLE_EP, 'u1', 'ios')
+    const { browsers, notices, sendAll } = setup([sub(CHROME_EP, 'u1', 'mac'), phone])
+    const start = notices.since('u1', undefined).cursor
+    notices.seen('u1', true)
+    await sendAll({ ...briefcast, tag: 'meeting-abc', url: '/meetings' })
+    expect(browsers.sent.map((s) => s.endpoint)).toEqual([APPLE_EP])
+    expect(notices.since('u1', start).notices).toEqual([])
+  })
+
+  it('shows meeting reminders in the app when its own are off', async () => {
     const { browsers, notices, sendAll } = setup([sub(CHROME_EP, 'u1', 'mac')])
     const start = notices.since('u1', undefined).cursor
-    notices.seen('u1')
+    notices.seen('u1', false)
     await sendAll({ ...briefcast, tag: 'meeting-abc', url: '/meetings' })
-    expect(browsers.sent).toHaveLength(1)
-    expect(notices.since('u1', start).notices).toEqual([])
+    expect(browsers.sent).toEqual([])
+    expect(notices.since('u1', start).notices.map((n) => n.tag)).toEqual(['meeting-abc'])
+  })
+
+  it('drops a meeting reminder the app missed for more than a few minutes', async () => {
+    const { notices, sendAll, clock } = setup([sub(APPLE_EP, 'u1', 'ios')])
+    const start = notices.since('u1', undefined).cursor
+    await sendAll({ ...briefcast, tag: 'meeting-abc', url: '/meetings' })
+    await sendAll(briefcast)
+    clock.advance(6 * 60_000)
+    expect(notices.since('u1', start).notices.map((n) => n.tag)).toEqual([briefcast.tag])
   })
 
   it("keeps an old Chrome subscription when the member's Mac browser is known", async () => {

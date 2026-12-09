@@ -9,6 +9,8 @@ import Testing
     @Test func asksFromTheLastCursor() {
         #expect(ServerNotices.path(after: nil) == "/api/desktop/notifications")
         #expect(ServerNotices.path(after: 42) == "/api/desktop/notifications?after=42")
+        #expect(ServerNotices.path(after: 42, ownMeetings: true) == "/api/desktop/notifications?after=42&own=meetings")
+        #expect(ServerNotices.path(after: nil, ownMeetings: true) == "/api/desktop/notifications?own=meetings")
     }
 
     @Test func readsTheServersReply() {
