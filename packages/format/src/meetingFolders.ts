@@ -10,6 +10,33 @@ const ROOT = SPACE_LAYOUT.meetings
 const YEAR = /^\d{4}$/
 export const FOLDER_NAME_MAX = 60
 
+/** Mail providers whose domain says nothing about where someone works. */
+export const PERSONAL_MAIL_DOMAINS: ReadonlySet<string> = new Set([
+  'aol.com',
+  'fastmail.com',
+  'gmail.com',
+  'gmx.com',
+  'gmx.de',
+  'googlemail.com',
+  'hey.com',
+  'hotmail.com',
+  'hotmail.co.uk',
+  'icloud.com',
+  'live.com',
+  'mac.com',
+  'me.com',
+  'msn.com',
+  'outlook.com',
+  'pm.me',
+  'proton.me',
+  'protonmail.com',
+  'qq.com',
+  'yahoo.com',
+  'yahoo.co.uk',
+  'yandex.com',
+  'zoho.com',
+])
+
 /** A folder name tidied (trimmed, single spaces), or what's wrong with it. */
 export function checkFolderName(raw: string): { name: string } | { problem: string } {
   const name = raw.trim().replace(/\s+/g, ' ')
@@ -18,6 +45,7 @@ export function checkFolderName(raw: string): { name: string } | { problem: stri
     return { problem: `Keep folder names to ${FOLDER_NAME_MAX} characters` }
   }
   if (YEAR.test(name)) return { problem: 'A folder can’t be named like a year' }
+  if (name.toLowerCase() === 'meetings') return { problem: 'Pick a name other than Meetings' }
   if (name.startsWith('.') || !/^[\p{L}\p{N} &'’(),.+_-]+$/u.test(name)) {
     return { problem: "Use letters, numbers, spaces and & ' ( ) , . + _ - in folder names" }
   }
@@ -93,8 +121,13 @@ export const MIN_MATCHES = 2
  */
 export function alike(a: SuggestNote, b: SuggestNote, viewer: string): boolean {
   if (a.series && a.series === b.series) return true
-  const companies = new Set(a.companies.map((c) => c.trim().toLowerCase()).filter(Boolean))
-  if (b.companies.some((c) => companies.has(c.trim().toLowerCase()))) return true
+  // gmail.com and the like say nothing about who someone works for.
+  const work = (n: SuggestNote) =>
+    n.companies
+      .map((c) => c.trim().toLowerCase())
+      .filter((c) => c !== '' && !PERSONAL_MAIL_DOMAINS.has(c))
+  const companies = new Set(work(a))
+  if (work(b).some((c) => companies.has(c))) return true
   const me = viewer.trim().toLowerCase()
   const people = (n: SuggestNote) =>
     new Set(n.attendees.map(emailOf).filter((e) => e !== '' && e !== me))

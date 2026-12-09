@@ -207,6 +207,7 @@ export {
   filedPath,
   folderOf,
   MIN_MATCHES,
+  PERSONAL_MAIL_DOMAINS,
   type SuggestNote,
   suggestFolders,
   suggestNote,

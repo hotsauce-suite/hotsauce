@@ -64,10 +64,10 @@ describe('Meetings sidebar folders (R8)', () => {
     expect(mockApi().repo.space('ada').files.has('meetings/Board/.gitkeep')).toBe(true)
   })
 
-  it('renames a folder and removes one, putting its meetings back', async () => {
+  it('renames a folder and removes one, putting its meetings back; the open page follows', async () => {
     await seedFolders()
     const user = userEvent.setup()
-    renderApp('/meetings')
+    const { router } = renderApp('/meetings/folder/ada/Acme')
     const section = await sidebarFolders()
     await within(section).findAllByTestId('meeting-folder')
 
@@ -83,6 +83,9 @@ describe('Meetings sidebar folders (R8)', () => {
           .map((f) => f.dataset.folder),
       ).toEqual(['Acme Corp', 'Hiring']),
     )
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/meetings/folder/ada/Acme%20Corp'),
+    )
 
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     await user.click(within(section).getAllByTestId('meeting-folder-menu')[0] as HTMLElement)
@@ -97,6 +100,7 @@ describe('Meetings sidebar folders (R8)', () => {
           .map((f) => f.dataset.folder),
       ).toEqual(['Hiring']),
     )
+    await waitFor(() => expect(router.state.location.pathname).toBe('/meetings'))
     const files = [...mockApi().repo.space('ada').files.keys()]
     expect(
       files.filter((p) => p.includes('acme-pilot-scoping')).every((p) => !p.includes('Acme Corp')),

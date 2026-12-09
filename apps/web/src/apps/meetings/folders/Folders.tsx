@@ -1,10 +1,11 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { HotsauceApiError } from '../../../api/client'
 import { meetingsApi } from '../../../api/meetings'
 import type { FolderSuggestion, MeetingFolder } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
 import { below, Menu, type MenuAnchor, MenuItem } from '../../../components/Menu'
+import { meetingUrl } from '../../../lib/paths'
 import { useSession } from '../../../state/session'
 import { dismiss, folderUrl, reloadFolders, useMeetingFolders } from './store'
 
@@ -313,6 +314,20 @@ export function SidebarFolders() {
   const { folders, loaded } = useMeetingFolders()
   const session = useSession()
   const location = useLocation()
+  const navigate = useNavigate()
+  /** Keeps an open folder page, or an open note inside the folder, on its new address. */
+  const follow = (folder: MeetingFolder, to: string | null) => {
+    const page = folderUrl(folder.space, folder.name)
+    const notes = meetingUrl(folder.space, `meetings/${folder.name}/`)
+    const here = location.pathname
+    if (here === page) {
+      navigate(to === null ? '/meetings' : folderUrl(folder.space, to), { replace: true })
+    } else if (here.startsWith(notes)) {
+      const rest = here.slice(notes.length)
+      const base = meetingUrl(folder.space, to === null ? 'meetings/' : `meetings/${to}/`)
+      navigate(base + rest, { replace: true })
+    }
+  }
   const [naming, setNaming] = useState(false)
   const [renaming, setRenaming] = useState<MeetingFolder | null>(null)
   const [menu, setMenu] = useState<{ folder: MeetingFolder; anchor: MenuAnchor } | null>(null)
@@ -332,7 +347,8 @@ export function SidebarFolders() {
   const rename = async (folder: MeetingFolder, to: string) => {
     if (to === folder.name) return true
     try {
-      await meetingsApi.renameFolder(folder.space, folder.name, to)
+      const renamed = await meetingsApi.renameFolder(folder.space, folder.name, to)
+      follow(folder, renamed.name)
       await reloadFolders()
       return true
     } catch (err) {
@@ -348,6 +364,7 @@ export function SidebarFolders() {
     if (!window.confirm(what)) return
     try {
       await meetingsApi.removeFolder(folder.space, folder.name)
+      follow(folder, null)
       await reloadFolders()
     } catch (err) {
       session.notify(message(err, 'Couldn’t remove the folder.'))

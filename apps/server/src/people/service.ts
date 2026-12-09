@@ -5,6 +5,7 @@
 // personal notes doesn't exist for them. The one thing written down is a person's About note, a
 // team file `people/<email>.md`.
 
+import { PERSONAL_MAIL_DOMAINS } from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
 import { isTeamOnly, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
@@ -30,31 +31,7 @@ export const MAX_PEOPLE = 1000
 const MAX_HISTORY = 200
 
 /** Mail providers whose domain says nothing about where someone works. */
-export const PERSONAL_MAIL_DOMAINS: ReadonlySet<string> = new Set([
-  'aol.com',
-  'fastmail.com',
-  'gmail.com',
-  'gmx.com',
-  'gmx.de',
-  'googlemail.com',
-  'hey.com',
-  'hotmail.com',
-  'hotmail.co.uk',
-  'icloud.com',
-  'live.com',
-  'mac.com',
-  'me.com',
-  'msn.com',
-  'outlook.com',
-  'pm.me',
-  'proton.me',
-  'protonmail.com',
-  'qq.com',
-  'yahoo.com',
-  'yahoo.co.uk',
-  'yandex.com',
-  'zoho.com',
-])
+export { PERSONAL_MAIL_DOMAINS }
 
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
 

@@ -42,13 +42,33 @@ describe('folderOf and filedPath', () => {
   it('accepts plain names and refuses years, slashes, dots and empty ones', () => {
     expect(checkFolderName('  Acme   Corp ')).toEqual({ name: 'Acme Corp' })
     expect(checkFolderName('Hiring (2027)')).toEqual({ name: 'Hiring (2027)' })
-    for (const bad of ['', '   ', '2026', 'a/b', '.hidden', '..', 'x'.repeat(61), 'a\\b']) {
+    for (const bad of [
+      '',
+      '   ',
+      '2026',
+      'a/b',
+      '.hidden',
+      '..',
+      'x'.repeat(61),
+      'a\\b',
+      'Meetings',
+    ]) {
       expect(checkFolderName(bad), bad).toHaveProperty('problem')
     }
   })
 })
 
 describe('alike', () => {
+  it('a shared gmail.com or outlook.com guest says nothing about the company', () => {
+    expect(
+      alike(
+        note({ path: 'a', companies: ['gmail.com'] }),
+        note({ path: 'b', companies: ['Gmail.com'] }),
+        ME,
+      ),
+    ).toBe(false)
+  })
+
   it('same series, a shared company, or at least half the people', () => {
     const a = note({ path: 'meetings/2026/12/a.md', series: 's1' })
     expect(alike(a, note({ path: 'x', series: 's1' }), ME)).toBe(true)

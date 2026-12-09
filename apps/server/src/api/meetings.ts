@@ -57,6 +57,7 @@ export function meetingRoutes(deps: AppDeps) {
       ])
     },
     afterChange: (space: string) => deps.syncer.afterHeadChanged(space),
+    busy: (id: string) => meetings.sessions.cleanupRunning(id),
   })
   const FolderName = z.string().min(1).max(200)
 

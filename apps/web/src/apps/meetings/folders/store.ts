@@ -17,6 +17,8 @@ const EMPTY: FolderState = { folders: [], suggestions: [], loaded: false }
 let state: FolderState = EMPTY
 let loading: Promise<void> | null = null
 let offSocket: (() => void) | null = null
+let latest = 0
+let pending: ReturnType<typeof setTimeout> | null = null
 const listeners = new Set<() => void>()
 
 function emit(): void {
@@ -25,12 +27,16 @@ function emit(): void {
 
 /** Loads (or reloads) both lists; a failure keeps what was there. */
 export function reloadFolders(): Promise<void> {
+  // Only the newest load lands: an older answer arriving late doesn't undo a newer one.
+  const mine = ++latest
   loading = Promise.all([meetingsApi.folders(), meetingsApi.suggestions()]).then(
     ([folders, suggestions]) => {
+      if (mine !== latest) return
       state = { folders, suggestions, loaded: true }
       emit()
     },
     () => {
+      if (mine !== latest) return
       state = { ...state, loaded: true }
       emit()
     },
@@ -44,6 +50,14 @@ export function resetFolders(): void {
   loading = null
   offSocket?.()
   offSocket = null
+  if (pending) clearTimeout(pending)
+  pending = null
+}
+
+/** A change that can move a meeting or a folder, or a kept ✕; not a transcript or raw notes. */
+function matters(path: string): boolean {
+  if (path.startsWith('.hearth/meetings/')) return true
+  return path.startsWith('meetings/') && !/\.(transcript|raw)\.md$/.test(path)
 }
 
 export function useMeetingFolders(): FolderState {
@@ -57,9 +71,13 @@ export function useMeetingFolders(): FolderState {
   useEffect(() => {
     if (!loading) void reloadFolders()
     offSocket ??= hotsauceSocket.onChanged((event) => {
-      if (event.paths.some((p) => p.startsWith('meetings/') || p.startsWith('.hearth/meetings/'))) {
+      // Autosaves come in bursts: one reload once they settle.
+      if (!event.paths.some(matters)) return
+      if (pending) clearTimeout(pending)
+      pending = setTimeout(() => {
+        pending = null
         void reloadFolders()
-      }
+      }, 400)
     })
   }, [])
   return current

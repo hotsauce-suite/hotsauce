@@ -251,4 +251,53 @@ describe('meeting folders', () => {
     expect(await api('GET', '/api/meetings/suggestions')).toEqual([])
     expect(await api('GET', '/api/meetings/suggestions', BOB)).toEqual([])
   })
+
+  it('review: two quick ✕ answers both stick', async () => {
+    await api('POST', '/api/meetings/folders', ALICE, { space: 'team', name: 'Acme' })
+    const a = await addMeeting('team', 'meetings/2026/12', 'First', [DANA])
+    const b = await addMeeting('team', 'meetings/2026/11', 'Second', [DANA])
+    await Promise.all(
+      [a, b].map((path) =>
+        api('POST', '/api/meetings/suggestions/dismiss', ALICE, {
+          space: 'team',
+          path,
+          folder: 'Acme',
+        }),
+      ),
+    )
+    const kept = await api(
+      'GET',
+      `/api/spaces/team/file?path=${encodeURIComponent('.hearth/meetings/folder-suggestions.yaml')}`,
+    )
+    expect(kept.content.match(/folder: Acme/g)).toHaveLength(2)
+  })
+
+  it('review: case-only duplicates are refused; older folders with other names still work', async () => {
+    await api('POST', '/api/meetings/folders', ALICE, { space: 'team', name: 'Acme' })
+    const dup = await call('POST', '/api/meetings/folders', ALICE, { space: 'team', name: 'acme' })
+    expect(dup.status).toBe(409)
+    // A folder made through Docs, with a # the new-name rules refuse.
+    await write('team', 'meetings/Project #7/.gitkeep', '')
+    const path = await addMeeting('team', 'meetings/2026/12', 'Seven', [DANA])
+    const moved = await api('POST', '/api/meetings/move', ALICE, {
+      space: 'team',
+      path,
+      folder: 'Project #7',
+    })
+    expect(moved.path).toBe('meetings/Project #7/2026/12/seven.md')
+    await api('POST', '/api/meetings/folders/remove', ALICE, { space: 'team', name: 'Project #7' })
+    expect(await exists('team', 'meetings/2026/12/seven.md')).toBe(true)
+  })
+
+  it('review: remove refuses up front when a meeting would land on another', async () => {
+    await api('POST', '/api/meetings/folders', ALICE, { space: 'team', name: 'Acme' })
+    await addMeeting('team', 'meetings/Acme/2026/11', 'Same', [DANA])
+    await addMeeting('team', 'meetings/2026/11', 'Same', [DANA])
+    const res = await call('POST', '/api/meetings/folders/remove', ALICE, {
+      space: 'team',
+      name: 'Acme',
+    })
+    expect(res.status).toBe(409)
+    expect(await exists('team', 'meetings/Acme/2026/11/same.md')).toBe(true)
+  })
 })
