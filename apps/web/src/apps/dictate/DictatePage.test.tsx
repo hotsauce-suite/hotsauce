@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connectLink } from '../../api/dictation'
+import { connectLink, dictationApi } from '../../api/dictation'
 import * as sounds from '../../lib/dictateSounds'
 import { renderApp } from '../../test/renderApp'
 
@@ -122,6 +122,27 @@ describe('word list imports (docs/PLAN-dictate-polish.md R16–R18)', () => {
     expect(await within(team).findByText('← Rajeev')).toBeInTheDocument()
     expect(within(team).getByText('← Amber')).toBeInTheDocument()
     expect(within(team).queryByTestId('dictate-import-team')).toBeNull()
+  })
+
+  it('only adds: a word a teammate added since the page loaded stays (R18)', async () => {
+    const user = userEvent.setup()
+    renderApp('/dictate')
+    const team = await screen.findByTestId('dictate-words-team')
+    await within(team).findByText('← Amber')
+    // A teammate adds a word after this page loaded its lists.
+    await dictationApi.addWords('team', ['Kestrel'])
+    const file = new File(['Zorblax\n'], 'words.txt', { type: 'text/plain' })
+    await user.upload(within(team).getByLabelText('Import a word list into team words'), file)
+    await user.click(
+      within(await within(team).findByTestId('dictate-import-team')).getByRole('button', {
+        name: 'Add them',
+      }),
+    )
+    expect(
+      await within(team).findByRole('button', { name: 'Zorblax: also heard as' }),
+    ).toBeInTheDocument()
+    expect(within(team).getByRole('button', { name: 'Kestrel: also heard as' })).toBeInTheDocument()
+    expect(within(team).getByText('← Amber')).toBeInTheDocument()
   })
 
   it('says what a word list looks like when a file is not one', async () => {

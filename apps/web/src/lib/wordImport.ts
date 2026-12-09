@@ -98,8 +98,10 @@ export function parseWordFile(name: string, text: string): ImportRow[] {
 function separatorOf(ext: string, lines: string[]): string | null {
   if (ext === 'tsv') return '\t'
   if (ext === 'csv') return lines.some((l) => l.includes('\t') && !l.includes(',')) ? '\t' : ','
-  // A text file: one word per line, unless it is tab-separated.
-  return lines.some((l) => l.includes('\t')) ? '\t' : null
+  // A text file: one word per line, unless it is tab-separated or every line is "heard, written".
+  if (lines.some((l) => l.includes('\t'))) return '\t'
+  const entries = lines.filter((l) => l.trim() !== '' && !l.trimStart().startsWith('#'))
+  return entries.length && entries.every((l) => l.split(',').length === 2) ? ',' : null
 }
 
 /** A CSV or TSV line's cells, with quoted cells ("a, b" and "say ""hi""") kept whole. */
@@ -228,6 +230,11 @@ export function planImport(
   const already: string[] = []
   const skipped: ImportPlan['skipped'] = []
   const seenAlready = new Set<string>()
+  // Who writes each spelling now: a spelling belongs to one word of the list.
+  const owner = new Map<string, string>()
+  for (const [word, spellings] of Object.entries(heardAs)) {
+    for (const h of spellings) owner.set(h.toLowerCase(), word.toLowerCase())
+  }
 
   for (const r of rows) {
     const key = r.word.toLowerCase()
@@ -242,6 +249,12 @@ export function planImport(
       }
       continue
     }
+    const writtenAs = owner.get(key)
+    if (writtenAs) {
+      // On the list, it would stop being written as that word, and lock that word's spellings.
+      skipped.push({ entry: r.word, reason: `written as “${spelling.get(writtenAs)}” now` })
+      continue
+    }
     if (list.length + add.length >= limits.maxWords) {
       skipped.push({ entry: r.word, reason: `the list holds at most ${limits.maxWords} words` })
       continue
@@ -250,11 +263,6 @@ export function planImport(
     add.push(r.word)
   }
 
-  // Who writes each spelling now: a spelling belongs to one word of the list.
-  const owner = new Map<string, string>()
-  for (const [word, spellings] of Object.entries(heardAs)) {
-    for (const h of spellings) owner.set(h.toLowerCase(), word.toLowerCase())
-  }
   const next: Record<string, string[]> = {}
   let newHeard = 0
   for (const r of rows) {

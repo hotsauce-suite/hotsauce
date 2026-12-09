@@ -43,6 +43,18 @@ describe('reading a word list file (docs/PLAN-dictate-polish.md R16, R17)', () =
     ])
   })
 
+  it('reads a text file of "heard, written" lines as two columns', () => {
+    expect(parseWordFile('fixes.txt', 'teh, the\nRajeev, Rajiv\n')).toEqual([
+      { word: 'the', heard: 'teh' },
+      { word: 'Rajiv', heard: 'Rajeev' },
+    ])
+    // A comma on only some lines is part of the word.
+    expect(parseWordFile('names.txt', 'Haven, Inc.\nNeon\n')).toEqual([
+      { word: 'Haven, Inc.' },
+      { word: 'Neon' },
+    ])
+  })
+
   it('skips a header row and follows its column names', () => {
     expect(parseWordFile('list.csv', 'Correction,Misspelling\nRajiv,Rajeev\n')).toEqual([
       { word: 'Rajiv', heard: 'Rajeev' },
@@ -124,6 +136,12 @@ describe('what an import would change (R18)', () => {
       '“Neon” is a word on the list',
       'already written as another word',
     ])
+  })
+
+  it('leaves out a word Dictate already writes as another word', () => {
+    const plan = planImport([{ word: 'Cube' }], ['Kubernetes'], { Kubernetes: ['cube'] })
+    expect(plan.add).toEqual([])
+    expect(plan.skipped).toEqual([{ entry: 'Cube', reason: 'written as “Kubernetes” now' }])
   })
 
   it('stops at the list’s size and a word’s spellings limit', () => {

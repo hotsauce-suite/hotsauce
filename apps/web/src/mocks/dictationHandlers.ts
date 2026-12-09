@@ -183,9 +183,14 @@ export function dictationHandlers(opts: {
     http.put(
       '/api/dictation/words',
       authed(async ({ request, user }) => {
-        const body = (await request.json()) as { scope: 'mine' | 'team'; words: string[] }
+        const body = (await request.json()) as {
+          scope: 'mine' | 'team'
+          words?: string[]
+          add?: string[]
+        }
         const seen = new Set<string>()
-        const list = body.words
+        const current = words.get(body.scope === 'team' ? 'team' : user.email) ?? []
+        const list = (body.words ?? [...current, ...(body.add ?? [])])
           .map((w) => w.trim())
           .filter((w) => w !== '' && !seen.has(w.toLowerCase()) && seen.add(w.toLowerCase()))
         const key = body.scope === 'team' ? 'team' : user.email

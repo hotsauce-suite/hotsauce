@@ -85,6 +85,12 @@ export const dictationApi = {
       method: 'PUT',
       json: { scope, word, heard },
     }),
+  /** Adds to the list as it is now on the server, so nobody else's new words are lost. */
+  addWords: (scope: WordScope, add: string[]) =>
+    request<{ scope: WordScope; words: string[] }>('/api/dictation/words', {
+      method: 'PUT',
+      json: { scope, add },
+    }),
   setWords: (scope: WordScope, words: string[]) =>
     request<{ scope: WordScope; words: string[] }>('/api/dictation/words', {
       method: 'PUT',

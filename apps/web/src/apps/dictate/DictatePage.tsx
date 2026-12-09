@@ -405,6 +405,16 @@ export function WordEditor({
       .map((w) => w.trim())
       .filter(Boolean)
     if (added.length === 0 || !words) return
+    // A spelling Dictate already writes as another word would stop being written as it.
+    const owner = Object.entries(heardAs ?? {}).find(([, heard]) =>
+      heard.some((h) => added.some((a) => a.toLowerCase() === h.toLowerCase())),
+    )
+    if (owner) {
+      const [word, heard] = owner
+      const clash = heard.find((h) => added.some((a) => a.toLowerCase() === h.toLowerCase()))
+      setError(`“${clash}” is written as ${word} now: remove it from ${word}’s spellings first`)
+      return
+    }
     if (await save([...words, ...added])) setDraft('')
   }
 
@@ -428,11 +438,21 @@ export function WordEditor({
 
   const plan = imported && words ? planImport(imported.rows, words, heardAs ?? {}) : null
 
-  const onImport = async (next: ImportPlan) => {
-    if (!words) return
-    if (next.add.length && !(await save([...words, ...next.add]))) return
+  const onImport = async (rows: ImportRow[]) => {
     setSaving(true)
+    setError(null)
     try {
+      // Planned again against the lists as they are now: a teammate may have changed them.
+      const fresh = await dictationApi.words()
+      const next = planImport(rows, fresh[scope], fresh.heardAs?.[scope] ?? {})
+      // Adds only: nothing already on the list is replaced or removed (R18).
+      const saved = next.add.length
+        ? (await dictationApi.addWords(scope, next.add)).words
+        : fresh[scope]
+      onSaved(saved)
+      for (const [word, heard] of Object.entries(fresh.heardAs?.[scope] ?? {})) {
+        if (!next.heardAs[word]) onHeardAsSaved?.({ word, heard })
+      }
       for (const [word, heard] of Object.entries(next.heardAs)) {
         const result = await dictationApi.setHeardAs(scope, word, heard)
         onHeardAsSaved?.({ word, heard: result.heard })
@@ -556,7 +576,7 @@ export function WordEditor({
           plan={plan}
           heardAs={heardAs ?? {}}
           saving={saving}
-          onImport={() => void onImport(plan)}
+          onImport={() => void onImport(imported.rows)}
           onCancel={() => setImported(null)}
         />
       ) : null}
