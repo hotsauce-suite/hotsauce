@@ -11,6 +11,7 @@ import type {
 import { primaryButton, secondaryButton } from '../../apps/meetings/components/common'
 import { brandCss, ensureFonts } from '../../brand/applyBrand'
 import { Icon, ProductMark } from '../../components/Icon'
+import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
 import {
   Callout,
   CopyValue,
@@ -49,7 +50,10 @@ function SectionForm({
   actions,
   onSubmit,
   testId,
+  framed = true,
 }: {
+  /** False for a section whose parts are cards of their own (AI's numbered steps). */
+  framed?: boolean
   title: string
   intro?: ReactNode
   children: ReactNode
@@ -72,23 +76,49 @@ function SectionForm({
         </h2>
         {intro ? <div className="mt-2 text-ink-soft">{intro}</div> : null}
       </div>
-      {children}
-      {error ? (
-        <p role="alert" className="text-sm text-ember-strong">
-          {error}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <button
-          type="submit"
-          disabled={busy}
-          className={primaryButton}
-          data-testid={`${testId}-save`}
-        >
-          {busy ? 'Saving…' : submitLabel}
-        </button>
-        {actions}
-      </div>
+      {framed ? (
+        <SettingsCard flush>
+          <SettingsBlock className="flex flex-col gap-5">
+            {children}
+            {error ? (
+              <p role="alert" className="text-sm text-ember-strong">
+                {error}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="submit"
+                disabled={busy}
+                className={primaryButton}
+                data-testid={`${testId}-save`}
+              >
+                {busy ? 'Saving…' : submitLabel}
+              </button>
+              {actions}
+            </div>
+          </SettingsBlock>
+        </SettingsCard>
+      ) : (
+        <>
+          {children}
+          {error ? (
+            <p role="alert" className="text-sm text-ember-strong">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="submit"
+              disabled={busy}
+              className={primaryButton}
+              data-testid={`${testId}-save`}
+            >
+              {busy ? 'Saving…' : submitLabel}
+            </button>
+            {actions}
+          </div>
+        </>
+      )}
     </form>
   )
 }
@@ -793,6 +823,7 @@ export function AiSection(props: SectionProps) {
 
   return (
     <SectionForm
+      framed={false}
       testId="ai-section"
       title="AI and transcription"
       intro="Bring your own keys: you pay the providers directly, usually a few dollars a month for a small team. Both are optional, and you can add them later."
@@ -808,7 +839,10 @@ export function AiSection(props: SectionProps) {
         )
       }
     >
-      <div className="flex flex-col gap-3 rounded-xl border border-ash p-4">
+      <div
+        data-settings-card=""
+        className="flex flex-col gap-3 rounded-xl border border-ash bg-paper-raised/60 p-4"
+      >
         <ol className="flex flex-col gap-3">
           <StepLink n={1} href="https://console.anthropic.com/settings/keys" cta="Anthropic keys">
             <strong className="text-ink">Anthropic</strong> writes meeting notes, summaries and chat
@@ -830,7 +864,10 @@ export function AiSection(props: SectionProps) {
         />
         <TestResult result={results.anthropic ?? null} />
       </div>
-      <div className="flex flex-col gap-3 rounded-xl border border-ash p-4">
+      <div
+        data-settings-card=""
+        className="flex flex-col gap-3 rounded-xl border border-ash bg-paper-raised/60 p-4"
+      >
         <ol className="flex flex-col gap-3">
           <StepLink n={2} href="https://console.deepgram.com/" cta="Deepgram console">
             <strong className="text-ink">Deepgram</strong> turns speech into text for Meetings,

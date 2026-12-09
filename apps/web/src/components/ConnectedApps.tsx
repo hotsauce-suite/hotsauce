@@ -3,6 +3,7 @@ import { type Connection, oauthApi } from '../api/oauth'
 import { mcpUrl } from '../api/tokens'
 import { product } from '../brand/product'
 import { CopyBlock } from './AiToolSetup'
+import { SettingsBlock, SettingsCard, settingsRowPad } from './SettingsCard'
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'never'
@@ -71,52 +72,58 @@ export function ConnectedApps({ origin }: { origin: string }) {
         Neither can change your settings or make tokens.
       </p>
 
-      <h3 className="mt-6 text-sm font-semibold text-ink-soft">Connected apps</h3>
-      {error ? (
-        <p role="alert" className="mt-2 text-sm text-ember-strong">
-          {error}
-        </p>
-      ) : null}
-      {list === null ? null : list.length === 0 ? (
-        <p className="mt-2 text-sm text-ink-faint">
-          Nothing connected yet. Apps you connect by signing in show up here.
-        </p>
-      ) : (
-        <ul
-          data-testid="connection-list"
-          className="mt-2 divide-y divide-ash/70 rounded-xl border border-ash"
-        >
-          {list.map((c) => (
-            <li
-              key={c.id}
-              data-testid="connection-item"
-              className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm"
+      <SettingsCard>
+        <SettingsBlock>
+          <h3 className="text-sm font-semibold text-ink-soft">Connected apps</h3>
+          {error ? (
+            <p role="alert" className="mt-2 text-sm text-ember-strong">
+              {error}
+            </p>
+          ) : null}
+          {list === null ? null : list.length === 0 ? (
+            <p className="mt-2 text-sm text-ink-faint">
+              Nothing connected yet. Apps you connect by signing in show up here.
+            </p>
+          ) : (
+            <ul
+              data-testid="connection-list"
+              className="-mx-4 mt-3 -mb-4 divide-y divide-ash/70 border-ash border-t"
             >
-              <span className="min-w-0 flex-1 truncate font-medium text-ink">{c.clientName}</span>
-              {c.access === 'team-read' ? (
-                <span
-                  data-testid="connection-team-only"
-                  title="Team space only, read only"
-                  className="rounded-full bg-paper-sunk px-2 py-0.5 text-xs text-ink-soft"
+              {list.map((c) => (
+                <li
+                  key={c.id}
+                  data-testid="connection-item"
+                  className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-sm ${settingsRowPad}`}
                 >
-                  Team only
-                </span>
-              ) : null}
-              <span className="text-xs text-ink-faint">{c.redirectHost}</span>
-              <span className="text-xs text-ink-faint">Connected {when(c.createdAt)}</span>
-              <span className="text-xs text-ink-faint">Last used {when(c.lastUsedAt)}</span>
-              <button
-                type="button"
-                data-testid="connection-disconnect"
-                onClick={() => void disconnect(c)}
-                className="text-xs text-ink-soft hover:text-ember-strong"
-              >
-                Disconnect
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+                  <span className="min-w-0 flex-1 truncate font-medium text-ink">
+                    {c.clientName}
+                  </span>
+                  {c.access === 'team-read' ? (
+                    <span
+                      data-testid="connection-team-only"
+                      title="Team space only, read only"
+                      className="rounded-full bg-paper-sunk px-2 py-0.5 text-xs text-ink-soft"
+                    >
+                      Team only
+                    </span>
+                  ) : null}
+                  <span className="text-xs text-ink-faint">{c.redirectHost}</span>
+                  <span className="text-xs text-ink-faint">Connected {when(c.createdAt)}</span>
+                  <span className="text-xs text-ink-faint">Last used {when(c.lastUsedAt)}</span>
+                  <button
+                    type="button"
+                    data-testid="connection-disconnect"
+                    onClick={() => void disconnect(c)}
+                    className="text-xs text-ink-soft hover:text-ember-strong"
+                  >
+                    Disconnect
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SettingsBlock>
+      </SettingsCard>
     </section>
   )
 }

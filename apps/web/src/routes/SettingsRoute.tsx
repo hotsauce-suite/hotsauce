@@ -20,6 +20,7 @@ import { InstallButton, InstallSheet } from '../components/InstallBar'
 import { MacAppCard } from '../components/MacApp'
 import { NotificationsSection } from '../components/NotificationsSection'
 import { PhoneShortcutsCard } from '../components/PhoneShortcuts'
+import { SettingsBlock, SettingsCard, settingsRowPad } from '../components/SettingsCard'
 import { Keys } from '../keyboard/KeyCaps'
 import { setSingleKeys, useSingleKeys } from '../keyboard/prefs'
 import { useInstallPrompt } from '../lib/install'
@@ -178,70 +179,79 @@ function AiToolsSection() {
         </p>
       </details>
 
-      <form onSubmit={(e) => void create(e)} className="mt-6 flex flex-wrap items-end gap-2">
-        <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm text-ink-soft">
-          Token name
-          <input
-            data-testid="token-name"
-            value={name}
-            placeholder="My AI tool"
-            maxLength={80}
-            onChange={(e) => setName(e.target.value)}
-            className="h-10 rounded-lg border border-ash-strong bg-paper-raised px-3 text-ink focus:border-ember focus:outline-none"
-          />
-        </label>
-        <button
-          type="submit"
-          data-testid="token-create"
-          disabled={busy || name.trim() === ''}
-          className={primaryButton}
+      <SettingsCard testId="ai-tools-card">
+        <form
+          onSubmit={(e) => void create(e)}
+          className={`flex flex-wrap items-end gap-2 ${settingsRowPad}`}
         >
-          <Icon name="plus" />
-          Create token
-        </button>
-      </form>
+          <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm text-ink-soft">
+            Token name
+            <input
+              data-testid="token-name"
+              value={name}
+              placeholder="My AI tool"
+              maxLength={80}
+              onChange={(e) => setName(e.target.value)}
+              className="h-10 rounded-lg border border-ash-strong bg-paper-raised px-3 text-ink focus:border-ember focus:outline-none"
+            />
+          </label>
+          <button
+            type="submit"
+            data-testid="token-create"
+            disabled={busy || name.trim() === ''}
+            className={primaryButton}
+          >
+            <Icon name="plus" />
+            Create token
+          </button>
+        </form>
 
-      {error ? (
-        <p role="alert" className="mt-3 text-sm text-ember-strong">
-          {error}
-        </p>
-      ) : null}
+        {error ? (
+          <p role="alert" className={`${settingsRowPad} text-sm text-ember-strong`}>
+            {error}
+          </p>
+        ) : null}
 
-      {created ? (
-        <NewToken token={created} origin={origin} onDone={() => setCreated(null)} />
-      ) : null}
+        {created ? (
+          <SettingsBlock>
+            <NewToken token={created} origin={origin} onDone={() => setCreated(null)} />
+          </SettingsBlock>
+        ) : null}
 
-      <h3 className="mt-10 text-sm font-semibold text-ink-soft">Your tokens</h3>
-      {tokens === null ? null : tokens.length === 0 ? (
-        <p className="mt-2 text-sm text-ink-faint">No tokens yet.</p>
-      ) : (
-        <ul
-          data-testid="token-list"
-          className="mt-2 divide-y divide-ash/70 rounded-xl border border-ash"
-        >
-          {tokens.map((t) => (
-            <li
-              key={t.id}
-              data-testid="token-item"
-              data-id={t.id}
-              className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm"
+        <SettingsBlock>
+          <h3 className="text-sm font-semibold text-ink-soft">Your tokens</h3>
+          {tokens === null ? null : tokens.length === 0 ? (
+            <p className="mt-2 text-sm text-ink-faint">No tokens yet.</p>
+          ) : (
+            <ul
+              data-testid="token-list"
+              className="-mx-4 -mb-4 mt-3 divide-y divide-ash/70 border-ash border-t"
             >
-              <span className="min-w-0 flex-1 truncate font-medium text-ink">{t.name}</span>
-              <span className="font-mono text-xs text-ink-faint">hth_…{t.hint}</span>
-              <span className="text-xs text-ink-faint">Created {when(t.createdAt)}</span>
-              <span className="text-xs text-ink-faint">Last used {when(t.lastUsedAt)}</span>
-              <button
-                type="button"
-                data-testid="token-revoke"
-                onClick={() => void revoke(t)}
-                className="text-xs text-ink-soft hover:text-ember-strong"
-              >
-                Revoke
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+              {tokens.map((t) => (
+                <li
+                  key={t.id}
+                  data-testid="token-item"
+                  data-id={t.id}
+                  className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-sm ${settingsRowPad}`}
+                >
+                  <span className="min-w-0 flex-1 truncate font-medium text-ink">{t.name}</span>
+                  <span className="font-mono text-xs text-ink-faint">hth_…{t.hint}</span>
+                  <span className="text-xs text-ink-faint">Created {when(t.createdAt)}</span>
+                  <span className="text-xs text-ink-faint">Last used {when(t.lastUsedAt)}</span>
+                  <button
+                    type="button"
+                    data-testid="token-revoke"
+                    onClick={() => void revoke(t)}
+                    className="text-xs text-ink-soft hover:text-ember-strong"
+                  >
+                    Revoke
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SettingsBlock>
+      </SettingsCard>
     </section>
   )
 }
@@ -263,7 +273,7 @@ function AccountSection() {
       <h2 id="account-title" className={sectionTitle}>
         Account
       </h2>
-      <div className={card}>
+      <div data-settings-card="" className={card}>
         <MemberFace
           name={principal?.name}
           email={principal?.email}
@@ -498,33 +508,37 @@ function KeyboardSettings() {
         Press <Keys spec="?" /> anywhere to see every shortcut, and <Keys spec="mod+k" /> to open
         the command menu.
       </p>
-      <label className="mt-4 flex cursor-pointer items-start gap-3">
-        <input
-          type="checkbox"
-          checked={on}
-          data-testid="single-keys"
-          onChange={(e) => setSingleKeys(e.target.checked)}
-          className="mt-1 size-4 accent-ember"
-        />
-        <span>
-          <span className="block font-medium text-ink">Single-key shortcuts</span>
-          <span className="block text-sm text-ink-soft">
-            Keys like <Keys spec="j" /> <Keys spec="x" /> and <Keys spec="?" /> work when you aren't
-            typing. Turn them off if you use voice control or they get in your way. Shortcuts with ⌘
-            or Ctrl always work. On this device.
+      <SettingsCard>
+        <label className={`flex cursor-pointer items-start gap-3 ${settingsRowPad}`}>
+          <input
+            type="checkbox"
+            checked={on}
+            data-testid="single-keys"
+            onChange={(e) => setSingleKeys(e.target.checked)}
+            className="mt-1 size-4 accent-ember"
+          />
+          <span>
+            <span className="block font-medium text-ink">Single-key shortcuts</span>
+            <span className="block text-sm text-ink-soft">
+              Keys like <Keys spec="j" /> <Keys spec="x" /> and <Keys spec="?" /> work when you
+              aren't typing. Turn them off if you use voice control or they get in your way.
+              Shortcuts with ⌘ or Ctrl always work. On this device.
+            </span>
           </span>
-        </span>
-      </label>
-      {shell ? (
-        <button
-          type="button"
-          data-testid="show-shortcuts"
-          onClick={shell.openShortcuts}
-          className={`${secondaryButton} mt-4`}
-        >
-          Show all shortcuts
-        </button>
-      ) : null}
+        </label>
+        {shell ? (
+          <SettingsBlock>
+            <button
+              type="button"
+              data-testid="show-shortcuts"
+              onClick={shell.openShortcuts}
+              className={secondaryButton}
+            >
+              Show all shortcuts
+            </button>
+          </SettingsBlock>
+        ) : null}
+      </SettingsCard>
     </section>
   )
 }

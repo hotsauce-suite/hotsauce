@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { type UpdateStatus, updatesApi } from '../../api/updates'
 import { product } from '../../brand/product'
+import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
 
 const heading = 'font-display text-[1.6rem] leading-tight font-semibold tracking-tight text-ink'
 const button =
@@ -49,110 +50,117 @@ export function UpdatesSection() {
           {status && !status.updateAvailable && status.latest ? ' It’s the newest release.' : null}
         </p>
       </div>
-
-      {status?.failed ? (
-        <p
-          role="alert"
-          data-testid="update-failed"
-          className="rounded-lg bg-ember-wash px-3 py-2 text-sm text-ink"
-        >
-          Updating to {status.failed.to} didn’t work, so {name} went back to {status.failed.from}.
-          Automatic updates will skip {status.failed.to}; you can still try it with Update.
-        </p>
-      ) : null}
-
-      {status?.updating ? (
-        <p data-testid="update-running" className="rounded-lg border border-ash px-3 py-2 text-sm">
-          Updating to {status.updating.to}. {name} restarts in the next few minutes; if the new
-          version doesn’t start properly, it goes back to {status.updating.from} on its own.
-        </p>
-      ) : null}
-
-      {status?.updateAvailable && status.latest && !status.updating ? (
-        <div
-          data-testid="update-available"
-          className="rounded-xl border border-ember/40 bg-paper-raised/70 p-4"
-        >
-          <p className="font-medium text-ink">Version {status.latest.version} is out</p>
-          {status.latest.notes ? (
-            <p className="mt-2 max-h-48 overflow-y-auto text-sm whitespace-pre-wrap text-ink-soft">
-              {status.latest.notes}
+      <SettingsCard flush>
+        <SettingsBlock className="flex flex-col gap-4">
+          {status?.failed ? (
+            <p
+              role="alert"
+              data-testid="update-failed"
+              className="rounded-lg bg-ember-wash px-3 py-2 text-sm text-ink"
+            >
+              Updating to {status.failed.to} didn’t work, so {name} went back to{' '}
+              {status.failed.from}. Automatic updates will skip {status.failed.to}; you can still
+              try it with Update.
             </p>
           ) : null}
-          {status.latest.url ? (
-            <a
-              href={status.latest.url}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-2 inline-block text-sm text-ember-strong underline"
+
+          {status?.updating ? (
+            <p
+              data-testid="update-running"
+              className="rounded-lg border border-ash px-3 py-2 text-sm"
             >
-              Release notes
-            </a>
+              Updating to {status.updating.to}. {name} restarts in the next few minutes; if the new
+              version doesn’t start properly, it goes back to {status.updating.from} on its own.
+            </p>
           ) : null}
-          <div className="mt-3">
-            {status.mode === 'fly' ? (
-              <button
-                type="button"
-                data-testid="update-now"
-                className={button}
-                disabled={busy}
-                onClick={() => void run(updatesApi.start)}
-              >
-                Update to {status.latest.version}
-              </button>
-            ) : (
-              <HowToUpdate mode={status.mode} app={status.flyApp} />
-            )}
+
+          {status?.updateAvailable && status.latest && !status.updating ? (
+            <div
+              data-testid="update-available"
+              className="rounded-xl border border-ember/40 bg-paper-raised/70 p-4"
+            >
+              <p className="font-medium text-ink">Version {status.latest.version} is out</p>
+              {status.latest.notes ? (
+                <p className="mt-2 max-h-48 overflow-y-auto text-sm whitespace-pre-wrap text-ink-soft">
+                  {status.latest.notes}
+                </p>
+              ) : null}
+              {status.latest.url ? (
+                <a
+                  href={status.latest.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 inline-block text-sm text-ember-strong underline"
+                >
+                  Release notes
+                </a>
+              ) : null}
+              <div className="mt-3">
+                {status.mode === 'fly' ? (
+                  <button
+                    type="button"
+                    data-testid="update-now"
+                    className={button}
+                    disabled={busy}
+                    onClick={() => void run(updatesApi.start)}
+                  >
+                    Update to {status.latest.version}
+                  </button>
+                ) : (
+                  <HowToUpdate mode={status.mode} app={status.flyApp} />
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {status ? (
+            <label className="flex items-start gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                data-testid="auto-updates"
+                checked={status.auto}
+                disabled={busy || status.mode !== 'fly'}
+                onChange={(e) => void run(() => updatesApi.setAuto(e.target.checked))}
+                className="mt-0.5 accent-[var(--ember)]"
+              />
+              <span>
+                Update automatically
+                <span className="block text-ink-faint">
+                  {status.mode !== 'fly'
+                    ? 'Available when this server can update itself (on Fly, with a Fly token).'
+                    : status.auto
+                      ? 'On: each new release is installed within about an hour, never while a meeting is being recorded.'
+                      : 'Off: new releases wait for you to press Update.'}
+                </span>
+              </span>
+            </label>
+          ) : null}
+
+          <div>
+            <button
+              type="button"
+              data-testid="check-updates"
+              className={quiet}
+              disabled={busy}
+              onClick={() => void run(updatesApi.check)}
+            >
+              Check now
+            </button>
+            {status?.checkError ? (
+              <p data-testid="check-error" className="mt-2 text-sm text-ink-soft">
+                Couldn’t reach GitHub to check for a new release ({status.checkError}). {name} tries
+                again in about ten minutes.
+              </p>
+            ) : null}
           </div>
-        </div>
-      ) : null}
 
-      {status ? (
-        <label className="flex items-start gap-2 text-sm text-ink">
-          <input
-            type="checkbox"
-            data-testid="auto-updates"
-            checked={status.auto}
-            disabled={busy || status.mode !== 'fly'}
-            onChange={(e) => void run(() => updatesApi.setAuto(e.target.checked))}
-            className="mt-0.5 accent-[var(--ember)]"
-          />
-          <span>
-            Update automatically
-            <span className="block text-ink-faint">
-              {status.mode !== 'fly'
-                ? 'Available when this server can update itself (on Fly, with a Fly token).'
-                : status.auto
-                  ? 'On: each new release is installed within about an hour, never while a meeting is being recorded.'
-                  : 'Off: new releases wait for you to press Update.'}
-            </span>
-          </span>
-        </label>
-      ) : null}
-
-      <div>
-        <button
-          type="button"
-          data-testid="check-updates"
-          className={quiet}
-          disabled={busy}
-          onClick={() => void run(updatesApi.check)}
-        >
-          Check now
-        </button>
-        {status?.checkError ? (
-          <p data-testid="check-error" className="mt-2 text-sm text-ink-soft">
-            Couldn’t reach GitHub to check for a new release ({status.checkError}). {name} tries
-            again in about ten minutes.
-          </p>
-        ) : null}
-      </div>
-
-      {error ? (
-        <p role="alert" className="text-sm text-ember-strong">
-          {error}
-        </p>
-      ) : null}
+          {error ? (
+            <p role="alert" className="text-sm text-ember-strong">
+              {error}
+            </p>
+          ) : null}
+        </SettingsBlock>
+      </SettingsCard>
     </section>
   )
 }

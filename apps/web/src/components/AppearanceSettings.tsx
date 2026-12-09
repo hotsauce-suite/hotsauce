@@ -14,6 +14,7 @@ import {
   THEME_CHOSEN,
   type ThemeChoice,
 } from '../lib/theme'
+import { SettingsBlock, SettingsCard, settingsRowPad } from './SettingsCard'
 import { SwitchFxSettings } from './SwitchFxSettings'
 
 // Settings → Appearance: light, dark, the device's, or a theme of the member's own made from a
@@ -117,77 +118,81 @@ export function AppearanceSettings() {
           Light, dark, or a theme of your own. Your themes follow you to every device; which look is
           on is up to each device.
         </p>
-        <div className="mt-4 inline-flex flex-wrap rounded-xl border border-ash bg-paper-sunk p-1">
-          {BUILT_IN.map((option) => {
-            const on = choice === option.value
-            return (
-              <label
-                key={option.value}
-                className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-sm transition-colors has-[:focus-visible]:shadow-[var(--focus-ring)] ${
-                  on
-                    ? 'bg-paper-raised font-medium text-ink shadow-sm'
-                    : 'text-ink-soft hover:text-ink'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="theme"
-                  value={option.value}
-                  checked={on}
-                  data-testid={`theme-${option.value}`}
-                  onChange={() => pick(option.value)}
-                  className="sr-only"
-                />
-                {option.label}
-              </label>
-            )
-          })}
-        </div>
+        <SettingsCard>
+          <SettingsBlock>
+            <div className="inline-flex flex-wrap rounded-xl border border-ash bg-paper-sunk p-1">
+              {BUILT_IN.map((option) => {
+                const on = choice === option.value
+                return (
+                  <label
+                    key={option.value}
+                    className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-sm transition-colors has-[:focus-visible]:shadow-[var(--focus-ring)] ${
+                      on
+                        ? 'bg-paper-raised font-medium text-ink shadow-sm'
+                        : 'text-ink-soft hover:text-ink'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="theme"
+                      value={option.value}
+                      checked={on}
+                      data-testid={`theme-${option.value}`}
+                      onChange={() => pick(option.value)}
+                      className="sr-only"
+                    />
+                    {option.label}
+                  </label>
+                )
+              })}
+            </div>
 
-        {choice === customChoice(GHOST_PEPPER_ID) ? (
-          <p data-testid="ghost-pepper-on" className="mt-3 text-sm text-ink-soft">
-            🌶 Ghost Pepper is on. Pick any look above, or type “less heat” in ⌘K, to cool down.
-          </p>
-        ) : null}
+            {choice === customChoice(GHOST_PEPPER_ID) ? (
+              <p data-testid="ghost-pepper-on" className="mt-3 text-sm text-ink-soft">
+                🌶 Ghost Pepper is on. Pick any look above, or type “less heat” in ⌘K, to cool down.
+              </p>
+            ) : null}
 
-        {themes && themes.length > 0 ? (
-          <ul data-testid="own-themes" className="mt-4 grid gap-2 sm:grid-cols-2">
-            {themes.map((t) => (
-              <OwnTheme
-                key={t.id}
-                saved={t}
-                on={choice === customChoice(t.id)}
-                onPick={() => pick(customChoice(t.id), t.theme)}
-                onRenamed={(name) =>
-                  setThemes(
-                    (list) => list?.map((x) => (x.id === t.id ? { ...x, name } : x)) ?? null,
-                  )
-                }
-                onDeleted={() => {
-                  setThemes((list) => list?.filter((x) => x.id !== t.id) ?? null)
-                  if (choice === customChoice(t.id)) pick('system')
-                }}
-              />
-            ))}
-          </ul>
-        ) : null}
-        {loadError ? (
-          <p role="alert" className="mt-3 text-sm text-ember-strong">
-            Couldn't load your themes: {loadError}
-          </p>
-        ) : null}
+            {themes && themes.length > 0 ? (
+              <ul data-testid="own-themes" className="mt-4 grid gap-2 sm:grid-cols-2">
+                {themes.map((t) => (
+                  <OwnTheme
+                    key={t.id}
+                    saved={t}
+                    on={choice === customChoice(t.id)}
+                    onPick={() => pick(customChoice(t.id), t.theme)}
+                    onRenamed={(name) =>
+                      setThemes(
+                        (list) => list?.map((x) => (x.id === t.id ? { ...x, name } : x)) ?? null,
+                      )
+                    }
+                    onDeleted={() => {
+                      setThemes((list) => list?.filter((x) => x.id !== t.id) ?? null)
+                      if (choice === customChoice(t.id)) pick('system')
+                    }}
+                  />
+                ))}
+              </ul>
+            ) : null}
+            {loadError ? (
+              <p role="alert" className="mt-3 text-sm text-ember-strong">
+                Couldn't load your themes: {loadError}
+              </p>
+            ) : null}
+          </SettingsBlock>
 
-        {themes ? (
-          <MakeTheme
-            picks={picks}
-            canGenerate={canGenerate}
-            full={themes.length >= MAX_THEMES}
-            onKept={(saved) => {
-              setThemes((list) => [saved, ...(list ?? [])])
-              pick(customChoice(saved.id), saved.theme)
-            }}
-          />
-        ) : null}
+          {themes ? (
+            <MakeTheme
+              picks={picks}
+              canGenerate={canGenerate}
+              full={themes.length >= MAX_THEMES}
+              onKept={(saved) => {
+                setThemes((list) => [saved, ...(list ?? [])])
+                pick(customChoice(saved.id), saved.theme)
+              }}
+            />
+          ) : null}
+        </SettingsCard>
       </fieldset>
       <SwitchFxSettings />
     </>
@@ -371,7 +376,7 @@ function MakeTheme(props: {
 
   if (!props.canGenerate) {
     return (
-      <p data-testid="theme-no-ai" className="mt-5 text-sm text-ink-soft">
+      <p data-testid="theme-no-ai" className={`${settingsRowPad} text-sm text-ink-soft`}>
         Making a theme from a description needs AI, which isn't set up here. An admin can add an
         Anthropic key in{' '}
         <a href="/settings/organization/ai" className="text-ember-strong hover:underline">
@@ -430,7 +435,7 @@ function MakeTheme(props: {
   }
 
   return (
-    <div data-testid="make-theme" className="mt-6">
+    <div data-testid="make-theme" className={settingsRowPad}>
       <h3 className="font-medium text-ink">Make a theme</h3>
       {preview ? (
         <div

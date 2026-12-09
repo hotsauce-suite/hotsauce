@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { type BackupsState, backupsApi } from '../../api/org'
 import { secondaryButton } from '../../apps/meetings/components/common'
+import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
 
 /**
  * Settings → Organization: daily backups of the server's data to the organization's bucket
@@ -49,46 +50,50 @@ export function BackupsSection() {
           server.
         </p>
       </div>
-      {state === null && !error ? <p className="text-sm text-ink-faint">Loading…</p> : null}
-      {state && !state.enabled ? (
-        <p className="text-sm text-ink-soft" data-testid="backups-off">
-          Off: backups need a storage bucket. Add one under “Where your files live”, above.
-        </p>
-      ) : null}
-      {state?.enabled ? (
-        <div className="flex flex-col gap-2 text-sm text-ink">
-          <p data-testid="backups-last">
-            {s?.lastSuccessAt
-              ? `Last backup ${new Date(s.lastSuccessAt).toLocaleString()}, ${formatSize(s.lastBytes ?? 0)}.`
-              : 'No backup yet.'}{' '}
-            <span className="text-ink-faint">
-              {state.backups.length} kept in {state.folder}
-            </span>
-          </p>
-          {s?.lastError && s.lastAttemptAt !== s.lastSuccessAt ? (
-            <p role="alert" className="text-ember-strong" data-testid="backups-error">
-              The last try, {new Date(s.lastAttemptAt ?? '').toLocaleString()}, failed:{' '}
-              {s.lastError}
+      <SettingsCard flush>
+        <SettingsBlock className="flex flex-col gap-4">
+          {state === null && !error ? <p className="text-sm text-ink-faint">Loading…</p> : null}
+          {state && !state.enabled ? (
+            <p className="text-sm text-ink-soft" data-testid="backups-off">
+              Off: backups need a storage bucket. Add one under “Where your files live”, above.
             </p>
           ) : null}
-          <div>
-            <button
-              type="button"
-              data-testid="backup-now"
-              disabled={busy || s?.running === true}
-              onClick={() => void runNow()}
-              className={`${secondaryButton} h-9`}
-            >
-              {busy || s?.running ? 'Backing up…' : 'Back up now'}
-            </button>
-          </div>
-        </div>
-      ) : null}
-      {error ? (
-        <p role="alert" className="text-sm text-ember-strong">
-          {error}
-        </p>
-      ) : null}
+          {state?.enabled ? (
+            <div className="flex flex-col gap-2 text-sm text-ink">
+              <p data-testid="backups-last">
+                {s?.lastSuccessAt
+                  ? `Last backup ${new Date(s.lastSuccessAt).toLocaleString()}, ${formatSize(s.lastBytes ?? 0)}.`
+                  : 'No backup yet.'}{' '}
+                <span className="text-ink-faint">
+                  {state.backups.length} kept in {state.folder}
+                </span>
+              </p>
+              {s?.lastError && s.lastAttemptAt !== s.lastSuccessAt ? (
+                <p role="alert" className="text-ember-strong" data-testid="backups-error">
+                  The last try, {new Date(s.lastAttemptAt ?? '').toLocaleString()}, failed:{' '}
+                  {s.lastError}
+                </p>
+              ) : null}
+              <div>
+                <button
+                  type="button"
+                  data-testid="backup-now"
+                  disabled={busy || s?.running === true}
+                  onClick={() => void runNow()}
+                  className={`${secondaryButton} h-9`}
+                >
+                  {busy || s?.running ? 'Backing up…' : 'Back up now'}
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {error ? (
+            <p role="alert" className="text-sm text-ember-strong">
+              {error}
+            </p>
+          ) : null}
+        </SettingsBlock>
+      </SettingsCard>
     </section>
   )
 }
