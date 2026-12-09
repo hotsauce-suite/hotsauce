@@ -1080,6 +1080,18 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         }
     }
 
+    /// File → Move to Folder…: the open meeting note's folder menu (docs/PLAN-meeting-folders.md R11).
+    func moveOpenMeetingToFolder() {
+        guard isOnSuitePage, failedURL == nil else { return showMessage(MeetingFolder.noMeetingMessage) }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let answer = try? await self.webView.callAsyncJavaScript(
+                MeetingFolder.openScript, arguments: [:], in: nil, contentWorld: .page
+            )
+            if !MeetingFolder.opened(answer) { self.showMessage(MeetingFolder.noMeetingMessage) }
+        }
+    }
+
     // MARK: Doc downloads (docs/PLAN-doc-download.md R10)
 
     /// Keeps the Format picker alive while its save window is open.
