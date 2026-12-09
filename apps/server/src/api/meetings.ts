@@ -26,7 +26,7 @@ import {
   removeFolder,
   renameFolder,
 } from '../meetings/index.js'
-import { PushSubscriptionSchema } from '../meetings/reminders/index.js'
+import { PushSubscriptionSchema, platformOf } from '../meetings/reminders/index.js'
 import { type AppDeps, type AppEnv, authorOf } from './env.js'
 import { linksInto, transcriptFollows } from './files.js'
 import { afterCommit, writablePath } from './save.js'
@@ -120,6 +120,7 @@ export function meetingRoutes(deps: AppDeps) {
           await meetings.reminderStore.subscribe(
             c.get('principal'),
             c.req.valid('json').subscription,
+            platformOf(c.req.header('User-Agent')),
           )
           return c.body(null, 204)
         },
@@ -138,12 +139,16 @@ export function meetingRoutes(deps: AppDeps) {
         let failed = 0
         for (const { subscription } of mine) {
           const result = await sender
-            .send(subscription, {
-              title: 'Test notification',
-              body: 'Notifications are working.',
-              url: '/settings',
-              tag: 'hotsauce-test',
-            })
+            .send(
+              subscription,
+              {
+                title: 'Test notification',
+                body: 'Notifications are working.',
+                url: '/settings',
+                tag: 'hotsauce-test',
+              },
+              { browserOnly: true },
+            )
             .catch(() => 'failed' as const)
           if (result === 'sent') sent++
           if (result === 'failed') failed++

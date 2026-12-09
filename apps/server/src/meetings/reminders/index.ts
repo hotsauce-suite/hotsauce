@@ -1,3 +1,12 @@
+export {
+  MAC_ACTIVE_MS,
+  MacAwareSender,
+  type MacNotice,
+  MacNotices,
+  maybeOnMac,
+  type PushPlatform,
+  platformOf,
+} from './mac.js'
 export { MeetingReminders } from './reminders.js'
 export {
   FakePushSender,

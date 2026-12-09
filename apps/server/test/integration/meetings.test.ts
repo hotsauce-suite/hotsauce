@@ -71,15 +71,19 @@ afterEach(async () => {
   await removeDir(root)
 })
 
+/** The browsers' push service behind the server's sender. */
+let pushes: FakePushSender
+
 /** The app as main.ts serves it: the API plus /ws and /ws/meetings/:id on a real port. */
 async function start(): Promise<void> {
   llm = new FakeLLM((req) => respond(req))
+  pushes = new FakePushSender()
   services = createServices(config, {
     llm,
     transcriber: new FakeTranscriber({ partials: true, speakers }),
     retranscriber,
     calendar: new FakeCalendar(),
-    pushSender: new FakePushSender(),
+    pushSender: pushes,
   })
   await services.spaces.ensureTeamSpace()
   await services.meetings.sessions.recover()
@@ -104,9 +108,12 @@ async function stop(): Promise<void> {
 async function api<T = any>(
   method: string,
   path: string,
-  opts: { as?: string; json?: unknown; status?: number } = {},
+  opts: { as?: string; json?: unknown; status?: number; headers?: Record<string, string> } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { 'x-hearth-dev-user': opts.as ?? ALICE }
+  const headers: Record<string, string> = {
+    ...opts.headers,
+    'x-hearth-dev-user': opts.as ?? ALICE,
+  }
   if (opts.json !== undefined) headers['content-type'] = 'application/json'
   const res = await fetch(`http://${base}${path}`, {
     method,
@@ -1100,8 +1107,48 @@ describe('templates, calendar and the meeting list', () => {
     expect(await services.meetings.reminderStore.subscribers()).toEqual([])
   })
 
+  it("hands the Mac app its member's notifications and quiets that Mac's browser", async () => {
+    const MAC_CHROME =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'
+    const laptop = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/laptop',
+      keys: { p256dh: 'p', auth: 'a' },
+    }
+    await api('POST', '/api/meetings/reminders', {
+      json: { subscription: laptop },
+      headers: { 'User-Agent': MAC_CHROME },
+      status: 204,
+    })
+    expect(await services.meetings.reminderStore.subscribers()).toMatchObject([
+      { subscription: laptop, platform: 'mac' },
+    ])
+    // The app's first check: only where to start.
+    const first = await api('GET', '/api/desktop/notifications')
+    expect(first.notices).toEqual([])
+    // A notification while the app runs reaches the app, not the Mac's browser.
+    const sender = services.meetings.pushSender!
+    await sender.send(laptop, {
+      title: 'Your Briefcast is ready',
+      body: 'Briefcast for Wednesday, December 9',
+      url: '/briefcast',
+      tag: 'briefcast-2026-12-09',
+    })
+    expect(pushes.sent).toEqual([])
+    const next = await api('GET', `/api/desktop/notifications?after=${first.cursor}`)
+    expect(next.notices).toEqual([
+      expect.objectContaining({ title: 'Your Briefcast is ready', url: '/briefcast' }),
+    ])
+    // Bob's app sees none of Alice's.
+    await api('GET', '/api/me', { as: BOB })
+    const bobs = await api('GET', `/api/desktop/notifications?after=${first.cursor}`, { as: BOB })
+    expect(bobs.notices).toEqual([])
+    // Settings' test notification still goes to the browser.
+    await api('POST', '/api/meetings/reminders/test')
+    expect(pushes.sent.map((s) => s.endpoint)).toEqual([laptop.endpoint])
+  })
+
   it("sends a test notification to the caller's own browsers only", async () => {
-    const sender = services.meetings.pushSender as FakePushSender
+    const sender = pushes
     const sub = (id: string) => ({
       endpoint: `https://fcm.googleapis.com/fcm/send/${id}`,
       keys: { p256dh: 'p', auth: 'a' },

@@ -13,6 +13,8 @@ export interface ReminderPayload {
 export interface PushOptions {
   /** How long the push service keeps trying a device that is offline. Default: two minutes. */
   ttlSeconds?: number
+  /** Only to the browser, never kept for the Mac app (Settings' test notification). */
+  browserOnly?: boolean
 }
 
 export interface PushSender {

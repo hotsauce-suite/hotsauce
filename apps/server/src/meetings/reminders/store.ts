@@ -3,6 +3,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import type { Principal } from '../../auth/index.js'
 import { KeyedMutex } from '../../git/mutex.js'
+import type { PushPlatform } from './mac.js'
 
 const Subscription = z.object({
   endpoint: z.string().url(),
@@ -46,6 +47,8 @@ const Entry = z.object({
     isAdmin: z.boolean(),
   }),
   subscription: Subscription,
+  /** The browser's platform when it last subscribed (docs/PLAN-mac-notifications.md). */
+  platform: z.enum(['mac', 'windows', 'linux', 'android', 'ios', 'other']).optional(),
 })
 export type Subscriber = z.infer<typeof Entry>
 
@@ -76,10 +79,18 @@ export class ReminderStore {
    * An endpoint is one browser profile. Subscribing it again, say after another member signed
    * in on the same browser, moves it to the newest subscriber.
    */
-  async subscribe(principal: Principal, subscription: PushSubscription): Promise<void> {
+  async subscribe(
+    principal: Principal,
+    subscription: PushSubscription,
+    platform?: PushPlatform,
+  ): Promise<void> {
     await this.#update((s) => {
       s.subscribers = s.subscribers.filter((e) => e.subscription.endpoint !== subscription.endpoint)
-      s.subscribers.push({ principal: { ...principal }, subscription })
+      s.subscribers.push({
+        principal: { ...principal },
+        subscription,
+        ...(platform ? { platform } : {}),
+      })
     })
   }
 
