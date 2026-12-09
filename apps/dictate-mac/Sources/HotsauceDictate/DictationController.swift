@@ -618,14 +618,19 @@ final class DictationController {
             overlay.showMessage("Didn’t catch anything", seconds: 1.5)
             return
         }
-        switch Inserter.insert(text, into: target, fit: true) {
-        case .pasted:
-            overlay.hide()
-            // After the paste has landed (R9). Only in the app it started in: Inserter pastes
-            // only there, and copies otherwise.
-            if sending { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Inserter.pressReturn() } }
-        case .copied:
-            overlay.showMessage(sending ? "Not sent: you’re in another app. Copied — press ⌘V" : "Copied — press ⌘V")
+        // Fitted to the text around the cursor off the main thread, then pasted here.
+        let pid = (target ?? NSWorkspace.shared.frontmostApplication)?.processIdentifier
+        Task { @MainActor [weak self] in
+            let fitted = await Inserter.fitted(text, pid: pid)
+            switch Inserter.insert(fitted, into: target) {
+            case .pasted:
+                self?.overlay.hide()
+                // After the paste has landed (R9). Only in the app it started in: Inserter pastes
+                // only there, and copies otherwise.
+                if sending { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Inserter.pressReturn() } }
+            case .copied:
+                self?.overlay.showMessage(sending ? "Not sent: you’re in another app. Copied — press ⌘V" : "Copied — press ⌘V")
+            }
         }
         // After the paste, so writing history never delays the text.
         history.add(DictationRecord(

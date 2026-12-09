@@ -82,3 +82,7 @@
   or a whole-list PUT from a stale page deletes a teammate's words.
 - The landing page's app cards come from `site/public/apps.json`. Edit that file and run
   `node site/sync-apps.mjs`, never `index.html` directly (a site test compares them).
+- Accessibility reads of another app can block for their whole timeout. Keep them off the main
+  thread, where the hotkey's event tap runs: use `Task.detached`, which stays off the main actor
+  whatever the module's default isolation (a plain `nonisolated async` func runs on the caller's
+  actor under Swift 6.2's defaults).

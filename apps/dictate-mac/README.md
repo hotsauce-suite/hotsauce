@@ -21,7 +21,7 @@ When the Mac has no network, or the server didn't answer in the last minute, the
 
 ## Fitting the text around the cursor
 
-Just before a paste, `TextAround` reads up to 200 characters before the cursor and 80 after it in the focused field with the Accessibility API (never a password field; nothing is kept or logged), and `SmartSpacing` in DictateCore fits the dictation to it: a space after a word, none after a space; mid-sentence, a lower-case first word and no closing full stop when the sentence carries on. Words on the member's and the team's lists keep their capitals (`dictateKeepCase` in UserDefaults, refreshed with the choices). An app that won't answer gets the text as heard. The cases are `Tests/fixtures/smart-spacing.json`, shared with the web's `apps/web/src/lib/smartSpacing.ts`. Plan: `docs/PLAN-dictate-polish.md`.
+Just before a paste, off the main thread (a detached task, so the hotkey never waits on it), `TextAround` reads up to 200 characters before the cursor and 80 after it in the focused field with the Accessibility API (never a password field; nothing is kept or logged), and `SmartSpacing` in DictateCore fits the dictation to it: a space after a word, none after a space; mid-sentence, a lower-case first word and no closing full stop when the sentence carries on. Words on the member's and the team's lists keep their capitals (`dictateKeepCase` in UserDefaults, refreshed with the choices). An app that won't answer gets the text as heard. The cases are `Tests/fixtures/smart-spacing.json`, shared with the web's `apps/web/src/lib/smartSpacing.ts`. Plan: `docs/PLAN-dictate-polish.md`.
 
 ## Bluetooth mics, silent recordings and the lid
 
