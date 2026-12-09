@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.suite.show()
             self?.suite.open(path: "/settings/apps")
         }
-        suite.handleAppLink = { [weak self] in self?.openAppLink($0.absoluteString) }
+        suite.handleAppLink = { [weak self] in self?.openAppLink($0.absoluteString, fromPage: true) }
         suite.signInWithBrowser = { [weak self] in self?.startBrowserSignIn() }
         suite.serverMoved = { [weak self] old, new in self?.serverMoved(from: old, to: new) }
         suite.changeWorkspace = { [weak self] in self?.onboarding.showWorkspace() }
@@ -309,7 +309,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case let .historyDays(days): model.setRetention(days)
                 case let .microphone(uid):
                     // Only one this Mac has now; anything else keeps the choice as it was.
-                    if uid == nil || AudioInputs.all().contains(where: { $0.id == uid }) { self.settings.microphoneUID = uid }
+                    if uid == nil || AudioInputs.all().contains(where: { $0.id == uid }) {
+                        self.settings.microphoneUID = uid
+                        // A mic kept ready is the old one: let it go now, not in 3 minutes.
+                        self.controller.letMicGo()
+                    }
                 case let .quietAudio(choice): self.settings.quietAudio = choice
                 case let .mouseButton(button):
                     MouseButton.save(button)
@@ -758,7 +762,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        let history = controller.history.records.prefix(10).map(\.text)
+        let history = controller.history.records.heard.prefix(10).map(\.text)
         if history.isEmpty {
             menu.addItem(disabled("No dictations yet"))
         } else {
@@ -840,7 +844,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Actions
 
     @objc private func copyHistory(_ sender: NSMenuItem) {
-        let entries = controller.history.records.prefix(10).map(\.text)
+        let entries = controller.history.records.heard.prefix(10).map(\.text)
         guard entries.indices.contains(sender.tag) else { return }
         Inserter.copy(entries[sender.tag])
         controller.showMessage("Copied")
@@ -1177,10 +1181,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// A deep link opens its path in the window; a connect link connects, asking first; a
     /// browser sign-in's callback signs the window in, if this app started that sign-in.
-    private func openAppLink(_ text: String) {
+    /// `fromPage`: the in-app window navigated to it. A page (or a frame in it) never starts the
+    /// microphone: dictation links count only when macOS hands them over (Shortcuts, a script).
+    private func openAppLink(_ text: String, fromPage: Bool = false) {
         // hotsauce://dictate/start and the like (docs/PLAN-dictate-polish.md, R14).
         if let url = URL(string: text), let link = DictateLink.parse(url) {
-            controller.handle(link: link)
+            if !fromPage { controller.handle(link: link) }
             return
         }
         // hotsauce:// is read like the app's older scheme.

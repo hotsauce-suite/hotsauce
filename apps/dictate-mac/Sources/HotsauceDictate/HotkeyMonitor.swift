@@ -21,7 +21,10 @@ final class HotkeyMonitor {
 
     var hotkey: Hotkey
     /// A mouse side button that works as the dictation key (docs/PLAN-dictate-polish.md, R15).
-    var mouseButton: MouseButton = .off
+    var mouseButton: MouseButton = .off {
+        // A press of the old button can't be released any more.
+        didSet { if mouseButton != oldValue { releaseMouseButton() } }
+    }
     private var mouseButtonIsDown = false
     /// Called on the main thread. For `.escape`, return true to swallow the key.
     var handler: (Event) -> Bool = { _ in false }
@@ -93,6 +96,13 @@ final class HotkeyMonitor {
         mouseButtonIsDown = false
     }
 
+    /// Ends a side-button press whose release this tap won't see.
+    private func releaseMouseButton() {
+        guard mouseButtonIsDown else { return }
+        mouseButtonIsDown = false
+        _ = handler(.keyUp(ProcessInfo.processInfo.systemUptime))
+    }
+
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // Our own ⌘V must not read as a shortcut that cancels the next dictation.
         if event.getIntegerValueField(.eventSourceUserData) == Inserter.syntheticMarker {
@@ -106,6 +116,11 @@ final class HotkeyMonitor {
             if hotkeyIsDown, flags & hotkey.flagMask == 0 {
                 hotkeyIsDown = false
                 _ = handler(.keyUp(ProcessInfo.processInfo.systemUptime))
+            }
+            if mouseButtonIsDown, let number = mouseButton.buttonNumber,
+               let button = CGMouseButton(rawValue: UInt32(number)),
+               !CGEventSource.buttonState(.combinedSessionState, button: button) {
+                releaseMouseButton()
             }
             return Unmanaged.passUnretained(event)
         case .flagsChanged:

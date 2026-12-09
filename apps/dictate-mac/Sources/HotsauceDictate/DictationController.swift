@@ -175,6 +175,10 @@ final class DictationController {
 
     /// The next start comes from a link.
     private var startedByLink = false
+    private var pillShown = false
+    private var pillOnDevice = false
+    private var pillLabel = ""
+    private var lidClosed = false
 
     /// `hotsauce://dictate/start`, `/stop`, `/toggle`, `/cancel`.
     func handle(link: DictateLink) {
@@ -192,7 +196,7 @@ final class DictationController {
     /// Called after a dictation is added, so open windows can update.
     var onHistoryChange: () -> Void = {}
 
-    var lastText: String? { history.records.first?.text }
+    var lastText: String? { history.records.heard.first?.text }
 
     var isBusy: Bool { inFlight != nil }
 
@@ -232,6 +236,9 @@ final class DictationController {
     }
 
     private func startRecording() {
+        // Only this start was asked for by a link; a refused one leaves nothing for the next press.
+        let byLink = startedByLink
+        startedByLink = false
         // The last one is still catching its final word before it sends.
         guard finishingSend == nil else {
             machine.reset()
@@ -256,8 +263,7 @@ final class DictationController {
         }
         // A key press dictates into whatever is in front, this app's own window included; a link
         // into the app the member was in before the link brought this one forward.
-        target = startedByLink ? frontApp : NSWorkspace.shared.frontmostApplication
-        startedByLink = false
+        target = byLink ? frontApp : NSWorkspace.shared.frontmostApplication
         loadChoices()
         route = SpeechRouting.choose(networkUp: NetworkWatch.shared.isUp, serverFailedAt: serverFailedAt, now: Date(), keepOnMac: keptOnMac)
         // For the next one: the member may have changed it on the web since.
@@ -288,7 +294,6 @@ final class DictationController {
             return
         }
         status = .recording
-        overlay.showRecording(onDevice: route == .onDevice, label: keptOnMac ? "On this Mac" : "Offline: on-device")
         // After the microphone has started, so the glow never delays the recording.
         if settings.edgeGlow { glow.listen(pid: target?.processIdentifier) }
         if route == .server { prewarm() }
@@ -297,10 +302,11 @@ final class DictationController {
         // A mic kept ready has been hearing the room all along (R9).
         firstSound = FirstSound(heard: warmStart)
         quiet = QuietRecording()
-        // A closed MacBook lid muffles its own mic to nothing (R13).
-        if QuietRecording.lidWarning(lidClosed: Lid.isClosed, builtIn: recorder.inputIsBuiltIn) {
-            overlay.showHint(QuietRecording.lidMessage)
-        }
+        pillShown = false
+        pillOnDevice = route == .onDevice
+        pillLabel = keptOnMac ? "On this Mac" : "Offline: on-device"
+        lidClosed = QuietRecording.lidWarning(lidClosed: Lid.isClosed, builtIn: recorder.inputIsBuiltIn)
+        if firstSound.heard || lidClosed { showPill() }
         announced = false
         take += 1
         announceTimer?.invalidate()
@@ -309,6 +315,7 @@ final class DictationController {
             MainActor.assumeIsolated {
                 guard let self else { return timer.invalidate() }
                 let held = ProcessInfo.processInfo.systemUptime - self.startedAt
+                if self.firstSound.ready(heldFor: held, minimumHold: 0) { self.showPill() }
                 guard self.firstSound.ready(heldFor: held, minimumHold: self.machine.minimumHold) else { return }
                 timer.invalidate()
                 self.announce()
@@ -322,6 +329,15 @@ final class DictationController {
                 self?.finishRecording(checkShift: false)
             }
         }
+    }
+
+    /// The recording pill, once sound really comes in, so a Bluetooth mic still waking up never
+    /// looks like it's hearing (R9). A closed lid is said at once (R13).
+    private func showPill() {
+        guard !pillShown, recorder.isRecording else { return }
+        pillShown = true
+        overlay.showRecording(onDevice: pillOnDevice, label: pillLabel)
+        if lidClosed { overlay.showHint(QuietRecording.lidMessage) }
     }
 
     /// The press has lasted long enough to be a dictation: the start sound, then other apps are
@@ -384,6 +400,8 @@ final class DictationController {
         keyUpAt = Date()
         let samples = recorder.stop(keepWarm: keepMicWarm)
         recorder.onSamples = nil
+        // Blocks still on their way to main count too: a last-moment "yes" is heard (R11).
+        quiet.push(level: recorder.loudest)
         let stream = stream
         self.stream = nil
         guard Double(samples.count) / 16_000 >= Self.minSeconds else {

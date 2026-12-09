@@ -26,6 +26,8 @@ final class Recorder {
     /// Recording a dictation (not only kept ready).
     private var recording = false
     private var preRoll = PreRoll()
+    /// The loudest block of the recording so far, counted as it arrives (not when main gets to it).
+    private var peak: Float = 0
     /// The input the running engine was started on: the picked mic's UID, or nil for the default.
     private var engineInput: String?
     private var coolTimer: Timer?
@@ -45,6 +47,13 @@ final class Recorder {
     /// records from the Mac's default input.
     var preferredInput: () -> String? = { nil }
 
+    /// The loudest block of the last recording, including blocks main hasn't seen yet (R11).
+    var loudest: Float {
+        lock.lock()
+        defer { lock.unlock() }
+        return peak
+    }
+
     /// Seconds recorded so far.
     var duration: TimeInterval {
         lock.lock()
@@ -62,7 +71,10 @@ final class Recorder {
             lock.lock()
             samples = preRoll.drain()
             samples.reserveCapacity(16_000 * 30)
+            peak = 0
             recording = true
+            // The half second before the press goes to the stream first, ahead of any live block.
+            if !samples.isEmpty { onSamples?(samples) }
             lock.unlock()
             return true
         }
@@ -81,24 +93,27 @@ final class Recorder {
         samples = []
         samples.reserveCapacity(16_000 * 30)
         preRoll = PreRoll()
+        peak = 0
         recording = true
         lock.unlock()
         input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
             guard let self else { return }
             let mono = Self.mono(buffer)
             let converted = resampler.process(mono)
+            let level = StreamingResampler.level(mono)
             self.lock.lock()
             let recording = self.recording
             if recording {
                 self.samples.append(contentsOf: converted)
+                self.peak = max(self.peak, level)
+                // Under the lock, so a warm start's pre-roll always reaches the stream first.
+                self.onSamples?(converted)
             } else {
                 // Kept ready: only the last half second, never sent anywhere.
                 self.preRoll.append(converted)
             }
             self.lock.unlock()
             guard recording else { return }
-            self.onSamples?(converted)
-            let level = StreamingResampler.level(mono)
             DispatchQueue.main.async { self.onLevel?(level) }
         }
         engine.prepare()
