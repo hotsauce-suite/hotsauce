@@ -100,9 +100,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateIcon()
 
         monitor.handler = { [weak self] event in self?.controller.handle(event) ?? false }
-        monitor.isSendKey = { [weak self] keyCode, flags in self?.controller.isSendKey(keyCode: keyCode, flags: flags) ?? false }
-        // Off the main thread: only the member's send key ever waits for it (docs/PLAN-fast-shortcut.md).
-        monitor.mightBeSendKey = { keyCode, flags in DictatePrefs.sendKey().matches(keyCode: keyCode, flags: flags) }
+        // Asked on the key tap's thread, which never waits for this one (docs/PLAN-fast-shortcut.md).
+        monitor.isSendKey = { keyCode, flags in DictatePrefs.sendKey().matches(keyCode: keyCode, flags: flags) }
+        controller.onArmedChange = { [weak self] recording, sendReady in
+            self?.monitor.armed.recording = recording
+            self?.monitor.armed.sendReady = sendReady
+        }
+        screenshots.onCapturingChange = { [weak self] capturing in self?.monitor.armed.capturing = capturing }
         monitor.screenshotShortcut = screenshots.shortcut
         monitor.screenshotHandler = { [weak self] key in self?.screenshots.handle(key) ?? false }
         screenshots.showMessage = { [weak self] in self?.controller.showMessage($0) }

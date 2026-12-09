@@ -6,11 +6,11 @@ import DictateCore
 /// into the state machine's events. Swallows Esc only while a dictation is recording or a
 /// screenshot is being taken, and always swallows the screenshot shortcut.
 ///
-/// The tap runs on its own thread, never the main one (docs/PLAN-fast-shortcut.md). Every key on
-/// the Mac waits for the tap's answer, and macOS switches a tap off when it answers late, so a
-/// main thread busy starting the microphone must never hold it. Events reach `handler` on the main
-/// thread, in order, through `deliver`; only Esc and the send key wait for main's answer, and then
-/// only for `answerBudget`.
+/// The tap runs on its own thread and never waits for the main one (docs/PLAN-fast-shortcut.md).
+/// Every key on the Mac waits for the tap's answer, and macOS switches a tap off when it answers
+/// late, so a main thread busy starting the microphone must never hold it. Events reach the
+/// handlers on the main thread, in order, through `deliver`. Whether to swallow Esc or the send key
+/// is decided on the tap's thread from `armed`, which the main thread keeps current.
 final class HotkeyMonitor {
     enum Event {
         case keyDown(TimeInterval)
@@ -21,12 +21,16 @@ final class HotkeyMonitor {
         case send
     }
 
-    /// Whether a key press is the send key now: only while a dictation is recording. Called on the
-    /// main thread, while the tap waits, so it must be quick.
+    /// What the tap may swallow now (R3). Set on the main thread whenever it changes; read on the tap's.
+    var armed: TapArming {
+        get { locked { _armed } }
+        set { locked { _armed = newValue } }
+    }
+    private var _armed = TapArming()
+
+    /// Whether a key press is the member's send key. Asked on the tap's thread, only while
+    /// `armed.sendReady`, so it must be quick and safe off the main thread.
     var isSendKey: (_ keyCode: Int64, _ flags: UInt64) -> Bool = { _, _ in false }
-    /// Whether a key press could be the send key at all, asked on the tap's thread so ordinary
-    /// typing never waits for the main thread. Must be safe off the main thread.
-    var mightBeSendKey: (_ keyCode: Int64, _ flags: UInt64) -> Bool = { _, _ in false }
 
     /// Set on the main thread, read on the tap's.
     var hotkey: Hotkey {
@@ -34,11 +38,12 @@ final class HotkeyMonitor {
         set { locked { _hotkey = newValue } }
     }
     private var _hotkey: Hotkey
-    /// Called on the main thread. For `.escape`, return true to swallow the key.
+    /// Called on the main thread. For `.escape`, the return value is no longer used: the tap has
+    /// already decided from `armed`.
     var handler: (Event) -> Bool = { _ in false }
 
     /// The screenshot chord (docs/PLAN-screenshots.md R7). A keyDown that matches it is always
-    /// swallowed, so the front app never types it.
+    /// swallowed, so the front app never types it. Set on the main thread, read on the tap's.
     var screenshotShortcut: ScreenshotShortcut? {
         get { locked { _screenshotShortcut } }
         set { locked { _screenshotShortcut = newValue } }
@@ -48,20 +53,19 @@ final class HotkeyMonitor {
         case shortcut
         case escape
     }
-    /// Called on the main thread. For `.escape`, return true when it cancelled a capture (and is
-    /// swallowed); otherwise Esc goes on to Dictate.
+    /// Called on the main thread. For `.escape`, return true when it cancelled a capture;
+    /// otherwise Esc goes on to Dictate.
     var screenshotHandler: (ScreenshotKey) -> Bool = { _ in false }
 
+    /// Written on the main thread under `lock`; the tap's thread reads it under `lock`.
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
+    /// Only touched on the tap's thread (`stop` resets them there too).
     private var hotkeyIsDown = false
     /// The send key that just ended a dictation: its auto-repeats are swallowed too, so holding it
     /// a moment long doesn't type spaces before the words land.
     private var sentWith: Int64?
     private static let escapeKeyCode: Int64 = 53
-    /// How long Esc or the send key waits for the main thread before it goes to the app as typed.
-    /// Well under the second after which macOS switches a slow tap off.
-    static let answerBudget: TimeInterval = 0.15
     private let lock = NSLock()
 
     init(hotkey: Hotkey) {
@@ -74,29 +78,33 @@ final class HotkeyMonitor {
         return body()
     }
 
-    /// Hands an event to `handler` on the main thread, after the ones before it.
+    /// Hands an event to `handler` on the main thread, after the ones before it. New event types
+    /// (a mouse button, say) go through here too: never call a handler from the tap's thread.
     private func deliver(_ event: Event) {
         DispatchQueue.main.async { [weak self] in _ = self?.handler(event) }
     }
 
-    /// Asks the main thread something the tap must answer now; false (let the key through) when
-    /// main is too busy to say within `answerBudget`.
-    private func ask(_ question: @escaping (HotkeyMonitor) -> Bool) -> Bool {
-        BoundedAsk.ask(on: .main, within: Self.answerBudget) { [weak self] in
-            guard let self else { return false }
-            return question(self)
+    /// Esc on the main thread: a capture under way takes it first, as before.
+    private func deliverEscape() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if !self.screenshotHandler(.escape) { _ = self.handler(.escape) }
         }
     }
 
-    /// The thread the tap runs on, with its own run loop, started once and kept for the app's life.
-    private static let tapRunLoop: CFRunLoop = {
+    private final class RunLoopHolder: @unchecked Sendable {
         var runLoop: CFRunLoop?
+    }
+
+    /// The tap's thread, with its own run loop: started once and kept for the app's life.
+    private static let tapRunLoop: CFRunLoop = {
+        let holder = RunLoopHolder()
         let ready = DispatchSemaphore(value: 0)
         let thread = Thread {
-            runLoop = CFRunLoopGetCurrent()
+            holder.runLoop = CFRunLoopGetCurrent()
             // A run loop with nothing in it returns at once: a timer that never fires keeps it.
             let keepAlive = CFRunLoopTimerCreateWithHandler(nil, .greatestFiniteMagnitude, 0, 0, 0) { _ in }
-            CFRunLoopAddTimer(runLoop, keepAlive, .commonModes)
+            CFRunLoopAddTimer(CFRunLoopGetCurrent(), keepAlive, .commonModes)
             ready.signal()
             while true { CFRunLoopRun() }
         }
@@ -104,15 +112,15 @@ final class HotkeyMonitor {
         thread.qualityOfService = .userInteractive
         thread.start()
         ready.wait()
-        return runLoop!
+        return holder.runLoop!
     }()
 
-    var isRunning: Bool { tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
+    var isRunning: Bool { locked { tap }.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
 
-    /// Starts the tap; false when Accessibility isn't granted yet.
+    /// Starts the tap; false when Accessibility isn't granted yet. On the main thread.
     @discardableResult
     func start() -> Bool {
-        if let tap {
+        if let tap = locked({ tap }) {
             // macOS can switch a tap off; switching it back on is usually all it needs.
             if CFMachPortIsValid(tap), !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
             if CFMachPortIsValid(tap), CGEvent.tapIsEnabled(tap: tap) { return true }
@@ -134,33 +142,48 @@ final class HotkeyMonitor {
             userInfo: refcon
         ) else { return false }
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        locked {
+            self.tap = tap
+            self.source = source
+        }
         CFRunLoopAddSource(Self.tapRunLoop, source, .commonModes)
         CFRunLoopWakeUp(Self.tapRunLoop)
         CGEvent.tapEnable(tap: tap, enable: true)
-        self.tap = tap
-        self.source = source
         return true
     }
 
+    /// On the main thread.
     func stop() {
+        let (tap, source) = locked { () -> (CFMachPort?, CFRunLoopSource?) in
+            defer {
+                self.tap = nil
+                self.source = nil
+            }
+            return (self.tap, self.source)
+        }
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
         if let source { CFRunLoopRemoveSource(Self.tapRunLoop, source, .commonModes) }
         if let tap { CFMachPortInvalidate(tap) }
-        tap = nil
-        source = nil
-        locked { hotkeyIsDown = false }
+        // The tap's own state is reset on its thread, after any callback still running.
+        CFRunLoopPerformBlock(Self.tapRunLoop, CFRunLoopMode.commonModes.rawValue) { [weak self] in
+            self?.hotkeyIsDown = false
+            self?.sentWith = nil
+        }
+        CFRunLoopWakeUp(Self.tapRunLoop)
     }
 
-    /// On the tap's thread. `hotkeyIsDown` and `sentWith` are only touched here (and by `stop`).
+    /// On the tap's thread. Never waits for the main thread.
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        lock.lock()
-        let hotkey = _hotkey
-        let screenshotShortcut = _screenshotShortcut
-        lock.unlock()
         // Our own ⌘V must not read as a shortcut that cancels the next dictation.
         if event.getIntegerValueField(.eventSourceUserData) == Inserter.syntheticMarker {
             return Unmanaged.passUnretained(event)
         }
+        lock.lock()
+        let hotkey = _hotkey
+        let screenshotShortcut = _screenshotShortcut
+        let armed = _armed
+        let tap = self.tap
+        lock.unlock()
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // macOS turns a slow tap off; turn it back on, and catch up on a release missed meanwhile.
@@ -181,8 +204,9 @@ final class HotkeyMonitor {
             return Unmanaged.passUnretained(event)
         case .keyDown:
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+            let flags = event.flags.rawValue
             let repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-            if let shortcut = screenshotShortcut, shortcut.matches(keyCode: keyCode, flags: event.flags.rawValue) {
+            if let shortcut = screenshotShortcut, shortcut.matches(keyCode: keyCode, flags: flags) {
                 if !repeated {
                     // A chord made with the dictation key (Right ⌥⇧4) is a shortcut, not a dictation.
                     if hotkeyIsDown { deliver(.otherKey) }
@@ -193,18 +217,16 @@ final class HotkeyMonitor {
             if repeated, keyCode == sentWith { return nil }
             if !repeated { sentWith = nil }
             // The send key ends the dictation and never reaches the app (R8).
-            let flags = event.flags.rawValue
-            if !repeated, mightBeSendKey(keyCode, flags), ask({ monitor in
-                guard monitor.isSendKey(keyCode, flags) else { return false }
-                _ = monitor.handler(.send)
-                return true
-            }) {
+            if armed.sends(isSendKey: armed.sendReady && isSendKey(keyCode, flags), repeated: repeated) {
                 sentWith = keyCode
+                deliver(.send)
                 return nil
             }
             if keyCode == Self.escapeKeyCode {
-                let swallowed = ask { monitor in monitor.screenshotHandler(.escape) || monitor.handler(.escape) }
-                return swallowed ? nil : Unmanaged.passUnretained(event)
+                // While the hotkey is held a recording is starting, even if main hasn't said so yet.
+                guard armed.swallowsEscape(hotkeyHeld: hotkeyIsDown) else { return Unmanaged.passUnretained(event) }
+                deliverEscape()
+                return nil
             }
             // Key repeats of a held key aren't new shortcuts.
             if !repeated { deliver(.otherKey) }

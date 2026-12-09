@@ -16,12 +16,14 @@ key on the Mac waited for that switch, and macOS can switch off a tap that answe
 1. The key tap runs on its own thread; nothing it does waits for the main thread, except as in R3.
 2. Hotkey presses, releases and other keys reach the dictation code on the main thread in the order
    they happened, with their own timestamps (the hold and double-tap rules are unchanged).
-3. Esc and the send key still decide at once whether the front app gets them: the tap asks the main
-   thread and waits at most 150 ms; when main is busier than that, the key goes to the app and the
-   question is dropped, so nothing acts on a key the app also got (`BoundedAsk`, tested).
-4. Ordinary typing never waits for the main thread: only keys that could be the send key ask.
+3. Esc and the send key still decide at once whether the front app gets them, on the tap's thread,
+   from `TapArming`, which the main thread keeps current (recording, send ready, capturing). Esc
+   is also kept while the dictation key is held, since a recording is starting. The tap never
+   waits for the main thread, even for these keys.
+4. Ordinary typing never waits for the main thread.
 5. (Slice 2) A Bluetooth headset input is skipped for the Mac's own microphone, if Morgan agrees.
 
 ## Tests
-- R3, R2 ordering: `Tests/DictateCoreTests/BoundedAskTests.swift`.
+- R3: `Tests/DictateCoreTests/TapArmingTests.swift`.
+- R2: every event goes to the main queue with `DispatchQueue.main.async`, in the order the tap saw it.
 - R1, R4: the Mac app's own build; checked by hand on a Mac with a Bluetooth headset.

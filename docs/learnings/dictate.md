@@ -69,6 +69,7 @@
   start. That can stall about 3 s and fail ("SetBluetoothAudioFormatAndWait … timed out",
   "iounit configuration changed > stopping the engine"), and those presses save no timing at all.
 - The CGEventTap used to run on the main run loop and started the mic inside its callback, so every
-  key on the Mac waited for the mic. The tap now has its own thread; only Esc and the send key wait
-  for main, at most 150 ms (`BoundedAsk`). New tap event types: use `deliver(_:)`, never call
-  `handler` from the tap thread.
+  key on the Mac waited for the mic. The tap now has its own thread and never waits for main: Esc and
+  the send key are decided from `TapArming`, a snapshot main keeps current. A first try that asked
+  main with a timeout still stalled typing (the default send key is Space) and ran slow work while
+  the tap waited. New tap event types: use `deliver(_:)`, never call `handler` from the tap thread.

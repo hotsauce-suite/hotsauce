@@ -23,7 +23,7 @@ final class DictationController {
     private let overlay = Overlay()
     /// The glow around the window being dictated into ("Edge glow while dictating").
     private let glow = EdgeGlow()
-    private var machine = HotkeyStateMachine()
+    private var machine = HotkeyStateMachine() { didSet { publishArmed() } }
     private var target: NSRunningApplication?
     private var maxTimer: Timer?
     private var inFlight: Task<Void, Never>?
@@ -36,7 +36,7 @@ final class DictationController {
     /// Plays the start sound once a press has lasted long enough to be a dictation, not a tap.
     private var announceTimer: Timer?
     /// The start sound played, so stopping or cancelling has a sound too.
-    private var announced = false
+    private var announced = false { didSet { publishArmed() } }
     /// Counts recordings, so a delayed step can tell it still belongs to the one that asked.
     private var take = 0
     /// Says the connection is slow while the words are on their way (R13).
@@ -103,10 +103,13 @@ final class DictationController {
         }
     }
 
-    /// Whether a key press is the member's send key now: only once the press has become a
-    /// dictation (R8). Before that, Right ⌥+Space and the like are chords and reach the app.
-    func isSendKey(keyCode: Int64, flags: UInt64) -> Bool {
-        machine.isRecording && announced && DictatePrefs.sendKey().matches(keyCode: keyCode, flags: flags)
+    /// Tells the key tap what it may swallow, whenever that changes (docs/PLAN-fast-shortcut.md,
+    /// R3): Esc while recording, and the send key only once the press has become a dictation (R8).
+    /// Before that, Right ⌥+Space and the like are chords and reach the app.
+    var onArmedChange: (_ recording: Bool, _ sendReady: Bool) -> Void = { _, _ in }
+
+    private func publishArmed() {
+        onArmedChange(machine.isRecording, machine.isRecording && announced)
     }
 
     /// The choices for this key press. Not known yet (a new connection the server hasn't
