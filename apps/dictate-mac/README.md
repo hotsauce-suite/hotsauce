@@ -23,6 +23,14 @@ When the Mac has no network, or the server didn't answer in the last minute, the
 
 Just before a paste, `TextAround` reads up to 200 characters before the cursor and 80 after it in the focused field with the Accessibility API (never a password field; nothing is kept or logged), and `SmartSpacing` in DictateCore fits the dictation to it: a space after a word, none after a space; mid-sentence, a lower-case first word and no closing full stop when the sentence carries on. Words on the member's and the team's lists keep their capitals (`dictateKeepCase` in UserDefaults, refreshed with the choices). An app that won't answer gets the text as heard. The cases are `Tests/fixtures/smart-spacing.json`, shared with the web's `apps/web/src/lib/smartSpacing.ts`. Plan: `docs/PLAN-dictate-polish.md`.
 
+## Bluetooth mics, silent recordings and the lid
+
+With a Bluetooth input (CoreAudio transport type, `AudioInputs.swift`), `Recorder` keeps its engine running for `WarmMic.seconds` (3 minutes) after a dictation and keeps the last `WarmMic.preRollSeconds` (half a second) in a `PreRoll` ring buffer, which seeds the next recording; the start sound waits for `FirstSound` to see real audio (up to 1.5 s). The engine is let go on sleep, screen sleep, a session switch, an input change and when Settings → This Mac → "Keep the mic ready for Bluetooth headsets" (`keepMicReady`) is turned off. `QuietRecording` stops a recording that never reached speech level from being sent ("Didn't hear anything"), and `[DictationRecord].heard` keeps empty ones out of the history and the numbers. `Lid.swift` reads `AppleClamshellState` from IOKit to warn when the lid is closed on the built-in mic. Logic and tests: `WarmMic.swift`, `QuietRecording.swift` in DictateCore.
+
+## Links and the mouse button
+
+`hotsauce://dictate/start`, `/stop`, `/toggle` and `/cancel` (also under the app's older URL scheme) drive dictation (`DictateLink` in DictateCore, wired in `AppDelegate.openAppLink`); a link-started dictation is hands-free and types into the app that was in front before the link opened Hotsauce. Settings → This Mac → "Dictate with a mouse button" (`dictateMouseButton`: off, back = button 3, forward = button 4) makes `HotkeyMonitor`'s event tap treat that button as the dictation key and swallow it. Plan: `docs/PLAN-dictate-polish.md`.
+
 ## Edge glow
 
 While Dictate listens, a glow lines the edges of the focused window (found with the Accessibility API; the pointer's screen when there's no window or it's full screen), with flames along the bottom that follow the mic level. It pulses while the text is written up and fades after the paste. Settings → This Mac → "Edge glow while dictating" turns it off; Reduce motion makes it still. Colours, sizes and timings are constants in `EdgeGlowLook` (`Sources/DictateCore/EdgeGlow.swift`); the plan is `docs/PLAN-dictate-edge-glow.md`.
