@@ -60,3 +60,47 @@
 - A send key is pressed while the last word is still being said, unlike letting go of a held key
   (people stop talking first). Stopping the mic at once cut that word off; keep listening ~0.5 s
   after the send key (`SendKey.tailSeconds`, `SEND_TAIL_MS`, kept equal by a test).
+
+## Slow or dead shortcut: read the Mac before guessing (Dec 9)
+- The app keeps its last 20 timings in `defaults read dev.hotsauce.dictate timings` and logs them
+  under subsystem `dev.hotsauce.dictate`. A Remote Control session that only reads those, plus
+  `log show` for Core Audio, found the cause in minutes; the code alone pointed at the wrong build.
+- A Bluetooth headset as input (Bose, AirPods) makes macOS switch it to call mode on every mic
+  start. That can stall about 3 s and fail ("SetBluetoothAudioFormatAndWait … timed out",
+  "iounit configuration changed > stopping the engine"), and those presses save no timing at all.
+- The CGEventTap used to run on the main run loop and started the mic inside its callback, so every
+  key on the Mac waited for the mic. The tap now has its own thread and never waits for main: Esc and
+  the send key are decided from `TapArming`, a snapshot main keeps current. A first try that asked
+  main with a timeout still stalled typing (the default send key is Space) and ran slow work while
+  the tap waited. New tap event types: use `deliver(_:)`, never call `handler` from the tap thread.
+- AVAudioEngine pairs its input with the Mac's sound output in one aggregate device. With a
+  Bluetooth headset in call mode (16 kHz) as the output, it got zero audio from a USB webcam mic or
+  the MacBook mic, and first threw "Format mismatch" (the node reported the headset's format). A
+  picked mic had probably never worked for anyone on a Bluetooth output. AVCaptureSession with
+  16 kHz mono float `audioSettings` reads any mic; device UIDs are the same as Core Audio's.
+- To test a mic on a real Mac without the app: `HotsauceDictate --meeting-audio-probe 3
+  --dictation-mic --mic <UID>` (UIDs from `AVCaptureDevice.DiscoverySession` or This Mac's list).
+
+## A downloadable offline speech model (Dec 2026, docs/PLAN-offline-speech-model.md)
+
+- Check the weights' licence and the Swift package's optional parts, not just the package's
+  licence: FluidAudio is Apache-2.0, but its default traits pull in a GPL-derived lexicon (TTS)
+  and a prebuilt binary. Depending with `traits: []` drops them, and traits need swift-tools 6.2.
+- Pin the package to a commit when the model files you need (the Neural Engine-safe exports) are
+  newer than its last tag, and pin the model download to a Hugging Face revision with a SHA-256
+  per file, so neither moves under you.
+- The async `URLSession.download(for:delegate:)` doesn't report bytes as they arrive. For a
+  progress bar use a download task with a `URLSessionDownloadDelegate` (`didWriteData`), and wrap
+  it in `withTaskCancellationHandler` so Cancel really stops the transfer.
+- Racing a model call against a timeout with a task group still waits for the loser: a cold model
+  load blocked the timeout for minutes. Resume a continuation once from whichever finishes first.
+- GitHub's macOS runners are virtual Macs with no Neural Engine: a Core ML model compiled for it
+  can hang there on first load. Run the CI check on CPU/GPU (an env var the app reads), give every
+  probe its own time limit, and print each step's output so a hang is visible.
+- A page that polls the Mac while a download runs must stop polling when it stops asking (card
+  closed, bridge gone), or the timer outlives the reason for it.
+- `accent-color` doesn't colour a `<progress>` in Chrome; style `::-webkit-progress-value` and
+  `::-moz-progress-bar` instead.
+- To check a Mac-only web screen in a real browser, inject a fake
+  `window.webkit.messageHandlers.<name>` with Playwright's `addInitScript` before the page loads,
+  and press Escape to clear the demo's welcome dialog before clicking.

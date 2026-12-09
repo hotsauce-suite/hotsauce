@@ -1,6 +1,34 @@
 {
   "releases": [
     {
+      "version": "0.79.1",
+      "date": "2026-12-09",
+      "notes": [
+        {
+          "text": "Holding the dictation key never freezes your typing while the microphone starts, and presses aren't missed when a Bluetooth headset is slow to switch on.",
+          "area": "Mac app"
+        },
+        {
+          "text": "The microphone you pick in Settings → This Mac now records, whatever your speakers or headphones are set to (a webcam mic used to fail).",
+          "area": "Mac app"
+        },
+        {
+          "text": "Settings → This Mac → Dictation has a Test dictation key box that shows each step of a press: key seen, how fast the mic started hearing you, and how fast the words arrived. A one-time tip appears when your mic is slow to start.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.79.0",
+      "date": "2026-12-09",
+      "notes": [
+        {
+          "text": "Dictate → Models has \"Offline speech on this Mac\" with a Download button (about 530 MB). Once it's on the Mac, offline and \"On this Mac only\" dictations are written up by Cohere Transcribe 2 Nano: more accurate than Apple's speech, 14 languages, no \"uh\"s.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.78.2",
       "date": "2026-12-09",
       "notes": [

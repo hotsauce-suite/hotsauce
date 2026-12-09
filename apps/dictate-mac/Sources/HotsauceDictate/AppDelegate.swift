@@ -52,9 +52,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
     }
 
+    /// Loads the downloaded offline model a little after launch, and as soon as a download ends,
+    /// so the first offline dictation isn't the slow one (docs/PLAN-offline-speech-model.md).
+    private func warmOfflineModel() {
+        let store = SpeechModelStore.shared
+        store.onChange = { state in
+            guard state == .installed, let folder = store.installedFolder else { return }
+            Task.detached(priority: .utility) { await CohereSpeech.shared.warm(folder) }
+        }
+        guard let folder = store.installedFolder else { return }
+        Task.detached(priority: .utility) {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            await CohereSpeech.shared.warm(folder)
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A volume left lowered by a dictation that never finished (a crash) is put back (R12).
         OutputVolume.restoreLeftover()
+        warmOfflineModel()
         NSApp.mainMenu = makeMainMenu()
         suite.showMessage = { [weak self] in self?.controller.showMessage($0) }
         suite.breaksMessage = { [weak self] in self?.breaks.received($0) }
@@ -97,10 +113,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         controller.willRecord = { [weak self] in self?.suite.holdMusic(.dictate, true) }
+        // Settings → This Mac → Test dictation key (docs/PLAN-fast-shortcut.md, R7).
+        controller.onTest = { [weak self] event in self?.suite.tellDictationTest(event) }
         updateIcon()
 
         monitor.handler = { [weak self] event in self?.controller.handle(event) ?? false }
-        monitor.isSendKey = { [weak self] keyCode, flags in self?.controller.isSendKey(keyCode: keyCode, flags: flags) ?? false }
+        // Asked on the key tap's thread, which never waits for this one (docs/PLAN-fast-shortcut.md).
+        monitor.isSendKey = { keyCode, flags in DictatePrefs.sendKey().matches(keyCode: keyCode, flags: flags) }
+        controller.onArmedChange = { [weak self] recording, sendReady in
+            self?.monitor.updateArmed {
+                $0.recording = recording
+                $0.sendReady = sendReady
+            }
+        }
+        screenshots.onCapturingChange = { [weak self] capturing in self?.monitor.updateArmed { $0.capturing = capturing } }
         monitor.screenshotShortcut = screenshots.shortcut
         monitor.screenshotHandler = { [weak self] key in self?.screenshots.handle(key) ?? false }
         screenshots.showMessage = { [weak self] in self?.controller.showMessage($0) }

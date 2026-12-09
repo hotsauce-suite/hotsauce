@@ -9,7 +9,11 @@ final class ScreenshotController {
     /// A short message in the dictation pill ("Couldn't save the screenshot").
     var showMessage: (String) -> Void = { _ in }
 
-    private var session = ScreenshotSession()
+    private var session = ScreenshotSession() {
+        didSet { if session.isActive != oldValue.isActive { onCapturingChange(session.isActive) } }
+    }
+    /// Tells the key tap whether Esc should be swallowed for a capture (docs/PLAN-fast-shortcut.md).
+    var onCapturingChange: (Bool) -> Void = { _ in }
     /// Bumped by each capture and each cancel, so a grab that finishes late can't act on a newer one.
     private var generation = 0
     private let overlay = CaptureOverlay()
