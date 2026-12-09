@@ -73,3 +73,10 @@
   the send key are decided from `TapArming`, a snapshot main keeps current. A first try that asked
   main with a timeout still stalled typing (the default send key is Space) and ran slow work while
   the tap waited. New tap event types: use `deliver(_:)`, never call `handler` from the tap thread.
+- AVAudioEngine pairs its input with the Mac's sound output in one aggregate device. With a
+  Bluetooth headset in call mode (16 kHz) as the output, it got zero audio from a USB webcam mic or
+  the MacBook mic, and first threw "Format mismatch" (the node reported the headset's format). A
+  picked mic had probably never worked for anyone on a Bluetooth output. AVCaptureSession with
+  16 kHz mono float `audioSettings` reads any mic; device UIDs are the same as Core Audio's.
+- To test a mic on a real Mac without the app: `HotsauceDictate --meeting-audio-probe 3
+  --dictation-mic --mic <UID>` (UIDs from `AVCaptureDevice.DiscoverySession` or This Mac's list).

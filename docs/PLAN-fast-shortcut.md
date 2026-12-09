@@ -25,9 +25,10 @@ key on the Mac waited for that switch, and macOS can switch off a tap that answe
 5. (Dropped, Morgan Dec 9: his lid is closed, so the Mac's own mic is the wrong pick.) Instead, the
    first time a Bluetooth headset mic starts slowly, a one-line tip points to Settings → This Mac →
    Microphone for dictation.
-6. A microphone picked in Settings records, whatever its format: the tap uses the picked device's
-   own hardware format (a 2 ch 48 kHz Logitech BRIO threw "Format mismatch" on every press while the
-   node still reported the Bluetooth default's 1 ch 16 kHz).
+6. A microphone picked in Settings records, whatever the Mac's sound output is. Recording uses
+   AVCaptureSession, not AVAudioEngine: with a Bluetooth headset in call mode as the output, the
+   engine got no audio from a Logitech BRIO or the MacBook mic (and first threw "Format mismatch");
+   capture got all three, first audio in 140 to 250 ms. Start and stop run off the main thread.
 7. Settings → This Mac has a "Test dictation key" section that shows, live, whether the key was
    seen, which mic started and how fast, and the words heard, with a box to dictate into.
 
@@ -35,4 +36,4 @@ key on the Mac waited for that switch, and macOS can switch off a tap that answe
 - R3: `Tests/DictateCoreTests/TapArmingTests.swift`.
 - R2: every event goes to the main queue with `DispatchQueue.main.async`, in the order the tap saw it.
 - R1, R4: the Mac app's own build; checked by hand on a Mac with a Bluetooth headset.
-- R6: a script on Morgan's Mac recorded from the BRIO with the new format choice (see learnings).
+- R6: `HotsauceDictate --meeting-audio-probe 3 --dictation-mic --mic <UID>` on Morgan's Mac, per mic.
