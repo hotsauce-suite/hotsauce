@@ -32,7 +32,7 @@ export function useSpeechModel(bridge: SpeechModelBridge | null) {
     void ask('get')
   }, [ask])
 
-  const downloading = model?.state === 'downloading'
+  const downloading = bridge !== null && model?.state === 'downloading'
   useEffect(() => {
     if (!downloading) return
     const timer = setInterval(() => void ask('get'), POLL_MS)
@@ -93,7 +93,7 @@ export function OfflineSpeechModel({
               <>
                 <progress
                   data-testid="offline-model-progress"
-                  className="h-2 w-48 accent-ember"
+                  className="h-2 w-48 overflow-hidden rounded-full [&::-moz-progress-bar]:bg-ember [&::-webkit-progress-bar]:bg-ash [&::-webkit-progress-value]:bg-ember"
                   max={model.total}
                   value={model.received}
                   aria-label={`Downloading ${model.name}`}

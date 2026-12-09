@@ -64,8 +64,9 @@ export function OfflineModelCard({
         }
       >
         <p className="text-sm text-ink-soft">
-          Download {model.name} once ({size}) and dictations write up accurately on this Mac even
-          with no connection. Your voice never leaves the Mac.
+          {model.state === 'installed'
+            ? `${model.name} is on this Mac. Dictations write up accurately even with no connection.`
+            : `Download ${model.name} once (${size}) and dictations write up accurately on this Mac even with no connection. Your voice never leaves the Mac.`}
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
           {model.state === 'installed' ? (
@@ -75,14 +76,12 @@ export function OfflineModelCard({
           ) : model.state === 'downloading' ? (
             <>
               <progress
-                className="h-2 w-40 accent-ember"
+                className="h-2 w-40 overflow-hidden rounded-full [&::-moz-progress-bar]:bg-ember [&::-webkit-progress-bar]:bg-ash [&::-webkit-progress-value]:bg-ember"
                 max={model.total}
                 value={model.received}
                 aria-label={`Downloading ${model.name}`}
               />
-              <span aria-live="polite" className="tabular-nums text-ink-soft">
-                {percent}%
-              </span>
+              <span className="tabular-nums text-ink-soft">{percent}%</span>
               <button
                 type="button"
                 onClick={() => void ask('cancel')}

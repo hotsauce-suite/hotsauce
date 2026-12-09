@@ -72,7 +72,7 @@ Slice 3 (Morgan, 2026-12-09: "add an option to download the new model on Today +
 onboarding"):
 
 - **R12** Today, inside the Mac app only, shows a "Better offline dictation" card with Download
-  (size) while the model is absent or failed, progress and Cancel while it downloads, and "Ready"
+  (size) while the model is absent, Try again after a failed download, progress and Cancel while it downloads, and "Ready"
   once a download started there finishes. It isn't shown in a browser, on an Intel Mac, once the
   model is on the Mac, or after the member closes it (remembered on that Mac).
 - **R13** The Mac app's first-run setup ends with the same offer (Download, progress, Cancel,

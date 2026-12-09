@@ -614,6 +614,7 @@ private struct OfflineModelOffer: View {
                     Image(systemName: state == .installed ? "checkmark.circle.fill" : "arrow.down.circle")
                         .font(.system(size: 18))
                         .foregroundStyle(state == .installed ? Color.green : Color.secondary)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Better offline dictation").font(.system(size: 13, weight: .semibold))
                         Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
@@ -651,6 +652,7 @@ private struct OfflineModelOffer: View {
         case let .downloading(received, total):
             ProgressView(value: Double(received), total: Double(max(total, 1)))
                 .frame(width: 90)
+                .accessibilityLabel("Downloading \(OfflineSpeechModel.name)")
             Button("Cancel") { send(.cancel) }
         case .installed:
             EmptyView()
