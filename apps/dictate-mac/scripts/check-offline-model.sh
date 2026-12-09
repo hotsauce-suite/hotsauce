@@ -8,6 +8,22 @@ BIN="$1"
 WORK="$(mktemp -d)"
 LIMIT="${WER_LIMIT:-0.12}"
 
+# Runs a command for at most $1 seconds; a hung run is killed and counts as no answer.
+within() {
+  local seconds="$1"; shift
+  "$@" & local pid=$!
+  local waited=0
+  while kill -0 "$pid" 2>/dev/null; do
+    if (( waited >= seconds )); then
+      echo "  gave up after ${seconds}s: $*" >&2
+      kill -9 "$pid" 2>/dev/null || true
+      return 124
+    fi
+    sleep 1; waited=$((waited + 1))
+  done
+  wait "$pid"
+}
+
 MODEL="$("$BIN" --download-speech-model "$WORK/models")"
 echo "Model at $MODEL"
 
@@ -26,7 +42,12 @@ for i in "${!SENTENCES[@]}"; do
   say -o "$clip" --file-format=WAVE --data-format=LEI16@16000 "${SENTENCES[$i]}"
   for engine in model apple; do
     out="$WORK/$engine$i.json"
-    "$BIN" --on-device-file "$clip" --out "$out" --engine "$engine" --model-dir "$MODEL" || true
+    # Each probe loads the model afresh (cold); Apple's speech may sit waiting for a permission
+    # nobody can grant on a runner.
+    limit=$([[ $engine == model ]] && echo 600 || echo 60)
+    echo "clip $i, $engine"
+    within "$limit" "$BIN" --on-device-file "$clip" --out "$out" --engine "$engine" --model-dir "$MODEL" || true
+    [[ -f $out ]] && cat "$out" && echo
     printf '%s\t%s\t%s\n' "$engine" "${SENTENCES[$i]}" "$out" >> "$WORK/results.tsv"
   done
 done

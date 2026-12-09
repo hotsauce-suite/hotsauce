@@ -33,6 +33,16 @@ actor CohereSpeech {
 
     private var generation = 0
 
+    /// The Neural Engine by default (FluidAudio's choice). `HOTSAUCE_MODEL_COMPUTE=cpuAndGPU` or
+    /// `cpuOnly` is for the CI runner's virtual Mac, which has no Neural Engine.
+    private static var computeUnits: MLComputeUnits? {
+        switch ProcessInfo.processInfo.environment["HOTSAUCE_MODEL_COMPUTE"] {
+        case "cpuAndGPU": .cpuAndGPU
+        case "cpuOnly": .cpuOnly
+        default: nil
+        }
+    }
+
     /// The text of 16 kHz mono 16-bit samples, clean (no "uh", no repeats). `language` is a code
     /// from `OfflineSpeechModel.language(preferred:)`, or nil to let the model detect it.
     func transcribe(_ samples: [Int16], folder: URL, language: String?) async throws -> String {
@@ -54,6 +64,7 @@ actor CohereSpeech {
             try await CoherePipeline.loadModels(
                 encoderDir: folder, decoderDir: folder, vocabDir: folder,
                 model: .transcribe2Nano,
+                computeUnits: Self.computeUnits,
                 wordTimestamps: false
             )
         }

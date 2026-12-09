@@ -21,7 +21,7 @@ permissions:
 jobs:
   check:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -29,4 +29,7 @@ jobs:
         run: swift build -c release
       - name: Write up clips with the model
         working-directory: apps/dictate-mac
+        # The runner is a virtual Mac with no Neural Engine.
+        env:
+          HOTSAUCE_MODEL_COMPUTE: cpuAndGPU
         run: scripts/check-offline-model.sh "$(swift build -c release --show-bin-path)/HotsauceDictate"
