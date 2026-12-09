@@ -43,7 +43,9 @@ Slice 1:
   (checked at launch, cheap; the hash was checked at download).
 - **R4** The engine for an on-device dictation: the model when it is installed and the Mac is
   Apple Silicon, else Apple's speech. If the model fails on a dictation, Apple's speech writes it
-  up instead, so a dictation is never lost to the new engine.
+  up instead, so a dictation is never lost to the new engine. The app loads the model a few
+  seconds after launch and right after a download; a dictation that arrives while it is still
+  loading goes to Apple's speech rather than wait.
 - **R5** The model is given the Mac's language when it is one of its 14, else it detects the
   language itself. It writes clean transcripts.
 - **R6** The page asks the Mac about the model through `hotsauceSpeechModel.postMessage`:

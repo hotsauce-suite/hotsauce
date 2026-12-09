@@ -18,11 +18,20 @@ actor CohereSpeech {
         _ = try? await models(folder)
     }
 
+    /// Whether the model is loaded for `folder`: a dictation never waits for a cold load (which
+    /// can take many seconds the first time the Neural Engine sees it).
+    func isReady(_ folder: URL) -> Bool {
+        loaded?.folder == folder
+    }
+
+    /// After Remove. A load still running is dropped when it ends.
     func unload() {
+        generation += 1
         loaded = nil
-        loading?.cancel()
         loading = nil
     }
+
+    private var generation = 0
 
     /// The text of 16 kHz mono 16-bit samples, clean (no "uh", no repeats). `language` is a code
     /// from `OfflineSpeechModel.language(preferred:)`, or nil to let the model detect it.
@@ -49,8 +58,16 @@ actor CohereSpeech {
             )
         }
         loading = task
-        defer { loading = nil }
-        let models = try await task.value
+        let started = generation
+        let models: CoherePipeline.LoadedModels
+        do {
+            models = try await task.value
+        } catch {
+            if generation == started { loading = nil }
+            throw error
+        }
+        guard generation == started else { throw CancellationError() }
+        loading = nil
         loaded = (folder, models)
         return models
     }

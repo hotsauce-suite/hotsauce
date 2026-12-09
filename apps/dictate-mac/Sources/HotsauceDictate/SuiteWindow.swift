@@ -502,8 +502,10 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         guard message.frameInfo.isMainFrame, isSuiteFrame(message.frameInfo),
               let request = SpeechModelBridge.parse(message.body)
         else { return reply(nil) }
-        SpeechModelStore.shared.handle(request)
-        reply(SpeechModelStore.shared.state.reply)
+        Task { @MainActor in
+            await SpeechModelStore.shared.handle(request)
+            reply(SpeechModelStore.shared.state.reply)
+        }
     }
 
     /// Whether ⌘, can show This Mac here, or the app's own small window is needed (R11).

@@ -62,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard let folder = store.installedFolder else { return }
         Task.detached(priority: .utility) {
-            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
             await CohereSpeech.shared.warm(folder)
         }
     }

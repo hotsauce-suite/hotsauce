@@ -50,10 +50,16 @@ enum OnDeviceSpeech {
     /// if the model fails on this dictation, Apple's speech recognition.
     static func transcribe(_ samples: [Int16]) async throws -> String {
         if let folder = await SpeechModelStore.shared.installedFolder {
-            do {
-                return try await withModel(samples, folder: folder)
-            } catch {
-                NSLog("Hotsauce: the offline model failed (%@); using Apple's speech", String(describing: error))
+            if await CohereSpeech.shared.isReady(folder) {
+                do {
+                    return try await withModel(samples, folder: folder)
+                } catch {
+                    NSLog("Hotsauce: the offline model failed (%@); using Apple's speech", String(describing: error))
+                }
+            } else {
+                // Still loading (just launched, or just downloaded): this one goes to Apple's speech,
+                // the next to the model.
+                Task.detached(priority: .userInitiated) { await CohereSpeech.shared.warm(folder) }
             }
         }
         return try await withApple(samples)
@@ -63,15 +69,21 @@ enum OnDeviceSpeech {
     static func withModel(_ samples: [Int16], folder: URL) async throws -> String {
         let timeout = SpeechRouting.onDeviceTimeout(seconds: Double(samples.count) / 16_000)
         let language = OfflineSpeechModel.language(preferred: Locale.preferredLanguages)
-        return try await withThrowingTaskGroup(of: String.self) { group in
-            group.addTask { try await CohereSpeech.shared.transcribe(samples, folder: folder, language: language) }
-            group.addTask {
-                try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                throw Failure.failed("it took too long")
+        // Whichever comes first; the loser is left to finish on its own (a task group would wait for it).
+        let once = Once<Result<String, Error>>()
+        return try await withCheckedThrowingContinuation { continuation in
+            once.handler = { continuation.resume(with: $0) }
+            let work = Task {
+                do {
+                    once.fire(.success(try await CohereSpeech.shared.transcribe(samples, folder: folder, language: language)))
+                } catch {
+                    once.fire(.failure(error))
+                }
             }
-            defer { group.cancelAll() }
-            guard let text = try await group.next() else { throw Failure.failed("no answer") }
-            return text
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                work.cancel()
+                once.fire(.failure(Failure.failed("it took too long")))
+            }
         }
     }
 
@@ -192,13 +204,19 @@ enum OnDeviceProbe {
                 case "apple": report["text"] = try await OnDeviceSpeech.withApple(samples)
                 case "model":
                     guard let modelDir else { throw OnDeviceSpeech.Failure.failed("--model-dir is needed with --engine model") }
+                    // Loaded first, as the app does at launch, so `ms` is the write-up alone.
+                    let loading = Date()
+                    await CohereSpeech.shared.warm(modelDir)
+                    report["loadMs"] = Int(Date().timeIntervalSince(loading) * 1000)
+                    let writing = Date()
                     report["text"] = try await OnDeviceSpeech.withModel(samples, folder: modelDir)
+                    report["ms"] = Int(Date().timeIntervalSince(writing) * 1000)
                 default: report["text"] = try await OnDeviceSpeech.transcribe(samples)
                 }
             } catch {
                 report["error"] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }
-            report["ms"] = Int(Date().timeIntervalSince(started) * 1000)
+            if report["ms"] == nil { report["ms"] = Int(Date().timeIntervalSince(started) * 1000) }
             done.signal()
         }
         while done.wait(timeout: .now() + 0.05) == .timedOut {

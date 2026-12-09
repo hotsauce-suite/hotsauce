@@ -42,45 +42,62 @@ final class SpeechModelStore {
         OfflineEngine.choose(modelInstalled: installer.isInstalled, appleSilicon: Self.appleSilicon)
     }
 
-    func handle(_ request: SpeechModelBridge.Request) {
+    /// Does what the page asked and then answers (R6): Remove and Cancel are finished before the
+    /// answer, so the page never shows a model that's gone; a download is under way.
+    func handle(_ request: SpeechModelBridge.Request) async {
         guard state != .unsupported else { return }
         switch request {
         case .get: break
         case .download: download()
-        case .cancel: Task { await installer.cancel() }
+        case .cancel:
+            downloading?.cancel()
+            downloading = nil
+            await installer.cancel()
+            set(.absent)
         case .remove:
-            Task {
-                await installer.remove()
-                await CohereSpeech.shared.unload()
-                self.set(.absent)
+            downloading?.cancel()
+            downloading = nil
+            await installer.remove()
+            await CohereSpeech.shared.unload()
+            set(.absent)
+        }
+    }
+
+    private var downloading: Task<Void, Never>?
+    /// Which download a progress report belongs to: one from an ended download is dropped.
+    private var downloadID = 0
+
+    private func download() {
+        if downloading != nil || state == .installed { return }
+        downloadID += 1
+        let id = downloadID
+        set(.downloading(received: 0, total: OfflineSpeechModel.totalBytes))
+        let installer = installer
+        downloading = Task {
+            do {
+                try await installer.download { received, total in
+                    Task { @MainActor in
+                        let store = SpeechModelStore.shared
+                        guard store.downloadID == id, case .downloading = store.state else { return }
+                        store.set(.downloading(received: received, total: total))
+                    }
+                }
+                self.finish(id, .installed)
+            } catch is CancellationError {
+                self.finish(id, .absent)
+            } catch let error as URLError where error.code == .cancelled {
+                self.finish(id, .absent)
+            } catch {
+                self.finish(id, .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
             }
         }
     }
 
-    private func download() {
-        if case .downloading = state { return }
-        if state == .installed { return }
-        set(.downloading(received: 0, total: OfflineSpeechModel.totalBytes))
-        let installer = installer
-        Task {
-            do {
-                try await installer.download { received, total in
-                    Task { @MainActor in
-                        // A late progress report never undoes the end state.
-                        if case .downloading = SpeechModelStore.shared.state {
-                            SpeechModelStore.shared.set(.downloading(received: received, total: total))
-                        }
-                    }
-                }
-                self.set(.installed)
-            } catch is CancellationError {
-                self.set(.absent)
-            } catch let error as URLError where error.code == .cancelled {
-                self.set(.absent)
-            } catch {
-                self.set(.failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
-            }
-        }
+    private func finish(_ id: Int, _ next: SpeechModelState) {
+        guard id == downloadID else { return }
+        downloading = nil
+        downloadID += 1
+        set(next)
     }
 
     private func set(_ next: SpeechModelState) {
@@ -89,31 +106,78 @@ final class SpeechModelStore {
         onChange?(next)
     }
 
-    /// One file over URLSession, with progress, to `to`. Anything but a 200 is an error.
+    /// One file to `to`, with progress as it arrives. Anything but a 200 is an error; cancelling
+    /// the task cancels the transfer.
     nonisolated static func fetch(_ from: URL, _ to: URL, _ progress: @escaping @Sendable (Int64) -> Void) async throws {
-        let delegate = ProgressDelegate(progress)
         var request = URLRequest(url: from)
         request.timeoutInterval = 60
-        let (temp, response) = try await URLSession.shared.download(for: request, delegate: delegate)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            try? FileManager.default.removeItem(at: temp)
-            throw URLError(.badServerResponse)
-        }
-        try? FileManager.default.removeItem(at: to)
-        try FileManager.default.moveItem(at: temp, to: to)
+        let fetcher = FileFetcher(to: to, progress: progress)
+        try await fetcher.run(request)
     }
 }
 
-private final class ProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+/// A download task on its own session, so its delegate hears every chunk (the async
+/// `download(for:delegate:)` doesn't report bytes as they arrive).
+private final class FileFetcher: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let to: URL
     private let progress: @Sendable (Int64) -> Void
-    init(_ progress: @escaping @Sendable (Int64) -> Void) { self.progress = progress }
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var moveError: Error?
+    private var task: URLSessionDownloadTask?
+
+    init(to: URL, progress: @escaping @Sendable (Int64) -> Void) {
+        self.to = to
+        self.progress = progress
+    }
+
+    func run(_ request: URLRequest) async throws {
+        let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                lock.lock()
+                self.continuation = continuation
+                let task = session.downloadTask(with: request)
+                self.task = task
+                lock.unlock()
+                task.resume()
+                // Cancelled before the task existed: onCancel had nothing to stop.
+                if Task.isCancelled { task.cancel() }
+            }
+        } onCancel: {
+            lock.lock()
+            let task = self.task
+            lock.unlock()
+            task?.cancel()
+        }
+    }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         progress(totalBytesWritten)
     }
 
-    // The async download(for:delegate:) hands the file back itself.
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        // The file is gone once this returns: move it now.
+        do {
+            guard (downloadTask.response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            try? FileManager.default.removeItem(at: to)
+            try FileManager.default.moveItem(at: location, to: to)
+        } catch {
+            lock.lock()
+            moveError = error
+            lock.unlock()
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock()
+        let continuation = self.continuation
+        self.continuation = nil
+        let failure = error ?? moveError
+        lock.unlock()
+        if let failure { continuation?.resume(throwing: failure) } else { continuation?.resume() }
+    }
 }
 
 /// `HotsauceDictate --download-speech-model <folder>`: downloads and checks the model exactly as

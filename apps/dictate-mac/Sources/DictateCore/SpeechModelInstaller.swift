@@ -88,7 +88,8 @@ public actor SpeechModelInstaller {
         running = task
         defer { running = nil }
         do {
-            try await task.value
+            // Cancelling the caller's task cancels the download too.
+            try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
         } catch {
             try? FileManager.default.removeItem(at: partial)
             throw error
