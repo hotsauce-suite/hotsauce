@@ -1,6 +1,7 @@
 import type { AudioStore } from './audio/index.js'
 import type {
   FakePushSender,
+  MacNotices,
   MeetingReminders,
   PushSender,
   ReminderStore,
@@ -138,4 +139,6 @@ export interface MeetingServices {
   reminders: MeetingReminders | null
   /** What reminders are pushed with; null when they are off. Hotsauce Tasks reminds through it too. */
   pushSender: PushSender | null
+  /** Notifications kept for each member's Mac app (docs/PLAN-mac-notifications.md). */
+  macNotices: MacNotices
 }

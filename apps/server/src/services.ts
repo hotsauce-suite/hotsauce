@@ -109,6 +109,8 @@ import {
 } from './meetings/index.js'
 import {
   FakePushSender,
+  MacAwareSender,
+  MacNotices,
   MeetingReminders,
   type PushSender,
   ReminderStore,
@@ -863,9 +865,13 @@ function reminderServices(config: Config, calendar: CalendarSource, sender?: Pus
         }
       : null
   const recorder = !sender && config.PUSH_SENDER === 'record' ? new FakePushSender() : null
-  const pushSender = sender ?? recorder ?? (vapid ? new WebPushSender(vapid) : null)
+  const browsers = sender ?? recorder ?? (vapid ? new WebPushSender(vapid) : null)
+  const macNotices = new MacNotices()
+  // Every notification goes through it, so the Mac app gets them all (PLAN-mac-notifications).
+  const pushSender = browsers ? new MacAwareSender(browsers, store, macNotices) : null
   return {
     reminderStore: store,
+    macNotices,
     recordedPushes: recorder,
     vapidPublicKey: vapid?.publicKey ?? (sender || recorder ? 'test-public-key' : null),
     pushSender,

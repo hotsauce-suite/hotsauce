@@ -125,3 +125,18 @@
   whether an SPA tab moved. Don't build fallbacks on it.
 - A headless browser can't click a system notification; the final check is a person clicking
   Settings → Notifications → Send test notification.
+
+## Mac app notifications (2026-12-09)
+
+- A browser notification's click can only open that browser. For someone who lives in the Mac app,
+  a Chrome notification with no Hotsauce tab open is a dead end however good the click handler is:
+  show the notification from the app instead. The server learns the app is running from its
+  30-second check (`GET /api/desktop/notifications`), which doubles as the poll.
+- One seam covers every notification: wrap the `PushSender` (`MacAwareSender`) instead of editing
+  each sender (Briefcast, comments, check-ins, task and meeting reminders). Tests that read the
+  sender's records must hold the fake they passed in, not cast the services' sender.
+- The server can't tell which browser subscription sits on the same Mac. Record the platform from
+  the User-Agent at subscribe time; old subscriptions have none, so treat Chrome's push service
+  (`fcm.googleapis.com`) as "maybe this Mac" until a Settings visit records the real one.
+- Only check in while macOS allows the app's notifications, or the browser goes quiet and
+  nothing shows.

@@ -175,8 +175,10 @@ function MacNotificationsSection() {
         Notifications
       </h2>
       <p className="mt-2 text-ink-soft">
-        On this Mac, {product()} shows meeting reminders and the offer to take notes on a call as
-        macOS notifications.
+        On this Mac, {product()} shows its notifications as macOS notifications: meeting reminders,
+        the offer to take notes on a call, your Briefcast, mentions, check-ins and task reminders.
+        Clicking one opens it here. While the app is running, this Mac’s browser doesn’t show the
+        same ones again.
       </p>
       <div
         data-testid="mac-notifications"
