@@ -5,8 +5,10 @@ import type { ComponentPropsWithoutRef } from 'react'
  * card with a line between rows, like Settings' cards. Each row brings its own padding,
  * `listRowPad`, so its text never touches the card's edge. An empty list draws nothing.
  */
+// No overflow-hidden: it would clip a dragged task and the keyboard focus ring. The first and
+// last rows round their own corners instead, so a row's hover colour stays inside the card.
 export const listCardClass =
-  'divide-y divide-ash/60 overflow-hidden rounded-xl border border-ash bg-paper-raised/40 empty:hidden'
+  'divide-y divide-ash/60 rounded-xl border border-ash bg-paper-raised/40 empty:hidden [&>:first-child]:rounded-t-xl [&>:first-child>a]:rounded-t-xl [&>:last-child]:rounded-b-xl [&>:last-child>a]:rounded-b-xl'
 
 /** The space inside each row, the same in every app. */
 export const listRowPad = 'px-4 py-3'

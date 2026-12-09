@@ -27,6 +27,9 @@ const LISTS: { path: string; list: string }[] = [
   { path: '/people', list: 'people-list' },
 ]
 
+/** Lists whose rows keep their own, tighter height but the same distance from the card's sides. */
+const SIDE_ONLY: { path: string; list: string }[] = [{ path: '/tasks', list: 'task-list' }]
+
 describe('Lists: every app’s rows sit in the shared padded card (R7)', () => {
   for (const l of LISTS) {
     it(l.path, { timeout: 15_000 }, async () => {
@@ -34,6 +37,16 @@ describe('Lists: every app’s rows sit in the shared padded card (R7)', () => {
       const list = await screen.findByTestId(l.list, {}, { timeout: 5000 })
       await waitFor(() => expect(list.children.length).toBeGreaterThan(0))
       expect(bad(l.list)).toEqual([])
+    })
+  }
+
+  for (const l of SIDE_ONLY) {
+    it(l.path, { timeout: 15_000 }, async () => {
+      renderApp(l.path)
+      const list = await screen.findByTestId(l.list, {}, { timeout: 5000 })
+      await waitFor(() => expect(list.children.length).toBeGreaterThan(0))
+      expect(list.hasAttribute('data-list-card')).toBe(true)
+      for (const row of list.children) expect(row.classList.contains('px-4')).toBe(true)
     })
   }
 })
