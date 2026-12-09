@@ -7,6 +7,7 @@ import {
   type SpeechChoice,
 } from '../../api/dictation'
 import { secondaryButton } from '../meetings/components/common'
+import { OfflineSpeechModel } from './OfflineSpeechModel'
 
 /**
  * The Dictate page's Models section (docs/PLAN-dictate-models.md, R5, R7): what hears a dictation
@@ -56,7 +57,7 @@ export function DictateModels() {
     {
       id: 'device',
       label: 'On this Mac only',
-      detail: `${models.offline}. Your voice never leaves the Mac; a little less accurate.`,
+      detail: `${models.offline}. Your voice never leaves the Mac. Download the model below for the best accuracy.`,
     },
   ]
   const cleanupName = !cleanupAvailable
@@ -142,6 +143,8 @@ export function DictateModels() {
           uses {models.speech}.
         </p>
       </fieldset>
+
+      <OfflineSpeechModel />
 
       {cleanupAvailable ? (
         <fieldset className="mt-5">
