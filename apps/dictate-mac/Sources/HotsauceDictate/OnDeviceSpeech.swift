@@ -46,7 +46,37 @@ enum OnDeviceSpeech {
         return SpeechRouting.locale(preferred: Locale.preferredLanguages, onDevice: onDevice, region: Locale.current.region?.identifier)
     }
 
+    /// The downloaded model when it's on this Mac (docs/PLAN-offline-speech-model.md R4), else, or
+    /// if the model fails on this dictation, Apple's speech recognition.
     static func transcribe(_ samples: [Int16]) async throws -> String {
+        if let folder = await SpeechModelStore.shared.installedFolder {
+            do {
+                return try await withModel(samples, folder: folder)
+            } catch {
+                NSLog("Hotsauce: the offline model failed (%@); using Apple's speech", String(describing: error))
+            }
+        }
+        return try await withApple(samples)
+    }
+
+    /// The downloaded model (R5), with the same time limit as Apple's speech.
+    static func withModel(_ samples: [Int16], folder: URL) async throws -> String {
+        let timeout = SpeechRouting.onDeviceTimeout(seconds: Double(samples.count) / 16_000)
+        let language = OfflineSpeechModel.language(preferred: Locale.preferredLanguages)
+        return try await withThrowingTaskGroup(of: String.self) { group in
+            group.addTask { try await CohereSpeech.shared.transcribe(samples, folder: folder, language: language) }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                throw Failure.failed("it took too long")
+            }
+            defer { group.cancelAll() }
+            guard let text = try await group.next() else { throw Failure.failed("no answer") }
+            return text
+        }
+    }
+
+    /// Apple's on-device speech recognition (docs/PLAN-offline.md A2).
+    static func withApple(_ samples: [Int16]) async throws -> String {
         guard await authorize() else { throw Failure.notAllowed }
         guard let id = localeIdentifier(), let recognizer = SFSpeechRecognizer(locale: Locale(identifier: id)) else {
             let mine = Locale.preferredLanguages.first ?? "en-US"
@@ -149,12 +179,22 @@ enum OnDeviceProbe {
         else { return 1 }
         _ = NetworkWatch.shared
         RunLoop.current.run(until: Date().addingTimeInterval(0.5)) // the first network answer
-        var report: [String: Any] = ["network": NetworkWatch.shared.isUp, "locale": OnDeviceSpeech.localeIdentifier() ?? NSNull()]
+        // `--engine apple|model` and `--model-dir` (docs/PLAN-offline-speech-model.md R9): the same
+        // clip through either engine; without them, exactly as an offline dictation goes.
+        let engine = value("--engine")
+        let modelDir = value("--model-dir").map { URL(fileURLWithPath: $0, isDirectory: true) }
+        var report: [String: Any] = ["network": NetworkWatch.shared.isUp, "locale": OnDeviceSpeech.localeIdentifier() ?? NSNull(), "engine": engine ?? "auto"]
         let done = DispatchSemaphore(value: 0)
         Task.detached {
             let started = Date()
             do {
-                report["text"] = try await OnDeviceSpeech.transcribe(samples)
+                switch engine {
+                case "apple": report["text"] = try await OnDeviceSpeech.withApple(samples)
+                case "model":
+                    guard let modelDir else { throw OnDeviceSpeech.Failure.failed("--model-dir is needed with --engine model") }
+                    report["text"] = try await OnDeviceSpeech.withModel(samples, folder: modelDir)
+                default: report["text"] = try await OnDeviceSpeech.transcribe(samples)
+                }
             } catch {
                 report["error"] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }

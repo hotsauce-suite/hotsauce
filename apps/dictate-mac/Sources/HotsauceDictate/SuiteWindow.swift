@@ -152,6 +152,8 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         configuration.userContentController.addScriptMessageHandler(MacSettingsHandler(self), contentWorld: .page, name: MacSettingsBridge.handlerName)
         // Settings → Apps: where the app's own update stands, and "Restart to update".
         configuration.userContentController.addScriptMessageHandler(UpdateHandler(self), contentWorld: .page, name: UpdateBridge.handlerName)
+        // Dictate → Models: the offline speech model's download (docs/PLAN-offline-speech-model.md R6).
+        configuration.userContentController.addScriptMessageHandler(SpeechModelHandler(self), contentWorld: .page, name: SpeechModelBridge.handlerName)
         // PDF tools' Make searchable: the Mac reads page pictures with Vision (docs/PLAN-pdf-tools.md R6).
         configuration.userContentController.addScriptMessageHandler(ReadTextHandler(self), contentWorld: .page, name: TextReading.handlerName)
         webView.navigationDelegate = self
@@ -492,6 +494,16 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         else { return reply(nil) }
         if request == .install { installUpdate() }
         reply(updateState().reply)
+    }
+
+    /// Answers Dictate → Models' `hotsauceSpeechModel.postMessage({type})`, only for the suite's own
+    /// page in its main frame; every answer is the model's state (docs/PLAN-offline-speech-model.md R6).
+    fileprivate func answerSpeechModel(_ message: WKScriptMessage, reply: @escaping (Any?) -> Void) {
+        guard message.frameInfo.isMainFrame, isSuiteFrame(message.frameInfo),
+              let request = SpeechModelBridge.parse(message.body)
+        else { return reply(nil) }
+        SpeechModelStore.shared.handle(request)
+        reply(SpeechModelStore.shared.state.reply)
     }
 
     /// Whether ⌘, can show This Mac here, or the app's own small window is needed (R11).
@@ -1326,6 +1338,20 @@ private final class UpdateHandler: NSObject, WKScriptMessageHandlerWithReply {
         MainActor.assumeIsolated {
             guard let suite else { return replyHandler(nil, nil) }
             suite.answerUpdate(message) { answer in
+                MainActor.assumeIsolated { replyHandler(answer, nil) }
+            }
+        }
+    }
+}
+
+private final class SpeechModelHandler: NSObject, WKScriptMessageHandlerWithReply {
+    weak var suite: SuiteWindow?
+    init(_ suite: SuiteWindow) { self.suite = suite }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
+        MainActor.assumeIsolated {
+            guard let suite else { return replyHandler(nil, nil) }
+            suite.answerSpeechModel(message) { answer in
                 MainActor.assumeIsolated { replyHandler(answer, nil) }
             }
         }

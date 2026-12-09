@@ -52,9 +52,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
     }
 
+    /// Loads the downloaded offline model a little after launch, and as soon as a download ends,
+    /// so the first offline dictation isn't the slow one (docs/PLAN-offline-speech-model.md).
+    private func warmOfflineModel() {
+        let store = SpeechModelStore.shared
+        store.onChange = { state in
+            guard state == .installed, let folder = store.installedFolder else { return }
+            Task.detached(priority: .utility) { await CohereSpeech.shared.warm(folder) }
+        }
+        guard let folder = store.installedFolder else { return }
+        Task.detached(priority: .utility) {
+            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            await CohereSpeech.shared.warm(folder)
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A volume left lowered by a dictation that never finished (a crash) is put back (R12).
         OutputVolume.restoreLeftover()
+        warmOfflineModel()
         NSApp.mainMenu = makeMainMenu()
         suite.showMessage = { [weak self] in self?.controller.showMessage($0) }
         suite.breaksMessage = { [weak self] in self?.breaks.received($0) }

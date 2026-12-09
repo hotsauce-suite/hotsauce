@@ -558,7 +558,7 @@ describe('models and the cleanup choice (docs/PLAN-dictate-models.md)', () => {
       cleanupAvailable: true,
       models: {
         speech: 'Test transcriber',
-        offline: 'Apple, on the Mac',
+        offline: 'Cohere Transcribe 2 Nano or Apple, on the Mac',
         fast: 'Claude Haiku 5.5',
         careful: 'Claude Sonnet 5.5',
       },
