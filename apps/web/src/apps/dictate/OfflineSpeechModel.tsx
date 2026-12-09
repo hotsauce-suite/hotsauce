@@ -16,11 +16,8 @@ export const POLL_MS = 1000
  * app's downloadable model, with Download, progress, Cancel, Remove and Try again. Nothing in a
  * browser, or in a Mac app that predates it.
  */
-export function OfflineSpeechModel({
-  bridge = speechModelBridge(),
-}: {
-  bridge?: SpeechModelBridge | null
-}) {
+/** Asks the Mac about its offline model, and keeps asking every second while it downloads. */
+export function useSpeechModel(bridge: SpeechModelBridge | null) {
   const [model, setModel] = useState<SpeechModelState | null>(null)
 
   const ask = useCallback(
@@ -42,7 +39,17 @@ export function OfflineSpeechModel({
     return () => clearInterval(timer)
   }, [downloading, ask])
 
-  if (!bridge || !model) return null
+  return { model: bridge ? model : null, ask }
+}
+
+export function OfflineSpeechModel({
+  bridge = speechModelBridge(),
+}: {
+  bridge?: SpeechModelBridge | null
+}) {
+  const { model, ask } = useSpeechModel(bridge)
+
+  if (!model) return null
   const size = formatBytes(model.total)
   const percent = model.total ? Math.floor((model.received / model.total) * 100) : 0
 

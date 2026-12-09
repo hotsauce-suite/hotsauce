@@ -4,7 +4,9 @@
 
 - Slice 1 (Mac app runs the model, web shows Download): in progress, branch
   `claude/project-thread-wbit46`.
-- Slice 2 (both engines measured on the same clips on a Mac runner): not started.
+- Slice 2 (both engines measured on the same clips on a Mac runner): in progress, same branch.
+- Slice 3 (offer the download on Today and in first-run setup, Morgan 2026-12-09): in progress,
+  same branch.
 
 ## Why
 
@@ -65,6 +67,17 @@ Slice 2:
 
 - **R11** A Mac CI job downloads the model, writes up the same clips with both engines, and
   reports each one's word error rate and time. The switch is kept only if the model wins.
+
+Slice 3 (Morgan, 2026-12-09: "add an option to download the new model on Today + during
+onboarding"):
+
+- **R12** Today, inside the Mac app only, shows a "Better offline dictation" card with Download
+  (size) while the model is absent or failed, progress and Cancel while it downloads, and "Ready"
+  once a download started there finishes. It isn't shown in a browser, on an Intel Mac, once the
+  model is on the Mac, or after the member closes it (remembered on that Mac).
+- **R13** The Mac app's first-run setup ends with the same offer (Download, progress, Cancel,
+  Try again, Ready), only on Apple silicon and only until the model is on the Mac. The download
+  keeps going after the window closes.
 
 ## Not now
 

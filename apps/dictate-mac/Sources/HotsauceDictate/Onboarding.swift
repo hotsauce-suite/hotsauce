@@ -595,6 +595,81 @@ private struct DoneStep: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if model.menuBarHidden { MenuBarHint() }
+            OfflineModelOffer()
+        }
+    }
+}
+
+/// "Better offline dictation": the offline speech model, offered once setup is done (R13). Only
+/// on Apple silicon, and only until it's on the Mac; a download started here keeps going after
+/// the window closes, and Dictate → Models shows it too.
+private struct OfflineModelOffer: View {
+    @State private var state = SpeechModelStore.shared.state
+    @State private var started = false
+
+    var body: some View {
+        Group {
+            if state.offered(startedHere: started) {
+                HStack(spacing: 12) {
+                    Image(systemName: state == .installed ? "checkmark.circle.fill" : "arrow.down.circle")
+                        .font(.system(size: 18))
+                        .foregroundStyle(state == .installed ? Color.green : Color.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Better offline dictation").font(.system(size: 13, weight: .semibold))
+                        Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    controls
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor)))
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SpeechModelStore.changed)) { _ in
+            state = SpeechModelStore.shared.state
+        }
+    }
+
+    private var size: String {
+        // "530 MB", as Dictate → Models says it.
+        "\(Int((Double(OfflineSpeechModel.totalBytes) / 1e6).rounded())) MB"
+    }
+
+    private var detail: String {
+        switch state {
+        case .installed: return "Ready. Dictations write up on this Mac even with no connection."
+        case let .failed(reason): return reason
+        default:
+            return "Download \(OfflineSpeechModel.name) once (\(size)) for accurate dictation with no connection. Your voice never leaves the Mac."
+        }
+    }
+
+    @ViewBuilder private var controls: some View {
+        switch state {
+        case let .downloading(received, total):
+            ProgressView(value: Double(received), total: Double(max(total, 1)))
+                .frame(width: 90)
+            Button("Cancel") { send(.cancel) }
+        case .installed:
+            EmptyView()
+        case .failed:
+            Button("Try again") { start() }
+        default:
+            Button("Download") { start() }
+        }
+    }
+
+    private func start() {
+        started = true
+        send(.download)
+    }
+
+    private func send(_ request: SpeechModelBridge.Request) {
+        Task { @MainActor in
+            await SpeechModelStore.shared.handle(request)
+            state = SpeechModelStore.shared.state
         }
     }
 }

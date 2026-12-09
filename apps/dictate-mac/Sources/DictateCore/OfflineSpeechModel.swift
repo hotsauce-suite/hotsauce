@@ -81,6 +81,16 @@ public enum SpeechModelState: Equatable, Sendable {
     /// An Intel Mac: Apple's speech only.
     case unsupported
 
+    /// Whether first-run setup offers the download (R13): not on an Intel Mac, and not once the
+    /// model is on the Mac, unless the download was started from that offer (it then says Ready).
+    public func offered(startedHere: Bool) -> Bool {
+        switch self {
+        case .unsupported: return false
+        case .installed: return startedHere
+        case .absent, .downloading, .failed: return true
+        }
+    }
+
     /// As the page reads it (apps/web/src/lib/macSpeechModel.ts).
     public var reply: [String: Any] {
         var reply: [String: Any] = [

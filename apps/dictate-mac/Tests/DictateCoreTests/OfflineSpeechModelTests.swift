@@ -74,6 +74,15 @@ import Testing
         #expect(SpeechModelState.unsupported.reply["state"] as? String == "unsupported")
         #expect(SpeechModelState.installed.reply["error"] == nil)
     }
+
+    @Test func setupOffersTheDownloadUntilTheModelIsOnTheMac() {
+        #expect(SpeechModelState.absent.offered(startedHere: false))
+        #expect(SpeechModelState.downloading(received: 1, total: 2).offered(startedHere: false))
+        #expect(SpeechModelState.failed("No space").offered(startedHere: false))
+        #expect(!SpeechModelState.installed.offered(startedHere: false))
+        #expect(SpeechModelState.installed.offered(startedHere: true))
+        #expect(!SpeechModelState.unsupported.offered(startedHere: true))
+    }
 }
 
 // R2, R3: the installer, with a fake network.

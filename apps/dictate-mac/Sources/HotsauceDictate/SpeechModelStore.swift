@@ -12,6 +12,9 @@ final class SpeechModelStore {
     private(set) var state: SpeechModelState
     /// Told whenever the state changes (the model can be warmed once it's installed).
     var onChange: ((SpeechModelState) -> Void)?
+    /// Posted on the main thread whenever the state changes, for any screen that shows it
+    /// (first-run setup's offer, R13).
+    static let changed = Notification.Name("HotsauceSpeechModelChanged")
 
     static var appleSilicon: Bool {
         #if arch(arm64)
@@ -104,6 +107,7 @@ final class SpeechModelStore {
         guard next != state else { return }
         state = next
         onChange?(next)
+        NotificationCenter.default.post(name: Self.changed, object: nil)
     }
 
     /// One file to `to`, with progress as it arrives. Anything but a 200 is an error; cancelling
