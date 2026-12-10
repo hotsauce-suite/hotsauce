@@ -34,32 +34,53 @@ interface Ledge {
   h: Float32Array
 }
 
-export function Snowfall({
-  still,
-  heavy,
-  paused,
-}: {
+interface Props {
   still: boolean
   heavy: boolean
   paused: boolean
-}) {
+}
+
+/** A panel nothing covers: under an open dialog, or with a list open above the box, it takes no snow. */
+function uncovered(el: Element): boolean {
+  const r = el.getBoundingClientRect()
+  if (r.width < 40) return false
+  if (el.querySelector('[role="listbox"], [aria-expanded="true"]')) return false
+  if (typeof document.elementFromPoint !== 'function') return true
+  const hit = document.elementFromPoint(r.left + r.width / 2, Math.max(0, r.top) + 3)
+  return hit !== null && (el.contains(hit) || hit.contains(el))
+}
+
+export function Snowfall({ still, heavy, paused }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const props = useRef<Props>({ still, heavy, paused })
+  const update = useRef<() => void>(() => {})
+
+  useEffect(() => {
+    props.current = { still, heavy, paused }
+    update.current()
+  }, [still, heavy, paused])
 
   useEffect(() => {
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
     // A decoration never breaks the page: no usable canvas, no snow.
     if (!canvas || !ctx || typeof ctx.setTransform !== 'function') return
-    const drifts = new WeakMap<Element, Float32Array>()
+    let drifts = new WeakMap<Element, Float32Array>()
     let elements: Element[] = []
     let ledges: Ledge[] = []
     const flakes: Flake[] = []
     let W = 0
     let H = 0
     let frame = 0
+    let pending = 0
     let last = 0
     let lastInput = performance.now()
     let broken = false
+
+    const moving = () => {
+      const p = props.current
+      return !broken && !p.still && !p.paused && performance.now() - lastInput < IDLE_MS
+    }
 
     const newFlake = (anywhere: boolean): Flake => ({
       x: Math.random() * W,
@@ -76,62 +97,58 @@ export function Snowfall({
       canvas.width = Math.round(W * ratio)
       canvas.height = Math.round(H * ratio)
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-      const want = still ? 0 : flakeBudget(W, H, heavy)
+      const want = props.current.still ? 0 : flakeBudget(W, H, props.current.heavy)
       while (flakes.length < want) flakes.push(newFlake(true))
       flakes.length = want
     }
 
-    // Only panels nothing covers: under an open dialog, the tiles take no snow.
     const findLedges = () => {
-      elements = Array.from(document.querySelectorAll(LEDGES)).filter((el) => {
-        const r = el.getBoundingClientRect()
-        if (r.width < 40) return false
-        if (typeof document.elementFromPoint !== 'function') return true
-        const top = document.elementFromPoint(r.left + r.width / 2, Math.max(0, r.top) + 3)
-        return top !== null && (el.contains(top) || top.contains(el))
-      })
+      elements = Array.from(document.querySelectorAll(LEDGES)).filter(uncovered)
     }
 
     // Where each panel's top is now; panels scroll and resize, so this runs every frame drawn.
     const measure = () => {
       ledges = []
       for (const el of elements) {
+        if (!el.isConnected) continue
         const r = el.getBoundingClientRect()
-        if (r.width < 40 || r.height < 16 || r.top < 8 || r.top > H || !el.isConnected) continue
+        if (r.width < 40 || r.height < 16 || r.top < 8 || r.top > H) continue
         const n = driftColumns(r.width)
         let h = drifts.get(el)
-        if (!h) h = fullDrift(n, still ? 1 : 0.35)
+        if (!h) h = fullDrift(n, props.current.still ? 1 : 0.35)
         else if (h.length !== n) h = resample(h, n)
         drifts.set(el, h)
         ledges.push({ el, x: r.left, top: r.top, h })
       }
     }
 
-    const moving = () => !broken && !still && !paused && performance.now() - lastInput < IDLE_MS
-
     const draw = () => {
       ctx.clearRect(0, 0, W, H)
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)'
-      ctx.strokeStyle = 'rgba(110, 130, 160, 0.35)'
-      ctx.lineWidth = 0.6
-      for (const f of moving() ? flakes : []) {
+      if (moving() && flakes.length) {
         ctx.beginPath()
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
+        for (const f of flakes) {
+          ctx.moveTo(f.x + f.r, f.y)
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
+        }
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)'
         ctx.fill()
+        ctx.strokeStyle = 'rgba(110, 130, 160, 0.35)'
+        ctx.lineWidth = 0.6
         ctx.stroke()
       }
+      if (!ledges.length) return
+      ctx.beginPath()
       for (const { x, top, h } of ledges) {
-        ctx.beginPath()
         ctx.moveTo(x, top)
         for (let i = 0; i < h.length; i++) ctx.lineTo(x + i * DRIFT_STEP, top - (h[i] ?? 0))
         ctx.lineTo(x + (h.length - 1) * DRIFT_STEP, top)
         ctx.closePath()
-        ctx.fillStyle = '#f7faff'
-        ctx.fill()
-        ctx.strokeStyle = 'rgba(110, 130, 160, 0.4)'
-        ctx.lineWidth = 0.8
-        ctx.stroke()
       }
+      ctx.fillStyle = '#f7faff'
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(110, 130, 160, 0.4)'
+      ctx.lineWidth = 0.8
+      ctx.stroke()
     }
 
     const fall = (t: number) => {
@@ -153,6 +170,16 @@ export function Snowfall({
       }
     }
 
+    // Still, paused or resting: one picture, redrawn when what is under it moves.
+    const redraw = () => {
+      if (pending || frame) return
+      pending = requestAnimationFrame(() => {
+        pending = 0
+        measure()
+        draw()
+      })
+    }
+
     const tick = (t: number) => {
       frame = 0
       if (!moving()) {
@@ -169,38 +196,51 @@ export function Snowfall({
       } catch {
         // Something about this browser's canvas is off: stop the snow rather than the page.
         broken = true
-        cancelAnimationFrame(frame)
-        frame = 0
       }
     }
     const start = () => {
       if (!frame && moving()) frame = requestAnimationFrame(tick)
     }
-    // Still, paused or resting: one picture, redrawn when what is under it moves.
-    let pending = 0
-    const redraw = () => {
-      if (pending || frame) return
-      pending = requestAnimationFrame(() => {
-        pending = 0
-        measure()
-        draw()
-      })
-    }
 
     const input = (e: Event) => {
       lastInput = performance.now()
-      if (e.type === 'pointermove') {
+      // S3: the pointer brushes snow off a panel's top. Nothing falls on Still to fill it again.
+      if (e.type === 'pointermove' && moving()) {
         const { clientX: px, clientY: py } = e as PointerEvent
         for (const L of ledges) {
           if (Math.abs(py - L.top) > 24 || px < L.x - 10 || px > L.x + L.h.length * DRIFT_STEP + 10)
             continue
           brush(L.h, Math.floor((px - L.x) / DRIFT_STEP), 6)
         }
-        if (!frame) redraw()
       }
       start()
     }
 
+    let scrolling = 0
+    const scrolled = () => {
+      if (scrolling) return
+      scrolling = window.setTimeout(() => {
+        scrolling = 0
+        findLedges()
+        redraw()
+      }, 120)
+    }
+    const resize = () => {
+      size()
+      findLedges()
+      redraw()
+    }
+    const visible = () => {
+      if (!document.hidden) start()
+    }
+
+    update.current = () => {
+      // S5: Still always shows full drifts.
+      if (props.current.still) drifts = new WeakMap()
+      size()
+      redraw()
+      start()
+    }
     size()
     findLedges()
     measure()
@@ -209,30 +249,25 @@ export function Snowfall({
     const refind = window.setInterval(() => {
       findLedges()
       redraw()
-    }, 1500)
-    const resize = () => {
-      size()
-      redraw()
-    }
-    const visible = () => {
-      if (!document.hidden) start()
-    }
+    }, 1000)
     window.addEventListener('resize', resize)
-    window.addEventListener('scroll', redraw, { capture: true, passive: true })
+    window.addEventListener('scroll', scrolled, { capture: true, passive: true })
     for (const type of ['pointermove', 'keydown', 'wheel', 'touchstart'])
       window.addEventListener(type, input, { passive: true })
     document.addEventListener('visibilitychange', visible)
     return () => {
+      update.current = () => {}
       cancelAnimationFrame(frame)
       cancelAnimationFrame(pending)
+      window.clearTimeout(scrolling)
       window.clearInterval(refind)
       window.removeEventListener('resize', resize)
-      window.removeEventListener('scroll', redraw, { capture: true })
+      window.removeEventListener('scroll', scrolled, { capture: true })
       for (const type of ['pointermove', 'keydown', 'wheel', 'touchstart'])
         window.removeEventListener(type, input)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [still, heavy, paused])
+  }, [])
 
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60]">

@@ -1,8 +1,8 @@
 /* Seasonal touches (docs/PLAN-seasonal-touches.md). SeasonalTouches marks <html> with
    data-season and data-seasonal (auto or still); everything here keys off those. */
 
-/* S7: frost creeps in from the corners of an empty Ask box left alone for 20 seconds, and melts
-   as soon as something is typed. The frost is a mask, so its colour follows the theme. */
+/* S7: frost creeps in from the corners of an empty Ask box left alone (not focused) for 20
+   seconds, and melts as soon as you click into it. The frost is a mask, so its colour follows the theme. */
 :root {
   --frost: rgb(96 140 186 / 0.75);
 }
@@ -41,12 +41,12 @@
   transition: opacity 0.5s ease-out;
 }
 :root[data-season="winter"][data-seasonal="auto"]
-  [data-frost]:has(:is(textarea, input):placeholder-shown)::after {
+  [data-frost]:has(:is(textarea, input):placeholder-shown):not(:focus-within)::after {
   opacity: 1;
   transition: opacity 8s ease-out 20s;
 }
 :root[data-season="winter"][data-seasonal="still"]
-  [data-frost]:has(:is(textarea, input):placeholder-shown)::after {
+  [data-frost]:has(:is(textarea, input):placeholder-shown):not(:focus-within)::after {
   opacity: 1;
   transition: opacity 0s linear 20s;
 }

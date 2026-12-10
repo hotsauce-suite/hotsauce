@@ -176,12 +176,12 @@ export function Mascot({ name }: { name: string | undefined }) {
               <path d="M12 19.5c0-11.5 24-11.5 24 0z" fill="#3c6670" />
               <path
                 d="M15 15.5h18M17.5 12h13"
-                stroke="var(--paper-raised)"
+                stroke="#f4efe6"
                 strokeWidth="1.1"
                 strokeDasharray="1.6 1.6"
               />
-              <rect x="11" y="17.5" width="26" height="4" rx="2" fill="var(--paper-raised)" />
-              <circle cx="24" cy="9" r="3.2" fill="var(--paper-raised)" />
+              <rect x="11" y="17.5" width="26" height="4" rx="2" fill="#f4efe6" />
+              <circle cx="24" cy="9" r="3.2" fill="#f4efe6" />
               <path d="M14.5 33q10 4 20 0v3.6q-10 4-20 0z" fill="var(--glow)" />
               <path d="M28.5 36l3 7h-4.2z" fill="var(--glow)" />
             </g>

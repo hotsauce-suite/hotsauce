@@ -32,12 +32,13 @@ Small, quiet touches that make Hotsauce feel like it knows the time of year. Web
 - **S6** Snow pauses (nothing drawn each frame) while the tab is hidden, while a meeting is
   recording, and after 2 minutes with no pointer or key; it picks up again on the next input.
   At most 60 flakes (120 on a snow day), 30 frames a second. Tests:
-  `components/seasonal/snowDrift.test.ts` (counts), `SeasonalTouches.test.tsx` (recording).
-- **S7** An empty Ask box left alone for 20 seconds frosts over from its corners; typing melts it.
-  Pure CSS, no script. Tests: `components/seasonal/SeasonalTouches.test.tsx` (marked boxes).
+  `components/seasonal/snowDrift.test.ts` (counts), `Snowfall.test.tsx` (no frames while paused,
+  idle or Still), `SeasonalTouches.test.tsx` (recording).
+- **S7** An empty Ask box left alone (not focused) for 20 seconds frosts over from its corners; clicking into it melts it.
+  Pure CSS, no script. Tests: `components/seasonal/SeasonalTouches.test.tsx` (marked boxes), browser check.
 - **S8** Pepper wears a knit hat and scarf in winter; a string of bulbs in the Hotsauce colours
   hangs along the top of the window and twinkles slowly (still on Still).
-  Tests: `rail/Mascot.test.tsx`, `SeasonalTouches.test.tsx`.
+  Tests: `SeasonalTouches.test.tsx`.
 - **S9** The Mac app's Dock icon wears a cap of snow in winter, and drops it when the setting is
   Off. Tests: `DictateCore` `SeasonTests`.
 

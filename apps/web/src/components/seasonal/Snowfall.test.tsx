@@ -1,0 +1,125 @@
+import { act, fireEvent, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { IDLE_MS, Snowfall } from './Snowfall'
+
+// docs/PLAN-seasonal-touches.md S3, S5, S6: the canvas itself, with a stand-in 2D context that
+// counts what is drawn and a frame queue the test runs by hand.
+
+let calls: Record<string, number>
+let frames: Map<number, FrameRequestCallback>
+let nextId: number
+let now: number
+
+function fakeContext() {
+  const count = (name: string) => () => {
+    calls[name] = (calls[name] ?? 0) + 1
+  }
+  return Object.fromEntries(
+    [
+      'setTransform',
+      'clearRect',
+      'beginPath',
+      'moveTo',
+      'arc',
+      'lineTo',
+      'closePath',
+      'fill',
+      'stroke',
+    ].map((n) => [n, count(n)]),
+  ) as unknown as CanvasRenderingContext2D
+}
+
+/** Runs the frames waiting now (not ones they ask for), `ms` apart. */
+function runFrames(rounds: number, ms = 40) {
+  for (let k = 0; k < rounds; k++) {
+    now += ms
+    const waiting = [...frames.entries()]
+    frames.clear()
+    act(() => {
+      for (const [, cb] of waiting) cb(now)
+    })
+  }
+}
+
+let ledge: HTMLDivElement
+
+beforeEach(() => {
+  calls = {}
+  frames = new Map()
+  nextId = 1
+  now = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(fakeContext as never)
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+    const id = nextId++
+    frames.set(id, cb)
+    return id
+  })
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+    frames.delete(id)
+  })
+  // A panel for snow to settle on: 300 px wide, its top 200 px down.
+  ledge = document.createElement('div')
+  ledge.setAttribute('data-snow-ledge', '')
+  ledge.getBoundingClientRect = () => new DOMRect(100, 200, 300, 80)
+  document.body.appendChild(ledge)
+})
+
+afterEach(() => {
+  ledge.remove()
+  vi.restoreAllMocks()
+})
+
+describe('the snowfall canvas', () => {
+  it('S3: on Auto flakes fall every frame and the panel gets a drift', () => {
+    render(<Snowfall still={false} heavy={false} paused={false} />)
+    expect(frames.size).toBe(1)
+    runFrames(5)
+    expect(calls.arc ?? 0).toBeGreaterThan(0)
+    expect(calls.lineTo ?? 0).toBeGreaterThan(100)
+    expect(frames.size).toBe(1)
+  })
+
+  it('S5: Still draws the drift once, no flakes and no frames after', () => {
+    render(<Snowfall still heavy={false} paused={false} />)
+    expect(calls.arc ?? 0).toBe(0)
+    expect(calls.lineTo ?? 0).toBeGreaterThan(100)
+    expect(frames.size).toBe(0)
+    const drawn = calls.clearRect
+    fireEvent.pointerMove(window, { clientX: 250, clientY: 199 })
+    runFrames(3)
+    expect(calls.clearRect).toBe(drawn)
+  })
+
+  it('S6: while a meeting records nothing is drawn each frame, even as the pointer moves', () => {
+    render(<Snowfall still={false} heavy={false} paused />)
+    expect(frames.size).toBe(0)
+    const drawn = calls.clearRect
+    for (let i = 0; i < 20; i++) fireEvent.pointerMove(window, { clientX: 10 * i, clientY: 199 })
+    runFrames(3)
+    expect(calls.clearRect).toBe(drawn)
+  })
+
+  it('S6: after two minutes with no input the snow rests, and the next input wakes it', () => {
+    render(<Snowfall still={false} heavy={false} paused={false} />)
+    runFrames(3)
+    now += IDLE_MS
+    runFrames(3)
+    expect(frames.size).toBe(0)
+    const arcs = calls.arc
+    fireEvent.keyDown(window, { key: 'a' })
+    expect(frames.size).toBe(1)
+    runFrames(2)
+    expect(calls.arc ?? 0).toBeGreaterThan(arcs ?? 0)
+  })
+
+  it('S6: a recording that starts later stops the frames without losing the drift', () => {
+    const view = render(<Snowfall still={false} heavy={false} paused={false} />)
+    runFrames(3)
+    view.rerender(<Snowfall still={false} heavy={false} paused />)
+    runFrames(3)
+    expect(frames.size).toBe(0)
+    view.rerender(<Snowfall still={false} heavy={false} paused={false} />)
+    expect(frames.size).toBeGreaterThan(0)
+  })
+})
