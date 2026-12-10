@@ -1,8 +1,15 @@
 # Seasonal touches
 
 ## Status
-Winter set shipped in 0.84.0 (hotsauce #276, 2026-12-10); the Mac Dock snow cap (S9) follows in
-its own PR (thread "Suggest seasonal design touches"). Morgan said yes to
+Winter set shipped in 0.84.0 (hotsauce #276, 2026-12-10); the Mac Dock snow cap (S9) in 0.84.1
+(#277). Realistic snow on three.js (S10 to S14) in progress, same thread ("Suggest seasonal design
+touches"): Morgan asked for snow that piles up on the curved edges, builds up and falls off, said
+"consider three.js", then "yes" to: one shared three.js layer, about half an hour to fill, a fresh
+start each time the app opens, clumps that land below, the pointer pushing snow off; and "the
+snowflakes are a bit large/distracting", so flakes are smaller and most pass behind the panels.
+Prototype and the three.js ideas: https://claude.ai/artifact/9KYwuLvcsDLsfCcqnTzmbm. Next three.js
+work, each its own thread, one at a time: Today's sky in 3D, Pepper in 3D, Year in review as a
+landscape. Morgan said yes to
 every recommendation on the ideas page, with one change: "more animations everywhere is fine", so
 snow falls over the whole app, not only Today's sky. Other seasons (spring petals, summer
 fireflies, autumn leaves, Halloween, New Year confetti, the shortest day) come later, one at a
@@ -44,12 +51,29 @@ Small, quiet touches that make Hotsauce feel like it knows the time of year. Web
   Off. The page posts `{winter}` to the app's `hotsauceSeason` handler; the app draws the snow
   over its own icon (nothing saved, the page says it again on every load). Tests:
   `SeasonBridgeTests.swift` (message, snow outline), `SeasonalTouches.test.tsx` (what the page posts).
+- **S10** The snow is drawn with three.js where the browser can draw 3D, loaded only while it snows
+  (its own file, about 150 KB, fetched once). Without 3D, or if three.js can't load or loses its
+  context, the flat snow (S3 to S6) takes over. Snow rests on each panel's real top edge, rounded
+  corners included. Tests: `snowPhysics.test.ts` (the edge), `Snowfall.test.tsx` (the fallback).
+- **S11** Snow builds up as flakes land: about half an hour of steady snow fills a panel to its
+  deepest (14 pixels, so it never covers a title); a snow day (S4) fills twice as fast. Each time
+  the app opens it starts clear (Still still shows full drifts, S5). Tests: `snowPhysics.test.ts`.
+- **S12** Snow steeper than it can hold slides down the rounded corners; what gathers at either end
+  leans out over the edge until a clump breaks off. Clumps fall, burst into powder and add to the
+  panel they land on. No snow is lost or made up along the way. Tests: `snowPhysics.test.ts`.
+- **S13** Moving the pointer through a drift pushes the snow off, and it falls. Tests:
+  `snowPhysics.test.ts`.
+- **S14** Flakes are small (1.4 to 2.9 pixels) and most pass behind the panels: only about one in
+  eight shows in front of a panel, and a flake shows again just above a panel's top edge as it
+  lands. Checked in a real browser (`Snow3D.tsx`; jsdom has no 3D).
 
 ## Pieces
 - `apps/web/src/lib/seasons.ts`: dates, hemisphere, the stored choice and the look in effect.
 - `apps/web/src/components/seasonal/`: `SeasonalTouches` (mounted once in the app shell; paints
-  `data-season`, `data-seasonal`, `data-lights` on `<html>`), `Snowfall` (one canvas),
-  `snowDrift.ts` (pure drift maths), `StringLights`.
+  `data-season`, `data-seasonal` on `<html>`), `Snowfall` (picks `Snow3D` or `FlatSnow`; one
+  canvas, `data-snow="3d"` or `"flat"`), `Snow3D` (three.js, lazy), `snowPhysics.ts` (piles,
+  sliding, clumps), `snowDrift.ts` (the flat snow's maths), `snowLedges.ts` (which panels take
+  snow), `StringLights`.
 - `apps/web/src/styles/seasonal.css`: frost and lights.
 - Mac app: `DictateCore/SeasonBridge.swift` (message, snow outline on the 1024-point icon grid),
   `HotsauceDictate/DockSnow.swift` (draws it over the app's icon); web side `seasonal/mac.ts`.

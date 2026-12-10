@@ -52,4 +52,14 @@ describe('the precache list (A1.1)', () => {
       'assets/shared-d.js',
     ])
   })
+  it('S10: leaves the 3D snow to load only while it snows', () => {
+    const bundle: Record<string, BuiltChunk | BuiltAsset> = {
+      entry: chunk('assets/index-a.js', { isEntry: true, facadeModuleId: `${SRC}/main.tsx` }),
+      snow: chunk('assets/Snow3D-b.js', {
+        isDynamicEntry: true,
+        facadeModuleId: `${SRC}/components/seasonal/Snow3D.tsx`,
+      }),
+    }
+    expect([...screenFiles(bundle, SRC)]).toEqual(['assets/index-a.js'])
+  })
 })

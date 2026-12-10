@@ -21,10 +21,19 @@ export interface BuiltAsset {
   fileName: string
 }
 
+/** Our own lazy chunks that are decoration, not screens: fetched only while they're on (the 3D
+ * snow carries three.js, about 540 KB), so nobody downloads them up front. */
+export const ON_DEMAND = ['/components/seasonal/Snow3D.tsx']
+
 /** A lazy chunk is one of our screens when its entry module is our own source. */
 export function isOwnScreen(chunk: BuiltChunk, sourceDir: string): boolean {
   const id = chunk.facadeModuleId
-  return id !== null && id.startsWith(sourceDir) && !id.includes('/node_modules/')
+  return (
+    id !== null &&
+    id.startsWith(sourceDir) &&
+    !id.includes('/node_modules/') &&
+    !ON_DEMAND.some((path) => id.endsWith(path))
+  )
 }
 
 /** File names to precache, out of everything the build wrote. */
