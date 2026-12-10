@@ -1,4 +1,5 @@
 import { setDelight, useDelight } from '../lib/delight'
+import { SEASONAL_CHOICES, useSeasonalChoice, writeSeasonal } from '../lib/seasons'
 import { writeSwitchFx } from '../lib/switchFx'
 import { SettingsCard, settingsRowPad } from './SettingsCard'
 import { useSwitchFxPrefs } from './useSwitchFx'
@@ -60,11 +61,55 @@ export function SwitchFxSettings() {
       {/* The pepper and the logo's wobble (docs/PLAN-rail-account-menu.md, requirement 17). */}
       <Switch
         title="Pepper in the left bar"
-        detail="A small pepper keeps you company at the bottom of the left bar and hops when you finish a task or a recording, and the logo wobbles under your pointer. Movement is skipped when your device is set to reduce motion."
+        detail="A small pepper keeps you company at the bottom of the left bar and hops when you finish a task or a recording, and the logo wobbles under your pointer. Turning it off turns off the seasonal touches too. Movement is skipped when your device is set to reduce motion."
         checked={delight}
         testId="delight-switch"
         onChange={setDelight}
       />
+      <SeasonalRow disabled={!delight} />
     </SettingsCard>
+  )
+}
+
+/** docs/PLAN-seasonal-touches.md S1: Auto, Still or Off, kept on this device. */
+function SeasonalRow({ disabled }: { disabled: boolean }) {
+  const choice = useSeasonalChoice()
+  return (
+    <div className={`flex flex-wrap items-center gap-3 ${settingsRowPad}`}>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium text-ink">Seasonal touches</span>
+        <span className="block text-sm text-ink-soft">
+          In winter, snow falls and settles on panels, empty Ask boxes frost over, Pepper wears a
+          hat and string lights hang in December. Still keeps the pictures without movement, and so
+          does your device&rsquo;s reduce motion setting.
+        </span>
+      </span>
+      <fieldset
+        data-testid="seasonal-choice"
+        disabled={disabled}
+        className="flex shrink-0 rounded-lg border border-ash p-0.5 disabled:opacity-50"
+      >
+        <legend className="sr-only">Seasonal touches</legend>
+        {SEASONAL_CHOICES.map((option) => (
+          <label
+            key={option.value}
+            className={`cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium has-[:focus-visible]:shadow-[var(--focus-ring)] ${
+              choice === option.value ? 'bg-ember-wash text-ember-strong' : 'text-ink-soft'
+            }`}
+          >
+            <input
+              type="radio"
+              name="seasonal-touches"
+              value={option.value}
+              data-testid={`seasonal-${option.value}`}
+              checked={choice === option.value}
+              onChange={() => writeSeasonal(option.value)}
+              className="sr-only"
+            />
+            {option.label}
+          </label>
+        ))}
+      </fieldset>
+    </div>
   )
 }

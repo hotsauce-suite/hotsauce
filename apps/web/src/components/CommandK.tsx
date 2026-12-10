@@ -415,6 +415,7 @@ export default function CommandK({
       loop
       data-testid="cmdk"
       contentClassName="outline-none"
+      data-snow-ledge
       className="overflow-hidden rounded-xl border border-ash bg-paper-raised shadow-float"
     >
       <div className="flex items-center gap-2.5 border-b border-ash px-4">

@@ -47,6 +47,7 @@ import { Icon } from './Icon'
 import { InstallBar } from './InstallBar'
 import { OfflineBar, OfflineEmpty } from './Offline'
 import { Sidebar, SidebarFrame } from './Sidebar'
+import { SeasonalTouches } from './seasonal/SeasonalTouches'
 import { useSwitchFx } from './useSwitchFx'
 
 const CommandK = lazy(() => import('./CommandK'))
@@ -287,6 +288,7 @@ function ShellLayout() {
       <InstallBar />
       <OfflineBar />
       <BreakOverlay />
+      <SeasonalTouches />
       <div className="flex min-h-0 flex-1">
         {compact ? (
           drawerOpen ? (

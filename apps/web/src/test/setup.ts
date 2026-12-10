@@ -1,5 +1,6 @@
 import { forgetForYou } from '../apps/for-you/store'
 import { reloadDelight } from '../lib/delight'
+import { reloadSeasonal } from '../lib/seasons'
 import { forgetMemberPhotos } from '../profile/memberPhotos'
 import { forgetPhotos } from '../profile/photo'
 import { reloadRailWide } from '../rail/railWide'
@@ -23,6 +24,9 @@ if (!Range.prototype.getClientRects) {
 }
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 Element.prototype.scrollIntoView = () => {}
+// jsdom has no canvas: say so quietly instead of logging "not implemented" (the winter snow).
+HTMLCanvasElement.prototype.getContext = (() =>
+  null) as typeof HTMLCanvasElement.prototype.getContext
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}
@@ -56,6 +60,7 @@ afterEach(() => {
   forgetPhotos()
   forgetMemberPhotos()
   reloadDelight()
+  reloadSeasonal()
   resetMusicForTests()
   resetRecipes()
   resetFolders()

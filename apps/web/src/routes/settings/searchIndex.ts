@@ -277,6 +277,13 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
       'pepper',
       'mascot',
       'character',
+      'seasonal',
+      'seasons',
+      'snow',
+      'winter',
+      'frost',
+      'holiday',
+      'lights',
     ],
   },
   {
