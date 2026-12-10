@@ -4,7 +4,8 @@
 request; 11, 14, 15 and 17 in the second. Morgan's answers (Nov 19): no Sign out in the menu;
 Light, Dark and Auto; the rail remembers per device; the sign-in photo is the default; photos
 show wherever a member is named; the delight is a pepper and a living logo. The app videos,
-the tour and the README screenshots were re-made with the new rail (#216). Nothing left to do.
+the tour and the README screenshots were re-made with the new rail (#216). Nothing left to do. Dec 9: the menu was
+made shorter; `docs/PLAN-account-menu-simpler.md` replaces requirements 7, 9 and 11 here.
 
 Morgan, Nov 19: clean up the left rail. The logo expands it so each icon sits beside its title,
 every tool explains itself on hover, and Settings, music and feedback move into the account menu,

@@ -90,7 +90,7 @@ export function tourStops({ name, mac }: TourContext): TourStop[] {
       id: 'menu',
       target: 'account-menu',
       title: 'Your menu',
-      body: `Settings, music, screen breaks, light or dark, shortcuts, help and What’s new live here, and “Take the tour” too. Settings → Hotsauce 101 shows what every app is for.${
+      body: `Light or dark, music and Settings live here; Help and feedback opens shortcuts, What’s new and this tour again. Settings → Hotsauce 101 shows what every app is for.${
         mac ? ' This Mac has its own page in Settings.' : ''
       }`,
     },

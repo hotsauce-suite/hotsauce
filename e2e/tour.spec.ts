@@ -42,6 +42,7 @@ test('J1: the tour greets a new member once and replays from the account menu', 
   await expect(welcome).toHaveCount(0)
 
   await page.getByTestId('account-menu').click()
+  await page.getByTestId('menu-help-group').click()
   await page.getByTestId('menu-tour').click()
   await expect(welcome).toBeVisible()
   await expect(page).toHaveURL((url) => url.pathname === '/today' && url.search === '')

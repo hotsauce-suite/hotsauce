@@ -28,8 +28,6 @@ import { forgetTaskLists } from '../apps/tasks/useTaskList'
 import { forgetTaskMeta } from '../apps/tasks/useTaskMeta'
 import { useAuthState } from '../auth/AuthContext'
 import { org, product } from '../brand/product'
-import { breaksStatus, saveBreakSettings } from '../breaks/settings'
-import { useBreakSettings } from '../breaks/useBreakSettings'
 import { feedbackLink, openFeedback } from '../feedback/pageShot'
 import { GO_KEYS } from '../keyboard/catalog'
 import { useOnline } from '../lib/connection'
@@ -37,6 +35,7 @@ import { HELP_DOCS } from '../lib/helpLinks'
 import { installedMacAppVersion, macVersionLabel } from '../lib/macAppVersion'
 import { chooseTheme, currentTheme, customIdOf, type ThemeChoice } from '../lib/theme'
 import { MusicPanel, musicStatus } from '../music/MusicPanel'
+import { music } from '../music/player'
 import { useMusic } from '../music/useMusic'
 import { initials, MemberFace } from '../profile/MemberFace'
 import { usePhotoPicker } from '../profile/usePhotoPicker'
@@ -48,7 +47,7 @@ import { TOUR_REPLAY } from '../tour/replay'
 import { AppsTab } from './AppsSheet'
 import { BrandMark } from './BrandMark'
 import { Icon, type IconName } from './Icon'
-import { EDIT_PINS, LauncherButton } from './Launcher'
+import { LauncherButton } from './Launcher'
 import { MAC_APP_SETTINGS, WHATS_NEW } from './MacApp'
 import { Menu, type MenuAnchor, MenuItem, menuItemClass } from './Menu'
 import { NEEDS_CONNECTION } from './Offline'
@@ -561,9 +560,8 @@ function AccountButton({
                   {photos.error}
                 </p>
               ) : null}
-              <ThemeSwitch onMore={go(() => navigate('/settings/appearance'))} />
+              <ThemeRow onMore={go(() => navigate('/settings/appearance'))} />
               <MusicMenuRow />
-              <BreaksMenuRow />
               <MenuDivider />
               <MenuItem
                 icon="gear"
@@ -573,65 +571,59 @@ function AccountButton({
               >
                 Settings
               </MenuItem>
-              {onShortcuts ? (
+              <HelpGroup>
                 <MenuItem
-                  icon="keyboard"
-                  testId="menu-shortcuts"
-                  keys="?"
-                  onSelect={go(onShortcuts)}
+                  icon="sparkle"
+                  testId="menu-whats-new"
+                  onSelect={go(() => navigate(WHATS_NEW))}
                 >
-                  Keyboard shortcuts
+                  What’s new
                 </MenuItem>
-              ) : null}
-              <MenuItem
-                icon="pin"
-                testId="menu-edit-pins"
-                onSelect={go(() => window.dispatchEvent(new Event(EDIT_PINS)))}
-              >
-                Edit pinned apps
-              </MenuItem>
-              <MenuDivider />
-              <MenuItem
-                icon="sparkle"
-                testId="menu-whats-new"
-                onSelect={go(() => navigate(WHATS_NEW))}
-              >
-                What’s new
-              </MenuItem>
-              {offerMacApp() ? (
-                <MenuItem
-                  icon="laptop"
-                  testId="menu-mac-app"
-                  onSelect={go(() => navigate(MAC_APP_SETTINGS))}
+                <a
+                  role="menuitem"
+                  href={HELP_DOCS}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="menu-help"
+                  onClick={() => setAnchor(null)}
+                  className={menuItemClass}
                 >
-                  Get the Mac app
+                  <Icon name="help" className="size-4 text-ink-faint" />
+                  <span className="flex-1">Help center</span>
+                  <Icon name="external" className="size-3 text-ink-faint" />
+                </a>
+                <MenuItem icon="flag" testId="menu-tour" onSelect={go(() => navigate(TOUR_REPLAY))}>
+                  Take the tour
                 </MenuItem>
-              ) : null}
-              <a
-                role="menuitem"
-                href={HELP_DOCS}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="menu-help"
-                onClick={() => setAnchor(null)}
-                className={menuItemClass}
-              >
-                <Icon name="help" className="size-4 text-ink-faint" />
-                <span className="flex-1">Help</span>
-                <Icon name="external" className="size-3 text-ink-faint" />
-              </a>
-              <MenuItem icon="flag" testId="menu-tour" onSelect={go(() => navigate(TOUR_REPLAY))}>
-                Take the tour
-              </MenuItem>
-              {feedbackOn ? (
-                <MenuItem
-                  icon="chat"
-                  testId="menu-feedback"
-                  onSelect={go(() => void openFeedback(navigate, window.location.pathname))}
-                >
-                  Send feedback
-                </MenuItem>
-              ) : null}
+                {onShortcuts ? (
+                  <MenuItem
+                    icon="keyboard"
+                    testId="menu-shortcuts"
+                    keys="?"
+                    onSelect={go(onShortcuts)}
+                  >
+                    Keyboard shortcuts
+                  </MenuItem>
+                ) : null}
+                {feedbackOn ? (
+                  <MenuItem
+                    icon="chat"
+                    testId="menu-feedback"
+                    onSelect={go(() => void openFeedback(navigate, window.location.pathname))}
+                  >
+                    Send feedback
+                  </MenuItem>
+                ) : null}
+                {offerMacApp() ? (
+                  <MenuItem
+                    icon="laptop"
+                    testId="menu-mac-app"
+                    onSelect={go(() => navigate(MAC_APP_SETTINGS))}
+                  >
+                    Get the Mac app
+                  </MenuItem>
+                ) : null}
+              </HelpGroup>
               <MenuDivider />
               <Versions onOpen={go(() => navigate('/settings/whats-new'))} />
             </div>
@@ -659,101 +651,132 @@ function MenuDivider() {
   return <div aria-hidden="true" className="my-1 h-px bg-ash/70" />
 }
 
-const THEMES: { value: ThemeChoice; label: string; icon: IconName }[] = [
-  { value: 'light', label: 'Light', icon: 'sun' },
-  { value: 'dark', label: 'Dark', icon: 'moon' },
-  { value: 'system', label: 'Auto', icon: 'laptop' },
-  { value: 'sun', label: 'By sun', icon: 'sunrise' },
-]
+/** The theme's three other looks, named for the More button when one of them is on. */
+function otherLookName(choice: ThemeChoice): string | null {
+  if (customIdOf(choice)) return 'Your own'
+  if (choice === 'system') return 'System'
+  if (choice === 'sun') return 'Sun'
+  return null
+}
 
 /**
- * Light, dark or the system's, changed at once and kept in this browser like the choice in
- * Settings. A theme of the member's own shows as the one in use, with none of the three picked.
+ * Light or dark, changed at once and kept in this browser like the choice in Settings. More opens
+ * Settings → Appearance, where the system's look, following the sun and themes of your own live;
+ * when one of those is on, More says which and neither Light nor Dark is lit
+ * (docs/PLAN-account-menu-simpler.md, S2).
  */
-function ThemeSwitch({ onMore }: { onMore: () => void }) {
+function ThemeRow({ onMore }: { onMore: () => void }) {
   const [choice, setChoice] = useState<ThemeChoice>(() => currentTheme())
-  const own = customIdOf(choice) !== null
+  const other = otherLookName(choice)
+  const pick = (value: 'light' | 'dark') => {
+    chooseTheme(value)
+    setChoice(value)
+  }
   return (
-    <div className="px-1.5 pt-1 pb-1.5">
+    <div className="flex items-center gap-2 px-2.5 py-1" data-testid="menu-theme">
+      <span className="flex-1 text-sm text-ink">Theme</span>
       {/* biome-ignore lint/a11y/useSemanticElements: choices inside a menu are menuitemradios */}
-      <div
-        role="group"
-        aria-label="Theme"
-        data-testid="menu-theme"
-        className="grid grid-cols-4 gap-0.5 rounded-lg bg-paper-sunk p-0.5"
-      >
-        {THEMES.map((theme) => {
-          const on = choice === theme.value
+      <div role="group" aria-label="Theme" className="flex gap-0.5 rounded-lg bg-paper-sunk p-0.5">
+        {(['light', 'dark'] as const).map((value) => {
+          const on = choice === value
+          const label = value === 'light' ? 'Light' : 'Dark'
           return (
             <button
-              key={theme.value}
+              key={value}
               type="button"
               role="menuitemradio"
               aria-checked={on}
-              data-testid={`menu-theme-${theme.value}`}
-              title={
-                theme.value === 'system'
-                  ? 'Follows your computer'
-                  : theme.value === 'sun'
-                    ? 'Light from sunrise to sunset, dark after'
-                    : undefined
-              }
-              onClick={() => {
-                chooseTheme(theme.value)
-                setChoice(theme.value)
-              }}
-              className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none ${
-                on ? 'bg-paper-raised text-ink shadow-sm' : 'text-ink-soft hover:text-ink'
+              aria-label={label}
+              title={label}
+              data-testid={`menu-theme-${value}`}
+              onClick={() => pick(value)}
+              className={`grid h-6 w-8 place-items-center rounded-md focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none ${
+                on ? 'bg-paper-raised text-ink shadow-sm' : 'text-ink-faint hover:text-ink'
               }`}
             >
-              <Icon name={theme.icon} className="size-3.5" />
-              {theme.label}
+              <Icon name={value === 'light' ? 'sun' : 'moon'} className="size-3.5" />
             </button>
           )
         })}
       </div>
-      <p className="mt-1.5 flex items-center justify-between px-1 text-xs text-ink-faint">
-        <span data-testid="menu-theme-own">{own ? 'Using a theme of your own' : ''}</span>
-        <button
-          type="button"
-          role="menuitem"
-          data-testid="menu-theme-more"
-          onClick={onMore}
-          className="rounded underline decoration-ash-strong underline-offset-2 hover:text-ink focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
-        >
-          More themes
-        </button>
-      </p>
+      <button
+        type="button"
+        role="menuitem"
+        data-testid="menu-theme-more"
+        title="More looks, in Settings"
+        onClick={onMore}
+        className="flex items-center gap-0.5 rounded-md px-1 py-0.5 text-xs text-ink-faint hover:text-ink focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
+      >
+        <span data-testid="menu-theme-own">{other ?? 'More'}</span>
+        <Icon name="chevron" className="size-3" />
+      </button>
     </div>
   )
 }
 
-/** Music in the menu: the row says what it is doing, and opens the controls under itself. */
+/** An on/off switch drawn inside a row; the row itself is the control. */
+function Switch({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative h-4 w-7 shrink-0 rounded-full transition-colors ${on ? 'bg-ember' : 'bg-ash-strong'}`}
+    >
+      <span
+        className={`absolute top-0.5 size-3 rounded-full bg-paper transition-transform ${on ? 'translate-x-3.5' : 'translate-x-0.5'}`}
+      />
+    </span>
+  )
+}
+
+/**
+ * Music in the menu: one press turns it on or off; More opens the track and volume under the row
+ * (docs/PLAN-account-menu-simpler.md, S3). The row only says what it is doing when that isn't
+ * plain playing (held while recording, waiting for a click, couldn't load).
+ */
 function MusicMenuRow() {
   const s = useMusic()
   const [open, setOpen] = useState(false)
+  const status = s.on && !s.playing ? musicStatus(s) : null
   return (
     <>
-      <button
-        type="button"
-        role="menuitem"
-        data-testid="menu-music"
-        data-playing={s.playing ? '' : undefined}
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className={menuItemClass}
-      >
-        <Icon name="music" className="size-4 text-ink-faint" />
-        <span className="flex-1">Music</span>
-        <span className="text-xs text-ink-faint">{musicStatus(s)}</span>
-        <Icon
-          name="chevron"
-          className={`size-3 text-ink-faint transition-transform ${open ? 'rotate-90' : ''}`}
-        />
-      </button>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={s.on}
+          data-testid="menu-music"
+          data-playing={s.playing ? '' : undefined}
+          onClick={() => music().toggle()}
+          className={`${menuItemClass} flex-1`}
+        >
+          <Icon name="music" className="size-4 text-ink-faint" />
+          <span className="flex-1">Music</span>
+          {status ? (
+            <span className="truncate text-xs text-ink-faint" data-testid="menu-music-status">
+              {status}
+            </span>
+          ) : null}
+          <Switch on={s.on} />
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          aria-expanded={open}
+          aria-label="More music controls"
+          title="Track and volume"
+          data-testid="menu-music-more"
+          onClick={() => setOpen((v) => !v)}
+          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-faint hover:bg-ember-wash hover:text-ink focus-visible:bg-ember-wash focus-visible:outline-none"
+        >
+          <Icon
+            name="chevron"
+            className={`size-3 transition-transform ${open ? 'rotate-90' : ''}`}
+          />
+        </button>
+      </div>
       {open ? (
         <div className="px-2.5 pt-1.5 pb-2.5">
-          <MusicPanel autoFocus />
+          <MusicPanel withPlay={false} />
         </div>
       ) : null}
     </>
@@ -761,33 +784,34 @@ function MusicMenuRow() {
 }
 
 /**
- * Screen breaks in the menu (docs/PLAN-breaks.md B10): one press turns them on or off, saved at
- * once; the row says how often. The rest is in Settings → General → Breaks.
+ * Help and feedback, folded into one row that opens the learning and support items under itself
+ * (docs/PLAN-account-menu-simpler.md, S4). Starts folded each time the menu opens.
  */
-function BreaksMenuRow() {
-  const { settings } = useBreakSettings()
+function HelpGroup({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
   return (
-    <button
-      type="button"
-      role="menuitemcheckbox"
-      aria-checked={settings.on}
-      data-testid="menu-breaks"
-      title="Reminders to look away from the screen. Change them in Settings."
-      onClick={() => void saveBreakSettings({ on: !settings.on })}
-      className={menuItemClass}
-    >
-      <Icon name="eye" className="size-4 text-ink-faint" />
-      <span className="flex-1">Breaks</span>
-      <span className="text-xs text-ink-faint">{breaksStatus(settings)}</span>
-      <span
-        aria-hidden="true"
-        className={`relative h-4 w-7 rounded-full transition-colors ${settings.on ? 'bg-ember' : 'bg-ash-strong'}`}
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        aria-expanded={open}
+        data-testid="menu-help-group"
+        onClick={() => setOpen((v) => !v)}
+        className={menuItemClass}
       >
-        <span
-          className={`absolute top-0.5 size-3 rounded-full bg-paper transition-transform ${settings.on ? 'translate-x-3.5' : 'translate-x-0.5'}`}
+        <Icon name="help" className="size-4 text-ink-faint" />
+        <span className="flex-1">Help and feedback</span>
+        <Icon
+          name="chevron"
+          className={`size-3 text-ink-faint transition-transform ${open ? 'rotate-90' : ''}`}
         />
-      </span>
-    </button>
+      </button>
+      {open ? (
+        <div className="ml-4 border-l border-ash/70 pl-1" data-testid="menu-help-items">
+          {children}
+        </div>
+      ) : null}
+    </>
   )
 }
 
@@ -821,7 +845,7 @@ function Versions({ onOpen }: { onOpen: () => void }) {
 
 /**
  * Who's signed in, at the top of the account menu and of the phone's Apps sheet. With `face`, their
- * photo beside their name: clicking it picks a new one, and Remove photo brings the initials back
+ * photo beside their name: clicking it picks a new one (Remove photo is in Settings → General)
  * (docs/PLAN-rail-account-menu.md, requirements 12 and 13).
  */
 export function AccountHeader({
@@ -842,7 +866,6 @@ export function AccountHeader({
         <p data-testid="account-email" className="truncate text-xs text-ink-faint" title={email}>
           {email ?? ' '}
         </p>
-        {face ? <PhotoLinks /> : null}
       </div>
     </div>
   )
@@ -875,41 +898,6 @@ function FaceButton({ name, email }: { name: string | undefined; email: string |
         <Icon name="image" className="size-4" />
       </span>
     </button>
-  )
-}
-
-function PhotoLinks() {
-  const session = useSession()
-  const photos = useContext(PhotoPicker)
-  if (!photos) return null
-  const link =
-    'rounded text-xs text-ink-faint underline decoration-ash-strong underline-offset-2 hover:text-ink focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none disabled:opacity-60'
-  return (
-    <p className="mt-0.5 flex items-center gap-2.5">
-      <button
-        type="button"
-        role="menuitem"
-        data-menu-extra=""
-        data-testid="photo-add"
-        disabled={photos.busy}
-        onClick={photos.choose}
-        className={link}
-      >
-        {photos.busy ? 'Saving…' : session.me?.photo ? 'Change photo' : 'Add a photo'}
-      </button>
-      {session.me?.photo && !photos.busy ? (
-        <button
-          type="button"
-          role="menuitem"
-          data-menu-extra=""
-          data-testid="photo-remove"
-          onClick={() => void photos.remove()}
-          className={link}
-        >
-          Remove
-        </button>
-      ) : null}
-    </p>
   )
 }
 

@@ -59,8 +59,7 @@ describe('profile photo', () => {
   it('R12: a picked picture is cropped to a small square, sent, and shown at once', async () => {
     const menu = await openMenu()
     expect(railFace()).not.toHaveAttribute('data-photo')
-    expect(within(menu).getByTestId('photo-add')).toHaveTextContent('Add a photo')
-    expect(within(menu).queryByTestId('photo-remove')).toBeNull()
+    expect(within(menu).getByTestId('photo-change')).toHaveAccessibleName('Add a photo of yourself')
 
     pick(picture())
     // On the rail's button and in the menu, without a reload.
@@ -69,7 +68,7 @@ describe('profile photo', () => {
     await waitFor(() =>
       expect(within(menu).getByTestId('member-face')).toHaveAttribute('data-photo'),
     )
-    expect(within(menu).getByTestId('photo-add')).toHaveTextContent('Change photo')
+    expect(within(menu).getByTestId('photo-change')).toHaveAccessibleName('Change your photo')
     // The middle square of the 400 by 300 picture, at the size that's kept.
     expect(drawn).toHaveLength(1)
     expect(drawn[0]?.slice(1)).toEqual([50, 0, 300, 300, 0, 0, PHOTO_SIZE, PHOTO_SIZE])
@@ -84,14 +83,18 @@ describe('profile photo', () => {
     expect(within(menu).getByTestId('photo-change')).toHaveAccessibleName('Add a photo of yourself')
   })
 
-  it('R13: removing the photo brings the initials back', async () => {
+  it('R13: removing the photo (in Settings → General) brings the initials back', async () => {
     const menu = await openMenu()
     pick(picture())
     await waitFor(() => expect(railFace()).toHaveAttribute('data-photo'))
-    await userEvent.click(within(menu).getByTestId('photo-remove'))
+    // The menu only changes the photo; Remove lives in Settings (docs/PLAN-account-menu-simpler.md S6).
+    expect(within(menu).queryByTestId('photo-remove')).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByTestId('account-menu'))
+    await userEvent.click(screen.getByTestId('menu-settings'))
+    await userEvent.click(await screen.findByTestId('settings-photo-remove'))
     await waitFor(() => expect(railFace()).not.toHaveAttribute('data-photo'))
     expect(railFace()).toHaveTextContent(/^[A-Z]{1,2}$/)
-    expect(within(menu).queryByTestId('photo-remove')).toBeNull()
   })
 
   it('R16: a file that isn’t a picture is refused in plain words, and nothing is sent', async () => {

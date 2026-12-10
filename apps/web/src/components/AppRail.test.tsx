@@ -9,7 +9,7 @@ import { DEFAULT_PHONE_PINS, DEFAULT_PINS, savePhonePins } from '../apps/pins'
 import { APPS, railLinks } from '../apps/registry'
 import { MOBILE_QUERY } from '../hooks/useMediaQuery'
 import { HELP_DOCS } from '../lib/helpLinks'
-import { storedTheme } from '../lib/theme'
+import { chooseTheme, storedTheme } from '../lib/theme'
 import { TIP_DELAY_MS } from '../rail/RailTip'
 import { RAIL_KEY } from '../rail/railWide'
 import { renderApp } from '../test/renderApp'
@@ -563,28 +563,35 @@ describe('the wide rail (R1 to R3)', () => {
 })
 
 describe('the account menu (R6 to R10)', () => {
-  it('R7: switches between light, dark and the system at once', async () => {
+  it('S2: a light and dark switch changes the look at once; More names any other look', async () => {
     renderApp('/docs')
     await userEvent.click(await screen.findByTestId('account-menu'))
     const menu = screen.getByRole('menu', { name: 'Account' })
     expect(within(menu).getByTestId('account-email')).toHaveTextContent(/@/)
-    expect(within(menu).getByTestId('menu-theme-system')).toHaveAttribute('aria-checked', 'true')
+    // Following the system: neither is lit, and More says which look is on.
+    expect(within(menu).getByTestId('menu-theme-light')).toHaveAttribute('aria-checked', 'false')
+    expect(within(menu).getByTestId('menu-theme-dark')).toHaveAttribute('aria-checked', 'false')
+    expect(within(menu).getByTestId('menu-theme-own')).toHaveTextContent('System')
+    expect(within(menu).queryByTestId('menu-theme-system')).toBeNull()
+    expect(within(menu).queryByTestId('menu-theme-sun')).toBeNull()
 
     await userEvent.click(within(menu).getByTestId('menu-theme-dark'))
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
     expect(storedTheme()).toBe('dark')
     expect(within(menu).getByTestId('menu-theme-dark')).toHaveAttribute('aria-checked', 'true')
+    expect(within(menu).getByTestId('menu-theme-own')).toHaveTextContent('More')
     // The menu stays open, so the change shows behind it.
     await userEvent.click(within(menu).getByTestId('menu-theme-light'))
     expect(document.documentElement).toHaveAttribute('data-theme', 'light')
-    await userEvent.click(within(menu).getByTestId('menu-theme-system'))
-    expect(document.documentElement).not.toHaveAttribute('data-theme')
-    expect(storedTheme()).toBe('system')
-    // Follow the sun (docs/PLAN-today-sky.md R9): light or dark by the sun.
-    await userEvent.click(within(menu).getByTestId('menu-theme-sun'))
-    expect(storedTheme()).toBe('sun')
-    expect(document.documentElement.getAttribute('data-theme')).toMatch(/^(light|dark)$/)
-    await userEvent.click(within(menu).getByTestId('menu-theme-system'))
+    expect(storedTheme()).toBe('light')
+  })
+
+  it('S2: following the sun shows as Sun on the More button', async () => {
+    chooseTheme('sun')
+    renderApp('/docs')
+    await userEvent.click(await screen.findByTestId('account-menu'))
+    expect(screen.getByTestId('menu-theme-own')).toHaveTextContent('Sun')
+    chooseTheme('system')
   })
 
   it('R7: the menu opens on the theme switch, and Appearance in Settings follows it', async () => {
@@ -607,33 +614,43 @@ describe('the account menu (R6 to R10)', () => {
     expect(screen.queryByRole('menu', { name: 'Account' })).toBeNull()
   })
 
-  it('R9: opens the keyboard shortcuts, and links to help', async () => {
-    renderApp('/docs')
+  it('S4: Help and feedback starts folded and opens shortcuts, help, the tour and What’s new', async () => {
+    const { router } = renderApp('/docs')
     await userEvent.click(await screen.findByTestId('account-menu'))
+    expect(screen.queryByTestId('menu-help')).toBeNull()
+    expect(screen.queryByTestId('menu-shortcuts')).toBeNull()
+    const group = screen.getByTestId('menu-help-group')
+    expect(group).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(group)
+    expect(group).toHaveAttribute('aria-expanded', 'true')
     const help = screen.getByTestId('menu-help')
     expect(help).toHaveAttribute('href', HELP_DOCS)
     expect(help).toHaveAttribute('target', '_blank')
+    expect(screen.getByTestId('menu-tour')).toBeInTheDocument()
     await userEvent.click(screen.getByTestId('menu-shortcuts'))
     expect(await screen.findByRole('dialog', { name: /shortcuts/i })).toBeInTheDocument()
     expect(screen.queryByRole('menu', { name: 'Account' })).toBeNull()
-  })
-
-  it('R11: What’s new and Edit pinned apps are in the menu, and there is no Sign out', async () => {
-    const { router } = renderApp('/docs')
-    await userEvent.click(await screen.findByTestId('account-menu'))
-    const menu = screen.getByRole('menu', { name: 'Account' })
-    expect(within(menu).queryByText(/sign out/i)).toBeNull()
-
-    await userEvent.click(screen.getByTestId('menu-edit-pins'))
-    expect(screen.queryByRole('menu', { name: 'Account' })).toBeNull()
-    // The app grid opens ready to change the pins.
-    const launcher = await screen.findByTestId('launcher')
-    expect(launcher).toHaveAttribute('data-editing', 'true')
     await userEvent.keyboard('{Escape}')
 
+    // It starts folded again the next time.
     await userEvent.click(screen.getByTestId('account-menu'))
+    expect(screen.getByTestId('menu-help-group')).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(screen.getByTestId('menu-help-group'))
     await userEvent.click(screen.getByTestId('menu-whats-new'))
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/whats-new'))
+  })
+
+  it('S5: the menu has no Sign out, Breaks or Edit pinned apps', async () => {
+    renderApp('/docs')
+    await userEvent.click(await screen.findByTestId('account-menu'))
+    const menu = screen.getByRole('menu', { name: 'Account' })
+    await userEvent.click(within(menu).getByTestId('menu-help-group'))
+    expect(within(menu).queryByText(/sign out/i)).toBeNull()
+    expect(within(menu).queryByTestId('menu-breaks')).toBeNull()
+    expect(within(menu).queryByText(/breaks/i)).toBeNull()
+    expect(within(menu).queryByTestId('menu-edit-pins')).toBeNull()
+    expect(within(menu).queryByTestId('photo-remove')).toBeNull()
+    expect(within(menu).getByTestId('menu-settings')).toHaveTextContent('Settings')
   })
 
   it('R11: Get the Mac app shows on a Mac in a browser, and not inside the Mac app or elsewhere', async () => {
@@ -654,6 +671,7 @@ describe('the account menu (R6 to R10)', () => {
       points = touches
       renderApp('/docs')
       await userEvent.click(await screen.findByTestId('account-menu'))
+      await userEvent.click(screen.getByTestId('menu-help-group'))
       expect(screen.queryByTestId('menu-mac-app'), ua).toBeNull()
       cleanup()
     }
@@ -664,6 +682,7 @@ describe('the account menu (R6 to R10)', () => {
     try {
       renderApp('/docs')
       await userEvent.click(await screen.findByTestId('account-menu'))
+      await userEvent.click(screen.getByTestId('menu-help-group'))
       expect(screen.queryByTestId('menu-mac-app')).toBeNull()
       cleanup()
     } finally {
@@ -672,6 +691,7 @@ describe('the account menu (R6 to R10)', () => {
 
     const { router } = renderApp('/docs')
     await userEvent.click(await screen.findByTestId('account-menu'))
+    await userEvent.click(screen.getByTestId('menu-help-group'))
     await userEvent.click(screen.getByTestId('menu-mac-app'))
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
   })
