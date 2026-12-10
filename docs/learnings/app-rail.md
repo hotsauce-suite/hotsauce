@@ -62,3 +62,11 @@
   center for the row's name and for "account menu", in both cases.
 - **The narrated tour and the long YouTube cut open this menu** (the `feedback` and `breaks`
   shots). The shots are updated; the published videos show the old menu until the next re-cut.
+
+## Grouping the All apps panel (Dec 10, docs/PLAN-app-groups.md)
+
+- Showing pinned apps in the launcher too meant a pinned app appeared three times on a desktop (rail, pinned grid, all-apps grid). The rail already is the pinned list; the launcher only needs the pinned row while editing pins, where drag-to-reorder lives.
+- A live options page with working mock panels (search, edit toggle) got a one-word "yes" from Morgan within the hour; static pictures of four options would have needed more back and forth.
+- A search box that gets focus on open changes keyboard behaviour around it: Escape must clear a non-empty box before it closes the panel (the panel's document listener already skips `defaultPrevented` keys, so `preventDefault()` in the input is enough), and Enter must ignore an empty box and IME composition (`isComposing`, keyCode 229). Don't autofocus it on phones: the keyboard would cover the sheet.
+- `<section aria-labelledby>` turns every group into a landmark; for a few headed lists inside a popover, plain lists labelled by their heading are enough.
+- Group colours are four `--tone-*` tokens, set in all three theme blocks of `tokens.css`; `groups.test.ts` counts them, so a fourth theme block would need them too.
