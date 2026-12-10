@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.83.0",
+      "date": "2026-12-10",
+      "notes": [
+        {
+          "text": "Lists in Forms, Check-ins, Links, Files, Tables, Pages, People and Sign sit in a tidy card with padded rows, like Tasks and Meetings."
+        }
+      ]
+    },
+    {
       "version": "0.82.1",
       "date": "2026-12-09",
       "notes": [
