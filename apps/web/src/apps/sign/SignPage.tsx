@@ -5,6 +5,7 @@ import { product } from '../../brand/product'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon } from '../../components/Icon'
 import { ListBar, ListColumn, ListPanel, matchesName } from '../../components/ListBar'
+import { ListCard, listLinkRowClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { PageHeader } from '../../components/PageHeader'
 import { useLoad } from '../../hooks/useLoad'
@@ -88,12 +89,12 @@ export default function SignPage() {
                 Search looks at envelope and PDF names.
               </EmptyState>
             ) : null}
-            <ul className="divide-y divide-ash/70" data-testid="sign-list">
+            <ListCard data-testid="sign-list">
               {(shown ?? []).map((e) => (
                 <li key={`${e.space}/${e.id}`}>
                   <Link
                     to={`/sign/${encodeURIComponent(e.space)}/${e.id}`}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-3 hover:bg-paper-sunk"
+                    className={listLinkRowClass}
                   >
                     <Icon name="sign" className="size-4 shrink-0 text-ink-faint" />
                     <span className="min-w-0 flex-1 truncate font-medium text-ink">{e.title}</span>
@@ -111,7 +112,7 @@ export default function SignPage() {
                   </Link>
                 </li>
               ))}
-            </ul>
+            </ListCard>
           </ListPanel>
         </ListColumn>
       </div>

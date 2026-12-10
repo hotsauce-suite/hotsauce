@@ -158,3 +158,13 @@
   server (`API_PROXY_TARGET`). Install a fake bridge with `addInitScript` and have it lazily
   `import('/src/test/fakeMac.ts')`: Vite serves test helpers to the page too. Organization pages
   need `ADMIN_EMAILS` on the server, because the mock API isn't an admin.
+
+## Lists in one card (2026-12-09)
+
+- The quickest survey of a look-and-feel problem is the demo build with sample data
+  (`vite --mode demo`); the dev server signed in as an e2e user shows mostly empty states.
+- `overflow-hidden` on a rounded list card looks like the easy way to keep row hovers inside the
+  corners, but it clips the global focus ring (an outer box-shadow) and any row that moves, such
+  as a dragged task. Round the first and last rows instead.
+- `empty:hidden` on a list's `ul` hides an empty card for free, as long as every child is a
+  mapped `li` (no whitespace, `false` or wrapper children).

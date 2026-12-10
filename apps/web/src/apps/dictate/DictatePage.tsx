@@ -10,6 +10,7 @@ import {
 } from '../../api/dictation'
 import { org, product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
+import { listCardClass } from '../../components/ListCard'
 import { MAC_APP_SETTINGS } from '../../components/MacApp'
 import {
   describePlan,
@@ -302,10 +303,7 @@ function DeviceList({
     )
   }
   return (
-    <ul
-      data-testid="dictate-devices"
-      className="mt-4 divide-y divide-ash/70 rounded-xl border border-ash bg-paper-raised/60"
-    >
+    <ul data-testid="dictate-devices" data-list-card="" className={`${listCardClass} mt-4`}>
       {devices.map((device) => (
         <li key={device.id} className="flex items-center gap-3 px-4 py-3">
           <Icon name="tab" className="size-4 shrink-0 text-ink-faint" />

@@ -13,6 +13,7 @@ import {
   scopeTabs,
   useScope,
 } from '../../components/ListBar'
+import { ListCard, listLinkRowClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { NewInSpaceButton, PageHeader } from '../../components/PageHeader'
 import { useLoad } from '../../hooks/useLoad'
@@ -111,12 +112,12 @@ export default function FormsPage() {
                     : 'Forms only you can see show here.'}
               </EmptyState>
             ) : null}
-            <ul className="divide-y divide-ash/70" data-testid="forms-list">
+            <ListCard data-testid="forms-list">
               {(shown ?? []).map((f) => (
                 <li key={`${f.space}/${f.id}`}>
                   <Link
                     to={`/forms/${encodeURIComponent(f.space)}/${f.id}`}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-3 hover:bg-paper-sunk"
+                    className={listLinkRowClass}
                   >
                     <Icon name="form" className="size-4 shrink-0 text-ink-faint" />
                     <span className="min-w-0 flex-1 truncate font-medium text-ink">{f.title}</span>
@@ -137,7 +138,7 @@ export default function FormsPage() {
                   </Link>
                 </li>
               ))}
-            </ul>
+            </ListCard>
           </ListPanel>
         </ListColumn>
       </div>

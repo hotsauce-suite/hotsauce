@@ -5,6 +5,7 @@ import { meetingsApi } from '../../api/meetings'
 import type { MeetingActionItems } from '../../api/types'
 import { hotsauceSocket } from '../../api/ws'
 import { listHeading } from '../../components/ListBar'
+import { listCardClass } from '../../components/ListCard'
 import { meetingUrl } from '../../lib/paths'
 
 /** How many items show before "Show all". */
@@ -109,7 +110,7 @@ export function ActionItems() {
           {error}
         </p>
       ) : null}
-      <ul className="mt-4 divide-y divide-ash/60 rounded-xl border border-ash bg-paper-raised/50">
+      <ul data-list-card="" className={`${listCardClass} mt-4`}>
         {shown.map((row) => (
           <li key={row.key} data-testid="action-item" className="flex items-start gap-3 px-4 py-3">
             <input

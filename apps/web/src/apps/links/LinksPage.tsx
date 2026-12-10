@@ -15,6 +15,7 @@ import { product } from '../../brand/product'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon } from '../../components/Icon'
 import { ListBar, ListColumn, ListPanel } from '../../components/ListBar'
+import { ListCard, listRowPad } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { MainButton, PageHeader } from '../../components/PageHeader'
 import { focusedRow, holdListPlace, useListKeys } from '../../keyboard/listKeys'
@@ -302,7 +303,7 @@ export default function LinksPage() {
             ) : links.length === 0 && failed ? null : links.length === 0 ? (
               <EmptyList view={view} filtered={!!tag || !!params.get('q')} />
             ) : (
-              <ul className="divide-y divide-ash/70" data-testid="links-list">
+              <ListCard data-testid="links-list">
                 {links.map((l) => (
                   <LinkRow
                     key={`${l.space}/${l.id}`}
@@ -312,7 +313,7 @@ export default function LinksPage() {
                     onTag={(t) => set('tag', t)}
                   />
                 ))}
-              </ul>
+              </ListCard>
             )}
           </ListPanel>
         </ListColumn>
@@ -343,11 +344,11 @@ function HighlightList({
     )
   }
   return (
-    <ul className="divide-y divide-ash/70" data-testid="links-highlight-list">
+    <ListCard data-testid="links-highlight-list">
       {marks.map((h) => (
         <li
           key={`${h.link.space}/${h.link.id}/${h.id}`}
-          className="py-4"
+          className={listRowPad}
           data-testid="highlight-row"
         >
           <Link
@@ -366,7 +367,7 @@ function HighlightList({
           </p>
         </li>
       ))}
-    </ul>
+    </ListCard>
   )
 }
 
@@ -405,7 +406,7 @@ function LinkRow({
   const furthest = l.reading?.furthest ?? 0
   return (
     <li
-      className="group flex gap-3 py-4"
+      className={`group flex gap-3 ${listRowPad}`}
       data-testid="link-row"
       data-link-key={`${l.space}/${l.id}`}
       data-list-row

@@ -1,8 +1,7 @@
 # Plan: every setting sits in a padded card
 
-**Status:** (Dec 9, 2026) Round 1 (Settings) is built. It covers This Mac, General, Appearance,
-Connections and every organization page. Round 2 (the rest of the app) comes next, in its own PR.
-Morgan said yes to both questions on Dec 9.
+**Status:** (Dec 9, 2026) Round 1 (Settings) shipped in #270. Round 2 (lists across the apps) is
+built and in its own PR. Morgan said yes to both questions on Dec 9.
 
 Morgan, Dec 9: "go through the app starting in Settings and fix padding". Settings → This Mac
 showed Send key and Sounds flush against the Dictation card's edge, with no padding and no divider,
@@ -38,8 +37,18 @@ AI's two numbered key cards and Data's repository choices stay cards of their ow
 (`SectionForm framed={false}`), so neither page nests a card in a card. Connections → Calendars is
 a card of rows too.
 
-## Round 2 (next)
+## Round 2: lists across the apps
 
-Go through Today, Docs, Meetings, Tasks, Notes, Links, Clips, Dictate, Boards, Tables, Forms,
-Check-ins and Files for the same kind of problem, in the same way. Show Morgan before and after
-pictures.
+A pass over Today, Docs, Meetings, Tasks, Notes, Links, Clips, Dictate, Boards, Tables, Forms,
+Check-ins and Files (empty and with the demo's sample data) found one kind of problem: lists of
+rows. Tasks and Meetings drew their rows in a card. Forms, Check-ins, Links, Files, Tables, Pages,
+People and Sign drew them straight on the page, and the carded ones each used their own shade.
+Today's cards, the Notes and Boards grids, and Dictate's sections were already fine.
+
+6. **One list card.** `components/ListCard.tsx` holds `ListCard`, `listCardClass`, `listRowPad`
+   (`px-4 py-3`) and `listLinkRowClass`. Every list above and the carded lists in Tasks, Meetings,
+   Action items, Voice notes, Dictate and Briefcast use it.
+7. **Rows padded.** Each row in a list card has the row padding. Test:
+   `components/listCards.test.tsx` (Links, Files, Check-ins, People, and Tasks' sides).
+8. **Nothing clipped, nothing empty.** The card has no `overflow-hidden`, so a dragged task and the
+   keyboard focus ring stay whole. An empty list draws no box (`empty:hidden`).

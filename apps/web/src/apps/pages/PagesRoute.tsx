@@ -15,6 +15,7 @@ import {
   scopeTabs,
   useScope,
 } from '../../components/ListBar'
+import { ListCard, listRowPad } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { MenuItem } from '../../components/Menu'
 import { PageFrame } from '../../components/PageFrame'
@@ -85,12 +86,12 @@ export function PagesList() {
                     : 'Pages only you can see show here.'}
               </EmptyState>
             ) : null}
-            <ul className="divide-y divide-ash/70" data-testid="pages-list">
+            <ListCard data-testid="pages-list">
               {(shown ?? []).map((p) => (
                 <li key={`${p.space}/${p.id}`}>
                   <Link
                     to={`/pages/${encodeURIComponent(p.space)}/${p.id}`}
-                    className="flex items-baseline gap-3 rounded-md px-2 py-3 hover:bg-paper-sunk"
+                    className={`flex items-baseline gap-3 ${listRowPad} hover:bg-paper-sunk`}
                   >
                     <Icon name="docs" className="size-4 shrink-0 self-center text-ink-faint" />
                     <span className="min-w-0 flex-1 truncate font-medium text-ink">{p.title}</span>
@@ -101,7 +102,7 @@ export function PagesList() {
                   </Link>
                 </li>
               ))}
-            </ul>
+            </ListCard>
           </ListPanel>
         </ListColumn>
       </div>

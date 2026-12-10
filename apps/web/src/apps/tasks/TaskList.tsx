@@ -1,5 +1,6 @@
 import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react'
 import { type TaskPerson, type TaskView, taskKey } from '../../api/tasks'
+import { listCardClass } from '../../components/ListCard'
 import { dropIndex } from './logic'
 import { TaskRow } from './TaskRow'
 
@@ -86,7 +87,8 @@ export function TaskList(props: TaskListProps) {
       ref={listRef}
       aria-label={props.label}
       data-testid="task-list"
-      className="divide-y divide-ash/60 rounded-xl border border-ash bg-paper-raised/50"
+      data-list-card=""
+      className={listCardClass}
     >
       {props.tasks.map((task, i) => {
         const key = taskKey(task)

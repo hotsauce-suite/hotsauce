@@ -14,6 +14,7 @@ import {
   scopeTabs,
   useScope,
 } from '../../components/ListBar'
+import { ListCard, listLinkRowClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu, NewInSpaceButton, PageHeader } from '../../components/PageHeader'
@@ -169,12 +170,12 @@ export default function TablesPage() {
                     : 'Tables only you can see show here.'}
               </EmptyState>
             ) : null}
-            <ul className="divide-y divide-ash/70" data-testid="tables-list">
+            <ListCard data-testid="tables-list">
               {(shown ?? []).map((t) => (
                 <li key={`${t.space}/${t.id}`}>
                   <Link
                     to={`/tables/${encodeURIComponent(t.space)}/${t.id}`}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-3 hover:bg-paper-sunk"
+                    className={listLinkRowClass}
                   >
                     <Icon name="table" className="size-4 shrink-0 text-ink-faint" />
                     <span className="min-w-0 flex-1 truncate font-medium text-ink">{t.title}</span>
@@ -184,7 +185,7 @@ export default function TablesPage() {
                   </Link>
                 </li>
               ))}
-            </ul>
+            </ListCard>
           </ListPanel>
         </ListColumn>
       </div>

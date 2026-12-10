@@ -23,6 +23,7 @@ import {
   listHeading,
   matchesName,
 } from '../../components/ListBar'
+import { listCardClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { MainButton } from '../../components/PageHeader'
 import { isSpicy } from '../../eggs/logic'
@@ -803,7 +804,7 @@ function ProjectDone({
         tasks === null ? null : tasks.length === 0 ? (
           <p className="mt-2 px-1 text-sm text-ink-faint">Nothing done here yet.</p>
         ) : (
-          <ul className="mt-2 divide-y divide-ash/60 rounded-xl border border-ash bg-paper-raised/30">
+          <ul data-list-card="" className={`${listCardClass} mt-2`}>
             {tasks.map((task) => (
               <TaskRow
                 key={taskKey(task)}

@@ -56,7 +56,7 @@ export function TaskRow({
       data-dragging={dragging ? 'true' : undefined}
       style={offsetY ? { transform: `translateY(${offsetY}px)` } : undefined}
       onPointerDown={onSelect}
-      className="task-row group flex items-start gap-2 px-2 py-2.5 sm:px-3"
+      className="task-row group flex items-start gap-2 px-4 py-2.5"
     >
       {onDragStart ? (
         <button
