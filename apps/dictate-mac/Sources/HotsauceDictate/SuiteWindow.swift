@@ -133,6 +133,8 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         configuration.userContentController.add(WeakScriptHandler(self), name: BreaksBridge.handlerName)
         // Presenting a Doc as slides: how many displays, and the main window's full screen.
         configuration.userContentController.add(WeakScriptHandler(self), name: SlidesBridge.handlerName)
+        // Seasonal touches: the page says when it's winter, for the Dock icon's snow cap.
+        configuration.userContentController.add(WeakScriptHandler(self), name: SeasonBridge.handlerName)
         configuration.userContentController.addUserScript(WKUserScript(
             source: SlidesBridge.displaysScript(count: NSScreen.screens.count), injectionTime: .atDocumentStart, forMainFrameOnly: true
         ))
@@ -1043,6 +1045,10 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         }
         if message.name == SlidesBridge.handlerName {
             if case let .fullScreen(on) = SlidesBridge.parse(message.body) { setFullScreenForSlides(on) }
+            return
+        }
+        if message.name == SeasonBridge.handlerName {
+            if let winter = SeasonBridge.parse(message.body) { DockSnow.set(winter: winter) }
             return
         }
         if message.name == BreaksBridge.handlerName {

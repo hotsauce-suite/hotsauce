@@ -4,6 +4,7 @@
 
 import { useEffect } from 'react'
 import { useLive } from '../../apps/meetings/live/liveState'
+import { tellMacSeason } from './mac'
 import { Snowfall } from './Snowfall'
 import { StringLights } from './StringLights'
 import { useSeason } from './useSeason'
@@ -24,6 +25,12 @@ export function SeasonalTouches() {
       root.removeAttribute('data-seasonal')
     }
   }, [look, winter, lights])
+
+  // The Mac app's Dock icon wears a snow cap in winter, unless seasonal touches are off (S9).
+  const dockSnow = winter && look !== 'off'
+  useEffect(() => {
+    tellMacSeason(dockSnow)
+  }, [dockSnow])
 
   return (
     <>
