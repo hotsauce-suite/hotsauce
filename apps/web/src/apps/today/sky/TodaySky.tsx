@@ -174,6 +174,7 @@ export function SkyBand({
   return (
     <div className="w-full" data-testid="today-sky" data-scene={scene} data-phase={view.phase}>
       <div
+        data-snow-ledge
         className="sky-band relative isolate overflow-hidden rounded-2xl px-5 pt-20 pb-6 md:px-6 md:pt-5"
         style={
           scene === 'sky'

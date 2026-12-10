@@ -166,6 +166,8 @@ export function ChatPanel({
 
   const form = (
     <form
+      data-snow-ledge
+      data-frost
       onSubmit={(event) => void ask(event)}
       className="relative flex items-end gap-2 rounded-xl border border-ash bg-paper-raised px-3 py-2 shadow-[0_1px_2px_rgb(70_34_12/0.08)] focus-within:border-ember"
     >

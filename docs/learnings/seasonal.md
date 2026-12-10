@@ -1,0 +1,9 @@
+# Learnings: seasonal touches (snow, frost, lights)
+
+- **Escape `#` in SVG data URIs.** `url("data:image/svg+xml,...url(#g)...")` silently truncates at the `#`, so a gradient-filled mask draws nothing and no error appears. Write `%23`. Only a real-browser screenshot shows it.
+- **Piping a root check through `tail` can hide a failure.** `pnpm -s typecheck | tail` printed nothing alarming locally while CI failed on `noUncheckedIndexedAccess` in the new canvas code. Run the package's own `pnpm -s typecheck` and look at the exit code, not the output.
+- **Decoration must never throw.** Some existing tests spy on `HTMLCanvasElement.getContext` and hand back a partial context. The snow engine checks for `setTransform` and wraps each frame in try/catch that switches it off, so a broken canvas never breaks a page. `test/setup.ts` stubs `getContext` to `null` so jsdom stops logging "Not implemented".
+- **Keep changing props out of a canvas effect's deps.** Rebuilding the whole engine when "paused" flips (every recording start) throws away the drifts. Hold props in a ref and nudge the running engine instead.
+- **Ledges need an occlusion check.** A drift is only drawn on an element whose top edge is actually visible (`elementFromPoint` at its top centre hits it or its child) and that has no open listbox or expanded menu inside, or snow sits on top of modals and slash menus. Re-find ledges on scroll (throttled) and every second; layout changes without events.
+- **Measure animation cost in the page.** Cap at 30fps, stop after 2 minutes without input, on hidden tabs and while recording, and draw all flakes as one path. Still mode draws once and schedules no frames; a test counts queued frames to prove it.
+- **Fake only `Date` for date-driven UI tests.** `vi.useFakeTimers({ now, toFake: ['Date'] })` lets tests pick December or July without freezing React's timers.

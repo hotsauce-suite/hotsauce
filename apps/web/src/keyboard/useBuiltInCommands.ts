@@ -6,6 +6,7 @@ import { boardsApi } from '../api/boards'
 import { notesBus } from '../apps/notes/useNotes'
 import { GUIDE_NAMES } from '../guide/guideNames'
 import { boardUrl, DOCS_ROOT, docUrl } from '../lib/paths'
+import { useSeasonalChoice, writeSeasonal } from '../lib/seasons'
 import { chooseTheme } from '../lib/theme'
 import type { FindState } from '../routes/settings/SettingsSearch'
 import { SETTINGS_INDEX } from '../routes/settings/searchIndex'
@@ -33,6 +34,7 @@ export function useBuiltInCommands({ openShortcuts }: { openShortcuts: () => voi
   const navigate = useNavigate()
   const session = useSession()
   const singleKeys = useSingleKeys()
+  const seasonal = useSeasonalChoice()
   const { notify } = session
   const isAdmin = session.me?.principal.isAdmin === true
 
@@ -242,6 +244,15 @@ export function useBuiltInCommands({ openShortcuts }: { openShortcuts: () => voi
       icon: 'palette',
       keywords: ['appearance', 'mode', 'auto', 'sunrise', 'sunset', 'colors'],
       run: () => chooseTheme('sun'),
+    },
+    {
+      // docs/PLAN-seasonal-touches.md S1
+      id: 'seasonal',
+      title: seasonal === 'off' ? 'Turn on seasonal touches' : 'Turn off seasonal touches',
+      group: 'prefs',
+      icon: 'palette',
+      keywords: ['snow', 'winter', 'frost', 'lights', 'holiday', 'animation', 'motion', 'seasons'],
+      run: () => writeSeasonal(seasonal === 'off' ? 'auto' : 'off'),
     },
     {
       id: 'single-keys',

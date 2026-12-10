@@ -3,6 +3,7 @@
 // Decoration only: nothing depends on it, and Settings → Appearance turns it off.
 
 import { useEffect, useState } from 'react'
+import { useSeason } from '../components/seasonal/useSeason'
 import { CHEER, reducedMotion, useDelight } from '../lib/delight'
 import { THEME_CHOSEN } from '../lib/theme'
 import { useRailTip } from './RailTip'
@@ -74,6 +75,8 @@ const HOP_MS = 700
 
 export function Mascot({ name }: { name: string | undefined }) {
   const on = useDelight()
+  // docs/PLAN-seasonal-touches.md S8: a knit hat and scarf in winter.
+  const winter = useSeason().winter
   const dark = useDark()
   const now = useNow(5 * 60_000)
   const asleep = asleepAt(now)
@@ -104,6 +107,7 @@ export function Mascot({ name }: { name: string | undefined }) {
         data-mood={asleep ? 'asleep' : 'awake'}
         data-shades={dark && !asleep ? '' : undefined}
         data-hop={hop > 0 ? '' : undefined}
+        data-season={winter ? 'winter' : undefined}
         onPointerEnter={tip.handlers.onPointerEnter}
         onPointerLeave={tip.handlers.onPointerLeave}
         onPointerDown={() => {
@@ -167,6 +171,21 @@ export function Mascot({ name }: { name: string | undefined }) {
               <ellipse cx="28.5" cy="26" rx="2" ry="2.4" />
             </g>
           )}
+          {winter ? (
+            <g data-testid="rail-mascot-hat">
+              <path d="M12 19.5c0-11.5 24-11.5 24 0z" fill="#3c6670" />
+              <path
+                d="M15 15.5h18M17.5 12h13"
+                stroke="#f4efe6"
+                strokeWidth="1.1"
+                strokeDasharray="1.6 1.6"
+              />
+              <rect x="11" y="17.5" width="26" height="4" rx="2" fill="#f4efe6" />
+              <circle cx="24" cy="9" r="3.2" fill="#f4efe6" />
+              <path d="M14.5 33q10 4 20 0v3.6q-10 4-20 0z" fill="var(--glow)" />
+              <path d="M28.5 36l3 7h-4.2z" fill="var(--glow)" />
+            </g>
+          ) : null}
           {asleep ? null : (
             <path
               d="M21.5 31.5q3 2.4 6 0"
