@@ -55,7 +55,7 @@ describe('snow drifts', () => {
         brush(h, at % n, r)
         for (let i = 0; i < n; i++) {
           expect(h[i]).toBeGreaterThanOrEqual(0)
-          expect(h[i]).toBeLessThanOrEqual(before[i])
+          expect(h[i]).toBeLessThanOrEqual(before[i] ?? 0)
         }
       }),
     )

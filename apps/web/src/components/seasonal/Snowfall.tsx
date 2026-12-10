@@ -123,7 +123,7 @@ export function Snowfall({
       for (const { x, top, h } of ledges) {
         ctx.beginPath()
         ctx.moveTo(x, top)
-        for (let i = 0; i < h.length; i++) ctx.lineTo(x + i * DRIFT_STEP, top - h[i])
+        for (let i = 0; i < h.length; i++) ctx.lineTo(x + i * DRIFT_STEP, top - (h[i] ?? 0))
         ctx.lineTo(x + (h.length - 1) * DRIFT_STEP, top)
         ctx.closePath()
         ctx.fillStyle = '#f7faff'
@@ -142,7 +142,7 @@ export function Snowfall({
         for (const L of ledges) {
           if (f.x < L.x || f.x >= L.x + L.h.length * DRIFT_STEP) continue
           const i = Math.floor((f.x - L.x) / DRIFT_STEP)
-          const surface = L.top - L.h[i]
+          const surface = L.top - (L.h[i] ?? 0)
           if (f.y >= surface && f.y < surface + 5) {
             settle(L.h, i, f.r * 0.3)
             landed = true

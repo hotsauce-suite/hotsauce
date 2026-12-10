@@ -22,14 +22,14 @@ export function settle(h: Float32Array, i: number, amount: number): void {
   for (let k = -2; k <= 2; k++) {
     const j = i + k
     if (j < 0 || j >= h.length) continue
-    h[j] = Math.min(capAt(j, h.length), h[j] + amount / (1 + Math.abs(k)))
+    h[j] = Math.min(capAt(j, h.length), (h[j] ?? 0) + amount / (1 + Math.abs(k)))
   }
 }
 
 /** The pointer passes: snow within `radius` columns of `i` is swept away. */
 export function brush(h: Float32Array, i: number, radius: number): void {
   for (let j = Math.max(0, i - radius); j <= Math.min(h.length - 1, i + radius); j++) {
-    h[j] = Math.max(0, h[j] - 2.5)
+    h[j] = Math.max(0, (h[j] ?? 0) - 2.5)
   }
 }
 
@@ -46,7 +46,7 @@ export function resample(h: Float32Array, n: number): Float32Array {
   if (h.length === 0) return out
   for (let i = 0; i < n; i++) {
     const from = h[Math.min(h.length - 1, Math.floor((i / n) * h.length))]
-    out[i] = Math.min(capAt(i, n), from)
+    out[i] = Math.min(capAt(i, n), from ?? 0)
   }
   return out
 }
