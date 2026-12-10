@@ -58,6 +58,9 @@ const LAYERS = [
 const SNOW = [0.965, 0.978, 1] as const
 const SHADE = [0.76, 0.82, 0.9] as const
 const RIM = [0.55, 0.63, 0.76] as const
+const BLACK = [0, 0, 0] as const
+/** Seconds a drift keeps being redrawn after snow last landed, slid or was pushed on it. */
+const SETTLE_S = 3
 
 interface Flake {
   x: number
@@ -125,7 +128,7 @@ function lump(x: number, y: number, vx: number, vy: number, mass: number): Lump 
 }
 
 export default function Snow3D({ still, heavy, paused, onFail }: Props) {
-  const ref = useRef<HTMLCanvasElement>(null)
+  const ref = useRef<HTMLDivElement>(null)
   const props = useRef({ still, heavy, paused })
   const update = useRef<() => void>(() => {})
   const fail = useRef(onFail)
@@ -137,8 +140,20 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
   }, [still, heavy, paused])
 
   useEffect(() => {
-    const canvas = ref.current
-    if (!canvas) return
+    const host = ref.current
+    if (!host) return
+    // Each mount owns its canvas, so letting go of its 3D context never hands a dead one to the
+    // next mount (StrictMode mounts twice on the same element).
+    const canvas = document.createElement('canvas')
+    canvas.dataset.testid = 'snowfall'
+    canvas.dataset.snow = '3d'
+    canvas.className = 'h-full w-full'
+    const mark = () => {
+      canvas.toggleAttribute('data-still', props.current.still)
+      canvas.toggleAttribute('data-paused', props.current.paused)
+    }
+    mark()
+    host.appendChild(canvas)
     let renderer: WebGLRenderer
     try {
       renderer = new WebGLRenderer({
@@ -148,6 +163,7 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
         powerPreference: 'low-power',
       })
     } catch {
+      canvas.remove()
       fail.current()
       return
     }
@@ -192,6 +208,9 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
     disposables.push(snowGeo, snowMat)
 
     let piles = new WeakMap<Element, Pile>()
+    let radii = new WeakMap<Element, number>()
+    let dirty = true
+    let settle = SETTLE_S
     let elements: Element[] = []
     let ledges: Ledge[] = []
     const lumps: Lump[] = []
@@ -204,7 +223,7 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
     let last = 0
     let lastInput = performance.now()
     let broken = false
-    let pointer: { x: number; y: number } | null = null
+    let pointer: { x: number; t: number } | null = null
 
     const moving = () => {
       const p = props.current
@@ -242,15 +261,23 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
 
     const findLedges = () => {
       elements = Array.from(document.querySelectorAll(LEDGES)).filter(uncovered)
+      // Corner radii are read here, not every frame.
+      radii = new WeakMap()
+      dirty = true
     }
 
     const measure = () => {
+      const before = ledges
       ledges = []
       for (const el of elements) {
         if (!el.isConnected) continue
         const r = el.getBoundingClientRect()
         if (r.width < 40 || r.height < 16 || r.top < 8 || r.top > H) continue
-        const radius = radiusOf(el, r)
+        let radius = radii.get(el)
+        if (radius === undefined) {
+          radius = radiusOf(el, r)
+          radii.set(el, radius)
+        }
         let pile = piles.get(el)
         const n = Math.max(2, Math.round(r.width / STEP) + 1)
         if (!pile)
@@ -260,12 +287,15 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
               : newPile(r.width, radius)
         else if (pile.h.length !== n) pile = resized(pile, r.width, radius)
         piles.set(el, pile)
+        const old = ledges.length < before.length ? before[ledges.length] : undefined
+        if (!old || old.el !== el || old.x !== r.left || old.top !== r.top || old.pile !== pile)
+          dirty = true
         ledges.push({ el, x: r.left, top: r.top, bottom: r.bottom, pile })
       }
+      if (ledges.length !== before.length) dirty = true
     }
 
-    const ledgeAt = (x: number) =>
-      ledges.filter((L) => x >= L.x && x <= L.x + (L.pile.h.length - 1) * STEP)
+    const over = (L: Ledge, x: number) => x >= L.x && x <= L.x + (L.pile.h.length - 1) * STEP
     const column = (L: Ledge, x: number) =>
       Math.max(0, Math.min(L.pile.h.length - 1, Math.round((x - L.x) / STEP)))
     const surfaceY = (L: Ledge, x: number) => L.top + surface(L.pile, column(L, x))
@@ -279,10 +309,12 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
           f.x += Math.cos(f.ph) * f.amp * dt
           let landed = false
           if (l.lands) {
-            for (const L of ledgeAt(f.x)) {
+            for (const L of ledges) {
+              if (!over(L, f.x)) continue
               const s = surfaceY(L, f.x)
               if (before < s && f.y >= s && Math.random() < LAND_CHANCE) {
                 deposit(L.pile, (f.x - L.x) / STEP, amount)
+                settle = SETTLE_S
                 landed = true
                 break
               }
@@ -292,8 +324,14 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
             Object.assign(f, newFlake(l.speed, false))
         }
       }
+      // Snow keeps sliding for a while after it last changed; redraw the drifts until it rests.
+      if (settle > 0) {
+        settle -= dt
+        dirty = true
+      }
       for (const L of ledges) {
         for (const c of relax(L.pile)) {
+          settle = SETTLE_S
           const end = c.side < 0 ? 0 : L.pile.h.length - 1
           lumps.push(
             lump(
@@ -314,10 +352,12 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
         c.x += c.vx * dt
         c.y += c.vy * dt
         let hit = false
-        for (const L of ledgeAt(c.x)) {
+        for (const L of ledges) {
+          if (!over(L, c.x)) continue
           const s = surfaceY(L, c.x)
           if (before < s - 1 && c.y >= s) {
             deposit(L.pile, (c.x - L.x) / STEP, c.mass * 0.18, 5)
+            settle = SETTLE_S
             hit = true
             break
           }
@@ -347,11 +387,16 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
     // The snow on every panel as one mesh: a soft shadow, the drift shaded toward its foot, a cool
     // rim on top, and a rounded lip leaning out over each end.
     const drawSnow = () => {
+      // Only when a drift changed: most frames nothing on the panels moved.
+      if (!dirty) return
+      dirty = false
+      // Vertices: three bands of 6 per column gap, and two lips of 8 triangles.
       let need = 0
-      for (const L of ledges) need += (L.pile.h.length * 18 + 48) * 3
+      for (const L of ledges) need += (L.pile.h.length - 1) * 18 + 48
       if (snowPos.length < need * 3) {
-        snowPos = new Float32Array(need * 3 * 2)
-        snowCol = new Float32Array(need * 4 * 2)
+        snowGeo.dispose()
+        snowPos = new Float32Array(Math.ceil(need * 1.5) * 3)
+        snowCol = new Float32Array(Math.ceil(need * 1.5) * 4)
         snowGeo.setAttribute('position', new BufferAttribute(snowPos, 3))
         snowGeo.setAttribute('color', new BufferAttribute(snowCol, 4))
       }
@@ -401,14 +446,13 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
           // A first dusting fades in rather than showing as a hard line.
           const a = Math.min(1, (h0 + h1) / 6)
           const body = Math.min(1, (h0 + h1) / 3)
-          band(x0, x1, b0, b1, b0 + 5, b1 + 5, [0, 0, 0], 0.28 * a, [0, 0, 0], 0)
+          band(x0, x1, b0, b1, b0 + 5, b1 + 5, BLACK, 0.28 * a, BLACK, 0)
           band(x0, x1, s0, s1, b0, b1, SNOW, body, SHADE, body)
           band(x0, x1, s0 - 0.4, s1 - 0.4, s0 + 0.9, s1 + 0.9, RIM, 0.55 * a, SNOW, 0)
         }
-        for (const [end, side] of [
-          [0, -1],
-          [n - 1, 1],
-        ] as const) {
+        for (let e = 0; e < 2; e++) {
+          const end = e === 0 ? 0 : n - 1
+          const side = e === 0 ? -1 : 1
           const depth = h[end] ?? 0
           if (depth < 0.8) continue
           const cx = L.x + end * STEP
@@ -439,8 +483,17 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       snowGeo.setDrawRange(0, v)
       const pos = snowGeo.getAttribute('position')
       const col = snowGeo.getAttribute('color')
-      if (pos) pos.needsUpdate = true
-      if (col) col.needsUpdate = true
+      // Send only the part in use, not the whole buffer.
+      if (pos instanceof BufferAttribute) {
+        pos.clearUpdateRanges()
+        pos.addUpdateRange(0, v * 3)
+        pos.needsUpdate = true
+      }
+      if (col instanceof BufferAttribute) {
+        col.clearUpdateRanges()
+        col.addUpdateRange(0, v * 4)
+        col.needsUpdate = true
+      }
     }
 
     const draw = () => {
@@ -500,7 +553,7 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
           measure()
           draw()
         } catch {
-          broken = true
+          stop()
         }
       })
     }
@@ -522,8 +575,8 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
         step(Math.min(dt, 2 * FRAME_S))
         draw()
       } catch {
-        // A decoration never breaks the page: stop the snow rather than the app.
-        broken = true
+        // A decoration never breaks the page: fall back to the flat snow rather than freeze.
+        stop()
       }
     }
     const start = () => {
@@ -538,13 +591,16 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       // S13: the pointer pushes snow off a panel's top, and it falls.
       if (e.type === 'pointermove' && moving()) {
         const { clientX: x, clientY: y } = e as PointerEvent
-        const vx = pointer ? (x - pointer.x) * 30 : 0
-        pointer = { x, y }
-        for (const L of ledgeAt(x)) {
+        const now = performance.now()
+        const vx = pointer && now - pointer.t < 100 ? (x - pointer.x) * 30 : 0
+        pointer = { x, t: now }
+        for (const L of ledges) {
+          if (!over(L, x)) continue
           const c = column(L, x)
           const s = L.top + surface(L.pile, c)
           if (y < s - 10 || y > L.top + (L.pile.base[c] ?? 0) + 8) continue
           const mass = brushOff(L.pile, c)
+          settle = SETTLE_S
           if (mass > 1) lumps.push(lump(x, s - 2, vx * 0.4, -80, mass))
         }
       }
@@ -570,38 +626,22 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
     }
     const lost = (e: Event) => {
       e.preventDefault()
-      broken = true
-      fail.current()
+      stop()
     }
 
     update.current = () => {
       // S5: Still always shows full drifts.
       if (props.current.still) piles = new WeakMap()
+      dirty = true
+      mark()
       size()
       redraw()
       start()
     }
-    try {
-      size()
-      findLedges()
-      measure()
-      draw()
-    } catch {
-      fail.current()
-      return
-    }
-    start()
-    const refind = window.setInterval(() => {
-      findLedges()
-      redraw()
-    }, 1000)
-    window.addEventListener('resize', resize)
-    window.addEventListener('scroll', scrolled, { capture: true, passive: true })
-    for (const type of ['pointermove', 'keydown', 'wheel', 'touchstart'])
-      window.addEventListener(type, input, { passive: true })
-    document.addEventListener('visibilitychange', visible)
-    canvas.addEventListener('webglcontextlost', lost)
-    return () => {
+    let cleaned = false
+    const cleanup = () => {
+      if (cleaned) return
+      cleaned = true
       update.current = () => {}
       cancelAnimationFrame(frame)
       cancelAnimationFrame(pending)
@@ -615,19 +655,39 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       canvas.removeEventListener('webglcontextlost', lost)
       for (const d of disposables) d.dispose()
       renderer.dispose()
+      // dispose() keeps the 3D context; browsers allow only a few at once, so let it go.
+      renderer.forceContextLoss()
+      canvas.remove()
     }
+    // Any error after start: let go of everything and switch to the flat snow.
+    function stop() {
+      broken = true
+      cleanup()
+      fail.current()
+    }
+    let refind = 0
+    try {
+      size()
+      findLedges()
+      measure()
+      draw()
+    } catch {
+      stop()
+      return
+    }
+    start()
+    refind = window.setInterval(() => {
+      findLedges()
+      redraw()
+    }, 1000)
+    window.addEventListener('resize', resize)
+    window.addEventListener('scroll', scrolled, { capture: true, passive: true })
+    for (const type of ['pointermove', 'keydown', 'wheel', 'touchstart'])
+      window.addEventListener(type, input, { passive: true })
+    document.addEventListener('visibilitychange', visible)
+    canvas.addEventListener('webglcontextlost', lost)
+    return cleanup
   }, [])
 
-  return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60]">
-      <canvas
-        ref={ref}
-        data-testid="snowfall"
-        data-snow="3d"
-        data-still={still ? '' : undefined}
-        data-paused={paused ? '' : undefined}
-        className="h-full w-full"
-      />
-    </div>
-  )
+  return <div ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60]" />
 }
