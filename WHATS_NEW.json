@@ -1,6 +1,24 @@
 {
   "releases": [
     {
+      "version": "0.84.0",
+      "date": "2026-12-10",
+      "notes": [
+        {
+          "text": "In winter, snow falls over the whole app and settles on the tops of panels (Today's sky and tiles, Ask boxes, the command menu); brush it off with the pointer. It snows harder when Today's weather says snow."
+        },
+        {
+          "text": "An empty Ask box left alone for a while frosts over from its corners, and melts as you type."
+        },
+        {
+          "text": "Pepper wears a knit hat and scarf in winter, and string lights hang along the top of the window from Dec 10 to Jan 6."
+        },
+        {
+          "text": "Settings → Appearance → Seasonal touches: Auto, Still (no movement) or Off; \"seasonal\" in the command menu turns them off or on."
+        }
+      ]
+    },
+    {
       "version": "0.83.1",
       "date": "2026-12-10",
       "notes": [
