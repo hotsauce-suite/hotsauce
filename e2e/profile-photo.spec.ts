@@ -55,8 +55,8 @@ test('a member adds a profile photo, keeps it across a reload, and removes it', 
     buffer: png(640, [30, 120, 90]),
   })
   await expect(face).toHaveAttribute('data-photo', '')
-  // The menu stayed open through the file dialog, and now offers to remove it.
-  await expect(page.getByTestId('photo-remove')).toBeVisible()
+  // The menu stayed open through the file dialog.
+  await expect(page.getByTestId('photo-change')).toHaveAccessibleName('Change your photo')
   // What's kept is the small square, not the original.
   const kept = await face.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)
   expect(kept).toBe(256)
@@ -67,8 +67,9 @@ test('a member adds a profile photo, keeps it across a reload, and removes it', 
     '',
   )
 
-  await page.getByTestId('account-menu').click()
-  await page.getByTestId('photo-remove').click()
+  // Removing it is in Settings → General (docs/PLAN-account-menu-simpler.md S6).
+  await page.goto('/settings')
+  await page.getByTestId('settings-photo-remove').click()
   await expect(page.getByTestId('account-menu').getByTestId('member-face')).not.toHaveAttribute(
     'data-photo',
     '',

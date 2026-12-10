@@ -17,30 +17,39 @@ export function musicStatus(s: ReturnType<typeof useMusic>): string {
   return s.playing ? 'Playing' : 'Starting…'
 }
 
-export function MusicPanel({ autoFocus = false }: { autoFocus?: boolean }) {
+export function MusicPanel({
+  autoFocus = false,
+  withPlay = true,
+}: {
+  autoFocus?: boolean
+  /** Without the play button and status: the account menu's Music row is already the switch. */
+  withPlay?: boolean
+}) {
   const s = useMusic()
   const player = music()
   return (
     <div className="flex w-60 flex-col gap-3" data-testid="music-panel">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          // biome-ignore lint/a11y/noAutofocus: the panel opens to its main control
-          autoFocus={autoFocus}
-          onClick={() => player.toggle()}
-          data-testid="music-toggle"
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-ember text-paper-raised hover:bg-ember-strong"
-        >
-          <Icon name={s.on ? 'pause' : 'play'} className="size-4" />
-          <span className="sr-only">{s.on ? 'Pause music' : 'Play music'}</span>
-        </button>
-        <span className="min-w-0">
-          <span className="block text-sm font-medium text-ink">Background music</span>
-          <span className="block text-xs text-ink-soft" data-testid="music-status">
-            {musicStatus(s)}
+      {withPlay ? (
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            // biome-ignore lint/a11y/noAutofocus: the panel opens to its main control
+            autoFocus={autoFocus}
+            onClick={() => player.toggle()}
+            data-testid="music-toggle"
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-ember text-paper-raised hover:bg-ember-strong"
+          >
+            <Icon name={s.on ? 'pause' : 'play'} className="size-4" />
+            <span className="sr-only">{s.on ? 'Pause music' : 'Play music'}</span>
+          </button>
+          <span className="min-w-0">
+            <span className="block text-sm font-medium text-ink">Background music</span>
+            <span className="block text-xs text-ink-soft" data-testid="music-status">
+              {musicStatus(s)}
+            </span>
           </span>
-        </span>
-      </div>
+        </div>
+      ) : null}
       <fieldset className="flex flex-col gap-0.5">
         <legend className="sr-only">Track</legend>
         {TRACKS.map((t) => (

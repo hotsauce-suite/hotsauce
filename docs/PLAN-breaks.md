@@ -54,8 +54,8 @@ Each maps to a test, named in brackets when built.
 - B8. Only one browser tab shows a break; closing the leader tab hands the timer to another.
 - B9. Settings → General → Breaks: on/off, every, length, animation (with a live preview), chime,
   working hours, "Take a break now".
-- B10. Account menu: a Breaks row next to Music; switching it on or off saves at once and its line
-  reads "Every 20 min" or "Off".
+- B10. ~~Account menu: a Breaks row next to Music.~~ Removed Dec 9 at Morgan's ask
+  (docs/PLAN-account-menu-simpler.md): breaks live only in Settings → General and Getting started.
 - B11. Inside the Mac app the page shows no break itself; it posts the settings and its recording
   state to `hotsauceBreaks` on every change. The app parses them strictly.
 - B12. The Mac app shows the break on every display above all apps, with the window closed; it

@@ -109,7 +109,7 @@ export function TourHost({
     <Dialog title={`Welcome to ${name}`} onClose={notNow} testId="tour-welcome">
       <p className="text-sm text-ink-soft">
         Want a quick look around? It takes about a minute and a half, and you can watch it again any
-        time from your account menu.
+        time from Help and feedback in your account menu.
       </p>
       <div className="mt-5 flex justify-end gap-2">
         <button

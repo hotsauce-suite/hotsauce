@@ -10,13 +10,11 @@ test('M8: plays from the account menu, holds while the microphone is open, and p
   await page.goto('/docs')
   await page.getByTestId('account-menu').click()
   const button = page.getByTestId('menu-music')
-  await expect(button).toContainText('Off')
+  await expect(button).toHaveAttribute('aria-checked', 'false')
 
   const served = page.waitForResponse((r) => r.url().endsWith('/music/soft-piano.mp3'))
   await button.click()
-  await page.getByTestId('music-toggle').click()
   expect((await served).status()).toBeLessThan(400)
-  await expect(page.getByTestId('music-status')).toHaveText('Playing')
   await expect(button).toHaveAttribute('data-playing', '')
 
   // A recording opens the microphone: the music waits, then comes back when it stops.
@@ -24,16 +22,18 @@ test('M8: plays from the account menu, holds while the microphone is open, and p
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     ;(window as unknown as { held: MediaStream }).held = stream
   })
-  await expect(page.getByTestId('music-status')).toHaveText('Paused while recording')
+  await expect(page.getByTestId('menu-music-status')).toHaveText('Paused while recording')
   await page.evaluate(() => {
     for (const t of (window as unknown as { held: MediaStream }).held.getTracks()) t.stop()
   })
-  await expect(page.getByTestId('music-status')).toHaveText('Playing', { timeout: 5000 })
+  await expect(button).toHaveAttribute('data-playing', '', { timeout: 5000 })
+  await expect(page.getByTestId('menu-music-status')).toHaveCount(0)
 
+  await page.getByTestId('menu-music-more').click()
   await page.getByTestId('music-track-rain').check()
-  await expect(page.getByTestId('music-status')).toHaveText('Playing')
-  await page.getByTestId('music-toggle').click()
-  await expect(page.getByTestId('music-status')).toHaveText('Off')
+  await expect(button).toHaveAttribute('data-playing', '')
+  await button.click()
+  await expect(button).toHaveAttribute('aria-checked', 'false')
   await expect(button).not.toHaveAttribute('data-playing', '')
 })
 

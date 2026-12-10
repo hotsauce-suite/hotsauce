@@ -16,24 +16,25 @@ afterEach(() => vi.restoreAllMocks())
 const saved = () => JSON.parse(localStorage.getItem(MUSIC_KEY) ?? 'null')
 
 describe('background music controls', () => {
-  it('M2: Music in the account menu opens the controls, which play, change track and volume, and pause', async () => {
+  it('M2 (S3): the Music row is an on/off switch; More opens the track and volume', async () => {
     renderApp('/docs')
     const account = await screen.findByTestId('account-menu')
     // No music note on the rail any more (rail plan R4).
     expect(screen.queryByTestId('music-button')).toBeNull()
     await userEvent.click(account)
     const row = screen.getByTestId('menu-music')
-    expect(row).toHaveTextContent('Off')
-    await userEvent.click(row)
-    const panel = screen.getByTestId('music-panel')
-    expect(within(panel).getByTestId('music-toggle')).toHaveFocus()
+    expect(row).toHaveAttribute('aria-checked', 'false')
+    expect(screen.queryByTestId('music-panel')).toBeNull()
 
-    await userEvent.click(within(panel).getByTestId('music-toggle'))
-    await waitFor(() => expect(screen.getByTestId('music-status')).toHaveTextContent('Playing'))
-    expect(row).toHaveAttribute('data-playing')
-    expect(row).toHaveTextContent('Playing')
+    await userEvent.click(row)
+    await waitFor(() => expect(row).toHaveAttribute('data-playing'))
+    expect(row).toHaveAttribute('aria-checked', 'true')
     expect(saved()).toMatchObject({ on: true, track: 'piano' })
 
+    await userEvent.click(screen.getByTestId('menu-music-more'))
+    const panel = screen.getByTestId('music-panel')
+    // The row is already the switch: the panel has no second play button.
+    expect(within(panel).queryByTestId('music-toggle')).toBeNull()
     await userEvent.click(within(panel).getByTestId('music-track-rain'))
     await waitFor(() => expect(saved().track).toBe('rain'))
     expect(within(panel).getByTestId('music-track-rain')).toBeChecked()
@@ -46,10 +47,9 @@ describe('background music controls', () => {
     rain.focus()
     await userEvent.keyboard('{ArrowUp}')
     expect(panel).toContainElement(document.activeElement as HTMLElement)
-    expect(screen.getByTestId('photo-add')).not.toHaveFocus()
 
-    await userEvent.click(within(panel).getByTestId('music-toggle'))
-    await waitFor(() => expect(screen.getByTestId('music-status')).toHaveTextContent('Off'))
+    await userEvent.click(row)
+    await waitFor(() => expect(row).toHaveAttribute('aria-checked', 'false'))
     expect(saved().on).toBe(false)
 
     await userEvent.keyboard('{Escape}')

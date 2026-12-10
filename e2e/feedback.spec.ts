@@ -11,6 +11,7 @@ test('a member sends a bug, answers the follow-up, and answers the team later', 
   const id = uid()
   await page.goto('/docs')
   await page.getByTestId('account-menu').click()
+  await page.getByTestId('menu-help-group').click()
   await page.getByTestId('menu-feedback').click()
   await expect(page).toHaveURL(/\/feedback\?from=%2Fdocs/)
 
@@ -45,6 +46,7 @@ test('the account menu opens Send feedback too', async ({ page, member }) => {
   expect(member.email).toBeTruthy()
   await page.goto('/tasks')
   await page.getByTestId('account-menu').click()
+  await page.getByTestId('menu-help-group').click()
   await page.getByTestId('menu-feedback').click()
   await expect(page).toHaveURL(/\/feedback\?from=%2Ftasks/)
   await expect(page.getByTestId('feedback-form')).toBeVisible()
@@ -58,6 +60,7 @@ test('a member attaches the page picture and a screenshot of their own', async (
   const id = uid()
   await page.goto('/docs')
   await page.getByTestId('account-menu').click()
+  await page.getByTestId('menu-help-group').click()
   await page.getByTestId('menu-feedback').click()
   await expect(page).toHaveURL(/\/feedback\?from=%2Fdocs/)
 

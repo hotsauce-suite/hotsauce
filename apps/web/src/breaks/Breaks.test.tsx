@@ -81,16 +81,11 @@ describe('screen breaks in the page', () => {
     expect(await screen.findByTestId('break-overlay')).toBeInTheDocument()
   })
 
-  it('B10: the account menu row turns breaks on and says how often', async () => {
+  it('B10: breaks are not in the account menu; Settings → General keeps them', async () => {
     renderApp('/today')
     await userEvent.click(await screen.findByTestId('account-menu'))
-    const row = await screen.findByTestId('menu-breaks')
-    expect(row).toHaveAttribute('aria-checked', 'false')
-    expect(row).toHaveTextContent('Off')
-    await userEvent.click(row)
-    await waitFor(() => expect(screen.getByTestId('menu-breaks')).toHaveTextContent('Every 20 min'))
-    expect(screen.getByTestId('menu-breaks')).toHaveAttribute('aria-checked', 'true')
-    expect(breakSettings()).toMatchObject({ saved: true, settings: { on: true } })
+    const menu = screen.getByRole('menu', { name: 'Account' })
+    expect(within(menu).queryByTestId('menu-breaks')).toBeNull()
   })
 
   it('B12a: Getting started offers breaks; Turn on saves them on and the line goes', async () => {

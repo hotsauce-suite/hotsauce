@@ -221,15 +221,15 @@ test('the logo widens the rail, and the account menu switches the theme', async 
   await page.getByTestId('account-menu').click()
   await page.getByTestId('menu-theme-dark').click()
   await expect(html).toHaveAttribute('data-theme', 'dark')
-  await page.getByTestId('menu-theme-system').click()
-  await expect(html).not.toHaveAttribute('data-theme')
-
-  // Edit pinned apps opens the app grid ready to change them; the pepper sits above it.
-  await page.getByTestId('menu-edit-pins').click()
-  await expect(page.getByTestId('launcher')).toHaveAttribute('data-editing', 'true')
+  await page.getByTestId('menu-theme-light').click()
+  await expect(html).toHaveAttribute('data-theme', 'light')
+  // Help and feedback folds open under itself (docs/PLAN-account-menu-simpler.md S4).
+  await expect(page.getByTestId('menu-tour')).toHaveCount(0)
+  await page.getByTestId('menu-help-group').click()
+  await expect(page.getByTestId('menu-tour')).toBeVisible()
+  await expect(page.getByTestId('menu-breaks')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('app-rail').getByTestId('rail-mascot')).toBeVisible()
-  await page.keyboard.press('Escape')
 
   await page.getByTestId('rail-toggle').click()
   await expect(page.getByTestId('app-rail')).not.toHaveAttribute('data-wide', '')

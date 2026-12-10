@@ -11,7 +11,7 @@ export interface MenuAnchor {
 }
 
 /** What the arrow keys move between: items, and the choices of a switch inside the menu. */
-const ITEMS = '[role="menuitem"], [role="menuitemradio"]'
+const ITEMS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
 
 /** A floating menu at a point (context menu) or under a button. Closes on outside click or Escape. */
 export function Menu({

@@ -117,11 +117,6 @@ export function resetBreakSettingsForTests(): void {
   }
 }
 
-/** "Every 20 min", "Off": what the account menu row says. */
-export function breaksStatus(s: BreakSettings): string {
-  return s.on ? `Every ${s.everyMinutes} min` : 'Off'
-}
-
 /** "20 seconds", "5 minutes", "1 minute 30 seconds". */
 export function lengthLabel(seconds: number): string {
   const m = Math.floor(seconds / 60)

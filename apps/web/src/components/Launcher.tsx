@@ -14,7 +14,7 @@ import { usePinDrag } from './usePinDrag'
  * Its top row is the member's pinned apps; the pencil turns on editing, where a click pins or
  * unpins an app and the pinned ones drag (or Alt+arrow) into a new order.
  */
-/** Sent on `window` to open the app grid ready to change the pins (the account menu's row). */
+/** Sent on `window` to open the app grid ready to change the pins (nothing sends it since the account menu lost Edit pinned apps; the pencil in the grid edits pins). */
 export const EDIT_PINS = 'hotsauce:edit-pins'
 
 export function LauncherButton({
