@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "0.83.1",
+      "date": "2026-12-10",
+      "notes": [
+        {
+          "text": "The account menu is shorter: a Light and Dark switch with More for the other looks, and Music on or off with More for the track and volume."
+        },
+        {
+          "text": "Help and feedback in the account menu folds open to What's new, Help center, Take the tour, Keyboard shortcuts and Send feedback."
+        },
+        {
+          "text": "Screen breaks moved out of the account menu; they stay in Settings → General. Edit pinned apps is the pencil in All apps, and Remove photo is in Settings → General."
+        },
+        {
+          "text": "The same shorter menu in the app's window.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.83.0",
       "date": "2026-12-10",
       "notes": [
