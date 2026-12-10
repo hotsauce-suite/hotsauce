@@ -673,7 +673,8 @@ function ThemeRow({ onMore }: { onMore: () => void }) {
     setChoice(value)
   }
   return (
-    <div className="flex items-center gap-2 px-2.5 py-1" data-testid="menu-theme">
+    <div className="flex items-center gap-2.5 px-2.5 py-1" data-testid="menu-theme">
+      <Icon name="palette" className="size-4 text-ink-faint" />
       <span className="flex-1 text-sm text-ink">Theme</span>
       {/* biome-ignore lint/a11y/useSemanticElements: choices inside a menu are menuitemradios */}
       <div role="group" aria-label="Theme" className="flex gap-0.5 rounded-lg bg-paper-sunk p-0.5">
@@ -704,6 +705,7 @@ function ThemeRow({ onMore }: { onMore: () => void }) {
         role="menuitem"
         data-testid="menu-theme-more"
         title="More looks, in Settings"
+        aria-label={other ? `More looks (now ${other})` : 'More looks'}
         onClick={onMore}
         className="flex items-center gap-0.5 rounded-md px-1 py-0.5 text-xs text-ink-faint hover:text-ink focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
       >
@@ -736,7 +738,7 @@ function Switch({ on }: { on: boolean }) {
 function MusicMenuRow() {
   const s = useMusic()
   const [open, setOpen] = useState(false)
-  const status = s.on && !s.playing ? musicStatus(s) : null
+  const status = s.on && (s.held || s.failed || s.waiting) ? musicStatus(s) : null
   return (
     <>
       <div className="flex items-center gap-1">

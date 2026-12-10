@@ -47,3 +47,18 @@
 - **When several threads land the same afternoon, the last one re-merges for each of them.** Part
   2 was green three times and conflicted three times in the same help page and `STATUS.md`
   before it merged. Ask the coordinator for a short hold on those files as soon as checks start.
+
+## Making the account menu shorter (Dec 9)
+
+- **Morgan judges a menu by how busy it looks, not by its row count.** A first pass that grouped
+  items (10 rows, theme as four icons) was still "too busy"; what he wanted was every row being one
+  plain control with a More beside it. Offer the sparest version as one of the options.
+- **Fold a group under its row instead of building a flyout submenu.** `Menu` already re-places
+  itself when it grows, so Help and feedback opening in place needed no new menu machinery.
+- **Arrow keys only reach roles listed in `Menu`'s `ITEMS`.** A `menuitemcheckbox` row (Music) was
+  skipped by ArrowDown until it was added there.
+- **Removing a menu row is mostly help pages.** Breaks was described in `help/breaks.html`, its
+  search text in `help/index.html`, `help/settings.html`, the tour stop and STATUS. Grep the help
+  center for the row's name and for "account menu", in both cases.
+- **The narrated tour and the long YouTube cut open this menu** (the `feedback` and `breaks`
+  shots). The shots are updated; the published videos show the old menu until the next re-cut.

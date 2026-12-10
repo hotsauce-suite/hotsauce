@@ -588,10 +588,11 @@ describe('the account menu (R6 to R10)', () => {
 
   it('S2: following the sun shows as Sun on the More button', async () => {
     chooseTheme('sun')
+    onTestFinished(() => chooseTheme('system'))
     renderApp('/docs')
     await userEvent.click(await screen.findByTestId('account-menu'))
     expect(screen.getByTestId('menu-theme-own')).toHaveTextContent('Sun')
-    chooseTheme('system')
+    expect(screen.getByTestId('menu-theme-more')).toHaveAccessibleName('More looks (now Sun)')
   })
 
   it('R7: the menu opens on the theme switch, and Appearance in Settings follows it', async () => {
