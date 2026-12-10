@@ -140,4 +140,28 @@ describe('seasonal touches', () => {
     const box = input.closest('[data-frost]')
     expect(box).toHaveAttribute('data-snow-ledge')
   })
+
+  it('S9: tells the Mac app when the Dock icon should wear its snow cap', async () => {
+    const posted: unknown[] = []
+    const w = window as { webkit?: unknown }
+    w.webkit = {
+      messageHandlers: { hotsauceSeason: { postMessage: (b: unknown) => posted.push(b) } },
+    }
+    try {
+      at(new Date(2026, 11, 15, 10))
+      renderApp('/docs')
+      await waitFor(() => expect(posted).toContainEqual({ winter: true }))
+      act(() => writeSeasonal('off'))
+      await waitFor(() => expect(posted.at(-1)).toEqual({ winter: false }))
+      cleanup()
+      posted.length = 0
+      writeSeasonal('auto')
+      at(new Date(2026, 6, 15, 10))
+      renderApp('/docs')
+      await waitFor(() => expect(posted).toContainEqual({ winter: false }))
+      expect(posted).not.toContainEqual({ winter: true })
+    } finally {
+      delete w.webkit
+    }
+  })
 })

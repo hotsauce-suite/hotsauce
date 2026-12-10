@@ -1,7 +1,8 @@
 # Seasonal touches
 
 ## Status
-Winter set in progress (thread "Suggest seasonal design touches", 2026-12-10). Morgan said yes to
+Winter set shipped in 0.84.0 (hotsauce #276, 2026-12-10); the Mac Dock snow cap (S9) follows in
+its own PR (thread "Suggest seasonal design touches"). Morgan said yes to
 every recommendation on the ideas page, with one change: "more animations everywhere is fine", so
 snow falls over the whole app, not only Today's sky. Other seasons (spring petals, summer
 fireflies, autumn leaves, Halloween, New Year confetti, the shortest day) come later, one at a
@@ -40,7 +41,9 @@ Small, quiet touches that make Hotsauce feel like it knows the time of year. Web
   hangs along the top of the window and twinkles slowly (still on Still).
   Tests: `SeasonalTouches.test.tsx`.
 - **S9** The Mac app's Dock icon wears a cap of snow in winter, and drops it when the setting is
-  Off. Tests: `DictateCore` `SeasonTests`.
+  Off. The page posts `{winter}` to the app's `hotsauceSeason` handler; the app draws the snow
+  over its own icon (nothing saved, the page says it again on every load). Tests:
+  `SeasonBridgeTests.swift` (message, snow outline), `SeasonalTouches.test.tsx` (what the page posts).
 
 ## Pieces
 - `apps/web/src/lib/seasons.ts`: dates, hemisphere, the stored choice and the look in effect.
@@ -48,4 +51,6 @@ Small, quiet touches that make Hotsauce feel like it knows the time of year. Web
   `data-season`, `data-seasonal`, `data-lights` on `<html>`), `Snowfall` (one canvas),
   `snowDrift.ts` (pure drift maths), `StringLights`.
 - `apps/web/src/styles/seasonal.css`: frost and lights.
+- Mac app: `DictateCore/SeasonBridge.swift` (message, snow outline on the 1024-point icon grid),
+  `HotsauceDictate/DockSnow.swift` (draws it over the app's icon); web side `seasonal/mac.ts`.
 - Elements opt in with `data-snow-ledge` (snow settles on top) and `data-frost` (frost corners).
