@@ -19,7 +19,7 @@ launcher with every app.
    listing every app and link. Clicking one opens it and closes the launcher; Escape or a click
    outside closes it and focus returns to the button. *(AppRail.test: "opens every app from the
    launcher")*
-5. The launcher's top row is "Your pinned apps" with a pencil (Edit). In edit mode a click pins or
+5. *(Superseded Dec 10, 2026 by docs/PLAN-app-groups.md: the launcher lists each app once, grouped, and the pinned row shows only in Edit pins.)* The launcher's top row is "Your pinned apps" with a pencil (Edit). In edit mode a click pins or
    unpins an app, pinned apps drag into a new order, and Alt plus an arrow key moves the focused
    one. *(AppRail.test: launcher test; e2e app-rail: "pins an app from the launcher")*
 6. No cap: a member pins as many apps and links as they like (it was six until 0.14.3, Morgan,

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useForYou } from '../apps/for-you/store'
+import { groupOf, toneColor } from '../apps/groups'
 import {
   allEntries,
   entryId,
@@ -11,11 +12,12 @@ import {
   savePhonePins,
   usePhonePins,
 } from '../apps/pins'
-import { APPS, type AppId, railLinks } from '../apps/registry'
+import type { AppId } from '../apps/registry'
 import { openFeedback } from '../feedback/pageShot'
 import { MusicPanel, musicStatus } from '../music/MusicPanel'
 import { useMusic } from '../music/useMusic'
 import { useSession } from '../state/session'
+import { AppSearch, GroupedApps } from './AppGroups'
 import { AccountHeader, appHref, itemClass, useFeedbackEnabled } from './AppRail'
 import { Icon, type IconName } from './Icon'
 import { TileIcon } from './Launcher'
@@ -117,6 +119,7 @@ function AppsSheet({
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
   const [editing, setEditing] = useState(false)
+  const [query, setQuery] = useState('')
   const waiting = useForYou().view.unseen
   const principal = session.me?.principal
   const onFeedback = location.pathname === '/feedback'
@@ -207,78 +210,91 @@ function AppsSheet({
           {editing ? (
             <TabBarEditor />
           ) : (
-            <div className="grid grid-cols-4 gap-x-1 gap-y-2">
-              {APPS.map((app) => {
-                const current = app.id === active
-                const isRecording = app.id === 'meetings' && recording
-                const count = app.id === 'for-you' ? waiting : 0
-                return (
-                  <Link
-                    key={app.id}
-                    to={current ? app.route : appHref(app)}
-                    aria-current={current ? 'page' : undefined}
-                    aria-label={
-                      isRecording
-                        ? `${app.name} (recording)`
-                        : count > 0
-                          ? `${app.name}, ${count} new`
-                          : app.name
-                    }
-                    data-testid={`apps-sheet-${app.id}`}
-                    onPointerEnter={() => void app.preload().catch(() => {})}
-                    onClick={(event) => {
-                      // Tapping the app already open just closes the sheet, keeping your place.
-                      if (!current) return
-                      event.preventDefault()
-                      onClose()
-                    }}
-                    className={`${tile} ${current ? 'text-ember' : 'text-ink-soft'}`}
-                  >
-                    <span
-                      className={`relative grid size-11 place-items-center rounded-xl ${current ? 'bg-ember-wash' : 'bg-paper-sunk text-ink'}`}
-                    >
-                      <Icon name={app.icon} className="size-5" />
-                      {isRecording ? (
+            <>
+              <AppSearch value={query} onChange={setQuery} testId="apps-sheet-search" />
+              <GroupedApps
+                entries={allEntries()}
+                query={query}
+                columns={5}
+                testId="apps-sheet-groups"
+                render={(entry, group) => {
+                  if (entry.kind === 'link') {
+                    const { link } = entry
+                    return (
+                      <a
+                        href={link.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`${link.name} (opens in a new tab)`}
+                        data-testid={`apps-sheet-link-${link.id}`}
+                        onClick={onClose}
+                        className={`${tile} text-ink-soft`}
+                      >
                         <span
-                          aria-hidden="true"
-                          className="absolute top-1 right-1 size-2 rounded-full bg-ember ring-2 ring-paper-raised"
-                        />
-                      ) : null}
-                      {count > 0 ? (
-                        <span
-                          data-testid="apps-sheet-count"
-                          aria-hidden="true"
-                          className="absolute -top-1 -right-1.5 min-w-4 rounded-full bg-ember px-1 text-center text-[0.625rem] leading-4 font-semibold text-paper ring-2 ring-paper-raised"
+                          className="grid size-11 place-items-center rounded-xl bg-paper-sunk"
+                          style={{ color: toneColor(group.id) }}
                         >
-                          {count > 99 ? '99+' : count}
+                          <Icon name={link.icon} className="size-5" />
                         </span>
-                      ) : null}
-                    </span>
-                    <span className="max-w-full truncate">{app.label}</span>
-                  </Link>
-                )
-              })}
-              {railLinks().map((link) => (
-                <a
-                  key={link.id}
-                  href={link.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`${link.name} (opens in a new tab)`}
-                  data-testid={`apps-sheet-link-${link.id}`}
-                  onClick={onClose}
-                  className={`${tile} text-ink-soft`}
-                >
-                  <span className="grid size-11 place-items-center rounded-xl bg-paper-sunk text-ink">
-                    <Icon name={link.icon} className="size-5" />
-                  </span>
-                  <span className="flex max-w-full items-center gap-0.5">
-                    <span className="truncate">{link.label}</span>
-                    <Icon name="external" className="size-2.5 shrink-0 opacity-75" />
-                  </span>
-                </a>
-              ))}
-            </div>
+                        <span className="flex max-w-full items-center gap-0.5">
+                          <span className="truncate">{link.label}</span>
+                          <Icon name="external" className="size-2.5 shrink-0 opacity-75" />
+                        </span>
+                      </a>
+                    )
+                  }
+                  const { app } = entry
+                  const current = app.id === active
+                  const isRecording = app.id === 'meetings' && recording
+                  const count = app.id === 'for-you' ? waiting : 0
+                  return (
+                    <Link
+                      to={current ? app.route : appHref(app)}
+                      aria-current={current ? 'page' : undefined}
+                      aria-label={
+                        isRecording
+                          ? `${app.name} (recording)`
+                          : count > 0
+                            ? `${app.name}, ${count} new`
+                            : app.name
+                      }
+                      data-testid={`apps-sheet-${app.id}`}
+                      onPointerEnter={() => void app.preload().catch(() => {})}
+                      onClick={(event) => {
+                        // Tapping the app already open just closes the sheet, keeping your place.
+                        if (!current) return
+                        event.preventDefault()
+                        onClose()
+                      }}
+                      className={`${tile} ${current ? 'text-ember' : 'text-ink-soft'}`}
+                    >
+                      <span
+                        className={`relative grid size-11 place-items-center rounded-xl ${current ? 'bg-ember-wash' : 'bg-paper-sunk'}`}
+                        style={current ? undefined : { color: toneColor(group.id) }}
+                      >
+                        <Icon name={app.icon} className="size-5" />
+                        {isRecording ? (
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-1 right-1 size-2 rounded-full bg-ember ring-2 ring-paper-raised"
+                          />
+                        ) : null}
+                        {count > 0 ? (
+                          <span
+                            data-testid="apps-sheet-count"
+                            aria-hidden="true"
+                            className="absolute -top-1 -right-1.5 min-w-4 rounded-full bg-ember px-1 text-center text-[0.625rem] leading-4 font-semibold text-paper ring-2 ring-paper-raised"
+                          >
+                            {count > 99 ? '99+' : count}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="max-w-full truncate">{app.label}</span>
+                    </Link>
+                  )
+                }}
+              />
+            </>
           )}
 
           <div className="mt-3 flex flex-col gap-0.5 border-t border-ash/70 pt-2">
@@ -395,7 +411,7 @@ function TabBarEditor() {
                 }}
                 className={EDIT_TILE}
               >
-                <TileIcon icon={entryIcon(entry)} badge="minus" />
+                <TileIcon icon={entryIcon(entry)} tone={groupOf(id).id} badge="minus" />
                 <span className="max-w-full truncate">{entryLabel(entry)}</span>
               </button>
             </li>
@@ -413,29 +429,30 @@ function TabBarEditor() {
           : 'Tap an app to add or remove it. Drag to reorder.'}
       </p>
 
-      <h2 className={`${HEADING} mt-3 border-t border-ash/70 px-1 pt-3 pb-2`}>All apps</h2>
-      <ul aria-label="All apps" className="grid grid-cols-4 gap-x-1 gap-y-2">
-        {allEntries().map((entry) => {
+      <h2 className={`${HEADING} mt-3 border-t border-ash/70 px-1 pt-3`}>All apps</h2>
+      <GroupedApps
+        entries={allEntries()}
+        columns={5}
+        testId="apps-sheet-edit-groups"
+        render={(entry, group) => {
           const id = entryId(entry)
           const on = barIds.has(id)
           return (
-            <li key={id}>
-              <button
-                type="button"
-                aria-pressed={on}
-                aria-label={`${on ? 'Remove' : 'Add'} ${entryName(entry)} ${on ? 'from' : 'to'} the tab bar`}
-                data-testid={`apps-sheet-toggle-${id}`}
-                disabled={!on && full}
-                onClick={() => toggle(id)}
-                className={EDIT_TILE}
-              >
-                <TileIcon icon={entryIcon(entry)} badge={on ? 'check' : 'plus'} />
-                <span className="max-w-full truncate">{entryLabel(entry)}</span>
-              </button>
-            </li>
+            <button
+              type="button"
+              aria-pressed={on}
+              aria-label={`${on ? 'Remove' : 'Add'} ${entryName(entry)} ${on ? 'from' : 'to'} the tab bar`}
+              data-testid={`apps-sheet-toggle-${id}`}
+              disabled={!on && full}
+              onClick={() => toggle(id)}
+              className={EDIT_TILE}
+            >
+              <TileIcon icon={entryIcon(entry)} tone={group.id} badge={on ? 'check' : 'plus'} />
+              <span className="max-w-full truncate">{entryLabel(entry)}</span>
+            </button>
           )
-        })}
-      </ul>
+        }}
+      />
     </div>
   )
 }
