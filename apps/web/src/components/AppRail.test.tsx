@@ -153,7 +153,7 @@ describe('the app rail', () => {
         .map((h) => h.textContent),
     ).toEqual(['Your day', 'Make', 'Talk and record', 'Organize'])
     expect(
-      within(launcher.querySelector('[aria-label="Make"]') as HTMLElement)
+      within(within(launcher).getByRole('list', { name: 'Make' }))
         .getAllByRole('link')
         .map((a) => a.textContent),
     ).toEqual(['Docs', 'Notes', 'Tables', 'Boards', 'Forms'])
@@ -172,6 +172,16 @@ describe('the app rail', () => {
     // R2/R3: the search box has focus; typing filters, Enter opens the first match.
     const search = within(launcher).getByTestId('launcher-search')
     expect(search).toHaveFocus()
+    // Escape clears the text first, and closes the panel only once the box is empty.
+    await userEvent.type(search, 'do')
+    await userEvent.keyboard('{Escape}')
+    expect(search).toHaveValue('')
+    expect(screen.getByTestId('launcher')).toBeInTheDocument()
+    // Enter on an empty box opens nothing.
+    await userEvent.keyboard('{Enter}')
+    expect(router.state.location.pathname).toBe('/docs')
+    expect(within(launcher).getByTestId('launcher-app-tasks')).toHaveAccessibleName(/, pinned$/)
+    expect(within(launcher).getByTestId('launcher-app-boards')).not.toHaveAccessibleName(/pinned/)
     await userEvent.type(search, 'zz')
     expect(within(launcher).getByTestId('launcher-groups-empty')).toHaveTextContent(
       'No app matches',

@@ -5,19 +5,18 @@ import { Icon } from './Icon'
 
 /**
  * The search box above the All apps panel and the phone's Apps sheet (docs/PLAN-app-groups.md).
- * Enter opens the first app that matches.
+ * Enter opens the first app that matches; Escape clears the text first, and closes the panel
+ * only once the box is empty.
  */
 export function AppSearch({
   value,
   onChange,
   onEnter,
-  autoFocus = false,
   testId,
 }: {
   value: string
   onChange: (value: string) => void
   onEnter?: (() => void) | undefined
-  autoFocus?: boolean
   testId: string
 }) {
   return (
@@ -26,14 +25,20 @@ export function AppSearch({
       <input
         type="search"
         value={value}
-        // biome-ignore lint/a11y/noAutofocus: the launcher opens to type an app's name, as a menu would.
-        autoFocus={autoFocus}
         aria-label="Find an app"
         placeholder="Find an app"
         data-testid={testId}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && onEnter) {
+          if (event.key === 'Escape' && value !== '') {
+            // Clear the search; the panel's own Escape (which skips prevented keys) waits.
+            event.preventDefault()
+            onChange('')
+            return
+          }
+          // Not the Enter that confirms an input method's composition, nor one on an empty box.
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return
+          if (event.key === 'Enter' && onEnter && value.trim()) {
             event.preventDefault()
             onEnter()
           }
@@ -59,17 +64,23 @@ export function GroupedApps({
   render: (entry: RailEntry, group: AppGroup) => ReactNode
 }) {
   const rows = groupEntries(entries, query)
+  const count = rows.reduce((sum, row) => sum + row.entries.length, 0)
+  // Said aloud as the results change, so a screen reader hears what the typing did.
+  const status = query.trim() ? (count === 1 ? '1 app' : `${count} apps`) : ''
   if (rows.length === 0) {
     return (
-      <p data-testid={`${testId}-empty`} className="px-2 py-3 text-sm text-ink-faint">
+      <p role="status" data-testid={`${testId}-empty`} className="px-2 py-3 text-sm text-ink-faint">
         No app matches “{query.trim()}”.
       </p>
     )
   }
   return (
     <div data-testid={testId}>
+      <p role="status" className="sr-only">
+        {status}
+      </p>
       {rows.map(({ group, entries: mine }) => (
-        <section key={group.id} aria-labelledby={`${testId}-${group.id}`}>
+        <div key={group.id}>
           <h3
             id={`${testId}-${group.id}`}
             className="flex items-center gap-1.5 px-1 pt-2 pb-1 text-xs font-semibold text-ink-faint"
@@ -82,14 +93,14 @@ export function GroupedApps({
             {group.name}
           </h3>
           <ul
-            aria-label={group.name}
+            aria-labelledby={`${testId}-${group.id}`}
             className={`grid gap-x-0.5 gap-y-1 ${columns === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}
           >
             {mine.map((entry) => (
               <li key={entryId(entry)}>{render(entry, group)}</li>
             ))}
           </ul>
-        </section>
+        </div>
       ))}
     </div>
   )

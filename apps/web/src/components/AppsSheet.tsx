@@ -211,7 +211,16 @@ function AppsSheet({
             <TabBarEditor />
           ) : (
             <>
-              <AppSearch value={query} onChange={setQuery} testId="apps-sheet-search" />
+              <AppSearch
+                value={query}
+                onChange={setQuery}
+                onEnter={() =>
+                  ref.current
+                    ?.querySelector<HTMLElement>('[data-testid="apps-sheet-groups"] a')
+                    ?.click()
+                }
+                testId="apps-sheet-search"
+              />
               <GroupedApps
                 entries={allEntries()}
                 query={query}

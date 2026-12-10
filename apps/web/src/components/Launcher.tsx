@@ -32,7 +32,7 @@ export function LauncherButton({
 }) {
   const tip = useRailTip({
     title: 'All apps',
-    about: 'Every app, and the ones you pin to this menu.',
+    about: 'Every app, by what it’s for; pin the ones you want on this bar.',
   })
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -243,7 +243,7 @@ function Launcher({
             <p data-testid="launcher-help" className="px-1 pt-1 pb-2 text-xs text-ink-faint">
               Click an app below to pin or unpin it. Drag pinned apps to reorder.
             </p>
-            <div className="mb-2 border-t border-ash/70" />
+            <h2 className={`${heading} mt-1 mb-2 border-t border-ash/70 px-1 pt-3`}>All apps</h2>
           </>
         ) : null}
         <AppSearch
@@ -387,7 +387,7 @@ function EntryLink({
         href={entry.link.href}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`${entry.link.name} (opens in a new tab)`}
+        aria-label={`${entry.link.name}${pinned ? ', pinned' : ''} (opens in a new tab)`}
         data-testid={testId}
         onClick={onClose}
         className={TILE}
@@ -401,7 +401,7 @@ function EntryLink({
     <Link
       to={current ? app.route : appHref(app)}
       aria-current={current ? 'page' : undefined}
-      aria-label={app.name}
+      aria-label={pinned ? `${app.name}, pinned` : app.name}
       data-testid={testId}
       onPointerEnter={() => void app.preload().catch(() => {})}
       onClick={(event) => {
