@@ -101,15 +101,18 @@ export function LiveTranscript({
             <li className="text-sm text-ink-faint">The transcript appears here as people talk.</li>
           )}
         </ol>
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={switchesView ? undefined : false}
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm text-ink-soft hover:bg-paper-sunk hover:text-ink"
-        >
-          <Icon name="transcript" />
-          Transcript
-        </button>
+        {/* The live meeting has its Notes | Transcript switch at the top instead. */}
+        {switchesView ? null : (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded="false"
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm text-ink-soft hover:bg-paper-sunk hover:text-ink"
+          >
+            <Icon name="transcript" />
+            Transcript
+          </button>
+        )}
       </div>
     )
   }
