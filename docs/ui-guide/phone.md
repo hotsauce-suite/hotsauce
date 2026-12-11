@@ -24,3 +24,12 @@ Five shortcuts go straight to Voice note, New task, Save link, Ask and Ramble.
 ## Save from the Share button
 
 On iPhone, make a “Save to Hotsauce” shortcut with the share address from Settings → Apps → Phone shortcuts, then pick it from Safari’s Share button.
+
+## Dictate on an iPhone
+
+Tap the back of the iPhone, talk, and paste clean text anywhere, through Apple’s Shortcuts app.
+
+1. On the iPhone, open Settings → [Apps](/settings/apps) → iPhone dictation, tap **Connect an iPhone**, name it and tap **Connect**.
+2. Follow the steps it shows to make a “Dictate” shortcut: Record Audio, Get Contents of URL with the address and key it gives you (each has a **Copy** button; the key is shown once), Get Dictionary Value for text, Copy to Clipboard. Then tap **Done**.
+3. Start it with Back Tap (iPhone Settings → Accessibility → Touch → Back Tap), the Action Button (iPhone 15 Pro and newer) or Control Center.
+4. To stop an iPhone dictating, press **Disconnect** next to it in the same card.

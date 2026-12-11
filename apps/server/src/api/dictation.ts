@@ -38,6 +38,12 @@ const CleanBody = z.strictObject({
     .optional(),
 })
 
+const M4A_TYPES = new Set(['audio/x-m4a', 'audio/m4a'])
+const UNTYPED = new Set(['', 'application/octet-stream'])
+/** An MP4 file starts with its `ftyp` box: four bytes of length, then "ftyp". */
+const isMp4 = (b: Uint8Array) =>
+  b.length >= 8 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70
+
 const TranscribeQuery = z.object({
   mode: z.enum(['clean', 'literal']).default('clean'),
   app_name: z.string().max(200).optional(),
@@ -60,8 +66,12 @@ export function dictationRoutes(deps: AppDeps) {
       .basePath('/dictation')
       .post('/transcribe', valid('query', TranscribeQuery), async (c) => {
         const query = c.req.valid('query')
+        const sent = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+        const audio = new Uint8Array(await c.req.arrayBuffer())
+        // Apple Shortcuts labels Record Audio's file m4a, or sends no type at all: the same MP4
+        // audio, which says so in its first box (PLAN-iphone-dictation R3).
         const mimeType =
-          (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+          M4A_TYPES.has(sent) || (UNTYPED.has(sent) && isMp4(audio)) ? 'audio/mp4' : sent
         if (!(DICTATION_MIME_TYPES as readonly string[]).includes(mimeType)) {
           throw new HotsauceError(
             'bad_request',
@@ -71,9 +81,9 @@ export function dictationRoutes(deps: AppDeps) {
             },
           )
         }
-        // A Mac must keep this member's audio to itself (R8); the browser's own dictation may send it.
-        if (c.get('deviceId')) dictation.refuseMacAudio(c.get('principal'))
-        const audio = new Uint8Array(await c.req.arrayBuffer())
+        // A Mac must keep this member's audio to itself (R8); the browser's own dictation and an
+        // iPhone may send it (PLAN-iphone-dictation R4).
+        if (c.get('deviceKind') === 'mac') dictation.refuseMacAudio(c.get('principal'))
         const result = await dictation.dictate(c.get('principal'), {
           audio,
           mimeType: mimeType.includes('wav') ? 'audio/wav' : mimeType,
@@ -222,7 +232,8 @@ export function dictationRoutes(deps: AppDeps) {
           'json',
           z.object({
             name: z.string().trim().min(1).max(80),
-            // A phone for the Android app's widgets (docs/PLAN-android.md R5); a Mac otherwise.
+            // A phone for the Android app's widgets (docs/PLAN-android.md R5), an iPhone dictating
+            // through Shortcuts (docs/PLAN-iphone-dictation.md R1); a Mac otherwise.
             kind: z.enum(DEVICE_KINDS).default('mac'),
           }),
         ),
