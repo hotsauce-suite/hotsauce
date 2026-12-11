@@ -43,3 +43,19 @@
   personal space's own seed. Call `list()` first in tests.
 - The landing page's app windows come from `site/public/apps.json`; a test fails when
   `index.html` and it differ. Edit both.
+
+## Live transcript view (Dec 11, docs/PLAN-live-transcript.md)
+
+- A transcript already streamed live (strip + side panel) before anyone asked for "a live
+  transcript like Granola": check what exists first; the ask was a redesign, not plumbing.
+- `applySegment` settles a partial in place, so a partial can sit mid-list. A Deepgram final split
+  by speaker settles it with run 1 and used to append run 2 after the other track's newer lines;
+  grouping by speaker made that visible. Later runs now go right after the track's last line.
+- Hiding the notepad (`hidden`, kept mounted so text and undo survive) drops focus onto the switch
+  button or `<body>`, where one-key shortcuts (`g`, `c`) fire. Move focus with the view.
+- ⇧⌘T is browser-owned (catalog test rejects it); ⌥⌘T is free on the web and in the Mac menu but
+  Ctrl+Alt+T opens a terminal on GNOME/ChromeOS.
+- The demo build (`vite build --mode demo` + `vite preview`) is the quickest real-browser check of
+  a live meeting: the dev server's dep re-optimizing breaks lazy imports mid-run.
+- `FeedbackScreenshots.test.tsx` S7 can hit its 5 s timeout locally when the whole suite runs at
+  once; it passes alone and in CI.
