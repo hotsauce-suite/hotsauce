@@ -138,6 +138,62 @@ describe('the app rail', () => {
     expect(ids).toEqual(['app-switch-notes', 'app-switch-today', 'app-switch-docs'])
   })
 
+  it('shows each app once in the launcher, grouped, with a dot on the pinned ones', async () => {
+    const { router } = renderApp('/docs')
+    const rail = await screen.findByTestId('app-rail')
+    await userEvent.click(within(rail).getByTestId('launcher-button'))
+    const launcher = screen.getByRole('dialog', { name: 'All apps' })
+    // No "Your pinned apps" grid: the rail already shows them (app groups R3).
+    expect(within(launcher).queryByTestId('launcher-pinned')).toBeNull()
+    const tiles = [...launcher.querySelectorAll('[data-testid^="launcher-app-"]')]
+    expect(tiles).toHaveLength(APPS.length + railLinks().length)
+    expect(
+      within(launcher)
+        .getAllByRole('heading', { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(['Your day', 'Make', 'Talk and record', 'Organize'])
+    expect(
+      within(within(launcher).getByRole('list', { name: 'Make' }))
+        .getAllByRole('link')
+        .map((a) => a.textContent),
+    ).toEqual(['Docs', 'Notes', 'Tables', 'Boards', 'Forms'])
+    // Default pins carry a dot; others don't.
+    expect(
+      within(launcher)
+        .getByTestId('launcher-app-tasks')
+        .querySelector('[data-testid="tile-pinned"]'),
+    ).not.toBeNull()
+    expect(
+      within(launcher)
+        .getByTestId('launcher-app-boards')
+        .querySelector('[data-testid="tile-pinned"]'),
+    ).toBeNull()
+
+    // R2/R3: the search box has focus; typing filters, Enter opens the first match.
+    const search = within(launcher).getByTestId('launcher-search')
+    expect(search).toHaveFocus()
+    // Escape clears the text first, and closes the panel only once the box is empty.
+    await userEvent.type(search, 'do')
+    await userEvent.keyboard('{Escape}')
+    expect(search).toHaveValue('')
+    expect(screen.getByTestId('launcher')).toBeInTheDocument()
+    // Enter on an empty box opens nothing.
+    await userEvent.keyboard('{Enter}')
+    expect(router.state.location.pathname).toBe('/docs')
+    expect(within(launcher).getByTestId('launcher-app-tasks')).toHaveAccessibleName(/, pinned$/)
+    expect(within(launcher).getByTestId('launcher-app-boards')).not.toHaveAccessibleName(/pinned/)
+    await userEvent.type(search, 'zz')
+    expect(within(launcher).getByTestId('launcher-groups-empty')).toHaveTextContent(
+      'No app matches',
+    )
+    await userEvent.clear(search)
+    await userEvent.type(search, 'bo')
+    expect(launcher.querySelectorAll('[data-testid^="launcher-app-"]')).toHaveLength(1)
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/boards/))
+    expect(screen.queryByTestId('launcher')).toBeNull()
+  })
+
   it('opens every app from the launcher, and edits the pins with the pencil', async () => {
     const { router } = renderApp('/docs')
     const rail = await screen.findByTestId('app-rail')
@@ -346,6 +402,23 @@ describe('the app rail', () => {
     // The sheet's For you tile says where they are.
     await userEvent.click(within(rail).getByTestId('apps-menu'))
     expect(screen.getByTestId('apps-sheet-for-you')).toHaveAccessibleName('For you, 2 new')
+  })
+
+  it('groups the Apps sheet and filters it as you type, without taking focus', async () => {
+    phone()
+    renderApp('/docs')
+    await userEvent.click(await screen.findByTestId('apps-menu'))
+    const sheet = screen.getByRole('dialog', { name: 'All apps' })
+    expect(
+      within(sheet)
+        .getAllByRole('heading', { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(['Your day', 'Make', 'Talk and record', 'Organize'])
+    const search = within(sheet).getByTestId('apps-sheet-search')
+    expect(search).not.toHaveFocus()
+    await userEvent.type(search, 'meet')
+    expect(within(sheet).getByTestId('apps-sheet-meetings')).toBeInTheDocument()
+    expect(within(sheet).queryByTestId('apps-sheet-docs')).toBeNull()
   })
 
   it('opens every app, Chat and the account from the Apps sheet on a phone', async () => {

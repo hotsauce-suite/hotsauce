@@ -1,18 +1,21 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router'
+import { type GroupTone, groupOf, toneColor } from '../apps/groups'
 import { allEntries, entryId, pinnedEntries, type RailEntry, savePins, usePins } from '../apps/pins'
 import type { AppId } from '../apps/registry'
 import { useRailTip } from '../rail/RailTip'
 import { useSession } from '../state/session'
+import { AppSearch, GroupedApps } from './AppGroups'
 import { appHref } from './AppRail'
 import { Icon, type IconName } from './Icon'
 import { usePinDrag } from './usePinDrag'
 
 /**
  * The desktop rail's grid button: opens the launcher, a popover beside the rail with every app.
- * Its top row is the member's pinned apps; the pencil turns on editing, where a click pins or
- * unpins an app and the pinned ones drag (or Alt+arrow) into a new order.
+ * It lists each app once, in groups by purpose, under a search box (docs/PLAN-app-groups.md);
+ * a dot marks the pinned ones. "Edit pins" shows the rail's order on top, where pinned apps drag
+ * (or Alt+arrow) into a new order, and turns every tile into a pin toggle.
  */
 /** Sent on `window` to open the app grid ready to change the pins (nothing sends it since the account menu lost Edit pinned apps; the pencil in the grid edits pins). */
 export const EDIT_PINS = 'hotsauce:edit-pins'
@@ -29,7 +32,7 @@ export function LauncherButton({
 }) {
   const tip = useRailTip({
     title: 'All apps',
-    about: 'Every app, and the ones you pin to this menu.',
+    about: 'Every app, by what it’s for; pin the ones you want on this bar.',
   })
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -97,6 +100,7 @@ function Launcher({
   const session = useSession()
   const saved = usePins()
   const [editing, setEditing] = useState(editFirst)
+  const [query, setQuery] = useState('')
   const ref = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -126,7 +130,7 @@ function Launcher({
   }
 
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('a, button')?.focus()
+    ref.current?.querySelector<HTMLElement>('input')?.focus()
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) onCloseRef.current()
     }
@@ -164,6 +168,9 @@ function Launcher({
 
   const top = Math.max(8, Math.min(anchor.bottom, window.innerHeight - 8))
   const heading = 'text-[0.6875rem] font-semibold tracking-wider text-ink-faint uppercase'
+  // Enter in the search box opens the first app that matches, as a menu's type-ahead would.
+  const openFirst = () =>
+    ref.current?.querySelector<HTMLElement>('[data-testid="launcher-groups"] a')?.click()
 
   return createPortal(
     <div
@@ -177,7 +184,7 @@ function Launcher({
     >
       <div className="min-h-0 overflow-y-auto overscroll-contain p-3">
         <div className="flex items-center justify-between gap-2 px-1 pb-2">
-          <h2 className={heading}>Your pinned apps</h2>
+          <h2 className={heading}>{editing ? 'On your rail' : 'All apps'}</h2>
           <button
             type="button"
             data-testid="launcher-edit"
@@ -190,92 +197,97 @@ function Launcher({
             ) : (
               <>
                 <Icon name="pencil" className="size-3.5" />
-                Edit
+                Edit pins
               </>
             )}
           </button>
         </div>
         {editing ? (
-          <p data-testid="launcher-help" className="px-1 pb-2 text-xs text-ink-faint">
-            Click an app below to pin or unpin it. Drag pinned apps to reorder.
-          </p>
-        ) : null}
-        <ul
-          aria-label="Pinned apps"
-          data-testid="launcher-pinned"
-          className="grid min-h-16 grid-cols-4 gap-x-1 gap-y-2"
-        >
-          {pinned.map((entry, index) => {
-            const id = entryId(entry)
-            return (
-              <li
-                key={id}
-                {...drag.itemProps(id)}
-                data-testid={`launcher-pinned-${id}`}
-                className={editing ? 'cursor-grab touch-none active:cursor-grabbing' : undefined}
-              >
-                {editing ? (
-                  <button
-                    type="button"
-                    aria-label={`Unpin ${entryName(entry)} (position ${index + 1}; Alt and arrow keys move it)`}
-                    data-testid={`launcher-unpin-${id}`}
-                    onClick={() => {
-                      if (!drag.takeDragged()) toggle(id)
-                    }}
-                    onKeyDown={(event) => onPinnedKey(event, id)}
-                    className={TILE}
+          <>
+            <ul
+              aria-label="Pinned apps"
+              data-testid="launcher-pinned"
+              className="grid min-h-16 grid-cols-5 gap-x-0.5 gap-y-1"
+            >
+              {pinned.map((entry, index) => {
+                const id = entryId(entry)
+                return (
+                  <li
+                    key={id}
+                    {...drag.itemProps(id)}
+                    data-testid={`launcher-pinned-${id}`}
+                    className="cursor-grab touch-none active:cursor-grabbing"
                   >
-                    <TileIcon icon={entryIcon(entry)} badge="minus" />
-                    <TileLabel entry={entry} />
-                  </button>
-                ) : (
-                  <EntryLink
-                    entry={entry}
-                    current={entryIsActive(entry, active)}
-                    onClose={onClose}
-                  />
-                )}
-              </li>
-            )
-          })}
-          {pinned.length === 0 ? (
-            <li className="col-span-4 self-center px-1 text-xs text-ink-faint">
-              Nothing pinned. {editing ? 'Click an app below to pin it.' : 'Edit to pin apps.'}
-            </li>
-          ) : null}
-        </ul>
-
-        <h2 className={`${heading} mt-3 border-t border-ash/70 px-1 pt-3 pb-2`}>All apps</h2>
-        <ul aria-label="All apps" className="grid grid-cols-4 gap-x-1 gap-y-2">
-          {allEntries().map((entry) => {
+                    <button
+                      type="button"
+                      aria-label={`Unpin ${entryName(entry)} (position ${index + 1}; Alt and arrow keys move it)`}
+                      data-testid={`launcher-unpin-${id}`}
+                      onClick={() => {
+                        if (!drag.takeDragged()) toggle(id)
+                      }}
+                      onKeyDown={(event) => onPinnedKey(event, id)}
+                      className={TILE}
+                    >
+                      <TileIcon icon={entryIcon(entry)} tone={groupOf(id).id} badge="minus" />
+                      <TileLabel entry={entry} />
+                    </button>
+                  </li>
+                )
+              })}
+              {pinned.length === 0 ? (
+                <li className="col-span-5 self-center px-1 text-xs text-ink-faint">
+                  Nothing pinned. Click an app below to pin it.
+                </li>
+              ) : null}
+            </ul>
+            <p data-testid="launcher-help" className="px-1 pt-1 pb-2 text-xs text-ink-faint">
+              Click an app below to pin or unpin it. Drag pinned apps to reorder.
+            </p>
+            <h2 className={`${heading} mt-1 mb-2 border-t border-ash/70 px-1 pt-3`}>All apps</h2>
+          </>
+        ) : null}
+        <AppSearch
+          value={query}
+          onChange={setQuery}
+          onEnter={editing ? undefined : openFirst}
+          testId="launcher-search"
+        />
+        <GroupedApps
+          entries={allEntries()}
+          query={query}
+          columns={5}
+          testId="launcher-groups"
+          render={(entry, group) => {
             const id = entryId(entry)
             const isPinned = pinnedIds.has(id)
-            return (
-              <li key={id}>
-                {editing ? (
-                  <button
-                    type="button"
-                    aria-pressed={isPinned}
-                    aria-label={`${isPinned ? 'Unpin' : 'Pin'} ${entryName(entry)}`}
-                    data-testid={`launcher-toggle-${id}`}
-                    onClick={() => toggle(id)}
-                    className={TILE}
-                  >
-                    <TileIcon icon={entryIcon(entry)} badge={isPinned ? 'check' : 'plus'} />
-                    <TileLabel entry={entry} />
-                  </button>
-                ) : (
-                  <EntryLink
-                    entry={entry}
-                    current={entryIsActive(entry, active)}
-                    onClose={onClose}
-                    testId={`launcher-app-${id}`}
-                  />
-                )}
-              </li>
+            return editing ? (
+              <button
+                type="button"
+                aria-pressed={isPinned}
+                aria-label={`${isPinned ? 'Unpin' : 'Pin'} ${entryName(entry)}`}
+                data-testid={`launcher-toggle-${id}`}
+                onClick={() => toggle(id)}
+                className={TILE}
+              >
+                <TileIcon
+                  icon={entryIcon(entry)}
+                  tone={group.id}
+                  badge={isPinned ? 'check' : 'plus'}
+                />
+                <TileLabel entry={entry} />
+              </button>
+            ) : (
+              <EntryLink
+                entry={entry}
+                current={entryIsActive(entry, active)}
+                tone={group.id}
+                pinned={isPinned}
+                onClose={onClose}
+                testId={`launcher-app-${id}`}
+              />
             )
-          })}
-        </ul>
+          }}
+        />
       </div>
     </div>,
     document.body,
@@ -301,16 +313,30 @@ export function TileIcon({
   icon,
   badge,
   current = false,
+  tone,
+  pinned = false,
 }: {
   icon: IconName
   badge?: 'plus' | 'minus' | 'check'
   current?: boolean
+  /** The app's group: its icon takes the group's colour (docs/PLAN-app-groups.md). */
+  tone?: GroupTone | undefined
+  /** A small dot: the app is on the member's rail. */
+  pinned?: boolean
 }) {
   return (
     <span
       className={`relative grid size-11 place-items-center rounded-xl ${current ? 'bg-ember-wash text-ember' : 'bg-paper-sunk text-ink'}`}
+      style={!current && tone ? { color: toneColor(tone) } : undefined}
     >
       <Icon name={icon} className="size-5.5" />
+      {pinned && !badge ? (
+        <span
+          aria-hidden="true"
+          data-testid="tile-pinned"
+          className="absolute top-0.5 right-0.5 size-2 rounded-full bg-ink-faint ring-2 ring-paper-raised"
+        />
+      ) : null}
       {badge ? (
         <span
           aria-hidden="true"
@@ -337,17 +363,21 @@ function TileLabel({ entry }: { entry: RailEntry }) {
 function EntryLink({
   entry,
   current,
+  tone,
+  pinned = false,
   onClose,
   testId,
 }: {
   entry: RailEntry
   current: boolean
+  tone?: GroupTone | undefined
+  pinned?: boolean
   onClose: () => void
   testId?: string
 }) {
   const body = (
     <>
-      <TileIcon icon={entryIcon(entry)} current={current} />
+      <TileIcon icon={entryIcon(entry)} current={current} tone={tone} pinned={pinned} />
       <TileLabel entry={entry} />
     </>
   )
@@ -357,7 +387,7 @@ function EntryLink({
         href={entry.link.href}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`${entry.link.name} (opens in a new tab)`}
+        aria-label={`${entry.link.name}${pinned ? ', pinned' : ''} (opens in a new tab)`}
         data-testid={testId}
         onClick={onClose}
         className={TILE}
@@ -371,7 +401,7 @@ function EntryLink({
     <Link
       to={current ? app.route : appHref(app)}
       aria-current={current ? 'page' : undefined}
-      aria-label={app.name}
+      aria-label={pinned ? `${app.name}, pinned` : app.name}
       data-testid={testId}
       onPointerEnter={() => void app.preload().catch(() => {})}
       onClick={(event) => {

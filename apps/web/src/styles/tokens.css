@@ -25,6 +25,12 @@
   --moss-wash: rgb(74 106 58 / 0.13);
   --rust-wash: rgb(198 61 25 / 0.11);
 
+  /* The All apps groups' icon colours (apps/groups.ts): your day, make, talk and record, organize. */
+  --tone-day: #a8650c;
+  --tone-make: #2f68a6;
+  --tone-talk: #7d4bb0;
+  --tone-organize: #3d7a45;
+
   --code-bg: #ebe1d3;
   --code-keyword: #a3361a;
   --code-string: #56702b;
@@ -76,6 +82,11 @@
     --moss-wash: rgb(169 199 122 / 0.13);
     --rust-wash: rgb(255 106 61 / 0.13);
 
+    --tone-day: #e8ae4f;
+    --tone-make: #74aee6;
+    --tone-talk: #b997ea;
+    --tone-organize: #72c48d;
+
     --code-bg: #241d19;
     --code-keyword: #ff8a5c;
     --code-string: #b6cf7c;
@@ -111,6 +122,11 @@
   --moss: #a9c77a;
   --moss-wash: rgb(169 199 122 / 0.13);
   --rust-wash: rgb(255 106 61 / 0.13);
+
+  --tone-day: #e8ae4f;
+  --tone-make: #74aee6;
+  --tone-talk: #b997ea;
+  --tone-organize: #72c48d;
 
   --code-bg: #241d19;
   --code-keyword: #ff8a5c;
