@@ -19,7 +19,8 @@
       "A Getting started tile for a new teammate's first day, with steps that tick themselves",
       "Calm background music while you work, off until you turn it on",
       "Screen breaks: a calm reminder to look away every 20 minutes, over every display in the Mac app",
-      "Add tiles: starred docs, Dictate and clip shortcuts, people, recent files, a whiteboard and this week",
+      "Quick actions: Start meeting, Dictate, New doc, Ask and more, one click each, and you pick which",
+      "Add tiles: your reading list, a highlight to revisit, a pinned note or checklist, today's briefing, starred docs, people, recent files, a whiteboard and this week",
       "Move and remove tiles; your layout follows you to every device"
     ],
     "needs": "Connect Google Calendar to see your meetings. The agent brief needs an Anthropic key. Weather comes from MET Norway, city search from Open-Meteo and place names from OpenStreetMap, all free with no key.",

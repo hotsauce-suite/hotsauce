@@ -29,9 +29,11 @@ const DAY_MS = 86_400_000
 function startingLayout(): TodayLayout | null {
   if (import.meta.env.MODE !== 'demo') return null
   let layout = addTile(defaultTodayLayout(), 'week')
-  layout = moveTile(layout, 'week', { column: 1, index: 0 })
+  // Under Quick actions, which the default already puts on top of the right column.
+  layout = moveTile(layout, 'week', { column: 1, index: 1 })
+  layout = addTile(layout, 'reading')
+  layout = addTile(layout, 'highlight')
   layout = addTile(layout, 'starred')
-  layout = addTile(layout, 'dictate')
   return layout
 }
 

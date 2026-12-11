@@ -25,11 +25,22 @@ export const TODAY_TILE_KINDS = [
   'board',
   'week',
   'start',
+  'quick',
+  'reading',
+  'briefcast',
+  'highlight',
+  'pinned-note',
 ] as const
 export type TodayTileKind = (typeof TODAY_TILE_KINDS)[number]
 
 /** Kinds a layout may hold more than once; each copy has its own settings. */
-export const REPEATABLE_TILES: ReadonlySet<TodayTileKind> = new Set(['board'])
+export const REPEATABLE_TILES: ReadonlySet<TodayTileKind> = new Set(['board', 'pinned-note'])
+
+/** The buttons a Quick actions tile can show (docs/PLAN-today-more-tiles.md R1), in this order. */
+export const QUICK_ACTIONS = ['meeting', 'dictate', 'clip', 'doc', 'note', 'ask'] as const
+export type QuickAction = (typeof QUICK_ACTIONS)[number]
+/** What a new Quick actions tile shows until the member picks (R2). */
+export const DEFAULT_QUICK_ACTIONS: readonly QuickAction[] = ['meeting', 'dictate', 'doc', 'ask']
 
 export interface TodayTile {
   /** Unique within the layout, so two Board tiles can be told apart. */
@@ -39,6 +50,10 @@ export interface TodayTile {
   board?: { space: string; id: string }
   /** Getting started tiles: the member has opened Docs from it (the one step nothing else shows). */
   openedDocs?: true
+  /** Quick actions tiles: the buttons shown, in catalog order. Absent: DEFAULT_QUICK_ACTIONS. */
+  actions?: QuickAction[]
+  /** Pinned note tiles: the note shown, once chosen. */
+  note?: { space: string; id: string }
 }
 
 export interface TodayLayout {
@@ -58,13 +73,16 @@ export interface TodayLayout {
   forYou?: 'dismissed'
 }
 
-/** Today as it looked before tiles could be changed. A member who hasn't arranged it is offered For you on top. */
+/**
+ * Today for a member who hasn't arranged it: as it looked before tiles could be changed, plus
+ * Quick actions on top of the right column (PLAN-today-more-tiles R3). Offered For you on top.
+ */
 export function defaultTodayLayout(): TodayLayout {
   return {
     schema: 1,
     columns: [
       [tile('checkins'), tile('meetings'), tile('tasks'), tile('action-items')],
-      [tile('notes'), tile('docs'), tile('brief')],
+      [tile('quick'), tile('notes'), tile('docs'), tile('brief')],
     ],
   }
 }
@@ -79,6 +97,8 @@ const RawTile = z.looseObject({
   kind: z.unknown(),
   board: z.unknown().optional(),
   openedDocs: z.unknown().optional(),
+  actions: z.unknown().optional(),
+  note: z.unknown().optional(),
 })
 const BoardRef = z.object({ space: z.string().min(1).max(200), id: z.string().min(1).max(100) })
 const RawLayout = z.looseObject({
@@ -120,17 +140,10 @@ export function parseTodayLayout(input: string | unknown): TodayLayout {
       if (!id.success || !TODAY_TILE_KINDS.includes(kind)) continue
       if (ids.has(id.data)) continue
       if (kinds.has(kind) && !REPEATABLE_TILES.has(kind)) continue
-      const board = BoardRef.safeParse(t.data.board)
       ids.add(id.data)
       kinds.add(kind)
       count++
-      out.push(
-        kind === 'board' && board.success
-          ? { id: id.data, kind, board: board.data }
-          : kind === 'start' && t.data.openedDocs === true
-            ? { id: id.data, kind, openedDocs: true }
-            : { id: id.data, kind },
-      )
+      out.push(tileSettings({ id: id.data, kind }, t.data))
     }
     return out
   }
@@ -142,6 +155,42 @@ export function parseTodayLayout(input: string | unknown): TodayLayout {
     layout.gettingStarted = 'dismissed'
   if (raw.data.forYou === 'dismissed' && !hasKind(layout, 'for-you')) layout.forYou = 'dismissed'
   return layout
+}
+
+/** A parsed tile with the settings its kind keeps; anything else, or anything malformed, is dropped. */
+function tileSettings(base: TodayTile, raw: z.infer<typeof RawTile>): TodayTile {
+  switch (base.kind) {
+    case 'board': {
+      const board = BoardRef.safeParse(raw.board)
+      return board.success ? { ...base, board: board.data } : base
+    }
+    case 'start':
+      return raw.openedDocs === true ? { ...base, openedDocs: true } : base
+    case 'quick': {
+      if (!Array.isArray(raw.actions)) return base
+      const picked = new Set(raw.actions)
+      return { ...base, actions: QUICK_ACTIONS.filter((a) => picked.has(a)) }
+    }
+    case 'pinned-note': {
+      const note = BoardRef.safeParse(raw.note)
+      return note.success ? { ...base, note: note.data } : base
+    }
+    default:
+      return base
+  }
+}
+
+/** The buttons a Quick actions tile shows. */
+export function quickActionsOf(tile: TodayTile): readonly QuickAction[] {
+  return tile.actions ?? DEFAULT_QUICK_ACTIONS
+}
+
+/** Shows or hides one Quick actions button, keeping catalog order. */
+export function toggleQuickAction(tile: TodayTile, action: QuickAction, on: boolean): TodayTile {
+  const now = new Set(quickActionsOf(tile))
+  if (on) now.add(action)
+  else now.delete(action)
+  return { ...tile, actions: QUICK_ACTIONS.filter((a) => now.has(a)) }
 }
 
 function hasKind(layout: TodayLayout, kind: TodayTileKind): boolean {
