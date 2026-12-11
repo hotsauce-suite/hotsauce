@@ -1,10 +1,7 @@
-import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
-import { runGit } from '../../src/git/index.js'
-import { indexPath } from '../../src/index/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
 
@@ -16,7 +13,6 @@ const BOB = 'bob@example.test'
 const CAROL = 'carol@example.test'
 const DOC = 'docs/pilot-plan.md'
 const OTHER = 'docs/budget.md'
-const HOUR = 3_600_000
 
 let root: string
 let services: Services
@@ -107,7 +103,12 @@ describe('Needs you through the API', () => {
     const made = await comment(DOC, '@Bob can you check the numbers?')
     const view = await needsYou()
     expect(view.items).toMatchObject([
-      { key: made.item, kind: 'mention', title: 'Pilot plan', why: 'Alice mentioned you: @Bob can you check the numbers?' },
+      {
+        key: made.item,
+        kind: 'mention',
+        title: 'Pilot plan',
+        why: 'Alice mentioned you: @Bob can you check the numbers?',
+      },
     ])
     expect(view.count).toBe(1)
     const after = await markNeed(made.item, { action: 'done' })
@@ -154,7 +155,10 @@ describe('Needs you through the API', () => {
     )
     // Alice's own changes aren't news to her.
     expect((await needsYou(ALICE)).updates.docs).toEqual([])
-    const cleared = await api('POST', '/api/needs-you/updates/clear', { as: BOB, json: { date: DATE } })
+    const cleared = await api('POST', '/api/needs-you/updates/clear', {
+      as: BOB,
+      json: { date: DATE },
+    })
     expect(cleared.updates.docs).toEqual([])
   })
 

@@ -82,8 +82,11 @@ export class NeedsYou {
   readonly #d: NeedsYouDeps
   readonly #now: () => Date
   /** The team's commits of the last days, by team head: the Mac asks every 30 s. */
-  #history: { head: string; since: number; commits: Awaited<ReturnType<GitStore['activity']>> } | null =
-    null
+  #history: {
+    head: string
+    since: number
+    commits: Awaited<ReturnType<GitStore['activity']>>
+  } | null = null
 
   constructor(deps: NeedsYouDeps) {
     this.#d = deps
@@ -256,7 +259,12 @@ export class NeedsYou {
         .filter((c) => !c.isOwner && c.status === 'ready' && c.createdAt >= after)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, UPDATES_LISTED)
-        .map((c) => ({ title: c.title, by: c.owner.name, at: c.createdAt, url: `/clips/${enc(c.id)}` })),
+        .map((c) => ({
+          title: c.title,
+          by: c.owner.name,
+          at: c.createdAt,
+          url: `/clips/${enc(c.id)}`,
+        })),
       links: links
         .filter((l) => l.savedBy.toLowerCase() !== me && l.saved >= after)
         .sort((a, b) => b.saved.localeCompare(a.saved))
@@ -298,7 +306,7 @@ export class NeedsYou {
         // The newest change to each doc decides: a doc the member changed last isn't news.
         if (commit.email.toLowerCase() === me) continue
         const row = this.#d.index.getFile(TEAM_SPACE, file.path)
-        if (!row || row.kind !== 'docs') continue
+        if (row?.kind !== 'docs') continue
         out.push({
           title: row.title,
           by: names[commit.email.toLowerCase()]?.name || commit.name || commit.email,
@@ -317,7 +325,10 @@ function enc(part: string): string {
 }
 
 function latest(...values: Array<string | undefined>): string | undefined {
-  return values.filter((v): v is string => !!v).sort().at(-1)
+  return values
+    .filter((v): v is string => !!v)
+    .sort()
+    .at(-1)
 }
 
 /** "Dec 9" for 2026-12-09. */

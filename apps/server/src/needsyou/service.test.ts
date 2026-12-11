@@ -43,7 +43,13 @@ function setup(s: Setup = {}) {
             title: 'Plan',
             kind: 'docs',
             url: '/docs/team/docs/plan.md#comment-c1',
-            comment: { id: 'c1', author: 'carol@example.test', name: 'Carol', text: 'see this', created: '2026-12-10T09:00:00Z' },
+            comment: {
+              id: 'c1',
+              author: 'carol@example.test',
+              name: 'Carol',
+              text: 'see this',
+              created: '2026-12-10T09:00:00Z',
+            },
             mentions: 1,
             at: '2026-12-10T09:00:00.000Z',
             unseen: true,
@@ -74,37 +80,119 @@ function setup(s: Setup = {}) {
     },
     checkins: {
       due: async () => [
-        { id: 'standup', title: 'What are you working on?', date: DATE, opensAt: '2026-12-11T14:00:00.000Z' },
+        {
+          id: 'standup',
+          title: 'What are you working on?',
+          date: DATE,
+          opensAt: '2026-12-11T14:00:00.000Z',
+        },
       ],
     },
     sign: {
       waitingOn: () => [
-        { space: 'team', id: 'env1', title: 'NDA', from: 'alice@example.test', sentAt: '2026-12-09T10:00:00.000Z', canOpen: true },
-        { space: 'personal-alice', id: 'env2', title: 'Offer', from: 'alice@example.test', sentAt: '2026-12-10T10:00:00.000Z', canOpen: false },
+        {
+          space: 'team',
+          id: 'env1',
+          title: 'NDA',
+          from: 'alice@example.test',
+          sentAt: '2026-12-09T10:00:00.000Z',
+          canOpen: true,
+        },
+        {
+          space: 'personal-alice',
+          id: 'env2',
+          title: 'Offer',
+          from: 'alice@example.test',
+          sentAt: '2026-12-10T10:00:00.000Z',
+          canOpen: false,
+        },
       ],
     },
     forms: {
       list: () =>
         [
-          { space: 'team', id: 'f1', title: 'Lunch order', answerCount: 3, lastAnswer: '2026-12-11T12:00:00.000Z', createdBy: ME },
-          { space: 'team', id: 'f2', title: 'Not mine', answerCount: 1, lastAnswer: '2026-12-11T12:00:00.000Z', createdBy: 'alice@example.test' },
-          { space: 'team', id: 'f3', title: 'No answers', answerCount: 0, lastAnswer: null, createdBy: ME },
+          {
+            space: 'team',
+            id: 'f1',
+            title: 'Lunch order',
+            answerCount: 3,
+            lastAnswer: '2026-12-11T12:00:00.000Z',
+            createdBy: ME,
+          },
+          {
+            space: 'team',
+            id: 'f2',
+            title: 'Not mine',
+            answerCount: 1,
+            lastAnswer: '2026-12-11T12:00:00.000Z',
+            createdBy: 'alice@example.test',
+          },
+          {
+            space: 'team',
+            id: 'f3',
+            title: 'No answers',
+            answerCount: 0,
+            lastAnswer: null,
+            createdBy: ME,
+          },
         ] as never,
     },
     clips: {
       list: async () =>
         [
-          { id: 'k1', title: 'Demo walkthrough', isOwner: false, status: 'ready', createdAt: '2026-12-10T10:00:00.000Z', owner: { name: 'Alice', email: 'alice@example.test' } },
-          { id: 'k2', title: 'My own clip', isOwner: true, status: 'ready', createdAt: '2026-12-10T11:00:00.000Z', owner: { name: 'Bob', email: ME } },
-          { id: 'k3', title: 'Still uploading', isOwner: false, status: 'uploading', createdAt: '2026-12-10T11:00:00.000Z', owner: { name: 'Alice', email: 'alice@example.test' } },
-          { id: 'k4', title: 'Old clip', isOwner: false, status: 'ready', createdAt: '2026-11-01T11:00:00.000Z', owner: { name: 'Alice', email: 'alice@example.test' } },
+          {
+            id: 'k1',
+            title: 'Demo walkthrough',
+            isOwner: false,
+            status: 'ready',
+            createdAt: '2026-12-10T10:00:00.000Z',
+            owner: { name: 'Alice', email: 'alice@example.test' },
+          },
+          {
+            id: 'k2',
+            title: 'My own clip',
+            isOwner: true,
+            status: 'ready',
+            createdAt: '2026-12-10T11:00:00.000Z',
+            owner: { name: 'Bob', email: ME },
+          },
+          {
+            id: 'k3',
+            title: 'Still uploading',
+            isOwner: false,
+            status: 'uploading',
+            createdAt: '2026-12-10T11:00:00.000Z',
+            owner: { name: 'Alice', email: 'alice@example.test' },
+          },
+          {
+            id: 'k4',
+            title: 'Old clip',
+            isOwner: false,
+            status: 'ready',
+            createdAt: '2026-11-01T11:00:00.000Z',
+            owner: { name: 'Alice', email: 'alice@example.test' },
+          },
         ] as never,
     },
     links: {
       list: async () =>
         [
-          { space: 'team', id: 'l1', title: 'A paper', url: 'https://x.test', savedBy: 'carol@example.test', saved: '2026-12-11T08:00:00.000Z' },
-          { space: 'team', id: 'l2', title: 'Mine', url: 'https://y.test', savedBy: ME, saved: '2026-12-11T08:00:00.000Z' },
+          {
+            space: 'team',
+            id: 'l1',
+            title: 'A paper',
+            url: 'https://x.test',
+            savedBy: 'carol@example.test',
+            saved: '2026-12-11T08:00:00.000Z',
+          },
+          {
+            space: 'team',
+            id: 'l2',
+            title: 'Mine',
+            url: 'https://y.test',
+            savedBy: ME,
+            saved: '2026-12-11T08:00:00.000Z',
+          },
         ] as never,
     },
     git: { activity: activity as never },
@@ -145,16 +233,28 @@ describe('what needs you (R1, R2, R4)', () => {
     expect(view.count).toBe(7)
     expect(view.canMark).toBe(true)
     const [nda, offer, checkin, overdue, today, form, mention] = view.items
-    expect(nda).toMatchObject({ key: 'sign:team:env1', why: 'Alice asked you to sign', url: '/sign/team/env1' })
+    expect(nda).toMatchObject({
+      key: 'sign:team:env1',
+      why: 'Alice asked you to sign',
+      url: '/sign/team/env1',
+    })
     expect(offer).toMatchObject({
       key: 'sign:personal-alice:env2',
       why: 'Alice asked you to sign: open the link in your email',
       url: null,
     })
     expect(checkin).toMatchObject({ key: 'checkin:standup:2026-12-11', url: '/checkins/standup' })
-    expect(overdue).toMatchObject({ key: 'due:T1', why: 'Overdue, was due Dec 9', url: '/tasks/item/team/T1' })
+    expect(overdue).toMatchObject({
+      key: 'due:T1',
+      why: 'Overdue, was due Dec 9',
+      url: '/tasks/item/team/T1',
+    })
     expect(today?.why).toBe('Due today')
-    expect(form).toMatchObject({ key: 'form:team:f1', why: 'New answers, 3 in all', url: '/forms/team/f1/answers' })
+    expect(form).toMatchObject({
+      key: 'form:team:f1',
+      why: 'New answers, 3 in all',
+      url: '/forms/team/f1/answers',
+    })
     expect(mention).toMatchObject({ key: 'item-1', why: 'Carol mentioned you: see this' })
   })
 })
@@ -162,9 +262,19 @@ describe('what needs you (R1, R2, R4)', () => {
 describe('Done and Later (R3)', () => {
   it('Later hides an item until its time; Done hides it until something new happens', async () => {
     const { needsYou, marks } = setup()
-    let view = await needsYou.mark(bob, 'sign:team:env1', { action: 'later', when: 'tomorrow', zone: 'UTC' }, { zone: 'UTC', date: DATE })
+    let view = await needsYou.mark(
+      bob,
+      'sign:team:env1',
+      { action: 'later', when: 'tomorrow', zone: 'UTC' },
+      { zone: 'UTC', date: DATE },
+    )
     expect(view.items.map((i) => i.key)).not.toContain('sign:team:env1')
-    view = await needsYou.mark(bob, 'checkin:standup:2026-12-11', { action: 'done' }, { zone: 'UTC', date: DATE })
+    view = await needsYou.mark(
+      bob,
+      'checkin:standup:2026-12-11',
+      { action: 'done' },
+      { zone: 'UTC', date: DATE },
+    )
     expect(view.items.map((i) => i.key)).not.toContain('checkin:standup:2026-12-11')
     expect(marks).toEqual([
       { key: 'sign:team:env1', action: 'later' },
@@ -173,23 +283,43 @@ describe('Done and Later (R3)', () => {
   })
 
   it('Done on a due task completes it, in the member’s zone', async () => {
-    const { needsYou, complete, marks } = setup({ tasks: [{ id: 'T1', title: 'Book the room', due: DATE }] })
+    const { needsYou, complete, marks } = setup({
+      tasks: [{ id: 'T1', title: 'Book the room', due: DATE }],
+    })
     await needsYou.mark(bob, 'due:T1', { action: 'done' }, { zone: 'America/New_York', date: DATE })
     expect(complete).toHaveBeenCalledWith(bob, 'team', 'T1', { tz: 'America/New_York' })
     expect(marks).toEqual([])
   })
 
   it('opening a form’s answers clears it until a newer answer', async () => {
-    const opened = markForYou({ schema: 1, items: {} }, 'form:team:f1', { action: 'seen' }, new Date('2026-12-11T13:00:00Z'))
-    expect((await setup({ state: opened }).needsYou.list(bob, { date: DATE })).items.map((i) => i.kind)).not.toContain('form')
-    const before = markForYou({ schema: 1, items: {} }, 'form:team:f1', { action: 'seen' }, new Date('2026-12-11T11:00:00Z'))
-    expect((await setup({ state: before }).needsYou.list(bob, { date: DATE })).items.map((i) => i.kind)).toContain('form')
+    const opened = markForYou(
+      { schema: 1, items: {} },
+      'form:team:f1',
+      { action: 'seen' },
+      new Date('2026-12-11T13:00:00Z'),
+    )
+    expect(
+      (await setup({ state: opened }).needsYou.list(bob, { date: DATE })).items.map((i) => i.kind),
+    ).not.toContain('form')
+    const before = markForYou(
+      { schema: 1, items: {} },
+      'form:team:f1',
+      { action: 'seen' },
+      new Date('2026-12-11T11:00:00Z'),
+    )
+    expect(
+      (await setup({ state: before }).needsYou.list(bob, { date: DATE })).items.map((i) => i.kind),
+    ).toContain('form')
   })
 })
 
 describe('the updates line (R5, R10)', () => {
   const commits = [
-    { email: 'alice@example.test', date: '2026-12-11T09:00:00Z', files: ['docs/plan.md', 'tasks/T1.md'] },
+    {
+      email: 'alice@example.test',
+      date: '2026-12-11T09:00:00Z',
+      files: ['docs/plan.md', 'tasks/T1.md'],
+    },
     { email: ME, date: '2026-12-11T10:00:00Z', files: ['docs/mine.md'] },
     { email: 'carol@example.test', date: '2026-12-10T09:00:00Z', files: ['docs/mine.md'] },
     { email: 'alice@example.test', date: '2026-11-20T09:00:00Z', files: ['docs/old.md'] },

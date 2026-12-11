@@ -1,8 +1,8 @@
 # Needs you
 
 ## Status
-Building (2026-12-11). Morgan said yes to the shape (Sunflower ideas, idea 1). Small choices taken on
-the recommendation while he answers: Done on a due task ticks it off; a Sign request in a space the
+Building (2026-12-11). Morgan said yes to the shape (Sunflower ideas, idea 1) and to these choices:
+Done on a due task ticks it off; a Sign request in a space the
 member can't open still shows, pointing at the email link; the small-updates line covers 7 days of
 teammates' team docs, clips and links; the Mac count has an off switch in Settings → This Mac.
 

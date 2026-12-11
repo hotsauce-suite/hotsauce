@@ -116,6 +116,7 @@ import {
   ReminderStore,
   WebPushSender,
 } from './meetings/reminders/index.js'
+import { NeedsYou } from './needsyou/index.js'
 import { Notes } from './notes/index.js'
 import { ClientMetadataResolver, OAuthStore } from './oauth/index.js'
 import { BrandStore } from './org/brand.js'
@@ -138,7 +139,6 @@ import {
   Turnstile,
 } from './scheduling/index.js'
 import { assertOwnShare, LinkStore, Shares } from './shares/index.js'
-import { NeedsYou } from './needsyou/index.js'
 import { Sign } from './sign/index.js'
 import { SlideDrafter } from './slides/index.js'
 import { SpaceService } from './spaces/index.js'

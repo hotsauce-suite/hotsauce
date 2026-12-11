@@ -16,6 +16,7 @@ import {
 import { type AnyHandler, delay, HttpResponse, http } from 'msw'
 import type { Comment, CommentMember } from '../api/comments'
 import type { ForYouItem, ForYouView } from '../api/forYou'
+import type { NeedsYouItem, NeedsYouView } from '../api/needsYou'
 import type { ServerEvent } from '../api/types'
 import type { FakeRepo, FakeUser } from './fakeRepo'
 import { ADA, PRIYA, SAM } from './seed'
@@ -75,6 +76,13 @@ export interface CommentHandlerDeps {
   taskTitle: (path: string) => string | null
   /** Every team task's path, so For you can find the sample conversations before they're opened. */
   teamTaskPaths?: (user: FakeUser) => string[]
+  /** The member's open tasks due on or before `date`, for Needs you. */
+  dueTasks?: (
+    user: FakeUser,
+    date: string,
+  ) => Array<{ space: string; id: string; title: string; due: string }>
+  /** Ticks a task off (Done on a due task in Needs you). */
+  completeTask?: (space: string, id: string, user: FakeUser) => void
 }
 
 export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
@@ -201,6 +209,120 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
     return { items: out, unseen: out.filter((i) => i.unseen).length, canMark: true }
   }
 
+  // Needs you (docs/PLAN-needs-you.md): For you's mentions plus due tasks, and in the demo a few
+  // samples of the rest (something to sign, a check-in, form answers, teammates' updates).
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
+  const samples = (): NeedsYouItem[] =>
+    deps.seeded
+      ? [
+          {
+            key: 'sign:team:sample-nda',
+            kind: 'sign',
+            title: 'Mutual NDA with Northwind Labs',
+            why: 'Priya Natarajan asked you to sign',
+            url: '/sign',
+            at: hoursAgo(20),
+          },
+          {
+            key: 'checkin:sample-week:today',
+            kind: 'checkin',
+            title: 'What are you working on this week?',
+            why: 'Check-in to answer',
+            url: '/checkins',
+            at: hoursAgo(3),
+          },
+          {
+            key: 'form:team:sample-offsite',
+            kind: 'form',
+            title: 'Offsite lunch order',
+            why: 'New answers, 6 in all',
+            url: '/forms',
+            at: hoursAgo(1),
+          },
+        ]
+      : []
+  const sampleUpdates = (): NeedsYouView['updates'] =>
+    deps.seeded
+      ? {
+          docs: [
+            {
+              title: 'Pilot plan',
+              by: PRIYA.name,
+              at: hoursAgo(2),
+              url: '/docs/team/docs/pilot-plan.md',
+            },
+            { title: 'Hiring plan', by: SAM.name, at: hoursAgo(26), url: '/docs' },
+          ],
+          clips: [
+            {
+              title: 'New sample intake walkthrough',
+              by: SAM.name,
+              at: hoursAgo(5),
+              url: '/clips',
+            },
+          ],
+          links: [
+            {
+              title: 'A field guide to biosafety cabinets',
+              by: ADA.name,
+              at: hoursAgo(9),
+              url: '/links',
+            },
+          ],
+        }
+      : { docs: [], clips: [], links: [] }
+  const needsYou = (user: FakeUser, date: string): NeedsYouView => {
+    const state = marks.get(user.email) ?? emptyForYouState()
+    const now = new Date()
+    const items: NeedsYouItem[] = []
+    const add = (item: NeedsYouItem) => {
+      const standing = forYouStanding(state.items[item.key], item.at, now)
+      if (standing.shown) items.push({ ...item, at: standing.at })
+    }
+    const [sign, checkin, form] = samples()
+    if (sign) add(sign)
+    if (checkin) add(checkin)
+    const due = [...(deps.dueTasks?.(user, date) ?? [])].sort((a, b) => a.due.localeCompare(b.due))
+    for (const t of due) {
+      const day = t.due.slice(0, 10)
+      add({
+        key: `due:${t.id}`,
+        kind: 'due',
+        title: t.title,
+        why:
+          day >= date
+            ? 'Due today'
+            : `Overdue, was due ${new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`,
+        url: `/tasks/item/${t.space}/${t.id}`,
+        at: `${day}T00:00:00.000Z`,
+      })
+    }
+    if (form) add(form)
+    for (const m of forYou(user).items) {
+      items.push({
+        key: m.item,
+        kind: 'mention',
+        title: m.title,
+        why: `${m.comment.name} mentioned you: ${m.comment.text}`,
+        url: m.url,
+        at: m.at,
+      })
+    }
+    const cleared = state.items.updates?.done
+    const fresh = (u: { at: string }) => !cleared || u.at > cleared
+    const all = sampleUpdates()
+    return {
+      items,
+      count: items.length,
+      updates: {
+        docs: all.docs.filter(fresh),
+        clips: all.clips.filter(fresh),
+        links: all.links.filter(fresh),
+      },
+      canMark: true,
+    }
+  }
+
   const find = (item: string, id: string) => threads.get(item)?.find((c) => c.id === id)
 
   const authed =
@@ -255,6 +377,59 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
         }
         marks.set(user.email, next)
         return HttpResponse.json(forYou(user))
+      }),
+    ),
+    http.get(
+      '/api/needs-you',
+      authed(({ user, url }) =>
+        HttpResponse.json(
+          needsYou(user, url.searchParams.get('date') ?? new Date().toISOString().slice(0, 10)),
+        ),
+      ),
+    ),
+    http.post(
+      '/api/needs-you/updates/clear',
+      authed(async ({ request, user }) => {
+        const body = (await request.json()) as { date?: string }
+        const before = marks.get(user.email) ?? emptyForYouState()
+        marks.set(user.email, markForYou(before, 'updates', { action: 'done' }, new Date()))
+        return HttpResponse.json(needsYou(user, body.date ?? new Date().toISOString().slice(0, 10)))
+      }),
+    ),
+    http.post(
+      '/api/needs-you/:key',
+      authed(async ({ request, user, params }) => {
+        const body = (await request.json()) as {
+          action?: string
+          when?: 'tomorrow' | 'monday'
+          zone?: string
+          date?: string
+        }
+        const key = String(params.key)
+        const date = body.date ?? new Date().toISOString().slice(0, 10)
+        const now = new Date()
+        const before = marks.get(user.email) ?? emptyForYouState()
+        if (body.action === 'done' && key.startsWith('due:')) {
+          const task = deps.dueTasks?.(user, date).find((t) => t.id === key.slice(4))
+          if (!task) return error(404, 'not_found', 'That task isn’t due any more')
+          deps.completeTask?.(task.space, task.id, user)
+          return HttpResponse.json(needsYou(user, date))
+        }
+        let next: ForYouState
+        if (body.action === 'later') {
+          const until = laterUntil(
+            body.when === 'monday' ? 'monday' : 'tomorrow',
+            now,
+            body.zone ?? 'UTC',
+          )
+          next = markForYou(before, key, { action: 'later', until: until.toISOString() }, now)
+        } else if (body.action === 'seen' || body.action === 'done' || body.action === 'undone') {
+          next = markForYou(before, key, { action: body.action }, now)
+        } else {
+          return error(400, 'bad_request', 'Unknown action')
+        }
+        marks.set(user.email, next)
+        return HttpResponse.json(needsYou(user, date))
       }),
     ),
     http.get(
