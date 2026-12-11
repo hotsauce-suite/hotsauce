@@ -80,6 +80,33 @@ describe('the snowfall canvas', () => {
     expect(frames.size).toBe(1)
   })
 
+  it('S15: on a light page the flakes are tinted and the drift outlined, so they show on paper', () => {
+    const contexts: Record<string, unknown>[] = []
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation((() => {
+      const ctx = fakeContext() as unknown as Record<string, unknown>
+      contexts.push(ctx)
+      return ctx
+    }) as never)
+    const look = (theme: string) => {
+      document.documentElement.setAttribute('data-theme', theme)
+      const view = render(<Snowfall still={false} heavy={false} paused={false} />)
+      runFrames(2)
+      const ctx = contexts.at(-1) ?? {}
+      view.unmount()
+      return { fill: ctx.fillStyle, stroke: ctx.strokeStyle }
+    }
+    try {
+      const light = look('light')
+      const dark = look('dark')
+      expect(light.fill).toBe('#ffffff')
+      expect(light.stroke).toBe('rgba(80, 98, 130, 0.8)')
+      expect(dark.fill).toBe('#f7faff')
+      expect(dark.stroke).not.toBe(light.stroke)
+    } finally {
+      document.documentElement.removeAttribute('data-theme')
+    }
+  })
+
   it('S5: Still draws the drift once, no flakes and no frames after', () => {
     render(<Snowfall still heavy={false} paused={false} />)
     expect(calls.arc ?? 0).toBe(0)

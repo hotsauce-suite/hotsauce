@@ -210,3 +210,16 @@ export function currentTheme(): ThemeChoice {
   const shown = document.documentElement.getAttribute('data-theme')
   return shown === 'light' || shown === 'dark' ? shown : 'system'
 }
+
+/** Whether the page is showing a dark look: a dark theme, or the device's dark mode on Auto. */
+export function showingDark(): boolean {
+  const root = document.documentElement
+  const theme = root.getAttribute('data-theme')
+  if (theme === 'dark' || root.getAttribute('data-scheme') === 'dark') return true
+  if (theme) return false
+  try {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches
+  } catch {
+    return false
+  }
+}

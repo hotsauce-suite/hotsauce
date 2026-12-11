@@ -18,6 +18,7 @@ import {
   Scene,
   WebGLRenderer,
 } from 'three'
+import { showingDark, THEME_CHOSEN } from '../../lib/theme'
 import { softwareGraphics } from './gpu'
 import { flakeBudget } from './snowDrift'
 import { IDLE_MS, LEDGES, uncovered } from './snowLedges'
@@ -56,9 +57,40 @@ const LAYERS = [
   { share: 0.4, size: 2.1, speed: [40, 55], lands: true },
   { share: 0.25, size: 2.9, speed: [55, 72], lands: true },
 ] as const
-const SNOW = [0.965, 0.978, 1] as const
-const SHADE = [0.76, 0.82, 0.9] as const
-const RIM = [0.55, 0.63, 0.76] as const
+/** Snow colours for each look. On a light page white snow sits on cream and vanishes, so the
+ * light look gives flakes a slate tint and drifts a deeper shade, a firm outline and a darker
+ * shadow. */
+interface Palette {
+  snow: readonly number[]
+  shade: readonly number[]
+  rim: readonly number[]
+  rimAlpha: number
+  shadow: number
+  flake: readonly number[]
+  flakeOpacity: number
+  /** Light flakes are a little bigger: a pale dot on paper reads smaller than a white one on ink. */
+  flakeScale: number
+}
+const DARK_LOOK: Palette = {
+  snow: [0.965, 0.978, 1],
+  shade: [0.76, 0.82, 0.9],
+  rim: [0.55, 0.63, 0.76],
+  rimAlpha: 0.55,
+  shadow: 0.28,
+  flake: [1, 1, 1],
+  flakeOpacity: 0.9,
+  flakeScale: 1,
+}
+const LIGHT_LOOK: Palette = {
+  snow: [1, 1, 1],
+  shade: [0.74, 0.8, 0.9],
+  rim: [0.4, 0.48, 0.62],
+  rimAlpha: 0.95,
+  shadow: 0.42,
+  flake: [0.42, 0.5, 0.64],
+  flakeOpacity: 1,
+  flakeScale: 1.3,
+}
 const BLACK = [0, 0, 0] as const
 /** Seconds a drift keeps being redrawn after snow last landed, slid or was pushed on it. */
 const SETTLE_S = 3
@@ -185,6 +217,8 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
     const dot = softDot()
     const disposables: { dispose: () => void }[] = [dot]
 
+    let look: Palette = showingDark() ? DARK_LOOK : LIGHT_LOOK
+    const flakeMats: { mat: PointsMaterial; opacity: number; size: number }[] = []
     const points = (max: number, size: number, opacity = 0.9) => {
       const pos = new Float32Array(max * 3)
       const geo = new BufferGeometry()
@@ -199,11 +233,23 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       })
       scene.add(new Points(geo, mat))
       disposables.push(geo, mat)
+      flakeMats.push({ mat, opacity, size: size * ratio })
       return { pos, geo, max }
     }
     const layers = LAYERS.map((l) => ({ ...l, ...points(400, l.size), flakes: [] as Flake[] }))
     const lumpDots = points(600, 6, 1)
     const puffDots = points(400, 2.4, 0.8)
+    // The look can change while it snows (Settings, the device's dark mode, Follow the sun).
+    const applyLook = () => {
+      look = showingDark() ? DARK_LOOK : LIGHT_LOOK
+      const [r = 1, g = 1, b = 1] = look.flake
+      for (const { mat, opacity, size } of flakeMats) {
+        mat.color.setRGB(r, g, b)
+        mat.size = size * look.flakeScale
+        mat.opacity = Math.min(1, opacity * (look.flakeOpacity / 0.9))
+      }
+      dirty = true
+    }
 
     let snowPos = new Float32Array(0)
     let snowCol = new Float32Array(0)
@@ -456,9 +502,20 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
           // A first dusting fades in rather than showing as a hard line.
           const a = Math.min(1, (h0 + h1) / 6)
           const body = Math.min(1, (h0 + h1) / 3)
-          band(x0, x1, b0, b1, b0 + 5, b1 + 5, BLACK, 0.28 * a, BLACK, 0)
-          band(x0, x1, s0, s1, b0, b1, SNOW, body, SHADE, body)
-          band(x0, x1, s0 - 0.4, s1 - 0.4, s0 + 0.9, s1 + 0.9, RIM, 0.55 * a, SNOW, 0)
+          band(x0, x1, b0, b1, b0 + 5, b1 + 5, BLACK, look.shadow * a, BLACK, 0)
+          band(x0, x1, s0, s1, b0, b1, look.snow, body, look.shade, body)
+          band(
+            x0,
+            x1,
+            s0 - 0.5,
+            s1 - 0.5,
+            s0 + 0.9,
+            s1 + 0.9,
+            look.rim,
+            look.rimAlpha * a,
+            look.snow,
+            0,
+          )
         }
         for (let e = 0; e < 2; e++) {
           const end = e === 0 ? 0 : n - 1
@@ -474,17 +531,17 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
           for (let k = 0; k < 8; k++) {
             const a0 = Math.PI / 2 + (k * Math.PI) / 8
             const a1 = a0 + Math.PI / 8
-            put(cx, cy, SNOW, 1)
+            put(cx, cy, look.snow, 1)
             put(
               cx + side * rx * Math.abs(Math.cos(a0)),
               cy - ry * Math.sin(a0),
-              k < 4 ? SNOW : SHADE,
+              k < 4 ? look.snow : look.shade,
               1,
             )
             put(
               cx + side * rx * Math.abs(Math.cos(a1)),
               cy - ry * Math.sin(a1),
-              k < 3 ? SNOW : SHADE,
+              k < 3 ? look.snow : look.shade,
               1,
             )
           }
@@ -639,6 +696,18 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       stop()
     }
 
+    const restyle = () => {
+      applyLook()
+      redraw()
+    }
+    let scheme: MediaQueryList | null = null
+    try {
+      scheme = window.matchMedia('(prefers-color-scheme: dark)')
+    } catch {
+      scheme = null
+    }
+    const looks = new MutationObserver(restyle)
+
     update.current = () => {
       // S5: Still always shows full drifts.
       if (props.current.still) piles = new WeakMap()
@@ -658,6 +727,9 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       window.clearTimeout(scrolling)
       window.clearInterval(refind)
       window.removeEventListener('resize', resize)
+      window.removeEventListener(THEME_CHOSEN, restyle)
+      scheme?.removeEventListener('change', restyle)
+      looks.disconnect()
       window.removeEventListener('scroll', scrolled, { capture: true })
       for (const type of ['pointermove', 'keydown', 'wheel', 'touchstart'])
         window.removeEventListener(type, input)
@@ -677,6 +749,7 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
     }
     let refind = 0
     try {
+      applyLook()
       size()
       findLedges()
       measure()
@@ -691,6 +764,12 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       redraw()
     }, 1000)
     window.addEventListener('resize', resize)
+    window.addEventListener(THEME_CHOSEN, restyle)
+    scheme?.addEventListener('change', restyle)
+    looks.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'data-scheme'],
+    })
     window.addEventListener('scroll', scrolled, { capture: true, passive: true })
     for (const type of ['pointermove', 'keydown', 'wheel', 'touchstart'])
       window.addEventListener(type, input, { passive: true })

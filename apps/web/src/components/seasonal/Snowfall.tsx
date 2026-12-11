@@ -6,6 +6,7 @@
 // then, and falls back to `FlatSnow`, the original flat drawing, where it can't.
 
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { showingDark } from '../../lib/theme'
 import { softwareGraphics } from './gpu'
 import {
   brush,
@@ -159,9 +160,11 @@ export function FlatSnow({ still, heavy, paused }: Props) {
           ctx.moveTo(f.x + f.r, f.y)
           ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
         }
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)'
+        // On a light page white flakes vanish into the paper: they take a slate tint there.
+        const light = !showingDark()
+        ctx.fillStyle = light ? 'rgba(150, 168, 198, 0.95)' : 'rgba(255, 255, 255, 0.92)'
         ctx.fill()
-        ctx.strokeStyle = 'rgba(110, 130, 160, 0.35)'
+        ctx.strokeStyle = light ? 'rgba(90, 108, 140, 0.6)' : 'rgba(110, 130, 160, 0.35)'
         ctx.lineWidth = 0.6
         ctx.stroke()
       }
@@ -173,10 +176,11 @@ export function FlatSnow({ still, heavy, paused }: Props) {
         ctx.lineTo(x + (h.length - 1) * DRIFT_STEP, top)
         ctx.closePath()
       }
-      ctx.fillStyle = '#f7faff'
+      const light = !showingDark()
+      ctx.fillStyle = light ? '#ffffff' : '#f7faff'
       ctx.fill()
-      ctx.strokeStyle = 'rgba(110, 130, 160, 0.4)'
-      ctx.lineWidth = 0.8
+      ctx.strokeStyle = light ? 'rgba(80, 98, 130, 0.8)' : 'rgba(110, 130, 160, 0.4)'
+      ctx.lineWidth = light ? 1.1 : 0.8
       ctx.stroke()
     }
 
