@@ -1,0 +1,55 @@
+---
+about: Upload, organize, share and delete files (PDFs, decks, pictures) in Files.
+help: https://hotsauce.work/help/files.html
+---
+# Files
+
+Files keeps uploaded files such as PDFs, decks, spreadsheets and pictures, with their text searchable.
+
+## Find Files
+
+1. Click Files in the left bar, or press {key:go.files}. It opens [Files](/files).
+2. The sidebar has Upload files, Team files, Personal files and [Recent](/files/recent).
+
+## Upload a file
+
+1. Open Team files or Personal files, and the folder you want.
+2. Press Upload (or {key:files.upload}) and pick the files. You can also drop files on the page.
+
+## Rename a file
+
+Hover the file → ⋯ (More for …) → **Rename** → type the name → Rename. Or open the file → **More** → **Rename**.
+
+## Move a file to a folder or to Team
+
+1. Hover the file → ⋯ → **Move to folder** → type the folder path (like Contracts/2026) → Move.
+2. The same menu has Move to Team files (or Move to Personal files).
+
+## Share a file
+
+1. Hover the file → ⋯ → **Copy link**, for people in your organization.
+2. For a link that can reach people outside, open the file → Share → **Share read-only link**.
+3. **Download** saves it to your computer.
+
+## Delete a file
+
+1. Hover the file → ⋯ → **Delete** (or open it → **More** → **Delete file**).
+2. Press Delete. It moves to the trash and stays in the history.
+
+## Restore a deleted file
+
+There is no Trash screen for files yet. Ask Ask (press {key:global.assistant}) “bring back the file I deleted called …”.
+
+## Folders
+
+- **New folder** at the top makes one.
+- A folder’s ⋯ (Folder actions) has **Rename** and **Delete folder**. Deleting a folder moves it and every file in it to the trash.
+
+## PDFs: sign and edit
+
+- **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).
+- **PDF tools** combines, splits, rotates, compresses or makes a PDF searchable.
+
+## Shared screenshots
+
+Screenshots shared from the Mac app land in Personal files → Screenshots and are deleted after 30 days. Open one and press Keep to keep it.

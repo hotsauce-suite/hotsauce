@@ -45,6 +45,7 @@ const LABELS: Record<string, string> = {
   create_table: 'Created a table',
   list_checkins: 'Looked at check-ins',
   get_checkin: 'Read a check-in',
+  how_to: 'Looked up how to',
 }
 
 function field(input: unknown, key: string): string | null {

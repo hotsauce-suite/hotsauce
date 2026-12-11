@@ -31,6 +31,16 @@ pnpm build && pnpm test:e2e
 
 Add or update tests with every behavior change. Specs drive the real built app; prefer that over mocks for user-facing flows.
 
+### The UI guide
+
+`docs/ui-guide/` says, app by app, where things are and which button, menu or key does them. Ask and connected AI tools answer "how do I…?" from it (the `how_to` tool), and each workspace gets a copy at `docs/hotsauce-ui-guide.md` in its team space. When you add, rename or remove a button, menu item, keyboard shortcut, screen or app, change the guide in the same pull request, then refresh the server's copy:
+
+```sh
+UPDATE_UI_GUIDE=1 pnpm exec vitest run --project web apps/web/src/guide/uiGuide.test.ts
+```
+
+`pnpm test` fails when a shortcut, menu item, Mac menu command, screen or app is missing from the guide, or when the guide names a bold label or shortcut that no longer exists. Write steps the way the guide does: short numbered steps, exact names in **bold**, keys as `{key:<id>}` from `apps/web/src/keyboard/catalog.ts`. A menu item that isn't worth a line goes in `docs/ui-guide/not-covered.json` with the reason.
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the [AGPL-3.0](LICENSE).

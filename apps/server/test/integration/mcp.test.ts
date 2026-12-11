@@ -243,6 +243,7 @@ describe('the /mcp endpoint', () => {
       'get_meeting',
       'get_page',
       'get_person',
+      'how_to',
       'list_boards',
       'list_checkins',
       'list_clips',
