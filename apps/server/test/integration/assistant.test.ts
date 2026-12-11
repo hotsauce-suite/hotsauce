@@ -266,6 +266,29 @@ describe('the assistant with a scripted model', () => {
     expect(model.requests[0]?.system).toContain('Ask Hotsauce')
   })
 
+  it('tells the model which screen the member is on and to answer how-to questions from how_to (G12, G13)', async () => {
+    const model = new Scripted([[{ name: 'how_to', input: { question: 'delete a task' } }]])
+    await start({}, { assistantModel: model })
+    const { events } = await ask(ALICE, CONV, 'how do I delete this?', {
+      screen: { app: 'Tasks', path: '/tasks/today', device: 'mac' },
+    })
+    const first = JSON.stringify(model.requests[0]?.messages[0])
+    expect(first).toContain('<screen>The member is on Tasks (/tasks/today)')
+    expect(model.requests[0]?.system).toContain('how_to')
+    expect(model.requests[0]?.tools.map((t) => t.name)).toContain('how_to')
+    const result = events.find((e) => e.type === 'tool_result')
+    expect(result?.isError).toBe(false)
+    expect(JSON.stringify(model.requests[1]?.messages.at(-1))).toContain('Delete task')
+  })
+
+  it('refuses a screen it does not know', async () => {
+    await start()
+    const { status } = await ask(ALICE, CONV, 'hi', {
+      screen: { app: 'Tasks', path: '/tasks', device: 'toaster' },
+    })
+    expect(status).toBe(400)
+  })
+
   it('never fetches the web, and sharing or publishing waits for Confirm', async () => {
     const model = new Scripted([
       [

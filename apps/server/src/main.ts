@@ -16,9 +16,10 @@ import { legacyHostRedirect } from './legacyHosts.js'
 import { assetType, MAC_APP_INFO, MacAppDownloads, releaseAsset } from './macApp.js'
 import { OrgStore } from './org/store.js'
 import { createServices, loadEnvFile } from './services.js'
-import { rebuildRegistryFromClones } from './spaces/index.js'
+import { rebuildRegistryFromClones, TEAM_SPACE } from './spaces/index.js'
 import { ensurePushKeys, openStateMirror } from './state/index.js'
 import { attachWebSocket, Poller } from './sync/index.js'
+import { writeTeamCopy } from './ui-guide/teamCopy.js'
 
 // apps/server/{src,dist}/main.{ts,js} → apps/web/dist, whatever the working directory.
 const WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url))
@@ -105,6 +106,14 @@ async function main(): Promise<void> {
   services.updates.reconcile()
   services.updates.startTimer()
   services.backups?.start()
+  // The team space's copy of the UI guide follows this release (docs/PLAN-ui-guide.md G14).
+  void writeTeamCopy({
+    git,
+    syncer,
+    committer: { name: config.HOTSAUCE_COMMITTER_NAME, email: config.HOTSAUCE_COMMITTER_EMAIL },
+    product: config.PRODUCT_NAME,
+    team: TEAM_SPACE,
+  }).catch((err: unknown) => console.error(`ui-guide: could not write the team copy: ${err}`))
 
   const app = new Hono()
   // Once shutdown starts, requests on still-open connections are refused (the client retries

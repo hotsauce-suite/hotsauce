@@ -1,3 +1,4 @@
+import type { Screen } from '../components/assistant/screen'
 // Client for `/api/assistant` (docs/PLAN-assistant.md). Answers stream as Server-Sent Events.
 
 import { apiUrl, getAuthHeaders, HotsauceApiError, request, toApiError } from './client'
@@ -104,7 +105,7 @@ export function newConversationId(): string {
  */
 export async function askAssistant(
   conversationId: string,
-  body: { text: string; context?: PageContext; tz?: string },
+  body: { text: string; context?: PageContext; tz?: string; screen?: Screen },
   onEvent: (event: AssistantEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {

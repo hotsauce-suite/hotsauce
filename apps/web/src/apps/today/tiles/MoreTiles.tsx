@@ -25,13 +25,13 @@ import { Card, Empty } from './Card'
 /** Lists in tiles stop here; the app itself has the rest. */
 export const TILE_LIST_LIMIT = 8
 
-type Loaded<T> = { kind: 'loading' } | { kind: 'error' } | { kind: 'done'; value: T }
+export type Loaded<T> = { kind: 'loading' } | { kind: 'error' } | { kind: 'done'; value: T }
 
 /**
  * Loads per `key`, and again quietly (keeping what's shown) whenever `refresh` changes, so these
  * tiles stay as current as the rest of Today.
  */
-function useLoad<T>(load: () => Promise<T>, key: string, refresh = 0): Loaded<T> {
+export function useLoad<T>(load: () => Promise<T>, key: string, refresh = 0): Loaded<T> {
   const [state, setState] = useState<Loaded<T>>({ kind: 'loading' })
   const shownKey = useRef<string | null>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` names what `load` reads
@@ -56,7 +56,7 @@ function useLoad<T>(load: () => Promise<T>, key: string, refresh = 0): Loaded<T>
   return state
 }
 
-function Loading<T>({
+export function Loading<T>({
   state,
   failed,
   children,

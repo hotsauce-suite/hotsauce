@@ -1,0 +1,56 @@
+---
+about: The Mac app: its menus, Dock menu, menu bar bottle, dictation, call notes and screenshots.
+help: https://hotsauce.work/help/mac-app.html
+---
+# Mac app
+
+The Mac app puts Hotsauce in its own window and menu bar, dictates into any app, records any call and takes screenshots. Everything in this guide works in its window too; this page covers what only the Mac app has.
+
+## Get the Mac app
+
+1. Click your initials or photo at the bottom of the left bar → **Get the Mac app**, or open Settings → [Apps](/settings/apps).
+2. Open the download and drag Hotsauce into Applications. Sign in with Google when it asks.
+3. Allow what the setup window lists: microphone, Accessibility, Location and Notifications. Help → Check Permissions… opens it again; Help → Run Setup Again… starts over without signing you out.
+
+## The menu bar menus
+
+- **Hotsauce**: About, Check for Updates…, Settings… (⌘ ,), Switch Workspace…, Open at Login, Show in Menu Bar, Restart Hotsauce, Services, Hide Hotsauce, Hide Others, Show All, Quit Completely (⌥ ⌘ Q) and Quit Hotsauce (⌘ Q, which keeps it running in the menu bar).
+- **File**: Take Screenshot, Edit Last Screenshot, Recent Screenshots (No screenshots yet until you take one), Share Screenshot, Export… (⌘ ⇧ E, the open doc as Word or PDF), Move to Folder… (⌘ ⇧ M, files the open meeting note) and Close Window.
+- **Edit**: Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Delete and Select All.
+- **View**: Reload Page, Actual Size, Zoom In, Zoom Out, Present (⌥ ⌘ P, the open doc as slides) and Enter Full Screen.
+- **Go**: Back, Forward, Home, Year in Review, then every app; ⌘ 1 to ⌘ 9 open the first nine.
+- **Music**: play, pause and pick the background music.
+- **Window**: Minimize, Zoom, Hotsauce and Bring All to Front.
+- **Help**: Hotsauce Help, Keyboard Shortcuts, Chrome Extension…, Send Feedback…, Dictate…, Check Permissions…, Run Setup Again… and Hotsauce on GitHub.
+
+## The menu bar bottle and the Dock menu
+
+1. Click the bottle in the menu bar, or right-click the Hotsauce icon in the Dock.
+2. Pick New Task, Save Link (it offers the link you copied), Ask or Ramble Tasks. Recipes runs a saved Ask question.
+3. The bottle’s menu also has Needs you, Mode (Clean up or Literal), Hotkey (which key you hold to dictate), Music and Dictate….
+
+## Dictate in any app
+
+Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → [This Mac](/settings/mac).
+
+## Take notes on any call
+
+When a call starts in Zoom, Teams, Slack, Meet or anything else, a Meeting detected card offers Take notes. It records the whole Mac’s audio.
+
+## Move a meeting note into a folder
+
+Open the meeting note → File → Move to Folder… → pick the folder.
+
+## Export or present a doc
+
+File → Export… saves the open doc or meeting note as Word or PDF. View → Present shows it as slides; with a second display, the slides go there and your notes stay on the laptop.
+
+## Take and share a screenshot
+
+1. Press ⌥ ⇧ 4 (or File → Take Screenshot). Drag an area, click a window, or click the desktop for the whole screen.
+2. In the preview, Edit marks it up and Share uploads it and copies a link.
+3. File → Edit Last Screenshot and Recent Screenshots reopen recent shots; File → Share Screenshot shares the one being edited.
+
+## Update the Mac app
+
+It updates itself: press Restart to update when it offers. Hotsauce → Check for Updates… checks now.

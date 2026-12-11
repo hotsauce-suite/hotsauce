@@ -1,4 +1,4 @@
-import { defaultTodayLayout } from '@hotsauce/format'
+import type { TodayLayout, TodayTileKind } from '@hotsauce/format'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
@@ -13,8 +13,19 @@ import { isoDate, weekDays } from './tiles/MoreTiles'
 
 // These are about arranging Today, for a member who has already hidden Getting started
 // (its own tests: tiles/StartTile.test.tsx).
+// Today as it was before Quick actions joined the default: a fixed layout, so these arranging
+// tests don't move when the default changes (the default itself: packages/format today.test.ts).
+const t = (kind: TodayTileKind) => ({ id: kind, kind })
+const CLASSIC: TodayLayout = {
+  schema: 1,
+  columns: [
+    [t('checkins'), t('meetings'), t('tasks'), t('action-items')],
+    [t('notes'), t('docs'), t('brief')],
+  ],
+}
+
 beforeEach(async () => {
-  await todayApi.saveLayout(defaultTodayLayout())
+  await todayApi.saveLayout(CLASSIC)
 })
 
 const tileIds = (column: 0 | 1) =>
@@ -119,8 +130,9 @@ describe('Today tiles: editing (E1–E3)', () => {
 
     await userEvent.click(screen.getByTestId('today-edit'))
     await userEvent.click(screen.getByTestId('today-reset'))
-    // The default, with For you offered on top (comments plan R13).
+    // The default, with For you offered on top (comments plan R13) and Quick actions (R3).
     expect(tileIds(0)).toEqual(['for-you', 'checkins', 'meetings', 'tasks', 'action-items'])
+    expect(tileIds(1)).toEqual(['quick', 'notes', 'docs', 'brief'])
   })
 
   it('E3: a failed save says so and stays in edit mode', async () => {

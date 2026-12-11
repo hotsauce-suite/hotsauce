@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "version": "0.89.0",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Today: a Quick actions tile with one-click Start meeting, Dictate, New doc and Ask (tick Record a clip and New note too in Edit Today)."
+        },
+        {
+          "text": "Today: new tiles in Add tile: Reading list, A highlight to revisit, Pinned note (tick its checklist right on Today) and Briefcast."
+        },
+        {
+          "text": "The new tiles work there too, since it shows the web app; Start meeting uses the Mac's own recording as before.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.88.3",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Today: snow no longer settles in a line across the Add tile menu."
+        },
+        {
+          "text": "Today: the picture dropdown in Edit Today reads \"Picture: Sky\" instead of \"Sky Sky\"."
+        },
+        {
+          "text": "The tour video on hotsauce.work is a new six-minute walkthrough of the web app and the Mac app."
+        }
+      ]
+    },
+    {
       "version": "0.88.2",
       "date": "2026-12-11",
       "notes": [
