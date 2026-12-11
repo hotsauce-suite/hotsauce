@@ -1,7 +1,7 @@
 # Today's sky
 
 ## Status
-R10 to R17 (the sky in 3D) in progress, Dec 11 2026, branch `claude/project-thread-31mjis`.
+R10 to R17 (the sky in 3D) shipped in 0.88.0 (2026-12-11, #281); Morgan said yes to all four questions.
 R1 to R8 shipped in 0.56.0 (2026-11-19, #199); Morgan said yes to every recommendation. R9
 ("Follow the sun") follows in its own PR, after the account menu's light/dark switch (#197).
 
