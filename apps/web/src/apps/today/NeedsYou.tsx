@@ -138,6 +138,7 @@ export function NeedsYou() {
     <section
       aria-labelledby="needs-you-title"
       data-testid="needs-you"
+      data-snow-ledge
       className="mb-5 rounded-2xl border border-ash bg-paper-raised/60 px-4 py-3 md:px-5"
     >
       <div className="flex items-center gap-2">

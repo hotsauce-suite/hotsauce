@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { useSeason } from '../components/seasonal/useSeason'
 import { CHEER, reducedMotion, useDelight } from '../lib/delight'
-import { THEME_CHOSEN } from '../lib/theme'
+import { showingDark, THEME_CHOSEN } from '../lib/theme'
 import { useRailTip } from './RailTip'
 
 /** The pepper sleeps from ten at night to six in the morning, by the device's clock. */
@@ -25,19 +25,6 @@ export function greeting(now: Date, name: string | undefined): { title: string; 
   return {
     title: first ? `${part}, ${first}` : part,
     about: 'Pepper hops when you finish a task or a recording.',
-  }
-}
-
-/** Whether the page is showing a dark look: a dark theme, or the device's dark mode on Auto. */
-function showingDark(): boolean {
-  const root = document.documentElement
-  const theme = root.getAttribute('data-theme')
-  if (theme === 'dark' || root.getAttribute('data-scheme') === 'dark') return true
-  if (theme) return false
-  try {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches
-  } catch {
-    return false
   }
 }
 

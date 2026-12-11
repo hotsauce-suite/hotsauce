@@ -68,6 +68,7 @@ Small, quiet touches that make Hotsauce feel like it knows the time of year. Web
 - **S14** Flakes are small (1.4 to 2.9 pixels) and most pass behind the panels: only about one in
   eight shows in front of a panel, and a flake shows again just above a panel's top edge as it
   lands. Checked in a real browser (`Snow3D.tsx`; jsdom has no 3D).
+- **S15** On a light page the snow shows: flakes take a slate tint and are a little bigger, and drifts get a firm outline and a darker shadow; dark pages keep white snow. It follows a change of look while it snows. Needs you on Today is a ledge too. Test: `Snowfall.test.tsx` (S15).
 
 ## Pieces
 - `apps/web/src/lib/seasons.ts`: dates, hemisphere, the stored choice and the look in effect.
