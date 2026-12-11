@@ -30,6 +30,8 @@ public enum MacSettingsBridge {
         case keepMicReady(Bool)
         /// A mouse side button as the dictation key (R15).
         case mouseButton(MouseButton)
+        /// The Needs you count on the Dock and menu bar icons (docs/PLAN-needs-you.md R8).
+        case needsYouCount(Bool)
     }
 
     /// One of the Mac's microphones, as Settings lists it.
@@ -120,6 +122,7 @@ public enum MacSettingsBridge {
         case "screenshotPreview": return flag(value).map(Change.screenshotPreview)
         case "quietAudio": return string(value).flatMap(QuietAudio.init(rawValue:)).map(Change.quietAudio)
         case "keepMicReady": return flag(value).map(Change.keepMicReady)
+        case "needsYouCount": return flag(value).map(Change.needsYouCount)
         case "mouseButton": return string(value).flatMap(MouseButton.init(rawValue:)).map(Change.mouseButton)
         case "historyDays":
             guard let days = number(value), historyDays.contains(days) else { return nil }
@@ -179,6 +182,8 @@ public enum MacSettingsBridge {
         public var keepMicReady = true
         /// A mouse side button as the dictation key (R15).
         public var mouseButton: MouseButton = .off
+        /// The Needs you count on the Dock and menu bar icons (docs/PLAN-needs-you.md R8).
+        public var needsYouCount = true
 
         public struct Screenshots: Equatable, Sendable {
             public var shortcut: ScreenshotShortcut
@@ -237,6 +242,7 @@ public enum MacSettingsBridge {
             reply["quietAudio"] = quietAudio.rawValue
             reply["keepMicReady"] = keepMicReady
             reply["mouseButton"] = mouseButton.rawValue
+            reply["needsYouCount"] = needsYouCount
             return reply
         }
 

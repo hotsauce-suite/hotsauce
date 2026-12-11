@@ -365,6 +365,26 @@ describe('Keep the mic ready (docs/PLAN-dictate-polish.md R10)', () => {
   })
 })
 
+describe('Show the Needs you count (docs/PLAN-needs-you.md R8)', () => {
+  it('turns the Dock and menu bar count off on the Mac', async () => {
+    const mac = new FakeMac()
+    show(mac)
+    await ready()
+    const count = screen.getByTestId('mac-needsYouCount')
+    expect(count).toBeChecked()
+    await userEvent.click(count)
+    expect(mac.requests).toContainEqual({ type: 'set', key: 'needsYouCount', value: false })
+    await waitFor(() => expect(screen.getByTestId('mac-needsYouCount')).not.toBeChecked())
+  })
+
+  it('is left out for an app that predates it', async () => {
+    const mac = new FakeMac({ ...defaultMacSettings(), needsYouCount: null })
+    show(mac)
+    await ready()
+    expect(screen.queryByTestId('mac-needsYouCount')).toBeNull()
+  })
+})
+
 describe('Dictate with a mouse button (docs/PLAN-dictate-polish.md R15)', () => {
   it('picks a side button on the Mac', async () => {
     const mac = new FakeMac()
