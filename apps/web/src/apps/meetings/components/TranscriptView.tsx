@@ -1,4 +1,11 @@
-import { type ReactNode, useLayoutEffect, useMemo, useRef } from 'react'
+import {
+  type ReactNode,
+  type Ref,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react'
 import { Icon } from '../../../components/Icon'
 import { IconButton } from '../../../components/TopBar'
 import { formatClock } from '../format'
@@ -39,7 +46,7 @@ export function ViewSwitch({
         }`}
       >
         <Icon name={icon} className="size-4" />
-        {label}
+        <span className="max-sm:sr-only">{label}</span>
       </button>
     )
   }
@@ -99,7 +106,7 @@ export function TranscriptTools({
               onQuery(null)
             }
           }}
-          className="h-8 w-40 min-w-0 rounded-lg border border-ash bg-paper-raised px-2.5 text-sm text-ink placeholder:text-ink-faint focus:border-ember focus:outline-none sm:w-56"
+          className="h-8 w-full min-w-0 max-w-56 flex-1 rounded-lg border border-ash bg-paper-raised px-2.5 text-sm text-ink placeholder:text-ink-faint focus:border-ember focus:outline-none sm:w-56"
         />
       ) : null}
       <IconButton
@@ -160,11 +167,14 @@ function Dots() {
 export function TranscriptView({
   groups,
   query = '',
+  ref,
 }: {
   groups: readonly TranscriptGroup[]
   query?: string
+  ref?: Ref<HTMLDivElement>
 }) {
   const list = useRef<HTMLDivElement>(null)
+  useImperativeHandle(ref, () => list.current as HTMLDivElement)
   const atBottom = useRef(true)
   const needle = query.trim()
   const shown = useMemo(
@@ -177,21 +187,24 @@ export function TranscriptView({
     [groups, needle],
   )
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: follows each new line.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follows each new line, not a Find change.
   useLayoutEffect(() => {
     const el = list.current
     if (el && atBottom.current && !needle) el.scrollTop = el.scrollHeight
-  }, [groups, needle])
+  }, [groups])
 
   return (
     <div
       ref={list}
       data-testid="transcript-view"
+      // Scrolls by keyboard, and takes focus when the view opens.
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable.
+      tabIndex={0}
       onScroll={(event) => {
         const el = event.currentTarget
         atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_PX
       }}
-      className="min-h-0 flex-1 overflow-y-auto px-3 pb-8 md:px-6"
+      className="min-h-0 flex-1 overflow-y-auto px-3 pb-8 focus:outline-none md:px-6"
     >
       <ol aria-live="polite" aria-label="Live transcript" className="mx-auto max-w-3xl">
         {groups.length === 0 ? (

@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { meetingsApi } from '../../api/meetings'
@@ -103,6 +103,20 @@ describe('Live meeting page', () => {
       expect(window.hotsauceLiveTranscript?.toggle()).toBe(true)
     })
     expect(screen.getByTestId('view-transcript').getAttribute('aria-pressed')).not.toBe(before)
+  })
+
+  it('moves focus with the view, so typing after a switch goes into the notes', async () => {
+    const session = await startLive()
+    renderApp(`/meetings/live/${session.id}`)
+    const notepad = await screen.findByTestId('live-notepad')
+    await userEvent.click(screen.getByTestId('view-transcript'))
+    expect(screen.getByTestId('transcript-view')).toHaveFocus()
+    await userEvent.click(screen.getByTestId('view-notes'))
+    expect(within(notepad).getByTestId('editor-content')).toHaveFocus()
+    // R9: leaving the page takes the Mac menu's hook away.
+    expect(window.hotsauceLiveTranscript).toBeDefined()
+    cleanup()
+    expect(window.hotsauceLiveTranscript).toBeUndefined()
   })
 
   it('copies the transcript and finds words in it', async () => {

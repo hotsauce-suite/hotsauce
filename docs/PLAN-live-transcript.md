@@ -2,7 +2,7 @@
 
 ## Status
 
-2026-12-11: building on the recommended answers (thread "Show live transcript in Meetings").
+2026-12-11: built (web + Mac app) on the recommended answers, review fixes in (focus, split-final order, phone width, help pages). PR #288.
 
 ## What it is
 
@@ -23,7 +23,10 @@ View → Show Transcript.
   first time (m:ss, h:mm:ss past an hour) beside it, the text in one soft bubble. A partial
   (words still arriving) shows faint, with animated dots.
 - **Copy** copies the transcript so far as plain text, one "label (m:ss): text" line per group.
-- **Find** filters to groups containing the words and highlights them; Esc clears it.
+- **Find** filters to groups containing the words and highlights them; Esc in the Find box closes it.
+- **Focus** follows the view: Notes puts the cursor back in the notepad, Transcript focuses the transcript.
+- **Order**: a final Deepgram splits by speaker keeps its later runs right after its first (`applySegment`).
+- **Phones**: the switch shows icons only below `sm`. Ctrl+Alt+T is taken by some Linux desktops; Mac first.
 - **Shortcut** ⌥⌘T flips Notes and Transcript (⇧⌘T is the browser's reopen-tab).
 - **Saved notes** keep the transcript panel beside the note (not this thread).
 - **Mac app**: View → Show Transcript (⌥⌘T) while a meeting records, through

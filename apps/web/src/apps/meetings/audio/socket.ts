@@ -56,7 +56,14 @@ export function applySegment(
     ? list.findIndex((s) => s.final && s.track === segment.track && s.at === segment.at)
     : -1
   if (index === -1) index = list.findIndex((s) => !s.final && s.track === segment.track)
-  if (index === -1) return [...list, segment]
+  if (index === -1) {
+    // A final split by speaker settles its partial with its first run; the later runs belong
+    // right after it, not after lines the other track said since (docs/PLAN-live-transcript.md R1).
+    const last = list.findLastIndex((s) => s.track === segment.track)
+    const later = last === -1 ? [] : list.slice(last + 1)
+    if (!segment.final || !later.some((s) => s.at > segment.at)) return [...list, segment]
+    return [...list.slice(0, last + 1), segment, ...later]
+  }
   const next = list.slice()
   next[index] = segment
   return next

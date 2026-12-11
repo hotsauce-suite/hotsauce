@@ -108,6 +108,18 @@ describe('applySegment', () => {
     expect(list).toHaveLength(3)
   })
 
+  it('keeps a split final’s later runs beside its first, before what the other track said since', () => {
+    let list = applySegment([], seg('them', 0, 'so', false))
+    list = applySegment(list, seg('me', 3_000, 'right', true))
+    // Deepgram splits the settled line by speaker: run 1 settles the partial, run 2 follows it.
+    list = applySegment(list, seg('them', 0, 'so the plan', true))
+    list = applySegment(list, seg('them', 1_500, 'sounds good', true))
+    expect(list.map((s) => s.text)).toEqual(['so the plan', 'sounds good', 'right'])
+    // A later line on the track still goes at the end.
+    list = applySegment(list, seg('them', 5_000, 'next', true))
+    expect(list.at(-1)?.text).toBe('next')
+  })
+
   it('replaces a replayed final instead of repeating it', () => {
     const once = applySegment([seg('me', 0, 'hello', true)], seg('me', 0, 'hello', true))
     expect(once).toHaveLength(1)

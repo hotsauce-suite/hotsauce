@@ -41,6 +41,7 @@ export function LiveTranscript({
   onToggle,
   floating = false,
   myName,
+  switchesView = false,
 }: {
   segments: readonly TranscriptSegment[]
   expanded: boolean
@@ -50,6 +51,8 @@ export function LiveTranscript({
   floating?: boolean
   /** Labels lines as the live meeting does ("Dana Lee’s mic"); left out, the raw speaker. */
   myName?: string | null
+  /** The live meeting: the button switches its view rather than expanding a panel. */
+  switchesView?: boolean
 }) {
   const list = useRef<HTMLOListElement>(null)
   const atBottom = useRef(true)
@@ -101,7 +104,7 @@ export function LiveTranscript({
         <button
           type="button"
           onClick={onToggle}
-          aria-expanded="false"
+          aria-expanded={switchesView ? undefined : false}
           className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm text-ink-soft hover:bg-paper-sunk hover:text-ink"
         >
           <Icon name="transcript" />

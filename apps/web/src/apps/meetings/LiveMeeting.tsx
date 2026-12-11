@@ -201,6 +201,19 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   // Notes | Transcript (docs/PLAN-live-transcript.md R3); the notepad stays mounted under it.
   const [view, setView] = useState<View>('notes')
   const [find, setFind] = useState<string | null>(null)
+  const notepadRef = useRef<HTMLDivElement>(null)
+  const transcriptRef = useRef<HTMLDivElement>(null)
+  // Focus follows the view, so typing after a switch never lands on the page's one-key shortcuts
+  // or in the hidden notepad. CodeMirror keeps its cursor across the hide.
+  const firstView = useRef(true)
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false
+      return
+    }
+    if (view === 'notes') notepadRef.current?.querySelector<HTMLElement>('.cm-content')?.focus()
+    else transcriptRef.current?.focus()
+  }, [view])
   const flipView = useCallback(
     () => void setView((v) => (v === 'notes' ? 'transcript' : 'notes')),
     [],
@@ -448,6 +461,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
       />
       <div className="flex min-h-0 flex-1 flex-col">
         <div
+          ref={notepadRef}
           data-testid="live-notepad"
           hidden={view !== 'notes'}
           className="relative min-h-0 flex-1"
@@ -472,11 +486,12 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           />
         </div>
         {view === 'transcript' ? (
-          <TranscriptView groups={groups} query={find ?? ''} />
+          <TranscriptView ref={transcriptRef} groups={groups} query={find ?? ''} />
         ) : (
           <LiveTranscript
             segments={segments}
             expanded={false}
+            switchesView
             myName={myName}
             onToggle={() => setView('transcript')}
           />
