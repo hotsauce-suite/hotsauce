@@ -9,7 +9,7 @@ export function SkyScenePicker() {
   const scene = useSkyScene()
   return (
     <label className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-ash-strong px-2 text-sm text-ink hover:border-ember">
-      <span className="hidden sm:inline text-ink-soft">Sky</span>
+      <span className="hidden sm:inline text-ink-soft">Picture</span>
       <select
         value={scene}
         onChange={(e) => writeSkyScene(e.target.value as SkyScene)}
