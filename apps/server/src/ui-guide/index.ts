@@ -177,7 +177,7 @@ export function teamCopy(product: string, files: readonly GuideFileData[] = GUID
   const toc = files.map((f) => `- ${f.title}: ${f.about}`).join('\n')
   return [
     `# How to use ${name}`,
-    `> ${name} keeps this page up to date itself after each update, and any edit made here is replaced. Ask can answer from it too: press ⌘J (Ctrl+J on Windows) and ask "how do I…".`,
+    `> ${name} keeps this page up to date itself: a release that changes the guide replaces it, edits included. Ask can answer from it too: press ${renderKeys('{key:global.assistant}', 'both')} and ask "how do I…".`,
     toc,
     ...files.map((f) => renderFile(f, 'both', 2)),
   ]

@@ -12,7 +12,7 @@ Click Boards in the left bar, or press {key:go.boards}. It opens [Boards](/board
 
 ## Make a board
 
-Press New board under Personal boards or Team boards.
+Press New board under Personal boards, or New team board under Team boards.
 
 ## Rename a board
 

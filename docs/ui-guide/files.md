@@ -18,11 +18,11 @@ Files keeps uploaded files such as PDFs, decks, spreadsheets and pictures, with 
 
 ## Rename a file
 
-Hover the file → ⋯ (More for …) → **Rename** → type the name → save. Or open the file → **More** → **Rename**.
+Hover the file → ⋯ (More for …) → **Rename** → type the name → Rename. Or open the file → **More** → **Rename**.
 
 ## Move a file to a folder or to Team
 
-1. Hover the file → ⋯ → **Move to folder** → pick the folder.
+1. Hover the file → ⋯ → **Move to folder** → type the folder path (like Contracts/2026) → Move.
 2. The same menu has Move to Team files (or Move to Personal files).
 
 ## Share a file

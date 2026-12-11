@@ -21,8 +21,8 @@ Open it and change its Form title.
 
 ## Share a form
 
-1. Open the form → **Copy link**, and send the link.
-2. **Open the form** shows it as people will see it.
+1. Open the form → Share (on a phone, **More**) → **Copy link**, and send the link.
+2. Open (on a phone, **More** → **Open the form**) shows it as people will see it.
 3. Settings (Form settings) chooses who can answer.
 
 ## See and download the answers

@@ -77,5 +77,18 @@ describe('area, contents and the team copy', () => {
   it('ships a guide for every area, each with sections (the real one)', () => {
     expect(contents()).toContain('Meetings:')
     expect(area('Tasks')).toContain('Delete a task')
+    expect(howTo('how do I delete a meeting note')[0]).toMatchObject({
+      area: 'Meetings',
+      heading: 'Delete a meeting note',
+    })
+    expect(howTo('move a note to the team')[0]).toMatchObject({
+      area: 'Notes',
+      heading: 'Move a note to Team',
+    })
+    expect(howTo('restore a deleted doc')[0]).toMatchObject({
+      area: 'Docs',
+      heading: 'Restore a deleted doc',
+    })
+    expect(howTo('new whiteboard')[0]?.area).toBe('Boards')
   })
 })

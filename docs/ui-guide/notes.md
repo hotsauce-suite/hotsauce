@@ -30,7 +30,7 @@ Select it and press {key:notes.archive}, or use Archive in its tools. Archived n
 
 ## Move a note to Team
 
-Open the note → **Move to Team**. Team notes are shared with everyone.
+Open the note → the share icon in its tools → **Move to Team**. Team notes are shared with everyone.
 
 ## Share a note
 
@@ -38,13 +38,13 @@ Open the note → the share icon in its tools → **Share read-only link**. The 
 
 ## Delete a note
 
-1. Open the note → **Delete note**. Or use Delete on its card.
+1. Open the note → **More** → **Delete note**. Or hover its card and press Delete.
 2. It goes to [Trash](/notes/trash).
 
 ## Restore a deleted note
 
 1. Open [Trash](/notes/trash) in the Notes sidebar.
-2. Find the note → Restore. It goes back to your notes.
+2. Hover the note → Restore. It goes back where it was (your notes, or the archive).
 3. Notes in Trash are deleted for good after 30 days. Delete forever removes one now; it stays in the history.
 
 ## Attach a file

@@ -34,7 +34,7 @@ const components: Components = {
     const target = hotsauceTarget(href)
     if (target) return <Link to={fileUrl(target.space, target.path)}>{children}</Link>
     // A screen of the app, as the UI guide links them ("[Trash](/notes/trash)").
-    if (/^\/(?!\/)/.test(href)) return <Link to={href}>{children}</Link>
+    if (/^\/(?![/\\])/.test(href)) return <Link to={href}>{children}</Link>
     return (
       <a href={href} target="_blank" rel="noopener noreferrer">
         {children}

@@ -26,7 +26,7 @@ Making or changing a doc, task or note happens at once, with Undo under the answ
 
 ## Confirm a delete, move, share or publish
 
-Deleting or moving a file, turning on a read-only link and publishing a page wait for you: press **Confirm** in the panel, or Cancel.
+Deleting or moving a file, turning on a read-only link and publishing a page wait for you: press **Confirm** in the panel. If you don’t, nothing happens.
 
 ## Past conversations
 

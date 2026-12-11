@@ -32,7 +32,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Troubleshooting',
-        body: '### Where did my deleted note go?\n\n1. A note (in Notes) goes to [Trash](/notes/trash), in the Notes sidebar, for 30 days.\n2. Open Trash → find the note → **Restore**. It goes back to the notes list where it was.\n3. A deleted doc, task, table, form or file goes to its space’s trash folder. There is no Trash screen for these yet: ask Ask (press {key:global.assistant}) “restore the doc I deleted called …” and it brings it back to the folder it was in, with Undo.\n\n### How do I undo?\n\n1. While typing in a doc or meeting note, press {key:docs.undo}; {key:docs.redo} redoes.\n2. Just deleted a task? Press Undo on the message at the bottom of the screen.\n3. Want an older version of a doc or meeting note? Open it → **History** → pick a version → Restore.\n4. Something Ask changed? Press Undo under its answer in the Ask panel.\n\n### Where is the history of a file?\n\n1. Open the doc or meeting note.\n2. Press **History** at the top (on a phone, **More** → **History**).\n3. Pick a version to see it, then Restore to go back to it. Restoring makes a new version, so nothing is lost.\n4. For any other file, ask Ask “show me the history of …”.\n\n### I can’t find a button\n\n1. On a phone, look under **More** (the three dots) at the top of the page.\n2. Press {key:global.commandK} and type what you want to do.\n3. Ask Ask how to do it: press {key:global.assistant} and type “how do I …”.',
+        body: '### Where did my deleted note go?\n\n1. A note (in Notes) goes to [Trash](/notes/trash), in the Notes sidebar, for 30 days.\n2. Open Trash → find the note → **Restore**. It goes back to the notes list where it was.\n3. A deleted doc, task, table, form or file goes to its space’s trash folder. There is no Trash screen for these yet: ask Ask (press {key:global.assistant}) “restore the doc I deleted called …” and it brings it back to the folder it was in, with Undo.\n\n### How do I undo?\n\n1. While typing in a doc or meeting note, press {key:docs.undo}; {key:docs.redo} redoes.\n2. Just ticked off a task? Press Undo on the message at the bottom of the screen.\n3. Want an older version of a doc or meeting note? Open it → **History** → pick a version → Restore.\n4. Something Ask changed? Press Undo under its answer in the Ask panel.\n\n### Where is the history of a file?\n\n1. Open the doc or meeting note.\n2. Press **History** at the top (on a phone, **More** → **History**).\n3. Pick a version to see it, then Restore to go back to it. Restoring makes a new version, so nothing is lost.\n4. For any other file, ask Ask “show me the history of …”.\n\n### I can’t find a button\n\n1. On a phone, look under **More** (the three dots) at the top of the page.\n2. Press {key:global.commandK} and type what you want to do.\n3. Ask Ask how to do it: press {key:global.assistant} and type “how do I …”.',
       },
       {
         heading: 'When Ask does it for you',
@@ -139,11 +139,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Get back an older version',
-        body: '1. Open the doc → **History** at the top.\n2. Pick a version, then Restore. This adds a new version, so nothing is lost.\n3. **Save version** at the top names the current version so it is easy to find later.',
+        body: '1. Open the doc → **History** at the top (on a phone, **More** → **History**).\n2. Pick a version, then Restore. This adds a new version, so nothing is lost.\n3. **Save version** at the top names the current version so it is easy to find later.',
       },
       {
         heading: 'Share a doc',
-        body: '1. Open the doc → Share at the top.\n2. **Copy link** copies a link for people in your organization.\n3. **Share read-only link** → choose who can open it (People in your organization or Anyone with the link) and when the link ends → Make link and copy.\n4. Later: **Copy read-only link**, **Make a new read-only link**, or **Turn off read-only link**, from the same menu.\n5. **Copy as markdown** and **Copy as rich text** copy the text to paste elsewhere.',
+        body: '1. Open the doc → Share at the top.\n2. **Copy link** copies a link for people in your organization.\n3. **Share read-only link** → choose who can open it (People in your organization or Anyone with the link) and when the link ends → Make link and copy.\n4. Later, from the same menu: **Copy read-only link** or **Turn off read-only link**; once a link has ended, **Make a new read-only link**.\n5. **Copy as markdown** and **Copy as rich text** copy the text to paste elsewhere.',
       },
       {
         heading: 'Download as Word or PDF',
@@ -151,7 +151,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Present a doc as slides',
-        body: '1. Open the doc → **Present** at the top.\n2. Each heading starts a slide. Press Escape to stop.',
+        body: '1. Open the doc → **Present** at the top (on a phone, **More** → **Present**).\n2. Each heading starts a slide. Press Escape to stop.',
       },
       {
         heading: 'Folders',
@@ -188,7 +188,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Put a meeting note in a folder',
-        body: '1. Open the note → the folder button at the top → **Move to folder** → pick a folder.\n2. **New folder…** makes one; **Not in a folder** takes it out.\n3. In the Mac app, File → Move to Folder… does the same.\n4. A folder’s ⋯ in the sidebar has **Rename** and **Remove folder**. Removing a folder leaves its notes in place.',
+        body: '1. Open the note → **Move to folder** at the top → pick a folder.\n2. **New folder…** makes one; **Not in a folder** takes it out.\n3. In the Mac app, File → Move to Folder… does the same.\n4. A folder’s ⋯ in the sidebar has **Rename** and **Remove folder**. Removing a folder leaves its notes in place.',
       },
       {
         heading: 'Move a meeting note from Personal to Team',
@@ -241,7 +241,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Complete a task',
-        body: 'Tick its circle, or select it and press {key:tasks.complete}. Done tasks are in [Done](/tasks/done); tick again to reopen one.',
+        body: 'Tick its circle, or select it and press {key:tasks.complete}. Undo appears for a moment. Done tasks are in [Done](/tasks/done); tick again to reopen one.',
       },
       {
         heading: 'Rename a task',
@@ -257,11 +257,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Delete a task',
-        body: '1. Open the task → **Delete task** → Delete. Or select it in the list and press {key:tasks.delete}.\n2. It goes to the space’s trash, and its history stays.',
+        body: '1. Open the task → **More** (top right of the task) → **Delete task** → Delete. Or select it in the list and press {key:tasks.delete}, then Delete.\n2. It goes to the space’s trash, and its history stays.',
       },
       {
         heading: 'Restore a deleted task',
-        body: 'Press Undo on the message at the bottom of the screen right after deleting. Later, ask Ask (press {key:global.assistant}) “bring back the task I deleted called …”.',
+        body: 'There is no Undo or Trash screen for a deleted task. Ask Ask (press {key:global.assistant}) “bring back the task I deleted called …” and it puts it back where it was. (Undo on the message at the bottom of the screen takes back ticking a task off.)',
       },
       {
         heading: 'Move around the list',
@@ -302,7 +302,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Move a note to Team',
-        body: 'Open the note → **Move to Team**. Team notes are shared with everyone.',
+        body: 'Open the note → the share icon in its tools → **Move to Team**. Team notes are shared with everyone.',
       },
       {
         heading: 'Share a note',
@@ -310,11 +310,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Delete a note',
-        body: '1. Open the note → **Delete note**. Or use Delete on its card.\n2. It goes to [Trash](/notes/trash).',
+        body: '1. Open the note → **More** → **Delete note**. Or hover its card and press Delete.\n2. It goes to [Trash](/notes/trash).',
       },
       {
         heading: 'Restore a deleted note',
-        body: '1. Open [Trash](/notes/trash) in the Notes sidebar.\n2. Find the note → Restore. It goes back to your notes.\n3. Notes in Trash are deleted for good after 30 days. Delete forever removes one now; it stays in the history.',
+        body: '1. Open [Trash](/notes/trash) in the Notes sidebar.\n2. Hover the note → Restore. It goes back where it was (your notes, or the archive).\n3. Notes in Trash are deleted for good after 30 days. Delete forever removes one now; it stays in the history.',
       },
       {
         heading: 'Attach a file',
@@ -340,11 +340,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Rename a file',
-        body: 'Hover the file → ⋯ (More for …) → **Rename** → type the name → save. Or open the file → **More** → **Rename**.',
+        body: 'Hover the file → ⋯ (More for …) → **Rename** → type the name → Rename. Or open the file → **More** → **Rename**.',
       },
       {
         heading: 'Move a file to a folder or to Team',
-        body: '1. Hover the file → ⋯ → **Move to folder** → pick the folder.\n2. The same menu has Move to Team files (or Move to Personal files).',
+        body: '1. Hover the file → ⋯ → **Move to folder** → type the folder path (like Contracts/2026) → Move.\n2. The same menu has Move to Team files (or Move to Personal files).',
       },
       {
         heading: 'Share a file',
@@ -385,7 +385,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Make a board',
-        body: 'Press New board under Personal boards or Team boards.',
+        body: 'Press New board under Personal boards, or New team board under Team boards.',
       },
       {
         heading: 'Rename a board',
@@ -463,7 +463,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Share a form',
-        body: '1. Open the form → **Copy link**, and send the link.\n2. **Open the form** shows it as people will see it.\n3. Settings (Form settings) chooses who can answer.',
+        body: '1. Open the form → Share (on a phone, **More**) → **Copy link**, and send the link.\n2. Open (on a phone, **More** → **Open the form**) shows it as people will see it.\n3. Settings (Form settings) chooses who can answer.',
       },
       {
         heading: 'See and download the answers',
@@ -526,7 +526,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Answer a check-in',
-        body: 'Open it, type your answer and press {key:checkins.post} (or Post). The Dictate button lets you say it instead.',
+        body: 'Open it, type your answer and press Post answer (or {key:checkins.post}). The Dictate button lets you say it instead.',
       },
       {
         heading: 'Make a check-in',
@@ -534,15 +534,15 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Rename or change a check-in',
-        body: 'Open it → Settings (on a phone, **More** → Settings) → change the question, the people or the schedule. Paused stops it asking for now.',
+        body: 'Admins: open it → Settings (on a phone, **More** → Settings) → change the question, the people or the schedule. Paused stops it asking for now.',
       },
       {
         heading: 'Share the answers',
-        body: 'Everyone asked can read every answer on the check-in’s page. Settings can also post new answers to a chat room.',
+        body: 'Everyone asked can read every answer on the check-in’s page. In Settings, Summary goes to sends one summary once everyone has answered.',
       },
       {
         heading: 'Delete a check-in',
-        body: 'Open it → **More** → **Delete check-in**. It moves to the trash with its answers, and stays in the history.',
+        body: 'Admins: open it → **More** → **Delete check-in**. It moves to the trash with its answers, and stays in the history.',
       },
       {
         heading: "What you can't do here",
@@ -608,11 +608,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Rename or trim a clip',
-        body: 'Open the clip → **More** → **Rename**, or **Trim** to cut the start and end. Trim keeps the original so you can restore it.',
+        body: '- Rename: open the clip and press the pencil (Rename) beside its title.\n- Trim: press Trim at the top (on a phone, **More** → **Trim**) to cut the start and end. Trim keeps the original so you can restore it.',
       },
       {
         heading: 'Share a clip',
-        body: 'Open the clip → **Copy link**, or Share → **Share read-only link** for people outside. **Download** saves the video.',
+        body: 'Open the clip → Share (on a phone, **More**) → **Copy link**, or **Share read-only link** for people outside. **Download** saves the video.',
       },
       {
         heading: 'Delete a clip',
@@ -781,7 +781,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Confirm a delete, move, share or publish',
-        body: 'Deleting or moving a file, turning on a read-only link and publishing a page wait for you: press **Confirm** in the panel, or Cancel.',
+        body: 'Deleting or moving a file, turning on a read-only link and publishing a page wait for you: press **Confirm** in the panel. If you don’t, nothing happens.',
       },
       {
         heading: 'Past conversations',

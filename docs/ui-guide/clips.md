@@ -21,11 +21,12 @@ Click Clips in the left bar, or press {key:go.clips}. It opens [Clips](/clips).
 
 ## Rename or trim a clip
 
-Open the clip → **More** → **Rename**, or **Trim** to cut the start and end. Trim keeps the original so you can restore it.
+- Rename: open the clip and press the pencil (Rename) beside its title.
+- Trim: press Trim at the top (on a phone, **More** → **Trim**) to cut the start and end. Trim keeps the original so you can restore it.
 
 ## Share a clip
 
-Open the clip → **Copy link**, or Share → **Share read-only link** for people outside. **Download** saves the video.
+Open the clip → Share (on a phone, **More**) → **Copy link**, or **Share read-only link** for people outside. **Download** saves the video.
 
 ## Delete a clip
 

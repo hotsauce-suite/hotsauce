@@ -46,7 +46,7 @@ Most apps have two places: **Team**, shared with everyone in your organization, 
 ### How do I undo?
 
 1. While typing in a doc or meeting note, press {key:docs.undo}; {key:docs.redo} redoes.
-2. Just deleted a task? Press Undo on the message at the bottom of the screen.
+2. Just ticked off a task? Press Undo on the message at the bottom of the screen.
 3. Want an older version of a doc or meeting note? Open it → **History** → pick a version → Restore.
 4. Something Ask changed? Press Undo under its answer in the Ask panel.
 

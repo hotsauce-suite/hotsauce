@@ -12,7 +12,7 @@ Click Check-ins in the left bar, or press {key:go.checkins}. It opens [Check-ins
 
 ## Answer a check-in
 
-Open it, type your answer and press {key:checkins.post} (or Post). The Dictate button lets you say it instead.
+Open it, type your answer and press Post answer (or {key:checkins.post}). The Dictate button lets you say it instead.
 
 ## Make a check-in
 
@@ -20,15 +20,15 @@ Admins press New check-in, write the question, pick who is asked and how often, 
 
 ## Rename or change a check-in
 
-Open it → Settings (on a phone, **More** → Settings) → change the question, the people or the schedule. Paused stops it asking for now.
+Admins: open it → Settings (on a phone, **More** → Settings) → change the question, the people or the schedule. Paused stops it asking for now.
 
 ## Share the answers
 
-Everyone asked can read every answer on the check-in’s page. Settings can also post new answers to a chat room.
+Everyone asked can read every answer on the check-in’s page. In Settings, Summary goes to sends one summary once everyone has answered.
 
 ## Delete a check-in
 
-Open it → **More** → **Delete check-in**. It moves to the trash with its answers, and stays in the history.
+Admins: open it → **More** → **Delete check-in**. It moves to the trash with its answers, and stays in the history.
 
 ## What you can't do here
 

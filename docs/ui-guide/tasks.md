@@ -25,7 +25,7 @@ Tasks is your to-do list, with due dates, projects and the team’s shared tasks
 
 ## Complete a task
 
-Tick its circle, or select it and press {key:tasks.complete}. Done tasks are in [Done](/tasks/done); tick again to reopen one.
+Tick its circle, or select it and press {key:tasks.complete}. Undo appears for a moment. Done tasks are in [Done](/tasks/done); tick again to reopen one.
 
 ## Rename a task
 
@@ -43,12 +43,12 @@ Move it to Team (above), then set Assignee. Team tasks have comments at the bott
 
 ## Delete a task
 
-1. Open the task → **Delete task** → Delete. Or select it in the list and press {key:tasks.delete}.
+1. Open the task → **More** (top right of the task) → **Delete task** → Delete. Or select it in the list and press {key:tasks.delete}, then Delete.
 2. It goes to the space’s trash, and its history stays.
 
 ## Restore a deleted task
 
-Press Undo on the message at the bottom of the screen right after deleting. Later, ask Ask (press {key:global.assistant}) “bring back the task I deleted called …”.
+There is no Undo or Trash screen for a deleted task. Ask Ask (press {key:global.assistant}) “bring back the task I deleted called …” and it puts it back where it was. (Undo on the message at the bottom of the screen takes back ticking a task off.)
 
 ## Move around the list
 

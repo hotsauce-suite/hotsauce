@@ -45,7 +45,7 @@ There is no Trash screen for docs yet. Press {key:global.assistant} and ask “b
 
 ## Get back an older version
 
-1. Open the doc → **History** at the top.
+1. Open the doc → **History** at the top (on a phone, **More** → **History**).
 2. Pick a version, then Restore. This adds a new version, so nothing is lost.
 3. **Save version** at the top names the current version so it is easy to find later.
 
@@ -54,7 +54,7 @@ There is no Trash screen for docs yet. Press {key:global.assistant} and ask “b
 1. Open the doc → Share at the top.
 2. **Copy link** copies a link for people in your organization.
 3. **Share read-only link** → choose who can open it (People in your organization or Anyone with the link) and when the link ends → Make link and copy.
-4. Later: **Copy read-only link**, **Make a new read-only link**, or **Turn off read-only link**, from the same menu.
+4. Later, from the same menu: **Copy read-only link** or **Turn off read-only link**; once a link has ended, **Make a new read-only link**.
 5. **Copy as markdown** and **Copy as rich text** copy the text to paste elsewhere.
 
 ## Download as Word or PDF
@@ -64,7 +64,7 @@ There is no Trash screen for docs yet. Press {key:global.assistant} and ask “b
 
 ## Present a doc as slides
 
-1. Open the doc → **Present** at the top.
+1. Open the doc → **Present** at the top (on a phone, **More** → **Present**).
 2. Each heading starts a slide. Press Escape to stop.
 
 ## Folders

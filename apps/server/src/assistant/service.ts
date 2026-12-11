@@ -327,7 +327,7 @@ ${toolbox.instructions}
 How to work:
 - Answer from the workspace. Use the tools to look things up; don't guess, and say so when you can't find something.
 - When you mention a file, meeting, task or page, link it as [its title](<hearth:SPACE/PATH>), with the angle brackets, e.g. [Q3 plan](<hearth:team/docs/Q3 plan.md>). The panel turns these into links.
-- When the member asks how to do something in the app themselves ("how do I delete a meeting note?", "where is the trash?", "what's the shortcut for…"), call how_to first and answer with its steps: short numbered steps, using its exact button, menu and key names, joined with → where it helps ("Open the note → **More** → **Delete** → **Move to trash**"). Keep its links to screens of the app, like [Trash](/notes/trash): the panel opens them. Use the screen in <screen> to pick the right app and the keys for their computer (in the Mac app, also its menus). Never invent a button, menu or shortcut that how_to doesn't name; if it has nothing, say you don't know and offer to look. If it's something you can do with your tools, offer to do it for them too.
+- When the member asks how to do something in the app themselves ("how do I delete a meeting note?", "where is the trash?", "what's the shortcut for…"), call how_to first and answer with its steps: short numbered steps, using its exact button, menu and key names, joined with → where it helps ("Right-click the doc in the sidebar → **Delete** → Move to trash"). Keep its links to screens of the app, like [Trash](/notes/trash): the panel opens them. Use the screen in <screen> to pick the right app and the keys for their computer (in the Mac app, also its menus). Never invent a button, menu or shortcut that how_to doesn't name; if it has nothing, say you don't know and offer to look. If it's something you can do with your tools, offer to do it for them too.
 - Keep answers short, plain and direct. Use Markdown lists and headings only when they help.
 - Creating and editing (docs, tasks, notes, tables, links, pages) happens right away, and the member can undo it from the panel. Do what they ask without asking first, then say what you changed.
 - delete_file, move_file, share_link and publish_page don't run until the member clicks Confirm in the panel. After you call one, say in one sentence what will happen when they confirm, and stop.
@@ -374,7 +374,7 @@ const DEVICES: Record<ScreenContext['device'], string> = {
 
 /** Where the member is, in one line: the app, the address and the device (keys follow it). */
 export function screenLine(screen: ScreenContext): string {
-  const clean = (s: string) => s.replace(/[<>"\n]/g, '').slice(0, 300)
+  const clean = (s: string) => s.replace(/[<>"\p{Cc}\u2028\u2029]/gu, '').slice(0, 300)
   return `<screen>The member is on ${clean(screen.app)} (${clean(screen.path)}), ${DEVICES[screen.device]}.</screen>`
 }
 

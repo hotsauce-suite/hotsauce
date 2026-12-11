@@ -25,7 +25,7 @@ Open the note and change its title at the top. The name in the list follows.
 
 ## Put a meeting note in a folder
 
-1. Open the note → the folder button at the top → **Move to folder** → pick a folder.
+1. Open the note → **Move to folder** at the top → pick a folder.
 2. **New folder…** makes one; **Not in a folder** takes it out.
 3. In the Mac app, File → Move to Folder… does the same.
 4. A folder’s ⋯ in the sidebar has **Rename** and **Remove folder**. Removing a folder leaves its notes in place.

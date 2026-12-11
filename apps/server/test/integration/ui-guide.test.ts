@@ -108,7 +108,17 @@ describe('the team-space copy (G14)', () => {
     expect(first.content).toContain('⌘J (Ctrl+J on Windows)')
     expect(await writeTeamCopy(deps())).toBe('unchanged')
 
-    // Someone edited it: the next start puts the guide back.
+    expect(first.content).toMatch(/<!-- hotsauce-ui-guide [0-9a-f]{16} -->\n$/)
+
+    // A member's edit stays until a release brings a different guide…
+    const edited = first.content.replace('# How to use Hotsauce', '# How to use Hotsauce (ours)')
+    await services.git.commit(TEAM_SPACE, {
+      changes: [{ path: TEAM_COPY_PATH, content: edited }],
+      author: { name: 'Alice', email: ALICE },
+      message: 'edit',
+    })
+    expect(await writeTeamCopy(deps())).toBe('unchanged')
+    // …and a copy that lost its mark (or holds another guide) is replaced.
     await services.git.commit(TEAM_SPACE, {
       changes: [{ path: TEAM_COPY_PATH, content: '# Mine now\n' }],
       author: { name: 'Alice', email: ALICE },
