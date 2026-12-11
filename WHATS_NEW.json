@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.92.0",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Dictate on an iPhone: Settings → Apps → iPhone dictation connects your iPhone and walks you through a shortcut. Tap the back of the phone (or the Action Button), talk, and clean text lands on the clipboard to paste anywhere."
+        }
+      ]
+    },
+    {
       "version": "0.91.0",
       "date": "2026-12-11",
       "notes": [
