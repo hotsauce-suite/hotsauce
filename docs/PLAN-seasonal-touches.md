@@ -52,9 +52,11 @@ Small, quiet touches that make Hotsauce feel like it knows the time of year. Web
   over its own icon (nothing saved, the page says it again on every load). Tests:
   `SeasonBridgeTests.swift` (message, snow outline), `SeasonalTouches.test.tsx` (what the page posts).
 - **S10** The snow is drawn with three.js where the browser can draw 3D, loaded only while it snows
-  (its own file, about 150 KB, fetched once). Without 3D, or if three.js can't load or loses its
-  context, the flat snow (S3 to S6) takes over. Snow rests on each panel's real top edge, rounded
-  corners included. Tests: `snowPhysics.test.ts` (the edge), `Snowfall.test.tsx` (the fallback).
+  (its own file, about 150 KB, fetched once). Without 3D, with 3D drawn in software (no graphics
+  chip), or if three.js can't load, errors or loses its context, the flat snow (S3 to S6) takes
+  over. It is not part of the offline download. Snow rests on each panel's real top edge, rounded
+  corners included. Tests: `snowPhysics.test.ts` (the edge), `Snowfall.test.tsx` (the fallback),
+  `gpu.test.ts` (software 3D), `precache.test.ts` (not downloaded up front).
 - **S11** Snow builds up as flakes land: about half an hour of steady snow fills a panel to its
   deepest (14 pixels, so it never covers a title); a snow day (S4) fills twice as fast. Each time
   the app opens it starts clear (Still still shows full drifts, S5). Tests: `snowPhysics.test.ts`.

@@ -18,6 +18,7 @@ import {
   Scene,
   WebGLRenderer,
 } from 'three'
+import { softwareGraphics } from './gpu'
 import { flakeBudget } from './snowDrift'
 import { IDLE_MS, LEDGES, uncovered } from './snowLedges'
 import {
@@ -163,6 +164,15 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
         powerPreference: 'low-power',
       })
     } catch {
+      canvas.remove()
+      fail.current()
+      return
+    }
+    // S10: a computer drawing 3D without a graphics chip (software rendering) would spend its
+    // processor on snow; it gets the flat snow instead.
+    if (softwareGraphics(renderer.getContext())) {
+      renderer.dispose()
+      renderer.forceContextLoss()
       canvas.remove()
       fail.current()
       return

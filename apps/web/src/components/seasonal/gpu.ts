@@ -1,0 +1,10 @@
+// Which computers get the 3D snow (docs/PLAN-seasonal-touches.md, S10).
+
+/** True when the browser draws 3D in software (SwiftShader, llvmpipe and the like). */
+export function softwareGraphics(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  const info = gl.getExtension('WEBGL_debug_renderer_info')
+  const name = String(
+    gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '',
+  ).toLowerCase()
+  return /swiftshader|llvmpipe|softpipe|software|microsoft basic render/.test(name)
+}
