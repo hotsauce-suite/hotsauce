@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.85.0",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "All apps shows each app once, in four groups (Your day, Make, Talk and record, Organize) with a colour each, and a search box: type a few letters and press Enter to open an app. A dot marks the apps you pinned; Edit pins still reorders your rail."
+        },
+        {
+          "text": "On a phone, the Apps sheet uses the same groups and search."
+        }
+      ]
+    },
+    {
       "version": "0.84.1",
       "date": "2026-12-10",
       "notes": [
