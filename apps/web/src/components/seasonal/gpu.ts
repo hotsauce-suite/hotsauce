@@ -9,7 +9,22 @@ export function softwareGraphics(gl: WebGLRenderingContext | WebGL2RenderingCont
   return /swiftshader|llvmpipe|softpipe|software|microsoft basic render/.test(name)
 }
 
-/** Whether this browser draws 3D at all; a 3D layer still falls back if it can't start one. */
+/**
+ * Whether this computer draws 3D on a graphics chip, asked with a throwaway context before
+ * three.js is fetched: where 3D would be drawn in software (CI's headless browsers, machines
+ * without a graphics chip) the flat version is used and three.js is never downloaded.
+ */
 export function canDraw3d(): boolean {
-  return typeof window !== 'undefined' && typeof window.WebGLRenderingContext !== 'undefined'
+  if (typeof window === 'undefined' || typeof window.WebGLRenderingContext === 'undefined')
+    return false
+  try {
+    const probe = document.createElement('canvas')
+    const gl = probe.getContext('webgl2') ?? probe.getContext('webgl')
+    if (!gl) return false
+    const soft = softwareGraphics(gl)
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return !soft
+  } catch {
+    return false
+  }
 }

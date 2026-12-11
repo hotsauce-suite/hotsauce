@@ -37,9 +37,16 @@ const w = window as { WebGLRenderingContext?: unknown }
 beforeEach(() => {
   seen.props = null
   w.WebGLRenderingContext = function WebGLRenderingContext() {}
+  // A graphics chip, as the 3D sky's probe sees it.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    RENDERER: 1,
+    getExtension: () => null,
+    getParameter: () => 'ANGLE (Apple, Apple M2, OpenGL 4.1)',
+  } as unknown as RenderingContext)
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   delete w.WebGLRenderingContext
   localStorage.removeItem(SEASONAL_KEY)
   localStorage.removeItem(SKY_SCENE_KEY)
@@ -49,6 +56,17 @@ afterEach(() => {
 })
 
 describe('the sky in 3D', () => {
+  it('R10: a computer drawing 3D in software keeps the flat sky and never loads the 3D one', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      RENDERER: 1,
+      getExtension: () => null,
+      getParameter: () => 'Google SwiftShader',
+    } as unknown as RenderingContext)
+    band()
+    expect(screen.getByTestId('today-sky')).toHaveAttribute('data-depth', 'flat')
+    expect(screen.queryByTestId('today-sky-3d')).toBeNull()
+  })
+
   it('R10: a browser without 3D keeps the flat sky and never loads the 3D one', () => {
     delete w.WebGLRenderingContext
     band()
