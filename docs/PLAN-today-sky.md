@@ -21,12 +21,12 @@ sunrise, sunset and the length of the day. Web and the Mac app (the app shows th
 - **R3** Under the greeting: "Sunrise 6:52 AM · Sunset 4:21 PM · 9h 29m of daylight"; after
   sunset "Sunset was … · Sunrise tomorrow …"; the midnight sun and polar night say so. Hovering
   the sun or moon shows the same, or the moon's phase and how much is lit.
-  Tests: `sky/TodaySky.test.tsx`.
+  Tests: `sky/TodaySky.test.tsx`, `sky/TodaySky3D.test.tsx`.
 - **R4** The place is the device's weather place, else the team's place; hiding the weather
   doesn't hide the sun. With neither, the sky follows the clock and offers "Set your place".
-  Never asks for the location itself. Tests: `sky/TodaySky.test.tsx`.
+  Never asks for the location itself. Tests: `sky/TodaySky.test.tsx`, `sky/TodaySky3D.test.tsx`.
 - **R5** The weather the header shows appears lightly: clouds, rain, snow, fog. Nothing extra is
-  fetched. Tests: `sky/TodaySky.test.tsx`.
+  fetched. Tests: `sky/TodaySky.test.tsx`, `sky/TodaySky3D.test.tsx`.
 - **R6** Sunrise and sunset within 3 minutes of published times; the moon's phase within a day.
   Worked out on the device, no service, no key. Tests: `sky/sunMoon.test.ts` (with fast-check).
 - **R7** Slow and calm; with "reduce motion" on it is a still picture (no drift, rain or
@@ -43,7 +43,7 @@ Morgan's yes (Dec 10, seasonal thread) to "Today's sky, for real": the Sky look 
 on the shared lazy 3D layer the snow uses (`components/seasonal`). Subtle, behind the words.
 - **R10** The Sky look draws in 3D where the computer has a graphics chip; no new setting. Where it
   can't (no WebGL, software 3D, the chunk fails to load) the flat sky above stays, unchanged.
-  three.js loads only then, in its own chunk. Tests: `sky/TodaySky.test.tsx`.
+  three.js loads only then, in its own chunk. Tests: `sky/TodaySky.test.tsx`, `sky/TodaySky3D.test.tsx`.
 - **R11** The sun is a soft glowing disc with a slow halo at its real place; the moon is a lit
   sphere whose sunlit part is its real phase (lit share = illumination, waxing lit on the right).
   Tests: `sky/skyMotion.test.ts` (fast-check).
@@ -57,9 +57,10 @@ on the shared lazy 3D layer the snow uses (`components/seasonal`). Subtle, behin
   inside the sky band, never over the words. Tests: `sky/skyMotion.test.ts`.
 - **R15** Still under reduce motion and when Small touches is Still or Off: one picture, no frames
   scheduled. Rests (no frames) while a meeting records, in a hidden tab, when off screen and after
-  two minutes without input, like the snow. 30 frames a second at most. Tests: `sky/TodaySky.test.tsx`.
+  two minutes without input, like the snow. 30 frames a second at most. Tests: `sky/TodaySky3D.test.tsx` (what reaches the scene); the
+  frame loop was checked by counting frames in a real browser (none when still).
 - **R16** Hover text, the sun line and "Set your place" work as before in 3D.
-  Tests: `sky/TodaySky.test.tsx`.
+  Tests: `sky/TodaySky.test.tsx`, `sky/TodaySky3D.test.tsx`.
 - **R17** The Mac app shows the same (its web view draws WebGL).
 
 ## Pieces

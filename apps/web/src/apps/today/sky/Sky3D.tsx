@@ -319,6 +319,7 @@ export default function Sky3D(props: Sky3DProps) {
     cloudLayer.position.z = 10
     scene.add(cloudLayer)
     let clouds: Cloud[] = []
+    let lastW = 1
     const cloudMat = own(
       new SpriteMaterial({ map: puff, transparent: true, depthWrite: false, opacity: 0.85 }),
     )
@@ -333,7 +334,7 @@ export default function Sky3D(props: Sky3DProps) {
     const snowMat = own(
       new PointsMaterial({
         map: dot,
-        size: 3.2 * ratio,
+        size: 3,
         sizeAttenuation: false,
         transparent: true,
         depthWrite: false,
@@ -390,6 +391,8 @@ export default function Sky3D(props: Sky3DProps) {
     }
 
     const buildClouds = () => {
+      // A resize keeps each cloud where it was across the band, rather than starting over.
+      const before = clouds.map((c) => c.x / Math.max(1, lastW))
       for (const c of clouds) cloudLayer.remove(c.group)
       clouds = []
       const p = latest.current
@@ -418,11 +421,21 @@ export default function Sky3D(props: Sky3DProps) {
           depth,
           bob: r() * 6.28,
         }
+        const kept = before[i]
+        if (kept !== undefined) cloud.x = kept * W
         group.position.z = depth
         cloudLayer.add(group)
         clouds.push(cloud)
       }
+      lastW = W
       tintClouds()
+    }
+
+    /** True when the band's text is light, as in a dark theme, so clouds stay faint behind it. */
+    const lightInk = () => {
+      const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(getComputedStyle(host).color)
+      if (!m) return false
+      return 0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3]) > 150
     }
 
     const tintClouds = () => {
@@ -430,7 +443,7 @@ export default function Sky3D(props: Sky3DProps) {
       const plan = cloudPlan(p.weather)
       const [cr, cg, cb] = cloudTint(p.phase, plan.grey)
       cloudMat.color.setRGB(cr, cg, cb)
-      cloudMat.opacity = p.phase === 'night' ? 0.5 : 0.85
+      cloudMat.opacity = p.phase === 'night' ? 0.5 : lightInk() ? 0.4 : 0.85
     }
 
     const buildPrecipitation = () => {
@@ -509,6 +522,8 @@ export default function Sky3D(props: Sky3DProps) {
         s.scale.set(W * 1.1, H * (0.45 + i * 0.12), 1)
       })
       if (p.still) meteor.visible = false
+      // The sun's halo, at rest size, so a still picture has it too.
+      halo.scale.set(20 * u * 6.5, 20 * u * 6.5, 1)
     }
 
     const step = (dt: number) => {
@@ -523,8 +538,8 @@ export default function Sky3D(props: Sky3DProps) {
       const drift = cloudDrift(p.wind)
       for (const c of clouds) {
         c.x += drift * c.depth * dt
-        if (drift > 0 && c.x - c.w / 2 > W) c.x = -c.w / 2
-        if (drift < 0 && c.x + c.w / 2 < 0) c.x = W + c.w / 2
+        if (drift > 0 && c.x - c.w * 0.7 > W) c.x = -c.w * 0.7
+        if (drift < 0 && c.x + c.w * 0.7 < 0) c.x = W + c.w * 0.7
       }
       const slant = rainSlant(drift)
       for (const d of drops) {
@@ -638,7 +653,19 @@ export default function Sky3D(props: Sky3DProps) {
 
     const tick = (now: number) => {
       frame = 0
-      if (!moving()) return
+      if (!moving()) {
+        // Resting mid-flight would leave a shooting star hanging in the sky.
+        if (meteor.visible) {
+          meteor.visible = false
+          meteorT = -1
+          try {
+            renderer.render(scene, camera)
+          } catch {
+            fail()
+          }
+        }
+        return
+      }
       const dt = (now - last) / 1000
       if (dt >= FRAME_S) {
         last = now
@@ -678,8 +705,8 @@ export default function Sky3D(props: Sky3DProps) {
       e.preventDefault()
       fail()
     }
-    const ro = new ResizeObserver(resized)
-    ro.observe(host)
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(resized) : null
+    ro?.observe(host)
     const io =
       typeof IntersectionObserver === 'function'
         ? new IntersectionObserver((es) => {
@@ -690,6 +717,8 @@ export default function Sky3D(props: Sky3DProps) {
     io?.observe(host)
     window.addEventListener('pointermove', input, { passive: true })
     window.addEventListener('keydown', input)
+    window.addEventListener('wheel', input, { passive: true })
+    window.addEventListener('touchstart', input, { passive: true })
     document.addEventListener('visibilitychange', wake)
     canvas.addEventListener('webglcontextlost', lost)
 
@@ -700,10 +729,12 @@ export default function Sky3D(props: Sky3DProps) {
     return () => {
       broken = true
       cancelAnimationFrame(frame)
-      ro.disconnect()
+      ro?.disconnect()
       io?.disconnect()
       window.removeEventListener('pointermove', input)
       window.removeEventListener('keydown', input)
+      window.removeEventListener('wheel', input)
+      window.removeEventListener('touchstart', input)
       document.removeEventListener('visibilitychange', wake)
       canvas.removeEventListener('webglcontextlost', lost)
       nudge.current = () => {}
@@ -714,5 +745,7 @@ export default function Sky3D(props: Sky3DProps) {
     }
   }, [])
 
-  return <div ref={ref} aria-hidden className="sky-3d absolute inset-0" data-testid="today-sky-3d" />
+  return (
+    <div ref={ref} aria-hidden className="sky-3d absolute inset-0" data-testid="today-sky-3d" />
+  )
 }
