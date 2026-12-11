@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import { closeAssistant, takeDraft, takePrompt } from '../../../components/assistant/state'
-import { ChatPanel } from './ChatPanel'
+import { ChatPanel, citationText } from './ChatPanel'
 
 afterEach(() => {
   takePrompt()
@@ -55,5 +55,18 @@ describe('recipes on a meeting note (PLAN-recipes R10)', () => {
     await userEvent.type(screen.getByTestId('meeting-chat-input'), '/')
     expect(await screen.findAllByTestId('recipe-slash-item')).toHaveLength(4)
     expect(screen.queryByTestId('recipe-chip')).not.toBeInTheDocument()
+  })
+})
+
+describe('citation lines', () => {
+  it('read as plain text, without the Markdown of the file they quote', () => {
+    expect(citationText('[00:01:02] **Them:** On pricing, annual works.')).toBe(
+      '[00:01:02] Them: On pricing, annual works.',
+    )
+    expect(citationText('- Dana walked through the __rollout__ plan.')).toBe(
+      'Dana walked through the rollout plan.',
+    )
+    expect(citationText('## Next steps')).toBe('Next steps')
+    expect(citationText('3 * 4 = 12')).toBe('3 * 4 = 12')
   })
 })

@@ -49,3 +49,10 @@ Notes from recording the hotsauce.work tour (scripts in `scripts/tour-video/`).
 - **The mock's theme picker matches on words.** "a warm forest cabin" gives Forest Cabin; other prompts may land on a theme that doesn't match the voice-over.
 - **Filming native Dictate needs Accessibility and Screen Recording for the Remote Control session's `claude` binary on the Mac.** Screen Recording alone isn't enough to press the hotkey. Ask for both at once, before recording day.
 - **YouTube chapters need 10 seconds each.** Merge short chapters (Notes at 8 s) into their neighbour in the description.
+
+## The December re-shoot (Dec 11)
+
+- **Seasonal touches date a loop.** Snow and string lights fill every page in December; `rec.mjs` now sets `hotsauce:seasonal` to off before the page loads, so a loop filmed in winter still looks right in March.
+- **Folders, folder suggestions and meeting prep only show in the demo build's seed** (`MODE === 'demo'`). `vite --mode demo` with `VITE_MOCK_API=1` gives the demo data with hot reload; it signs in by itself and shows a first-run tour and a "live demo" pill, which the recorder turns off.
+- **Filming found a real bug.** Cited transcript lines in Ask showed raw Markdown (`**Them:**`). Watch the frames of anything that quotes files.
+- **The site's "Ask" loop is the `assistant` shot**, not `ask` (`site/public/apps.json` names each loop by `video`).
