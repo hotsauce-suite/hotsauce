@@ -17,7 +17,8 @@ not exist. Connected AI tools (Claude, ChatGPT) have the same gap.
 ## Decisions (recommended, pending the owner's answers)
 
 1. **One guide, in the repository.** `docs/ui-guide/`, one Markdown file per app plus an overview,
-   shipped inside every release (the server build copies it into `dist/ui-guide/`). Generic: no
+   shipped inside every release (the guide test copies it into
+   `apps/server/src/ui-guide/guide.generated.ts`, so the server build needs no extra step). Generic: no
    organization's details.
 2. **Ask and AI tools look it up.** A read-only MCP tool, `how_to`, returns the sections that match
    a question. Ask gets it through the same in-process MCP server as every other tool, so outside
