@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IDLE_MS, Snowfall } from './Snowfall'
 
@@ -121,5 +121,27 @@ describe('the snowfall canvas', () => {
     expect(frames.size).toBe(0)
     view.rerender(<Snowfall still={false} heavy={false} paused={false} />)
     expect(frames.size).toBeGreaterThan(0)
+  })
+
+  it('S10: draws in 3D where the browser can, and falls back to the flat snow when 3D can not start', async () => {
+    const w = window as { WebGLRenderingContext?: unknown }
+    w.WebGLRenderingContext = class {}
+    try {
+      render(<Snowfall still={false} heavy={false} paused={false} />)
+      // The stand-in context here is a 2D one, so three.js can't start a 3D one and gives up.
+      await waitFor(
+        () => expect(screen.getByTestId('snowfall')).toHaveAttribute('data-snow', 'flat'),
+        {
+          timeout: 5000,
+        },
+      )
+    } finally {
+      delete w.WebGLRenderingContext
+    }
+  })
+
+  it('S10: a browser without 3D gets the flat snow straight away', () => {
+    render(<Snowfall still={false} heavy={false} paused={false} />)
+    expect(screen.getByTestId('snowfall')).toHaveAttribute('data-snow', 'flat')
   })
 })

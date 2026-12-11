@@ -1,8 +1,11 @@
 // S3 to S6: snow over the whole window, settling on the tops of panels that opt in with
 // `data-snow-ledge` (and Today's tiles). One canvas that never takes the pointer. On Still the
 // drifts are drawn once, full, and redrawn only when something moves under them.
+//
+// `Snowfall` draws it in 3D (Snow3D, S10 to S14) where the browser can, loading three.js only
+// then, and falls back to `FlatSnow`, the original flat drawing, where it can't.
 
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   brush,
   DRIFT_STEP,
@@ -12,11 +15,22 @@ import {
   resample,
   settle,
 } from './snowDrift'
+import { IDLE_MS, LEDGES, uncovered } from './snowLedges'
 
-export const LEDGES =
-  '[data-snow-ledge], [data-testid="today-column-0"] > :not([data-testid="today-edit-tile"]), [data-testid="today-column-1"] > :not([data-testid="today-edit-tile"])'
-/** S6: no input for this long and the snow rests until the next one. */
-export const IDLE_MS = 2 * 60_000
+export { IDLE_MS, LEDGES } from './snowLedges'
+
+// If the 3D code can't load (offline, say), fall back to the flat snow instead of failing.
+function NoSnow3D({ onFail }: { onFail: () => void }) {
+  useEffect(() => onFail(), [onFail])
+  return <span hidden />
+}
+const Snow3D = lazy(() => import('./Snow3D').catch(() => ({ default: NoSnow3D })))
+
+/** Whether this browser draws 3D at all; Snow3D still falls back if it can't start one. */
+function can3d(): boolean {
+  return typeof window !== 'undefined' && typeof window.WebGLRenderingContext !== 'undefined'
+}
+
 const FRAME_MS = 33
 
 interface Flake {
@@ -40,17 +54,17 @@ interface Props {
   paused: boolean
 }
 
-/** A panel nothing covers: under an open dialog, or with a list open above the box, it takes no snow. */
-function uncovered(el: Element): boolean {
-  const r = el.getBoundingClientRect()
-  if (r.width < 40) return false
-  if (el.querySelector('[role="listbox"], [aria-expanded="true"]')) return false
-  if (typeof document.elementFromPoint !== 'function') return true
-  const hit = document.elementFromPoint(r.left + r.width / 2, Math.max(0, r.top) + 3)
-  return hit !== null && (el.contains(hit) || hit.contains(el))
+export function Snowfall(props: Props) {
+  const [flat, setFlat] = useState(() => !can3d())
+  if (flat) return <FlatSnow {...props} />
+  return (
+    <Suspense fallback={null}>
+      <Snow3D {...props} onFail={() => setFlat(true)} />
+    </Suspense>
+  )
 }
 
-export function Snowfall({ still, heavy, paused }: Props) {
+export function FlatSnow({ still, heavy, paused }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const props = useRef<Props>({ still, heavy, paused })
   const update = useRef<() => void>(() => {})
@@ -274,6 +288,7 @@ export function Snowfall({ still, heavy, paused }: Props) {
       <canvas
         ref={ref}
         data-testid="snowfall"
+        data-snow="flat"
         data-still={still ? '' : undefined}
         data-paused={paused ? '' : undefined}
         className="h-full w-full"
