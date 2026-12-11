@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.87.1",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Computers without a graphics chip no longer download the 3D snow at all; they get the flat snow straight away."
+        }
+      ]
+    },
+    {
       "version": "0.87.0",
       "date": "2026-12-11",
       "notes": [
