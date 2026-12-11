@@ -19,6 +19,7 @@ import type { Author, GitStore } from '../git/index.js'
 import type { HostAdapter } from '../hosts/index.js'
 import type { Index } from '../index/index.js'
 import type { Links } from '../links/index.js'
+import type { NeedsYou } from '../needsyou/index.js'
 import type { MeetingServices } from '../meetings/index.js'
 import type { Notes } from '../notes/index.js'
 import type { ClientMetadataResolver, OAuthStore } from '../oauth/index.js'
@@ -93,6 +94,8 @@ export interface AppDeps {
   comments: Comments
   /** What is waiting on each member (ARCHITECTURE §27.5). */
   forYou: ForYou
+  /** What waits on each member to act, at the top of Today (docs/PLAN-needs-you.md). */
+  needsYou: NeedsYou
   org: OrgStore
   brand: BrandStore
   /** The brand's fonts as TTF files, for downloaded documents. */

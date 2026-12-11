@@ -200,6 +200,42 @@ export class Sign {
   }
 
   /**
+   * Sent envelopes, in any space, where it is the member's turn to sign (Needs you,
+   * docs/PLAN-needs-you.md R1). `canOpen` says whether the member can open its space; when not
+   * (a teammate's own space), they sign through the link in their email.
+   */
+  waitingOn(principal: Principal): Array<{
+    space: string
+    id: string
+    title: string
+    from: string
+    sentAt: string
+    canOpen: boolean
+  }> {
+    const me = principal.email.toLowerCase()
+    const out: ReturnType<Sign['waitingOn']> = []
+    for (const { name } of this.#deps.index.listSpaces()) {
+      for (const row of this.#deps.index.listFiles({ space: name, kind: 'envelope' })) {
+        const parsed = EnvelopeFrontmatter.safeParse(row.frontmatter ?? {})
+        if (!parsed.success || row.path !== envelopePath(parsed.data.id)) continue
+        const fm = parsed.data
+        if (fm.status !== 'sent') continue
+        const mine = signersUpNext(fm.signers, fm.signing_order).find((s) => s.email === me)
+        if (!mine) continue
+        out.push({
+          space: name,
+          id: fm.id,
+          title: fm.title,
+          from: fm.created_by,
+          sentAt: mine.sent_at ?? fm.updated ?? fm.created,
+          canOpen: this.#deps.spaces.canAccess(principal, name),
+        })
+      }
+    }
+    return out.sort((a, b) => a.sentAt.localeCompare(b.sentAt))
+  }
+
+  /**
    * A draft envelope for a PDF in Files, with the member as its one signer. It's kept in the
    * member's personal space unless `space` names another they can open (Q6).
    */

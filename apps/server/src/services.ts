@@ -138,6 +138,7 @@ import {
   Turnstile,
 } from './scheduling/index.js'
 import { assertOwnShare, LinkStore, Shares } from './shares/index.js'
+import { NeedsYou } from './needsyou/index.js'
 import { Sign } from './sign/index.js'
 import { SlideDrafter } from './slides/index.js'
 import { SpaceService } from './spaces/index.js'
@@ -699,7 +700,21 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     settings: () => assistantSettings(config, org),
     names: () => ({ org: config.ORG_NAME, product: config.PRODUCT_NAME }),
   })
-  return { ...services, assistant }
+  // Needs you (docs/PLAN-needs-you.md): the top of Today and the Mac app's Dock count.
+  const needsYou = new NeedsYou({
+    forYou: services.forYou,
+    tasks: taskService,
+    checkins,
+    sign: services.sign,
+    forms,
+    clips,
+    links,
+    git,
+    index,
+    names: () => checkinMembers.all(),
+    ...(overrides.forYouNow ? { now: overrides.forYouNow } : {}),
+  })
+  return { ...services, assistant, needsYou }
 }
 /**
  * Booking links' robot check: Cloudflare Turnstile with both keys; otherwise the dev stand-in, or
