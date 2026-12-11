@@ -19,6 +19,14 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 3. Press Stop when the call ends. The written notes appear about a minute later.
 4. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app offers Take notes when a call starts.
 
+## Watch the live transcript
+
+1. While a meeting records, press **Transcript** under the meeting's title, or press {key:recording.transcript}. The whole transcript so far shows in place of your notes, grouped by who spoke, with the time each person started.
+2. Your own lines are labelled with your name's mic; the call's side is Speaker 1, Speaker 2 when voices are told apart, or Call audio.
+3. The search button finds words in it; the copy button copies it all.
+4. Press **Notes** to go back to typing. On the Notes view, the latest line said sits at the bottom; click it to open the transcript.
+5. In the Mac app, View → Show Transcript does the same.
+
 ## Rename a meeting note
 
 Open the note and change its title at the top. The name in the list follows.
