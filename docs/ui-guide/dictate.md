@@ -18,6 +18,10 @@ Dictate turns speech into clean text: hold a key on a Mac and talk into any app,
 2. Click into any app, hold the right Option key and talk. Let go and the text appears.
 3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu.
 
+## Dictate on an iPhone
+
+Settings → [Apps](/settings/apps) → iPhone dictation connects an iPhone and shows how to make the shortcut (see the Phone guide).
+
 ## Record a voice note
 
 1. On your phone, open [Voice notes](/dictate/voice) and tap record (or press {key:recording.toggle} on a computer). {key:recording.pause} pauses and resumes.

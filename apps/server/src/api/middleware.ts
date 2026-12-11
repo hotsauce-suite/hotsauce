@@ -124,14 +124,17 @@ export function authenticate(deps: Pick<AppDeps, 'auth' | 'spaces' | 'dictation'
       if (!deviceTokenMayCall(c.req.method, c.req.path)) {
         throw new HotsauceError('unauthorized', 'A Dictate device can only dictate')
       }
-      const { principal, deviceId } = await authenticateDevice(
+      // A Mac's Dictate key, or an iPhone's for Apple Shortcuts (docs/PLAN-iphone-dictation.md R2).
+      const { principal, deviceId, kind } = await authenticateDevice(
         deps.auth,
         deps.dictation.store,
         deviceToken,
         macAppVersionFrom(c.req.header('hotsauce-app')),
+        ['mac', 'iphone'],
       )
       c.set('principal', principal)
       c.set('deviceId', deviceId)
+      c.set('deviceKind', kind)
       return next()
     }
     const principal = await deps.auth.authenticate(c.req.raw)

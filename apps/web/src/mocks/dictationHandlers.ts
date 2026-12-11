@@ -91,7 +91,7 @@ export function dictationHandlers(opts: {
       authed(async ({ request, user }) => {
         const { name, kind = 'mac' } = (await request.json()) as {
           name: string
-          kind?: 'mac' | 'phone'
+          kind?: 'mac' | 'phone' | 'iphone'
         }
         const device = {
           id: `dev${next++}`,

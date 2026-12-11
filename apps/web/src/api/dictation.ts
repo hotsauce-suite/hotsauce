@@ -3,6 +3,8 @@
 import type { SoundTheme } from '../lib/dictateSounds'
 import { request } from './client'
 
+export type DeviceKind = 'mac' | 'phone' | 'iphone'
+
 export interface DictationDevice {
   id: string
   name: string
@@ -10,8 +12,11 @@ export interface DictationDevice {
   lastUsedAt: string | null
   /** The Mac app version the device last reported; null until it does (older apps never do). */
   appVersion?: string | null
-  /** A Mac, or a phone connected for the Android app's widgets (docs/PLAN-android.md R5). */
-  kind?: 'mac' | 'phone'
+  /**
+   * A Mac, a phone connected for the Android app's widgets (docs/PLAN-android.md R5), or an
+   * iPhone dictating through Apple Shortcuts (docs/PLAN-iphone-dictation.md R1).
+   */
+  kind?: DeviceKind
 }
 
 export interface DictationWords {
@@ -44,8 +49,8 @@ export interface DictationSettings {
 }
 
 export const dictationApi = {
-  /** The member's Macs, or their phones with `'phone'` (PLAN-android R5). */
-  devices: (kind: 'mac' | 'phone' = 'mac') =>
+  /** The member's Macs, their phones with `'phone'` (PLAN-android R5), or their iPhones. */
+  devices: (kind: DeviceKind = 'mac') =>
     request<DictationDevice[]>(
       kind === 'mac' ? '/api/dictation/devices' : `/api/dictation/devices?kind=${kind}`,
     ),
@@ -60,6 +65,12 @@ export const dictationApi = {
     request<DictationDevice & { token: string }>('/api/dictation/devices', {
       method: 'POST',
       json: { name, kind: 'phone' },
+    }),
+  /** An iPhone for dictating through Shortcuts; its key is shown once (PLAN-iphone-dictation R1). */
+  connectIphone: (name: string) =>
+    request<DictationDevice & { token: string }>('/api/dictation/devices', {
+      method: 'POST',
+      json: { name, kind: 'iphone' },
     }),
   revoke: (id: string) =>
     request<void>(`/api/dictation/devices/${encodeURIComponent(id)}`, { method: 'DELETE' }),

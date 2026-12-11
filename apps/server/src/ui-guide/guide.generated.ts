@@ -645,6 +645,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Apps).\n2. Click into any app, hold the right Option key and talk. Let go and the text appears.\n3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu.',
       },
       {
+        heading: 'Dictate on an iPhone',
+        body: 'Settings → [Apps](/settings/apps) → iPhone dictation connects an iPhone and shows how to make the shortcut (see the Phone guide).',
+      },
+      {
         heading: 'Record a voice note',
         body: '1. On your phone, open [Voice notes](/dictate/voice) and tap record (or press {key:recording.toggle} on a computer). {key:recording.pause} pauses and resumes.\n2. Tap stop. You get a title, a summary and any to-dos.',
       },
@@ -918,6 +922,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Save from the Share button',
         body: 'On iPhone, make a “Save to Hotsauce” shortcut with the share address from Settings → Apps → Phone shortcuts, then pick it from Safari’s Share button.',
+      },
+      {
+        heading: 'Dictate on an iPhone',
+        body: 'Tap the back of the iPhone, talk, and paste clean text anywhere, through Apple’s Shortcuts app.\n\n1. On the iPhone, open Settings → [Apps](/settings/apps) → iPhone dictation, tap **Connect an iPhone**, name it and tap **Connect**.\n2. Follow the steps it shows to make a “Dictate” shortcut: Record Audio, Get Contents of URL with the address and key it gives you (each has a **Copy** button; the key is shown once), Get Dictionary Value for text, Copy to Clipboard. Then tap **Done**.\n3. Start it with Back Tap (iPhone Settings → Accessibility → Touch → Back Tap), the Action Button (iPhone 15 Pro and newer) or Control Center.\n4. To stop an iPhone dictating, press **Disconnect** next to it in the same card.',
       },
     ],
   },

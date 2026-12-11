@@ -10,7 +10,7 @@ import type { CheckinScheduler, Checkins } from '../checkins/index.js'
 import type { Clips } from '../clips/index.js'
 import type { Comments } from '../comments/index.js'
 import type { Config } from '../config.js'
-import type { Dictation } from '../dictation/index.js'
+import type { DeviceKind, Dictation } from '../dictation/index.js'
 import type { Feedback } from '../feedback/index.js'
 import type { Files } from '../files/index.js'
 import type { ChatRooms, Forms } from '../forms/index.js'
@@ -116,6 +116,8 @@ export type AppEnv = {
     principal: Principal
     /** Set when a Hotsauce Dictate device token authenticated the request: that device's id. */
     deviceId?: string
+    /** Which kind of device that was (a Mac, or an iPhone dictating through Shortcuts). */
+    deviceKind?: DeviceKind
   }
 }
 

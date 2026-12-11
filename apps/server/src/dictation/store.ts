@@ -24,7 +24,9 @@ export interface DictationDevice {
 export const DEVICE_TOKEN_PREFIX = 'hdt_'
 /** A phone's token says so in its prefix, so a request is checked against its list before any lookup. */
 export const PHONE_TOKEN_PREFIX = 'hpt_'
-export const DEVICE_KINDS = ['mac', 'phone'] as const
+// An iPhone dictates through Apple Shortcuts (docs/PLAN-iphone-dictation.md): it holds a Dictate
+// key (`hdt_`), like a Mac, not a phone widget key.
+export const DEVICE_KINDS = ['mac', 'phone', 'iphone'] as const
 export type DeviceKind = (typeof DEVICE_KINDS)[number]
 // A new organization's team word list starts with the tools' own names; admins add theirs.
 export const TEAM_WORDS_SEED = ['Hotsauce', 'Clerk', 'Deepgram', 'Anthropic', 'Claude']
@@ -288,14 +290,15 @@ export class DictationStore {
     token: string,
     now = new Date(),
     appVersion: string | null = null,
-    kind: DeviceKind = 'mac',
+    kind: DeviceKind | readonly DeviceKind[] = 'mac',
   ): DictationDevice | null {
     // Only a device of the expected kind: another kind's token is unknown here, and not marked used.
+    const kinds: readonly DeviceKind[] = typeof kind === 'string' ? [kind] : kind
     const row = this.#db
       .prepare(
-        'SELECT * FROM dictation_devices WHERE token_hash = ? AND kind = ? AND revoked_at IS NULL',
+        `SELECT * FROM dictation_devices WHERE token_hash = ? AND kind IN (${kinds.map(() => '?').join(', ')}) AND revoked_at IS NULL`,
       )
-      .get(hashDeviceToken(token), kind) as DeviceRow | undefined
+      .get(hashDeviceToken(token), ...kinds) as DeviceRow | undefined
     if (!row) return null
     const lastUsedAt = now.toISOString()
     const version = appVersion ?? row.app_version
@@ -504,7 +507,7 @@ export class DictationStore {
 function toDevice(row: DeviceRow): DictationDevice {
   return {
     id: row.id,
-    kind: row.kind === 'phone' ? 'phone' : 'mac',
+    kind: row.kind === 'phone' || row.kind === 'iphone' ? row.kind : 'mac',
     userId: row.user_id,
     email: row.email,
     name: row.name,

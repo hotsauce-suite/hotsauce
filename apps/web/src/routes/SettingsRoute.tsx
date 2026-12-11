@@ -17,6 +17,7 @@ import type { ShellContext } from '../components/AppShell'
 import { ConnectedApps } from '../components/ConnectedApps'
 import { Icon } from '../components/Icon'
 import { InstallButton, InstallSheet } from '../components/InstallBar'
+import { IphoneDictationCard } from '../components/IphoneDictation'
 import { MacAppCard } from '../components/MacApp'
 import { NotificationsSection } from '../components/NotificationsSection'
 import { PhoneShortcutsCard } from '../components/PhoneShortcuts'
@@ -346,6 +347,7 @@ function InstallSection() {
         <MacAppCard />
         <WebAppCard />
         <PhoneShortcutsCard />
+        <IphoneDictationCard />
         <AndroidAppCard />
         <ExtensionCard />
       </div>

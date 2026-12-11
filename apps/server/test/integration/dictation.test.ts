@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { type Config, loadConfig } from '../../src/config.js'
-import { FakeDictationTranscriber } from '../../src/dictation/index.js'
+import { authenticateDevice, FakeDictationTranscriber } from '../../src/dictation/index.js'
 import { HotsauceError } from '../../src/errors.js'
 import { FakeLLM, type LLMRequest, wavHeader } from '../../src/meetings/index.js'
 import { createServices, type Services } from '../../src/services.js'
@@ -705,5 +705,137 @@ describe('"On this Mac only" (docs/PLAN-dictate-models.md, R7, R8)', () => {
       await call('POST', '/api/dictation/clean', { token, json: { text: 'x'.repeat(40_001) } }),
       400,
     )
+  })
+})
+
+describe('an iPhone dictating through Apple Shortcuts (docs/PLAN-iphone-dictation.md)', () => {
+  async function connectIphone(as = ALICE): Promise<{ id: string; kind: string; token: string }> {
+    return json(
+      await call('POST', '/api/dictation/devices', {
+        as,
+        json: { name: 'Rajiv’s iPhone', kind: 'iphone' },
+      }),
+      201,
+    )
+  }
+
+  it('R1: a member connects an iPhone and gets a Dictate key, once', async () => {
+    const iphone = await connectIphone()
+    expect(iphone).toMatchObject({ kind: 'iphone', name: 'Rajiv’s iPhone' })
+    expect(iphone.token).toMatch(/^hdt_/)
+    const listed = await json<Array<Record<string, unknown>>>(
+      await call('GET', '/api/dictation/devices?kind=iphone', { as: ALICE }),
+    )
+    expect(listed).toEqual([expect.objectContaining({ id: iphone.id, kind: 'iphone' })])
+    expect(listed[0]).not.toHaveProperty('token')
+  })
+
+  it('R2: the iPhone key dictates and reads the words, and does nothing else', async () => {
+    const { token } = await connectIphone()
+    expect(
+      await json(
+        await call('POST', '/api/dictation/transcribe', {
+          token,
+          type: 'audio/wav',
+          body: wav(500),
+        }),
+      ),
+    ).toMatchObject({ cleaned: true })
+    await json(await call('GET', '/api/dictation/words', { token }))
+    await json(await call('GET', '/api/dictation/settings', { token }))
+    for (const [method, url] of [
+      ['GET', '/api/me'],
+      ['GET', '/api/spaces/team/tree'],
+      ['GET', '/api/widgets/today'],
+      ['GET', '/api/dictation/devices'],
+      ['GET', '/api/tokens'],
+    ] as const) {
+      expect((await call(method, url, { token })).status, `${method} ${url}`).toBe(401)
+    }
+  })
+
+  it('R2: the iPhone key can’t open the live dictation stream, a Mac’s job', async () => {
+    const { token } = await connectIphone()
+    await expect(
+      authenticateDevice(services.auth, services.dictation.store, token),
+    ).rejects.toThrow(/disconnected/)
+    const mac = await connect()
+    await expect(
+      authenticateDevice(services.auth, services.dictation.store, mac.token),
+    ).resolves.toMatchObject({ deviceId: mac.id })
+  })
+
+  it('R3: takes Shortcuts’ m4a recordings as mp4', async () => {
+    const { token } = await connectIphone()
+    for (const type of ['audio/x-m4a', 'audio/m4a']) {
+      await json(
+        await call('POST', '/api/dictation/transcribe', {
+          token,
+          type,
+          body: new Uint8Array(3200),
+        }),
+      )
+      expect(asr.calls.at(-1)?.mimeType).toBe('audio/mp4')
+    }
+    // Sent with no type, an MP4 is known by its first box; anything else untyped is refused.
+    const mp4 = new Uint8Array(3200)
+    mp4.set([0, 0, 0, 32, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20])
+    await json(
+      await call('POST', '/api/dictation/transcribe', {
+        token,
+        type: 'application/octet-stream',
+        body: mp4,
+      }),
+    )
+    expect(asr.calls.at(-1)?.mimeType).toBe('audio/mp4')
+    expect(
+      (
+        await call('POST', '/api/dictation/transcribe', {
+          token,
+          type: 'application/octet-stream',
+          body: new Uint8Array(3200),
+        })
+      ).status,
+    ).toBe(415)
+  })
+
+  it('R4: "On this Mac only" refuses a Mac’s recording but never an iPhone’s', async () => {
+    const iphone = await connectIphone()
+    const mac = await connect()
+    await call('PUT', '/api/dictation/settings', { as: ALICE, json: { speech: 'device' } })
+    await json(
+      await call('POST', '/api/dictation/transcribe', {
+        token: mac.token,
+        type: 'audio/wav',
+        body: wav(500),
+      }),
+      403,
+    )
+    await json(
+      await call('POST', '/api/dictation/transcribe', {
+        token: iphone.token,
+        type: 'audio/wav',
+        body: wav(500),
+      }),
+    )
+  })
+
+  it('R5: Disconnect revokes an iPhone, and Macs and iPhones are listed apart', async () => {
+    const iphone = await connectIphone()
+    const mac = await connect()
+    const macs = await json<Array<{ id: string }>>(
+      await call('GET', '/api/dictation/devices', { as: ALICE }),
+    )
+    expect(macs.map((d) => d.id)).toEqual([mac.id])
+    await json(await call('DELETE', `/api/dictation/devices/${iphone.id}`, { as: ALICE }), 204)
+    expect(
+      (
+        await call('POST', '/api/dictation/transcribe', {
+          token: iphone.token,
+          type: 'audio/wav',
+          body: wav(200),
+        })
+      ).status,
+    ).toBe(401)
   })
 })

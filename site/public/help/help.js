@@ -45,6 +45,7 @@ const PAGES = [
   { slug: 'sharing', title: 'Share links and pages', group: 'apps' },
   { slug: 'mac-app', title: 'Mac app', group: 'devices' },
   { slug: 'phone-shortcuts', title: 'Phone shortcuts', group: 'devices' },
+  { slug: 'iphone-dictation', title: 'iPhone dictation', group: 'devices' },
   { slug: 'screenshots', title: 'Screenshots', group: 'devices' },
   { slug: 'chrome-extension', title: 'Chrome extension', group: 'devices' },
   { slug: 'agents', title: 'Connect an AI tool', group: 'devices' },
