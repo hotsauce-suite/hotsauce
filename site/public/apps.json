@@ -7,6 +7,7 @@
     "line": "One page for your day, ready when you open the app.",
     "how": "Open the app and Today is the first thing you see. It pulls your day together from the other apps, so you can tick off tasks, open the notes for your next call, and turn meeting to-dos into tasks without leaving the page. Press Edit Today, at the bottom of the page, to add, move or remove tiles.",
     "feats": [
+      "Needs you at the top: things to sign, check-ins, tasks due, new form answers and @mentions, each with Done and Later, and the count on the Mac app's Dock",
       "A live clock, the next meeting with a Join button, and what's due",
       "A sky behind your greeting that follows the time of day, with the sun or the moon in its real phase and today's sunrise and sunset",
       "Weather for where you are, a city you pick, or your team's city, with the next 12 hours and 7 days a click away",
@@ -39,7 +40,8 @@
       "A count on the rail, and a For you tile on Today",
       "Opening one marks it read",
       "Done clears it until you are mentioned there again",
-      "Later hides it until 9 AM tomorrow or next Monday"
+      "Later hides it until 9 AM tomorrow or next Monday",
+      "Mentions also wait in Needs you at the top of Today"
     ],
     "needs": "Nothing extra.",
     "video": "for-you",
