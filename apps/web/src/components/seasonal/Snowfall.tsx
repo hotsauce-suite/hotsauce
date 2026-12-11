@@ -6,6 +6,7 @@
 // then, and falls back to `FlatSnow`, the original flat drawing, where it can't.
 
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { softwareGraphics } from './gpu'
 import {
   brush,
   DRIFT_STEP,
@@ -27,8 +28,22 @@ function NoSnow3D({ onFail }: { onFail: () => void }) {
 const Snow3D = lazy(() => import('./Snow3D').catch(() => ({ default: NoSnow3D })))
 
 /** Whether this browser draws 3D at all; Snow3D still falls back if it can't start one. */
+/** S10: whether this computer draws 3D on a graphics chip, asked with a throwaway context each
+ * time the snow starts, before three.js is fetched: where 3D would be drawn in software the flat
+ * snow is used and three.js is never downloaded. */
 function can3d(): boolean {
-  return typeof window !== 'undefined' && typeof window.WebGLRenderingContext !== 'undefined'
+  if (typeof window === 'undefined' || typeof window.WebGLRenderingContext === 'undefined')
+    return false
+  try {
+    const probe = document.createElement('canvas')
+    const gl = probe.getContext('webgl2') ?? probe.getContext('webgl')
+    if (!gl) return false
+    const soft = softwareGraphics(gl)
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return !soft
+  } catch {
+    return false
+  }
 }
 
 const FRAME_MS = 33
