@@ -45,7 +45,10 @@ The demo data (neutral names, a realistic agent brief and briefing) lives in `ap
 - **Footage longer than the voice** plays at up to 1.75× and may run `SLACK` (3 s) past the voice; past that its end is trimmed.
 
 - **Meetings and Ask need the demo build's data.** The `meetings` shot files a note into the Acme folder, which only the demo seed has: start Vite with `VITE_MOCK_API=1 npx vite --mode demo --port 5191` for it (and `ask`, `assistant`). `rec.mjs` then skips sign-in and hides the "live demo" pill. Every shot films with the winter touches off; `TOUR_SEASONAL=1` keeps them.
-- **`script-dec.json`** is the December walkthrough (about 8 minutes); its new shots are listed per chapter.
+- **`script-dec.json`** is the December walkthrough (about 6 minutes in the cloned voice). Record all of its shots against the demo build: `overview today allApps meetings ask docs pptxImport slides tasks notes comments checkins dictateMac dictateSettings macApp extension phoneShortcuts pdfTools sign signPhoto toolsLink clipsRecorder clipsPlayer links forms tables boards people briefcast themes breaks feedback yearInReview`.
+- **Drawn Mac and phone scenes.** `dictateMac`, `macApp` and part of `phoneShortcuts` film local pages (`dictate-mac/`, `mac-app/`, `phone/`) drawn from the Mac app's Swift sources (pill, edge glow, menu bar menu, call offer, update notice), so no Mac or permissions are needed. Keep their words in step with the app: the menu, hotkey (right ⌥ by default) and notice text are copied from `apps/dictate-mac/Sources`. `mac-app/today.jpg` is the demo's Today page; retake it when Today changes.
+- **The 3D sky.** Headless Chromium draws WebGL in software, so Today shows the flat sky. A shot marked `gpu` (or `TOUR_GPU=1`) reports a Mac GPU so the 3D sky draws. A shot's own `clock` beats `TOUR_CLOCK` (Today films at 4:40 PM, for the low sun).
+- **Local addresses never show.** `rec.mjs` rewrites `http://localhost:<port>` in page text to `https://hotsauce.example.com` (Settings → Connections, phone shortcut links).
 
 - Ports busy? Run the server on another `PORT`, start Vite with `API_PROXY_TARGET=http://localhost:<server port>` and another `--port`, and give the scripts `TOUR_BASE=http://localhost:<vite port>`. `TOUR_CLOCK=2026-11-13T07:30:00-08:00` starts the page clock at that time (for Today's "Good morning").
 

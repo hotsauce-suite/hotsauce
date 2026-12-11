@@ -40,6 +40,7 @@ SHOTS = {
     "close": [],  # the outro card
 }
 # A script entry can name its own shots (script-long.json does): [["docs", 1], ...] or cue words.
+VOICE_FIRST = {_s["id"]: _s.get("voiceFirst", False) for _s in SCRIPT}
 for _s in SCRIPT:
     if "shots" in _s:
         SHOTS[_s["id"]] = [tuple(x) for x in _s["shots"]]
@@ -154,6 +155,8 @@ def segment(work, shots_dir, seg, idx, ov):
         # Let the first shot play out (at up to 1.6x) before the voice reaches the second cue.
         first = dur(shots_dir / f"{parts[0][0]}.mp4") / 1.6
         start = max(LEAD, first - cue_time(seg, parts[1][1], work) + 0.15)
+        if VOICE_FIRST.get(seg):
+            start = LEAD  # the voice leads; the first shot is cut at the second cue
         T = start + dur(wav) + TAIL
     out = work / "seg" / f"{seg}.mp4"; out.parent.mkdir(exist_ok=True)
     inputs, filt = [], []

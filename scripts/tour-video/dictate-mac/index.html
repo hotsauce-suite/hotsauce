@@ -1,0 +1,118 @@
+<!doctype html>
+<!-- Dictate on a Mac, for the tour video: a chat window on a desktop with the Mac app's pill and
+     edge glow, drawn from their definitions (apps/dictate-mac/Sources/HotsauceDictate/Overlay.swift,
+     apps/dictate-mac/Sources/DictateCore/EdgeGlow.swift). The dictateMac shot in shots.mjs calls
+     listen(), writeUp(), land(text) and send(). No real app is shown, so no permissions are needed. -->
+<html lang="en"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1600px;height:900px;overflow:hidden;font-family:-apple-system,"DM Sans",system-ui,sans-serif;color:#1d1d1f}
+body{background:#2b3a44;background-image:radial-gradient(circle at 78% 70%,rgba(214,120,60,.45),transparent 50%),radial-gradient(circle at 15% 20%,rgba(60,110,100,.55),transparent 45%)}
+.menubar{position:absolute;top:0;left:0;right:0;height:26px;background:rgba(255,255,255,.22);backdrop-filter:blur(10px);display:flex;align-items:center;gap:20px;padding:0 18px;font:600 13px -apple-system,"DM Sans",sans-serif;color:#fff}
+.menubar .r{margin-left:auto;font-weight:500}
+.win{position:absolute;left:330px;top:90px;width:940px;height:640px;border-radius:14px;background:#fff;box-shadow:0 30px 80px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.2);display:flex;flex-direction:column;overflow:hidden}
+.bar{height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#f3f1ef;border-bottom:1px solid #e4e0dc}
+.bar i{width:12px;height:12px;border-radius:50%;display:block}
+.bar i:nth-child(1){background:#ff5f57}.bar i:nth-child(2){background:#febc2e}.bar i:nth-child(3){background:#28c840}
+.bar b{margin-left:18px;font-size:15px}
+.feed{flex:1;padding:22px 28px;display:flex;flex-direction:column;gap:18px;justify-content:flex-end}
+.msg{display:flex;gap:12px;align-items:flex-start;font-size:16px;line-height:1.45}
+.msg .av{width:36px;height:36px;border-radius:8px;flex:none;display:grid;place-items:center;color:#fff;font-weight:700}
+.msg .who{font-weight:700;font-size:15px}.msg .who span{font-weight:400;color:#8a8580;font-size:13px;margin-left:6px}
+.msg.new{opacity:0;transform:translateY(10px);transition:all .35s}
+.msg.new.on{opacity:1;transform:none}
+.composer{margin:0 22px 22px;border:1.5px solid #d9d4cf;border-radius:10px;min-height:64px;padding:18px 18px;font-size:17px;color:#1d1d1f;position:relative}
+.composer .ph{color:#a39d97}
+.caret{display:inline-block;width:2px;height:20px;background:#1d1d1f;vertical-align:-4px;animation:b 1s steps(1) infinite}
+@keyframes b{50%{opacity:0}}
+#glow{position:absolute;left:310px;top:70px;width:980px;height:680px;pointer-events:none;opacity:0;transition:opacity .15s}
+.pill{position:absolute;left:50%;bottom:56px;transform:translateX(-50%) translateY(20px);height:36px;padding:0 16px;border-radius:18px;background:rgba(41,33,28,.94);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset,0 8px 24px rgba(0,0,0,.35);display:flex;align-items:center;gap:10px;opacity:0;transition:all .2s}
+.pill.on{opacity:1;transform:translateX(-50%)}
+.pill .dot{width:8px;height:8px;border-radius:50%;background:#ff6b3d}
+.pill .bars{display:flex;align-items:center;gap:3px;height:22px}
+.pill .bars i{width:3px;border-radius:2px;background:#ed9945;height:4px;transition:height .08s ease-out}
+.pill .txt{font:500 12px -apple-system,sans-serif;color:rgba(255,255,255,.85);display:none}
+.pill .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;animation:s .8s linear infinite;display:none}
+@keyframes s{to{transform:rotate(360deg)}}
+.pill.work .dot,.pill.work .bars{display:none}.pill.work .txt,.pill.work .spin{display:block}
+.key{position:absolute;right:120px;bottom:120px;padding:14px 22px;border-radius:14px;background:rgba(255,255,255,.95);box-shadow:0 10px 30px rgba(0,0,0,.35);font:600 22px -apple-system,sans-serif;display:flex;gap:10px;align-items:center;opacity:0;transform:scale(.9);transition:all .2s}
+.key.on{opacity:1;transform:none}
+.key kbd{font:600 20px -apple-system,sans-serif;border:1.5px solid #cfc9c3;border-bottom-width:4px;border-radius:8px;padding:4px 12px;background:#fff}
+</style></head><body>
+<div class="menubar"><span></span><span>Chat</span><span style="font-weight:400">File</span><span style="font-weight:400">Edit</span><span style="font-weight:400">View</span><span class="r">Fri Dec 11 9:41 AM</span></div>
+<div class="win">
+  <div class="bar"><i></i><i></i><i></i><b># pilot</b></div>
+  <div class="feed">
+    <div class="msg"><div class="av" style="background:#4b7f6a">P</div><div><div class="who">Priya Natarajan <span>9:32 AM</span></div>Dana says Acme is fine with annual billing if they can leave after the pilot. Can you confirm the start date?</div></div>
+    <div class="msg new" id="sent"><div class="av" style="background:#c9401c">A</div><div><div class="who">Ada Lovelace <span>9:41 AM</span></div><span id="sentText"></span></div></div>
+  </div>
+  <div class="composer" id="box"><span class="ph" id="ph">Message #pilot</span><span id="typed"></span><span class="caret"></span></div>
+</div>
+<canvas id="glow" width="1960" height="1360"></canvas>
+<div class="pill" id="pill"><div class="dot"></div><div class="bars" id="bars"></div><div class="spin"></div><div class="txt">Writing it up…</div></div>
+<div class="key" id="key"></div>
+<script>
+const bars = document.getElementById('bars')
+for (let i = 0; i < 18; i++) bars.appendChild(document.createElement('i'))
+const levels = Array(18).fill(0)
+let mode = 'off', level = 0, t0 = performance.now()
+const cv = document.getElementById('glow'), g = cv.getContext('2d')
+// The window's frame inside the canvas (canvas is 2x, offset by 20 points on each side).
+const F = { x: 40, y: 40, w: 1880, h: 1280, r: 28 }
+function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r) }
+function frame(now) {
+  const t = (now - t0) / 1000
+  g.clearRect(0, 0, cv.width, cv.height)
+  if (mode !== 'off') {
+    const pulse = mode === 'work' ? 0.45 + 0.4 * (0.5 + 0.5 * Math.sin(t * Math.PI * 2 / 1.1)) : 1
+    g.globalAlpha = pulse
+    // Inner wash and the bright line with its soft glow.
+    g.save(); rr(F.x, F.y, F.w, F.h, F.r); g.clip()
+    for (const [x0, y0, x1, y1] of [[0, F.y, 0, F.y + 44], [0, F.y + F.h, 0, F.y + F.h - 44], [F.x, 0, F.x + 44, 0], [F.x + F.w, 0, F.x + F.w - 44, 0]]) {
+      const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(255,189,71,.45)'); gr.addColorStop(1, 'rgba(255,189,71,0)')
+      g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height)
+    }
+    // Flames along the bottom, following the voice.
+    if (mode === 'listen') {
+      const h = 28 + 160 * level
+      for (let x = F.x; x < F.x + F.w; x += 6) {
+        const n = Math.sin(x * 0.013 + t * 6) * 0.5 + Math.sin(x * 0.031 - t * 9) * 0.3 + Math.sin(x * 0.007 + t * 2.3) * 0.2
+        const fh = Math.max(8, h * (0.55 + 0.45 * n))
+        const gr = g.createLinearGradient(0, F.y + F.h, 0, F.y + F.h - fh)
+        gr.addColorStop(0, 'rgba(255,194,77,.95)'); gr.addColorStop(0.5, 'rgba(245,143,41,.75)'); gr.addColorStop(1, 'rgba(168,79,38,0)')
+        g.fillStyle = gr; g.fillRect(x, F.y + F.h - fh, 7, fh)
+      }
+    }
+    g.restore()
+    g.shadowColor = 'rgba(255,189,71,.95)'; g.shadowBlur = 20; g.lineWidth = 4; g.strokeStyle = 'rgb(255,189,71)'
+    rr(F.x, F.y, F.w, F.h, F.r); g.stroke(); g.shadowBlur = 0; g.globalAlpha = 1
+  }
+  if (mode === 'listen') {
+    // A believable voice: syllables, with short gaps.
+    const v = Math.max(0, Math.sin(t * 7.3) * 0.5 + Math.sin(t * 3.1) * 0.35 + 0.25) * (Math.sin(t * 0.9) > -0.85 ? 1 : 0.1)
+    level = level * 0.6 + v * 0.4
+    levels.shift(); levels.push(Math.min(1, Math.sqrt(level) * 1.1))
+    bars.childNodes.forEach((b, i) => { b.style.height = `${4 + levels[i] * 18}px` })
+  }
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+const pill = document.getElementById('pill'), key = document.getElementById('key')
+window.showKey = (html) => { key.innerHTML = html; key.classList.add('on') }
+window.hideKey = () => key.classList.remove('on')
+window.listen = () => { mode = 'listen'; cv.style.opacity = 1; pill.className = 'pill on' }
+window.writeUp = () => { mode = 'work'; pill.className = 'pill on work' }
+window.land = async (text) => {
+  mode = 'off'; cv.style.opacity = 0; pill.className = 'pill'
+  document.getElementById('ph').style.display = 'none'
+  const out = document.getElementById('typed')
+  for (const w of text.split(' ')) { out.textContent += (out.textContent ? ' ' : '') + w; await new Promise((r) => setTimeout(r, 35)) }
+}
+window.send = () => {
+  document.getElementById('sentText').textContent = document.getElementById('typed').textContent
+  document.getElementById('typed').textContent = ''; document.getElementById('ph').style.display = ''
+  document.getElementById('sent').classList.add('on')
+}
+</script>
+</body></html>

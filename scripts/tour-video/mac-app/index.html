@@ -1,0 +1,128 @@
+<!doctype html>
+<!-- The Mac app, for the tour video: the Hotsauce window on a desktop, with the Needs you count on
+     the Dock and menu bar, the menu bar menu, a server notification, the call offer, the update
+     notice and a screenshot. Drawn from apps/dictate-mac (AppDelegate menu, NeedsYou.swift,
+     CallOffer.swift, Reminders.swift). The macApp shot in shots.mjs calls the functions at the end.
+     today.jpg is the demo's Today page (vite --mode demo) at 9:41 AM. -->
+<html lang="en"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1600px;height:900px;overflow:hidden;font-family:-apple-system,"DM Sans",system-ui,sans-serif;color:#1d1d1f}
+body{background:#2b3a44;background-image:radial-gradient(circle at 78% 70%,rgba(214,120,60,.45),transparent 50%),radial-gradient(circle at 15% 20%,rgba(60,110,100,.55),transparent 45%)}
+.menubar{position:absolute;top:0;left:0;right:0;height:28px;background:rgba(255,255,255,.22);backdrop-filter:blur(10px);display:flex;align-items:center;gap:20px;padding:0 18px;font:600 13.5px -apple-system,"DM Sans",sans-serif;color:#fff;z-index:5}
+.menubar .n{font-weight:400}
+.menubar .r{margin-left:auto;display:flex;gap:18px;align-items:center;font-weight:500}
+.mb{display:flex;align-items:center;gap:4px;padding:2px 7px;border-radius:5px}
+.mb.on{background:rgba(255,255,255,.3)}
+.mb svg{width:15px;height:17px}
+.win{position:absolute;left:180px;top:70px;width:1240px;height:740px;border-radius:12px;background:#f5efe8;box-shadow:0 30px 80px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.25);overflow:hidden}
+.win .bar{height:30px;display:flex;align-items:center;gap:8px;padding:0 13px;background:#efe7de;border-bottom:1px solid #e0d7cd}
+.win .bar i{width:12px;height:12px;border-radius:50%;display:block}
+.win .bar i:nth-child(1){background:#ff5f57}.win .bar i:nth-child(2){background:#febc2e}.win .bar i:nth-child(3){background:#28c840}
+.win img{width:1240px;display:block}
+.dock{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);height:76px;padding:8px 10px;border-radius:22px;background:rgba(255,255,255,.22);backdrop-filter:blur(14px);box-shadow:0 0 0 1px rgba(255,255,255,.2) inset;display:flex;gap:10px;z-index:4}
+.dock .ic{width:60px;height:60px;border-radius:14px;position:relative;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.dock .ic svg{width:40px;height:40px}
+.dock .hs{background:linear-gradient(#3a2e27,#241c17)}
+.dock .hs::after{content:'';position:absolute;bottom:-6px;left:50%;width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.85);transform:translateX(-50%)}
+.badge{position:absolute;top:-6px;right:-6px;min-width:24px;height:24px;border-radius:12px;background:#ff3b30;color:#fff;font:600 14px -apple-system,sans-serif;display:grid;place-items:center;padding:0 7px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.menu{position:absolute;top:30px;right:208px;width:390px;padding:6px;border-radius:10px;background:rgba(246,244,242,.97);box-shadow:0 18px 50px rgba(0,0,0,.4),0 0 0 1px rgba(0,0,0,.15);font:13.5px -apple-system,"DM Sans",sans-serif;opacity:0;transform:translateY(-6px);transition:all .16s;z-index:6}
+.menu.on{opacity:1;transform:none}
+.menu div{padding:4px 12px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu .d{color:#8f8a85}
+.menu .h{background:#3478f6;color:#fff}
+.menu hr{border:0;border-top:1px solid #dcd8d4;margin:5px 10px}
+.menu .k{float:right;color:#8f8a85}
+.note{position:absolute;top:40px;right:14px;width:400px;padding:12px 14px;border-radius:16px;background:rgba(246,244,242,.96);box-shadow:0 12px 36px rgba(0,0,0,.35),0 0 0 1px rgba(0,0,0,.08);display:flex;gap:11px;font:13.5px -apple-system,"DM Sans",sans-serif;transform:translateX(440px);transition:transform .35s cubic-bezier(.2,.8,.2,1);z-index:7}
+.note.on{transform:none}
+.note .ap{width:38px;height:38px;border-radius:9px;background:linear-gradient(#3a2e27,#241c17);display:grid;place-items:center;flex:none}
+.note .ap svg{width:26px;height:26px}
+.note b{display:block;font-weight:600}
+.note p{color:#3d3a37;line-height:1.35}
+.note .btns{display:flex;gap:8px;margin-top:8px}
+.note .btns span{padding:4px 10px;border-radius:7px;background:rgba(0,0,0,.07);font-weight:500}
+.note .t{position:absolute;right:14px;top:12px;color:#8f8a85;font-size:12px}
+.offer{position:absolute;top:44px;right:22px;width:356px;height:116px;padding:8px;transform:translateY(-20px);opacity:0;transition:all .3s;z-index:7}
+.offer.on{transform:none;opacity:1}
+.offer .in{height:100px;border-radius:16px;background:rgba(41,33,28,.96);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset,0 14px 40px rgba(0,0,0,.4);display:flex;align-items:center;gap:12px;padding:0 12px 0 16px;color:#fff;position:relative}
+.offer .tx{flex:1;min-width:0}
+.offer b{display:block;font:600 13px -apple-system,sans-serif}
+.offer .app{font-size:12px;color:rgba(255,255,255,.6)}
+.offer .det{font-size:11.5px;color:rgba(255,255,255,.85);margin-top:2px;line-height:1.3}
+.offer .go{display:flex;gap:7px;align-items:center;height:32px;padding:0 12px;border-radius:9px;background:#c73d1a;font:600 13px -apple-system,sans-serif;white-space:nowrap}
+.offer .go svg{width:13px;height:15px}
+.offer .x{position:absolute;left:-6px;top:-6px;width:18px;height:18px;border-radius:50%;background:#4d4d4d;color:#ddd;font:700 9px sans-serif;display:grid;place-items:center}
+.shade{position:absolute;inset:0;background:rgba(0,0,0,.25);opacity:0;transition:opacity .2s;z-index:8;pointer-events:none}
+.shade.on{opacity:1}
+.sel{position:absolute;border:1.5px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.25);z-index:9;display:none}
+#selSize{position:absolute;right:-1px;bottom:-26px;background:rgba(0,0,0,.7);color:#fff;font:12px -apple-system,sans-serif;padding:2px 7px;border-radius:5px}
+.ed{position:absolute;left:420px;top:150px;width:760px;border-radius:12px;background:#f3efea;box-shadow:0 30px 80px rgba(0,0,0,.5),0 0 0 1px rgba(0,0,0,.25);overflow:hidden;z-index:10;opacity:0;transform:scale(.96);transition:all .25s}
+.ed.on{opacity:1;transform:none}
+.ed .bar{height:44px;display:flex;align-items:center;gap:8px;padding:0 13px;background:#ebe4dc;border-bottom:1px solid #ddd3c9;font:600 13px -apple-system,sans-serif}
+.ed .bar i{width:12px;height:12px;border-radius:50%;display:block}
+.ed .bar i:nth-child(1){background:#ff5f57}.ed .bar i:nth-child(2){background:#febc2e}.ed .bar i:nth-child(3){background:#28c840}
+.ed .tools{margin-left:30px;display:flex;gap:6px}
+.ed .tools span{padding:4px 9px;border-radius:6px;font-weight:500;color:#5b544e}
+.ed .tools span.on{background:#fff;color:#1d1d1f;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.ed .share{margin-left:auto;padding:5px 14px;border-radius:7px;background:#c73d1a;color:#fff}
+.ed .cv{position:relative;padding:18px;background:#d8d0c7}
+.ed .cv .shot{width:724px;height:300px;background:url(today.jpg) -170px -76px/1181px auto;border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.ed svg.ar{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.ed .toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%) translateY(10px);padding:7px 14px;border-radius:9px;background:rgba(30,26,22,.92);color:#fff;font:500 13px -apple-system,sans-serif;opacity:0;transition:all .25s}
+.ed .toast.on{opacity:1;transform:translateX(-50%)}
+</style></head><body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+<symbol id="bottle" viewBox="0 0 64 64"><rect x="23.5" y="3" width="17" height="10" rx="3" fill="#1f4d3a" stroke="#16262d" stroke-width="2.75"/><path d="M27 13h10v7c0 3 11 6 11 16v18a7 7 0 0 1-7 7H23a7 7 0 0 1-7-7V36c0-10 11-13 11-16z" fill="#a94e26" stroke="#16262d" stroke-width="2.75" stroke-linejoin="round"/><rect x="18.5" y="33" width="27" height="19.5" rx="4" fill="#fff4e2" stroke="#16262d" stroke-width="2.25"/><path d="M34.02 35.1C37.27 38.34 38.89 40.64 38.89 43.34A6.885 6.885 0 0 1 25.11 43.34C25.11 41.45 26.06 39.96 27.27 38.61C27.68 40.23 28.36 41.04 29.44 41.31C29.44 39.15 30.65 36.86 34.02 35.1z" fill="#a94e26"/></symbol>
+<symbol id="mono" viewBox="16 3 32 58"><rect x="24" y="3" width="16" height="9" rx="3" fill="currentColor"/><path d="M27 13.4h10v6.6c0 3 11 6 11 16v18a7 7 0 0 1-7 7H23a7 7 0 0 1-7-7V36c0-10 11-13 11-16z" fill="currentColor"/><rect x="20" y="30" width="24" height="17" rx="3" fill="#000" fill-opacity=".001" stroke="none"/><path d="M34 32.5c3 3 4.4 5 4.4 7.6a6.4 6.4 0 0 1-12.8 0c0-1.7.9-3.1 2-4.3.4 1.5 1 2.2 2 2.5 0-2 1.1-4.1 4.4-5.8z" fill="#5d6870"/></symbol>
+</defs></svg>
+<div class="menubar"><span>Hotsauce</span><span class="n">File</span><span class="n">Edit</span><span class="n">View</span><span class="n">Go</span><span class="n">Window</span><span class="n">Help</span>
+  <span class="r"><span class="mb" id="mb" data-testid="menubar-icon"><svg aria-hidden="true" style="color:#fff"><use href="#mono"/></svg><span>8</span></span><span>Fri Dec 11&nbsp; 9:41 AM</span></span></div>
+<div class="win" id="win"><div class="bar"><i></i><i></i><i></i></div><img src="today.jpg" alt=""></div>
+<div class="dock">
+  <div class="ic" style="background:linear-gradient(#6ec3ff,#2a7de1)"></div>
+  <div class="ic" style="background:linear-gradient(#f4f4f4,#d7d7d7)"></div>
+  <div class="ic" style="background:linear-gradient(#ffd66b,#f5a623)"></div>
+  <div class="ic" style="background:linear-gradient(#7be08a,#2fb34a)"></div>
+  <div class="ic hs" data-testid="dock-icon"><svg aria-hidden="true"><use href="#bottle"/></svg><span class="badge" id="dockBadge">8</span></div>
+  <div class="ic" style="background:linear-gradient(#b8a6ff,#7b5cf0)"></div>
+  <div class="ic" style="background:linear-gradient(#ff9a8b,#e9546b)"></div>
+</div>
+<div class="menu" id="menu">
+  <div class="d">Ready — hold Right Option (⌥)</div><hr>
+  <div class="d">Needs you (8)</div>
+  <div data-testid="menu-item-1">Sign: Mutual NDA with Northwind Labs</div>
+  <div>Check-in: What are you working on this week?</div>
+  <div>Task: Renew the lab safety certificate</div>
+  <div>Task: Water the office plants</div>
+  <div>Task: Call Sam about the pilot budget</div>
+  <div>Answers: Launch day lunch</div>
+  <div>Mention: Ship the pilot report</div>
+  <div>Mention: Q4 plan</div>
+  <div>Open Today</div><hr>
+  <div>Paste last dictation</div>
+  <div>Take screenshot <span class="k">⌥⇧4</span></div><hr>
+  <div>Open Hotsauce</div>
+  <div>Settings… <span class="k">⌘,</span></div>
+  <div>Quit Completely</div>
+</div>
+<div class="note" id="mention" data-testid="mention"><div class="ap"><svg aria-hidden="true"><use href="#bottle"/></svg></div><div><b>Priya Natarajan mentioned you</b><p>Ship the pilot report: @Ada Lovelace the stability numbers still need your eyes.</p></div><span class="t">now</span></div>
+<div class="offer" id="offer"><div class="in"><span class="x">✕</span><div class="tx"><b>Acme sync</b><div class="app">Google Meet</div><div class="det">Last time: annual billing is fine if Acme can leave after the pilot.</div></div><div class="go" data-testid="take-notes"><svg aria-hidden="true" style="color:#fff"><use href="#mono"/></svg>Take notes</div></div></div>
+<div class="note" id="update"><div class="ap"><svg aria-hidden="true"><use href="#bottle"/></svg></div><div><b>Hotsauce 0.81.0 is ready</b><p>Restart to update. Your settings and permissions stay as they are.</p><div class="btns"><span data-testid="restart">Restart to update</span></div></div><span class="t">now</span></div>
+<div class="sel" id="sel"><span id="selSize"></span></div>
+<div class="ed" id="ed"><div class="bar"><i></i><i></i><i></i><span style="margin-left:12px">Screenshot</span><span class="tools"><span class="on">Arrow</span><span>Box</span><span>Text</span><span>Blur</span></span><span class="share" data-testid="share">Share</span></div>
+  <div class="cv"><div class="shot"></div><svg aria-hidden="true" class="ar" viewBox="0 0 760 336"><path id="arrow" d="M360 300 L165 205" stroke="#e5462b" stroke-width="6" stroke-linecap="round" fill="none" stroke-dasharray="240" stroke-dashoffset="240" style="transition:stroke-dashoffset .5s"/><path id="head" d="M165 205 l27 -1 M165 205 l13 23" stroke="#e5462b" stroke-width="6" stroke-linecap="round" fill="none" opacity="0" style="transition:opacity .2s .45s"/></svg><div class="toast" id="toast">Link copied</div></div></div>
+<script>
+const $ = (id) => document.getElementById(id)
+window.menu = (on) => { $('menu').classList.toggle('on', on); $('mb').classList.toggle('on', on) }
+window.hover = (n) => { for (const d of document.querySelectorAll('.menu div')) d.classList.remove('h'); if (n) document.querySelector(`[data-testid="menu-item-${n}"]`).classList.add('h') }
+window.mention = (on) => $('mention').classList.toggle('on', on)
+window.offer = (on) => $('offer').classList.toggle('on', on)
+window.update = (on) => $('update').classList.toggle('on', on)
+window.count = (n) => { $('dockBadge').textContent = n; document.querySelector('#mb span').textContent = n }
+window.select = (x, y, w, h) => { const s = $('sel'); Object.assign(s.style, { display: 'block', left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }); $('selSize').textContent = `${w * 2} × ${h * 2}` }
+window.editor = () => { $('sel').style.display = 'none'; $('ed').classList.add('on') }
+window.arrow = () => { $('arrow').style.strokeDashoffset = 0; $('head').style.opacity = 1 }
+window.copied = () => $('toast').classList.add('on')
+</script>
+</body></html>

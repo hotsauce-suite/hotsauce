@@ -56,3 +56,9 @@ Notes from recording the hotsauce.work tour (scripts in `scripts/tour-video/`).
 - **Folders, folder suggestions and meeting prep only show in the demo build's seed** (`MODE === 'demo'`). `vite --mode demo` with `VITE_MOCK_API=1` gives the demo data with hot reload; it signs in by itself and shows a first-run tour and a "live demo" pill, which the recorder turns off.
 - **Filming found a real bug.** Cited transcript lines in Ask showed raw Markdown (`**Them:**`). Watch the frames of anything that quotes files.
 - **The site's "Ask" loop is the `assistant` shot**, not `ask` (`site/public/apps.json` names each loop by `video`).
+- **Draw what a headless browser can't film.** Real Mac footage needs Accessibility and Screen Recording on someone's Mac; a small HTML scene built from the Swift sources' own sizes, colours and strings (pill, edge glow, menu, call offer) films in seconds and stays exact. Copy strings from the code, not memory: the first draft had the wrong default hotkey.
+- **WebGL in headless Chromium is software**, and the app rightly skips 3D there. Spoofing `UNMASKED_RENDERER_WEBGL` in an init script is enough to film the real 3D scene; SwiftShader draws it fine at 1440p.
+- **Clouds only show once Today knows the weather**, so the Today shot turns weather on before pointing at the sky. The late-afternoon clock gives the warmest light.
+- **`new URL(..., import.meta.url).pathname` keeps `%20`** for names with spaces; use `fileURLToPath` for files you hand to `setFiles`.
+- **Pages print their own address** (MCP connector URL, iPhone shortcut links). On a local recording that's `localhost`; the recorder swaps it for a neutral address.
+- **A cloned voice reads faster than a word-count estimate**: 1,215 words came out at about 5½ minutes, not 8.

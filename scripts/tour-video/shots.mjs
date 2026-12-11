@@ -1,46 +1,333 @@
+import { fileURLToPath } from 'node:url'
+
 // The tour's browser shots. Each gets the helpers from rec.mjs and calls startCapture()
 // once the page is ready, so sign-in and loading never show up on film.
 const B = process.env.TOUR_BASE ?? 'http://localhost:5191'
 
 export const shots = {
-  async today({ page, signIn, startCapture, wait, moveTo, point, click }) {
+  // The rail, then every app grouped in the grid, found by typing, then ⌘K.
+  async allApps({ page, signIn, startCapture, wait, moveTo, point, click, type }) {
     await signIn()
     await page.goto(`${B}/today`)
     await page.getByTestId('today-greeting').waitFor()
-    await wait(3500)
+    await wait(1800)
+    await startCapture()
+    await moveTo(700, 450, 10)
+    await wait(500)
+    await point(page.getByTestId('app-switch-docs'), { ms: 700 })
+    await wait(400)
+    await point(page.getByTestId('app-switch-meetings'), { ms: 500 })
+    await wait(500)
+    await click(page.getByTestId('launcher-button'), { after: 1300 })
+    await point(page.getByTestId('launcher'), { ms: 700, fx: 0.5, fy: 0.45 })
+    await wait(1400)
+    await click(page.getByPlaceholder('Find an app').first(), { ms: 600 })
+    await type('sig', 160)
+    await wait(1500)
+    await page.keyboard.press('Escape')
+    await wait(300)
+    await page.keyboard.press('Escape')
+    await wait(500)
+    await page.keyboard.press('Meta+k')
+    await wait(700)
+    await type('acme', 110)
+    await wait(1500)
+    await page.keyboard.press('Escape')
+    await wait(600)
+  },
+
+  // Import a PowerPoint deck into Docs, then present it.
+  async pptxImport({ page, signIn, startCapture, wait, moveTo, click }) {
+    await signIn()
+    await page.goto(`${B}/docs`)
+    await wait(1800)
+    await startCapture()
+    await moveTo(900, 450, 10)
+    await wait(500)
+    const chooser = page.waitForEvent('filechooser')
+    await click(page.getByRole('button', { name: 'Import docs' }), { ms: 800, after: 200 })
+    await (await chooser).setFiles(
+      fileURLToPath(new URL('./demo-files/Pilot review.pptx', import.meta.url)),
+    )
+    await wait(2600)
+    await click(page.getByRole('button', { name: 'Present' }).first(), { ms: 800, after: 1800 })
+    await page.keyboard.press('ArrowRight')
+    await wait(1600)
+    await page.keyboard.press('ArrowRight')
+    await wait(1600)
+    await page.keyboard.press('Escape')
+    await wait(900)
+  },
+
+  // Dictate on a Mac, drawn from the Mac app's own pill and edge glow (dictate-mac/index.html).
+  async dictateMac({ page, startCapture, wait, moveTo }) {
+    await page.goto(new URL('./dictate-mac/index.html', import.meta.url).href)
+    await page.evaluate(() => document.fonts.ready)
+    await wait(600)
+    await startCapture()
+    await moveTo(1500, 860, 10)
+    const run = (js) => page.evaluate(js)
+    await wait(900)
+    await run(() => window.showKey('hold <kbd>right ⌥</kbd>'))
+    await wait(500)
+    await run(() => window.listen())
+    await wait(3600)
+    await run(() => window.hideKey())
+    await run(() => window.writeUp())
+    await wait(1300)
+    await run(() =>
+      window.land(
+        'Yes, the pilot starts January 12. Annual billing works, with an exit after the pilot.',
+      ),
+    )
+    await wait(1600)
+    await run(() => window.showKey('<kbd>space</kbd> sends it'))
+    await wait(900)
+    await run(() => window.send())
+    await wait(800)
+    await run(() => window.hideKey())
+    await wait(1800)
+  },
+
+  // Dictate's settings in the web app, in the order the walkthrough names them: the offline model,
+  // sounds, then bringing a word list over.
+  async dictateSettings({ page, signIn, startCapture, wait, moveTo, point }) {
+    await signIn()
+    await page.goto(`${B}/dictate`)
+    const models = page.getByRole('region', { name: 'Models' })
+    await models.waitFor()
+    await models.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await wait(1200)
+    await startCapture()
+    await moveTo(900, 450, 10)
+    await wait(300)
+    await point(models.getByRole('radio', { name: /On this Mac only/ }), { ms: 700 })
+    await wait(3600)
+    const keys = page.getByRole('region', { name: 'Shortcut and sounds' })
+    await keys.evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    await wait(900)
+    await point(keys.getByText('Chime', { exact: true }).first(), { ms: 700 })
+    await wait(1200)
+    const words = page.getByRole('region', { name: 'Words' })
+    await words.evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    await wait(900)
+    await point(page.getByRole('button', { name: 'Import…' }).first(), { ms: 700 })
+    await wait(2600)
+  },
+
+  // The Mac app, drawn from its own menu, notices and call offer (mac-app/index.html). Timed to
+  // the voice (at() is seconds into the shot; the voice starts 0.35 s in).
+  async macApp({ page, startCapture, wait, moveTo, point, click, at }) {
+    await page.goto(new URL('./mac-app/index.html', import.meta.url).href)
+    await page.evaluate(() => document.fonts.ready)
+    await wait(700)
+    await startCapture()
+    const run = (js, a) => page.evaluate(js, a)
+    await moveTo(800, 500, 10)
+    await at(1.6)
+    await point(page.getByTestId('dock-icon'), { ms: 700 })
+    await at(3.2)
+    await point(page.getByTestId('menubar-icon'), { ms: 700 })
+    await at(5.5)
+    await click(page.getByTestId('menubar-icon'), { ms: 200, before: 60, after: 0 })
+    await run(() => window.menu(true))
+    await moveTo(1180, 107, 500)
+    await run(() => window.hover(1))
+    await at(7.0)
+    await run(() => {
+      window.hover(0)
+      window.menu(false)
+      window.mention(true)
+    })
+    await moveTo(1000, 400, 600)
+    await at(9.2)
+    await click(page.getByTestId('mention'), { ms: 600, after: 200 })
+    await at(10.9)
+    await run(() => window.mention(false))
+    await at(11.6)
+    await run(() => window.offer(true))
+    await at(12.6)
+    await click(page.getByTestId('take-notes'), { ms: 600, after: 300 })
+    await run(() => window.offer(false))
+    await at(13.9)
+    await run(() => window.update(true))
+    await at(15.2)
+    await click(page.getByTestId('restart'), { ms: 600, after: 200 })
+    await run(() => window.update(false))
+    await moveTo(358, 180, 500)
+    await at(16.8)
+    for (let i = 1; i <= 10; i++) {
+      await run(
+        ([w, h]) => window.select(358, 180, w, h),
+        [Math.round((760 * i) / 10), Math.round((315 * i) / 10)],
+      )
+      await page.mouse.move(358 + (760 * i) / 10, 180 + (315 * i) / 10)
+      await wait(35)
+    }
+    await run(() => window.editor())
+    await wait(300)
+    await run(() => window.arrow())
+    await at(18.1)
+    await click(page.getByTestId('share'), { ms: 500, after: 100 })
+    await run(() => window.copied())
+    await at(19.1)
+  },
+
+  // Phone shortcuts: holding the icon on a phone (phone/index.html), then the iPhone steps in
+  // Settings → Apps.
+  async phoneShortcuts({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await signIn()
+    await page.goto(new URL('./phone/index.html', import.meta.url).href)
+    await page.evaluate(() => document.fonts.ready)
+    await wait(500)
+    await startCapture()
+    await moveTo(1000, 500, 10)
+    await point(page.getByTestId('hs'), { ms: 600 })
+    await page.mouse.down()
+    await wait(400)
+    await page.evaluate(() => window.hold())
+    await wait(800)
+    await page.mouse.up()
+    await point(page.getByTestId('voice'), { ms: 600 })
+    await wait(1200)
+    await page.mouse.down()
+    await wait(70)
+    await page.mouse.up()
+    await page.evaluate(() => window.pick())
+    await wait(1400)
+    await page.goto(`${B}/settings/apps`)
+    const card = page.getByRole('region', { name: 'Phone shortcuts' })
+    await card.waitFor()
+    await card.scrollIntoViewIfNeeded()
+    await click(card.getByRole('button', { name: 'Set up' }), { ms: 500, after: 400 })
+    await click(card.getByRole('button', { name: 'iPhone' }), { ms: 600, after: 2400 })
+  },
+
+  // Save a signature from a photo of it on paper, cleaned up.
+  async signPhoto({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await signIn()
+    await page.goto(`${B}/sign`)
+    await page.getByRole('region', { name: 'Your signature' }).waitFor()
+    await page
+      .getByRole('region', { name: 'Your signature' })
+      .getByRole('button', { name: 'Add' })
+      .first()
+      .click()
+    await page.getByRole('tab', { name: 'Upload' }).click()
+    await wait(1200)
+    // Capture starts with the Upload tab open, so the photo lands on the word "Signers".
+    await startCapture()
+    await moveTo(900, 450, 10)
+    await wait(300)
+    await page
+      .locator('input[type=file]')
+      .last()
+      .setInputFiles(fileURLToPath(new URL('./demo-files/Signature photo.jpg', import.meta.url)))
+    await wait(1700)
+    const ink = page.getByRole('slider').first()
+    if (await ink.count()) await point(ink, { ms: 500 })
+    await wait(500)
+    await click(page.getByRole('button', { name: 'Save this signature' }), { ms: 600, after: 1800 })
+  },
+
+  // Your other tools: the team chat linked on the rail, then AI tools connected to Hotsauce.
+  // Timed to the voice.
+  async toolsLink({ page, signIn, startCapture, moveTo, point, at }) {
+    await signIn()
+    await page.goto(`${B}/today`)
+    await page.getByTestId('today-greeting').waitFor()
+    await page.waitForTimeout(1500)
+    await startCapture()
+    await moveTo(700, 450, 10)
+    await at(1.9)
+    await point(page.getByTestId('app-link-chat').first(), { ms: 800 })
+    await at(7.6)
+    await page.goto(`${B}/settings/connections`)
+    const ai = page.getByRole('region', { name: 'Connect an AI tool to Hotsauce' })
+    await ai.waitFor()
+    await at(8.6)
+    await point(ai.getByRole('heading').first(), { ms: 700 })
+    const signInCard = page.getByRole('region', { name: 'Connect by signing in' })
+    await at(10.6)
+    await signInCard.evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    await at(11.8)
+    await point(signInCard.getByText('Claude', { exact: true }).first(), { ms: 700 })
+    await at(13.2)
+    await point(signInCard.getByText('Team chat', { exact: true }).first(), { ms: 700 })
+    await at(14.9)
+  },
+
+  // December's year in review: the banner on Today, the cards, Save as image, the team's year.
+  async yearInReview({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await signIn()
+    await page.goto(`${B}/today`)
+    await page.getByTestId('recap-banner').waitFor()
+    await wait(1500)
+    await startCapture()
+    await moveTo(900, 450, 10)
+    await wait(400)
+    await click(page.getByTestId('recap-banner-open'), { ms: 900, after: 1800 })
+    const scroller = page.getByTestId('year-in-review')
+    for (const id of ['recap-meetings', 'recap-top-people', 'recap-busiest', 'recap-apps']) {
+      const card = page.getByTestId(id)
+      await card.evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+      await wait(1500)
+      if (id === 'recap-top-people') {
+        await point(page.getByTestId(`${id}-save`), { ms: 700 })
+        await wait(900)
+      }
+    }
+    await scroller.evaluate((el) => el.scrollTo({ top: 0, behavior: 'smooth' }))
+    await wait(900)
+    await click(page.getByTestId('recap-tab-team'), { ms: 800, after: 1800 })
+    await page
+      .getByTestId('recap-team-meetings')
+      .evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+    await wait(2200)
+  },
+
+  // Today: Needs you ticked off in place, the 3D sky with the real weather, then the tiles.
+  // Timed to the walkthrough's voice.
+  async today({ page, signIn, startCapture, moveTo, point, click, at }) {
+    await signIn()
+    await page.goto(`${B}/today`)
+    await page.getByTestId('today-greeting').waitFor()
+    await page.waitForTimeout(3500)
     await startCapture()
     await moveTo(700, 500, 10)
-    await wait(600)
+    await at(0.6)
     await point(page.getByTestId('today-greeting'), { ms: 700 })
-    await wait(700)
-    // Needs you: what's waiting on me, ticked off in place, then the quiet updates line.
+    await at(2.0)
     await point(page.getByTestId('needs-you-count'), { ms: 700 })
-    await wait(700)
-    await click(page.getByTestId('needs-you-done').first(), { ms: 700 })
-    await wait(1100)
-    await click(page.getByTestId('needs-you-updates-docs'), { ms: 700 })
-    await wait(1300)
-    // A new teammate's first steps, at the top until done or hidden.
-    await point(page.getByTestId('today-start-count'), { ms: 700 })
-    await wait(900)
+    const items = page.getByTestId('needs-you-item')
+    await at(5.5)
+    await point(items.filter({ hasText: 'Mutual NDA' }), { ms: 600, fx: 0.2 })
+    await at(7.0)
+    await point(items.filter({ hasText: 'What are you working' }), { ms: 500, fx: 0.2 })
+    await at(8.3)
+    await point(items.filter({ hasText: 'Ship the pilot report' }), { ms: 600, fx: 0.2 })
+    await at(9.6)
+    await click(
+      items.filter({ hasText: 'Water the office plants' }).getByTestId('needs-you-done'),
+      {
+        ms: 700,
+      },
+    )
+    await at(11.0)
+    await click(items.filter({ hasText: 'Call Sam' }).getByTestId('needs-you-later'), { ms: 600 })
+    await click(page.getByText('Tomorrow at 9 AM').first(), { ms: 400 })
+    await at(12.6)
+    await point(page.getByTestId('needs-you-updates'), { ms: 700, fx: 0.15 })
+    await at(15.3)
     await click(page.getByTestId('today-weather-on'), { ms: 700 })
-    await wait(900)
-    await point(page.getByTestId('today-time'), { ms: 600 })
-    await wait(800)
-    await point(page.getByText('Take notes').first(), { ms: 600 })
-    await wait(800)
-    await point(page.getByText('Water the office plants').last(), { ms: 700 })
-    await wait(800)
+    await at(17.6)
+    await point(page.getByTestId('today-sky'), { ms: 900, fx: 0.72, fy: 0.35 })
+    await at(24.6)
+    await click(page.getByTestId('today-weather'), { ms: 700 })
+    await at(26.9)
+    await page.keyboard.press('Escape')
     await click(page.getByTestId('today-edit'), { ms: 700 })
-    await wait(700)
-    await click(page.getByTestId('today-add-tile'), { ms: 600 })
-    await wait(700)
-    await click(page.getByTestId('today-add-week'), { ms: 700 })
-    await wait(700)
-    await click(page.getByTestId('today-done'), { ms: 700 })
-    await wait(900)
-    await point(page.getByTestId('today-week'), { ms: 800 })
-    await wait(1400)
+    await at(30.4)
   },
 
   async docs({ page, signIn, startCapture, wait, moveTo, click, type }) {
@@ -102,6 +389,48 @@ export const shots = {
     await wait(700)
     await click(add.locator('xpath=..').getByRole('button').first(), { after: 1500 })
     await click(page.getByRole('link', { name: /^Acme \d/ }), { after: 2600 })
+  },
+
+  // The same story as the meetings loop, timed to the walkthrough's voice.
+  async meetingsTour({ page, signIn, startCapture, moveTo, click, point, at }) {
+    await signIn()
+    await page.goto(`${B}/meetings`)
+    await page.waitForTimeout(1800)
+    await startCapture()
+    await moveTo(900, 300, 10)
+    await at(3.0)
+    await click(page.getByRole('button', { name: 'Acme sync' }), { ms: 600 })
+    await at(6.9)
+    await point(page.getByRole('region', { name: 'Last meetings' }).getByRole('listitem').first(), {
+      ms: 700,
+    })
+    await at(9.3)
+    await point(
+      page.getByRole('region', { name: 'Open with them' }).getByRole('listitem').first(),
+      { ms: 700 },
+    )
+    await at(13.9)
+    await point(page.getByRole('button', { name: 'Ask for a fuller brief' }), { ms: 700 })
+    await at(15.6)
+    const recent = page.getByRole('region', { name: 'Recent meetings' }).first()
+    await click(recent.getByRole('link', { name: /Acme kickoff/ }), { ms: 700 })
+    await at(17.6)
+    await point(page.getByText(/On pricing, annual works/), { ms: 700 })
+    await at(21.6)
+    await point(page.getByText('Needs and objections', { exact: true }).first(), { ms: 700 })
+    await at(26.8)
+    await point(page.getByRole('link', { name: /^Acme \d/ }), { ms: 800 })
+    await at(31.2)
+    const add = page.getByText('Add to Acme').first()
+    await point(add, { ms: 800 })
+    await at(34.6)
+    await click(add.locator('xpath=..').getByRole('button').first(), { ms: 400 })
+    await at(35.8)
+    await click(page.getByRole('link', { name: /^Acme \d/ }), { ms: 600 })
+    await at(37.6)
+    const bar = page.getByRole('textbox').first()
+    if (await bar.count()) await point(bar, { ms: 600 })
+    await at(40.0)
   },
 
   // Ask: a recipe from the / menu, then a question across meetings with its sources.
@@ -455,6 +784,28 @@ export const shots = {
     await click(page.getByRole('button', { name: 'Send' }), { ms: 700, after: 2200 })
     await moveTo(760, 700, 700)
     await wait(1800)
+  },
+
+  // The tour's short cut of feedback: the menu is already open, so the form and the
+  // page picture show within the last line of the "Make it yours" chapter.
+  async feedbackQuick({ page, signIn, startCapture, wait, moveTo, click, type }) {
+    await signIn()
+    await page.goto(`${B}/tasks`)
+    await wait(2000)
+    await page.getByTestId('account-menu').click()
+    await page.getByTestId('menu-help-group').click()
+    await wait(600)
+    await startCapture()
+    await moveTo(900, 450, 10)
+    await click(page.getByRole('menuitem', { name: 'Send feedback' }), { ms: 500, after: 700 })
+    await click(page.getByText('I have an idea'), { ms: 500 })
+    await click(page.getByRole('button', { name: 'Add a picture of the page you were on' }), {
+      ms: 500,
+      after: 600,
+    })
+    await click(page.getByRole('textbox').first(), { ms: 400 })
+    await type('Drag a task onto a day to reschedule it.', 22)
+    await wait(1200)
   },
 
   async boards({ page, signIn, startCapture, wait, moveTo }) {
@@ -954,3 +1305,5 @@ export const shots = {
 }
 
 shots.extension.extension = 'apps/extension/dist'
+shots.today.gpu = true
+shots.today.clock = '2026-12-11T07:50:00-08:00'
