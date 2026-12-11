@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.88.0",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Today's sky is now drawn in 3D: the sun glows where it really is, the moon shows its real phase as a lit globe, stars slowly turn after dark, and clouds drift with the real wind, with rain, snow or fog on days that have them. Computers without a graphics chip keep the flat sky."
+        }
+      ]
+    },
+    {
       "version": "0.87.1",
       "date": "2026-12-11",
       "notes": [
