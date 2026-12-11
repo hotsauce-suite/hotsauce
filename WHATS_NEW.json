@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.89.0",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Today: a Quick actions tile with one-click Start meeting, Dictate, New doc and Ask (tick Record a clip and New note too in Edit Today)."
+        },
+        {
+          "text": "Today: new tiles in Add tile: Reading list, A highlight to revisit, Pinned note (tick its checklist right on Today) and Briefcast."
+        },
+        {
+          "text": "The new tiles work there too, since it shows the web app; Start meeting uses the Mac's own recording as before.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.88.3",
       "date": "2026-12-11",
       "notes": [
