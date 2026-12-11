@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "0.91.0",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Meetings: a Notes | Transcript switch while recording shows the whole live transcript in place of your notes, grouped by who spoke (\"Your name's mic\", Speaker 1, Call audio), with times and dots while words arrive"
+        },
+        {
+          "text": "Meetings: Find and Copy for the live transcript, and ⌥⌘T to switch between notes and transcript"
+        },
+        {
+          "text": "Meetings: click the latest line at the foot of your notes to open the transcript"
+        },
+        {
+          "text": "View → Show Transcript (⌥⌘T) while a meeting records",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.90.0",
       "date": "2026-12-11",
       "notes": [
