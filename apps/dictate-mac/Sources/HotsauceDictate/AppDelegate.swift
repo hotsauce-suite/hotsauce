@@ -32,6 +32,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var reminders = Reminders(suite: suite) { [weak self] in self?.settings.meetingReminders ?? false }
     /// The suite's own notifications, shown by the app (docs/PLAN-mac-notifications.md).
     private lazy var serverNotices = ServerNoticesPoller(suite: suite) { [weak self] in self?.settings.meetingReminders ?? false }
+    /// Needs you's count on the Dock and menu bar, and its items in the menu (docs/PLAN-needs-you.md R8).
+    private lazy var needsYou = NeedsYouPoller(
+        suite: suite,
+        showCount: { [weak self] in self?.settings.needsYouCount ?? true },
+        changed: { [weak self] in self?.updateCount() }
+    )
     /// Screen breaks over every display, with or without the window (docs/PLAN-breaks.md B12).
     private let breaks = BreakController()
     /// A `CallDetector` on macOS 14.2+ (stored untyped for the availability check).
@@ -245,6 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func finishLaunching() {
         reminders.start()
         serverNotices.start()
+        needsYou.start()
         if #available(macOS 14.2, *) {
             let detector = CallDetector(suite: suite, reminders: reminders) { [weak self] in self?.settings.offerCallNotes ?? false }
             detector.start()
@@ -369,6 +376,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case let .keepMicReady(on):
                     WarmMic.set(on)
                     if !on { self.controller.letMicGo() }
+                case let .needsYouCount(on):
+                    self.settings.needsYouCount = on
+                    self.needsYou.apply()
                 case .screenshotShortcut, .screenshotCopy, .screenshotSave, .screenshotPreview:
                     self.screenshots.apply(change)
                     self.monitor.screenshotShortcut = self.screenshots.shortcut
@@ -442,6 +452,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             snapshot.quietAudio = self.settings.quietAudio
             snapshot.keepMicReady = WarmMic.isOn()
             snapshot.mouseButton = MouseButton.saved()
+            snapshot.needsYouCount = self.settings.needsYouCount
             done(snapshot)
         }
     }
@@ -788,6 +799,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if button.appearsDisabled != dimmed { button.appearsDisabled = dimmed }
     }
 
+    /// The Needs you count beside the bottle (docs/PLAN-needs-you.md R8); just the bottle at zero.
+    private func updateCount() {
+        guard let button = statusItem?.button else { return }
+        let count = needsYou.shownCount
+        let title = count > 0 ? (NeedsYou.badge(count) ?? "") : ""
+        if button.title != title {
+            button.title = title
+            button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
+            statusItem.length = title.isEmpty ? NSStatusItem.squareLength : NSStatusItem.variableLength
+        }
+        button.setAccessibilityLabel(count > 0 ? "\(Brand.name), \(NeedsYou.heading(count))" : Brand.name)
+    }
+
     private var statusLine: String {
         if ConnectionStore.connection() == nil { return "Dictate isn’t connected" }
         if !Permissions.microphoneGranted { return "Needs the microphone" }
@@ -809,6 +833,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item(entry.title, #selector(updateFromMenu), enabled: entry.enabled))
         }
         menu.addItem(.separator())
+        if let reply = needsYou.reply {
+            menu.addItem(disabled(NeedsYou.heading(reply.count)))
+            for entry in reply.items.prefix(NeedsYou.menuLimit) {
+                let line = item(NeedsYou.menuTitle(entry), #selector(openNeedsYou(_:)))
+                line.representedObject = NeedsYou.page(entry)
+                line.toolTip = entry.why
+                menu.addItem(line)
+            }
+            let today = item(reply.count > NeedsYou.menuLimit ? "All on Today…" : "Open Today", #selector(openNeedsYou(_:)))
+            today.representedObject = NeedsYou.todayPath
+            menu.addItem(today)
+            menu.addItem(.separator())
+        }
 
         let history = controller.history.records.heard.prefix(10).map(\.text)
         if history.isEmpty {
@@ -919,6 +956,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func showSuite() { suite.show() }
+
+    /// A Needs you line in the menu bar menu: its page in the window.
+    @objc private func openNeedsYou(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String else { return }
+        suite.show()
+        suite.open(path: path)
+    }
 
     @objc private func toggleLaunchAtLogin() {
         do {

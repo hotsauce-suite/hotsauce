@@ -71,6 +71,8 @@ export interface MacSettings {
   keepMicReady: boolean | null
   /** A mouse side button as the dictation key (R15); null from an app that predates it. */
   mouseButton: MouseButton | null
+  /** The Needs you count on the Dock and menu bar (docs/PLAN-needs-you.md R8); null from an app that predates it. */
+  needsYouCount: boolean | null
 }
 
 export interface MacScreenshotSettings {
@@ -103,6 +105,7 @@ export interface MacSettingValues {
   quietAudio: QuietAudio
   keepMicReady: boolean
   mouseButton: MouseButton
+  needsYouCount: boolean
 }
 
 export type MacSettingKey = keyof MacSettingValues
@@ -228,6 +231,7 @@ export function parseMacSettings(reply: unknown): MacSettings | null {
       ? (r.quietAudio as QuietAudio)
       : null,
     keepMicReady: typeof r.keepMicReady === 'boolean' ? r.keepMicReady : null,
+    needsYouCount: typeof r.needsYouCount === 'boolean' ? r.needsYouCount : null,
     mouseButton: MOUSE_BUTTONS.some((b) => b.id === r.mouseButton)
       ? (r.mouseButton as MouseButton)
       : null,

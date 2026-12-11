@@ -58,7 +58,7 @@ export default function FormEditor() {
   const { space = '', id = '' } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
-  const { spaceLabel, notify } = useSession()
+  const { me, spaceLabel, notify } = useSession()
   const { compact } = useShell()
   const tab: Tab = location.pathname.endsWith('/answers')
     ? 'answers'
@@ -357,6 +357,10 @@ export default function FormEditor() {
             {openTab === 'answers' ? (
               <FormAnswers
                 form={form}
+                mine={
+                  !!form.createdBy &&
+                  form.createdBy.toLowerCase() === me?.principal.email.toLowerCase()
+                }
                 onCount={(n) => setForm((f) => (f ? { ...f, answerCount: n } : f))}
               />
             ) : (

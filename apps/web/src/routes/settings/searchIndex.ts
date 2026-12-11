@@ -187,6 +187,13 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['menu bar', 'icon', 'notch', 'status bar', 'tray'],
   },
   {
+    id: 'mac-needs-you-count',
+    title: 'Show the Needs you count',
+    ...MAC,
+    summary: 'How many things need you, on the Dock icon and beside the menu bar icon.',
+    words: ['needs you', 'badge', 'dock', 'count', 'unread', 'number'],
+  },
+  {
     id: 'mac-permissions',
     title: 'Permissions',
     ...MAC,

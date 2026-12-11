@@ -4,13 +4,13 @@
 
 import { z } from 'zod'
 import { zonedTimeToUtc } from './booking.js'
-import { isCommentableId } from './comments.js'
+import { isMarkKey } from './needs-you.js'
 
 export const FOR_YOU_STATE_PATH = '.hearth/for-you.json'
 /** Marks past this many are dropped when the file is written, the oldest first. */
 export const MAX_FOR_YOU_MARKS = 1_000
 
-/** A member's marks on one item, as instants (ISO strings). */
+/** A member's marks on one item (or one of Needs you's keys), as instants (ISO strings). */
 export interface ForYouMark {
   /** When they last opened it. Activity after this counts again. */
   seen?: string
@@ -62,7 +62,7 @@ export function parseForYouState(input: string | unknown): ForYouState {
   if (!raw.success) return emptyForYouState()
   const items: Record<string, ForYouMark> = {}
   for (const [id, value] of Object.entries(raw.data.items)) {
-    if (!isCommentableId(id)) continue
+    if (!isMarkKey(id)) continue
     const m = RawMark.safeParse(value)
     if (!m.success) continue
     const mark: ForYouMark = {}

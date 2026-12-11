@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { Link, useSearchParams } from 'react-router'
 import { type AnswerRow, type FormView, formsApi, type Summary } from '../../api/forms'
+import { needsYouApi } from '../../api/needsYou'
 import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
 import { primaryButton, secondaryButton } from '../meetings/components/common'
@@ -19,7 +20,16 @@ const isFiles = (v: AnswerValue | undefined): v is AnswerFile[] =>
   Array.isArray(v) && v.length > 0 && typeof v[0] === 'object'
 
 /** The Answers tab: summary, table, one answer in full, CSV (ARCHITECTURE §21.4). */
-export function FormAnswers({ form, onCount }: { form: FormView; onCount: (n: number) => void }) {
+export function FormAnswers({
+  form,
+  onCount,
+  mine = false,
+}: {
+  form: FormView
+  onCount: (n: number) => void
+  /** The member made this form: opening its answers takes it off Needs you on Today. */
+  mine?: boolean
+}) {
   const [rows, setRows] = useState<AnswerRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [canSummarize, setCanSummarize] = useState(false)
@@ -37,6 +47,9 @@ export function FormAnswers({ form, onCount }: { form: FormView; onCount: (n: nu
         if (!live) return
         setRows(r.answers)
         countRef.current(r.answers.length)
+        if (mine && r.answers.length > 0) {
+          void needsYouApi.mark(`form:${form.space}:${form.id}`, { action: 'done' }).catch(() => {})
+        }
       },
       (e: unknown) => live && setError(e instanceof Error ? e.message : 'Couldn’t load answers'),
     )
@@ -47,7 +60,7 @@ export function FormAnswers({ form, onCount }: { form: FormView; onCount: (n: nu
     return () => {
       live = false
     }
-  }, [form.space, form.id])
+  }, [form.space, form.id, mine])
 
   const download = async () => {
     try {

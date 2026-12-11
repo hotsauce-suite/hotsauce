@@ -249,7 +249,8 @@ export function seedForms(fake: FakeForms, now = Date.now()): void {
     link: 'demo-launch-day-lunch',
     title: 'Launch day lunch',
     description: 'We’re ordering in for the North site walkthrough. Pick by Thursday.',
-    by: SAM.email,
+    // The demo member's own form: its answers show in Needs you on Today.
+    by: ADA.email,
     at: now - 3 * DAY,
     questions: [
       { id: 'name', type: 'short', label: 'Your name', required: true },

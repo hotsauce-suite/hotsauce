@@ -37,6 +37,12 @@ final class Settings {
         set { defaults.set(newValue, forKey: "showInMenuBar") }
     }
 
+    /// The Needs you count on the Dock and menu bar icons (docs/PLAN-needs-you.md R8); on by default.
+    var needsYouCount: Bool {
+        get { defaults.object(forKey: NeedsYou.countKey) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: NeedsYou.countKey) }
+    }
+
     /// Other apps' sound while dictating (docs/PLAN-dictate-send-and-sounds.md, R12); left alone
     /// unless the member picks Lower or Mute.
     var quietAudio: QuietAudio {

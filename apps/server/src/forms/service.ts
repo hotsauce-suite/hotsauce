@@ -66,6 +66,8 @@ export interface FormSummary {
   lastAnswer: string | null
   updated: string | null
   updatedBy: string | null
+  /** Who made it: their new answers wait in their Needs you (docs/PLAN-needs-you.md R1). */
+  createdBy: string | null
 }
 
 export interface FormView extends FormSummary {
@@ -75,7 +77,6 @@ export interface FormView extends FormSummary {
   /** The fill page: `<PUBLIC_URL>/f/<link>`. */
   url: string
   created: string | null
-  createdBy: string | null
   blobOid: string
 }
 
@@ -652,6 +653,7 @@ export class Forms {
       lastAnswer: answers[0]?.submitted ?? null,
       updated: fm.updated ?? null,
       updatedBy: fm.updated_by ?? null,
+      createdBy: fm.created_by ?? null,
     }
   }
 
@@ -663,7 +665,6 @@ export class Forms {
       room: fm.room,
       url: `${this.#deps.publicUrl}/f/${fm.link}`,
       created: fm.created ?? null,
-      createdBy: fm.created_by ?? null,
       blobOid,
     }
   }
