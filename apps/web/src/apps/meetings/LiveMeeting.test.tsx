@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { meetingsApi } from '../../api/meetings'
@@ -36,35 +36,121 @@ afterEach(async () => {
 })
 
 describe('Live meeting page', () => {
-  it('streams the transcript by track: the latest line collapsed, every line expanded', async () => {
+  it('streams the transcript by track: the latest line on Notes, every line in Transcript', async () => {
     const session = await startLive()
     renderApp(`/meetings/live/${session.id}`)
     expect(await screen.findByTestId('live-notepad')).toBeInTheDocument()
     expect(screen.getByTestId('recording-indicator')).toHaveAttribute('data-state', 'recording')
     await waitFor(() => expect(currentLive()?.socket.status).toBe('live'))
+    expect(screen.getByTestId('view-notes')).toHaveAttribute('aria-pressed', 'true')
 
     const socket = currentLive()?.socket
     socket?.sendAudio('me', second())
     socket?.sendAudio('them', second())
-    // Collapsed: one line, the latest thing said.
+    // On Notes: one line at the foot, the latest thing said.
     const strip = screen.getByTestId('live-transcript')
     await waitFor(() =>
       expect(within(strip).getByTestId('transcript-segment')).toHaveAttribute('data-track', 'them'),
     )
-    expect(strip).toHaveAttribute('data-expanded', 'false')
+    expect(within(strip).getByTestId('transcript-segment')).toHaveTextContent('Call audio')
+    typeNotes('kept while hidden')
 
     socket?.sendAudio('me', second())
-    await userEvent.click(within(strip).getByRole('button', { name: /Transcript/ }))
-    const panel = screen.getByTestId('live-transcript')
-    expect(panel).toHaveAttribute('data-expanded', 'true')
-    await waitFor(() => expect(within(panel).getAllByTestId('transcript-segment')).toHaveLength(3))
-    const segments = within(panel).getAllByTestId('transcript-segment')
-    expect(segments.map((s) => s.dataset.track)).toEqual(['me', 'them', 'me'])
-    expect(segments.map((s) => s.dataset.final)).toEqual(['true', 'true', 'true'])
-    expect(segments[0]).toHaveTextContent('Me')
-    expect(segments[0]).toHaveTextContent('me segment 1')
-    expect(segments[1]).toHaveTextContent('Them')
-    expect(segments[2]).toHaveTextContent('me segment 2')
+    // The switch shows the transcript in the notepad's place (docs/PLAN-live-transcript.md R3).
+    await userEvent.click(screen.getByTestId('view-transcript'))
+    expect(screen.getByTestId('live-notepad')).not.toBeVisible()
+    expect(screen.queryByTestId('live-transcript')).not.toBeInTheDocument()
+    const view = screen.getByTestId('transcript-view')
+    await waitFor(() => expect(within(view).getAllByTestId('transcript-group')).toHaveLength(3))
+    const groups = within(view).getAllByTestId('transcript-group')
+    expect(groups.map((g) => g.dataset.track)).toEqual(['me', 'them', 'me'])
+    expect(within(groups[0] as HTMLElement).getByTestId('transcript-speaker')).toHaveTextContent(
+      /’s mic$/,
+    )
+    expect(groups[0]).toHaveTextContent('me segment 1')
+    expect(groups[0]).toHaveTextContent('0:00')
+    expect(within(groups[1] as HTMLElement).getByTestId('transcript-speaker')).toHaveTextContent(
+      'Call audio',
+    )
+    expect(groups[2]).toHaveTextContent('me segment 2')
+
+    // Back to Notes: the notepad kept its text.
+    await userEvent.click(screen.getByTestId('view-notes'))
+    expect(screen.getByTestId('live-notepad')).toBeVisible()
+    expect(screen.getByTestId('live-notepad')).toHaveTextContent('kept while hidden')
+  })
+
+  it('opens Transcript from the latest line, and flips with the shortcut and the Mac menu', async () => {
+    const session = await startLive()
+    renderApp(`/meetings/live/${session.id}`)
+    await screen.findByTestId('live-notepad')
+    await waitFor(() => expect(currentLive()?.socket.status).toBe('live'))
+    currentLive()?.socket.sendAudio('them', second())
+    const strip = screen.getByTestId('live-transcript')
+    await waitFor(() => expect(within(strip).getByTestId('transcript-segment')).toBeInTheDocument())
+
+    // R4: the line itself opens the transcript.
+    await userEvent.click(within(strip).getByRole('button', { name: /Call audio/ }))
+    expect(screen.getByTestId('view-transcript')).toHaveAttribute('aria-pressed', 'true')
+
+    // R8: ⌥⌘T (Ctrl+Alt+T off a Mac, as jsdom is) flips back.
+    await userEvent.keyboard('{Control>}{Alt>}t{/Alt}{/Control}')
+    expect(screen.getByTestId('view-notes')).toHaveAttribute('aria-pressed', 'true')
+
+    // R9: the Mac app's View → Show Transcript.
+    const before = screen.getByTestId('view-transcript').getAttribute('aria-pressed')
+    await act(async () => {
+      expect(window.hotsauceLiveTranscript?.toggle()).toBe(true)
+    })
+    expect(screen.getByTestId('view-transcript').getAttribute('aria-pressed')).not.toBe(before)
+  })
+
+  it('moves focus with the view, so typing after a switch goes into the notes', async () => {
+    const session = await startLive()
+    renderApp(`/meetings/live/${session.id}`)
+    const notepad = await screen.findByTestId('live-notepad')
+    await userEvent.click(screen.getByTestId('view-transcript'))
+    expect(screen.getByTestId('transcript-view')).toHaveFocus()
+    await userEvent.click(screen.getByTestId('view-notes'))
+    expect(within(notepad).getByTestId('editor-content')).toHaveFocus()
+    // R9: leaving the page takes the Mac menu's hook away.
+    expect(window.hotsauceLiveTranscript).toBeDefined()
+    cleanup()
+    expect(window.hotsauceLiveTranscript).toBeUndefined()
+  })
+
+  it('copies the transcript and finds words in it', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const session = await startLive()
+    renderApp(`/meetings/live/${session.id}`)
+    await screen.findByTestId('live-notepad')
+    await waitFor(() => expect(currentLive()?.socket.status).toBe('live'))
+    const socket = currentLive()?.socket
+    socket?.sendAudio('me', second())
+    socket?.sendAudio('them', second())
+    await userEvent.click(screen.getByTestId('view-transcript'))
+    const view = screen.getByTestId('transcript-view')
+    await waitFor(() => expect(within(view).getAllByTestId('transcript-group')).toHaveLength(2))
+
+    // R6
+    await userEvent.click(screen.getByTestId('transcript-copy'))
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringMatching(/mic \(0:00\): me segment 1\nCall audio \(0:\d\d\): them segment 1/),
+    )
+    expect(await screen.findByText('Transcript copied.')).toBeInTheDocument()
+
+    // R7
+    await userEvent.click(screen.getByTestId('transcript-find-toggle'))
+    await userEvent.type(screen.getByTestId('transcript-find'), 'THEM')
+    expect(within(view).getAllByTestId('transcript-group')).toHaveLength(1)
+    expect(within(view).getByText('them', { selector: 'mark' })).toBeInTheDocument()
+    await userEvent.clear(screen.getByTestId('transcript-find'))
+    await userEvent.type(screen.getByTestId('transcript-find'), 'zebra')
+    expect(within(view).getByText(/No lines match/)).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByTestId('transcript-find')).not.toBeInTheDocument()
+    expect(within(view).getAllByTestId('transcript-group')).toHaveLength(2)
   })
 
   it('sends the notes once typing pauses, and keeps a draft on this device', async () => {

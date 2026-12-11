@@ -183,6 +183,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).\n2. Pick a template, then Start recording. Type your own notes beside the transcript.\n3. Press Stop when the call ends. The written notes appear about a minute later.\n4. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app offers Take notes when a call starts.',
       },
       {
+        heading: 'Watch the live transcript',
+        body: "1. While a meeting records, press **Transcript** under the meeting's title, or press {key:recording.transcript}. The whole transcript so far shows in place of your notes, grouped by who spoke, with the time each person started.\n2. Your own lines are labelled with your name's mic; the call's side is Speaker 1, Speaker 2 when voices are told apart, or Call audio.\n3. The search button finds words in it; the copy button copies it all.\n4. Press **Notes** to go back to typing. On the Notes view, the latest line said sits at the bottom; click it to open the transcript.\n5. In the Mac app, View → Show Transcript does the same.",
+      },
+      {
         heading: 'Rename a meeting note',
         body: 'Open the note and change its title at the top. The name in the list follows.',
       },
@@ -854,7 +858,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Export or present a doc',
-        body: 'File → Export… saves the open doc or meeting note as Word or PDF. View → Present shows it as slides; with a second display, the slides go there and your notes stay on the laptop.',
+        body: 'File → Export… saves the open doc or meeting note as Word or PDF. View → Present shows it as slides; with a second display, the slides go there and your notes stay on the laptop. View → Show Transcript switches a recording meeting between your notes and its live transcript.',
       },
       {
         heading: 'Take and share a screenshot',
@@ -1047,6 +1051,10 @@ export const GUIDE_KEYS: Record<string, { mac: string; other: string }> = {
   'recording.pause': {
     mac: '⌥⌘P',
     other: 'Ctrl+Alt+P',
+  },
+  'recording.transcript': {
+    mac: '⌥⌘T',
+    other: 'Ctrl+Alt+T',
   },
   'tasks.quickAdd': {
     mac: 'q',

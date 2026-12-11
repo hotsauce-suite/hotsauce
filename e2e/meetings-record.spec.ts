@@ -44,6 +44,22 @@ test('record from the calendar, stop, enhance twice, chat, and find it in the li
     await expect(page.getByTestId('live-notepad')).toContainText(line)
   })
 
+  await test.step('Transcript shows the live lines under the member’s mic, Notes comes back', async () => {
+    // docs/PLAN-live-transcript.md R10.
+    await page.getByTestId('view-transcript').click()
+    await expect(page.getByTestId('live-notepad')).toBeHidden()
+    const group = page.getByTestId('transcript-group').first()
+    await expect(group).toHaveAttribute('data-track', 'me')
+    await expect(group.getByTestId('transcript-speaker')).toHaveText(`${member.name}’s mic`)
+    await expect(group).toContainText('me segment 1')
+    // Lines keep streaming into the view.
+    await expect(page.getByTestId('transcript-view')).toContainText('me segment 2', {
+      timeout: 5_000,
+    })
+    await page.getByTestId('view-notes').click()
+    await expect(page.getByTestId('live-notepad')).toContainText(line)
+  })
+
   await test.step('stop opens the note with its transcript and enhances it once', async () => {
     await page.getByTestId('stop').click()
     await page.waitForURL(

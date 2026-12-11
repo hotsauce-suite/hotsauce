@@ -230,6 +230,11 @@ export const SHORTCUTS = def({
     label: 'Pause or resume recording',
     section: 'recording',
   },
+  'recording.transcript': {
+    keys: ['alt+mod+t'],
+    label: 'Switch between notes and the live transcript',
+    section: 'recording',
+  },
 
   // Tasks (TasksPage)
   'tasks.quickAdd': { keys: ['q'], label: 'Add a task', section: 'tasks' },

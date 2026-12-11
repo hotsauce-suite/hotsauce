@@ -66,6 +66,10 @@ extension AppDelegate: NSMenuItemValidation {
         let present = entry("Present", #selector(presentDoc), "p")
         present.keyEquivalentModifierMask = [.command, .option]
         view.addItem(present)
+        // A recording meeting's Notes | Transcript switch (docs/PLAN-live-transcript.md R9): ⌥⌘T.
+        let transcript = entry(LiveTranscriptBridge.menuTitle, #selector(toggleLiveTranscript), LiveTranscriptBridge.keyEquivalent)
+        transcript.keyEquivalentModifierMask = [.command, .option]
+        view.addItem(transcript)
         let fullScreen = view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fullScreen.keyEquivalentModifierMask = [.command, .control]
 
@@ -242,6 +246,10 @@ extension AppDelegate: NSMenuItemValidation {
     @objc func moveMeetingToFolder() {
         suite.show()
         suite.moveOpenMeetingToFolder()
+    }
+    @objc func toggleLiveTranscript() {
+        suite.show()
+        suite.toggleLiveTranscript()
     }
     @objc func presentDoc() {
         suite.show()

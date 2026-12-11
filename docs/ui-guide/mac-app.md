@@ -43,7 +43,7 @@ Open the meeting note → File → Move to Folder… → pick the folder.
 
 ## Export or present a doc
 
-File → Export… saves the open doc or meeting note as Word or PDF. View → Present shows it as slides; with a second display, the slides go there and your notes stay on the laptop.
+File → Export… saves the open doc or meeting note as Word or PDF. View → Present shows it as slides; with a second display, the slides go there and your notes stay on the laptop. View → Show Transcript switches a recording meeting between your notes and its live transcript.
 
 ## Take and share a screenshot
 

@@ -1110,6 +1110,18 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         }
     }
 
+    /// View → Show Transcript: flips a recording meeting's Notes | Transcript (docs/PLAN-live-transcript.md R9).
+    func toggleLiveTranscript() {
+        guard isOnSuitePage, failedURL == nil else { return showMessage(LiveTranscriptBridge.noMeetingMessage) }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let answer = try? await self.webView.callAsyncJavaScript(
+                LiveTranscriptBridge.toggleScript, arguments: [:], in: nil, contentWorld: .page
+            )
+            if !LiveTranscriptBridge.toggled(answer) { self.showMessage(LiveTranscriptBridge.noMeetingMessage) }
+        }
+    }
+
     /// File → Move to Folder…: the open meeting note's folder menu (docs/PLAN-meeting-folders.md R11).
     func moveOpenMeetingToFolder() {
         guard isOnSuitePage, failedURL == nil else { return showMessage(MeetingFolder.noMeetingMessage) }

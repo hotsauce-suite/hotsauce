@@ -19,7 +19,8 @@ import { useShell } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
 import { MarkdownEditor } from '../../components/MarkdownEditor'
 import { IconButton } from '../../components/TopBar'
-import { MOBILE_QUERY, useMediaQuery } from '../../hooks/useMediaQuery'
+import { shortcut } from '../../keyboard/catalog'
+import { formatSpec } from '../../keyboard/keys'
 import { useShortcut } from '../../keyboard/shortcuts'
 import { isExternalHref, meetingUrl, openExternal } from '../../lib/paths'
 import { useSession } from '../../state/session'
@@ -29,6 +30,13 @@ import type { MeetingSocket } from './audio/socket'
 import { primaryButton, secondaryButton } from './components/common'
 import { LiveTranscript } from './components/LiveTranscript'
 import { RecordingIndicator } from './components/RecordingIndicator'
+import {
+  TranscriptTools,
+  TranscriptView,
+  type LiveView as View,
+  ViewSwitch,
+} from './components/TranscriptView'
+import { groupSegments } from './components/transcriptGroups'
 import { attendeeName, timeLabel } from './format'
 import { beginLive, currentLive, type LiveMeeting as Meeting, stopSession } from './live/controller'
 import { type LiveSnapshot, patchLive, useLive } from './live/liveState'
@@ -187,9 +195,43 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   const navigate = useNavigate()
   const shell = useShell()
   const session = useSession()
-  const wide = !useMediaQuery(MOBILE_QUERY)
   const segments = useTranscript(meeting.socket)
-  const [transcriptOpen, setTranscriptOpen] = useState(false)
+  const myName = session.me?.principal.name ?? null
+  const groups = useMemo(() => groupSegments(segments, myName), [segments, myName])
+  // Notes | Transcript (docs/PLAN-live-transcript.md R3); the notepad stays mounted under it.
+  const [view, setView] = useState<View>('notes')
+  const [find, setFind] = useState<string | null>(null)
+  const notepadRef = useRef<HTMLDivElement>(null)
+  const transcriptRef = useRef<HTMLDivElement>(null)
+  // Focus follows the view, so typing after a switch never lands on the page's one-key shortcuts
+  // or in the hidden notepad. CodeMirror keeps its cursor across the hide.
+  const firstView = useRef(true)
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false
+      return
+    }
+    if (view === 'notes') notepadRef.current?.querySelector<HTMLElement>('.cm-content')?.focus()
+    else transcriptRef.current?.focus()
+  }, [view])
+  const flipView = useCallback(
+    () => void setView((v) => (v === 'notes' ? 'transcript' : 'notes')),
+    [],
+  )
+  useShortcut('recording.transcript', flipView)
+  // The Mac app's View → Show Transcript asks the page through this (R9).
+  useEffect(() => {
+    const offer = {
+      toggle: () => {
+        flipView()
+        return true
+      },
+    }
+    window.hotsauceLiveTranscript = offer
+    return () => {
+      if (window.hotsauceLiveTranscript === offer) delete window.hotsauceLiveTranscript
+    }
+  }, [flipView])
   const [stopping, setStopping] = useState(false)
   const [stopError, setStopError] = useState<string | null>(null)
   // null until the server says whether audio can be kept; then the member's choice.
@@ -407,44 +449,53 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
         </Banner>
       ) : null}
 
-      <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div data-testid="live-notepad" className="relative min-h-0 flex-1">
-            <MarkdownEditor
-              compact
-              autoFocus
-              initialText={initialNotes}
-              path="notes.md"
-              readOnly={stopping || ended}
-              extensions={notepadExtensions}
-              onChange={onChange}
-              onReady={() => {}}
-              upload={() => Promise.reject(new Error('Add images to the note after the meeting.'))}
-              findTargets={async () => []}
-              onError={notify}
-              openLink={(href) => {
-                if (isExternalHref(href) && !openExternal(href)) {
-                  notify(`This link can’t be opened from ${product()}: ${href}`)
-                }
-              }}
-            />
-          </div>
-          {transcriptOpen && wide ? null : (
-            <LiveTranscript
-              segments={segments}
-              expanded={transcriptOpen}
-              onToggle={() => setTranscriptOpen((open) => !open)}
-            />
-          )}
+      <ViewSwitch
+        view={view}
+        onView={setView}
+        shortcut={formatSpec(shortcut('recording.transcript').keys[0] ?? '').join('')}
+        trailing={
+          view === 'transcript' ? (
+            <TranscriptTools groups={groups} query={find} onQuery={setFind} notify={notify} />
+          ) : null
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div
+          ref={notepadRef}
+          data-testid="live-notepad"
+          hidden={view !== 'notes'}
+          className="relative min-h-0 flex-1"
+        >
+          <MarkdownEditor
+            compact
+            autoFocus
+            initialText={initialNotes}
+            path="notes.md"
+            readOnly={stopping || ended}
+            extensions={notepadExtensions}
+            onChange={onChange}
+            onReady={() => {}}
+            upload={() => Promise.reject(new Error('Add images to the note after the meeting.'))}
+            findTargets={async () => []}
+            onError={notify}
+            openLink={(href) => {
+              if (isExternalHref(href) && !openExternal(href)) {
+                notify(`This link can’t be opened from ${product()}: ${href}`)
+              }
+            }}
+          />
         </div>
-        {transcriptOpen && wide ? (
+        {view === 'transcript' ? (
+          <TranscriptView ref={transcriptRef} groups={groups} query={find ?? ''} />
+        ) : (
           <LiveTranscript
             segments={segments}
-            expanded
-            floating
-            onToggle={() => setTranscriptOpen(false)}
+            expanded={false}
+            switchesView
+            myName={myName}
+            onToggle={() => setView('transcript')}
           />
-        ) : null}
+        )}
       </div>
     </>
   )
@@ -551,4 +602,11 @@ function EventContext({ event, me }: { event: CalendarEvent; me: string | null }
       </div>
     </details>
   )
+}
+
+declare global {
+  interface Window {
+    /** Offered while a meeting records, for the Mac app's View → Show Transcript. */
+    hotsauceLiveTranscript?: { toggle: () => boolean }
+  }
 }
