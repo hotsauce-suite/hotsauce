@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.88.2",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Ask: cited lines under an answer read as plain text, without `**` marks from the transcript file."
+        },
+        {
+          "text": "The Meetings and Ask videos on hotsauce.work show meeting prep, folders with Add to suggestions, and recipes."
+        }
+      ]
+    },
+    {
       "version": "0.88.1",
       "date": "2026-12-11",
       "notes": [
