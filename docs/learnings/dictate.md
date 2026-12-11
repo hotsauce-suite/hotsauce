@@ -130,3 +130,11 @@
 - To check a Mac-only web screen in a real browser, inject a fake
   `window.webkit.messageHandlers.<name>` with Playwright's `addInitScript` before the page loads,
   and press Escape to clear the demo's welcome dialog before clicking.
+
+## iPhone dictation (Dec 2026)
+
+- iOS custom keyboards can't use the microphone. Every dictation keyboard (Granola, Wispr Flow) pairs the keyboard with its host app, which records; the keyboard flips to the app the first time, then works in place. Plan any iPhone keyboard around that, and around TestFlight needing a paid Apple Developer account (free signing lasts 7 days and needs a Mac with Xcode).
+- The no-App-Store route is Apple Shortcuts: Record Audio → Get Contents of URL (POST, body File) → Get Dictionary Value `text` → Copy to Clipboard. Shortcuts labels the file `audio/x-m4a` or sends no useful type, so the server maps m4a and sniffs the MP4 `ftyp` box.
+- A key pasted into a shortcut lives in plain text and syncs through iCloud, so give it the narrowest allow list (the iPhone key can only transcribe), not the Mac's.
+- Device kinds share one table; a new kind reusing the `hdt_` prefix needs `authenticateDevice` to be told which kinds it accepts, and anything kind-specific (like "On this Mac only") must key on the kind, not on "a device token was used".
+- Signing a `.shortcut` file for one-tap install needs `shortcuts sign` on a Mac; the cloud can't do it.
