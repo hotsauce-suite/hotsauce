@@ -6,6 +6,7 @@
 // then, and falls back to `FlatSnow`, the original flat drawing, where it can't.
 
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { canDraw3d } from './gpu'
 import {
   brush,
   DRIFT_STEP,
@@ -25,11 +26,6 @@ function NoSnow3D({ onFail }: { onFail: () => void }) {
   return <span hidden />
 }
 const Snow3D = lazy(() => import('./Snow3D').catch(() => ({ default: NoSnow3D })))
-
-/** Whether this browser draws 3D at all; Snow3D still falls back if it can't start one. */
-function can3d(): boolean {
-  return typeof window !== 'undefined' && typeof window.WebGLRenderingContext !== 'undefined'
-}
 
 const FRAME_MS = 33
 
@@ -55,7 +51,7 @@ interface Props {
 }
 
 export function Snowfall(props: Props) {
-  const [flat, setFlat] = useState(() => !can3d())
+  const [flat, setFlat] = useState(() => !canDraw3d())
   if (flat) return <FlatSnow {...props} />
   return (
     <Suspense fallback={null}>

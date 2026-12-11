@@ -8,3 +8,8 @@ export function softwareGraphics(gl: WebGLRenderingContext | WebGL2RenderingCont
   ).toLowerCase()
   return /swiftshader|llvmpipe|softpipe|software|microsoft basic render/.test(name)
 }
+
+/** Whether this browser draws 3D at all; a 3D layer still falls back if it can't start one. */
+export function canDraw3d(): boolean {
+  return typeof window !== 'undefined' && typeof window.WebGLRenderingContext !== 'undefined'
+}

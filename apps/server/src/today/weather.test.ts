@@ -47,7 +47,7 @@ describe('Weather', () => {
     expect(summarize({}, NOW)).toBeNull()
   })
 
-  it('passes on the wind now, for the sky's clouds, only when MET gives both parts', () => {
+  it('passes on the wind now, for the clouds in the sky, only when MET gives both parts', () => {
     const body = met([3, 5])
     const first = body.properties.timeseries[0] as { data: { instant: { details: object } } }
     first.data.instant.details = { air_temperature: 3, wind_speed: 4.2, wind_from_direction: 250 }

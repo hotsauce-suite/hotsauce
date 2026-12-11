@@ -64,6 +64,8 @@ export interface TodayWeather {
   place?: string
   /** The forecast from the current hour on; missing from older servers. */
   series?: ForecastPoint[]
+  /** Wind now (m/s, and compass degrees it blows from); missing from older servers. */
+  wind?: { speed: number; from: number }
 }
 
 /** One point of the forecast: its symbol and precipitation cover the time until the next one. */
