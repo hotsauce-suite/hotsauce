@@ -125,3 +125,23 @@
 - **A first-run card breaks every other test.** Default the mock API's tour to "seen", let the live demo keep its own seen flag in localStorage, and have the e2e `signIn` mark the tour seen unless a test asks for it.
 - **One list for the site and the app.** `site/public/apps.json` feeds both hotsauce.work's app windows (`node site/sync-apps.mjs`) and Settings → Hotsauce 101; `site/apps.test.js` fails when they drift or a card or loop is missing. The app imports the loops with `import.meta.glob('…/video/apps/*', { query: '?url' })`, so Vite fingerprints them and the PWA precache (js/css/svg/png only) leaves them out.
 - **Tables has no in-browser mock**, so its demo window has no "Try it yourself" and its loop was filmed against the dev server (import a CSV before `startCapture`).
+
+## Needs you (2026-12-11)
+
+- **A due date is a day in the member's zone, but the server only knows the date.** Timing a due
+  item at midnight UTC broke Later for anyone east of UTC (their "now" is still the day before in
+  UTC). Time it from the first moment the day exists anywhere (`dueDayStart`, UTC+14) instead of
+  sending a zone. And a due date may carry a time (`2026-12-11T14:00`): slice the day first, or
+  `new Date(NaN).toISOString()` throws and the whole list 500s.
+- **Done that completes a repeating task can't be undone by reopening it.** Completing moves it
+  to its next date and leaves it open, so `reopen` is a no-op. The item says `repeats`, and its
+  toast has no Undo.
+- **A mark that something else also hides by needs one meaning.** Form answers first hid on the
+  later of "seen" and "done", so Undo (which clears done) left them hidden. Use Done only, and
+  have every way of opening the answers (Today, the Forms app, the Mac menu) mark Done.
+- **Anything a Mac polls every 30 s, and every Today reloads on each team commit, needs a shared
+  cache with a floor.** Keyed by team head alone, autosaves made it miss nearly every time. Reuse
+  the history for a minute, share the read in flight, and never cache a failed read.
+- **Mark keys need a colon.** A key like `updates` is also a valid item id; `updates:all` can't be.
+- The demo's sample items should point at real demo pages (the seeded form, not `/forms`), so a
+  click in the live demo lands somewhere and a test can follow it.
