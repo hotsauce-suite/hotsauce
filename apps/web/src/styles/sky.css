@@ -16,6 +16,17 @@
   }
 }
 
+/* The 3D sky (R10 to R17) fades out at the edge nearest the words, so a passing cloud never ends in
+   a hard line: the bottom of the strip on phones, the left of the picture on wider screens. */
+.sky-3d {
+  mask-image: linear-gradient(180deg, #000 65%, transparent);
+}
+@media (min-width: 48rem) {
+  .sky-3d {
+    mask-image: linear-gradient(90deg, transparent, #000 18%);
+  }
+}
+
 .sky-body {
   translate: -50% -50%;
   transition:

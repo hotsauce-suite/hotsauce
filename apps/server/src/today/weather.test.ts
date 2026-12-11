@@ -47,6 +47,15 @@ describe('Weather', () => {
     expect(summarize({}, NOW)).toBeNull()
   })
 
+  it('passes on the wind now, for the clouds in the sky, only when MET gives both parts', () => {
+    const body = met([3, 5])
+    const first = body.properties.timeseries[0] as { data: { instant: { details: object } } }
+    first.data.instant.details = { air_temperature: 3, wind_speed: 4.2, wind_from_direction: 250 }
+    expect(summarize(body, NOW)?.wind).toEqual({ speed: 4.2, from: 250 })
+    first.data.instant.details = { air_temperature: 3, wind_speed: 4.2 }
+    expect(summarize(body, NOW)).not.toHaveProperty('wind')
+  })
+
   it('asks MET with a User-Agent and a rounded place, then answers from its cache', async () => {
     let now = NOW
     const fetch = fakeFetch(met([2, 4]))

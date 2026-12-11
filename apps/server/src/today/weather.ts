@@ -27,6 +27,8 @@ export interface WeatherView {
   credit: 'MET Norway'
   /** The forecast from the current hour on: hourly for about 2½ days, then every 6 hours. */
   series: ForecastPoint[]
+  /** Wind now, when MET gives it: metres a second, and the compass degrees it blows from. */
+  wind?: { speed: number; from: number }
 }
 
 export interface ForecastPoint {
@@ -51,7 +53,13 @@ interface MetResponse {
     timeseries?: Array<{
       time: string
       data?: {
-        instant?: { details?: { air_temperature?: number } }
+        instant?: {
+          details?: {
+            air_temperature?: number
+            wind_speed?: number
+            wind_from_direction?: number
+          }
+        }
         next_1_hours?: {
           summary?: { symbol_code?: string }
           details?: { precipitation_amount?: number }
@@ -153,6 +161,9 @@ export function summarize(body: MetResponse, now: number): WeatherView | null {
     .filter((s) => Date.parse(s.time) <= now + 86_400_000)
     .map((s) => s.data?.instant?.details?.air_temperature)
     .filter((t): t is number => typeof t === 'number')
+  const details = first.data?.instant?.details
+  const speed = details?.wind_speed
+  const from = details?.wind_from_direction
   return {
     temperature,
     symbol:
@@ -164,6 +175,7 @@ export function summarize(body: MetResponse, now: number): WeatherView | null {
     updated: body.properties?.meta?.updated_at ?? first.time,
     credit: 'MET Norway',
     series: toSeries(upcoming),
+    ...(typeof speed === 'number' && typeof from === 'number' ? { wind: { speed, from } } : {}),
   }
 }
 

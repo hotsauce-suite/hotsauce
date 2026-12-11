@@ -16,7 +16,7 @@ import {
   forecastHours,
   rainLabel,
 } from './forecast'
-import { publishSkyWeather } from './sky/skyState'
+import { publishSkyWeather, publishSkyWind } from './sky/skyState'
 import { askLocation, inMacApp, useDeviceWeather, writeDeviceWeather } from './weatherPlace'
 
 export { WEATHER_PLACE_KEY } from './weatherPlace'
@@ -156,6 +156,7 @@ function useWeather() {
   // Today's sky draws the weather shown here.
   useEffect(() => {
     publishSkyWeather(state.kind === 'shown' ? state.weather.symbol : null)
+    publishSkyWind(state.kind === 'shown' ? (state.weather.wind ?? null) : null)
   }, [state])
   /** A failed "Use my location" while weather was showing: said briefly, the weather kept. */
   const [notice, setNotice] = useState<string | null>(null)

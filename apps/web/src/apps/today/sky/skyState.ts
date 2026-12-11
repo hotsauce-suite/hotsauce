@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { todayApi, type WeatherPlace } from '../../../api/today'
 import { useDeviceWeather } from '../weatherPlace'
 import { rememberTeamPlace } from './followSun'
+import type { Wind } from './skyMotion'
 import type { Place } from './sunMoon'
 
 export type SkyScene = 'sky' | 'path' | 'off'
@@ -101,4 +102,18 @@ function subscribe(listener: () => void) {
 
 export function useSkyWeather(): string | null {
   return useSyncExternalStore(subscribe, () => symbol)
+}
+
+// The wind the header's weather came with, for the 3D sky's clouds (R13).
+let wind: Wind | null = null
+
+export function publishSkyWind(next: Wind | null) {
+  if (next === wind || (next && wind && next.speed === wind.speed && next.from === wind.from))
+    return
+  wind = next
+  for (const l of listeners) l()
+}
+
+export function useSkyWind(): Wind | null {
+  return useSyncExternalStore(subscribe, () => wind)
 }

@@ -145,3 +145,10 @@
 - **Mark keys need a colon.** A key like `updates` is also a valid item id; `updates:all` can't be.
 - The demo's sample items should point at real demo pages (the seeded form, not `/forms`), so a
   click in the live demo lands somewhere and a test can follow it.
+
+## The sky in 3D (Dec 2026)
+- **Test a WebGL scene's handover, not its pixels.** jsdom has no WebGL, so `vi.mock('./Sky3D')` with a stand-in that records its props lets a test check what the scene is given, the flat-to-3D handover on `onReady` and the way back on `onFail`. Put the maths (wind drift, moon lighting, counts) in a plain module and property-test it.
+- **Let lighting draw the moon's phase.** A sphere lit by a directional light from `(sin 2πa, 0, −cos 2πa)` shows exactly the lit share `(1 − cos 2πa)/2`, so the 3D moon agrees with the flat one's numbers without drawing a crescent by hand. Add a bluish ambient light (earthshine) or the dark side reads as a black hole near new moon.
+- **Use a y-up orthographic camera for lit meshes.** The snow's y-down camera (`top 0, bottom H`) flips triangle winding, which culls a sphere's front faces. For lit 3D objects use `OrthographicCamera(0, W, 0, −H)` and place things at `y = −pixels`.
+- **Screenshot the 3D path headless by bypassing the software check locally.** The software-graphics fallback means headless Chromium always shows the flat sky; to look at the 3D one, temporarily make `softwareGraphics()` return false, run with `--use-gl=angle --use-angle=swiftshader`, and put it back. The demo's weather is answered by MSW in the page, so `page.route` never sees it; change the mock locally to try other weather.
+- **Fade the canvas edge nearest the words.** Clouds wrapping across a box that ends mid-band leave a hard line; a CSS `mask-image` gradient on the canvas host hides it without any drawing code.

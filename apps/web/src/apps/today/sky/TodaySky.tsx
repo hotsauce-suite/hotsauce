@@ -3,10 +3,22 @@
 // moon in its real phase. The weather the header shows drifts across it lightly. Everything is
 // still under "reduce motion".
 
-import { type CSSProperties, type ReactNode, useMemo } from 'react'
+import {
+  type CSSProperties,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
 import { Link } from 'react-router'
+import { canDraw3d } from '../../../components/seasonal/gpu'
+import { useSeason } from '../../../components/seasonal/useSeason'
 import { timeLabel } from '../../meetings/format'
-import { type SkyScene, useSkyPlace, useSkyScene, useSkyWeather } from './skyState'
+import { useLive } from '../../meetings/live/liveState'
+import type { Wind } from './skyMotion'
+import { type SkyScene, useSkyPlace, useSkyScene, useSkyWeather, useSkyWind } from './skyState'
 import {
   moonPhase,
   type Place,
@@ -119,13 +131,32 @@ export function moonPath(age: number): string {
   return `M ${c} ${c - r} A ${r} ${r} 0 0 1 ${c} ${c + r} A ${rx.toFixed(2)} ${r} 0 0 ${gibbous} ${c} ${c - r} Z`
 }
 
+// R10: the 3D sky loads on its own; if its code can't load (offline, say), the flat sky stays.
+function NoSky3D({ onFail }: { onFail: () => void }) {
+  useEffect(() => onFail(), [onFail])
+  return <span hidden />
+}
+const Sky3D = lazy(() => import('./Sky3D').catch(() => ({ default: NoSky3D })))
+
 export function TodaySky({ now, children }: { now: Date; children: ReactNode }) {
   const scene = useSkyScene()
   const place = useSkyPlace()
   const symbol = useSkyWeather()
+  const wind = useSkyWind()
+  // R15: still under reduce motion and when Small touches is Still or Off; resting while recording.
+  const still = useSeason().look !== 'auto'
+  const recording = useLive() !== null
   if (scene === 'off') return <>{children}</>
   return (
-    <SkyBand scene={scene} now={now} place={place} symbol={symbol}>
+    <SkyBand
+      scene={scene}
+      now={now}
+      place={place}
+      symbol={symbol}
+      wind={wind}
+      still={still}
+      paused={recording}
+    >
       {children}
     </SkyBand>
   )
@@ -136,9 +167,15 @@ export function SkyBand({
   now,
   place,
   symbol,
+  wind = null,
+  still = false,
+  paused = false,
   children,
 }: {
   scene: Exclude<SkyScene, 'off'>
+  wind?: Wind | null
+  still?: boolean
+  paused?: boolean
   now: Date
   /** Undefined while the team's place is still being asked for. */
   place: Place | null | undefined
@@ -162,6 +199,11 @@ export function SkyBand({
     const moon = moonPhase(now)
     return { phase, sunP, moon, moonP: sunP === null ? nightProgress(now, place ?? null) : null }
   }, [minute, times, place?.lat, place?.lon])
+  // R10: 'trying' while the 3D sky loads (the flat one shows), 'on' once it has drawn, 'off' if it can't.
+  const [depth, setDepth] = useState<'trying' | 'on' | 'off'>(() =>
+    canDraw3d() ? 'trying' : 'off',
+  )
+  const flat = !(scene === 'sky' && depth === 'on')
   const sky = SKY[view.phase]
   const weather = weatherKind(symbol)
   const night = view.phase === 'night' || view.phase === 'dusk'
@@ -172,7 +214,13 @@ export function SkyBand({
   const moonTitle = `${view.moon.name}, ${Math.round(view.moon.illumination * 100)}% lit`
 
   return (
-    <div className="w-full" data-testid="today-sky" data-scene={scene} data-phase={view.phase}>
+    <div
+      className="w-full"
+      data-testid="today-sky"
+      data-scene={scene}
+      data-phase={view.phase}
+      data-depth={scene === 'sky' && depth === 'on' ? '3d' : 'flat'}
+    >
       <div
         data-snow-ledge
         className="sky-band relative isolate overflow-hidden rounded-2xl px-5 pt-20 pb-6 md:px-6 md:pt-5"
@@ -186,6 +234,21 @@ export function SkyBand({
         }
       >
         <div aria-hidden className="sky-art pointer-events-none absolute -z-10 overflow-hidden">
+          {scene === 'sky' && depth !== 'off' ? (
+            <Suspense fallback={null}>
+              <Sky3D
+                phase={view.phase}
+                sun={sunAt}
+                moon={moonAt ? { ...moonAt, age: view.moon.age } : null}
+                weather={weather}
+                wind={wind}
+                still={still}
+                paused={paused}
+                onReady={() => setDepth('on')}
+                onFail={() => setDepth('off')}
+              />
+            </Suspense>
+          ) : null}
           {scene === 'path' ? (
             <svg
               aria-hidden="true"
@@ -212,7 +275,7 @@ export function SkyBand({
               />
             </svg>
           ) : null}
-          {scene === 'sky' && night
+          {flat && scene === 'sky' && night
             ? STARS.map((s, i) => (
                 <span
                   // biome-ignore lint/suspicious/noArrayIndexKey: fixed list
@@ -231,7 +294,7 @@ export function SkyBand({
             : null}
           {sunAt ? (
             <span
-              className="sky-body absolute"
+              className={flat ? 'sky-body absolute' : 'sky-body invisible absolute'}
               data-testid="today-sun"
               style={{ left: `${sunAt.x}%`, top: `${sunAt.y}%` }}
             >
@@ -247,7 +310,7 @@ export function SkyBand({
           ) : null}
           {moonAt ? (
             <span
-              className="sky-body absolute"
+              className={flat ? 'sky-body absolute' : 'sky-body invisible absolute'}
               data-testid="today-moon"
               data-moon={view.moon.name}
               style={{ left: `${moonAt.x}%`, top: `${moonAt.y}%` }}
@@ -266,7 +329,7 @@ export function SkyBand({
               </svg>
             </span>
           ) : null}
-          {scene === 'sky' && weather.clouds > 0 ? (
+          {flat && scene === 'sky' && weather.clouds > 0 ? (
             <>
               <span
                 className="sky-cloud absolute"
@@ -285,7 +348,7 @@ export function SkyBand({
               ) : null}
             </>
           ) : null}
-          {scene === 'sky' && (weather.rain || weather.snow)
+          {flat && scene === 'sky' && (weather.rain || weather.snow)
             ? Array.from({ length: 14 }, (_, i) => (
                 <span
                   // biome-ignore lint/suspicious/noArrayIndexKey: fixed list
@@ -298,7 +361,9 @@ export function SkyBand({
                 />
               ))
             : null}
-          {scene === 'sky' && weather.fog ? <span className="sky-fog absolute inset-0" /> : null}
+          {flat && scene === 'sky' && weather.fog ? (
+            <span className="sky-fog absolute inset-0" />
+          ) : null}
         </div>
         {/* Hover targets sit above the text so the title tooltip shows; only the body itself takes the pointer. */}
         {sunAt || moonAt ? (

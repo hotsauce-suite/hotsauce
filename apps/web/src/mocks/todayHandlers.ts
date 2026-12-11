@@ -42,6 +42,7 @@ const SAMPLE_WEATHER: Omit<TodayWeather, 'updated'> = {
   high: 11.2,
   low: 2.8,
   credit: 'MET Norway',
+  wind: { speed: 4.6, from: 250 },
 }
 
 /**
