@@ -136,6 +136,13 @@ export {
   serializeForYouState,
 } from './for-you.js'
 export {
+  isMarkKey,
+  isNeedsYouKey,
+  NEEDS_YOU_UPDATES_KEY,
+  type NeedsYouKind,
+  needsYouKey,
+} from './needs-you.js'
+export {
   type AnswerFile,
   AnswerFrontmatter,
   type Answers,
