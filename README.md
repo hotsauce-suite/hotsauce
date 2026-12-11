@@ -336,7 +336,7 @@ transcription and AI use deterministic fakes unless you set
   in place.
 - **Tested hard.** Every integration test runs against both GitHub and Forgejo, and Playwright drives the
   main journeys in a real browser.
-- **Fast by default.** Performance budgets are part of the spec, not an afterthought.
+- **Fast by default.** Speed is treated as a requirement, not an afterthought.
 
 ## Docs
 

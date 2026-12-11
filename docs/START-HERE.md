@@ -15,18 +15,41 @@ database is only a cache that can be rebuilt from git.
 
 - Public site: [hotsauce.work](https://hotsauce.work) (source in `site/`), with a help center
   (`site/public/help/`) and FAQ (`site/public/faq.html`).
-- Live demo: [demo.hotsauce.work](https://demo.hotsauce.work). It is the real web app running in the
-  browser on sample data (`apps/web/src/mocks/`, built with `vite build --mode demo`), so no server,
-  no sign-in, and nothing you do is saved.
+- Live demo: [demo.hotsauce.work](https://demo.hotsauce.work). It is the real web app's screens
+  running in the browser on sample data (`apps/web/src/mocks/`, built with `vite build --mode demo`),
+  so no server, no sign-in, and nothing you do is saved. The server behind it is faked by mock
+  handlers: search, AI answers, the version number, Briefcast text and some counts behave
+  differently from a real server. Check a behaviour on `pnpm dev` before calling it a product bug.
 - Licence: AGPL-3.0 (`LICENSE`). Releases number themselves (see `CONTRIBUTING.md` → Releases); the
   current version is in `HOTSAUCE_VERSION`.
 - The product owner is not an engineer. Things the user sees use plain words ("Docs", "Saved"),
   never code names.
 
+### Words you'll meet
+
+- **Space**: one git repository of files. The **team** space is shared by every member; each member
+  also has a **personal** space. In the UI these are the Team and Personal tabs.
+- **The rail**: the column of app icons on the left. It shows each member's *pinned* apps (by
+  default Today, For you, Docs, Tasks and Meetings, plus a Chat link when an admin sets `CHAT_URL`);
+  every other app is in the **All apps** grid behind the rail's grid button.
+- **Needs you** (top of Today) gathers everything waiting on you to act; **For you** is the full
+  list of @mentions of you. Done and Later on a mention count in both.
+- **Ask**: the assistant (⌘J). **Recipes**: saved Ask questions, one click away.
+- **Agent brief**: a nightly page per member, written from their meetings and tasks, for AI tools.
+- **Pages**: HTML plans and reports that AI tools publish. **Read-only links** are different: any
+  doc, note, meeting, clip or file can get one from its Share menu (served at `/s/<token>`).
+- **Getting started** (a Today tile for new members), **the tour** (a first-visit walkthrough) and
+  **Hotsauce 101** (a card per app in Settings) are three separate onboarding pieces.
+- **Pepper**: the small pepper mascot at the foot of the rail.
+- **Organization** and **Workspace** both mean the one team an instance serves; Settings uses both
+  words (a known inconsistency).
+
 ## 2. The apps
 
-`docs/STATUS.md` is the source of truth for what each app does today and what it needs (keys,
-switches). A test fails when an app exists in the code without an entry there. In short:
+`docs/STATUS.md` says what each app does today and what it needs (keys, switches). A test fails
+when an app exists in the code without an entry there. Its header names the release it was last
+read through in full; entries are updated in the pull request that changes an app, so trust an
+entry over the header date, and the code over both. In short:
 
 | App | One line | Web code |
 | --- | --- | --- |
@@ -47,7 +70,7 @@ switches). A test fails when an app exists in the code without an entry there. I
 | Tables | Trackers with spreadsheet formulas, kept as CSV | `apps/web/src/apps/tables` |
 | Links | Read-later list: clean copy, reading position, highlights, PDFs and papers | `apps/web/src/apps/links` |
 | Briefcast | A five-minute spoken briefing each weekday, as a podcast feed | `apps/web/src/apps/briefcast` |
-| Share pages | Read-only links and published pages | `apps/web/src/apps/pages` |
+| Pages | HTML pages AI tools publish (read-only links live in each item's Share menu) | `apps/web/src/apps/pages` |
 
 Built into every app: **Ask** (⌘J, an assistant with the same tools as the MCP server, plus saved
 **Recipes**), comments and @mentions, ⌘K search and commands, offline doc editing, themes, the
@@ -95,7 +118,12 @@ pnpm install
 pnpm dev                 # web on http://localhost:5173, API server on :3000
 ```
 
-Sign in as any `@example.test` address. AI and speech use deterministic fakes unless you set
+Sign in as any `@example.test` address. Nobody is an admin unless you say so, and admin screens
+(Settings → Organization, new check-ins, public links) stay hidden: start with
+`ADMIN_EMAILS=you@example.test pnpm dev` to see them. Data lives in `.data/` in the repo
+(gitignored); stop the server and delete that folder for a brand-new team, which is how to test the
+first run. A fresh local workspace is empty (only the fake calendar has meetings); the demo is
+where the sample data is. AI and speech use deterministic fakes unless you set
 `LLM_PROVIDER=anthropic ANTHROPIC_API_KEY=…` and `ASR_PROVIDER=deepgram DEEPGRAM_API_KEY=…`, so
 the whole suite works with no keys and nothing leaves your machine. `apps/server/src/services.ts`
 is the one place that decides fake, real or off for each provider.
@@ -111,9 +139,14 @@ pnpm build && pnpm test:e2e             # Playwright against the built app
 
 Tips: run one Playwright spec with `pnpm test:e2e e2e/tasks.spec.ts`. In some sandboxes the
 bundled Chromium is older; point Playwright at another with `PLAYWRIGHT_CHROMIUM=/path/to/chromium`.
-The suite runs with reduced motion on purpose (`docs/learnings/e2e.md`).
+The suite runs with reduced motion on purpose (`docs/learnings/e2e.md`). When you drive the app
+yourself: a new browser profile first gets the welcome-tour card (its button has the test id
+`tour-not-now`), and keys typed with no field focused are shortcuts (`g` then a letter switches
+apps; `?` lists them).
 
-The Mac app can't be built or run on Linux. Read its code in `apps/dictate-mac` and its plan docs
+The Mac app can't be built or run on Linux. It is self-signed and not notarized (that needs an
+Apple Developer account), so on first launch each person has to allow it in System Settings →
+Privacy & Security → Open Anyway; then the app updates itself. Read its code in `apps/dictate-mac` and its plan docs
 (`docs/PLAN-mac-*.md`); in a browser it is the same web app, and `window.hotsauceMac` is the bridge
 the page uses when it runs inside the Mac app.
 
@@ -161,10 +194,14 @@ and why rather than working around it.
   behaves inside the WKWebView.
 - **Agents are first-class.** The MCP server (`docs/mcp.md`) and Ask share one set of tools and
   act as the member with the member's permissions.
-- **Performance budgets are requirements**, not goals.
+- **Assume the highest performance.** The original performance budgets were set in a planning
+  document that isn't in this repo; no numbers are written down here yet. Treat a slow first load,
+  a slow route change or idle CPU from animation as a bug (`docs/learnings/e2e.md` has how to
+  measure the last).
 
 **Design** (from the consistency passes, `docs/PLAN-consistency.md`, `docs/PLAN-settings-padding.md`)
-- A red "New …" button top right in every app; "‹ App name" top left on full pages; × top right on
+- A red "New …" button top right in every app that makes things (apps that only list things made
+  elsewhere, such as For you, People and Briefcast, have none); "‹ App name" top left on full pages; × top right on
   pop-ups.
 - Same words everywhere: "New …", Personal/Team, one "Share" with "Copy link" inside, "Saved" (not
   "Committed"), "Boards" (not "Whiteboard").
