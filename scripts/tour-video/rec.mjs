@@ -90,10 +90,47 @@ await ctx.addInitScript((seasonal) => {
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', hide)
   else hide()
 }, process.env.TOUR_SEASONAL === '1')
+// Shots run on this machine; wherever the page prints its own address (connector and shortcut
+// links), show the one a real server would have.
+await ctx.addInitScript(() => {
+  const swap = (root) => {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let n = walk.nextNode(); n; n = walk.nextNode())
+      if (n.nodeValue.includes(location.origin))
+        n.nodeValue = n.nodeValue.replaceAll(location.origin, 'https://hotsauce.example.com')
+  }
+  if (!location.origin.startsWith('http://localhost')) return
+  const start = () => {
+    swap(document.body)
+    new MutationObserver(() => swap(document.body)).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    })
+  }
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start)
+  else start()
+})
+// The 3D sky (Today, seasonal scenes) turns itself off on software graphics, which is what
+// headless Chromium reports. Shots marked gpu (or TOUR_GPU=1) report a Mac GPU so it draws.
+if (shot.gpu || process.env.TOUR_GPU === '1') {
+  await ctx.addInitScript(() => {
+    for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
+      const get = C.prototype.getParameter
+      C.prototype.getParameter = function (p) {
+        // UNMASKED_RENDERER_WEBGL and RENDERER
+        if (p === 0x9246 || p === 0x1f01) return 'ANGLE (Apple, Apple M2, OpenGL 4.1)'
+        return get.call(this, p)
+      }
+    }
+  })
+}
 const page = shot.extension ? (ctx.pages()[0] ?? (await ctx.newPage())) : await ctx.newPage()
 // TOUR_CLOCK (an ISO time) starts the page's clock there, so Today says "Good morning" whenever you film.
-if (process.env.TOUR_CLOCK) {
-  await page.clock.install({ time: new Date(process.env.TOUR_CLOCK) })
+// A shot's own clock wins, for a sky that needs a time of day.
+const clock = shot.clock ?? process.env.TOUR_CLOCK
+if (clock) {
+  await page.clock.install({ time: new Date(clock) })
   await page.clock.resume()
 }
 page.setDefaultTimeout(10000)
@@ -165,6 +202,12 @@ rmSync(frameDir, { recursive: true, force: true })
 mkdirSync(frameDir, { recursive: true })
 const frames = []
 let cdp
+let capturedAt = 0
+// For shots timed to the voice: wait until `s` seconds after the first frame.
+async function at(s) {
+  const ms = capturedAt + s * 1000 - Date.now()
+  if (ms > 0) await page.waitForTimeout(ms)
+}
 async function startCapture() {
   cdp = await ctx.newCDPSession(page)
   cdp.on('Page.screencastFrame', async (f) => {
@@ -181,12 +224,13 @@ async function startCapture() {
   })
   // Nudge a repaint so the first frame arrives now.
   await page.mouse.move(pos.x, pos.y)
+  capturedAt = Date.now()
 }
 async function stopCapture() {
   await cdp.send('Page.stopScreencast')
 }
 
-const api = { page, BASE, moveTo, point, click, type, wait, signIn, startCapture }
+const api = { page, BASE, moveTo, point, click, type, wait, at, signIn, startCapture }
 const t0 = Date.now()
 try {
   await shot(api)

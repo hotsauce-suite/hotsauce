@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- Phone shortcuts, for the tour video: an Android home screen where pressing and holding the
+     Hotsauce icon lists its shortcuts (the web app manifest's shortcuts: Voice note, New task,
+     Save link, Ask). The phoneShortcuts shot in shots.mjs calls hold() and pick(). -->
+<html lang="en"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1600px;height:900px;overflow:hidden;font-family:"DM Sans",system-ui,sans-serif}
+body{background:#efe7dd;background-image:radial-gradient(circle at 30% 30%,rgba(201,64,28,.12),transparent 50%);display:grid;place-items:center}
+.phone{width:400px;height:820px;border-radius:52px;background:#141414;padding:14px;box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.scr{width:100%;height:100%;border-radius:40px;overflow:hidden;position:relative;background:linear-gradient(160deg,#36574f,#1f3340 55%,#5a3a2c)}
+.st{display:flex;justify-content:space-between;padding:14px 26px;color:#fff;font:600 14px "DM Sans",sans-serif}
+.clock{color:#fff;text-align:center;margin-top:36px;font:300 64px "DM Sans",sans-serif}
+.date{color:rgba(255,255,255,.85);text-align:center;font:500 15px "DM Sans",sans-serif}
+.grid{position:absolute;left:24px;right:24px;bottom:120px;display:grid;grid-template-columns:repeat(4,1fr);gap:22px 0;justify-items:center}
+.app{display:flex;flex-direction:column;align-items:center;gap:6px;color:#fff;font:500 12px "DM Sans",sans-serif;transition:filter .2s,opacity .2s}
+.app i{width:58px;height:58px;border-radius:50%;display:block;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.app img{width:58px;height:58px;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:transform .2s}
+.dim .app:not(#hs){opacity:.35;filter:blur(1px)}
+#hs.held img{transform:scale(1.1)}
+.dockrow{position:absolute;left:24px;right:24px;bottom:30px;display:flex;justify-content:space-around}
+.pop{position:absolute;left:30px;bottom:228px;width:240px;border-radius:22px;background:#f7f2ec;box-shadow:0 14px 40px rgba(0,0,0,.4);padding:8px 0;transform-origin:30% 100%;transform:scale(.85);opacity:0;transition:all .2s}
+.pop.on{transform:none;opacity:1}
+.pop div{display:flex;align-items:center;gap:14px;padding:12px 20px;font:500 16px "DM Sans",sans-serif;color:#1d1a17}
+.pop div.h{background:rgba(201,64,28,.12)}
+.pop b{width:30px;height:30px;border-radius:50%;background:#fbe4d8;color:#c9401c;display:grid;place-items:center;font-size:15px}
+.open{position:absolute;inset:0;background:#f5efe8;opacity:0;transition:opacity .3s;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+.open.on{opacity:1}
+.open .mic{width:110px;height:110px;border-radius:50%;background:#c9401c;box-shadow:0 0 0 14px rgba(201,64,28,.15);display:grid;place-items:center;color:#fff;font-size:44px}
+.open p{font:600 20px "DM Sans",sans-serif;color:#1d1a17}
+.open span{font:400 14px "DM Sans",sans-serif;color:#6b625a}
+</style></head><body>
+<div class="phone"><div class="scr" id="scr">
+  <div class="st"><span>9:41</span><span>▾ ▮</span></div>
+  <div class="clock">9:41</div><div class="date">Friday, December 11</div>
+  <div class="grid">
+    <div class="app"><i style="background:#e8b04a"></i>Photos</div>
+    <div class="app"><i style="background:#4a8fe8"></i>Calendar</div>
+    <div class="app"><i style="background:#7bc47f"></i>Maps</div>
+    <div class="app"><i style="background:#e86a5a"></i>Music</div>
+    <div class="app"><i style="background:#9a7be8"></i>Notes</div>
+    <div class="app"><i style="background:#5ac2c4"></i>Weather</div>
+    <div class="app" id="hs" data-testid="hs"><img src="icon.png" alt="">Hotsauce</div>
+    <div class="app"><i style="background:#f0f0f0"></i>Clock</div>
+  </div>
+  <div class="dockrow"><div class="app"><i style="background:#3cba54"></i></div><div class="app"><i style="background:#4285f4"></i></div><div class="app"><i style="background:#f4b400"></i></div><div class="app"><i style="background:#db4437"></i></div></div>
+  <div class="pop" id="pop">
+    <div data-testid="voice"><b>●</b>Voice note</div>
+    <div><b>✓</b>New task</div>
+    <div><b>↗</b>Save link</div>
+    <div><b>?</b>Ask</div>
+  </div>
+  <div class="open" id="open"><div class="mic">●</div><p>Listening…</p><span>Your voice note saves to Hotsauce</span></div>
+</div></div>
+<script>
+window.hold = () => { document.getElementById('scr').classList.add('dim'); document.getElementById('hs').classList.add('held'); document.getElementById('pop').classList.add('on') }
+window.pick = () => { document.querySelector('[data-testid=voice]').classList.add('h'); setTimeout(() => { document.getElementById('pop').classList.remove('on'); document.getElementById('open').classList.add('on') }, 300) }
+</script></body></html>
