@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.88.1",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Snow is easy to see on the light theme: flakes are a soft slate blue and drifts have a clear outline."
+        },
+        {
+          "text": "Snow now settles on the Needs you panel on Today too."
+        },
+        {
+          "text": "The same, since it shows the same pages.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.88.0",
       "date": "2026-12-11",
       "notes": [
