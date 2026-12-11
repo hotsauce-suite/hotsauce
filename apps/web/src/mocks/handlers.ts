@@ -699,6 +699,28 @@ function createHandlers(
       taskTitle: (path) =>
         tasks.tasks.get(tasks.key('team', path.slice('tasks/'.length, -'.md'.length)))?.title ??
         null,
+      dueTasks: (user, date) => {
+        seedTasksOnce(tasks, user)
+        return [...tasks.tasks.values()]
+          .filter((t) => t.status === 'open' && t.due && t.due.slice(0, 10) <= date)
+          .map((t) => tasks.view(t, user))
+          .filter((t) => t.mine)
+          .map((t) => ({
+            space: t.space,
+            id: t.id,
+            title: t.title,
+            due: t.due ?? date,
+            repeats: !!t.recur,
+          }))
+      },
+      completeTask: (space, id, user) => {
+        const t = tasks.tasks.get(tasks.key(space, id))
+        if (t) {
+          t.status = 'done'
+          t.completed = new Date().toISOString()
+          t.completedBy = user.email
+        }
+      },
       teamTaskPaths: (user) => {
         seedTasksOnce(tasks, user)
         return [...tasks.tasks.values()]

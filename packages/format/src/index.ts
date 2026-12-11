@@ -227,6 +227,14 @@ export {
   UNNAMED_SPEAKER,
 } from './meetings.js'
 export {
+  dueDayStart,
+  isMarkKey,
+  isNeedsYouKey,
+  NEEDS_YOU_UPDATES_KEY,
+  type NeedsYouKind,
+  needsYouKey,
+} from './needs-you.js'
+export {
   type ChecklistItem,
   checklistText,
   checklistToText,

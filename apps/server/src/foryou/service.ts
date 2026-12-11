@@ -8,6 +8,7 @@ import {
   type ForYouAction,
   type ForYouState,
   forYouStanding,
+  isCommentableId,
   laterUntil,
   markForYou,
   parseForYouState,
@@ -129,8 +130,30 @@ export class ForYou {
     return { items, unseen: items.filter((i) => i.unseen).length, canMark: space !== null }
   }
 
+  /** The member's marks (For you's and Needs you's), and whether they can keep any. */
+  async marks(principal: Principal): Promise<{ state: ForYouState; canMark: boolean }> {
+    const space = await this.#personalSpace(principal)
+    return space
+      ? { state: await this.#state(space), canMark: true }
+      : { state: { schema: 1, items: {} }, canMark: false }
+  }
+
   /** Records the member's mark on one item, then answers with the list as it now stands. */
   async mark(principal: Principal, itemId: string, req: ForYouRequest): Promise<ForYouView> {
+    await this.markKey(principal, itemId, req)
+    return this.list(principal)
+  }
+
+  /**
+   * Records a mark under any key For you or Needs you keeps (docs/PLAN-needs-you.md R9). `title`
+   * names it in the commit message when it isn't a mention's item.
+   */
+  async markKey(
+    principal: Principal,
+    itemId: string,
+    req: ForYouRequest,
+    title?: string,
+  ): Promise<void> {
     const space = await this.#personalSpace(principal)
     if (!space) {
       throw new HotsauceError('bad_request', 'You have no personal space to keep For you in')
@@ -148,11 +171,16 @@ export class ForYou {
     } else {
       act = { action: req.action }
     }
-    // Opening something already seen since it last moved changes nothing worth a commit.
-    if (req.action === 'seen' && !(await this.#isUnseen(principal, itemId))) {
-      return this.list(principal)
+    // Opening a mention already seen since it last moved changes nothing worth a commit.
+    if (
+      req.action === 'seen' &&
+      isCommentableId(itemId) &&
+      !(await this.#isUnseen(principal, itemId))
+    ) {
+      return
     }
-    const title = oneLine(this.#item(itemId)?.title ?? 'an item', 120).replace(/"/g, "'")
+    const named = (isCommentableId(itemId) ? this.#item(itemId)?.title : undefined) ?? title
+    const line = oneLine(named ?? 'an item', 120).replace(/"/g, "'")
     for (let attempt = 1; ; attempt++) {
       const file = await this.#d.git.readFile(space, FOR_YOU_STATE_PATH).catch((err) => {
         if (err instanceof HotsauceError && err.code === 'not_found') return null
@@ -166,7 +194,7 @@ export class ForYou {
         const result = await this.#d.git.commit(space, {
           changes: [{ path: FOR_YOU_STATE_PATH, content }],
           author: { name: principal.name, email: principal.email },
-          message: formatCommitMessage({ app: 'for you', verb: verbOf(req), title }),
+          message: formatCommitMessage({ app: 'for you', verb: verbOf(req), title: line }),
           unchanged: { path: FOR_YOU_STATE_PATH, blobOid: file?.blobOid ?? null },
         })
         oid = result.status === 'committed' ? result.oid : null
@@ -179,7 +207,6 @@ export class ForYou {
       this.#remember(space, oid, parseForYouState(content))
       break
     }
-    return this.list(principal)
   }
 
   async #isUnseen(principal: Principal, itemId: string): Promise<boolean> {

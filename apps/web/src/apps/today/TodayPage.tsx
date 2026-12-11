@@ -24,6 +24,7 @@ import { useSession } from '../../state/session'
 import { TourHost } from '../../tour/TourHost'
 import { MeetingsPageHeader } from '../meetings/components/common'
 import { RecapBanner } from '../meetings/recap/RecapBanner'
+import { NeedsYou } from './NeedsYou'
 import { OfflineModelCard } from './OfflineModelCard'
 import { SkyScenePicker } from './sky/SkyScenePicker'
 import { TodaySky } from './sky/TodaySky'
@@ -117,6 +118,8 @@ export default function TodayPage() {
             </TodaySky>
           </div>
           <RecapBanner now={now} />
+          {/* What waits on the member to act, above the tiles (docs/PLAN-needs-you.md R6). */}
+          {layouts.draft ? null : <NeedsYou />}
           {failed ? <LoadError things="day" onRetry={() => void load()} className="mb-4" /> : null}
           {layouts.error ? (
             <p

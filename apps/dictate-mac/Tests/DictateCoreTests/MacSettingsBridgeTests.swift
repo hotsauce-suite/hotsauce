@@ -28,6 +28,7 @@ import Testing
         #expect(set("historyDays", NSNumber(value: 90.0)) == .set(.historyDays(90)))
         #expect(set("microphone", "BuiltInMicrophoneDevice") == .set(.microphone("BuiltInMicrophoneDevice")))
         #expect(set("microphone", NSNull()) == .set(.microphone(nil)))
+        #expect(set("needsYouCount", NSNumber(value: false)) == .set(.needsYouCount(false)))
     }
 
     @Test func refusesAnythingElse() {
@@ -38,6 +39,7 @@ import Testing
             ["type": "set", "key": "mode", "value": "loud"],
             ["type": "set", "key": "edgeGlow", "value": NSNumber(value: 1)],
             ["type": "set", "key": "edgeGlow", "value": "true"],
+            ["type": "set", "key": "needsYouCount", "value": NSNumber(value: 1)],
             ["type": "set", "key": "historyDays", "value": NSNumber(value: 14)],
             ["type": "set", "key": "historyDays", "value": NSNumber(value: 7.5)],
             ["type": "set", "key": "historyDays", "value": NSNumber(value: true)],
@@ -66,6 +68,7 @@ import Testing
         #expect(reply["callNotesSupported"] as? Bool == false)
         #expect(reply["account"] is NSNull)
         #expect(reply["connected"] as? Bool == true)
+        #expect(reply["needsYouCount"] as? Bool == true)
         let permissions = reply["permissions"] as? [String: Any]
         #expect(permissions?["notifications"] as? String == "undecided")
         #expect(permissions?["accessibility"] as? Bool == false)

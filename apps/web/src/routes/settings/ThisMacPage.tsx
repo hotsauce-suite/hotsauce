@@ -337,6 +337,16 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
           busy={busy}
           onChange={(v) => void change('showInMenuBar', v)}
         />
+        {settings.needsYouCount !== null ? (
+          <SwitchRow
+            id="needsYouCount"
+            label="Show the Needs you count"
+            hint="How many things need you, from the top of Today, on the Dock icon and beside the menu bar icon. The menu bar menu lists them either way."
+            on={settings.needsYouCount}
+            busy={busy}
+            onChange={(v) => void change('needsYouCount', v)}
+          />
+        ) : null}
       </Section>
 
       <Section id="permissions" title="Permissions">

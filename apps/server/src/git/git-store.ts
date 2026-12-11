@@ -244,7 +244,11 @@ export class GitStore {
    * Commits on main whose author date is at or after `since` (ISO 8601), with the files each one
    * added or changed, for the usage report. Reads history only; never names more than paths.
    */
-  async activity(space: string, since: string): Promise<ActivityCommit[]> {
+  async activity(
+    space: string,
+    since: string,
+    opts: { limit?: number } = {},
+  ): Promise<ActivityCommit[]> {
     if (Number.isNaN(Date.parse(since)))
       throw new HotsauceError('bad_request', `Invalid date: ${since}`)
     const dir = this.requireClone(space)
@@ -257,7 +261,9 @@ export class GitStore {
       '--find-renames',
       '--name-status',
       '-z',
-      '--format=%x1e%ae%x1f%aI%x1f%s',
+      '--format=%x1e%ae%x1f%aI%x1f%an%x1f%s',
+      // At most this many of the newest commits: enough for a few days of a busy space.
+      ...(opts.limit ? [`--max-count=${Math.max(1, Math.floor(opts.limit))}`] : []),
       'HEAD',
     ])
     const from = Date.parse(since)
@@ -266,7 +272,7 @@ export class GitStore {
       if (record === '') continue
       const headerEnd = record.indexOf('\0')
       const header = headerEnd === -1 ? record : record.slice(0, headerEnd)
-      const [email = '', date = '', ...subject] = header.split('\x1f')
+      const [email = '', date = '', name = '', ...subject] = header.split('\x1f')
       if (!(Date.parse(date) >= from)) continue
       const tokens =
         headerEnd === -1
@@ -293,7 +299,13 @@ export class GitStore {
         else if (path && status !== 'D') files.push({ path, change: 'changed' })
         i += 2
       }
-      commits.push({ email: email.toLowerCase(), date, subject: subject.join('\x1f'), files })
+      commits.push({
+        email: email.toLowerCase(),
+        name,
+        date,
+        subject: subject.join('\x1f'),
+        files,
+      })
     }
     return commits
   }

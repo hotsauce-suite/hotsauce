@@ -28,6 +28,8 @@ export interface Commit {
 export interface ActivityCommit {
   /** The author's address; the committer is always Hotsauce. */
   email: string
+  /** The author's name as the commit gives it. */
+  name?: string
   /** Author date, ISO 8601. */
   date: string
   /** The message's first line. */
