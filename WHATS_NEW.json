@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "0.86.0",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Snow piles up on the tops of panels over about half an hour, follows their rounded corners, slides off the ends and falls in clumps that land on panels below."
+        },
+        {
+          "text": "Flakes are smaller and most fall behind the panels, so they get in the way less."
+        },
+        {
+          "text": "Move the pointer through a drift to push the snow off."
+        },
+        {
+          "text": "The same snow, since it shows the same pages.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.85.0",
       "date": "2026-12-11",
       "notes": [
