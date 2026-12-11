@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.88.3",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Today: snow no longer settles in a line across the Add tile menu."
+        },
+        {
+          "text": "Today: the picture dropdown in Edit Today reads \"Picture: Sky\" instead of \"Sky Sky\"."
+        },
+        {
+          "text": "The tour video on hotsauce.work is a new six-minute walkthrough of the web app and the Mac app."
+        }
+      ]
+    },
+    {
       "version": "0.88.2",
       "date": "2026-12-11",
       "notes": [
