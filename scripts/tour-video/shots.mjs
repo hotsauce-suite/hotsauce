@@ -68,44 +68,68 @@ export const shots = {
     await click(page.getByRole('button', { name: 'Reading view' }), { after: 2600 })
   },
 
+  // Meetings, filmed against the demo build (`vite --mode demo`), which files two earlier Acme
+  // calls: prep for the next call, a finished note with its transcript, then filing it.
   async meetings({ page, signIn, startCapture, wait, moveTo, click, point }) {
     await signIn()
     await page.goto(`${B}/meetings`)
-    await wait(1500)
+    await wait(1800)
     await startCapture()
     await moveTo(900, 300, 10)
-    await wait(800)
-    await click(page.getByRole('link', { name: /Acme kickoff/ }).first(), { after: 1800 })
-    await point(page.getByText('Summary', { exact: true }).first(), { ms: 900 })
-    await wait(1600)
-    await point(page.getByText('Needs and objections', { exact: true }).first(), { ms: 900 })
-    await wait(1600)
-    await page.mouse.wheel(0, 500)
-    await wait(1600)
-    await point(page.getByText('Transcript').first(), { ms: 900 })
+    await wait(700)
+    await click(page.getByRole('button', { name: 'Acme sync' }), { after: 1600 })
+    await point(page.getByRole('region', { name: 'Last meetings' }).getByRole('listitem').first(), {
+      ms: 800,
+    })
+    await wait(1300)
+    await point(
+      page.getByRole('region', { name: 'Open with them' }).getByRole('listitem').first(),
+      {
+        ms: 700,
+      },
+    )
+    await wait(1300)
+    await point(page.getByRole('button', { name: 'Ask for a fuller brief' }), { ms: 700 })
+    await wait(1100)
+    const recent = page.getByRole('region', { name: 'Recent meetings' }).first()
+    await click(recent.getByRole('link', { name: /Acme kickoff/ }), { after: 2000 })
+    await point(page.getByText('Needs and objections', { exact: true }).first(), { ms: 800 })
+    await wait(1200)
+    await point(page.getByText(/On pricing, annual works/), { ms: 800 })
     await wait(1400)
-    await point(page.getByText(/On pricing, annual works/), { ms: 900 })
-    await wait(2200)
+    const add = page.getByText('Add to Acme').first()
+    await point(add, { ms: 800 })
+    await wait(700)
+    await click(add.locator('xpath=..').getByRole('button').first(), { after: 1500 })
+    await click(page.getByRole('link', { name: /^Acme \d/ }), { after: 2600 })
   },
 
-  async ask({ page, signIn, startCapture, wait, moveTo, click, type }) {
+  // Ask: a recipe from the / menu, then a question across meetings with its sources.
+  async ask({ page, signIn, startCapture, wait, moveTo, click, type, point }) {
     await signIn()
     await page.goto(`${B}/meetings/ask`)
-    await wait(1500)
+    await wait(1800)
     await startCapture()
     await moveTo(800, 600, 10)
     await click(page.getByPlaceholder('Ask across your meetings'))
     await type('What did Acme ask for on pricing?', 45)
     await page.keyboard.press('Enter')
     await wait(4200)
-    await click(page.getByRole('link', { name: 'Agent brief' }))
-    await click(page.getByRole('button', { name: 'Write my brief' }), { after: 2600 })
-    await page.mouse.wheel(0, 350)
-    await wait(2600)
+    await page.goto(`${B}/meetings`)
+    await wait(1500)
+    await click(page.getByPlaceholder(/type \/ for a recipe/))
+    await type('/', 60)
+    await wait(1200)
+    await point(page.getByText('/What did we decide about…'), { ms: 700 })
+    await wait(900)
+    await point(page.getByText('/Draft a follow-up email'), { ms: 500 })
+    await wait(1000)
+    await page.keyboard.press('Escape')
+    await wait(500)
   },
 
   // The built-in assistant (⌘J), opened over a doc, answering with links to what it used.
-  async assistant({ page, signIn, startCapture, wait, moveTo, click, type }) {
+  async assistant({ page, signIn, startCapture, wait, moveTo, click, type, point }) {
     await signIn()
     await page.goto(`${B}/docs`)
     await wait(1200)
@@ -116,7 +140,17 @@ export const shots = {
     await moveTo(800, 450, 10)
     await wait(900)
     await click(page.getByRole('button', { name: 'Ask the assistant' }), { after: 1200 })
-    await click(page.getByRole('textbox', { name: /^Message Ask/ }))
+    const panel = page.getByRole('complementary').last()
+    await point(panel.getByText('Recipes', { exact: true }), { ms: 700 })
+    await wait(900)
+    const box = page.getByRole('textbox', { name: /^Message Ask/ })
+    await click(box)
+    await type('/', 60)
+    await wait(1300)
+    await point(page.getByText('/What did we decide about…').last(), { ms: 700 })
+    await wait(1100)
+    await page.keyboard.press('Backspace')
+    await wait(500)
     await type('When is standup, and when are demos?', 45)
     await page.keyboard.press('Enter')
     await wait(3500)

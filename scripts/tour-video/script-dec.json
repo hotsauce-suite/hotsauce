@@ -1,0 +1,152 @@
+[
+  {
+    "id": "hello",
+    "app": "Hotsauce",
+    "new": false,
+    "shots": [["overview", 1]],
+    "screen": "The overview: every app on one desktop.",
+    "vo": "This is Hotsauce: a free, open source office suite for small teams, running on a server you own. Docs, meetings, tasks, recordings, files, signing and a dozen more apps, in one place, all saved as plain files in Git. A lot has landed in the last few weeks, so let's take a proper walk through it, on the web and in the Mac app."
+  },
+  {
+    "id": "today",
+    "app": "Today",
+    "new": true,
+    "shots": [["todayNeeds", 0.6], ["todaySky", 0.4]],
+    "screen": "Today at 7:50 AM. Needs you at the top: a PDF to sign, a check-in, a task due, a mention. Click Done on one, Later on another. Then the 3D sky: clouds drifting on the real wind, the sun low. Snow off.",
+    "vo": "Every day starts on Today. At the top is Needs you: the few things waiting on you and nobody else. A PDF to sign, a check-in to answer, a task that's due, a teammate who mentioned you. Mark one done, or put it off until later. Under that, one line of what changed while you were away. The sky behind the greeting is now drawn in 3D. Clouds move with the real wind where you are, stars turn at night, and rain or fog shows up when it's really out there. Click the weather for the next twelve hours, and move, add or hide any tile so the page fits how you work."
+  },
+  {
+    "id": "rail",
+    "app": "Finding your apps",
+    "new": true,
+    "shots": [["allApps", 1]],
+    "screen": "Click the grid button. All apps opens in four groups. Type 'sign' in the search box, Sign is the only result. Pin it to the rail.",
+    "vo": "The rail on the left holds the apps you pin. The grid button opens all of them, grouped by what they're for, with a search box, so you can find one by typing a few letters. Pin what you use, and Command K still jumps anywhere."
+  },
+  {
+    "id": "meetings",
+    "app": "Meetings",
+    "new": true,
+    "shots": [["meetingPrep", 0.4], ["meetingFolders", 0.35], ["meetings", 0.25]],
+    "screen": "Coming up on Meetings home: click tomorrow's call. The prep card opens: last notes with these people, what was decided, open tasks, docs that name them. Then the sidebar folders: an unfiled note shows 'Add to Customers ✓ ✕', click ✓. Then a finished note with its recipe chips above it.",
+    "vo": "Meetings takes notes without a bot joining your call. Before a call, click it under Coming up, and Hotsauce pulls together a quick prep: your last notes with these people, what you decided, the tasks still open between you, and the docs that mention them. It costs nothing, and if you want more, ask for a fuller brief. During the call, Hotsauce keeps a transcript of who said what next to your own rough notes, and when it ends, turns both into clean notes from a template you pick, with decisions and action items. Afterwards, notes can live in folders, like Customers or Hiring. When a new meeting looks like ones you've already filed, Hotsauce offers to file it for you, and one click does it. Each folder has its own ask bar, so you can question just those calls."
+  },
+  {
+    "id": "ask",
+    "app": "Ask and recipes",
+    "new": true,
+    "shots": [["ask", 1]],
+    "screen": "Ask with the recipe chips. Type '/', pick 'What did we decide?', the answer appears with numbered sources. Then save a new recipe.",
+    "vo": "Ask answers questions across every meeting and doc, and points back to its sources so you can check it. Now it has recipes: questions you ask all the time, saved as one-click buttons. Type a slash to pick one, like what did we decide, or who owes what. Save your own, for you or the whole team, and the ones marked for meetings sit right above every meeting note."
+  },
+  {
+    "id": "docs",
+    "app": "Docs and slides",
+    "new": true,
+    "shots": [["docs", 0.45], ["pptxImport", 0.3], ["slides", 0.25]],
+    "screen": "A doc being edited with a teammate's cursor. Then Import: drop 'Q4 board deck.pptx', it opens as a slides doc with speaker notes. Present opens it full screen.",
+    "vo": "Docs are Markdown, kept in Git, with live editing, full history and links that survive a rename. You can bring in Word and HTML, and now PowerPoint too. Drop in a deck, and it becomes a slides doc with your speaker notes kept, ready to present full screen with presenter view. And any doc downloads as Word or PDF in your brand."
+  },
+  {
+    "id": "work",
+    "app": "Tasks, notes, comments",
+    "new": false,
+    "shots": [["tasks", 0.35], ["notes", 0.15], ["comments", 0.25], ["checkins", 0.25]],
+    "screen": "Tasks with Ramble. A comment with @mention. Check-ins answers.",
+    "vo": "Action items land in Tasks. Type a task in plain words and the date fills itself in, or press Ramble and just talk, and Hotsauce sorts it into a clean list. Notes hold the small stuff, as colours, labels and checklists. Every doc, meeting note and task has a conversation under it, and an at-mention reaches that teammate once. Check-ins ask the team a question on a schedule, like what will you get done this week, and gather the answers in one place."
+  },
+  {
+    "id": "dictate",
+    "app": "Dictate on the Mac",
+    "new": true,
+    "shots": [["dictateMac", 0.55], ["dictateSettings", 0.45]],
+    "screen": "Real Mac footage: hold the key, talk into Notes and Slack, press Space to send. Then the Dictate page: Models with the offline model downloaded, sound themes, word list Import… with a Wispr Flow export.",
+    "vo": "Dictate turns talking into clean text, in any app on your Mac. Hold a key, talk, let go, and the words land at your cursor, fitted to the sentence around them. In a chat app, press Space as you finish and it sends too. It works offline with a free speech model that runs right on your Mac, and AirPods no longer lose your first words. Pick a sound theme you like, bring your word list over from Wispr Flow or Aqua Voice in one step, and start dictating from Shortcuts, a Stream Deck, or a spare mouse button."
+  },
+  {
+    "id": "mac",
+    "app": "The Mac app",
+    "new": true,
+    "shots": [["macApp", 1]],
+    "screen": "The Mac's Dock icon with a 3 badge, the menu bar menu listing the three Needs you items. A Hotsauce notification arrives, click it, the Mac app opens on it. Then 'Restart to update' in the menu.",
+    "vo": "The Mac app wraps all of this. Its Dock and menu bar icons show how many things need you, and the menu bar lists them. Every Hotsauce notification now comes from the Mac app, so clicking one opens it right there. It spots a call starting and offers to take notes, and new versions arrive within minutes, one click to restart. It even takes screenshots you can mark up and share."
+  },
+  {
+    "id": "elsewhere",
+    "app": "Chrome and phones",
+    "new": true,
+    "shots": [["extension", 0.5], ["phoneShortcuts", 0.5]],
+    "screen": "The Chrome extension on a Meet call. Then a phone: hold the Hotsauce icon, the shortcuts pop up: New voice note, New task, Save link, Ask.",
+    "vo": "Not on a Mac? The Chrome extension takes notes on Google Meet calls in the browser and saves any page to Links. On your phone, hold the Hotsauce icon for shortcuts to a voice note, a new task, saving a link or asking a question. On iPhone, the same shortcuts come through Apple's Shortcuts app."
+  },
+  {
+    "id": "sign",
+    "app": "Files and Sign",
+    "new": true,
+    "shots": [["pdfTools", 0.4], ["sign", 0.6]],
+    "screen": "PDF tools on a report. Then Sign: the signer view, 'Upload a photo' of a signature on paper, the background drops out, 'Save for next time' ticked.",
+    "vo": "Files keeps the team's uploads, and PDFs come with tools to combine, split, shrink or black out. Sign sends any PDF for signature, with a link for each person and no account needed. Signers can now take a photo of their signature on paper, and Hotsauce cleans it up. Save it once, with your initials, and the next document takes one click."
+  },
+  {
+    "id": "chat",
+    "app": "Team chat and Claude",
+    "new": true,
+    "shots": [["chatClaude", 1]],
+    "screen": "Team chat: someone types '@Claude what did we decide about the pilot?', Claude replies in the thread with a link to the meeting note.",
+    "vo": "Hotsauce works with your team chat too. Type at Claude in a thread, and Claude answers right there, reading your docs and meetings as you. Claude, ChatGPT and other AI tools can also connect to Hotsauce directly, starting from a short brief of what each person is working on."
+  },
+  {
+    "id": "clips",
+    "app": "Clips",
+    "new": false,
+    "shots": [["clipsRecorder", 0.3], ["clipsPlayer", 0.7]],
+    "screen": "Record a clip with the camera bubble, trim the end, then the player with transcript, summary and action items.",
+    "vo": "Clips replaces the meeting you didn't need. Record your screen with your camera in the corner and talk it through. Trim the ends, and whoever watches gets a transcript, a summary and the action items, at whatever speed they like. Share any clip with a link, even with people outside the team."
+  },
+  {
+    "id": "links",
+    "app": "Links",
+    "new": false,
+    "shots": [["links", 1]],
+    "screen": "Links reader with a highlight and a note.",
+    "vo": "Links is your read-later list. Save from the extension, your phone or the app, read a clean copy without the clutter, highlight passages and add notes, and Hotsauce remembers where you stopped."
+  },
+  {
+    "id": "more",
+    "app": "And more",
+    "new": false,
+    "shots": [
+      ["forms", "Forms"],
+      ["tables", "Tables"],
+      ["boards", "Boards"],
+      ["people", "People"],
+      ["briefcast", "Briefcast"]
+    ],
+    "screen": "Quick montage, each cut on the word that names it.",
+    "vo": "There's more. Forms collect sign-ups and requests from anyone with the link. Tables are trackers with real spreadsheet formulas. Boards are whiteboards the whole team can sketch on at once. People is everyone you meet with, filled in from your calendar. And Briefcast is a five-minute spoken briefing every weekday morning, ready in any podcast app."
+  },
+  {
+    "id": "yours",
+    "app": "Make it yours",
+    "new": false,
+    "shots": [["themes", 0.4], ["breaks", 0.3], ["feedback", 0.3]],
+    "screen": "Describe a theme, the app previews it. Background music and screen breaks switches. Send feedback with a screenshot.",
+    "vo": "Hotsauce bends to fit you. Describe a look, like a warm forest cabin, and the whole app previews it. Turn on soft background music while you work, or screen breaks that remind you to look away every twenty minutes. And if something's wrong or you have an idea, send feedback from any page, with a screenshot attached."
+  },
+  {
+    "id": "recap",
+    "app": "Year in review",
+    "new": true,
+    "shots": [["yearInReview", 1]],
+    "screen": "The Year in review banner on Today. Click it: the cards flip through meetings, hours, who you met most, busiest month, words dictated. Shuffle the quote. Save as image. Then the Team tab.",
+    "vo": "And since it's December, there's a year in review. Your year in meetings, the people you met with most, your busiest month and how many words you dictated, as cards you can save and share. The team gets one too, with counts only, never notes or transcripts."
+  },
+  {
+    "id": "close",
+    "app": "Hotsauce",
+    "new": false,
+    "shots": [],
+    "screen": "End card: hotsauce.work, Try the live demo.",
+    "vo": "Hotsauce is free and open source. It deploys to Cloudflare or your own server in minutes, backs itself up every night, keeps working when the connection drops, and updates itself. Your work stays in plain files you own. Try the live demo, or get it at hotsauce dot work."
+  }
+]

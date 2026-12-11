@@ -44,6 +44,9 @@ The demo data (neutral names, a realistic agent brief and briefing) lives in `ap
 - **No matching Playwright browser?** Set `PLAYWRIGHT_CHROMIUM` to a Chromium binary; `rec.mjs`, `explore.mjs` and `overlays.mjs` all use it.
 - **Footage longer than the voice** plays at up to 1.75× and may run `SLACK` (3 s) past the voice; past that its end is trimmed.
 
+- **Meetings and Ask need the demo build's data.** The `meetings` shot files a note into the Acme folder, which only the demo seed has: start Vite with `VITE_MOCK_API=1 npx vite --mode demo --port 5191` for it (and `ask`, `assistant`). `rec.mjs` then skips sign-in and hides the "live demo" pill. Every shot films with the winter touches off; `TOUR_SEASONAL=1` keeps them.
+- **`script-dec.json`** is the December walkthrough (about 8 minutes); its new shots are listed per chapter.
+
 - Ports busy? Run the server on another `PORT`, start Vite with `API_PROXY_TARGET=http://localhost:<server port>` and another `--port`, and give the scripts `TOUR_BASE=http://localhost:<vite port>`. `TOUR_CLOCK=2026-11-13T07:30:00-08:00` starts the page clock at that time (for Today's "Good morning").
 
 - The Clips player shot needs a clip with real footage. Record one clip (`clipsRecorder` won't save one), then replace its `video.mp4` and transcript under `DATA_DIR`. Use another shot, such as `docs.mp4`, as the footage.

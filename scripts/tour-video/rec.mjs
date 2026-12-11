@@ -74,6 +74,22 @@ await ctx.addInitScript(CURSOR)
 await ctx.addInitScript(() => {
   Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' })
 })
+// Film without the winter touches (TOUR_SEASONAL=1 keeps them), the demo build's first-run tour
+// or its "live demo" pill, so loops don't date and either mock mode looks the same.
+await ctx.addInitScript((seasonal) => {
+  try {
+    if (!seasonal) localStorage.setItem('hotsauce:seasonal', 'off')
+    localStorage.setItem('hotsauce:demo-tour-seen', '1')
+  } catch {}
+  const hide = () => {
+    const s = document.createElement('style')
+    s.textContent =
+      'a[href="https://hotsauce.work"][title^="Everything here is sample data"]{display:none!important}'
+    document.documentElement.appendChild(s)
+  }
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', hide)
+  else hide()
+}, process.env.TOUR_SEASONAL === '1')
 const page = shot.extension ? (ctx.pages()[0] ?? (await ctx.newPage())) : await ctx.newPage()
 // TOUR_CLOCK (an ISO time) starts the page's clock there, so Today says "Good morning" whenever you film.
 if (process.env.TOUR_CLOCK) {
@@ -126,6 +142,17 @@ const wait = (ms) => page.waitForTimeout(ms)
 
 async function signIn(email = 'ada@example.test') {
   await page.goto(`${BASE}/sign-in`)
+  // The demo build (vite --mode demo) is signed in already and has no sign-in form.
+  const form = page.getByPlaceholder('you@example.test')
+  if (
+    !(await form.waitFor({ timeout: 2500 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    await page.waitForTimeout(800)
+    return
+  }
   await page.getByPlaceholder('you@example.test').fill(email)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL((u) => !u.pathname.startsWith('/sign-in'))

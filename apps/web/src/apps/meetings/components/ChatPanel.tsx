@@ -51,6 +51,14 @@ function AnswerText({ answer }: { answer: ChatAnswer }) {
   )
 }
 
+/** A cited line as plain words: no list dash, heading marks or bold from the Markdown file. */
+export function citationText(text: string): string {
+  return text
+    .replace(/^\s*(?:[-*+]\s+|#{1,6}\s+|>\s*)/, '')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .trim()
+}
+
 function Citations({ citations }: { citations: ChatCitation[] }) {
   if (citations.length === 0) return null
   return (
@@ -70,7 +78,7 @@ function Citations({ citations }: { citations: ChatCitation[] }) {
                   {isTranscriptPath(c.path) ? ' · transcript' : ''} · line {c.line}
                 </span>
               </span>
-              <span className="block truncate text-ink-soft">{c.text}</span>
+              <span className="block truncate text-ink-soft">{citationText(c.text)}</span>
             </span>
           </Link>
         </li>
