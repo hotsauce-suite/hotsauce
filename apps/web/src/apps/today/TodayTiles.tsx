@@ -521,8 +521,8 @@ function EditFrame({
   settings?: ReactNode
 }) {
   const label = TILE_CATALOG[tile.kind].label
-  const picking =
-    (tile.kind === 'board' && !tile.board) || (tile.kind === 'pinned-note' && !tile.note)
+  // A Pinned note stays usable while arranging, so a deleted note's Choose another still works.
+  const picking = (tile.kind === 'board' && !tile.board) || tile.kind === 'pinned-note'
   const [over, setOver] = useState(false)
   // A finger drags by the handle instead (useTouchDrag); a long press mustn't start the browser's.
   const coarse = useMediaQuery(TOUCH_QUERY)

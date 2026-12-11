@@ -10,10 +10,17 @@ import {
   toggleChecklistItem,
   toggleQuickAction,
 } from '@hotsauce/format'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { type BriefcastOverview, briefcastApi } from '../../../api/briefcast'
-import { type HighlightView, type LinkView, linksApi } from '../../../api/links'
+import { HotsauceApiError } from '../../../api/client'
+import {
+  type HighlightView,
+  type LinkView,
+  linksApi,
+  READ_TO_END,
+  readProgress,
+} from '../../../api/links'
 import { type NoteView, notesApi } from '../../../api/notes'
 import { openAssistant } from '../../../components/assistant/state'
 import { Icon, type IconName } from '../../../components/Icon'
@@ -106,7 +113,7 @@ export function QuickActionsSettings({
     <fieldset className="mx-1 mb-2 flex flex-wrap gap-x-4 gap-y-1" data-testid="today-quick-pick">
       <legend className="sr-only">Buttons to show</legend>
       {QUICK_ACTIONS.map((action) => (
-        <label key={action} className="flex items-center gap-1.5 text-xs text-ink-soft">
+        <label key={action} className="flex min-h-9 items-center gap-1.5 text-xs text-ink-soft">
           <input
             type="checkbox"
             className="accent-ember"
@@ -124,9 +131,8 @@ export function QuickActionsSettings({
 // ---------------------------------------------------------------------------------------------
 // Reading list (R5)
 
-/** Read to the end (or near enough) is finished, even before it's archived. */
-const FINISHED_PERCENT = 95
-const unfinished = (l: LinkView) => (l.reading?.furthest ?? 0) < FINISHED_PERCENT
+/** Read to the end (as Links counts it) is finished, even before it's archived. */
+const unfinished = (l: LinkView) => (l.reading?.furthest ?? 0) < READ_TO_END
 
 const linkUrl = (l: { space: string; id: string }) =>
   `/links/${encodeURIComponent(l.space)}/${encodeURIComponent(l.id)}`
@@ -161,7 +167,7 @@ export function ReadingTile({ refresh }: { refresh: number }) {
           ) : (
             <ul className="flex flex-col">
               {links.slice(0, TILE_LIST_LIMIT).map((l) => {
-                const read = Math.round(l.reading?.furthest ?? 0)
+                const read = readProgress(l.reading)
                 return (
                   <li key={`${l.space}/${l.id}`} className="flex items-center gap-3 py-1">
                     <Link
@@ -172,7 +178,7 @@ export function ReadingTile({ refresh }: { refresh: number }) {
                       {l.title || l.url}
                     </Link>
                     <span className="shrink-0 text-xs text-ink-faint">
-                      {read > 0 ? `${read}% read` : l.site}
+                      {[l.site, read].filter(Boolean).join(' · ')}
                     </span>
                   </li>
                 )
@@ -188,7 +194,11 @@ export function ReadingTile({ refresh }: { refresh: number }) {
 // ---------------------------------------------------------------------------------------------
 // Pinned note (R6)
 
-type NoteState = { kind: 'loading' } | { kind: 'gone' } | { kind: 'done'; note: NoteView }
+type NoteState =
+  | { kind: 'loading' }
+  | { kind: 'error' }
+  | { kind: 'gone' }
+  | { kind: 'done'; note: NoteView }
 
 export function PinnedNoteTile({
   tile,
@@ -232,15 +242,25 @@ function NoteBody({
 }) {
   const [state, setState] = useState<NoteState>({ kind: 'loading' })
   const [failed, setFailed] = useState(false)
+  // Ticks save one at a time, each on top of the version the last one wrote, so two quick ticks
+  // aren't a conflict with yourself (as on the Notes board). `latest` is the note as ticked so far.
+  const latest = useRef<NoteView | null>(null)
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: `refresh` reloads it with the rest of Today
   useEffect(() => {
     let cancelled = false
     notesApi.get(at.space, at.id).then(
       (note) => {
-        if (!cancelled) setState(note.trashed ? { kind: 'gone' } : { kind: 'done', note })
+        if (cancelled) return
+        latest.current = note
+        setState(note.trashed ? { kind: 'gone' } : { kind: 'done', note })
       },
-      () => {
-        if (!cancelled) setState({ kind: 'gone' })
+      (err: unknown) => {
+        if (cancelled) return
+        // Only a note that isn't there is gone; a failed load keeps what's shown.
+        if (err instanceof HotsauceApiError && err.status === 404) setState({ kind: 'gone' })
+        else setState((was) => (was.kind === 'done' ? was : { kind: 'error' }))
       },
     )
     return () => {
@@ -249,6 +269,7 @@ function NoteBody({
   }, [at.space, at.id, refresh])
 
   if (state.kind === 'loading') return <Empty>Loading…</Empty>
+  if (state.kind === 'error') return <Empty>That note didn’t load.</Empty>
   if (state.kind === 'gone')
     return (
       <Empty>
@@ -265,17 +286,33 @@ function NoteBody({
     )
   const note = state.note
   const items = note.checklist ? (parseChecklist(note.body) ?? []) : null
-  const tick = async (index: number, checked: boolean) => {
-    const body = toggleChecklistItem(note.body, index, checked)
-    setState({ kind: 'done', note: { ...note, body } })
+  const tick = (index: number, checked: boolean) => {
+    const base = latest.current ?? note
+    const shown = { ...base, body: toggleChecklistItem(base.body, index, checked) }
+    latest.current = shown
+    setState({ kind: 'done', note: shown })
     setFailed(false)
-    try {
-      const saved = await notesApi.update(note.space, note.id, { body, baseBlobOid: note.blobOid })
-      setState({ kind: 'done', note: saved })
-    } catch {
-      setState({ kind: 'done', note })
-      setFailed(true)
-    }
+    queue.current = queue.current.then(async () => {
+      const current = latest.current ?? shown
+      try {
+        const saved = await notesApi.update(note.space, note.id, {
+          body: current.body,
+          baseBlobOid: current.blobOid,
+        })
+        // Keep ticks made while this one saved; carry the version it wrote.
+        latest.current = { ...saved, body: latest.current?.body ?? saved.body }
+        if (latest.current.body === saved.body) setState({ kind: 'done', note: saved })
+      } catch {
+        setFailed(true)
+        try {
+          const fresh = await notesApi.get(note.space, note.id)
+          latest.current = fresh
+          setState({ kind: 'done', note: fresh })
+        } catch {
+          // Keep what's shown; the message says it didn't save.
+        }
+      }
+    })
   }
   return (
     <div data-testid="today-pinned-note-body">
@@ -290,7 +327,7 @@ function NoteBody({
                   type="checkbox"
                   className="mt-1 accent-ember"
                   checked={item.checked}
-                  onChange={(e) => void tick(i, e.target.checked)}
+                  onChange={(e) => tick(i, e.target.checked)}
                   data-testid="today-pinned-note-item"
                 />
                 <span className={item.checked ? 'text-ink-faint line-through' : ''}>
@@ -396,7 +433,11 @@ export function BriefcastTile({ refresh }: { refresh: number }) {
               </Link>
               <p className="text-xs text-ink-faint">{dayLabel(o.latest.date)}</p>
               {o.latest.audio && !o.latest.audioExpired ? (
-                <TilePlayer date={o.latest.date} version={o.latest.generated} />
+                <TilePlayer
+                  date={o.latest.date}
+                  version={o.latest.generated}
+                  title={o.latest.title}
+                />
               ) : null}
             </div>
           ) : (
@@ -408,33 +449,59 @@ export function BriefcastTile({ refresh }: { refresh: number }) {
   )
 }
 
-function TilePlayer({ date, version }: { date: string; version: string }) {
+/** A Play button that fetches the episode only when pressed, so Today costs no audio download. */
+function TilePlayer({ date, version, title }: { date: string; version: string; title: string }) {
   const [src, setSrc] = useState<string | null>(null)
+  const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle')
+  const audio = useRef<HTMLAudioElement>(null)
+  useEffect(
+    () => () => {
+      if (src) URL.revokeObjectURL(src)
+    },
+    [src],
+  )
   useEffect(() => {
-    let url: string | null = null
-    let cancelled = false
-    briefcastApi.audio(date, version).then(
-      (blob) => {
-        if (cancelled) return
-        url = URL.createObjectURL(blob)
-        setSrc(url)
-      },
-      () => {},
+    // Pressing Play once is enough: start it as soon as it's loaded (a refusal leaves the controls).
+    if (src) audio.current?.play()?.catch(() => {})
+  }, [src])
+  if (src)
+    return (
+      // biome-ignore lint/a11y/useMediaCaption: the episode's page has the script
+      <audio
+        ref={audio}
+        controls
+        src={src}
+        aria-label={`Play ${title}`}
+        className="mt-2 h-9 w-full"
+        data-testid="today-briefcast-audio"
+      />
     )
-    return () => {
-      cancelled = true
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [date, version])
+  const load = () => {
+    setState('loading')
+    briefcastApi.audio(date, version).then(
+      (blob) => setSrc(URL.createObjectURL(blob)),
+      () => setState('failed'),
+    )
+  }
   return (
-    // biome-ignore lint/a11y/useMediaCaption: the episode's page has the script
-    <audio
-      controls
-      preload="none"
-      src={src ?? undefined}
-      className="mt-2 h-9 w-full"
-      data-testid="today-briefcast-audio"
-    />
+    <div className="mt-2 flex items-center gap-3">
+      <button
+        type="button"
+        onClick={load}
+        disabled={state === 'loading'}
+        aria-label={`Play ${title}`}
+        data-testid="today-briefcast-play"
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-ember px-3 text-sm font-medium text-paper-raised hover:bg-ember-strong disabled:opacity-60"
+      >
+        <Icon name="play" className="size-3.5" />
+        {state === 'loading' ? 'Loading…' : 'Play'}
+      </button>
+      {state === 'failed' ? (
+        <span role="alert" className="text-xs text-ember">
+          The audio didn’t load. Try again.
+        </span>
+      ) : null}
+    </div>
   )
 }
 

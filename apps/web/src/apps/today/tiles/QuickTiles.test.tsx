@@ -1,12 +1,14 @@
 // More tiles for Today (docs/PLAN-today-more-tiles.md R1–R9), through the page as a member uses it.
 import type { TodayLayout, TodayTile } from '@hotsauce/format'
-import { screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { briefcastApi } from '../../../api/briefcast'
 import { linksApi } from '../../../api/links'
 import { notesApi } from '../../../api/notes'
 import { todayApi } from '../../../api/today'
+import { server } from '../../../test/mockServer'
 import { renderApp } from '../../../test/renderApp'
 import { highlightOfTheDay } from './QuickTiles'
 
@@ -39,6 +41,30 @@ describe('Quick actions (R1, R2, R4)', () => {
     await screen.findByTestId('today-quick')
     await userEvent.click(screen.getByTestId('today-quick-meeting'))
     await waitFor(() => expect(router.state.location.pathname).toBe('/meetings/start'))
+  })
+
+  it('R4: each button runs its Command-K entry', async () => {
+    await todayApi.saveLayout(
+      layoutWith({ id: 'quick', kind: 'quick', actions: ['dictate', 'clip', 'doc', 'note'] }),
+    )
+    const want: Record<string, RegExp> = {
+      dictate: /^\/dictate\/voice$/,
+      clip: /^\/clips\/new$/,
+      doc: /^\/docs\/.+untitled/,
+      note: /^\/notes$/,
+    }
+    for (const [action, path] of Object.entries(want)) {
+      const { router } = renderApp('/today')
+      await userEvent.click(await screen.findByTestId(`today-quick-${action}`))
+      await waitFor(() => expect(router.state.location.pathname).toMatch(path))
+      cleanup()
+    }
+  })
+
+  it('R1: with no buttons ticked it says how to pick some', async () => {
+    await todayApi.saveLayout(layoutWith({ id: 'quick', kind: 'quick', actions: [] }))
+    await openToday()
+    expect(await screen.findByTestId('today-quick')).toHaveTextContent('Choose some in Edit Today')
   })
 
   it('R4: Ask opens the assistant', async () => {
@@ -103,6 +129,43 @@ describe('Pinned note (R6)', () => {
     expect(saved.layout.columns[1][0]?.note).toEqual({ space: note.space, id: note.id })
   })
 
+  it('two quick ticks both save, with no conflict', async () => {
+    const note = await notesApi.create({ body: '- [ ] One\n- [ ] Two\n- [ ] Three' })
+    await todayApi.saveLayout(
+      layoutWith({
+        id: 'pinned-note',
+        kind: 'pinned-note',
+        note: { space: note.space, id: note.id },
+      }),
+    )
+    await openToday()
+    const items = await screen.findAllByTestId('today-pinned-note-item')
+    await userEvent.click(items[0] as HTMLElement)
+    await userEvent.click(items[2] as HTMLElement)
+    await waitFor(async () =>
+      expect((await notesApi.get(note.space, note.id)).body).toBe(
+        '- [x] One\n- [ ] Two\n- [x] Three',
+      ),
+    )
+    expect(screen.queryByText('That didn’t save. Try again.')).toBeNull()
+  })
+
+  it('a note that fails to load is not called deleted', async () => {
+    const note = await notesApi.create({ body: 'Keep me' })
+    server.use(http.get('/api/notes/:space/:id', () => HttpResponse.json({}, { status: 500 })))
+    await todayApi.saveLayout(
+      layoutWith({
+        id: 'pinned-note',
+        kind: 'pinned-note',
+        note: { space: note.space, id: note.id },
+      }),
+    )
+    await openToday()
+    const tile = await screen.findByTestId('today-pinned-note')
+    await waitFor(() => expect(tile).toHaveTextContent('didn’t load'))
+    expect(screen.queryByTestId('today-pinned-note-another')).toBeNull()
+  })
+
   it('a note in the trash says so and offers another', async () => {
     const note = await notesApi.create({ body: 'Old' })
     await notesApi.trash(note.space, note.id)
@@ -127,12 +190,15 @@ describe('Briefcast (R7)', () => {
     await waitFor(() => expect(tile).toHaveTextContent('ready by'))
   })
 
-  it('shows the latest episode with a player', async () => {
+  it('shows the latest episode, and loads the audio only on Play', async () => {
     await briefcastApi.refresh()
     await todayApi.saveLayout(layoutWith({ id: 'briefcast', kind: 'briefcast' }))
     await openToday()
     expect(await screen.findByTestId('today-briefcast-episode')).toHaveTextContent('Briefcast for')
-    expect(screen.getByTestId('today-briefcast-audio')).toBeInTheDocument()
+    // Nothing downloads until Play is pressed.
+    expect(screen.queryByTestId('today-briefcast-audio')).toBeNull()
+    await userEvent.click(screen.getByTestId('today-briefcast-play'))
+    expect(await screen.findByTestId('today-briefcast-audio')).toBeInTheDocument()
   })
 })
 

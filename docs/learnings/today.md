@@ -152,3 +152,23 @@
 - **Use a y-up orthographic camera for lit meshes.** The snow's y-down camera (`top 0, bottom H`) flips triangle winding, which culls a sphere's front faces. For lit 3D objects use `OrthographicCamera(0, W, 0, −H)` and place things at `y = −pixels`.
 - **Screenshot the 3D path headless by bypassing the software check locally.** The software-graphics fallback means headless Chromium always shows the flat sky; to look at the 3D one, temporarily make `softwareGraphics()` return false, run with `--use-gl=angle --use-angle=swiftshader`, and put it back. The demo's weather is answered by MSW in the page, so `page.route` never sees it; change the mock locally to try other weather.
 - **Fade the canvas edge nearest the words.** Clouds wrapping across a box that ends mid-band leave a hard line; a CSS `mask-image` gradient on the canvas host hides it without any drawing code.
+
+## More tiles and Quick actions (2026-12-11)
+
+- **A short Add tile menu is not a bug.** It lists only tiles that aren't on the page (plus
+  repeatable ones), so a member with a full Today sees five. Check the saved layout before
+  assuming tiles were dropped.
+- **Shortcuts should run the Command-K entry, not copy it.** Quick actions looks commands up with
+  `allCommands()` by id (`new-meeting`, `new-doc`…), so a button can't drift from Command-K; a
+  route fallback covers pages shown outside the shell.
+- **Mechanics tests shouldn't use the default layout as their fixture.** Changing the default
+  broke a dozen arranging tests whose real subject was moving tiles. They now use a fixed
+  "classic" layout; the default has its own test.
+- **Two quick checklist ticks conflict with yourself** unless saves are queued and each carries
+  the version the last one wrote (as the Notes board does). The mock enforces `baseBlobOid`, so a
+  double-tick test catches it.
+- **Only a 404 means a pinned thing is gone.** Treating every failed load as "deleted" would
+  offer to replace the member's choice whenever a phone drops signal.
+- **Don't fetch audio on mount in a tile.** A blob fetch ignores `preload="none"`; load on Play.
+- **Snow ledges check the whole top edge** of a panel (`snowLedges.ts`): sampling only the middle
+  drew a ledge across a menu that covered one end of Today's sky.
