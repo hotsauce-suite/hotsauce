@@ -123,18 +123,44 @@ describe('the snowfall canvas', () => {
     expect(frames.size).toBeGreaterThan(0)
   })
 
+  /** A stand-in 3D context that names its renderer, for the check before three.js loads. */
+  function webgl(renderer: string) {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+      type: string,
+    ) {
+      if (type !== 'webgl2' && type !== 'webgl') return fakeContext()
+      return {
+        RENDERER: 1,
+        getExtension: () => null,
+        getParameter: () => renderer,
+      }
+    } as never)
+  }
+
   it('S10: draws in 3D where the browser can, and falls back to the flat snow when 3D can not start', async () => {
     const w = window as { WebGLRenderingContext?: unknown }
     w.WebGLRenderingContext = class {}
+    webgl('ANGLE (Apple, ANGLE Metal Renderer: Apple M2)')
     try {
       render(<Snowfall still={false} heavy={false} paused={false} />)
-      // The stand-in context here is a 2D one, so three.js can't start a 3D one and gives up.
+      // The stand-in has no real 3D, so three.js can't start and the flat snow takes over.
       await waitFor(
         () => expect(screen.getByTestId('snowfall')).toHaveAttribute('data-snow', 'flat'),
-        {
-          timeout: 5000,
-        },
+        { timeout: 5000 },
       )
+    } finally {
+      delete w.WebGLRenderingContext
+    }
+  })
+
+  it('S10: a computer that draws 3D in software gets the flat snow straight away', () => {
+    const w = window as { WebGLRenderingContext?: unknown }
+    w.WebGLRenderingContext = class {}
+    webgl('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')
+    try {
+      render(<Snowfall still={false} heavy={false} paused={false} />)
+      expect(screen.getByTestId('snowfall')).toHaveAttribute('data-snow', 'flat')
     } finally {
       delete w.WebGLRenderingContext
     }
