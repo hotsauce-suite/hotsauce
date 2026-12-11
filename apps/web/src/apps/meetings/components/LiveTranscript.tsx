@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { TranscriptSegment } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
 import { formatClock } from '../format'
+import { speakerLabel } from './transcriptGroups'
 
 /** Within this many pixels of the end counts as "at the bottom", so new lines follow. */
 const STICKY_PX = 24
@@ -39,6 +40,7 @@ export function LiveTranscript({
   expanded,
   onToggle,
   floating = false,
+  myName,
 }: {
   segments: readonly TranscriptSegment[]
   expanded: boolean
@@ -46,6 +48,8 @@ export function LiveTranscript({
   /** The live meeting's side panel: floats over the page on an upright iPad (docs/PLAN-ipad.md
    * T1). Voice notes shows the same transcript inside a card, so it leaves this off. */
   floating?: boolean
+  /** Labels lines as the live meeting does ("Dana Lee’s mic"); left out, the raw speaker. */
+  myName?: string | null
 }) {
   const list = useRef<HTMLOListElement>(null)
   const atBottom = useRef(true)
@@ -73,14 +77,22 @@ export function LiveTranscript({
               data-final={latest.final}
               className="truncate text-sm"
             >
-              <span
-                className={`mr-2 font-semibold ${latest.track === 'me' ? 'text-ember-strong' : 'text-moss'}`}
+              {/* The live meeting opens its Transcript view from here (docs/PLAN-live-transcript.md R4). */}
+              <button
+                type="button"
+                onClick={onToggle}
+                title="Show the transcript"
+                className="max-w-full truncate text-left hover:underline hover:decoration-ash"
               >
-                {latest.speaker}
-              </span>
-              <span className={latest.final ? 'text-ink-soft' : 'text-ink-faint italic'}>
-                {latest.text}
-              </span>
+                <span
+                  className={`mr-2 font-semibold ${latest.track === 'me' ? 'text-ember-strong' : 'text-moss'}`}
+                >
+                  {myName === undefined ? latest.speaker : speakerLabel(latest, myName)}
+                </span>
+                <span className={latest.final ? 'text-ink-soft' : 'text-ink-faint italic'}>
+                  {latest.text}
+                </span>
+              </button>
             </li>
           ) : (
             <li className="text-sm text-ink-faint">The transcript appears here as people talk.</li>
