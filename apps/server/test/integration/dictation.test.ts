@@ -730,7 +730,7 @@ describe('an iPhone dictating through Apple Shortcuts (docs/PLAN-iphone-dictatio
     expect(listed[0]).not.toHaveProperty('token')
   })
 
-  it('R2: the iPhone key dictates and reads the words, and does nothing else', async () => {
+  it('R2: the iPhone key dictates and reads the cleanup choice, and does nothing else', async () => {
     const { token } = await connectIphone()
     expect(
       await json(
@@ -741,8 +741,16 @@ describe('an iPhone dictating through Apple Shortcuts (docs/PLAN-iphone-dictatio
         }),
       ),
     ).toMatchObject({ cleaned: true })
-    await json(await call('GET', '/api/dictation/words', { token }))
     await json(await call('GET', '/api/dictation/settings', { token }))
+    const refused: Array<[string, string, Options?]> = [
+      ['GET', '/api/dictation/words'],
+      ['PUT', '/api/dictation/words', { json: { scope: 'team', words: ['x'] } }],
+      ['PUT', '/api/dictation/words/heard-as', { json: { scope: 'team', word: 'x', heard: [] } }],
+      ['POST', '/api/dictation/clean', { json: { text: 'hello' } }],
+    ]
+    for (const [method, url, opts] of refused) {
+      expect((await call(method, url, { ...opts, token })).status, `${method} ${url}`).toBe(401)
+    }
     for (const [method, url] of [
       ['GET', '/api/me'],
       ['GET', '/api/spaces/team/tree'],
@@ -828,6 +836,9 @@ describe('an iPhone dictating through Apple Shortcuts (docs/PLAN-iphone-dictatio
     )
     expect(macs.map((d) => d.id)).toEqual([mac.id])
     await json(await call('DELETE', `/api/dictation/devices/${iphone.id}`, { as: ALICE }), 204)
+    // An iPhone can also disconnect itself.
+    const other = await connectIphone()
+    await json(await call('DELETE', '/api/dictation/devices/self', { token: other.token }), 204)
     expect(
       (
         await call('POST', '/api/dictation/transcribe', {

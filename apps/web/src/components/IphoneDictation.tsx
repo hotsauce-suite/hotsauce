@@ -155,8 +155,8 @@ export function IphoneDictationCard({ origin = window.location.origin }: { origi
         >
           <p className="text-ink-soft">
             On the iPhone, open the Shortcuts app and make a new shortcut called “Dictate”. This key
-            is shown only now: copy it into the shortcut before you press Done. Anyone with it can
-            dictate as you, nothing more; Disconnect below stops it.
+            is shown only now: copy it into the shortcut before you press Done. It can only dictate
+            as you, so don’t share the shortcut with anyone; Disconnect below stops it.
           </p>
           <ol className="list-decimal space-y-3 pl-5">
             <li>
@@ -198,7 +198,8 @@ export function IphoneDictationCard({ origin = window.location.origin }: { origi
             </ul>
           </div>
           <p className="text-ink-soft">
-            Try it: double-tap the back of the phone, say a sentence, tap Stop, then paste.
+            Try it: double-tap the back of the phone, say a sentence, tap Stop, then paste. If
+            nothing pastes, run Dictate from the Shortcuts app to see what went wrong.
           </p>
           <div className="flex flex-wrap items-center gap-4">
             <button

@@ -41,6 +41,19 @@ function deviceTokenMayCall(method: string, path: string): boolean {
   )
 }
 
+/**
+ * An iPhone's key lives in plain text inside a shortcut that syncs through iCloud, so it reaches
+ * less than a Mac's: dictate, read the cleanup choice, and disconnect itself
+ * (docs/PLAN-iphone-dictation.md R2). It can't change the team's word list.
+ */
+function iphoneTokenMayCall(method: string, path: string): boolean {
+  return (
+    (method === 'POST' && path === DICTATION_UPLOAD) ||
+    (method === 'GET' && path === '/api/dictation/settings') ||
+    (method === 'DELETE' && path === '/api/dictation/devices/self')
+  )
+}
+
 /** Ticking a task off from the Tasks widget (docs/PLAN-android.md R13): `/api/tasks/:space/:id/complete`. */
 const PHONE_TASK_COMPLETE = /^\/api\/tasks\/[^/]+\/[^/]+\/complete$/
 
@@ -132,6 +145,9 @@ export function authenticate(deps: Pick<AppDeps, 'auth' | 'spaces' | 'dictation'
         macAppVersionFrom(c.req.header('hotsauce-app')),
         ['mac', 'iphone'],
       )
+      if (kind === 'iphone' && !iphoneTokenMayCall(c.req.method, c.req.path)) {
+        throw new HotsauceError('unauthorized', 'An iPhone can only dictate')
+      }
       c.set('principal', principal)
       c.set('deviceId', deviceId)
       c.set('deviceKind', kind)

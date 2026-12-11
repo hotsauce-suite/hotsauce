@@ -34,9 +34,10 @@ the written-up text on the clipboard.
 
 1. A signed-in member can connect an iPhone for dictation: `POST /api/dictation/devices` with
    `kind: "iphone"` returns its key once. It is a Dictate key (`hdt_`), never a phone widget key.
-2. An iPhone's key can call only what a Mac's Dictate key can (dictate, the word lists, the
-   settings, the cleanup, disconnect itself). Anything else is refused with 401, and it can't open
-   the live dictation stream (a Mac's job).
+2. An iPhone's key can only dictate, read the member's cleanup choice and disconnect itself. It
+   sits in plain text in a shortcut that syncs through iCloud, so unlike a Mac's key it can't read
+   or change the word lists. Anything else is refused with 401, and it can't open the live
+   dictation stream (a Mac's job).
 3. A recording sent as `audio/x-m4a` or `audio/m4a` (what Shortcuts sends for Record Audio) is
    taken as `audio/mp4`.
 4. "On this Mac only" never refuses an iPhone's recording: it is about Macs. A Mac's recording is
