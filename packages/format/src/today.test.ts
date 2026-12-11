@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addableTiles,
   addTile,
+  DEFAULT_QUICK_ACTIONS,
   defaultTodayLayout,
   layoutTiles,
   MAX_TODAY_TILES,
@@ -12,6 +13,8 @@ import {
   offerForYou,
   offerGettingStarted,
   parseTodayLayout,
+  QUICK_ACTIONS,
+  quickActionsOf,
   removeTile,
   serializeTodayLayout,
   showGettingStarted,
@@ -19,6 +22,8 @@ import {
   TODAY_TILE_KINDS,
   type TodayLayout,
   TodayLayoutError,
+  type TodayTile,
+  toggleQuickAction,
   updateTile,
 } from './today.js'
 
@@ -75,18 +80,33 @@ describe('Today layout file (L1)', () => {
   })
 })
 
+/**
+ * Today as it looked before Quick actions joined the default: the layout these editing tests were
+ * written against, kept as a fixed fixture so a change to the default doesn't move them.
+ */
+function classic(): TodayLayout {
+  const t = (kind: TodayTile['kind']) => ({ id: kind, kind })
+  return {
+    schema: 1,
+    columns: [
+      [t('checkins'), t('meetings'), t('tasks'), t('action-items')],
+      [t('notes'), t('docs'), t('brief')],
+    ],
+  }
+}
+
 describe('Today layout edits (E1, E2)', () => {
   it('offers only tiles not shown yet, plus Board', () => {
-    const offered = addableTiles(defaultTodayLayout())
+    const offered = addableTiles(classic())
     expect(offered).not.toContain('tasks')
     expect(offered).toContain('starred')
     expect(offered).toContain('board')
-    const withBoard = addTile(defaultTodayLayout(), 'board')
+    const withBoard = addTile(classic(), 'board')
     expect(addableTiles(withBoard)).toContain('board')
   })
 
   it('adds to the shorter column, left on a tie, with a fresh id for a second board', () => {
-    let l = defaultTodayLayout()
+    let l = classic()
     l = addTile(l, 'starred')
     expect(ids(l)[1]).toEqual(['notes', 'docs', 'brief', 'starred'])
     l = addTile(l, 'board')
@@ -100,7 +120,7 @@ describe('Today layout edits (E1, E2)', () => {
     let l: TodayLayout = { schema: 1, columns: [[], []] }
     for (const kind of TODAY_TILE_KINDS) l = addTile(l, kind)
     expect(l.columns[0].length + l.columns[1].length).toBe(TODAY_TILE_KINDS.length)
-    expect(addableTiles(l)).toEqual(['board'])
+    expect(addableTiles(l)).toEqual(['board', 'pinned-note'])
   })
 
   it(`offers nothing once Today holds ${MAX_TODAY_TILES} tiles`, () => {
@@ -111,7 +131,7 @@ describe('Today layout edits (E1, E2)', () => {
   })
 
   it('removes, nudges, moves across and updates', () => {
-    let l = removeTile(defaultTodayLayout(), 'checkins')
+    let l = removeTile(classic(), 'checkins')
     l = nudgeTile(l, 'tasks', -1)
     expect(ids(l)[0]).toEqual(['tasks', 'meetings', 'action-items'])
     expect(nudgeTile(l, 'tasks', -1)).toBe(l)
@@ -136,21 +156,21 @@ describe('Today layout edits (E1, E2)', () => {
   })
 
   it('moving or removing a missing tile changes nothing', () => {
-    const l = defaultTodayLayout()
+    const l = classic()
     expect(moveTile(l, 'nope', { column: 1, index: 0 })).toBe(l)
     expect(switchColumn(l, 'nope')).toBe(l)
     expect(ids(removeTile(l, 'nope'))).toEqual(ids(l))
   })
 
   it('E6: on a phone a tile steps through the whole list, across the column break', () => {
-    let l = defaultTodayLayout()
+    let l = classic()
     l = nudgeTileStacked(l, 'action-items', 1)
     expect(ids(l)).toEqual([
       ['checkins', 'meetings', 'tasks', 'notes'],
       ['action-items', 'docs', 'brief'],
     ])
     l = nudgeTileStacked(l, 'action-items', -1)
-    expect(ids(l)).toEqual(ids(defaultTodayLayout()))
+    expect(ids(l)).toEqual(ids(classic()))
     l = nudgeTileStacked(l, 'notes', -1)
     expect(ids(l)).toEqual([
       ['checkins', 'meetings', 'tasks', 'notes'],
@@ -163,7 +183,7 @@ describe('Today layout edits (E1, E2)', () => {
   })
 
   it('E6: every stacked step swaps with its neighbour in the phone list and keeps column lengths, for any split', () => {
-    const all = defaultTodayLayout().columns.flat()
+    const all = classic().columns.flat()
     for (let split = 0; split <= all.length; split++) {
       const l: TodayLayout = { schema: 1, columns: [all.slice(0, split), all.slice(split)] }
       for (let i = 0; i < all.length; i++) {
@@ -180,7 +200,7 @@ describe('Today layout edits (E1, E2)', () => {
   })
 
   it('E6: a tile dropped by touch lands just before or after the one under the finger', () => {
-    const l = defaultTodayLayout()
+    const l = classic()
     expect(ids(moveTileNextTo(l, 'checkins', 'tasks', 'after'))[0]).toEqual([
       'meetings',
       'tasks',
@@ -204,7 +224,7 @@ describe('Today layout edits (E1, E2)', () => {
   })
 
   it('E6: dropping next to any tile puts it exactly there, for every pair', () => {
-    const l = defaultTodayLayout()
+    const l = classic()
     const all = layoutTiles(l).map((t) => t.id)
     for (const id of all)
       for (const target of all) {
@@ -248,11 +268,11 @@ describe('Getting started tile (PLAN-getting-started F1–F3)', () => {
   })
 
   it('F2: a layout saved without the tile is marked dismissed; with it, not', () => {
-    const without = JSON.parse(serializeTodayLayout(defaultTodayLayout()))
+    const without = JSON.parse(serializeTodayLayout(classic()))
     expect(without.gettingStarted).toBe('dismissed')
     expect(parseTodayLayout(without).gettingStarted).toBe('dismissed')
 
-    const withTile = offerGettingStarted(defaultTodayLayout())
+    const withTile = offerGettingStarted(classic())
     const saved = JSON.parse(serializeTodayLayout({ ...withTile, gettingStarted: 'dismissed' }))
     expect('gettingStarted' in saved).toBe(false)
     expect(parseTodayLayout(saved).gettingStarted).toBeUndefined()
@@ -263,10 +283,10 @@ describe('Getting started tile (PLAN-getting-started F1–F3)', () => {
   })
 
   it('F3: the tile is offered first on the left, once', () => {
-    const offered = offerGettingStarted(defaultTodayLayout())
+    const offered = offerGettingStarted(classic())
     expect(offered.columns[0][0]).toEqual(start)
-    expect(ids(offered)[0]?.slice(1)).toEqual(ids(defaultTodayLayout())[0])
-    expect(offered.columns[1]).toEqual(defaultTodayLayout().columns[1])
+    expect(ids(offered)[0]?.slice(1)).toEqual(ids(classic())[0])
+    expect(offered.columns[1]).toEqual(classic().columns[1])
     expect(offerGettingStarted(offered)).toEqual(offered)
   })
 
@@ -286,7 +306,7 @@ describe('Getting started tile (PLAN-getting-started F1–F3)', () => {
   })
 
   it('F3: replay puts a fresh tile back even after it was dismissed, and leaves a shown one alone', () => {
-    const hidden = parseTodayLayout(serializeTodayLayout(defaultTodayLayout()))
+    const hidden = parseTodayLayout(serializeTodayLayout(classic()))
     const again = showGettingStarted(hidden)
     expect(again.columns[0][0]).toEqual(start)
     expect(again.gettingStarted).toBeUndefined()
@@ -295,7 +315,7 @@ describe('Getting started tile (PLAN-getting-started F1–F3)', () => {
   })
 
   it('hiding it and saving keeps it hidden through a round trip', () => {
-    const offered = offerGettingStarted(defaultTodayLayout())
+    const offered = offerGettingStarted(classic())
     const hidden = removeTile(offered, 'start')
     const reread = parseTodayLayout(serializeTodayLayout(hidden))
     expect(layoutTiles(offerGettingStarted(reread)).some((t) => t.kind === 'start')).toBe(false)
@@ -306,7 +326,7 @@ describe('Getting started tile (PLAN-getting-started F1–F3)', () => {
 
 describe('the For you tile is offered once (comments plan R13)', () => {
   it('goes first on the left, after Getting started, until the member removes it', () => {
-    const offered = offerForYou(defaultTodayLayout())
+    const offered = offerForYou(classic())
     expect(offered.columns[0].map((t) => t.kind)).toEqual([
       'for-you',
       'checkins',
@@ -319,9 +339,7 @@ describe('the For you tile is offered once (comments plan R13)', () => {
         .columns[0].slice(0, 2)
         .map((t) => t.kind),
     ).toEqual(['start', 'for-you'])
-    expect(offerForYou(offerGettingStarted(defaultTodayLayout())).columns[0][1]?.kind).toBe(
-      'for-you',
-    )
+    expect(offerForYou(offerGettingStarted(classic())).columns[0][1]?.kind).toBe('for-you')
     // Saved with it, it stays where the member put it.
     const moved = moveTile(offered, 'for-you', { column: 1, index: 9 })
     const kept = parseTodayLayout(serializeTodayLayout(moved))
@@ -340,5 +358,77 @@ describe('the For you tile is offered once (comments plan R13)', () => {
     })
     expect(old.forYou).toBeUndefined()
     expect(offerForYou(old).columns[0].map((t) => t.kind)).toEqual(['for-you', 'tasks'])
+  })
+})
+
+// docs/PLAN-today-more-tiles.md
+describe('More tiles (R1–R3, R6)', () => {
+  it('R3: a member who has not arranged Today gets Quick actions on top of the right column', () => {
+    const l = defaultTodayLayout()
+    expect(l.columns[1][0]).toEqual({ id: 'quick', kind: 'quick' })
+    expect(l.columns[0].map((t) => t.kind)).toEqual([
+      'checkins',
+      'meetings',
+      'tasks',
+      'action-items',
+    ])
+  })
+
+  it('R2: a new Quick actions tile shows Start meeting, Dictate, New doc and Ask', () => {
+    expect(quickActionsOf({ id: 'quick', kind: 'quick' })).toEqual([
+      'meeting',
+      'dictate',
+      'doc',
+      'ask',
+    ])
+    expect(DEFAULT_QUICK_ACTIONS.every((a) => QUICK_ACTIONS.includes(a))).toBe(true)
+  })
+
+  it('R1: buttons are ticked on and off and always kept in catalog order', () => {
+    let t: TodayTile = { id: 'quick', kind: 'quick' }
+    t = toggleQuickAction(t, 'clip', true)
+    expect(t.actions).toEqual(['meeting', 'dictate', 'clip', 'doc', 'ask'])
+    t = toggleQuickAction(t, 'meeting', false)
+    t = toggleQuickAction(t, 'note', true)
+    expect(quickActionsOf(t)).toEqual(['dictate', 'clip', 'doc', 'note', 'ask'])
+    for (const a of QUICK_ACTIONS) t = toggleQuickAction(t, a, false)
+    // None ticked is a choice, not "go back to the default".
+    expect(quickActionsOf(t)).toEqual([])
+  })
+
+  it('R1, R6: the picked buttons and the pinned note survive a save; junk is dropped', () => {
+    const l: TodayLayout = {
+      schema: 1,
+      columns: [
+        [{ id: 'quick', kind: 'quick', actions: ['ask', 'clip'] }],
+        [
+          { id: 'pinned-note', kind: 'pinned-note', note: { space: 'u-me', id: 'n1' } },
+          { id: 'pinned-note-2', kind: 'pinned-note' },
+        ],
+      ],
+    }
+    const back = parseTodayLayout(serializeTodayLayout(l))
+    expect(back.columns[0][0]?.actions).toEqual(['clip', 'ask'])
+    expect(back.columns[1]).toEqual(l.columns[1])
+    const junk = parseTodayLayout({
+      schema: 1,
+      columns: [
+        [{ id: 'quick', kind: 'quick', actions: ['nope', 'doc', 'doc', 3] }],
+        [{ id: 'pinned-note', kind: 'pinned-note', note: { space: '' } }],
+      ],
+    })
+    expect(junk.columns[0][0]?.actions).toEqual(['doc'])
+    expect(junk.columns[1][0]).toEqual({ id: 'pinned-note', kind: 'pinned-note' })
+  })
+
+  it('R6: settings belong to their own kind only', () => {
+    const l = parseTodayLayout({
+      schema: 1,
+      columns: [
+        [{ id: 'tasks', kind: 'tasks', actions: ['doc'], note: { space: 's', id: 'n' } }],
+        [],
+      ],
+    })
+    expect(l.columns[0][0]).toEqual({ id: 'tasks', kind: 'tasks' })
   })
 })

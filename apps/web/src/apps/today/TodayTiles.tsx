@@ -42,6 +42,14 @@ import {
   StarredTile,
   WeekTile,
 } from './tiles/MoreTiles'
+import {
+  BriefcastTile,
+  HighlightTile,
+  PinnedNoteTile,
+  QuickActionsSettings,
+  QuickActionsTile,
+  ReadingTile,
+} from './tiles/QuickTiles'
 import { StartTile } from './tiles/StartTile'
 
 export const TILE_CATALOG: Record<TodayTileKind, { label: string; icon: IconName; about: string }> =
@@ -78,6 +86,19 @@ export const TILE_CATALOG: Record<TodayTileKind, { label: string; icon: IconName
       about: 'Monday to Sunday: meetings and due tasks',
     },
     start: { label: 'Getting started', icon: 'flag', about: 'The first few things worth doing' },
+    quick: {
+      label: 'Quick actions',
+      icon: 'play',
+      about: 'Start a meeting, dictate, a new doc, Ask: you pick',
+    },
+    reading: { label: 'Reading list', icon: 'bookmark', about: 'Saved links you haven’t finished' },
+    briefcast: { label: 'Briefcast', icon: 'headphones', about: 'Today’s briefing, ready to play' },
+    highlight: {
+      label: 'A highlight to revisit',
+      icon: 'pencil',
+      about: 'One of your Links highlights, new each day',
+    },
+    'pinned-note': { label: 'Pinned note', icon: 'pin', about: 'One note or checklist, on Today' },
   }
 
 /** Below Tailwind's `lg`, the two columns stack into one list: the left column, then the right. */
@@ -190,6 +211,14 @@ export function TodayTiles(props: TodayTilesProps) {
                 }
                 onAcross={() => moved(switchColumn(layout, tile.id), tile.id, 'today-tile-across')}
                 onRemove={() => onChange(removeTile(layout, tile.id))}
+                settings={
+                  tile.kind === 'quick' ? (
+                    <QuickActionsSettings
+                      tile={tile}
+                      onChange={(next) => onChange(updateTile(layout, next))}
+                    />
+                  ) : null
+                }
               >
                 {body ?? <Placeholder tile={tile} />}
               </EditFrame>
@@ -405,6 +434,25 @@ function TileBody({
       )
     case 'week':
       return <WeekTile now={now} refresh={refresh} />
+    case 'quick':
+      return <QuickActionsTile tile={tile} />
+    case 'reading':
+      return <ReadingTile refresh={refresh} />
+    case 'briefcast':
+      return <BriefcastTile refresh={refresh} />
+    case 'highlight':
+      return <HighlightTile date={view.date} refresh={refresh} />
+    case 'pinned-note':
+      return (
+        <PinnedNoteTile
+          tile={tile}
+          refresh={refresh}
+          onChoose={(note) => {
+            const { note: _old, ...rest } = tile
+            onChange(updateTile(layout, note ? { ...rest, note } : rest))
+          }}
+        />
+      )
     case 'start':
       return (
         <StartTile
@@ -448,6 +496,7 @@ function EditFrame({
   onDown,
   onAcross,
   onRemove,
+  settings,
 }: {
   tile: TodayTile
   first: boolean
@@ -468,9 +517,12 @@ function EditFrame({
   onDown: () => void
   onAcross: () => void
   onRemove: () => void
+  /** The tile's own choices, usable while arranging (Quick actions' buttons). */
+  settings?: ReactNode
 }) {
   const label = TILE_CATALOG[tile.kind].label
-  const picking = tile.kind === 'board' && !tile.board
+  const picking =
+    (tile.kind === 'board' && !tile.board) || (tile.kind === 'pinned-note' && !tile.note)
   const [over, setOver] = useState(false)
   // A finger drags by the handle instead (useTouchDrag); a long press mustn't start the browser's.
   const coarse = useMediaQuery(TOUCH_QUERY)
@@ -561,7 +613,8 @@ function EditFrame({
           <Icon name="close" className="size-4" />
         </button>
       </div>
-      {/* Arranging, not using: no clicks, no keyboard focus. An unpicked Board still asks. */}
+      {settings}
+      {/* Arranging, not using: no clicks, no keyboard focus. An unpicked Board or note still asks. */}
       <div inert={!picking} className={picking ? '' : 'select-none'}>
         {children}
       </div>

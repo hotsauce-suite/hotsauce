@@ -54,8 +54,9 @@ with Done and Later, plus one quiet line of what teammates changed, shared and s
 shows its count on the Dock and in the menu bar), then tiles you
 arrange yourself. Out of the box they're your meetings for the day with one click to take notes, tasks
 due and overdue, to-dos from your meeting notes that aren't tasks yet, docs that changed since
-yesterday, and your agent brief. Edit Today adds starred docs, Dictate and clip shortcuts, people,
-recent files, a board and a week view, and moves or removes any tile. A new teammate's Today starts
+yesterday, your agent brief, and Quick actions (Start meeting, Dictate, New doc, Ask). Edit Today
+adds your reading list, a highlight to revisit, a pinned note, Briefcast, starred docs, Dictate and
+clip shortcuts, people, recent files, a board and a week view, and moves or removes any tile. A new teammate's Today starts
 with a short Getting started list: connect the calendar, get the Mac app, find the team's docs.
 
 <picture>

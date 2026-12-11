@@ -440,6 +440,7 @@ export {
 export {
   addableTiles,
   addTile,
+  DEFAULT_QUICK_ACTIONS,
   defaultTodayLayout,
   findTile,
   layoutTiles,
@@ -451,6 +452,9 @@ export {
   offerForYou,
   offerGettingStarted,
   parseTodayLayout,
+  QUICK_ACTIONS,
+  type QuickAction,
+  quickActionsOf,
   REPEATABLE_TILES,
   removeTile,
   serializeTodayLayout,
@@ -462,6 +466,7 @@ export {
   TodayLayoutError,
   type TodayTile,
   type TodayTileKind,
+  toggleQuickAction,
   updateTile,
 } from './today.js'
 export { daysSinceMonday, endOfWeek, monthGrid, startOfWeek, WEEK_DAY_NAMES } from './weeks.js'
