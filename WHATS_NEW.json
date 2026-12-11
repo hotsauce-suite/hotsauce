@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.90.0",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Ask answers “how do I…?” with short steps and the real button and menu names, for the app you’re on and your computer’s keys, and offers to do it for you."
+        },
+        {
+          "text": "Your team space has a “How to use Hotsauce” doc (docs/hotsauce-ui-guide.md) with step-by-step help for every app, kept up to date by each update."
+        }
+      ]
+    },
+    {
       "version": "0.89.0",
       "date": "2026-12-11",
       "notes": [
