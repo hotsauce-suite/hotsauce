@@ -2,8 +2,11 @@
 
 ## Status
 
-- In progress (thread "Teach Ask how to use the Hotsauce UI", started 2026-12-11).
-- Built on the recommended answers to the six questions below, while waiting for the owner's reply.
+- Built in PR #290 (2026-12-11): the guide (24 files), the checks (G1-G10), `how_to` (G11), Ask's
+  prompt and screen line (G12, G13), the team copy (G14) and the browser checks (G15). Built on the
+  recommended answers to the six questions below.
+- Gaps the guide reports rather than hides, for follow-up: meeting notes have no Delete button, and
+  docs, files, tables, forms and tasks have no Trash screen (Ask restores them).
 
 ## Why
 
@@ -22,7 +25,8 @@ not exist. Connected AI tools (Claude, ChatGPT) have the same gap.
    button.
 3. **A copy in the team space.** On start-up the server writes the whole guide to
    `docs/hotsauce-ui-guide.md` in the team space when it differs, under a note that edits there are
-   replaced. Members can search and read it like any doc.
+   replaced by the next release whose guide differs (the file ends with a mark naming the guide it
+   holds). Members can search and read it like any doc.
 4. **The help center stays as it is.** hotsauce.work/help keeps its hand-written pages. The guide
    is the step-by-step reference; each guide file links its help page.
 5. **Ask knows the screen.** The web app sends the screen the member is on (the app and the view,
