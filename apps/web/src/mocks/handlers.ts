@@ -705,7 +705,13 @@ function createHandlers(
           .filter((t) => t.status === 'open' && t.due && t.due.slice(0, 10) <= date)
           .map((t) => tasks.view(t, user))
           .filter((t) => t.mine)
-          .map((t) => ({ space: t.space, id: t.id, title: t.title, due: t.due ?? date }))
+          .map((t) => ({
+            space: t.space,
+            id: t.id,
+            title: t.title,
+            due: t.due ?? date,
+            repeats: !!t.recur,
+          }))
       },
       completeTask: (space, id, user) => {
         const t = tasks.tasks.get(tasks.key(space, id))

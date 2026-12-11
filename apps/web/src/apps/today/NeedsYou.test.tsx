@@ -56,6 +56,26 @@ describe('Needs you on Today', () => {
     expect(await kinds()).not.toContain('sign')
   })
 
+  it('Done on a repeating due task offers no Undo: it moved to its next date (R3)', async () => {
+    renderApp('/today')
+    await screen.findByTestId('needs-you')
+    const plants = (await rows()).find((r) => r.textContent?.includes('Water the office plants'))
+    await userEvent.click(within(plants as HTMLElement).getByTestId('needs-you-done'))
+    const toast = await screen.findByTestId('for-you-toast')
+    expect(toast).toHaveTextContent('It comes back on its next date')
+    expect(screen.queryByTestId('for-you-undo')).toBeNull()
+  })
+
+  it('a form’s answers open on its answers page (R3)', async () => {
+    renderApp('/today')
+    await screen.findByTestId('needs-you')
+    const form = (await rows()).find((r) => r.getAttribute('data-kind') === 'form')
+    expect(within(form as HTMLElement).getByTestId('needs-you-open')).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/forms\/team\/[^/]+\/answers$/),
+    )
+  })
+
   it('shows teammates’ updates on one line; a count opens its list; Clear all empties it (R5)', async () => {
     renderApp('/today')
     const line = await screen.findByTestId('needs-you-updates')

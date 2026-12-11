@@ -8,8 +8,11 @@ import { isCommentableId } from './comments.js'
 /** The kinds of things Needs you lists besides mentions. */
 export type NeedsYouKind = 'due' | 'sign' | 'checkin' | 'form'
 
-/** The small-updates line's key: its Done is the member's last Clear all. */
-export const NEEDS_YOU_UPDATES_KEY = 'updates'
+/**
+ * The small-updates line's key: its Done is the member's last Clear all. It holds a colon, so no
+ * item's id can be the same.
+ */
+export const NEEDS_YOU_UPDATES_KEY = 'updates:all'
 
 const PART = /^[A-Za-z0-9][A-Za-z0-9_.@-]{0,79}$/
 const KINDS: readonly NeedsYouKind[] = ['due', 'sign', 'checkin', 'form']
@@ -41,4 +44,13 @@ export function isNeedsYouKey(key: string): boolean {
 /** Whether marks may be kept under this key: a mention's item, or one of Needs you's keys. */
 export function isMarkKey(key: string): boolean {
   return isCommentableId(key) || isNeedsYouKey(key)
+}
+
+/**
+ * When a task due on `day` (YYYY-MM-DD, or with a time) entered Needs you: the first moment that
+ * day exists anywhere (UTC+14). It is before the member's own start of that day wherever they are,
+ * so a Later or Done set on that day always holds until the due date changes.
+ */
+export function dueDayStart(day: string): string {
+  return new Date(`${day.slice(0, 10)}T00:00:00+14:00`).toISOString()
 }

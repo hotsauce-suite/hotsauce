@@ -3,6 +3,7 @@
 
 import {
   COMMENTS_FOLDER,
+  dueDayStart,
   emptyForYouState,
   extractTitle,
   type ForYouState,
@@ -12,6 +13,7 @@ import {
   MAX_COMMENT_QUOTE,
   markForYou,
   mentionedEmails,
+  NEEDS_YOU_UPDATES_KEY,
 } from '@hotsauce/format'
 import { type AnyHandler, delay, HttpResponse, http } from 'msw'
 import type { Comment, CommentMember } from '../api/comments'
@@ -19,7 +21,7 @@ import type { ForYouItem, ForYouView } from '../api/forYou'
 import type { NeedsYouItem, NeedsYouView } from '../api/needsYou'
 import type { ServerEvent } from '../api/types'
 import type { FakeRepo, FakeUser } from './fakeRepo'
-import { ADA, PRIYA, SAM } from './seed'
+import { ADA, PRIYA, SAM, seedId } from './seed'
 
 const error = (status: number, code: string, message: string) =>
   HttpResponse.json({ error: { code, message } }, { status })
@@ -80,7 +82,7 @@ export interface CommentHandlerDeps {
   dueTasks?: (
     user: FakeUser,
     date: string,
-  ) => Array<{ space: string; id: string; title: string; due: string }>
+  ) => Array<{ space: string; id: string; title: string; due: string; repeats?: boolean }>
   /** Ticks a task off (Done on a due task in Needs you). */
   completeTask?: (space: string, id: string, user: FakeUser) => void
 }
@@ -232,12 +234,13 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
             at: hoursAgo(3),
           },
           {
-            key: 'form:team:sample-offsite',
+            // The seeded "Launch day lunch" form (formHandlers.ts), which the demo member made.
+            key: `form:team:${seedId('FRM', 2)}`,
             kind: 'form',
-            title: 'Offsite lunch order',
-            why: 'New answers, 6 in all',
-            url: '/forms',
-            at: hoursAgo(1),
+            title: 'Launch day lunch',
+            why: 'New answers, 2 in all',
+            url: `/forms/team/${seedId('FRM', 2)}/answers`,
+            at: hoursAgo(24),
           },
         ]
       : []
@@ -294,7 +297,8 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
             ? 'Due today'
             : `Overdue, was due ${new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`,
         url: `/tasks/item/${t.space}/${t.id}`,
-        at: `${day}T00:00:00.000Z`,
+        at: dueDayStart(day),
+        ...(t.repeats ? { repeats: true } : {}),
       })
     }
     if (form) add(form)
@@ -308,7 +312,7 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
         at: m.at,
       })
     }
-    const cleared = state.items.updates?.done
+    const cleared = state.items[NEEDS_YOU_UPDATES_KEY]?.done
     const fresh = (u: { at: string }) => !cleared || u.at > cleared
     const all = sampleUpdates()
     return {
@@ -392,7 +396,10 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
       authed(async ({ request, user }) => {
         const body = (await request.json()) as { date?: string }
         const before = marks.get(user.email) ?? emptyForYouState()
-        marks.set(user.email, markForYou(before, 'updates', { action: 'done' }, new Date()))
+        marks.set(
+          user.email,
+          markForYou(before, NEEDS_YOU_UPDATES_KEY, { action: 'done' }, new Date()),
+        )
         return HttpResponse.json(needsYou(user, body.date ?? new Date().toISOString().slice(0, 10)))
       }),
     ),

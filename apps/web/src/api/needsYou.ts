@@ -16,6 +16,8 @@ export interface NeedsYouItem {
   /** The page that deals with it; null when it's done elsewhere (a link in an email). */
   url: string | null
   at: string
+  /** A repeating due task: Done moves it to its next date, so there is no Undo. */
+  repeats?: boolean
 }
 
 export interface NeedsYouUpdate {

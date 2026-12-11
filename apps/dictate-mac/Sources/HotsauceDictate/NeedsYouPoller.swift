@@ -31,16 +31,28 @@ final class NeedsYouPoller {
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.check() }
     }
 
+    /// Checks in a row that got no answer (signed out, an error page): after a few the count goes.
+    private var misses = 0
+
     func check() {
-        guard !running, suite.server != nil else { return }
+        guard !running else { return }
+        guard suite.server != nil else {
+            // Disconnected: no stale count on the Dock.
+            if reply != nil { reply = nil; apply() }
+            return
+        }
         running = true
         Task { @MainActor in
             defer { self.running = false }
             let result = await self.suite.apiGet(NeedsYou.path())
             if let result, result.status == 200, let body = result.body, let reply = NeedsYou.decode(body) {
                 self.reply = reply
+                self.misses = 0
             } else if let result, result.status == 401 || result.status == 403 {
                 self.reply = nil
+            } else {
+                self.misses += 1
+                if self.misses >= 3 { self.reply = nil }
             }
             self.apply()
         }

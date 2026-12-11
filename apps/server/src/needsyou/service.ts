@@ -3,6 +3,7 @@
 // small updates from teammates. Only the member's marks are written, beside For you's.
 
 import {
+  dueDayStart,
   type ForYouMark,
   forYouStanding,
   NEEDS_YOU_UPDATES_KEY,
@@ -42,6 +43,8 @@ export interface NeedsYouItem {
   url: string | null
   /** When it last moved for the member. */
   at: string
+  /** A repeating due task: Done moves it to its next date, so there is no Undo. */
+  repeats?: boolean
 }
 
 export interface NeedsYouUpdate {
@@ -76,17 +79,22 @@ export interface NeedsYouDeps {
   now?: () => Date
 }
 
+type Commits = Awaited<ReturnType<GitStore['activity']>>
+/** How long the team's history is reused even after new commits. */
+const HISTORY_TTL_MS = 60_000
+
 const ORDER: NeedsYouKind[] = ['sign', 'checkin', 'due', 'form', 'mention']
 
 export class NeedsYou {
   readonly #d: NeedsYouDeps
   readonly #now: () => Date
-  /** The team's commits of the last days, by team head: the Mac asks every 30 s. */
-  #history: {
-    head: string
-    since: number
-    commits: Awaited<ReturnType<GitStore['activity']>>
-  } | null = null
+  /**
+   * The team's commits of the last days, read at most once a minute for everyone: every Mac asks
+   * every 30 s and every open Today reloads on each team commit, autosaves included.
+   */
+  #history: { head: string; since: number; read: number; commits: Commits } | null = null
+  /** The read in flight, shared by requests that arrive while it runs. */
+  #reading: Promise<Commits> | null = null
 
   constructor(deps: NeedsYouDeps) {
     this.#d = deps
@@ -110,9 +118,18 @@ export class NeedsYou {
       const standing = forYouStanding(mark, item.at, now)
       if (standing.shown) items.push({ ...item, at: standing.at })
     }
+    /** A key, or null for an odd name or id: that one item is left out, never the whole list. */
+    const keyOf = (kind: 'sign' | 'checkin' | 'due' | 'form', ...parts: string[]) => {
+      try {
+        return needsYouKey(kind, ...parts)
+      } catch {
+        return null
+      }
+    }
 
     for (const env of this.#d.sign.waitingOn(principal)) {
-      const key = needsYouKey('sign', env.space, env.id)
+      const key = keyOf('sign', env.space, env.id)
+      if (!key) continue
       add(
         {
           key,
@@ -129,7 +146,8 @@ export class NeedsYou {
     }
 
     for (const c of checkins) {
-      const key = needsYouKey('checkin', c.id, c.date)
+      const key = keyOf('checkin', c.id, c.date)
+      if (!key) continue
       add(
         {
           key,
@@ -146,16 +164,20 @@ export class NeedsYou {
     const overdue = [...due].sort((a, b) => (a.due ?? '').localeCompare(b.due ?? ''))
     for (const t of overdue) {
       if (!t.due) continue
-      const key = needsYouKey('due', t.id)
+      const key = keyOf('due', t.id)
+      if (!key) continue
+      // A due date may carry a time; Needs you goes by the day.
+      const dueDay = t.due.slice(0, 10)
       add(
         {
           key,
           kind: 'due',
           title: t.title,
-          why: t.due >= day.date ? 'Due today' : `Overdue, was due ${shortDate(t.due)}`,
+          why: dueDay >= day.date ? 'Due today' : `Overdue, was due ${shortDate(dueDay)}`,
           url: `/tasks/item/${enc(t.space)}/${enc(t.id)}`,
           // A due date is a day: it "moved" at its start, so Later and Done hold until it changes.
-          at: `${t.due}T00:00:00.000Z`,
+          at: dueDayStart(dueDay),
+          ...(t.recur ? { repeats: true } : {}),
         },
         state.items[key],
       )
@@ -163,10 +185,12 @@ export class NeedsYou {
 
     for (const f of this.#d.forms.list(principal)) {
       if (!f.lastAnswer || f.createdBy?.toLowerCase() !== me) continue
-      const key = needsYouKey('form', f.space, f.id)
+      const key = keyOf('form', f.space, f.id)
+      if (!key) continue
       const mark = state.items[key]
-      // Opening the answers is looking at them: answers after that bring it back.
-      const looked = latest(mark?.seen, mark?.done)
+      // Before the member has ever dealt with a form, only answers from the last days count, so
+      // old forms don't flood the list. Opening the answers marks it Done (the web app does it).
+      if (!mark && Date.parse(f.lastAnswer) < now.getTime() - UPDATES_DAYS * DAY_MS) continue
       add(
         {
           key,
@@ -176,7 +200,7 @@ export class NeedsYou {
           url: `/forms/${enc(f.space)}/${enc(f.id)}/answers`,
           at: f.lastAnswer,
         },
-        looked ? { ...mark, done: looked } : mark,
+        mark,
       )
     }
 
@@ -286,18 +310,9 @@ export class NeedsYou {
   ): Promise<NeedsYouUpdate[]> {
     const head = this.#d.index.getSyncState(TEAM_SPACE)?.headOid ?? ''
     if (!head) return []
-    const reach = this.#now().getTime() - (UPDATES_DAYS + 1) * DAY_MS
-    if (!this.#history || this.#history.head !== head || this.#history.since > since.getTime()) {
-      const commits = await this.#d.git
-        .activity(TEAM_SPACE, new Date(Math.min(reach, since.getTime())).toISOString(), {
-          limit: HISTORY_COMMITS,
-        })
-        .catch(() => [])
-      this.#history = { head, since: Math.min(reach, since.getTime()), commits }
-    }
+    const commits = await this.#teamHistory(head, since.getTime())
     const seen = new Set<string>()
     const out: NeedsYouUpdate[] = []
-    const commits = [...this.#history.commits].sort((a, b) => b.date.localeCompare(a.date))
     for (const commit of commits) {
       if (Date.parse(commit.date) < since.getTime()) continue
       for (const file of commit.files) {
@@ -318,17 +333,33 @@ export class NeedsYou {
     }
     return out
   }
+
+  /** The team's commits back to `since`, newest first, from the cache when it is fresh enough. */
+  async #teamHistory(head: string, since: number): Promise<Commits> {
+    const now = this.#now().getTime()
+    const h = this.#history
+    const covers = h !== null && h.since <= since
+    if (covers && (h.head === head || now - h.read < HISTORY_TTL_MS)) return h.commits
+    if (this.#reading) return this.#reading
+    const from = Math.min(now - (UPDATES_DAYS + 1) * DAY_MS, since)
+    this.#reading = this.#d.git
+      .activity(TEAM_SPACE, new Date(from).toISOString(), { limit: HISTORY_COMMITS })
+      .then((commits) => {
+        const sorted = [...commits].sort((a, b) => b.date.localeCompare(a.date))
+        this.#history = { head, since: from, read: now, commits: sorted }
+        return sorted
+      })
+      // A failed read isn't kept: the next request tries again.
+      .catch(() => h?.commits ?? [])
+      .finally(() => {
+        this.#reading = null
+      })
+    return this.#reading
+  }
 }
 
 function enc(part: string): string {
   return encodeURIComponent(part)
-}
-
-function latest(...values: Array<string | undefined>): string | undefined {
-  return values
-    .filter((v): v is string => !!v)
-    .sort()
-    .at(-1)
 }
 
 /** "Dec 9" for 2026-12-09. */

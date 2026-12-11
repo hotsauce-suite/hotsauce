@@ -13,6 +13,13 @@ export const shots = {
     await wait(600)
     await point(page.getByTestId('today-greeting'), { ms: 700 })
     await wait(700)
+    // Needs you: what's waiting on me, ticked off in place, then the quiet updates line.
+    await point(page.getByTestId('needs-you-count'), { ms: 700 })
+    await wait(700)
+    await click(page.getByTestId('needs-you-done').first(), { ms: 700 })
+    await wait(1100)
+    await click(page.getByTestId('needs-you-updates-docs'), { ms: 700 })
+    await wait(1300)
     // A new teammate's first steps, at the top until done or hidden.
     await point(page.getByTestId('today-start-count'), { ms: 700 })
     await wait(900)
@@ -22,7 +29,7 @@ export const shots = {
     await wait(800)
     await point(page.getByText('Take notes').first(), { ms: 600 })
     await wait(800)
-    await point(page.getByText('Water the office plants'), { ms: 700 })
+    await point(page.getByText('Water the office plants').last(), { ms: 700 })
     await wait(800)
     await click(page.getByTestId('today-edit'), { ms: 700 })
     await wait(700)

@@ -16,17 +16,18 @@ Done or Later on a mention in one place holds in the other. The Mac app shows th
 Dock icon and menu bar icon, and lists the items at the top of its menu bar menu.
 
 ## Requirements
-- **R1** `GET /api/needs-you?date&zone` lists, for the member asking: mentions For you shows; their
+- **R1** `GET /api/needs-you?date` lists, for the member asking: mentions For you shows; their
   open tasks due on or before `date`; envelopes sent for signature where they are a signer whose
   turn it is; check-in rounds open for them and unanswered; forms they made with an answer newer
-  than their last look. Each item has a key, kind, title, a line saying why, a page to open (or
+  than their last look (before any look, only answers from the last 7 days count). Each item has a key, kind, title, a line saying why, a page to open (or
   none) and when it moved. `count` is how many items there are. Tests: `needsyou/service.test.ts`.
 - **R2** Order: Sign requests, check-ins, due tasks (oldest due first), form answers, then mentions
   (newest first). Tests: `needsyou/service.test.ts`.
 - **R3** Done and Later work as in For you: Done hides an item until something new happens on it;
   Later hides it until 9 AM tomorrow or next Monday in the member's zone. A mention's marks are For
-  you's own. Done on a due task completes the task (a repeating one moves to its next date).
-  Opening a form's answers marks them looked at. Tests: `needsyou/service.test.ts`, API test.
+  you's own. Done on a due task completes the task (a repeating one moves to its next date, with
+  no Undo). A due task counts from the first moment its day exists anywhere, so Later holds in
+  every zone. Opening a form's answers (from Needs you, the Forms app or the Mac menu) marks it Done. Tests: `needsyou/service.test.ts`, API test.
 - **R4** A Sign request in a space the member can open links to its signing page; one in a space
   they can't (a teammate's own) has no link and says to use the link in their email.
   Tests: `needsyou/service.test.ts`.
@@ -42,13 +43,15 @@ Dock icon and menu bar icon, and lists the items at the top of its menu bar menu
   Tests: `mocks` handler test through `TodayPage.test.tsx`.
 - **R8** Mac app: every 30 seconds (with its notifications check) it asks for Needs you; the Dock
   icon shows the count (none at 0), the menu bar icon shows it beside the bottle, and the menu bar
-  menu starts with a "Needs you" heading and up to 8 items, each opening its page in the window,
+  menu has a "Needs you" section (below the app's status line) with a heading and up to 8 items, each opening its page in the window,
   plus "Open Today". A This Mac switch, "Show the Needs you count", on by default, turns the Dock
   and menu bar counts off. Tests: `DictateCoreTests/NeedsYouTests.swift`, `MacSettings` tests.
 - **R9** Marks live in `.hearth/for-you.json` under keys that can never be a path or a mention's id
-  (`due:`, `sign:`, `checkin:`, `form:`, `updates`). Tests: `packages/format/src/needs-you.test.ts`.
+  (`due:`, `sign:`, `checkin:`, `form:`, `updates:all`). Tests: `packages/format/src/needs-you.test.ts`.
 - **R10** One read is index-only apart from the team history walk for the updates line, which is
-  cached per team head, so a Mac polling every 30 s costs nothing new between changes.
+  read at most once a minute (or when the team head moves, after that) and shared by requests
+  that arrive together, so Macs polling every 30 s and autosaves cost little. One odd name or id
+  leaves out that item, never the whole list.
 
 ## Pieces
 - `packages/format/src/needs-you.ts`: mark keys.

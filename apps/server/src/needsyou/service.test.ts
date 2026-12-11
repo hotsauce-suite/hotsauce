@@ -13,24 +13,42 @@ const bob = { email: ME, name: 'Bob', userId: 'u-bob' } as unknown as Principal
 
 interface Setup {
   state?: ForYouState
-  tasks?: Array<{ id: string; title: string; due: string | null; space?: string }>
+  tasks?: Array<{
+    id: string
+    title: string
+    due: string | null
+    space?: string
+    recur?: string | null
+  }>
   commits?: Array<{ email: string; date: string; files: string[] }>
   docs?: Record<string, string>
+  /** A form of the member's whose last answer came at this time (replaces "Lunch order"'s). */
+  lunchAnsweredAt?: string
+  /** An envelope id that isn't a plain name. */
+  oddEnvelope?: string
+  /** The history read fails this many times first. */
+  historyFails?: number
+  now?: Date
 }
 
 function setup(s: Setup = {}) {
   let state: ForYouState = s.state ?? { schema: 1, items: {} }
   const marks: Array<{ key: string; action: string }> = []
   const complete = vi.fn(async () => ({}))
-  const activity = vi.fn(async () =>
-    (s.commits ?? []).map((c) => ({
+  let fails = s.historyFails ?? 0
+  const activity = vi.fn(async () => {
+    if (fails > 0) {
+      fails--
+      throw new Error('git broke')
+    }
+    return (s.commits ?? []).map((c) => ({
       email: c.email,
       date: c.date,
       name: '',
       subject: '',
       files: c.files.map((path) => ({ path, change: 'changed' as const })),
-    })),
-  )
+    }))
+  })
   const deps: NeedsYouDeps = {
     forYou: {
       marks: async () => ({ state, canMark: true }),
@@ -64,7 +82,7 @@ function setup(s: Setup = {}) {
           state,
           key,
           req.action === 'later' ? { action: 'later', until: '2026-12-12T14:00:00Z' } : req,
-          NOW,
+          s.now ?? NOW,
         )
       },
     },
@@ -75,6 +93,7 @@ function setup(s: Setup = {}) {
           id: t.id,
           title: t.title,
           due: t.due,
+          recur: t.recur ?? null,
         })) as never,
       complete: complete as never,
     },
@@ -106,6 +125,18 @@ function setup(s: Setup = {}) {
           sentAt: '2026-12-10T10:00:00.000Z',
           canOpen: false,
         },
+        ...(s.oddEnvelope
+          ? [
+              {
+                space: 'team',
+                id: s.oddEnvelope,
+                title: 'Odd',
+                from: 'alice@example.test',
+                sentAt: '2026-12-10T10:00:00.000Z',
+                canOpen: true,
+              },
+            ]
+          : []),
       ],
     },
     forms: {
@@ -116,7 +147,7 @@ function setup(s: Setup = {}) {
             id: 'f1',
             title: 'Lunch order',
             answerCount: 3,
-            lastAnswer: '2026-12-11T12:00:00.000Z',
+            lastAnswer: s.lunchAnsweredAt ?? '2026-12-11T12:00:00.000Z',
             createdBy: ME,
           },
           {
@@ -206,7 +237,7 @@ function setup(s: Setup = {}) {
       'alice@example.test': { name: 'Alice' },
       'carol@example.test': { name: 'Carol' },
     }),
-    now: () => NOW,
+    now: () => s.now ?? NOW,
   }
   return { needsYou: new NeedsYou(deps), marks, complete, activity }
 }
@@ -295,7 +326,7 @@ describe('Done and Later (R3)', () => {
     const opened = markForYou(
       { schema: 1, items: {} },
       'form:team:f1',
-      { action: 'seen' },
+      { action: 'done' },
       new Date('2026-12-11T13:00:00Z'),
     )
     expect(
@@ -304,7 +335,7 @@ describe('Done and Later (R3)', () => {
     const before = markForYou(
       { schema: 1, items: {} },
       'form:team:f1',
-      { action: 'seen' },
+      { action: 'done' },
       new Date('2026-12-11T11:00:00Z'),
     )
     expect(
@@ -345,10 +376,78 @@ describe('the updates line (R5, R10)', () => {
     expect(view.updates).toEqual({ docs: [], clips: [], links: [] })
   })
 
-  it('reads the team’s history once per head', async () => {
+  it('reads the team’s history once for requests that arrive together', async () => {
     const { needsYou, activity } = setup({ commits, docs })
-    await needsYou.list(bob, { date: DATE })
+    await Promise.all([needsYou.list(bob, { date: DATE }), needsYou.list(bob, { date: DATE })])
     await needsYou.list(bob, { date: DATE })
     expect(activity).toHaveBeenCalledTimes(1)
+  })
+
+  it('doesn’t keep a failed history read', async () => {
+    const { needsYou, activity } = setup({ commits, docs, historyFails: 1 })
+    expect((await needsYou.list(bob, { date: DATE })).updates.docs).toEqual([])
+    expect((await needsYou.list(bob, { date: DATE })).updates.docs.map((d) => d.title)).toEqual([
+      'Plan',
+    ])
+    expect(activity).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('what the review found', () => {
+  it('lists a due task that has a time, by its day', async () => {
+    const { needsYou } = setup({
+      tasks: [
+        { id: 'T1', title: 'Call Sam', due: '2026-12-11T14:00' },
+        { id: 'T2', title: 'Old call', due: '2026-12-09T09:30' },
+      ],
+    })
+    const view = await needsYou.list(bob, { date: DATE })
+    const due = view.items.filter((i) => i.kind === 'due')
+    expect(due.map((i) => [i.title, i.why])).toEqual([
+      ['Old call', 'Overdue, was due Dec 9'],
+      ['Call Sam', 'Due today'],
+    ])
+  })
+
+  it('keeps Later on a task due today for a member east of UTC', async () => {
+    // 8 AM on Dec 11 in Sydney (UTC+11) is 21:00Z on Dec 10.
+    const early = new Date('2026-12-10T21:00:00Z')
+    const { needsYou } = setup({
+      now: early,
+      tasks: [{ id: 'T1', title: 'Book the room', due: DATE }],
+    })
+    const view = await needsYou.mark(
+      bob,
+      'due:T1',
+      { action: 'later', when: 'tomorrow', zone: 'Australia/Sydney' },
+      { zone: 'Australia/Sydney', date: DATE },
+    )
+    expect(view.items.map((i) => i.key)).not.toContain('due:T1')
+  })
+
+  it('says when a due task repeats, so Done offers no Undo', async () => {
+    const { needsYou } = setup({
+      tasks: [
+        { id: 'T1', title: 'Water the plants', due: DATE, recur: 'every week' },
+        { id: 'T2', title: 'Once', due: DATE },
+      ],
+    })
+    const due = (await needsYou.list(bob, { date: DATE })).items.filter((i) => i.kind === 'due')
+    expect(due.map((i) => i.repeats ?? false)).toEqual([true, false])
+  })
+
+  it('leaves out old form answers the member never looked at', async () => {
+    const { needsYou } = setup({ lunchAnsweredAt: '2026-11-01T12:00:00.000Z' })
+    const kinds = (await needsYou.list(bob, { date: DATE })).items.map((i) => i.kind)
+    expect(kinds).not.toContain('form')
+  })
+
+  it('leaves out an item with an odd id instead of failing the list', async () => {
+    const { needsYou } = setup({ oddEnvelope: 'x'.repeat(120) })
+    const view = await needsYou.list(bob, { date: DATE })
+    expect(view.items.filter((i) => i.kind === 'sign').map((i) => i.title)).toEqual([
+      'NDA',
+      'Offer',
+    ])
   })
 })

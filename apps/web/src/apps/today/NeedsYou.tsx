@@ -3,7 +3,7 @@
 // under it one quiet line of small updates from teammates with Clear all.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import {
   type NeedsYouItem,
   type NeedsYouKind,
@@ -196,7 +196,6 @@ function NeedsYouRow({
   fail: (what: string) => () => void
 }) {
   const [menu, setMenu] = useState<MenuAnchor | null>(null)
-  const navigate = useNavigate()
 
   const undo = () => {
     if (item.kind === 'due') {
@@ -209,7 +208,13 @@ function NeedsYouRow({
   }
   const done = () => {
     void onMark(item, { action: 'done' }).then(
-      () => onToast({ message: `Done: ${item.title}`, undo }),
+      // A repeating task moved to its next date: there's nothing to undo here.
+      () =>
+        onToast(
+          item.repeats
+            ? { message: `Done: ${item.title}. It comes back on its next date.` }
+            : { message: `Done: ${item.title}`, undo },
+        ),
       fail('Done'),
     )
   }
@@ -222,14 +227,6 @@ function NeedsYouRow({
         }),
       fail('Later'),
     )
-  }
-  const open = (e: React.MouseEvent) => {
-    // Looking at a form's answers is reviewing them: they leave until a newer one.
-    if (item.kind !== 'form' || !item.url || !canMark) return
-    e.preventDefault()
-    const url = item.url
-    void onMark(item, { action: 'seen' }).catch(() => {})
-    navigate(url)
   }
 
   const body = (
@@ -253,7 +250,7 @@ function NeedsYouRow({
     >
       <Icon name={KIND_ICON[item.kind]} className="mt-1 size-4 shrink-0 text-ink-faint" />
       {item.url ? (
-        <Link to={item.url} onClick={open} className="min-w-0 flex-1" data-testid="needs-you-open">
+        <Link to={item.url} className="min-w-0 flex-1" data-testid="needs-you-open">
           {body}
         </Link>
       ) : (
