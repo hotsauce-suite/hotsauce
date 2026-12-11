@@ -172,6 +172,7 @@ calendar, and the team's finished clips. A tool given anyone else's personal spa
 | `list_spaces` | The spaces you can see |
 | `search` | Full-text search over Docs, meeting notes, transcripts, tasks, notes and the text inside uploaded files; filter by kind, space or path prefix |
 | `get_brand` | The brand kit: names, colours, fonts, logos and voice |
+| `how_to` | Step-by-step instructions for doing something yourself in the app (where it is, which button or menu, the keyboard shortcut), from the UI guide in `docs/ui-guide/` |
 
 **Docs and files**
 

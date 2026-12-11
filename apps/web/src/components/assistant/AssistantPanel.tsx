@@ -1,7 +1,7 @@
 import { recipeDraft } from '@hotsauce/format'
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import Markdown, { type Components, defaultUrlTransform } from 'react-markdown'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import remarkGfm from 'remark-gfm'
 import {
   type AssistantEvent,
@@ -22,6 +22,7 @@ import { RecipeChips } from '../recipes/RecipeChips'
 import { RecipeEditor, RecipesView } from '../recipes/RecipesView'
 import { RecipeSlashList, useRecipeSlash } from '../recipes/slash'
 import { useRecipes } from '../recipes/store'
+import { currentScreen } from './screen'
 import { takeDraft, takePrompt, useAssistantState } from './state'
 import { hotsauceTarget, toolLine } from './tools'
 
@@ -32,6 +33,8 @@ const components: Components = {
   a: ({ href = '', children }) => {
     const target = hotsauceTarget(href)
     if (target) return <Link to={fileUrl(target.space, target.path)}>{children}</Link>
+    // A screen of the app, as the UI guide links them ("[Trash](/notes/trash)").
+    if (/^\/(?!\/)/.test(href)) return <Link to={href}>{children}</Link>
     return (
       <a href={href} target="_blank" rel="noopener noreferrer">
         {children}
@@ -103,6 +106,7 @@ export default function AssistantPanel({
   onClose: () => void
 }) {
   const { seq } = useAssistantState()
+  const { pathname } = useLocation()
   const [info, setInfo] = useState<AssistantInfo | null>(null)
   const [view, setView] = useState<'chat' | 'history' | 'recipes' | 'editor'>('chat')
   // What the recipe editor opens on: a recipe to change, or a question to save as a new one.
@@ -178,7 +182,12 @@ export default function AssistantPanel({
       try {
         await askAssistant(
           id,
-          { text: question, ...(context ? { context } : {}), ...zone() },
+          {
+            text: question,
+            ...(context ? { context } : {}),
+            ...zone(),
+            screen: currentScreen(pathname),
+          },
           (event) => update((m) => apply(m, event)),
           controller.signal,
         )
@@ -192,7 +201,7 @@ export default function AssistantPanel({
         setHistory(null)
       }
     },
-    [busy, conversationId, context],
+    [busy, conversationId, context, pathname],
   )
 
   // A question handed over by openAssistant(prompt) starts a new conversation; words handed over

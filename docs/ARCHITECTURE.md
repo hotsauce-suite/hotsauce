@@ -666,6 +666,7 @@ More tools (2026-11-12), each in its own module under `apps/server/src/mcp/tools
 | `get_clip` | `id` | `Clips.get` plus the transcript as `[m:ss] text` lines |
 | `list_events` | `from?`, `to?` (default the next 24 h; at most 62 days, and with the sync on, within its window of 30 days back to 15 ahead, else `bad_request`), `limit?` | `meetings.calendar.upcoming(principal, …)` after a `refresh` (max age 60 s): the caller's own calendar only. Each event carries `note`, the meeting note whose `calendar_event_id` is the event's (`meetingNotesByEvent`, own space first) |
 | `get_event` | `id`, `around?` | the same, searched ±1 day around `around` or across the synced window (30 days back, 15 ahead), with `description` |
+| `how_to` | `question?`, `area?`, `platform?` (`mac`, `windows`, `any`) | The UI guide (`docs/ui-guide/*.md`, copied into `apps/server/src/ui-guide/guide.generated.ts` by `apps/web/src/guide/uiGuide.test.ts`): the best three sections for the question as `{ matches: [{ area, heading, steps, help? }] }`, keys written for the platform; an `area` alone returns that whole page. Read-only, no space. See `docs/PLAN-ui-guide.md` |
 
 Move, delete and restore commits carry the `Hearth-Via` trailer: `GitStore.move` and `moveAcrossSpaces` take `{ via }`. The server instructions tell the model how to prepare a meeting: `get_event`, `get_agent_brief`, `list_meetings` by attendee, `get_meeting`, `list_tasks`.
 
@@ -1706,7 +1707,9 @@ The plan, decisions and requirements are in `docs/PLAN-assistant.md`.
   private state, like Dictate history, so they are not committed and never indexed.
 - **Web.** `components/assistant/`: one panel mounted in the app shell, opened by `global.assistant`
   (⌘J) in the shortcut list or the corner button; `openAssistant(prompt?)` opens it from anywhere.
-  The open doc or meeting is sent as context. Answers link files as `[title](<hearth:SPACE/PATH>)`,
+  The open doc or meeting is sent as context, and so is the screen (`screen.ts`: the app, the
+  path and the device), which the model sees as a `<screen>` line so a how-to answer (from the
+  `how_to` tool) fits this screen and this keyboard. Answers link files as `[title](<hearth:SPACE/PATH>)`,
   which the panel turns into in-app links.
 
 ```
@@ -1714,7 +1717,7 @@ GET    /api/assistant                          → { name, configured }
 GET    /api/assistant/conversations            → { conversations }          (own only)
 GET    /api/assistant/conversations/:id        → { id, title, display, … }
 DELETE /api/assistant/conversations/:id
-POST   /api/assistant/conversations/:id/messages  { text, context?, tz? } → text/event-stream
+POST   /api/assistant/conversations/:id/messages  { text, context?, tz?, screen? } → text/event-stream
 POST   /api/assistant/conversations/:id/confirm   { toolId } → { isError, text }
 POST   /api/assistant/undo/:undoId             → { restored }               (409 if changed since)
 GET    /api/assistant/usage?month=             → { month, members }         (admin)

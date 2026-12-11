@@ -1,0 +1,39 @@
+---
+about: Spreadsheets with formulas in Tables.
+help: https://hotsauce.work/help/tables.html
+---
+# Tables
+
+Tables are spreadsheets with formulas, in the team space or your own.
+
+## Find Tables
+
+Click Tables in the left bar, or press {key:go.tables}. It opens [Tables](/tables).
+
+## Make a table
+
+Press New table, or Import to bring in a CSV or Excel file.
+
+## Rename a table
+
+Open it and change the Table name at the top.
+
+## Edit cells
+
+- {key:tables.move} moves between cells and {key:tables.nextCell} goes to the next one.
+- {key:tables.edit} edits the cell; {key:tables.clear} clears the selected cells; {key:tables.selectAll} selects every cell.
+- {key:tables.undo} undo, {key:tables.redo} redo, {key:tables.save} save.
+
+## Share or download a table
+
+1. Team tables are open to everyone in the team; send the page’s address.
+2. Open the table → **More** → **Download CSV** or **Download Excel**.
+
+## Delete a table
+
+1. Open the table → **More** → **Delete table**.
+2. Press Delete. It moves to the space’s trash, and its history stays.
+
+## What you can't do here
+
+You can’t move a table between Personal and Team from the screen, and there is no Trash screen to restore one: ask Ask (press {key:global.assistant}) to move it or bring it back. A form’s answers table has **Open the form** at the top.

@@ -1,0 +1,87 @@
+---
+about: Write and organize documents in Docs.
+help: https://hotsauce.work/help/docs.html
+---
+# Docs
+
+Docs are documents written in Markdown, in the team space or your own.
+
+## Find Docs
+
+1. Click Docs in the left bar, or press {key:go.docs}. It opens [Docs](/docs).
+2. The sidebar shows the **Space** switcher, Search docs and meetings, Pages, Starred, Recent and the folder tree.
+
+## Make a doc
+
+1. Press **New doc** at the top of the sidebar, or press {key:global.create}.
+2. To pick where it goes, hover a folder in the sidebar → its ⋯ (Actions for …) → **New doc**.
+3. Type a title on the first line. The file is named after it.
+
+## Rename a doc
+
+1. In the sidebar, right-click the doc (or hover it and press ⋯) → **Rename** → type the new name → Enter.
+2. Or change the title on the doc’s first line. A bar offers to rename the file to match; press **Keep the file name** to leave it.
+
+## Move a doc to another folder
+
+1. In the sidebar, right-click the doc → **Move to…** → pick the folder → Move here.
+2. Or drag the doc onto a folder in the sidebar.
+
+## Move a doc from Personal to Team
+
+1. Open the doc in your personal space.
+2. Press Share at the top → **Share to team…** → pick a team folder → Share to this folder.
+3. It moves to the team space. Links to it keep working.
+
+## Delete a doc
+
+1. In the sidebar, right-click the doc (or hover it → ⋯) → **Delete**.
+2. Press Move to trash.
+3. It goes to the space’s trash folder and stays in the history.
+
+## Restore a deleted doc
+
+There is no Trash screen for docs yet. Press {key:global.assistant} and ask “bring back the doc I deleted called …”. Ask restores it to the folder it was in, and Undo appears under the answer.
+
+## Get back an older version
+
+1. Open the doc → **History** at the top.
+2. Pick a version, then Restore. This adds a new version, so nothing is lost.
+3. **Save version** at the top names the current version so it is easy to find later.
+
+## Share a doc
+
+1. Open the doc → Share at the top.
+2. **Copy link** copies a link for people in your organization.
+3. **Share read-only link** → choose who can open it (People in your organization or Anyone with the link) and when the link ends → Make link and copy.
+4. Later: **Copy read-only link**, **Make a new read-only link**, or **Turn off read-only link**, from the same menu.
+5. **Copy as markdown** and **Copy as rich text** copy the text to paste elsewhere.
+
+## Download as Word or PDF
+
+1. Open the doc → Share → **Download as Word** or **Download as PDF**.
+2. In the Mac app, File → Export… does the same.
+
+## Present a doc as slides
+
+1. Open the doc → **Present** at the top.
+2. Each heading starts a slide. Press Escape to stop.
+
+## Folders
+
+1. **New folder** at the top of the sidebar, or a folder’s ⋯ → **New folder**.
+2. Rename, move or delete a folder from its ⋯, like a doc.
+3. **Import here…** on a folder’s ⋯ brings in Markdown, Word or text files from your computer. You can also drop files on the sidebar.
+
+## Attach a file and star a doc
+
+- **Attach a file** at the top adds a picture or file into the doc.
+- Add to Starred puts it in Starred in the sidebar.
+
+## Write faster
+
+- {key:docs.bold} bold, {key:docs.italic} italic, {key:docs.strike} strikethrough, {key:docs.code} inline code.
+- {key:docs.link} makes the selected text a link. Typing {key:docs.wikilink} links to another doc.
+- {key:docs.heading} headings 1 to 3; {key:docs.paragraph} plain text.
+- {key:docs.bullets} bullets, {key:docs.numbered} numbered list, {key:docs.checklist} checklist; {key:docs.tick} ticks the item.
+- {key:docs.find} finds in the doc. {key:docs.undo} undo, {key:docs.redo} redo.

@@ -22,6 +22,14 @@ const Ask = z.object({
     })
     .optional(),
   tz: z.string().max(100).optional(),
+  // The screen the member is on (docs/PLAN-ui-guide.md G13), so "how do I delete this?" fits it.
+  screen: z
+    .object({
+      app: z.string().max(60),
+      path: z.string().max(300),
+      device: z.enum(['mac-app', 'mac', 'windows', 'phone', 'other']),
+    })
+    .optional(),
 })
 
 /** The built-in assistant (docs/PLAN-assistant.md). Each member sees only their own conversations. */
@@ -101,7 +109,13 @@ export function assistantRoutes(deps: Pick<AppDeps, 'assistant' | 'config' | 'or
             try {
               await assistant.ask(
                 principal,
-                { conversationId: id, text: body.text, context: body.context, tz: body.tz },
+                {
+                  conversationId: id,
+                  text: body.text,
+                  context: body.context,
+                  tz: body.tz,
+                  screen: body.screen,
+                },
                 send,
                 abort.signal,
               )

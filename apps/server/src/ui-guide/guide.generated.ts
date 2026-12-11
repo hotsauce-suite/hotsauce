@@ -1,0 +1,1239 @@
+// Generated from docs/ui-guide/*.md and the keyboard catalog by
+// apps/web/src/guide/uiGuide.test.ts. Don't edit: change the guide, then run
+//   UPDATE_UI_GUIDE=1 pnpm exec vitest run --project web apps/web/src/guide/uiGuide.test.ts
+
+import type { GuideFileData } from './index.js'
+
+export const GUIDE_FILES: GuideFileData[] = [
+  {
+    slug: 'overview',
+    title: 'Overview',
+    about:
+      'How Hotsauce is laid out, how undo, trash and history work, and what changes when Ask does it for you.',
+    help: 'https://hotsauce.work/help/getting-started.html',
+    intro:
+      'Hotsauce is one suite with many apps. This guide says where each thing is and which button does it. Names in **bold** are the exact words on the screen. On a Mac, keys show as ⌘ and ⌥; on Windows they are Ctrl and Alt.',
+    sections: [
+      {
+        heading: 'Find your way around',
+        body: '1. The left bar holds your pinned apps. Rest the pointer on one to see its name and shortcut.\n2. The grid button near the bottom of the left bar opens All apps. Type a few letters and press Enter to open one. **Edit pins** changes what is on the bar.\n3. Your initials or photo at the bottom of the left bar open the account menu: **Settings**, **What’s new**, help, **Take the tour**, **Keyboard shortcuts**, **Send feedback**, **Get the Mac app**, light or dark, and music.\n4. On a phone, the bar at the bottom holds a few apps and Apps opens the rest. At the top of each page, **More** (the three dots) holds what a computer shows in the top bar, such as Share, Download, History and Delete.',
+      },
+      {
+        heading: 'Search and jump anywhere',
+        body: '- {key:global.commandK} opens the command menu: type a doc, meeting, task or setting and press Enter. Type a question and choose Ask the assistant.\n- {key:global.search} searches the app you are in. {key:global.help} lists every shortcut.\n- {key:global.create} makes something new in the app you are in (a doc in Docs, a task in Tasks).\n- {key:global.sidebar} shows or hides the sidebar. {key:global.close} closes a dialog, menu or panel.\n- Go to an app with g then a letter: {key:go.today} Today, {key:go.for-you} For you, {key:go.docs} Docs, {key:go.meetings} Meetings, {key:go.tasks} Tasks, {key:go.notes} Notes, {key:go.dictate} Dictate, {key:go.clips} Clips, {key:go.checkins} Check-ins, {key:go.boards} Boards, {key:go.people} People, {key:go.files} Files, {key:go.forms} Forms, {key:go.sign} Sign, {key:go.tables} Tables, {key:go.links} Links, {key:go.briefcast} Briefcast and {key:go.settings} Settings.\n- In any list, {key:list.next} and {key:list.previous} move down and up, and {key:list.open} opens the item.\n- Single-key shortcuts can be turned off in [Settings](/settings) under Keyboard.',
+      },
+      {
+        heading: 'Team space and your own space',
+        body: 'Most apps have two places: **Team**, shared with everyone in your organization, and **Personal**, only for you (admins can’t open it either). Each app says how to move a thing from one to the other; for a doc it is **Share to team…**, for a note or link **Move to Team** or **Make private**, for a task the Space field.',
+      },
+      {
+        heading: 'Undo, trash and history',
+        body: '- Everything you write is saved with its full history. Nothing is lost when you change it.\n- Deleting a doc, task, table, form, file or check-in moves it to the space’s trash folder. It is gone from the lists but stays in the history.\n- Notes have their own [Trash](/notes/trash) with **Restore**. Notes there are deleted for good after 30 days.\n- Clips are the exception: deleting a clip can’t be undone.\n- For a doc or meeting note, **History** at the top of the page lists every saved version; pick one and press Restore to go back to it.',
+      },
+      {
+        heading: 'Troubleshooting',
+        body: '### Where did my deleted note go?\n\n1. A note (in Notes) goes to [Trash](/notes/trash), in the Notes sidebar, for 30 days.\n2. Open Trash → find the note → **Restore**. It goes back to the notes list where it was.\n3. A deleted doc, task, table, form or file goes to its space’s trash folder. There is no Trash screen for these yet: ask Ask (press {key:global.assistant}) “restore the doc I deleted called …” and it brings it back to the folder it was in, with Undo.\n\n### How do I undo?\n\n1. While typing in a doc or meeting note, press {key:docs.undo}; {key:docs.redo} redoes.\n2. Just deleted a task? Press Undo on the message at the bottom of the screen.\n3. Want an older version of a doc or meeting note? Open it → **History** → pick a version → Restore.\n4. Something Ask changed? Press Undo under its answer in the Ask panel.\n\n### Where is the history of a file?\n\n1. Open the doc or meeting note.\n2. Press **History** at the top (on a phone, **More** → **History**).\n3. Pick a version to see it, then Restore to go back to it. Restoring makes a new version, so nothing is lost.\n4. For any other file, ask Ask “show me the history of …”.\n\n### I can’t find a button\n\n1. On a phone, look under **More** (the three dots) at the top of the page.\n2. Press {key:global.commandK} and type what you want to do.\n3. Ask Ask how to do it: press {key:global.assistant} and type “how do I …”.',
+      },
+      {
+        heading: 'When Ask does it for you',
+        body: 'Ask (press {key:global.assistant}) can do most of what this guide describes. The differences from doing it yourself:\n\n- Making or changing a doc, task or note happens at once, with Undo under the answer.\n- Deleting a file, moving a file, turning on a read-only link and publishing a page always wait for you to press **Confirm** in the Ask panel. Nothing happens until you do.\n- Ask can delete a meeting note and bring back any deleted file, which the screens can’t do yet.\n- Ask acts as you: it can only see and change what you can, and every change is saved in history under your name.',
+      },
+    ],
+  },
+  {
+    slug: 'today',
+    title: 'Today',
+    about: 'Today, the home page, with Needs you, meetings, tasks and weather.',
+    help: 'https://hotsauce.work/help/today.html',
+    intro: 'Today is your home page: what needs you, your meetings, what’s due and the weather.',
+    sections: [
+      {
+        heading: 'Find Today',
+        body: 'Click Today at the top of the left bar, or press {key:go.today}. It opens [Today](/today).',
+      },
+      {
+        heading: 'Clear Needs you',
+        body: '1. Click a line in Needs you to open it.\n2. Press Done to take it off (a task is ticked off). Undo appears for a moment.\n3. Press Later → **Tomorrow at 9 AM** or **Next Monday at 9 AM** to hide it until then.\n4. Clear all clears the line about what teammates did this week.',
+      },
+      {
+        heading: 'Add a task for today',
+        body: 'Use the box in the tasks tile (Add a task for today), or press {key:tasks.quickAdd}.',
+      },
+      {
+        heading: 'Make Today yours',
+        body: '1. Press Edit Today at the bottom.\n2. Add tiles, drag them to move them, remove the ones you don’t use, then Done. Your layout follows you to every device.',
+      },
+      {
+        heading: 'Weather',
+        body: 'Press Show weather, then **Use my location** or **Use a city…**. Click the temperature for the forecast; the same menu has **Hide weather**.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'Today shows things from the other apps; you share, rename, move, delete or restore them in their own app. Remove a tile with Edit Today, and bring back Getting started from Settings.',
+      },
+    ],
+  },
+  {
+    slug: 'for-you',
+    title: 'For you',
+    about: 'For you, the list of places a teammate @mentioned you.',
+    help: 'https://hotsauce.work/help/comments.html',
+    intro: 'For you lists every comment where a teammate @mentioned you, newest first.',
+    sections: [
+      {
+        heading: 'Find For you',
+        body: 'Click For you in the left bar, right under Today, or press {key:go.for-you}. It opens [For you](/for-you).',
+      },
+      {
+        heading: 'Open a mention',
+        body: 'Click it to open the doc, meeting note or task at that comment.',
+      },
+      {
+        heading: 'Take a mention off the list',
+        body: 'Press Done. Undo puts it back. Later hides it until 9 AM tomorrow or next Monday.',
+      },
+      {
+        heading: 'Send a mention',
+        body: 'In a team doc, meeting note or task, write a comment, type @ and a name, pick the person and press Comment.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'You can’t rename, move, delete or restore a mention from For you: Done takes it off the list and Undo puts it back. Edit or delete a comment where it was written.',
+      },
+    ],
+  },
+  {
+    slug: 'docs',
+    title: 'Docs',
+    about: 'Write and organize documents in Docs.',
+    help: 'https://hotsauce.work/help/docs.html',
+    intro: 'Docs are documents written in Markdown, in the team space or your own.',
+    sections: [
+      {
+        heading: 'Find Docs',
+        body: '1. Click Docs in the left bar, or press {key:go.docs}. It opens [Docs](/docs).\n2. The sidebar shows the **Space** switcher, Search docs and meetings, Pages, Starred, Recent and the folder tree.',
+      },
+      {
+        heading: 'Make a doc',
+        body: '1. Press **New doc** at the top of the sidebar, or press {key:global.create}.\n2. To pick where it goes, hover a folder in the sidebar → its ⋯ (Actions for …) → **New doc**.\n3. Type a title on the first line. The file is named after it.',
+      },
+      {
+        heading: 'Rename a doc',
+        body: '1. In the sidebar, right-click the doc (or hover it and press ⋯) → **Rename** → type the new name → Enter.\n2. Or change the title on the doc’s first line. A bar offers to rename the file to match; press **Keep the file name** to leave it.',
+      },
+      {
+        heading: 'Move a doc to another folder',
+        body: '1. In the sidebar, right-click the doc → **Move to…** → pick the folder → Move here.\n2. Or drag the doc onto a folder in the sidebar.',
+      },
+      {
+        heading: 'Move a doc from Personal to Team',
+        body: '1. Open the doc in your personal space.\n2. Press Share at the top → **Share to team…** → pick a team folder → Share to this folder.\n3. It moves to the team space. Links to it keep working.',
+      },
+      {
+        heading: 'Delete a doc',
+        body: '1. In the sidebar, right-click the doc (or hover it → ⋯) → **Delete**.\n2. Press Move to trash.\n3. It goes to the space’s trash folder and stays in the history.',
+      },
+      {
+        heading: 'Restore a deleted doc',
+        body: 'There is no Trash screen for docs yet. Press {key:global.assistant} and ask “bring back the doc I deleted called …”. Ask restores it to the folder it was in, and Undo appears under the answer.',
+      },
+      {
+        heading: 'Get back an older version',
+        body: '1. Open the doc → **History** at the top.\n2. Pick a version, then Restore. This adds a new version, so nothing is lost.\n3. **Save version** at the top names the current version so it is easy to find later.',
+      },
+      {
+        heading: 'Share a doc',
+        body: '1. Open the doc → Share at the top.\n2. **Copy link** copies a link for people in your organization.\n3. **Share read-only link** → choose who can open it (People in your organization or Anyone with the link) and when the link ends → Make link and copy.\n4. Later: **Copy read-only link**, **Make a new read-only link**, or **Turn off read-only link**, from the same menu.\n5. **Copy as markdown** and **Copy as rich text** copy the text to paste elsewhere.',
+      },
+      {
+        heading: 'Download as Word or PDF',
+        body: '1. Open the doc → Share → **Download as Word** or **Download as PDF**.\n2. In the Mac app, File → Export… does the same.',
+      },
+      {
+        heading: 'Present a doc as slides',
+        body: '1. Open the doc → **Present** at the top.\n2. Each heading starts a slide. Press Escape to stop.',
+      },
+      {
+        heading: 'Folders',
+        body: '1. **New folder** at the top of the sidebar, or a folder’s ⋯ → **New folder**.\n2. Rename, move or delete a folder from its ⋯, like a doc.\n3. **Import here…** on a folder’s ⋯ brings in Markdown, Word or text files from your computer. You can also drop files on the sidebar.',
+      },
+      {
+        heading: 'Attach a file and star a doc',
+        body: '- **Attach a file** at the top adds a picture or file into the doc.\n- Add to Starred puts it in Starred in the sidebar.',
+      },
+      {
+        heading: 'Write faster',
+        body: '- {key:docs.bold} bold, {key:docs.italic} italic, {key:docs.strike} strikethrough, {key:docs.code} inline code.\n- {key:docs.link} makes the selected text a link. Typing {key:docs.wikilink} links to another doc.\n- {key:docs.heading} headings 1 to 3; {key:docs.paragraph} plain text.\n- {key:docs.bullets} bullets, {key:docs.numbered} numbered list, {key:docs.checklist} checklist; {key:docs.tick} ticks the item.\n- {key:docs.find} finds in the doc. {key:docs.undo} undo, {key:docs.redo} redo.',
+      },
+    ],
+  },
+  {
+    slug: 'meetings',
+    title: 'Meetings',
+    about: 'Take meeting notes, file them in folders and share them in Meetings.',
+    help: 'https://hotsauce.work/help/meetings.html',
+    intro: 'Meetings records calls, writes up the notes and keeps them with your calendar.',
+    sections: [
+      {
+        heading: 'Find Meetings',
+        body: '1. Click Meetings in the left bar, or press {key:go.meetings}. It opens [Meetings](/meetings).\n2. The sidebar has New meeting, All meetings, [Ask across meetings](/meetings/ask), [Agent brief](/meetings/brief), [Year in review](/meetings/recap), [Booking links](/meetings/booking), [Chrome extension](/meetings/extension), [Import from Granola](/meetings/import), Recent and Folders.\n3. Coming up, on the Meetings home page, lists your next calendar meetings.',
+      },
+      {
+        heading: 'Start a meeting note',
+        body: '1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).\n2. Pick a template, then Start recording. Type your own notes beside the transcript.\n3. Press Stop when the call ends. The written notes appear about a minute later.\n4. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app offers Take notes when a call starts.',
+      },
+      {
+        heading: 'Rename a meeting note',
+        body: 'Open the note and change its title at the top. The name in the list follows.',
+      },
+      {
+        heading: 'Put a meeting note in a folder',
+        body: '1. Open the note → the folder button at the top → **Move to folder** → pick a folder.\n2. **New folder…** makes one; **Not in a folder** takes it out.\n3. In the Mac app, File → Move to Folder… does the same.\n4. A folder’s ⋯ in the sidebar has **Rename** and **Remove folder**. Removing a folder leaves its notes in place.',
+      },
+      {
+        heading: 'Move a meeting note from Personal to Team',
+        body: 'Open the note → Share at the top → **Share to team…** → pick a team folder → Share to this folder.',
+      },
+      {
+        heading: 'Share a meeting note',
+        body: '1. Open the note → Share.\n2. **Copy link** for people in your organization, or **Share read-only link** for a link that can reach people outside.\n3. **Download as Word** or **Download as PDF** from the same menu.',
+      },
+      {
+        heading: 'Get back an older version',
+        body: 'Open the note → **History** → pick a version → Restore.',
+      },
+      {
+        heading: 'Delete a meeting note',
+        body: 'There is no Delete button for meeting notes yet. Press {key:global.assistant} and ask “delete the meeting note …”; Ask shows a Confirm button and moves it to the trash once you press it. A voice note (in Dictate → Voice notes) has its own Delete button.',
+      },
+      {
+        heading: 'Restore a deleted meeting note',
+        body: 'Ask Ask (press {key:global.assistant}) “bring back the meeting note I deleted called …”. It goes back where it was.',
+      },
+      {
+        heading: 'Ask across your meetings',
+        body: 'Open [Ask across meetings](/meetings/ask) and type a question, like “what did we decide about pricing?”. The answer links the meetings it used.',
+      },
+      {
+        heading: 'Import from Granola',
+        body: 'Open [Import from Granola](/meetings/import) and follow the steps there.',
+      },
+    ],
+  },
+  {
+    slug: 'tasks',
+    title: 'Tasks',
+    about: 'Add, plan, assign and delete to-dos in Tasks.',
+    help: 'https://hotsauce.work/help/tasks.html',
+    intro: 'Tasks is your to-do list, with due dates, projects and the team’s shared tasks.',
+    sections: [
+      {
+        heading: 'Find Tasks',
+        body: '1. Click Tasks in the left bar, or press {key:go.tasks}. It opens the [Inbox](/tasks).\n2. The sidebar has New task, [Today](/tasks/today), [Upcoming](/tasks/upcoming), [All tasks](/tasks/all), [Done](/tasks/done), Projects and [Import from Todoist](/tasks/import).',
+      },
+      {
+        heading: 'Add a task',
+        body: '1. Press {key:tasks.quickAdd} (or New task) and type it. Words like “tomorrow 3pm”, “p1” or “#project” set the date, priority and project.\n2. Press Enter.\n3. Ramble lets you say several tasks out loud and adds them all.',
+      },
+      {
+        heading: 'Set a due date',
+        body: '- Select a task in the list, then press {key:tasks.dueToday} for today or {key:tasks.dueTomorrow} for tomorrow.\n- Or open the task ({key:tasks.open}) and set Due. Repeat makes it come back.\n- {key:tasks.priority} sets priority 1 to 4.',
+      },
+      {
+        heading: 'Complete a task',
+        body: 'Tick its circle, or select it and press {key:tasks.complete}. Done tasks are in [Done](/tasks/done); tick again to reopen one.',
+      },
+      {
+        heading: 'Rename a task',
+        body: 'Select it and press {key:tasks.edit}, or open it and change the Title.',
+      },
+      {
+        heading: 'Move a task to another project or to Team',
+        body: '1. Open the task.\n2. Change Project to move it to another project.\n3. Change Space to move it between Personal and Team. Only a team task can be assigned to someone else.',
+      },
+      {
+        heading: 'Share a task with the team',
+        body: 'Move it to Team (above), then set Assignee. Team tasks have comments at the bottom where you can @mention someone.',
+      },
+      {
+        heading: 'Delete a task',
+        body: '1. Open the task → **Delete task** → Delete. Or select it in the list and press {key:tasks.delete}.\n2. It goes to the space’s trash, and its history stays.',
+      },
+      {
+        heading: 'Restore a deleted task',
+        body: 'Press Undo on the message at the bottom of the screen right after deleting. Later, ask Ask (press {key:global.assistant}) “bring back the task I deleted called …”.',
+      },
+      {
+        heading: 'Move around the list',
+        body: '{key:tasks.next} next task, {key:tasks.previous} previous task, {key:tasks.open} open it.',
+      },
+      {
+        heading: 'Attach a file',
+        body: 'Open the task → **Attach a file**.',
+      },
+    ],
+  },
+  {
+    slug: 'notes',
+    title: 'Notes',
+    about: 'Sticky notes and checklists in Notes, with Archive and Trash.',
+    help: 'https://hotsauce.work/help/notes.html',
+    intro: 'Notes are quick sticky notes and checklists.',
+    sections: [
+      {
+        heading: 'Find Notes',
+        body: '1. Click Notes in the left bar, or press {key:go.notes}. It opens [Notes](/notes).\n2. The sidebar has New note, Notes, Labels, [Archive](/notes/archive), [Trash](/notes/trash) and [Import from Google Keep](/notes/import).',
+      },
+      {
+        heading: 'Make a note',
+        body: 'Press New note (or {key:global.create}), type, and click away. It saves as you go.',
+      },
+      {
+        heading: 'Rename a note',
+        body: 'Open it and change its title at the top.',
+      },
+      {
+        heading: 'Pin, colour and label a note',
+        body: '- Select a note and press {key:notes.pin} to pin it to the top.\n- Open it and use Background color or Labels in the row of tools.',
+      },
+      {
+        heading: 'Archive a note',
+        body: 'Select it and press {key:notes.archive}, or use Archive in its tools. Archived notes are in [Archive](/notes/archive); press {key:notes.archive} there to bring one back.',
+      },
+      {
+        heading: 'Move a note to Team',
+        body: 'Open the note → **Move to Team**. Team notes are shared with everyone.',
+      },
+      {
+        heading: 'Share a note',
+        body: 'Open the note → the share icon in its tools → **Share read-only link**. The same menu has **Copy read-only link** and **Turn off read-only link**.',
+      },
+      {
+        heading: 'Delete a note',
+        body: '1. Open the note → **Delete note**. Or use Delete on its card.\n2. It goes to [Trash](/notes/trash).',
+      },
+      {
+        heading: 'Restore a deleted note',
+        body: '1. Open [Trash](/notes/trash) in the Notes sidebar.\n2. Find the note → Restore. It goes back to your notes.\n3. Notes in Trash are deleted for good after 30 days. Delete forever removes one now; it stays in the history.',
+      },
+      {
+        heading: 'Attach a file',
+        body: 'Open the note → **Attach a file**.',
+      },
+    ],
+  },
+  {
+    slug: 'files',
+    title: 'Files',
+    about: 'Upload, organize, share and delete files (PDFs, decks, pictures) in Files.',
+    help: 'https://hotsauce.work/help/files.html',
+    intro:
+      'Files keeps uploaded files such as PDFs, decks, spreadsheets and pictures, with their text searchable.',
+    sections: [
+      {
+        heading: 'Find Files',
+        body: '1. Click Files in the left bar, or press {key:go.files}. It opens [Files](/files).\n2. The sidebar has Upload files, Team files, Personal files and [Recent](/files/recent).',
+      },
+      {
+        heading: 'Upload a file',
+        body: '1. Open Team files or Personal files, and the folder you want.\n2. Press Upload (or {key:files.upload}) and pick the files. You can also drop files on the page.',
+      },
+      {
+        heading: 'Rename a file',
+        body: 'Hover the file → ⋯ (More for …) → **Rename** → type the name → save. Or open the file → **More** → **Rename**.',
+      },
+      {
+        heading: 'Move a file to a folder or to Team',
+        body: '1. Hover the file → ⋯ → **Move to folder** → pick the folder.\n2. The same menu has Move to Team files (or Move to Personal files).',
+      },
+      {
+        heading: 'Share a file',
+        body: '1. Hover the file → ⋯ → **Copy link**, for people in your organization.\n2. For a link that can reach people outside, open the file → Share → **Share read-only link**.\n3. **Download** saves it to your computer.',
+      },
+      {
+        heading: 'Delete a file',
+        body: '1. Hover the file → ⋯ → **Delete** (or open it → **More** → **Delete file**).\n2. Press Delete. It moves to the trash and stays in the history.',
+      },
+      {
+        heading: 'Restore a deleted file',
+        body: 'There is no Trash screen for files yet. Ask Ask (press {key:global.assistant}) “bring back the file I deleted called …”.',
+      },
+      {
+        heading: 'Folders',
+        body: '- **New folder** at the top makes one.\n- A folder’s ⋯ (Folder actions) has **Rename** and **Delete folder**. Deleting a folder moves it and every file in it to the trash.',
+      },
+      {
+        heading: 'PDFs: sign and edit',
+        body: '- **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).\n- **PDF tools** combines, splits, rotates, compresses or makes a PDF searchable.',
+      },
+      {
+        heading: 'Shared screenshots',
+        body: 'Screenshots shared from the Mac app land in Personal files → Screenshots and are deleted after 30 days. Open one and press Keep to keep it.',
+      },
+    ],
+  },
+  {
+    slug: 'boards',
+    title: 'Boards',
+    about: 'Whiteboards in Boards.',
+    help: 'https://hotsauce.work/help/whiteboard.html',
+    intro: 'Boards are whiteboards for sketching and sticky notes, alone or together.',
+    sections: [
+      {
+        heading: 'Find Boards',
+        body: 'Click Boards in the left bar, or press {key:go.boards}. It opens [Boards](/boards), with Personal boards and Team boards.',
+      },
+      {
+        heading: 'Make a board',
+        body: 'Press New board under Personal boards or Team boards.',
+      },
+      {
+        heading: 'Rename a board',
+        body: 'Open it and click its title (Board title) at the top. Type the new name.',
+      },
+      {
+        heading: 'Share a board',
+        body: '1. Make it under Team boards so the team can open it.\n2. Open the board → Share at the top (on a phone, **More**) → **Copy link**, or **Copy to paste into a doc** to show it inside a doc.',
+      },
+      {
+        heading: 'Delete a board',
+        body: '1. Open the board → **More** → **Delete board**.\n2. Press Delete board again to confirm.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'You can’t move a board between Personal and Team from the screen: make a new board in the other place, or ask Ask to move it. To restore a deleted board, ask Ask (press {key:global.assistant}) “bring back the board I deleted”.',
+      },
+    ],
+  },
+  {
+    slug: 'tables',
+    title: 'Tables',
+    about: 'Spreadsheets with formulas in Tables.',
+    help: 'https://hotsauce.work/help/tables.html',
+    intro: 'Tables are spreadsheets with formulas, in the team space or your own.',
+    sections: [
+      {
+        heading: 'Find Tables',
+        body: 'Click Tables in the left bar, or press {key:go.tables}. It opens [Tables](/tables).',
+      },
+      {
+        heading: 'Make a table',
+        body: 'Press New table, or Import to bring in a CSV or Excel file.',
+      },
+      {
+        heading: 'Rename a table',
+        body: 'Open it and change the Table name at the top.',
+      },
+      {
+        heading: 'Edit cells',
+        body: '- {key:tables.move} moves between cells and {key:tables.nextCell} goes to the next one.\n- {key:tables.edit} edits the cell; {key:tables.clear} clears the selected cells; {key:tables.selectAll} selects every cell.\n- {key:tables.undo} undo, {key:tables.redo} redo, {key:tables.save} save.',
+      },
+      {
+        heading: 'Share or download a table',
+        body: '1. Team tables are open to everyone in the team; send the page’s address.\n2. Open the table → **More** → **Download CSV** or **Download Excel**.',
+      },
+      {
+        heading: 'Delete a table',
+        body: '1. Open the table → **More** → **Delete table**.\n2. Press Delete. It moves to the space’s trash, and its history stays.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'You can’t move a table between Personal and Team from the screen, and there is no Trash screen to restore one: ask Ask (press {key:global.assistant}) to move it or bring it back. A form’s answers table has **Open the form** at the top.',
+      },
+    ],
+  },
+  {
+    slug: 'forms',
+    title: 'Forms',
+    about: 'Make forms, collect answers and delete forms in Forms.',
+    help: 'https://hotsauce.work/help/forms.html',
+    intro: 'Forms collect answers from teammates or people outside, into a table.',
+    sections: [
+      {
+        heading: 'Find Forms',
+        body: 'Click Forms in the left bar, or press {key:go.forms}. It opens [Forms](/forms).',
+      },
+      {
+        heading: 'Make a form',
+        body: '1. Press New form.\n2. Type the Form title and add questions. Press {key:forms.save} to save.',
+      },
+      {
+        heading: 'Rename a form',
+        body: 'Open it and change its Form title.',
+      },
+      {
+        heading: 'Share a form',
+        body: '1. Open the form → **Copy link**, and send the link.\n2. **Open the form** shows it as people will see it.\n3. Settings (Form settings) chooses who can answer.',
+      },
+      {
+        heading: 'See and download the answers',
+        body: '1. Open the form → its answers.\n2. **Download CSV**, or open them as a table. Delete answer removes one.',
+      },
+      {
+        heading: 'Delete a form',
+        body: '1. Open the form → **More** → **Delete form**.\n2. Press Delete. The form and its answers move to the space’s trash, and the link stops working.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'You can’t move a form between Personal and Team from the screen, and there is no Trash screen to restore a deleted form: ask Ask (press {key:global.assistant}) to move it or bring it back.',
+      },
+    ],
+  },
+  {
+    slug: 'sign',
+    title: 'Sign',
+    about: 'Send PDFs for signature and sign them in Sign.',
+    help: 'https://hotsauce.work/help/sign.html',
+    intro: 'Sign sends a PDF for signature and keeps the signed copy with an audit trail.',
+    sections: [
+      {
+        heading: 'Find Sign',
+        body: 'Click Sign in the left bar, or press {key:go.sign}. It opens [Sign](/sign).',
+      },
+      {
+        heading: 'Send a PDF for signature',
+        body: '1. In Files, hover the PDF → ⋯ → **Send for signature**.\n2. Add who signs and who gets a copy, and place the fields.\n3. Press Send. Each signer gets an email with a link.',
+      },
+      {
+        heading: 'Sign something sent to you',
+        body: 'Open it from Needs you on Today, or from the link in your email, and follow the steps.',
+      },
+      {
+        heading: 'Share the signed copy',
+        body: 'When everyone has signed, the signed PDF is saved next to the original in Files. Share it from there.',
+      },
+      {
+        heading: 'Delete a request',
+        body: 'Open it in Sign → **Delete envelope** → Delete. It moves to the trash; the PDF it was made from stays in Files.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'You can’t rename or move a signing request; it keeps the PDF’s name. To restore a deleted one, ask Ask (press {key:global.assistant}). Copy to a new draft starts a fresh request from an old one.',
+      },
+    ],
+  },
+  {
+    slug: 'checkins',
+    title: 'Check-ins',
+    about: 'Recurring team questions in Check-ins: make, answer, pause and delete.',
+    help: 'https://hotsauce.work/help/checkins.html',
+    intro:
+      'Check-ins ask the team a question on a schedule, like “What did you work on this week?”, and collect the answers in one place.',
+    sections: [
+      {
+        heading: 'Find Check-ins',
+        body: 'Click Check-ins in the left bar, or press {key:go.checkins}. It opens [Check-ins](/checkins). Questions waiting for you also show in Needs you on Today.',
+      },
+      {
+        heading: 'Answer a check-in',
+        body: 'Open it, type your answer and press {key:checkins.post} (or Post). The Dictate button lets you say it instead.',
+      },
+      {
+        heading: 'Make a check-in',
+        body: 'Admins press New check-in, write the question, pick who is asked and how often, and save.',
+      },
+      {
+        heading: 'Rename or change a check-in',
+        body: 'Open it → Settings (on a phone, **More** → Settings) → change the question, the people or the schedule. Paused stops it asking for now.',
+      },
+      {
+        heading: 'Share the answers',
+        body: 'Everyone asked can read every answer on the check-in’s page. Settings can also post new answers to a chat room.',
+      },
+      {
+        heading: 'Delete a check-in',
+        body: 'Open it → **More** → **Delete check-in**. It moves to the trash with its answers, and stays in the history.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'You can’t move a check-in between spaces; every check-in belongs to the team. To restore a deleted one, ask Ask (press {key:global.assistant}).',
+      },
+    ],
+  },
+  {
+    slug: 'links',
+    title: 'Links',
+    about: 'Save web pages and PDFs to read later in Links, with highlights.',
+    help: 'https://hotsauce.work/help/links.html',
+    intro: 'Links keeps web pages and PDFs to read later, with your highlights and notes.',
+    sections: [
+      {
+        heading: 'Find Links',
+        body: 'Click Links in the left bar, or press {key:go.links}. It opens [Links](/links).',
+      },
+      {
+        heading: 'Save a link',
+        body: '1. Paste the address into Save a link at the top of [Links](/links), or open [Save a link](/links/save).\n2. From Chrome, click the Hotsauce extension’s icon on the page. On a phone, use the Save link shortcut.',
+      },
+      {
+        heading: 'Read and highlight',
+        body: '- Open the link. Select words to highlight them or add a note.\n- {key:links.done} marks it done (or back to Unread). {key:links.original} opens the original page.\n- For a PDF, **Open PDF**; if the page links one, **Add the PDF** keeps it too.',
+      },
+      {
+        heading: 'Share a link with the team',
+        body: 'Open the link → Share (on a phone, **More**) → Share with team. Your highlights go with it. **Copy link** copies the Hotsauce link; **Copy the page’s web address** copies the original.',
+      },
+      {
+        heading: 'Move a link back to Personal',
+        body: 'Open a team link you saved → Share → **Make private**.',
+      },
+      {
+        heading: 'Delete a link',
+        body: 'Open the link → **More** → **Delete link**.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'You can’t rename a saved link; it keeps the page’s title. To restore a deleted one, ask Ask (press {key:global.assistant}).',
+      },
+    ],
+  },
+  {
+    slug: 'clips',
+    title: 'Clips',
+    about: 'Record, trim, share and delete screen recordings in Clips.',
+    help: 'https://hotsauce.work/help/clips.html',
+    intro: 'Clips are screen recordings with a transcript and summary, shared as a link.',
+    sections: [
+      {
+        heading: 'Find Clips',
+        body: 'Click Clips in the left bar, or press {key:go.clips}. It opens [Clips](/clips).',
+      },
+      {
+        heading: 'Record a clip',
+        body: '1. Press Record a clip, or open [Record a clip](/clips/new).\n2. Pick the screen or window, and the camera and mic if you want them. Start, then Stop when you’re done.',
+      },
+      {
+        heading: 'Watch a clip',
+        body: '{key:clips.play} play or pause, {key:clips.back5} and {key:clips.forward5} jump 5 seconds, {key:clips.back10} and {key:clips.forward10} jump 10 seconds, {key:clips.slower} and {key:clips.faster} change the speed, {key:clips.fullscreen} full screen, {key:clips.mute} mute.',
+      },
+      {
+        heading: 'Rename or trim a clip',
+        body: 'Open the clip → **More** → **Rename**, or **Trim** to cut the start and end. Trim keeps the original so you can restore it.',
+      },
+      {
+        heading: 'Share a clip',
+        body: 'Open the clip → **Copy link**, or Share → **Share read-only link** for people outside. **Download** saves the video.',
+      },
+      {
+        heading: 'Delete a clip',
+        body: 'Open the clip → **More** → **Delete clip** → Delete. This can’t be undone: the clip is deleted for everyone with the link.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'You can’t move a clip between spaces, and you can’t restore a deleted clip.',
+      },
+    ],
+  },
+  {
+    slug: 'dictate',
+    title: 'Dictate',
+    about: 'Dictate on a Mac and voice notes on a phone.',
+    help: 'https://hotsauce.work/help/dictate.html',
+    intro:
+      'Dictate turns speech into clean text: hold a key on a Mac and talk into any app, or record a voice note on your phone.',
+    sections: [
+      {
+        heading: 'Find Dictate',
+        body: '1. Click Dictate in the left bar, or press {key:go.dictate}. It opens [Dictate](/dictate).\n2. On a computer it shows [the Mac page](/dictate/mac): your word counts, recent dictations, Shortcut and sounds, Models, Words and Connected Macs.\n3. On a phone it shows [Voice notes](/dictate/voice).',
+      },
+      {
+        heading: 'Dictate on a Mac',
+        body: '1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Apps).\n2. Click into any app, hold the right Option key and talk. Let go and the text appears.\n3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu.',
+      },
+      {
+        heading: 'Record a voice note',
+        body: '1. On your phone, open [Voice notes](/dictate/voice) and tap record (or press {key:recording.toggle} on a computer). {key:recording.pause} pauses and resumes.\n2. Tap stop. You get a title, a summary and any to-dos.',
+      },
+      {
+        heading: 'Rename a voice note',
+        body: 'Open it and change its title at the top, like a meeting note.',
+      },
+      {
+        heading: 'Share a voice note',
+        body: 'Open it → Share, or Copy text. Send to-dos to Tasks turns its to-dos into tasks.',
+      },
+      {
+        heading: 'Move a voice note into a folder',
+        body: 'Voice notes are meeting notes: open one → the folder button → **Move to folder**.',
+      },
+      {
+        heading: 'Delete a voice note',
+        body: 'Open it → Delete → OK. It removes the note, its transcript and any kept audio. Ask (press {key:global.assistant}) can bring the note back from history.',
+      },
+      {
+        heading: 'Add words it should spell your way',
+        body: 'Open Dictate → Words, add names and terms to your list or the team’s, and add the ways each gets misheard.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'Your Mac dictations stay on your Mac: you can’t rename, move or restore them, and Dictation history in the Mac app’s Settings clears them.',
+      },
+    ],
+  },
+  {
+    slug: 'people',
+    title: 'People',
+    about: 'People, the directory of everyone you meet with.',
+    help: 'https://hotsauce.work/help/people.html',
+    intro:
+      'People is a directory that fills itself from your meetings: a page per person and per company.',
+    sections: [
+      {
+        heading: 'Find People',
+        body: 'Click People in the left bar, or press {key:go.people}. It opens [People](/people).',
+      },
+      {
+        heading: 'Look someone up',
+        body: 'Search by name, email or company, and open their page: past and next meetings, open tasks and a shared note.',
+      },
+      {
+        heading: 'Add a note about someone',
+        body: 'Open their page and write in the shared note. The whole team sees it.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'People adds everyone you meet with by itself, so you can’t make, rename, move, delete or restore a person here. Change a name in your calendar or contacts. Share a person’s page by sending its address.',
+      },
+    ],
+  },
+  {
+    slug: 'briefcast',
+    title: 'Briefcast',
+    about: 'Briefcast, the daily spoken briefing.',
+    help: 'https://hotsauce.work/help/briefcast.html',
+    intro:
+      'Briefcast writes a five-minute briefing about your day each weekday morning and reads it aloud.',
+    sections: [
+      {
+        heading: 'Find Briefcast',
+        body: 'Click Briefcast in All apps, or press {key:go.briefcast}. It opens [Briefcast](/briefcast).',
+      },
+      {
+        heading: 'Listen',
+        body: 'Press play, change the speed, or read the script. Past briefings are below.',
+      },
+      {
+        heading: 'Send it to your podcast app',
+        body: 'Press Listen in your podcast app and add the private feed address to any podcast app. Make a fresh one any time; don’t share it.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'Briefings are written for you each morning, so you can’t make, rename, move, delete or restore one.',
+      },
+    ],
+  },
+  {
+    slug: 'pages',
+    title: 'Pages',
+    about: 'Web pages published by AI tools, under Pages in Docs.',
+    help: 'https://hotsauce.work/help/sharing.html',
+    intro:
+      'Pages are web pages, like reports and dashboards, that AI tools connected to Hotsauce publish to your workspace. Every version is kept.',
+    sections: [
+      {
+        heading: 'Find Pages',
+        body: 'Open Docs and press Pages in the sidebar, or open [Pages](/pages).',
+      },
+      {
+        heading: 'Make a page',
+        body: 'Ask an AI tool connected to Hotsauce, or Ask (press {key:global.assistant}), to publish a page. Ask shows a Confirm button first.',
+      },
+      {
+        heading: 'Share a page',
+        body: 'Open the page → Share (on a phone, **More**) → **Copy link**, or **Share read-only link** for people outside.',
+      },
+      {
+        heading: 'Older versions',
+        body: 'Pick a version at the top of the page to see an earlier one.',
+      },
+      {
+        heading: 'Delete a page',
+        body: 'Open the page → **More** → **Delete page**.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'You can’t rename or move a page yourself, or restore a deleted one: ask Ask (press {key:global.assistant}) to republish it with a new title or bring it back.',
+      },
+    ],
+  },
+  {
+    slug: 'ask',
+    title: 'Ask',
+    about: 'Ask, the AI assistant: open it, use recipes, undo and confirm its changes.',
+    help: 'https://hotsauce.work/help/assistant.html',
+    intro: 'Ask is the AI assistant. It knows what is in your workspace and can do things for you.',
+    sections: [
+      {
+        heading: 'Open Ask',
+        body: '1. Press {key:global.assistant}, or click the round sparkle button in the bottom-right corner.\n2. Or press {key:global.commandK}, type your question and choose Ask the assistant.\n3. Press {key:global.assistant} again, or {key:global.close}, to close it.',
+      },
+      {
+        heading: 'Ask about the page you are on',
+        body: 'With a doc or meeting note open, a chip in the panel shows it, so “summarize this” works. Remove the chip to ask about everything.',
+      },
+      {
+        heading: 'Recipes',
+        body: 'Recipes are saved questions. Click one under the box, or type / to pick one. Press the book button beside a question you asked (Save as recipe) to make one.',
+      },
+      {
+        heading: 'Undo what Ask changed',
+        body: 'Making or changing a doc, task or note happens at once, with Undo under the answer. Press it to put things back.',
+      },
+      {
+        heading: 'Confirm a delete, move, share or publish',
+        body: 'Deleting or moving a file, turning on a read-only link and publishing a page wait for you: press **Confirm** in the panel, or Cancel.',
+      },
+      {
+        heading: 'Past conversations',
+        body: 'The clock button at the top of the panel lists them. Only you can see them, and you can delete any of them.',
+      },
+    ],
+  },
+  {
+    slug: 'settings',
+    title: 'Settings',
+    about:
+      'Settings: your account, notifications, appearance, connections, apps and the organization.',
+    help: 'https://hotsauce.work/help/settings.html',
+    intro: 'Settings is where you set things up for yourself. Admins also see Organization.',
+    sections: [
+      {
+        heading: 'Open Settings',
+        body: 'Click your initials or photo at the bottom of the left bar → **Settings**, or press {key:go.settings}. It opens [Settings](/settings). On a phone, tap Apps, then Settings. In the Mac app, ⌘ , opens This Mac.',
+      },
+      {
+        heading: 'Find a setting',
+        body: 'Type in Search settings at the top of the menu (or press {key:global.search}). Everyday words work, like “dark mode”.',
+      },
+      {
+        heading: 'Turn on notifications',
+        body: '1. Open [Settings](/settings) (General).\n2. Turn on Notifications on this device and allow them when your browser asks.\n3. Press Send test notification.',
+      },
+      {
+        heading: 'The pages',
+        body: '- [General](/settings): Account and Sign out, Breaks, Notifications, Keyboard (single-key shortcuts on or off) and Weather.\n- [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; Today’s sky; seasonal touches.\n- [This Mac](/settings/mac): only in the Mac app. The dictation shortcut, microphone, meeting reminders, permissions, dictation history and screenshots.\n- [Connections](/settings/connections): which calendars Meetings reads, and personal tokens to connect an AI tool.\n- [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.\n- [Hotsauce 101](/settings/101): a card and short video for every app.\n- [What’s new](/settings/whats-new): the changes in each release.\n- Organization (admins): people and access, AI, updates, brand and the workspace’s other settings.',
+      },
+      {
+        heading: 'Sign out',
+        body: 'Open [Settings](/settings) → Account → Sign out.',
+      },
+    ],
+  },
+  {
+    slug: 'mac-app',
+    title: 'Mac app',
+    about:
+      'The Mac app: its menus, Dock menu, menu bar bottle, dictation, call notes and screenshots.',
+    help: 'https://hotsauce.work/help/mac-app.html',
+    intro:
+      'The Mac app puts Hotsauce in its own window and menu bar, dictates into any app, records any call and takes screenshots. Everything in this guide works in its window too; this page covers what only the Mac app has.',
+    sections: [
+      {
+        heading: 'Get the Mac app',
+        body: '1. Click your initials or photo at the bottom of the left bar → **Get the Mac app**, or open Settings → [Apps](/settings/apps).\n2. Open the download and drag Hotsauce into Applications. Sign in with Google when it asks.\n3. Allow what the setup window lists: microphone, Accessibility, Location and Notifications. Help → Check Permissions… opens it again; Help → Run Setup Again… starts over without signing you out.',
+      },
+      {
+        heading: 'The menu bar menus',
+        body: '- **Hotsauce**: About, Check for Updates…, Settings… (⌘ ,), Switch Workspace…, Open at Login, Show in Menu Bar, Restart Hotsauce, Services, Hide Hotsauce, Hide Others, Show All, Quit Completely (⌥ ⌘ Q) and Quit Hotsauce (⌘ Q, which keeps it running in the menu bar).\n- **File**: Take Screenshot, Edit Last Screenshot, Recent Screenshots (No screenshots yet until you take one), Share Screenshot, Export… (⌘ ⇧ E, the open doc as Word or PDF), Move to Folder… (⌘ ⇧ M, files the open meeting note) and Close Window.\n- **Edit**: Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Delete and Select All.\n- **View**: Reload Page, Actual Size, Zoom In, Zoom Out, Present (⌥ ⌘ P, the open doc as slides) and Enter Full Screen.\n- **Go**: Back, Forward, Home, Year in Review, then every app; ⌘ 1 to ⌘ 9 open the first nine.\n- **Music**: play, pause and pick the background music.\n- **Window**: Minimize, Zoom, Hotsauce and Bring All to Front.\n- **Help**: Hotsauce Help, Keyboard Shortcuts, Chrome Extension…, Send Feedback…, Dictate…, Check Permissions…, Run Setup Again… and Hotsauce on GitHub.',
+      },
+      {
+        heading: 'The menu bar bottle and the Dock menu',
+        body: '1. Click the bottle in the menu bar, or right-click the Hotsauce icon in the Dock.\n2. Pick New Task, Save Link (it offers the link you copied), Ask or Ramble Tasks. Recipes runs a saved Ask question.\n3. The bottle’s menu also has Needs you, Mode (Clean up or Literal), Hotkey (which key you hold to dictate), Music and Dictate….',
+      },
+      {
+        heading: 'Dictate in any app',
+        body: 'Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → [This Mac](/settings/mac).',
+      },
+      {
+        heading: 'Take notes on any call',
+        body: 'When a call starts in Zoom, Teams, Slack, Meet or anything else, a Meeting detected card offers Take notes. It records the whole Mac’s audio.',
+      },
+      {
+        heading: 'Move a meeting note into a folder',
+        body: 'Open the meeting note → File → Move to Folder… → pick the folder.',
+      },
+      {
+        heading: 'Export or present a doc',
+        body: 'File → Export… saves the open doc or meeting note as Word or PDF. View → Present shows it as slides; with a second display, the slides go there and your notes stay on the laptop.',
+      },
+      {
+        heading: 'Take and share a screenshot',
+        body: '1. Press ⌥ ⇧ 4 (or File → Take Screenshot). Drag an area, click a window, or click the desktop for the whole screen.\n2. In the preview, Edit marks it up and Share uploads it and copies a link.\n3. File → Edit Last Screenshot and Recent Screenshots reopen recent shots; File → Share Screenshot shares the one being edited.',
+      },
+      {
+        heading: 'Update the Mac app',
+        body: 'It updates itself: press Restart to update when it offers. Hotsauce → Check for Updates… checks now.',
+      },
+    ],
+  },
+  {
+    slug: 'chrome-extension',
+    title: 'Chrome extension',
+    about: 'The Chrome extension: notes on Google Meet calls and saving pages to Links.',
+    help: 'https://hotsauce.work/help/chrome-extension.html',
+    intro:
+      'The Chrome extension takes notes on Google Meet calls without a bot, and saves any web page to Links.',
+    sections: [
+      {
+        heading: 'Install it',
+        body: 'Open [Chrome extension](/meetings/extension) in Meetings and follow the steps. A setup page connects it to your workspace and asks you to pin the icon.',
+      },
+      {
+        heading: 'Take notes on a Google Meet call',
+        body: '1. Join the call in Chrome. The Hotsauce icon shows a small dot.\n2. Click the icon (or press ⌥ ⇧ H, Alt+Shift+H on Windows) → Take notes. A Hotsauce tab opens beside the call.\n3. Pick a template → Start recording. Press Stop when the call ends; the notes appear in Meetings about a minute later.',
+      },
+      {
+        heading: 'Save a page to Links',
+        body: 'Click the icon on any page. It says Saved to Hotsauce, and a ✓ on the icon means it is in Links. Right-click a page or a link to save it too.',
+      },
+      {
+        heading: 'Settings',
+        body: 'Right-click the icon → Options, or click Settings at the bottom of the extension’s window.',
+      },
+    ],
+  },
+  {
+    slug: 'phone',
+    title: 'Phone',
+    about: 'Hotsauce on a phone: install it, the bottom bar, and the Home Screen shortcuts.',
+    help: 'https://hotsauce.work/help/phone-shortcuts.html',
+    intro: 'Hotsauce works in your phone’s browser and as an app on your Home Screen.',
+    sections: [
+      {
+        heading: 'Install it on your phone',
+        body: 'Open Hotsauce in your phone’s browser and add it to the Home Screen (Settings → [Apps](/settings/apps) → Web app has an Install button).',
+      },
+      {
+        heading: 'Find things on a phone',
+        body: 'The bar at the bottom holds a few apps; Apps opens the rest, and Edit tab bar changes them. At the top of each page, **More** (the three dots) holds Share, Download, History and Delete.',
+      },
+      {
+        heading: 'Home Screen shortcuts',
+        body: 'Five shortcuts go straight to Voice note, New task, Save link, Ask and Ramble.\n\n1. Android: press and hold the Hotsauce icon; drag one onto the Home Screen to keep it.\n2. iPhone: open Settings → [Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.',
+      },
+      {
+        heading: 'Save from the Share button',
+        body: 'On iPhone, make a “Save to Hotsauce” shortcut with the share address from Settings → Apps → Phone shortcuts, then pick it from Safari’s Share button.',
+      },
+    ],
+  },
+]
+
+export const GUIDE_KEYS: Record<string, { mac: string; other: string }> = {
+  'global.commandK': {
+    mac: '⌘K',
+    other: 'Ctrl+K',
+  },
+  'global.assistant': {
+    mac: '⌘J',
+    other: 'Ctrl+J',
+  },
+  'global.help': {
+    mac: '?',
+    other: '?',
+  },
+  'global.create': {
+    mac: 'c',
+    other: 'c',
+  },
+  'global.search': {
+    mac: '/',
+    other: '/',
+  },
+  'global.sidebar': {
+    mac: '⌘\\',
+    other: 'Ctrl+\\',
+  },
+  'global.close': {
+    mac: 'Esc',
+    other: 'Esc',
+  },
+  'docs.bold': {
+    mac: '⌘B',
+    other: 'Ctrl+B',
+  },
+  'docs.italic': {
+    mac: '⌘I',
+    other: 'Ctrl+I',
+  },
+  'docs.link': {
+    mac: '⌘K',
+    other: 'Ctrl+K',
+  },
+  'docs.find': {
+    mac: '⌘F',
+    other: 'Ctrl+F',
+  },
+  'docs.undo': {
+    mac: '⌘Z',
+    other: 'Ctrl+Z',
+  },
+  'docs.redo': {
+    mac: '⇧⌘Z',
+    other: 'Ctrl+Shift+Z',
+  },
+  'docs.wikilink': {
+    mac: '[ then [',
+    other: '[ then [',
+  },
+  'docs.code': {
+    mac: '⌘E',
+    other: 'Ctrl+E',
+  },
+  'docs.strike': {
+    mac: '⇧⌘X',
+    other: 'Ctrl+Shift+X',
+  },
+  'docs.heading': {
+    mac: '⌥⌘1 or ⌥⌘2 or ⌥⌘3',
+    other: 'Ctrl+Alt+1 or Ctrl+Alt+2 or Ctrl+Alt+3',
+  },
+  'docs.paragraph': {
+    mac: '⌥⌘0',
+    other: 'Ctrl+Alt+0',
+  },
+  'docs.numbered': {
+    mac: '⇧⌘7',
+    other: 'Ctrl+Shift+7',
+  },
+  'docs.bullets': {
+    mac: '⇧⌘8',
+    other: 'Ctrl+Shift+8',
+  },
+  'docs.checklist': {
+    mac: '⇧⌘9',
+    other: 'Ctrl+Shift+9',
+  },
+  'docs.tick': {
+    mac: '⌘Enter',
+    other: 'Ctrl+Enter',
+  },
+  'list.next': {
+    mac: 'j',
+    other: 'j',
+  },
+  'list.previous': {
+    mac: 'k',
+    other: 'k',
+  },
+  'list.open': {
+    mac: 'Enter',
+    other: 'Enter',
+  },
+  'notes.pin': {
+    mac: 'p',
+    other: 'p',
+  },
+  'notes.archive': {
+    mac: 'a',
+    other: 'a',
+  },
+  'links.done': {
+    mac: 'a',
+    other: 'a',
+  },
+  'links.original': {
+    mac: 'o',
+    other: 'o',
+  },
+  'files.upload': {
+    mac: 'u',
+    other: 'u',
+  },
+  'recording.toggle': {
+    mac: 'r',
+    other: 'r',
+  },
+  'recording.pause': {
+    mac: '⌥⌘P',
+    other: 'Ctrl+Alt+P',
+  },
+  'tasks.quickAdd': {
+    mac: 'q',
+    other: 'q',
+  },
+  'tasks.next': {
+    mac: 'j or ↓',
+    other: 'j or ↓',
+  },
+  'tasks.previous': {
+    mac: 'k or ↑',
+    other: 'k or ↑',
+  },
+  'tasks.complete': {
+    mac: 'x or Space',
+    other: 'x or Space',
+  },
+  'tasks.open': {
+    mac: 'Enter',
+    other: 'Enter',
+  },
+  'tasks.edit': {
+    mac: 'e',
+    other: 'e',
+  },
+  'tasks.priority': {
+    mac: '1 or 2 or 3 or 4',
+    other: '1 or 2 or 3 or 4',
+  },
+  'tasks.dueToday': {
+    mac: 't',
+    other: 't',
+  },
+  'tasks.dueTomorrow': {
+    mac: 'm',
+    other: 'm',
+  },
+  'tasks.delete': {
+    mac: 'Delete or Backspace',
+    other: 'Delete or Backspace',
+  },
+  'clips.play': {
+    mac: 'Space or k',
+    other: 'Space or k',
+  },
+  'clips.back5': {
+    mac: '←',
+    other: '←',
+  },
+  'clips.forward5': {
+    mac: '→',
+    other: '→',
+  },
+  'clips.back10': {
+    mac: 'j',
+    other: 'j',
+  },
+  'clips.forward10': {
+    mac: 'l',
+    other: 'l',
+  },
+  'clips.faster': {
+    mac: '>',
+    other: '>',
+  },
+  'clips.slower': {
+    mac: '<',
+    other: '<',
+  },
+  'clips.fullscreen': {
+    mac: 'f',
+    other: 'f',
+  },
+  'clips.mute': {
+    mac: 'm',
+    other: 'm',
+  },
+  'tables.move': {
+    mac: '↑ or ↓ or ← or →',
+    other: '↑ or ↓ or ← or →',
+  },
+  'tables.nextCell': {
+    mac: 'Tab',
+    other: 'Tab',
+  },
+  'tables.edit': {
+    mac: 'Enter or F2',
+    other: 'Enter or F2',
+  },
+  'tables.clear': {
+    mac: 'Delete',
+    other: 'Delete',
+  },
+  'tables.undo': {
+    mac: '⌘Z',
+    other: 'Ctrl+Z',
+  },
+  'tables.redo': {
+    mac: '⌘Y',
+    other: 'Ctrl+Y',
+  },
+  'tables.selectAll': {
+    mac: '⌘A',
+    other: 'Ctrl+A',
+  },
+  'tables.save': {
+    mac: '⌘S',
+    other: 'Ctrl+S',
+  },
+  'forms.save': {
+    mac: '⌘S',
+    other: 'Ctrl+S',
+  },
+  'checkins.post': {
+    mac: '⌘Enter',
+    other: 'Ctrl+Enter',
+  },
+  'go.today': {
+    mac: 'g then h',
+    other: 'g then h',
+  },
+  'go.docs': {
+    mac: 'g then d',
+    other: 'g then d',
+  },
+  'go.meetings': {
+    mac: 'g then m',
+    other: 'g then m',
+  },
+  'go.tasks': {
+    mac: 'g then t',
+    other: 'g then t',
+  },
+  'go.notes': {
+    mac: 'g then n',
+    other: 'g then n',
+  },
+  'go.dictate': {
+    mac: 'g then v',
+    other: 'g then v',
+  },
+  'go.clips': {
+    mac: 'g then c',
+    other: 'g then c',
+  },
+  'go.checkins': {
+    mac: 'g then i',
+    other: 'g then i',
+  },
+  'go.for-you': {
+    mac: 'g then y',
+    other: 'g then y',
+  },
+  'go.boards': {
+    mac: 'g then b',
+    other: 'g then b',
+  },
+  'go.people': {
+    mac: 'g then p',
+    other: 'g then p',
+  },
+  'go.files': {
+    mac: 'g then f',
+    other: 'g then f',
+  },
+  'go.forms': {
+    mac: 'g then o',
+    other: 'g then o',
+  },
+  'go.sign': {
+    mac: 'g then w',
+    other: 'g then w',
+  },
+  'go.tables': {
+    mac: 'g then e',
+    other: 'g then e',
+  },
+  'go.links': {
+    mac: 'g then l',
+    other: 'g then l',
+  },
+  'go.briefcast': {
+    mac: 'g then r',
+    other: 'g then r',
+  },
+  'go.settings': {
+    mac: 'g then s',
+    other: 'g then s',
+  },
+}

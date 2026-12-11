@@ -22,12 +22,22 @@ export interface PageContext {
   title: string
 }
 
+/** Where the member is in the app as they ask (docs/PLAN-ui-guide.md G13). */
+export interface ScreenContext {
+  /** The app's name as the rail shows it ("Tasks"), or "Settings". */
+  app: string
+  /** The address in the app, like /tasks/upcoming. */
+  path: string
+  device: 'mac-app' | 'mac' | 'windows' | 'phone' | 'other'
+}
+
 export interface AskInput {
   conversationId: string
   text: string
   context?: PageContext | undefined
   /** The member's IANA time zone, so "today" means their today. */
   tz?: string | undefined
+  screen?: ScreenContext | undefined
 }
 
 /** The name the panel and the prompt use: "Ask" + the workspace name, else the product name. */
@@ -122,7 +132,7 @@ export class Assistant {
       }
       const userMessage: MessageParam = {
         role: 'user',
-        content: [{ type: 'text', text: framed(text, input.context, now, input.tz) }],
+        content: [{ type: 'text', text: framed(text, input.context, now, input.tz, input.screen) }],
       }
       const answer: DisplayMessage = {
         role: 'assistant',
@@ -317,6 +327,7 @@ ${toolbox.instructions}
 How to work:
 - Answer from the workspace. Use the tools to look things up; don't guess, and say so when you can't find something.
 - When you mention a file, meeting, task or page, link it as [its title](<hearth:SPACE/PATH>), with the angle brackets, e.g. [Q3 plan](<hearth:team/docs/Q3 plan.md>). The panel turns these into links.
+- When the member asks how to do something in the app themselves ("how do I delete a meeting note?", "where is the trash?", "what's the shortcut for…"), call how_to first and answer with its steps: short numbered steps, using its exact button, menu and key names, joined with → where it helps ("Open the note → **More** → **Delete** → **Move to trash**"). Keep its links to screens of the app, like [Trash](/notes/trash): the panel opens them. Use the screen in <screen> to pick the right app and the keys for their computer (in the Mac app, also its menus). Never invent a button, menu or shortcut that how_to doesn't name; if it has nothing, say you don't know and offer to look. If it's something you can do with your tools, offer to do it for them too.
 - Keep answers short, plain and direct. Use Markdown lists and headings only when they help.
 - Creating and editing (docs, tasks, notes, tables, links, pages) happens right away, and the member can undo it from the panel. Do what they ask without asking first, then say what you changed.
 - delete_file, move_file, share_link and publish_page don't run until the member clicks Confirm in the panel. After you call one, say in one sentence what will happen when they confirm, and stop.
@@ -326,7 +337,13 @@ How to work:
 }
 
 /** The member's text with what they had open and today's date in front of it. */
-function framed(text: string, context: PageContext | undefined, now: Date, tz?: string): string {
+function framed(
+  text: string,
+  context: PageContext | undefined,
+  now: Date,
+  tz?: string,
+  screen?: ScreenContext,
+): string {
   const zone = validZone(tz) ?? 'UTC'
   const today = new Intl.DateTimeFormat('en-US', {
     timeZone: zone,
@@ -338,12 +355,27 @@ function framed(text: string, context: PageContext | undefined, now: Date, tz?: 
     minute: '2-digit',
   }).format(now)
   const lines = [`<now>${today} (${zone})</now>`]
+  if (screen) lines.push(screenLine(screen))
   if (context) {
     lines.push(
       `<open_page>The member has "${context.title}" open (space "${context.space}", path "${context.path}"). "This" or "here" means it; read it with the tools if you need its content.</open_page>`,
     )
   }
   return `${lines.join('\n')}\n\n${text}`
+}
+
+const DEVICES: Record<ScreenContext['device'], string> = {
+  'mac-app': 'in the Mac app',
+  mac: 'in a browser on a Mac',
+  windows: 'in a browser on Windows or Linux',
+  phone: 'on a phone or tablet',
+  other: 'in a browser',
+}
+
+/** Where the member is, in one line: the app, the address and the device (keys follow it). */
+export function screenLine(screen: ScreenContext): string {
+  const clean = (s: string) => s.replace(/[<>"\n]/g, '').slice(0, 300)
+  return `<screen>The member is on ${clean(screen.app)} (${clean(screen.path)}), ${DEVICES[screen.device]}.</screen>`
 }
 
 function validZone(tz: string | undefined): string | null {
