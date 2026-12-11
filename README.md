@@ -110,6 +110,10 @@ Quick notes and checklists on colored cards, with labels, pins and an archive. I
 
 ### Docs
 
+- [Start here](docs/START-HERE.md): the one page to read first if you're new to the code or an AI
+  agent: the apps, the architecture, running and testing, the decisions made and where the ideas
+  came from.
+- [Status](docs/STATUS.md): what each app does today and what it needs.
 Markdown documents with a fast, source-first editor. Several people edit at once, every save is a git
 commit with a readable history, links survive renames, and search covers every space you can see.
 Import Markdown, Word, PowerPoint and HTML files, drop live task lists into a page, download any doc
@@ -150,7 +154,7 @@ tools can all read what you saved. [More in the help center](https://hotsauce.wo
 | **Files** | Upload and share files and folders, with previews and search across what's inside them. PDF tools combine, split, turn, shrink, make scans searchable and redact, saving each result beside the original. |
 | **Tables** | Trackers with spreadsheet formulas, kept as CSV files in git. |
 | **Forms** | Surveys, sign-ups and requests for your team or anyone with the link. Answers land in Hotsauce, where you can search them. |
-| **Sign** | Sign a PDF from Files by typing or drawing. The signed copy is sealed so any later change shows, and an audit certificate is saved beside it. |
+| **Sign** | Send a PDF from Files for signature to people inside or outside the team, all at once or in order. Each signs from their own link with no account, by typing, drawing or a photo of their signature. The signed copy is sealed so any later change shows, and an audit certificate is saved beside it. |
 | **Check-ins** | A question the team answers on a schedule, like "What will you get done this week?". A reminder in each person's time zone, answers by typing or voice, replies, and one summary to your chat room. |
 | **Share pages** | Share a read-only link to a doc, note, meeting, clip or file with your team or someone outside, ending when you choose, or publish a page. |
 | **Clips** | Loom-style screen recordings with your camera in the video, a transcript with speaker names, trimming, one-click Summarize and Action items, speed control and a shared library. |
@@ -187,6 +191,8 @@ person’s use this month, and can set a monthly limit, in Settings → AI.
   suite in its own window, plus what only a Mac can do: Dictate in any app, the Meeting detected card
   for calls in call apps and browsers (not Safari), Screenshots, slides full screen on a second display, and PDFs dropped on its icon
   opening in PDF tools. It updates itself in one click.
+- **An Android app** with home-screen widgets (Today at a glance, Tasks, quick capture) is being
+  built; on phones today, install Hotsauce from the browser.
 - **The Chrome extension** records a Google Meet tab and saves the page you're on to Links in one
   click. A setup page opens when you install it.
 
@@ -334,6 +340,10 @@ transcription and AI use deterministic fakes unless you set
 
 ## Docs
 
+- [Start here](docs/START-HERE.md): the one page to read first if you're new to the code or an AI
+  agent: the apps, the architecture, running and testing, the decisions made and where the ideas
+  came from.
+- [Status](docs/STATUS.md): what each app does today and what it needs.
 - [Self-hosting guide](docs/self-host.md): Fly, Cloudflare, Docker, the setup wizard, updates, and
   configuring by environment.
 - [Architecture](docs/ARCHITECTURE.md): how it fits together, app by app.
