@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.87.0",
+      "date": "2026-12-11",
+      "notes": [
+        {
+          "text": "Today starts with Needs you: mentions, tasks due, things to sign, check-ins to answer and new form answers, each with Done and Later, plus a quiet line of small updates with Clear all."
+        },
+        {
+          "text": "The Needs you count on the Dock and menu bar icons, and the items at the top of the menu bar menu.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.86.0",
       "date": "2026-12-11",
       "notes": [
