@@ -138,3 +138,23 @@
 - A key pasted into a shortcut lives in plain text and syncs through iCloud, so give it the narrowest allow list (the iPhone key can only transcribe), not the Mac's.
 - Device kinds share one table; a new kind reusing the `hdt_` prefix needs `authenticateDevice` to be told which kinds it accepts, and anything kind-specific (like "On this Mac only") must key on the kind, not on "a device token was used".
 - Signing a `.shortcut` file for one-tap install needs `shortcuts sign` on a Mac; the cloud can't do it.
+
+## The iPhone keyboard app (Dec 2026)
+
+- An iPhone keyboard can't record. The working pattern (Granola, Wispr Flow) is a host app that
+  keeps an audio session running in the background, and a keyboard that talks to it through App
+  Group defaults plus Darwin notifications. Keep the protocol in a plain Swift package
+  (`apps/ios/HotsauceKit`) so it is tested with `swift test`; Linux runs it too
+  (download.swift.org's Ubuntu tarball, about two minutes) when no Mac is at hand.
+- Xcode 16 refuses an app extension built with `APPLICATION_EXTENSION_API_ONLY = NO`, so a
+  keyboard can't call `UIApplication.open`. Walk the responder chain to the application and call
+  `openURL:options:completionHandler:` through its method pointer instead.
+- Darwin notifications carry no data and can be missed while a keyboard is coming up: put the data
+  in the App Group and poll slowly as a backstop. Give each dictation an id so a reappearing
+  keyboard never types a result twice, or into the wrong field.
+- Two things start the listener on a cold launch (the URL handler and the screen's task); guard
+  against both getting past the permission prompt. Headphones plugging in stop `AVAudioEngine`
+  silently: observe `AVAudioEngineConfigurationChange`.
+- Signing in CI with only an App Store Connect key: archive with `CODE_SIGN_IDENTITY="Apple
+  Distribution"`, because automatic development signing wants a registered iPhone. TestFlight needs
+  the app record in App Store Connect before the first upload.

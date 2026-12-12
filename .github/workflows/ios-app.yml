@@ -1,0 +1,127 @@
+name: iPhone app
+
+# Builds the Hotsauce iPhone app and its keyboard (apps/ios, docs/PLAN-iphone-dictation.md slice 2).
+# Pull requests that touch it get HotsauceKit's tests and an unsigned simulator build (I9). After
+# each Release run on main, when apps/ios changed since the last TestFlight build (or when run by
+# hand), it archives the app, signs it in the cloud with an App Store Connect API key and sends it
+# to TestFlight, then makes sure every member of the App Store Connect team is in the internal
+# testers group (I10). The key comes from four secrets: APP_STORE_CONNECT_KEY_ID,
+# APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY (the .p8 file's text) and APPLE_TEAM_ID.
+# Without them the build is skipped, with a note. Each upload is tagged ios-app-<build>.
+on:
+  pull_request:
+    paths:
+      - apps/ios/**
+      - apps/dictate-mac/Tests/fixtures/smart-spacing.json
+      - .github/workflows/ios-app.yml
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Test HotsauceKit
+        working-directory: apps/ios/HotsauceKit
+        run: swift test
+      - name: Make the Xcode project
+        working-directory: apps/ios
+        run: brew install xcodegen && xcodegen generate
+      - name: Build the app and keyboard for the simulator, unsigned
+        working-directory: apps/ios
+        run: |
+          xcodebuild -project Hotsauce.xcodeproj -scheme Hotsauce -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 40
+          test "${PIPESTATUS[0]}" -eq 0
+
+  testflight:
+    if: >-
+      github.repository == 'hotsauce-suite/hotsauce' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    concurrency:
+      group: ios-app
+      cancel-in-progress: false
+    env:
+      KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - name: Check for the App Store Connect key
+        id: key
+        run: |
+          if [ -z "$KEY_ID" ] || [ -z "$ISSUER_ID" ] || [ -z "$KEY_P8" ] || [ -z "$TEAM_ID" ]; then
+            echo "::notice::No App Store Connect key yet (APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY, APPLE_TEAM_ID); skipping TestFlight."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.ready == 'true'
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Anything new for TestFlight?
+        id: changed
+        if: steps.key.outputs.ready == 'true'
+        run: |
+          LAST="$(git tag -l 'ios-app-*' | sed 's/^ios-app-//' | sort -n | tail -1)"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ -z "$LAST" ] || ! git diff --quiet "ios-app-$LAST" HEAD -- apps/ios; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::apps/ios is unchanged since TestFlight build $LAST; nothing new to send."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Archive, sign and upload to TestFlight
+        if: steps.changed.outputs.build == 'true'
+        working-directory: apps/ios
+        run: |
+          VERSION="$(tr -d '[:space:]' < ../../HOTSAUCE_VERSION)"
+          BUILD="${{ github.run_number }}"
+          KEY_PATH="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          printf '%s\n' "$KEY_P8" > "$KEY_PATH"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+          brew install xcodegen && xcodegen generate
+          # Signed for distribution straight away: a development signature would need a
+          # registered iPhone, and this build only ever goes to TestFlight.
+          xcodebuild -project Hotsauce.xcodeproj -scheme Hotsauce -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Hotsauce.xcarchive" \
+            "${AUTH[@]}" DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_IDENTITY="Apple Distribution" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            archive | tail -n 40
+          test "${PIPESTATUS[0]}" -eq 0
+          sed "s/TEAM_ID/$TEAM_ID/" scripts/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Hotsauce.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            "${AUTH[@]}" | tail -n 40
+          test "${PIPESTATUS[0]}" -eq 0
+          rm -f "$KEY_PATH"
+          echo "::notice::Sent Hotsauce $VERSION ($BUILD) to TestFlight."
+      - name: Tag the build
+        if: steps.changed.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/git/refs" -f ref="refs/tags/ios-app-${{ github.run_number }}" -f sha="$(git rev-parse HEAD)" >/dev/null
+      - name: Internal testers get every build
+        if: steps.changed.outputs.build == 'true'
+        continue-on-error: true
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" -q install 'pyjwt[crypto]==2.10.1'
+          "$RUNNER_TEMP/venv/bin/python" apps/ios/scripts/testflight_testers.py

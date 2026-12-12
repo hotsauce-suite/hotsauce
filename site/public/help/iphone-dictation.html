@@ -38,7 +38,7 @@
 <main id="main" class="article" data-page="iphone-dictation">
 <p class="crumbs"><a href="/help/">Help</a> <span aria-hidden="true">/</span> Other devices and agents</p>
 <h1>iPhone dictation</h1>
-<p class="lede">Tap the back of your iPhone twice, talk, and tap Stop. Hotsauce writes it up with your word lists, the same way <a href="/help/dictate">Dictate</a> does on a Mac, and puts the text on the clipboard so you can paste it into any app.</p>
+<p class="lede">Tap the back of your iPhone twice, talk, and tap Stop, or use the <a href="#keyboard">Hotsauce keyboard</a>. Hotsauce writes it up with your word lists, the same way <a href="/help/dictate">Dictate</a> does on a Mac, and puts the text on the clipboard so you can paste it into any app.</p>
 <p>It works through Apple’s Shortcuts app, so there is nothing to install from the App Store. You make the shortcut once, in about five minutes.</p>
 <h2 id="connect">Connect your iPhone</h2>
 <ol class="steps"><li>On your iPhone, open Hotsauce and go to <b>Settings → Apps → iPhone dictation</b>.</li><li>Tap <b>Connect an iPhone</b>, give it a name and tap <b>Connect</b>.</li><li>Keep that page open. It shows the address and the key the shortcut needs, each with a <b>Copy</b> button. The key is shown only once.</li></ol>
@@ -54,6 +54,10 @@
 <p>The first time, the iPhone asks to let the shortcut use the microphone and to talk to your Hotsauce address. Allow both.</p>
 <h2 id="disconnect">Stop an iPhone dictating</h2>
 <p>The key can only dictate as you: it can’t open your documents or change your word lists. Don’t share the shortcut with anyone, because the key is inside it. To stop it working, go to <b>Settings → Apps → iPhone dictation</b> and tap <b>Disconnect</b> next to the iPhone.</p>
+<h2 id="keyboard">The Hotsauce keyboard</h2>
+<p>The Hotsauce iPhone app adds a keyboard, <b>Hotsauce Dictate</b>. Its mic key types what you say right where the cursor is, in any app, with no pasting. The app is on TestFlight for teams that build it from the Hotsauce code with their own Apple developer account; ask whoever runs your Hotsauce for an invite.</p>
+<ol class="steps"><li>Open the Hotsauce app, type your Hotsauce address (the one in your browser) and tap <b>Connect</b>. Sign in on the page that opens and tap <b>Allow</b>.</li><li>Under <b>Set up the keyboard</b>, tap <b>Open Settings</b>, then <b>Keyboards</b>. Turn on <b>Hotsauce Dictate</b> and <b>Allow Full Access</b>: the keyboard needs it to hear back from the app.</li><li>In any app, hold the globe key and pick Hotsauce Dictate. Tap the mic. The first time, it opens Hotsauce to start listening: go back with the link at the top left and tap the mic again.</li><li>Talk, then tap the mic to stop. The text appears at the cursor.</li></ol>
+<p>An iPhone keyboard can’t use the microphone itself, so the Hotsauce app listens for it in the background, the same way other dictation keyboards work. It stops after five minutes without dictating, and the mic key opens it again. In the app, <b>Writing</b> chooses Clean up or Exactly as said, and <b>Recent dictations</b> keeps what you dictated on the phone, so you can copy anything that didn’t land.</p>
 <aside class="needs"><b>What it needs</b><p>The speech key, added by an admin. The AI key tidies the text up; without it you get the words as spoken.</p></aside>
 <nav class="pager" id="pager" aria-label="Next and previous"></nav>
 </main>

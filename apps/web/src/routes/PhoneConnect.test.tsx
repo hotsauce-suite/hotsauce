@@ -80,3 +80,34 @@ describe('/phone/connect', () => {
     expect(() => phoneCallback(STATE, 'hpt_a;S.x=1')).toThrow()
   })
 })
+
+// docs/PLAN-iphone-dictation.md I1: the iPhone app connects through the same page.
+describe('/phone/connect?app=ios', () => {
+  it('I1: asks to let this iPhone dictate, makes an iPhone device and hands its key back', async () => {
+    const made: unknown[] = []
+    server.use(
+      http.post('/api/dictation/devices', async ({ request }) => {
+        made.push(await request.json())
+        return HttpResponse.json(
+          { id: 'd2', kind: 'iphone', name: 'iPhone', createdAt: '', token: 'hdt_secret' },
+          { status: 201 },
+        )
+      }),
+    )
+    const user = userEvent.setup()
+    renderAt(`/phone/connect?state=${STATE}&app=ios`, {})
+    expect(
+      await screen.findByRole('heading', { name: 'Let this iPhone dictate?' }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Allow' }))
+    const back = await screen.findByRole('link', { name: `Back to ${product()}` })
+    expect(made).toEqual([{ name: 'iPhone', kind: 'iphone' }])
+    expect(back).toHaveAttribute('href', `hotsauce://connect?state=${STATE}&token=hdt_secret`)
+  })
+
+  it('I1: Not now goes back to the iPhone app with no key', async () => {
+    renderAt(`/phone/connect?state=${STATE}&app=ios`, {})
+    const no = await screen.findByRole('link', { name: 'Not now' })
+    expect(no).toHaveAttribute('href', `hotsauce://connect?state=${STATE}&declined=1`)
+  })
+})

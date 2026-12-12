@@ -16,6 +16,11 @@
 //   `iconutil -c icns <dir> -o apps/dictate-mac/Resources/AppIcon.icns` on a Mac, or with Pillow
 //   elsewhere (docs/learnings/branding-icons.md). ProductMark.swift draws the same tile, for
 //   `Hotsauce --render-app-icon`.
+// - The iPhone app's icon into the file given as --ios <file>
+//   (apps/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png): one opaque 1024 square, the
+//   bottle on the cream tile with its glow; iOS cuts the corners. The App Store refuses an alpha
+//   channel, so flatten it afterwards: `python3 -c "from PIL import Image; p='<file>';
+//   Image.open(p).convert('RGB').save(p)"`.
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -45,6 +50,9 @@ const webIcons = [
 const macArg = process.argv.indexOf('--mac')
 const macDir = macArg > 0 ? process.argv[macArg + 1] : undefined
 if (macArg > 0 && !macDir) throw new Error('--mac needs a folder: --mac <dir>')
+const iosArg = process.argv.indexOf('--ios')
+const iosFile = iosArg > 0 ? process.argv[iosArg + 1] : undefined
+if (iosArg > 0 && !iosFile) throw new Error('--ios needs a file: --ios <file>')
 const macSizes = [
   ['16x16', 16],
   ['16x16@2x', 32],
@@ -110,6 +118,14 @@ try {
     offset += data.length
   })
   writeFileSync(join(pub, 'favicon.ico'), Buffer.concat([header, ...pngs.map((p) => p.data)]))
+  if (iosFile) {
+    await shoot(
+      1024,
+      `<div style="width:1024px;height:1024px;background:${glow},${paper};display:grid;place-items:center">
+      <div style="width:${0.78 * 1024}px;height:${0.78 * 1024}px">${sized(svg)}</div></div>`,
+      iosFile,
+    )
+  }
   if (macDir) {
     mkdirSync(macDir, { recursive: true })
     for (const [name, px] of macSizes) {

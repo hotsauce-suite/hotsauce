@@ -24,3 +24,25 @@ export function phoneDeclined(state: string): string {
   if (!SAFE.test(state)) throw new Error('Unexpected characters')
   return `intent://connect#Intent;scheme=hotsauce;package=${ANDROID_PACKAGE};S.state=${state};S.declined=1;end`
 }
+
+// The iPhone app (apps/ios, docs/PLAN-iphone-dictation.md I1) opens the same page with `app=ios`
+// in an ASWebAuthenticationSession, which hands the `hotsauce://` callback straight to the app.
+
+/** Which app opened /phone/connect: the Android app's widgets, or the iPhone app's dictation. */
+export type PhoneApp = 'android' | 'ios'
+
+export function phoneAppFrom(value: string | null): PhoneApp {
+  return value === 'ios' ? 'ios' : 'android'
+}
+
+/** The iPhone app's way back, with the nonce and the new key. */
+export function iosCallback(state: string, token: string): string {
+  if (!SAFE.test(state) || !SAFE.test(token)) throw new Error('Unexpected characters')
+  return `hotsauce://connect?state=${state}&token=${token}`
+}
+
+/** Where "Not now" goes back to in the iPhone app: no key. */
+export function iosDeclined(state: string): string {
+  if (!SAFE.test(state)) throw new Error('Unexpected characters')
+  return `hotsauce://connect?state=${state}&declined=1`
+}

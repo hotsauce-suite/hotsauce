@@ -4,7 +4,14 @@ import { api } from '../api/client'
 import { dictationApi } from '../api/dictation'
 import { useAuthState } from '../auth/AuthContext'
 import { product } from '../brand/product'
-import { isPhoneState, phoneCallback, phoneDeclined } from '../lib/phone'
+import {
+  iosCallback,
+  iosDeclined,
+  isPhoneState,
+  phoneAppFrom,
+  phoneCallback,
+  phoneDeclined,
+} from '../lib/phone'
 import { DesktopPage } from './DesktopPage'
 
 /**
@@ -15,7 +22,10 @@ import { DesktopPage } from './DesktopPage'
 export default function PhoneConnectRoute() {
   const auth = useAuthState()
   const location = useLocation()
-  const state = new URLSearchParams(location.search).get('state')
+  const params = new URLSearchParams(location.search)
+  const state = params.get('state')
+  // The iPhone app connects for dictation (docs/PLAN-iphone-dictation.md I1); Android for widgets.
+  const ios = phoneAppFrom(params.get('app')) === 'ios'
   const [email, setEmail] = useState<string | null>(null)
   const [phase, setPhase] = useState<'confirm' | 'working' | 'done'>('confirm')
   const [link, setLink] = useState<string | null>(null)
@@ -34,8 +44,7 @@ export default function PhoneConnectRoute() {
     return (
       <DesktopPage title="Connect your phone">
         <p className="text-ink-soft">
-          This link didn’t come from the app. Open {product()} on your Android phone to connect its
-          widgets.
+          This link didn’t come from the app. Open {product()} on your phone to connect it.
         </p>
       </DesktopPage>
     )
@@ -48,8 +57,10 @@ export default function PhoneConnectRoute() {
     setPhase('working')
     setError(null)
     try {
-      const { token } = await dictationApi.connectPhone('Android phone')
-      const callback = phoneCallback(state, token)
+      const { token } = ios
+        ? await dictationApi.connectIphone('iPhone')
+        : await dictationApi.connectPhone('Android phone')
+      const callback = ios ? iosCallback(state, token) : phoneCallback(state, token)
       setLink(callback)
       setPhase('done')
       window.location.href = callback
@@ -63,8 +74,9 @@ export default function PhoneConnectRoute() {
     return (
       <DesktopPage title="Phone connected">
         <p className="text-ink-soft">
-          Your widgets will fill in shortly. Long-press your home screen, tap Widgets and find{' '}
-          {product()} to add one.
+          {ios
+            ? `Back in the ${product()} app, turn on its keyboard to dictate anywhere.`
+            : `Your widgets will fill in shortly. Long-press your home screen, tap Widgets and find ${product()} to add one.`}
         </p>
         {link ? (
           <a
@@ -79,9 +91,22 @@ export default function PhoneConnectRoute() {
   }
 
   return (
-    <DesktopPage title={`Show ${product()} on your home screen?`}>
+    <DesktopPage
+      title={ios ? `Let this iPhone dictate?` : `Show ${product()} on your home screen?`}
+    >
       <p className="text-ink-soft">
-        {email ? (
+        {ios ? (
+          <>
+            The {product()} keyboard on this iPhone will turn what you say into clean text, with
+            your word lists
+            {email ? (
+              <>
+                , as <span className="font-medium text-ink">{email}</span>
+              </>
+            ) : null}
+            .
+          </>
+        ) : email ? (
           <>
             Let this phone’s widgets show your next meeting, today’s tasks and the weather for{' '}
             <span className="font-medium text-ink">{email}</span>.
@@ -99,7 +124,7 @@ export default function PhoneConnectRoute() {
         {phase === 'working' ? 'Connecting…' : 'Allow'}
       </button>
       <a
-        href={phoneDeclined(state)}
+        href={ios ? iosDeclined(state) : phoneDeclined(state)}
         className="mt-3 block w-full rounded-lg px-4 py-3 text-center font-medium text-ink-soft hover:bg-paper-sunk"
       >
         Not now
@@ -110,7 +135,9 @@ export default function PhoneConnectRoute() {
         </p>
       ) : null}
       <p className="mt-4 text-sm text-ink-faint">
-        The widgets can only read this summary. You can disconnect the phone any time from the app.
+        {ios
+          ? 'It can only dictate. You can disconnect it any time from the app or Settings → Apps.'
+          : 'The widgets can only read this summary. You can disconnect the phone any time from the app.'}
       </p>
     </DesktopPage>
   )

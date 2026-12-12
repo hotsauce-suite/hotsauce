@@ -207,6 +207,8 @@ describe('the UI guide', () => {
     const sources = [
       ...allFiles('apps/web/src', /\.(tsx?|json)$/),
       ...allFiles('apps/dictate-mac/Sources', /\.swift$/),
+      ...allFiles('apps/ios/App', /\.swift$/),
+      ...allFiles('apps/ios/Keyboard', /\.swift$/),
       ...allFiles('apps/extension/src', /\.(tsx?|html|json)$/),
       ...allFiles('site/public', /^apps\.json$/),
     ]

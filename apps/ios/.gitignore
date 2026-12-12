@@ -1,0 +1,10 @@
+# Made by `xcodegen generate` from project.yml.
+Hotsauce.xcodeproj/
+build/
+.build/
+# Written by xcodegen from the info and entitlements in project.yml.
+App/Info.plist
+App/Hotsauce.entitlements
+Keyboard/Info.plist
+Keyboard/HotsauceDictate.entitlements
+__pycache__/
