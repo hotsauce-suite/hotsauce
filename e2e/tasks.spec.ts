@@ -452,11 +452,15 @@ test('subtasks stay one family across detail, List, Board, completion and Undo',
   await page.getByRole('checkbox', { name: 'Reopen: Review the plan', exact: true }).click()
   await expect(page.getByTestId('subtask-progress')).toHaveText('0/1')
   await expect
-    .poll(async () => (await listTasks(member.request)).map((t) => t.status))
+    .poll(async () =>
+      (await listTasks(member.request, { space: parent.space })).map((t) => t.status),
+    )
     .toEqual(['open', 'open'])
   await page.getByRole('checkbox', { name: `Complete: ${title}`, exact: true }).click()
   await expect
-    .poll(async () => (await listTasks(member.request)).map((t) => t.status))
+    .poll(async () =>
+      (await listTasks(member.request, { space: parent.space })).map((t) => t.status),
+    )
     .toEqual(['done', 'done'])
   let releaseUndo: () => void = () => {}
   const undoGate = new Promise<void>((resolve) => {
@@ -478,7 +482,9 @@ test('subtasks stay one family across detail, List, Board, completion and Undo',
     releaseUndo()
   }
   await expect
-    .poll(async () => (await listTasks(member.request)).map((t) => t.status))
+    .poll(async () =>
+      (await listTasks(member.request, { space: parent.space })).map((t) => t.status),
+    )
     .toEqual(['open', 'open'])
   await expect(page.getByRole('button', { name: `Collapse subtasks: ${title}` })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
