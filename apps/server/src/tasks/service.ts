@@ -1010,21 +1010,60 @@ export class Tasks {
       verb: 'move',
       title: file.record.fm.title,
       via,
+      unchanged: { path, blobOid: null },
     })
+    if (added.status === 'conflict') throw new HotsauceError('conflict', 'The destination changed')
+    let copyOid = added.blobOid
     let content = destination(file.content)
     // The trash commit refuses a task that changed since it was copied; then the copy is brought
     // up to date and the trash tried again.
-    await this.#trash(principal, space, id, 'move', via, async (current) => {
-      if (destination(current) === content) return
-      content = destination(current)
-      added = await this.#commit(principal, toSpace, {
-        changes: [{ path, content }],
-        verb: 'move',
-        title: parseTask(parseFrontmatter(content).data)?.title ?? id,
-        via,
+    try {
+      await this.#trash(principal, space, id, 'move', via, async (current) => {
+        if (destination(current) === content) return
+        content = destination(current)
+        added = await this.#commit(principal, toSpace, {
+          changes: [{ path, content }],
+          verb: 'move',
+          title: parseTask(parseFrontmatter(content).data)?.title ?? id,
+          via,
+          unchanged: { path, blobOid: copyOid },
+        })
+        if (added.status === 'conflict')
+          throw new HotsauceError('conflict', 'The destination changed')
+        copyOid = added.blobOid
       })
-    })
-    return this.#viewOf(principal, toSpace, path, content, added)
+    } catch (err) {
+      // Only remove our unchanged temporary copy, and only while the original still exists.
+      // Another member may already have edited the copy or attached a child: preserve it then.
+      const source = await this.#familySnapshot(space)
+      if (source.tasks.some((t) => t.record.id === id)) {
+        try {
+          const target = await this.#familySnapshot(toSpace)
+          const copy = target.tasks.find((t) => t.record.id === id)
+          if (
+            copy &&
+            (copy.record.blobOid !== copyOid || target.tasks.some((t) => t.record.fm.parent === id))
+          )
+            throw new HotsauceError('conflict', 'The copy changed')
+          if (copy)
+            await this.#commit(principal, toSpace, {
+              changes: [{ path, content: null }],
+              verb: 'cancel move',
+              title: copy.record.fm.title,
+              via,
+              unchanged: { path, blobOid: copyOid },
+              guards: [{ path: 'tasks', blobOid: target.treeOid }],
+            })
+        } catch {
+          throw new HotsauceError(
+            'conflict',
+            `The move stopped. A copy in ${toSpace} was kept because it changed; reload both lists before trying again`,
+          )
+        }
+      }
+      throw err
+    }
+    return this.get(principal, toSpace, id)
   }
 
   /** Commits new task files (an import) in one commit. */
@@ -1544,7 +1583,16 @@ export class Tasks {
   ): Promise<CommitResult> {
     const day = isoNow(this.#now()).slice(0, 10)
     for (let attempt = 1; ; attempt++) {
-      const file = await this.#read(space, id)
+      const snapshot = await this.#familySnapshot(space)
+      const file = this.#familyFile(snapshot, id)
+      if (
+        verb === 'move' &&
+        (file.record.fm.parent || snapshot.tasks.some((t) => t.record.fm.parent === id))
+      )
+        throw new HotsauceError(
+          'conflict',
+          'This task gained subtasks while moving; reload and try again',
+        )
       await beforeCommit?.(file.content)
       let trashPath = `${SPACE_LAYOUT.trash}/${day}/${file.record.path}`
       if (await this.#exists(space, trashPath)) {
@@ -1563,6 +1611,7 @@ export class Tasks {
           title: file.record.fm.title,
           via,
           unchanged: { path: file.record.path, blobOid: file.record.blobOid },
+          guards: [{ path: 'tasks', blobOid: snapshot.treeOid }],
         })
       } catch (err) {
         if (

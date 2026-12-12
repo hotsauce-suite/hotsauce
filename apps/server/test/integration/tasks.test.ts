@@ -857,6 +857,37 @@ describe('one level of subtasks', () => {
     expect((await api('GET', `/api/tasks/${parent.space}/${parent.id}`)).subtasks).toEqual([])
   })
 
+  it.each([false, true])(
+    'keeps a concurrently attached child with its parent when a move stops (destination child: %s)',
+    async (attachAtDestination) => {
+      const parent = await quick('Moving parent')
+      const commit = services.git.commit.bind(services.git)
+      let sourceChild: TaskView | undefined
+      let targetChild: TaskView | undefined
+      vi.spyOn(services.git, 'commit').mockImplementation(async (space, args) => {
+        if (args.changes.some((c) => c.path === parent.path && c.content === null)) {
+          if (space === 'alice' && !sourceChild)
+            sourceChild = await child(parent, 'Attached while moving')
+          if (space === 'team' && attachAtDestination && !targetChild)
+            targetChild = await child({ ...parent, space: 'team' }, 'Attached to the copy')
+        }
+        return commit(space, args)
+      })
+      await api('POST', `/api/tasks/alice/${parent.id}/move`, {
+        status: 409,
+        json: { toSpace: 'team' },
+      })
+      expect(await api('GET', `/api/tasks/alice/${parent.id}`)).toMatchObject({
+        subtasks: [{ id: sourceChild?.id }],
+      })
+      if (attachAtDestination)
+        expect(await api('GET', `/api/tasks/team/${parent.id}`)).toMatchObject({
+          subtasks: [{ id: targetChild?.id }],
+        })
+      else await api('GET', `/api/tasks/team/${parent.id}`, { status: 404 })
+    },
+  )
+
   it('completes the family atomically and Undo reopens only the children it completed', async () => {
     const parent = await quick('Prepare the launch')
     const open = await child(parent, 'Open child')
