@@ -1,6 +1,27 @@
 {
   "releases": [
     {
+      "version": "0.94.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Pepper stands bigger at the foot of the widened left bar and breaks into a little dance every few seconds."
+        },
+        {
+          "text": "In the widened rail, Pepper is drawn at 72 px (was 32 px) and, when awake, sways then does a shimmy and jump every 6 s. Narrow rail unchanged."
+        },
+        {
+          "text": "Asleep he keeps breathing; a hop still wins; reduce motion stops it; the Appearance switch still hides him."
+        },
+        {
+          "text": "Shared file touched: `apps/web/src/components/AppRail.tsx` (one prop), `apps/web/src/styles/app.css`."
+        },
+        {
+          "text": "Support materials: UI guide overview, help center (getting started, settings), STATUS.md. Mac app shows the web rail, so it gets this with the release."
+        }
+      ]
+    },
+    {
       "version": "0.93.0",
       "date": "2026-12-12",
       "notes": [
