@@ -38,8 +38,6 @@ while you rename or remove a section, the edit stops and refreshes the list so y
 5. Completing a parent completes its open children. **Undo** restores only the fields that completion changed, keeping later edits and children that were already done. Completing a repeating parent moves it to the next date and reopens its children.
 6. Today and Upcoming show a dated child on its own date. Undated children stay below a visible parent. Deleting a parent sends its children to the trash too.
 
-![A task family expanded in Board, with one of two children completed.](/docs/screenshots/tasks-subtasks.png)
-
 ## Import subtasks from Todoist
 
 API imports resolve parent IDs even when children arrive first. Deeper Todoist families become one level under their top task. CSV indentation becomes parent relationships. Importing again updates matching tasks and adds new ones; tasks missing from that import remain here. CSV rows without an ID use a deterministic reference based on project, section, parent title and content, so renaming such a row is a new task.
