@@ -490,3 +490,27 @@ export {
   workdaysSince,
 } from './waiting.js'
 export { daysSinceMonday, endOfWeek, monthGrid, startOfWeek, WEEK_DAY_NAMES } from './weeks.js'
+export {
+  DEFAULT_EDITION_HOUR,
+  defaultEditionSettings,
+  EDITION_PATH,
+  EDITION_READ_PERCENT,
+  type Edition,
+  type EditionCandidate,
+  type EditionFile,
+  type EditionRef,
+  type EditionSettings,
+  type EditionTopic,
+  editionHour,
+  editionLine,
+  emptyEditionFile,
+  groupByTag,
+  MAX_EDITION_LINKS,
+  MAX_EDITION_TOPICS,
+  OTHER_TOPIC,
+  parseEditionFile,
+  parseTopicAnswer,
+  pickEditionLinks,
+  serializeEditionFile,
+  topicName,
+} from './edition.js'
