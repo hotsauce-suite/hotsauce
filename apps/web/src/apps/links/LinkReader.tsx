@@ -13,6 +13,7 @@ import {
 } from '../../api/links'
 import { product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
+import { useConfirm } from '../../components/ConfirmDialog'
 import { Icon } from '../../components/Icon'
 import { readingColumn } from '../../components/ItemColumn'
 import { MenuItem } from '../../components/Menu'
@@ -65,6 +66,7 @@ export default function LinkReader() {
   const bodyRef = useRef<HTMLDivElement>(null)
   const pdfInput = useRef<HTMLInputElement>(null)
   const { compact } = useShell()
+  const { confirm, dialog: confirmDialog } = useConfirm()
 
   const load = useCallback(() => {
     linksApi.get(space, id).then(
@@ -377,11 +379,19 @@ export default function LinkReader() {
                 testId="link-delete"
                 onSelect={() => {
                   close()
-                  if (busy || !window.confirm('Delete this saved link?')) return
-                  void act(async () => {
-                    await linksApi.remove(link.space, link.id)
-                    navigate('/links')
-                  }, 'Deleted')
+                  if (busy) return
+                  void confirm({
+                    title: 'Delete this saved link?',
+                    message: 'Its saved copy and highlights are removed.',
+                    confirmLabel: 'Delete',
+                    danger: true,
+                  }).then((ok) => {
+                    if (!ok) return
+                    void act(async () => {
+                      await linksApi.remove(link.space, link.id)
+                      navigate('/links')
+                    }, 'Deleted')
+                  })
                 }}
               >
                 Delete link
@@ -655,6 +665,7 @@ export default function LinkReader() {
         </article>
       </div>
       {highlights.overlay}
+      {confirmDialog}
     </>
   )
 }

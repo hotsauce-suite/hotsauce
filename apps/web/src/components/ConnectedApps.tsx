@@ -3,6 +3,7 @@ import { type Connection, oauthApi } from '../api/oauth'
 import { mcpUrl } from '../api/tokens'
 import { product } from '../brand/product'
 import { CopyBlock } from './AiToolSetup'
+import { useConfirm } from './ConfirmDialog'
 import { SettingsBlock, SettingsCard, settingsRowPad } from './SettingsCard'
 
 const when = (iso: string | null) =>
@@ -16,13 +17,20 @@ const when = (iso: string | null) =>
 export function ConnectedApps({ origin }: { origin: string }) {
   const [list, setList] = useState<Connection[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { confirm, dialog: confirmDialog } = useConfirm()
 
   useEffect(() => {
     oauthApi.connections().then(setList, (err: unknown) => setError(messageOf(err)))
   }, [])
 
   const disconnect = async (c: Connection) => {
-    if (!window.confirm(`Disconnect ${c.clientName}? It stops working right away.`)) return
+    const ok = await confirm({
+      title: `Disconnect ${c.clientName}?`,
+      message: 'It stops working right away.',
+      confirmLabel: 'Disconnect',
+      danger: true,
+    })
+    if (!ok) return
     try {
       await oauthApi.disconnect(c.id)
       setList((l) => (l ?? []).filter((x) => x.id !== c.id))
@@ -124,6 +132,7 @@ export function ConnectedApps({ origin }: { origin: string }) {
           )}
         </SettingsBlock>
       </SettingsCard>
+      {confirmDialog}
     </section>
   )
 }

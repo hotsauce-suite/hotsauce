@@ -102,6 +102,8 @@ export async function getServer(): Promise<Server | null> {
 export async function connect(input: string): Promise<Server | { error: string }> {
   const parsed = parseServerUrl(input)
   if ('error' in parsed) return parsed
+  const previous = await getServer()
+  const prevPatterns = previous ? matchPatterns(previous.url) : []
   const patterns = matchPatterns(parsed.url)
   const granted = await chrome.permissions.request({ origins: patterns })
   if (!granted) return { error: 'Chrome needs your OK to connect to that site.' }
@@ -112,10 +114,14 @@ export async function connect(input: string): Promise<Server | { error: string }
     if (!res.ok || body.ok !== true) throw new Error('not ok')
     name = body.productName?.trim() || DEFAULT_NAME
   } catch {
+    const unused = patterns.filter((p) => !prevPatterns.includes(p))
+    if (unused.length > 0) await chrome.permissions.remove({ origins: unused }).catch(() => {})
     return { error: 'No Hotsauce server answered at that address.' }
   }
   const server = { url: parsed.url, name }
   await chrome.storage.local.set({ [KEY]: server })
+  const stale = prevPatterns.filter((p) => !patterns.includes(p))
+  if (stale.length > 0) await chrome.permissions.remove({ origins: stale }).catch(() => {})
   // The bridge runs on the server's pages so they can ask for a Meet tab's audio.
   await chrome.scripting.unregisterContentScripts({ ids: ['bridge'] }).catch(() => {})
   await chrome.scripting.registerContentScripts([

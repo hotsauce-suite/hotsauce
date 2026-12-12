@@ -85,6 +85,7 @@ app** (being built), the **Cloudflare** deploy and the **site**. All of these ar
 apps/server        one Hono process: API, WebSockets, MCP, and the built web app; real git CLI; SQLite index
 apps/web           React + Vite + React Router + Tailwind (own tokens); PWA; the demo build uses src/mocks
 apps/dictate-mac   the Mac app: Swift, a WKWebView around the web app plus Apple-only features
+apps/ios           the iPhone app + Dictate keyboard extension (Swift, TestFlight)
 apps/extension     Chrome extension (record a Meet tab, save a link)
 apps/android       Android shell with home-screen widgets (not shipped yet)
 apps/cloudflare    Worker + container that runs Hotsauce on Cloudflare

@@ -72,16 +72,18 @@ final class Listener {
 
     private func restartAfterChange() {
         guard status != .off else { return }
-        let wasRecording = status == .recording
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         input.removeTap(onBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            stop(reason: "The microphone changed. Open Hotsauce to listen again.")
+            return
+        }
         recorder.prepare(rate: format.sampleRate)
         input.installTap(onBus: 0, bufferSize: 2048, format: format, block: Self.tap(recorder))
         do {
             engine.prepare()
             try engine.start()
-            if wasRecording { recorder.begin() }
         } catch {
             stop(reason: "The microphone changed. Open Hotsauce to listen again.")
         }
@@ -90,6 +92,14 @@ final class Listener {
     func clearHistory() {
         history.clear()
         recent = []
+    }
+
+    /// Clears the signed-in server, recent dictations and shared outcome, then stops listening.
+    func forgetAccount(reason: String? = nil) {
+        client = nil
+        outcome = nil
+        clearHistory()
+        stop(reason: reason)
     }
 
     /// Starts listening for the keyboard. Must run while the app is in front.
@@ -110,6 +120,10 @@ final class Listener {
             try session.setActive(true)
             let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else {
+                problem = "Couldn’t start the microphone. Try again in a moment."
+                return
+            }
             recorder.prepare(rate: format.sampleRate)
             input.removeTap(onBus: 0)
             input.installTap(onBus: 0, bufferSize: 2048, format: format, block: Self.tap(recorder))
@@ -254,7 +268,10 @@ private final class Recorder: @unchecked Sendable {
     private var lastLevel: Float = 0
 
     func prepare(rate: Double) {
-        lock.withLock { resampler = StreamingResampler(inputRate: rate) }
+        lock.withLock {
+            if recording { samples += resampler.finish() }
+            resampler = StreamingResampler(inputRate: rate)
+        }
     }
 
     func begin() {

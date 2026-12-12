@@ -25,8 +25,9 @@ export const CONFIRM_TOOLS: ReadonlySet<string> = new Set([
 /**
  * Tools the assistant never gets. save_link used to fetch any URL from the server (web access,
  * decision 9); it now waits for the member, but stays out so the assistant never plants links.
+ * reply_in_chat is only for automated Claude-in-chat routines, never the interactive assistant.
  */
-export const LEFT_OUT_TOOLS: ReadonlySet<string> = new Set(['save_link'])
+export const LEFT_OUT_TOOLS: ReadonlySet<string> = new Set(['save_link', 'reply_in_chat'])
 
 export interface ToolOutcome {
   text: string

@@ -30,7 +30,7 @@ export default function GuidePage() {
   const { hash } = useLocation()
 
   useEffect(() => {
-    document.title = `Hotsauce 101 · Settings · ${product()}`
+    document.title = `${product()} 101 · Settings · ${product()}`
   }, [])
 
   // `/settings/101#clips` (Command-K's "What is Clips?") lands on that card.
@@ -42,7 +42,7 @@ export default function GuidePage() {
 
   return (
     <div data-testid="settings-guide">
-      <h2 className={sectionTitle}>Hotsauce 101</h2>
+      <h2 className={sectionTitle}>{product()} 101</h2>
       <p className="mt-2 max-w-prose text-sm text-ink-soft">
         What each app is for, in a sentence or two. Click a picture to watch it in action.
       </p>

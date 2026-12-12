@@ -29,6 +29,7 @@ import {
   formFillRoutes,
   formRoutes,
   forYouRoutes,
+  guardOrigin,
   handleError,
   historyRoutes,
   limitBody,
@@ -75,6 +76,7 @@ import {
 export function createApp(deps: AppDeps) {
   const app = new Hono<AppEnv>()
   const routes = app
+    .use('/api/*', guardOrigin(deps))
     .use('/api/*', authenticate(deps))
     .use('/api/*', limitBody())
     .use('/api/spaces/:space/*', authorizeSpace(deps))

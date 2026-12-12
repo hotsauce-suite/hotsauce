@@ -283,7 +283,13 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
 
     const moving = () => {
       const p = props.current
-      return !broken && !p.still && !p.paused && performance.now() - lastInput < IDLE_MS
+      return (
+        !broken &&
+        !document.hidden &&
+        !p.still &&
+        !p.paused &&
+        performance.now() - lastInput < IDLE_MS
+      )
     }
 
     const newFlake = (speed: readonly number[], anywhere: boolean): Flake => ({
@@ -760,6 +766,7 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
     }
     start()
     refind = window.setInterval(() => {
+      if (!moving()) return
       findLedges()
       redraw()
     }, 1000)
@@ -778,5 +785,5 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
     return cleanup
   }, [])
 
-  return <div ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60]" />
+  return <div ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 z-[35]" />
 }

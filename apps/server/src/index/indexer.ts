@@ -14,6 +14,7 @@ export interface Entry {
 export interface GitReader {
   listAll(space: string): Promise<Entry[]>
   readFile(space: string, path: string, ref?: string): Promise<{ content: string; blobOid: string }>
+  readBlobsBatch?(space: string, oids: readonly string[]): Promise<Map<string, string>>
   headOid(space: string): Promise<string>
 }
 
@@ -40,9 +41,32 @@ export class Indexer {
       this.#index.reindexSpace(space, [])
       return
     }
-    const entries = await this.#git.listAll(space)
-    const paths = entries.filter((e) => e.type === 'file' && isIndexable(e.path)).map((e) => e.path)
-    const { found } = await this.#readMany(space, paths)
+    const entries = (await this.#git.listAll(space)).filter(
+      (e) => e.type === 'file' && isIndexable(e.path),
+    )
+    let found: IndexFile[]
+    if (this.#git.readBlobsBatch && entries.every((e) => typeof e.oid === 'string')) {
+      const oids = entries.map((e) => e.oid as string)
+      const blobs = await this.#git.readBlobsBatch(space, oids)
+      found = []
+      const fallback: string[] = []
+      for (const e of entries) {
+        const oid = e.oid as string
+        const content = blobs.get(oid)
+        if (content !== undefined) found.push({ path: e.path, content, blobOid: oid })
+        else fallback.push(e.path)
+      }
+      if (fallback.length > 0) {
+        found.push(...(await this.#readMany(space, fallback)).found)
+      }
+    } else {
+      found = (
+        await this.#readMany(
+          space,
+          entries.map((e) => e.path),
+        )
+      ).found
+    }
     this.#index.reindexSpace(space, found)
     this.#index.setSyncState(space, head)
   }

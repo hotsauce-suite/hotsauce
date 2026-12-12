@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import java.security.InvalidKeyException
 import java.security.KeyStore
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import javax.crypto.AEADBadTagException
@@ -30,9 +31,10 @@ class TokenVault(context: Context) {
             } catch (e: Exception) {
                 // A key lost to a restore on another phone, or a token sealed by another key: it
                 // can never be read again, so connect again. Anything else may pass: keep it.
-                if (e is AEADBadTagException || e is KeyPermanentlyInvalidatedException ||
-                    e is IllegalArgumentException
-                ) {
+                if (e is KeyPermanentlyInvalidatedException || e is InvalidKeyException) {
+                    runCatching { deleteKey() }
+                    prefs.edit().remove(KEY_TOKEN).apply()
+                } else if (e is AEADBadTagException || e is IllegalArgumentException) {
                     prefs.edit().remove(KEY_TOKEN).apply()
                 }
                 null
@@ -43,11 +45,27 @@ class TokenVault(context: Context) {
                 prefs.edit().remove(KEY_TOKEN).apply()
                 return
             }
-            val cipher = Cipher.getInstance(TRANSFORM)
-            cipher.init(Cipher.ENCRYPT_MODE, key())
-            val sealed = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-            prefs.edit().putString(KEY_TOKEN, Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
+            try {
+                sealAndStore(value)
+            } catch (e: Exception) {
+                if (e is KeyPermanentlyInvalidatedException || e is InvalidKeyException) {
+                    runCatching { deleteKey() }
+                    runCatching { sealAndStore(value) }
+                }
+            }
         }
+
+    private fun sealAndStore(value: String) {
+        val cipher = Cipher.getInstance(TRANSFORM)
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val sealed = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        prefs.edit().putString(KEY_TOKEN, Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
+    }
+
+    private fun deleteKey() {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (store.containsAlias(ALIAS)) store.deleteEntry(ALIAS)
+    }
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

@@ -111,10 +111,6 @@ Quick notes and checklists on colored cards, with labels, pins and an archive. I
 
 ### Docs
 
-- [Start here](docs/START-HERE.md): the one page to read first if you're new to the code or an AI
-  agent: the apps, the architecture, running and testing, the decisions made and where the ideas
-  came from.
-- [Status](docs/STATUS.md): what each app does today and what it needs.
 Markdown documents with a fast, source-first editor. Several people edit at once, every save is a git
 commit with a readable history, links survive renames, and search covers every space you can see.
 Import Markdown, Word, PowerPoint and HTML files, drop live task lists into a page, download any doc
@@ -159,7 +155,7 @@ tools can all read what you saved. [More in the help center](https://hotsauce.wo
 | **Check-ins** | A question the team answers on a schedule, like "What will you get done this week?". A reminder in each person's time zone, answers by typing or voice, replies, and one summary to your chat room. |
 | **Share pages** | Share a read-only link to a doc, note, meeting, clip or file with your team or someone outside, ending when you choose, or publish a page. |
 | **Clips** | Loom-style screen recordings with your camera in the video, a transcript with speaker names, trimming, one-click Summarize and Action items, speed control and a shared library. |
-| **Dictate** | Hold a key on your Mac, talk, and clean punctuated text lands wherever your cursor is; a warm glow around the window shows it’s listening. Team word lists keep names spelled right. Teach it how names get misheard ("Rajeev" is written "Rajiv"). With no connection, the Mac still types what you say, on the device (without the clean-up). |
+| **Dictate** | Hold a key on your Mac (or tap the mic on your iPhone), talk, and clean punctuated text lands wherever your cursor is; a warm glow around the window shows it’s listening. Team word lists keep names spelled right. Teach it how names get misheard ("Rajeev" is written "Rajiv"). With no connection, the Mac still types what you say, on the device (Cohere Transcribe or Apple, without the clean-up). |
 | **Screenshots** | One shortcut in the Mac app captures an area, a window or the whole screen. Add arrows, numbered steps and redactions, copy the text in the picture, and share a link that deletes itself after 30 days. |
 | **Briefcast** | A five-minute audio briefing each weekday morning: your meetings, what changed and what's due, in your podcast app. |
 
@@ -186,14 +182,15 @@ up in Hotsauce and answers there (Settings → Workspace → Claude in chat, on 
 Conversations are private to each person. Admins pick the model (Claude Sonnet or Opus), see each
 person’s use this month, and can set a monthly limit, in Settings → AI.
 
-### On your Mac and in Chrome
+### On your Mac, phone and in Chrome
 
 - **The Mac app** ([download](https://hotsauce.work/download/mac), macOS 14 or later) is the whole
   suite in its own window, plus what only a Mac can do: Dictate in any app, the Meeting detected card
   for calls in call apps and browsers (not Safari), Screenshots, slides full screen on a second display, and PDFs dropped on its icon
   opening in PDF tools. It updates itself in one click.
-- **An Android app** with home-screen widgets (Today at a glance, Tasks, quick capture) is being
-  built; on phones today, install Hotsauce from the browser.
+- **An iPhone app** (`apps/ios`) with a dictation keyboard and **an Android app** (`apps/android`) with
+  home-screen widgets (Today at a glance, Tasks, quick capture) are in the repository; on phones today,
+  you can also install Hotsauce directly from the browser.
 - **The Chrome extension** records a Google Meet tab and saves the page you're on to Links in one
   click. A setup page opens when you install it.
 
@@ -335,8 +332,8 @@ transcription and AI use deterministic fakes unless you set
   doesn't belong in the database.
 - **Your Markdown, untouched.** Hotsauce never reformats files it didn't write, and patches front matter
   in place.
-- **Tested hard.** Every integration test runs against both GitHub and Forgejo, and Playwright drives the
-  main journeys in a real browser.
+- **Tested hard.** Integration tests run against local Git repositories and Forgejo, and Playwright
+  drives the main journeys in a real browser.
 - **Fast by default.** Speed is treated as a requirement, not an afterthought.
 
 ## Docs

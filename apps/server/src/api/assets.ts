@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage } from '../git/index.js'
 import { type AppDeps, type AppEnv, authorOf } from './env.js'
-import { afterCommit } from './save.js'
+import { afterCommit, readablePath } from './save.js'
 import { PathParam, valid } from './validate.js'
 
 export const MAX_ASSET_BYTES = 10 * 1024 * 1024
@@ -52,7 +52,7 @@ export function assetRoutes(deps: AppDeps) {
       return c.json({ path })
     })
     .get('/raw', valid('query', z.object({ path: PathParam })), async (c) => {
-      const { path } = c.req.valid('query')
+      const path = readablePath(c.req.valid('query').path)
       const { content, blobOid } = await git.readBlob(c.req.param('space'), path)
       // The blob id is the content's hash, so a matching ETag means the bytes are unchanged. The
       // URL names a path, whose bytes can change, so the browser revalidates every time (a 304).

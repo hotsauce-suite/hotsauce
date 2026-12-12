@@ -4,6 +4,7 @@
 import { useNavigate } from 'react-router'
 import { boardsApi } from '../api/boards'
 import { notesBus } from '../apps/notes/useNotes'
+import { product } from '../brand/product'
 import { GUIDE_NAMES } from '../guide/guideNames'
 import { boardUrl, DOCS_ROOT, docUrl } from '../lib/paths'
 import { useSeasonalChoice, writeSeasonal } from '../lib/seasons'
@@ -163,10 +164,17 @@ export function useBuiltInCommands({ openShortcuts }: { openShortcuts: () => voi
     ...GUIDE_NAMES.map(
       (entry): Command => ({
         id: `guide-${entry.id}`,
-        title: `What is ${entry.name}? · Hotsauce 101`,
+        title: `What is ${entry.name}? · ${product()} 101`,
         group: 'go',
         icon: 'help',
-        keywords: ['explain', 'learn', 'guide', 'video', 'what is', 'hotsauce 101'],
+        keywords: [
+          'explain',
+          'learn',
+          'guide',
+          'video',
+          'what is',
+          `${product().toLowerCase()} 101`,
+        ],
         typedOnly: true,
         run: () => navigate(`/settings/101#${entry.id}`),
       }),

@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import net from 'node:net'
 import path from 'node:path'
 import { z } from 'zod'
 import { HotsauceError } from '../errors.js'
+import { isPublicAddress } from '../links/fetch.js'
 
 /**
  * Chat rooms that Hotsauce Forms posts new answers to (ARCHITECTURE §21.5). Each room is a
@@ -213,6 +215,14 @@ export class ChatRooms {
     }
     if (!room) return false
     try {
+      const host = new URL(room.url).hostname.replace(/\.+$/, '')
+      const addresses = await this.#resolve(host.replace(/^\[|\]$/g, '')).catch(
+        () => [] as string[],
+      )
+      if (addresses.length === 0 || isPrivateHost(host) || addresses.some(isPrivateHost)) {
+        this.#log(`forms: chat room "${room.name}" points at a private address, not posting`)
+        return false
+      }
       const res = await this.#fetch(room.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -245,7 +255,7 @@ export class ChatRooms {
   }
 }
 
-/** A hostname that names this machine or a private network: localhost, or a private IP literal. */
+/** A hostname that names this machine or a private network: localhost, or a non-public IP literal. */
 export function isPrivateHost(host: string): boolean {
   const h = host
     .replace(/^\[|\]$/g, '')
@@ -259,26 +269,6 @@ export function isPrivateHost(host: string): boolean {
   ) {
     return true
   }
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h)
-  if (v4) {
-    const [a, b] = [Number(v4[1]), Number(v4[2])]
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127)
-    )
-  }
-  if (h.includes(':'))
-    return (
-      h === '::1' ||
-      h === '::' ||
-      /^f[cd]/.test(h) ||
-      /^fe[89ab]/.test(h) ||
-      h.startsWith('::ffff:')
-    )
+  if (net.isIP(h) !== 0) return !isPublicAddress(h)
   return false
 }

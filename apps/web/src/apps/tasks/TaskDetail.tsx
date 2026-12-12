@@ -7,6 +7,7 @@ import { Conversation, commentIdFromHash } from '../../components/comments/Conve
 import { useComments } from '../../components/comments/useComments'
 import { DatePicker } from '../../components/DatePicker'
 import { AttachmentChips, FilePicker } from '../../components/FilePicker'
+import { useFocusTrap } from '../../components/focusTrap'
 import { Icon } from '../../components/Icon'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
@@ -472,7 +473,7 @@ export function TaskDetail(props: TaskDetailProps) {
                   ? 'Ramble (voice)'
                   : source.kind === 'import'
                     ? `Imported from ${source.from === 'todoist' ? 'Todoist' : (source.from ?? 'elsewhere')}`
-                    : 'An agent (MCP)'}
+                    : 'An AI tool'}
               </p>
             )}
           </Row>
@@ -499,6 +500,9 @@ export function TaskDetail(props: TaskDetailProps) {
     </div>
   )
 
+  const sheetRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(sheetRef, { active: props.compact, onEscape: props.onClose })
+
   if (props.compact) {
     // On the body: the shell's main column is its own stacking context, under the tab bar.
     return createPortal(
@@ -510,13 +514,17 @@ export function TaskDetail(props: TaskDetailProps) {
           onClick={props.onClose}
           className="flex-1 cursor-default bg-paper-sunk/60 backdrop-blur-[1px]"
         />
-        <section
+        <div
+          ref={sheetRef}
+          role="dialog"
+          aria-modal="true"
+          tabIndex={-1}
           aria-label="Task"
-          className="task-sheet flex max-h-[85dvh] min-h-[50dvh] flex-col rounded-t-2xl border-t border-ash bg-paper pb-[env(safe-area-inset-bottom)] shadow-float"
+          className="task-sheet flex max-h-[85dvh] min-h-[50dvh] flex-col rounded-t-2xl border-t border-ash bg-paper pb-[env(safe-area-inset-bottom)] shadow-float outline-none"
         >
           <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-ash-strong/70" aria-hidden="true" />
           {body}
-        </section>
+        </div>
       </div>,
       document.body,
     )

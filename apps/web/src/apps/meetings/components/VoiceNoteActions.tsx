@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { meetingsApi } from '../../../api/meetings'
 import { tasksApi } from '../../../api/tasks'
+import { useConfirm } from '../../../components/ConfirmDialog'
 import { Icon } from '../../../components/Icon'
 import type { DocumentHandle } from '../../../hooks/useDocument'
 import { markdownForCopy } from '../../../lib/copyNote'
@@ -27,6 +28,7 @@ export function VoiceNoteActions({
   const { notify } = useSession()
   const navigate = useNavigate()
   const [busy, setBusy] = useState<'tasks' | 'delete' | null>(null)
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
   const text = () => markdownForCopy(doc.getText())
@@ -87,7 +89,13 @@ export function VoiceNoteActions({
   }
 
   const remove = async () => {
-    if (!window.confirm('Delete this voice note, its transcript and any kept audio?')) return
+    const ok = await confirm({
+      title: 'Delete this voice note?',
+      message: 'Its transcript and any kept audio will also be deleted.',
+      confirmLabel: 'Delete',
+      danger: true,
+    })
+    if (!ok) return
     setBusy('delete')
     try {
       await meetingsApi.deleteNote(space, path)
@@ -136,6 +144,7 @@ export function VoiceNoteActions({
         <Icon name="trash" />
         {busy === 'delete' ? 'Deleting…' : 'Delete'}
       </button>
+      {confirmDialog}
     </div>
   )
 }

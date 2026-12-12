@@ -68,12 +68,26 @@ const limitBookingBody = bodyLimit({
 })
 
 /**
- * The booker's address for rate limits: Fly's proxy sets fly-client-ip (the instance isn't
- * behind Cloudflare). IPv6 counts per /64, since one home or host holds a whole /64.
+ * The visitor's address for rate limits: Cloudflare's edge sets cf-connecting-ip, Fly's proxy
+ * sets fly-client-ip, and self-hosted proxies set x-forwarded-for. IPv6 counts per /64, since one
+ * home or host holds a whole /64.
  */
-export function clientIp(header: (name: string) => string | undefined): string | null {
-  const ip =
-    header('fly-client-ip')?.trim() || header('x-forwarded-for')?.split(',')[0]?.trim() || null
+export function clientIp(
+  header: (name: string) => string | undefined,
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  let ip: string | null
+  if (env.HOTSAUCE_PLATFORM === 'cloudflare') {
+    ip = header('cf-connecting-ip')?.trim() || null
+  } else if (env.FLY_APP_NAME) {
+    ip = header('fly-client-ip')?.trim() || null
+  } else {
+    ip =
+      header('fly-client-ip')?.trim() ||
+      header('cf-connecting-ip')?.trim() ||
+      header('x-forwarded-for')?.split(',')[0]?.trim() ||
+      null
+  }
   if (!ip?.includes(':')) return ip
   const [head = '', tail = ''] = ip.toLowerCase().split('::')
   const left = head ? head.split(':') : []

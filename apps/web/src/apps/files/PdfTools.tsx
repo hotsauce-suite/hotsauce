@@ -18,8 +18,9 @@ import {
 } from '../../lib/pdf/tools'
 import { primaryButton, secondaryButton } from '../meetings/components/common'
 import { filesBus } from './bus'
+import { isPdfFile, type PdfTab } from './pdfTypes'
 
-export type PdfTab = 'pages' | 'split' | 'shrink' | 'searchable' | 'redact'
+export { isPdfFile, type PdfTab }
 
 const TABS: Array<{ id: PdfTab; label: string }> = [
   { id: 'pages', label: 'Pages' },
@@ -28,9 +29,6 @@ const TABS: Array<{ id: PdfTab; label: string }> = [
   { id: 'searchable', label: 'Make searchable' },
   { id: 'redact', label: 'Redact' },
 ]
-
-export const isPdfFile = (f: { mime: string; preview?: string }) =>
-  f.mime === 'application/pdf' || f.preview === 'pdf'
 
 interface Source {
   name: string

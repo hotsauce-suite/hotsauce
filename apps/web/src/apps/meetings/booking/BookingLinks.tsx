@@ -12,6 +12,7 @@ import {
 import { HotsauceApiError } from '../../../api/client'
 import { useAuthState } from '../../../auth/AuthContext'
 import { product } from '../../../brand/product'
+import { useConfirm } from '../../../components/ConfirmDialog'
 import { Icon } from '../../../components/Icon'
 import { MeetingsPageHeader, primaryButton, secondaryButton } from '../components/common'
 
@@ -229,6 +230,7 @@ function LinkCard({
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const { confirm, dialog: confirmDialog } = useConfirm()
   return (
     <li
       data-testid="booking-link"
@@ -291,7 +293,13 @@ function LinkCard({
           disabled={deleting}
           className={`${secondaryButton} h-9`}
           onClick={async () => {
-            if (!window.confirm(`Delete “${link.title}”? Its link stops working.`)) return
+            const ok = await confirm({
+              title: `Delete “${link.title}”?`,
+              message: 'Its booking link stops working.',
+              confirmLabel: 'Delete',
+              danger: true,
+            })
+            if (!ok) return
             setDeleting(true)
             try {
               await bookingApi.remove(link.slug, link.blobOid)
@@ -311,6 +319,7 @@ function LinkCard({
           {error}
         </p>
       ) : null}
+      {confirmDialog}
     </li>
   )
 }

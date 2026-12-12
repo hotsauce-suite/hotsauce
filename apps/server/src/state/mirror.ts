@@ -18,6 +18,9 @@ const SKIP_DIRS = new Set([
   'kept-audio',
   'clips/uploads',
   'clips/work',
+  'clips/compose',
+  'clips/edit',
+  'downloads',
   'file-uploads',
   '.state-tmp',
   // Backups' staging folder (backup/snapshot.ts): large, temporary, and already off-site.
@@ -183,6 +186,7 @@ export class StateMirror {
     const tmp = path.join(tmpDir, `${sha(Buffer.from(key)).slice(0, 16)}.sqlite`)
     const db = new Database(file, { readonly: true, fileMustExist: true })
     try {
+      db.pragma('busy_timeout = 5000')
       await db.backup(tmp)
     } finally {
       db.close()

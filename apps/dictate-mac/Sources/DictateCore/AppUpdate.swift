@@ -168,7 +168,6 @@ public enum AppUpdate {
             if case .failure(let failure) = copied { return .failure(failure) }
             return .failure(.copy)
         }
-        _ = await run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
         guard let info = BundleInfo(app: app) else {
             try? files.removeItem(at: app)
             return .failure(.noApp)
@@ -181,6 +180,7 @@ public enum AppUpdate {
             try? files.removeItem(at: app)
             return .failure(.signature)
         }
+        _ = await run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
         return .success(Staged(app: app, version: info.version, build: info.build))
     }
 

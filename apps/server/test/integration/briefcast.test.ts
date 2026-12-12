@@ -135,6 +135,16 @@ async function writeDoc(space: string, path: string, content: string, as: string
   await api('PUT', `/api/spaces/${space}/file`, { as, json: { path, content } })
 }
 
+async function seedLink(space: string, path: string, content: string, as: string) {
+  const name = as.split('@')[0] ?? 'Member'
+  await services.git.commit(space, {
+    changes: [{ path, content }],
+    author: { name, email: as },
+    message: 'links: seed test fixture',
+  })
+  await services.syncer.afterHeadChanged(space)
+}
+
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 describe('briefcast', () => {
@@ -309,25 +319,25 @@ describe('briefcast', () => {
       '01JC0000000000000000000003',
       '01JC0000000000000000000004',
     ]
-    await writeDoc(
+    await seedLink(
       'alice',
       `links/${ids[0]}.md`,
       link(ids[0] as string, 'Mirror life', at(20), ALICE),
       ALICE,
     )
-    await writeDoc(
+    await seedLink(
       'alice',
       `links/${ids[1]}.md`,
       link(ids[1] as string, 'Gene drives', at(120), ALICE),
       ALICE,
     )
-    await writeDoc(
+    await seedLink(
       'alice',
       `links/${ids[2]}.md`,
       link(ids[2] as string, 'Old done', at(130), ALICE, true),
       ALICE,
     )
-    await writeDoc(
+    await seedLink(
       'team',
       `links/${ids[3]}.md`,
       link(ids[3] as string, 'Bobs pick', at(5), BOB),
@@ -347,7 +357,7 @@ describe('briefcast', () => {
 
     now = new Date('2026-11-17T10:00:00Z') // Tuesday: only the last day, no unread list
     const fresh = '01JC0000000000000000000005'
-    await writeDoc('alice', `links/${fresh}.md`, link(fresh, 'Fresh read', at(2), ALICE), ALICE)
+    await seedLink('alice', `links/${fresh}.md`, link(fresh, 'Fresh read', at(2), ALICE), ALICE)
     await api('POST', '/api/briefcast/refresh', { json: { tz: 'UTC', force: true } })
     expect(lastPrompt()).toContain('<link status="saved" title="Fresh read"')
     expect(lastPrompt()).not.toContain('Gene drives')
@@ -376,7 +386,7 @@ describe('briefcast', () => {
       'Text',
       '',
     ].join('\n')
-    await writeDoc('team', `links/${id}.md`, text, ALICE)
+    await seedLink('team', `links/${id}.md`, text, ALICE)
     await api('POST', '/api/briefcast/refresh', { json: { tz: 'UTC' } })
     const prompt = lastPrompt()
     expect(prompt).toContain('<highlight note="use this">the part I cared about</highlight>')

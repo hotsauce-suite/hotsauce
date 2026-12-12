@@ -13,7 +13,7 @@
   --ink: #2a221d;
   --ink-soft: #5b4e44;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235b4e44' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
-  --ink-faint: #8c7c6e;
+  --ink-faint: #6b5d52;
   /* AI-written lines in a meeting note: quieter than the member's own words, still readable. */
   --ink-ai: #75675c;
 
@@ -35,7 +35,7 @@
   --code-keyword: #a3361a;
   --code-string: #56702b;
   --code-number: #96570f;
-  --code-comment: #978676;
+  --code-comment: #6c5e51;
   --code-function: #84461f;
   --code-type: #3c6670;
   --code-property: #6a4c2a;
@@ -60,7 +60,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme="light"]):not([data-scheme="light"]) {
     color-scheme: dark;
 
     --paper: #1d1815;
@@ -71,7 +71,7 @@
     --ink: #ede3d6;
     --ink-soft: #c1b2a2;
     --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23c1b2a2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
-    --ink-faint: #8d7d6f;
+    --ink-faint: #9b8b7c;
     --ink-ai: #a89888;
 
     --ember: #ff6a3d;
@@ -91,7 +91,7 @@
     --code-keyword: #ff8a5c;
     --code-string: #b6cf7c;
     --code-number: #f0b866;
-    --code-comment: #85766a;
+    --code-comment: #9a8b7d;
     --code-function: #f2c48d;
     --code-type: #8ec3c9;
     --code-property: #e2b78c;
@@ -101,7 +101,8 @@
   }
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+:root[data-scheme="dark"] {
   color-scheme: dark;
 
   --paper: #1d1815;
@@ -112,7 +113,7 @@
   --ink: #ede3d6;
   --ink-soft: #c1b2a2;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23c1b2a2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
-  --ink-faint: #8d7d6f;
+  --ink-faint: #9b8b7c;
   --ink-ai: #a89888;
 
   --ember: #ff6a3d;
@@ -132,7 +133,7 @@
   --code-keyword: #ff8a5c;
   --code-string: #b6cf7c;
   --code-number: #f0b866;
-  --code-comment: #85766a;
+  --code-comment: #9a8b7d;
   --code-function: #f2c48d;
   --code-type: #8ec3c9;
   --code-property: #e2b78c;

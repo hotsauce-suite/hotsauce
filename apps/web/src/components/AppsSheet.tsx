@@ -19,6 +19,7 @@ import { useMusic } from '../music/useMusic'
 import { useSession } from '../state/session'
 import { AppSearch, GroupedApps } from './AppGroups'
 import { AccountHeader, appHref, itemClass, useFeedbackEnabled } from './AppRail'
+import { useFocusTrap } from './focusTrap'
 import { Icon, type IconName } from './Icon'
 import { TileIcon } from './Launcher'
 import { usePinDrag } from './usePinDrag'
@@ -116,8 +117,6 @@ function AppsSheet({
   const ref = useRef<HTMLDivElement>(null)
   const drag = useRef<{ start: number; id: number } | null>(null)
   const [offset, setOffset] = useState(0)
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
   const [editing, setEditing] = useState(false)
   const [query, setQuery] = useState('')
   const waiting = useForYou().view.unseen
@@ -125,15 +124,8 @@ function AppsSheet({
   const onFeedback = location.pathname === '/feedback'
   const onSettings = location.pathname === '/settings' || location.pathname.startsWith('/settings/')
 
-  useEffect(() => {
-    // The first app, not the Edit tab bar button above it.
-    ref.current?.querySelector<HTMLElement>('a')?.focus()
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) onCloseRef.current()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  // The first app, not the Edit tab bar button above it.
+  useFocusTrap(ref, { onEscape: onClose, initialFocus: 'a' })
 
   const tile =
     'flex min-w-0 flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 text-[0.6875rem] leading-tight font-medium'
@@ -153,10 +145,11 @@ function AppsSheet({
         ref={ref}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-label="All apps"
         data-testid="apps-sheet"
         style={offset > 0 ? { transform: `translateY(${offset}px)` } : undefined}
-        className="relative flex max-h-[85%] flex-col rounded-t-2xl border-t border-ash bg-paper-raised shadow-float"
+        className="relative flex max-h-[85%] flex-col rounded-t-2xl border-t border-ash bg-paper-raised shadow-float outline-none"
       >
         {/* Drag the handle down to close, as on Android and iPhone sheets. */}
         <div

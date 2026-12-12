@@ -345,7 +345,13 @@ function prepareStatements(db: Database.Database) {
         id = excluded.id, kind = excluded.kind, title = excluded.title, body = excluded.body,
         mtime = CASE WHEN files.blob_oid = excluded.blob_oid THEN files.mtime ELSE excluded.mtime END,
         blob_oid = excluded.blob_oid, size = excluded.size,
-        frontmatter = excluded.frontmatter, body_line = excluded.body_line`),
+        frontmatter = excluded.frontmatter, body_line = excluded.body_line
+      WHERE files.blob_oid <> excluded.blob_oid
+         OR files.kind <> excluded.kind
+         OR files.title <> excluded.title
+         OR files.id IS NOT excluded.id
+         OR files.frontmatter IS NOT excluded.frontmatter
+         OR files.body_line <> excluded.body_line`),
     deleteFile: db.prepare<[string, string]>('DELETE FROM files WHERE space = ? AND path = ?'),
     deleteSpace: db.prepare<[string]>('DELETE FROM files WHERE space = ?'),
     spacePaths: db.prepare<[string], { path: string }>('SELECT path FROM files WHERE space = ?'),

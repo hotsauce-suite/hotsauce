@@ -20,7 +20,8 @@ export function PropertiesPanel({
       <div className="p-4">
         {properties.length === 0 ? (
           <p className="text-sm text-ink-faint">
-            No properties yet. Add YAML frontmatter at the top of the doc to set some.
+            No properties yet. Add a header block at the top of the doc (between --- lines) to set
+            some.
           </p>
         ) : (
           <dl className="grid grid-cols-[minmax(5rem,auto)_1fr] gap-x-4 gap-y-2.5 text-sm">

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Navigate,
   Outlet,
@@ -43,6 +43,7 @@ import { SessionProvider, useSession } from '../state/session'
 import { forgetDeletedTheme } from './AppearanceSettings'
 import { AppRail, rememberAppLocation } from './AppRail'
 import { AssistantHost } from './assistant/AssistantHost'
+import { useFocusTrap } from './focusTrap'
 import { Icon } from './Icon'
 import { InstallBar } from './InstallBar'
 import { OfflineBar, OfflineEmpty } from './Offline'
@@ -136,7 +137,9 @@ function ShellLayout() {
   const activeSpace = params.space ?? null
   const activePath = decodePath(params['*'])
   const { setSpace } = session
-  const app = appForPath(location.pathname)
+  const owner = ownerOfPath(location.pathname)
+  const app = owner ?? appForPath(location.pathname)
+  const hasSidebar = owner !== undefined && owner.sidebar !== false
   const live = useLive()
   const openedOffline = useOpenedOffline() && !opensOffline(location.pathname)
   // The voice notes page shows its own recording, and what any other meeting is doing.
@@ -292,22 +295,12 @@ function ShellLayout() {
       <div className="flex min-h-0 flex-1">
         {compact ? (
           drawerOpen ? (
-            <div className="fixed inset-0 z-40 flex">
-              <div className="h-full w-[min(85vw,var(--sidebar-width))] shadow-float">
-                {sidebar}
-              </div>
-              <button
-                type="button"
-                aria-label="Close sidebar"
-                onClick={() => setDrawerOpen(false)}
-                className="flex-1 bg-paper-sunk/60 backdrop-blur-[1px]"
-              />
-            </div>
+            <MobileDrawer onClose={() => setDrawerOpen(false)}>{sidebar}</MobileDrawer>
           ) : null
         ) : (
           <>
             <AppRail orientation="vertical" onShortcuts={() => setShortcutsOpen(true)} />
-            {app.sidebar === false ? null : sidebarHidden ? (
+            {!hasSidebar ? null : sidebarHidden ? (
               // ⌘\ hid it: a slim strip brings it back for anyone without the key.
               <button
                 type="button"
@@ -375,7 +368,7 @@ function ShellLayout() {
 
       <div
         aria-live="polite"
-        className={`pointer-events-none fixed right-4 z-50 flex max-w-sm flex-col gap-2 ${compact ? 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))]' : 'bottom-4'}`}
+        className={`pointer-events-none fixed right-4 z-50 flex max-w-sm flex-col gap-2 ${compact ? 'bottom-[calc(8.25rem+env(safe-area-inset-bottom))]' : 'bottom-18'}`}
       >
         {session.notices.map((notice) => (
           <div
@@ -394,6 +387,32 @@ function ShellLayout() {
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+function MobileDrawer({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null)
+  useFocusTrap(panel, { onEscape: onClose })
+  return (
+    <div className="fixed inset-0 z-40 flex">
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        aria-label="Sidebar"
+        className="h-full w-[min(85vw,var(--sidebar-width))] shadow-float outline-none"
+      >
+        {children}
+      </div>
+      <button
+        type="button"
+        aria-label="Close sidebar"
+        tabIndex={-1}
+        onClick={onClose}
+        className="flex-1 bg-paper-sunk/60 backdrop-blur-[1px]"
+      />
     </div>
   )
 }

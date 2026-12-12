@@ -6,7 +6,7 @@
  */
 import { Container } from '@cloudflare/containers'
 import { alwaysOn, containerEnv, STATE_HOST } from './container-env.js'
-import { handleState, type StateBucket } from './state-gateway.js'
+import { handleState, type StateBucket, stateTokenOf } from './state-gateway.js'
 
 interface Env {
   HOTSAUCE: DurableObjectNamespace<HotsauceServer>
@@ -27,7 +27,8 @@ export class HotsauceServer extends Container<Env> {
   // library's ContainerProxy (exported below) would never find the handler.
   static {
     HotsauceServer.outboundByHost = {
-      [STATE_HOST]: (request: Request, env: Env) => handleState(request, env.STATE),
+      [STATE_HOST]: async (request: Request, env: Env) =>
+        handleState(request, env.STATE, await stateTokenOf(env)),
     }
   }
 
@@ -49,7 +50,8 @@ export class HotsauceServer extends Container<Env> {
    * object would otherwise start it with none (no state store, no master key).
    */
   async ensureStarted(seen: string | null): Promise<void> {
-    this.envVars = containerEnv(this.env, await this.#origin(seen))
+    const token = await stateTokenOf(this.env)
+    this.envVars = containerEnv(this.env, await this.#origin(seen), token)
     if (this.ctx.container?.running) return
     await this.startAndWaitForPorts({
       ports: PORT,

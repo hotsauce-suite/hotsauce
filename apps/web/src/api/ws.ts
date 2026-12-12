@@ -41,14 +41,30 @@ export class HotsauceSocket {
   private readonly reconnect = new Set<() => void>()
   private readonly macApp = new Set<(event: MacAppEvent) => void>()
 
+  private readonly onWake = () => {
+    if (this.stopped || this.socket) return
+    if (typeof document !== 'undefined' && document.hidden) return
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+    }
+    this.attempts = 0
+    this.connect()
+  }
+
   start(): void {
     if (!this.stopped) return
     this.stopped = false
+    if (typeof window !== 'undefined') window.addEventListener('online', this.onWake)
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onWake)
     this.connect()
   }
 
   stop(): void {
     this.stopped = true
+    if (typeof window !== 'undefined') window.removeEventListener('online', this.onWake)
+    if (typeof document !== 'undefined')
+      document.removeEventListener('visibilitychange', this.onWake)
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
     const socket = this.socket
@@ -84,9 +100,14 @@ export class HotsauceSocket {
     this.socket = socket
     socket.addEventListener('open', () => void this.authenticate(socket))
     socket.addEventListener('message', (event) => this.handle(event.data))
-    socket.addEventListener('close', () => {
+    socket.addEventListener('close', (event) => {
       if (this.socket !== socket) return
       this.socket = null
+      // Rejected credentials won't succeed on retry; wait until sign-in restarts the socket.
+      if (event.code === AUTH_FAILED_CLOSE_CODE) {
+        this.stop()
+        return
+      }
       this.scheduleReconnect()
     })
   }
@@ -103,9 +124,13 @@ export class HotsauceSocket {
 
   private scheduleReconnect(): void {
     if (this.stopped) return
-    const delay = Math.min(MAX_BACKOFF_MS, 500 * 2 ** this.attempts)
+    const base = Math.min(MAX_BACKOFF_MS, 500 * 2 ** this.attempts)
+    const delay = Math.round(base * (0.75 + Math.random() * 0.5))
     this.attempts += 1
-    this.timer = setTimeout(() => this.connect(), delay)
+    this.timer = setTimeout(() => {
+      this.timer = null
+      this.connect()
+    }, delay)
   }
 
   private handle(data: unknown): void {

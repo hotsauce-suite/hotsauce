@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { HotsauceError } from '../errors.js'
 import { parseRange } from './clips.js'
 import type { AppDeps, AppEnv } from './env.js'
-import { viaFor } from './tokens.js'
+import { sessionOnly, viaFor } from './tokens.js'
 import { valid } from './validate.js'
 
 /** The private podcast feed and its audio: reached without a session (the token is the key). */
@@ -23,7 +23,9 @@ export function briefcastRoutes(deps: Pick<AppDeps, 'briefcasts'>) {
       .get('/', valid('query', z.object({ tz: Zone })), async (c) => {
         const principal = c.get('principal')
         await briefcasts.touch(principal, c.req.valid('query').tz)
-        return c.json(await briefcasts.overview(principal))
+        const overview = await briefcasts.overview(principal)
+        // A podcast feed URL is an unauthenticated secret that outlives token revocation.
+        return c.json(principal.via ? { ...overview, feedUrl: null } : overview)
       })
       /** Makes today's episode now, even if one exists. */
       .post('/refresh', valid('json', z.object({ tz: Zone }).default({})), async (c) => {
@@ -41,10 +43,10 @@ export function briefcastRoutes(deps: Pick<AppDeps, 'briefcasts'>) {
       })
       /** A new private feed URL; any earlier one stops working. */
       .post('/feed', async (c) =>
-        c.json({ feedUrl: await briefcasts.makeFeed(c.get('principal')) }),
+        c.json({ feedUrl: await briefcasts.makeFeed(sessionOnly(c.get('principal'))) }),
       )
       .delete('/feed', async (c) => {
-        await briefcasts.removeFeed(c.get('principal'))
+        await briefcasts.removeFeed(sessionOnly(c.get('principal')))
         return c.body(null, 204)
       })
       .get('/feed/:file', async (c) => {

@@ -99,7 +99,8 @@ private fun TasksBody(connected: Boolean, summary: TodaySummary?) {
         Spacer(GlanceModifier.height(6.dp))
         when {
             summary == null -> Text("Loading…", style = soft)
-            today == null || today.tasks.isEmpty() -> Text("Nothing due today", style = soft)
+            today == null -> Text("Tap ↻ to refresh", style = soft)
+            today.tasks.isEmpty() -> Text("Nothing due today", style = soft)
             else -> {
                 val shown = today.tasks.take(if (size.height >= TasksWidget.TALL.height) 6 else 2)
                 shown.forEach { t ->

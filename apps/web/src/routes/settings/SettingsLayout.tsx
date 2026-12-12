@@ -119,7 +119,7 @@ export default function SettingsLayout() {
 
   return (
     <>
-      <MeetingsPageHeader title="Settings" />
+      <MeetingsPageHeader title="Settings" menu={false} />
       <div ref={pane} className="min-h-0 flex-1 overflow-y-auto" data-testid="settings-scroll">
         <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-x-10 px-4 pt-4 pb-24 md:grid-cols-[13rem_minmax(0,1fr)] md:px-6 md:pt-10">
           {/* Beside the page, the menu and the help strip are one column that stays put while the
@@ -202,7 +202,7 @@ function Group({ pages }: { pages: SettingsPage[] }) {
             }`
           }
         >
-          {page.label}
+          {page.id === 'guide' ? `${product()} 101` : page.label}
         </NavLink>
       ))}
     </>

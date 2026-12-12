@@ -97,3 +97,8 @@ export function feedbackEnabled(): Promise<boolean> {
   )
   return enabledOnce
 }
+
+/** Clears the cached status between tests so per-test MSW overrides take effect. */
+export function resetFeedbackForTests(): void {
+  enabledOnce = null
+}

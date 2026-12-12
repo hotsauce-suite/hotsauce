@@ -36,6 +36,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 WidgetApi.Result.Disconnected -> {
                     vault.token = null
                     SummaryStore(ctx).summary = null
+                    cancel(ctx)
                 }
                 is WidgetApi.Result.Failed -> {} // keep the last good summary (R8)
             }

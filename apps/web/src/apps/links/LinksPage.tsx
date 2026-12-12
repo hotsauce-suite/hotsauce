@@ -171,8 +171,9 @@ export default function LinksPage() {
   })
   useShortcut('links.original', () => {
     const l = focusedLink()
-    if (!l?.url) return false
-    window.open(l.url, '_blank', 'noopener')
+    const href = l?.url ? webUrl(l.url) : null
+    if (!href) return false
+    window.open(href, '_blank', 'noopener')
   })
 
   const retry = async (l: LinkView) => {

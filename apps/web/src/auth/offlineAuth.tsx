@@ -9,6 +9,7 @@ import { setAuthHeaders, setUnauthorizedHandler } from '../api/client'
 import type { AuthMode } from '../api/types'
 import { isOnline, onBackOnline } from '../lib/connection'
 import {
+  clearBrowserSessionData,
   forgetMember,
   rememberedMember,
   setOfflineSession,
@@ -78,6 +79,7 @@ export function OfflineAuthProvider({
   const signOut = useCallback(() => {
     setSignOutPending(true)
     forgetMember()
+    clearBrowserSessionData()
     setMember(null)
   }, [])
 

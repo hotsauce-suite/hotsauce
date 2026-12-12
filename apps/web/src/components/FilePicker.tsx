@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { type DriveFile, type FolderListing, filesApi, formatBytes } from '../api/files'
 import { startUploads } from '../apps/files/uploads'
 import { useSession } from '../state/session'
+import { useConfirm } from './ConfirmDialog'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 
@@ -29,6 +30,7 @@ export function FilePicker({
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const { confirm, dialog: confirmDialog } = useConfirm()
 
   useEffect(() => {
     let cancelled = false
@@ -53,9 +55,11 @@ export function FilePicker({
 
   const pick = async (file: DriveFile) => {
     if (needsShareLink(file, targetSpace) && !file.shareUrl) {
-      const ok = window.confirm(
-        `Attaching ${file.name} turns on its share link, so everyone who can open this page can open the file.`,
-      )
+      const ok = await confirm({
+        title: `Turn on share link for ${file.name}?`,
+        message: 'Everyone who can open this page will be able to open the file.',
+        confirmLabel: 'Attach',
+      })
       if (!ok) return
     }
     setBusy(file.name)
@@ -199,6 +203,7 @@ export function FilePicker({
           />
         </div>
       </div>
+      {confirmDialog}
     </Dialog>
   )
 }

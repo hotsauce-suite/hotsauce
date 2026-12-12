@@ -32,8 +32,11 @@ async function productName(): Promise<string> {
   return (await getServer())?.name ?? DEFAULT_NAME
 }
 
+const BADGE_COLOR = '#c63d19'
+
 function markTab(tabId: number, url: string | undefined): void {
   const onCall = meetCode(url) !== null
+  if (onCall) void chrome.action.setBadgeBackgroundColor({ tabId, color: BADGE_COLOR })
   void chrome.action.setBadgeText({ tabId, text: onCall ? ' ' : '' })
   void productName().then((name) =>
     chrome.action.setTitle({
@@ -172,6 +175,7 @@ async function linkSaved(saveTabId: number, ok: boolean): Promise<void> {
   await chrome.tabs.remove(saveTabId).catch(() => {})
   const tabId = entry.fromTabId
   if (tabId === null) return
+  await chrome.action.setBadgeBackgroundColor({ tabId, color: BADGE_COLOR }).catch(() => {})
   await chrome.action.setBadgeText({ tabId, text: '✓' }).catch(() => {})
   const name = await productName()
   await chrome.action.setTitle({ tabId, title: `Saved to ${name}` }).catch(() => {})
@@ -291,6 +295,13 @@ chrome.runtime.onMessage.addListener((message: WorkerMessage, sender, sendRespon
       // The save page asks before saving on its own: only a tab this worker opened may skip the
       // page's Save button, so another site can't make a signed-in member save something.
       if (message.type === 'may-save') {
+        let pathname = ''
+        try {
+          pathname = sender.url ? new URL(sender.url).pathname : ''
+        } catch {
+          return sendResponse({ ok: false })
+        }
+        if (pathname !== '/links/save') return sendResponse({ ok: false })
         const list = await saveTabs()
         const entry = list.find((s) => s.saveTabId === tabId)
         if (!entry || Date.now() - entry.at > SAVE_TAB_TTL_MS) return sendResponse({ ok: false })

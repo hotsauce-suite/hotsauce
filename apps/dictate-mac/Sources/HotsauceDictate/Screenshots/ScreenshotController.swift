@@ -74,6 +74,7 @@ final class ScreenshotController {
         editor.folder = { [weak self] in self?.folder ?? FileManager.default.homeDirectoryForCurrentUser }
         editor.onSaved = { [weak self] shot, png in self?.saved(shot, png) }
         editor.onFlattened = { [weak self] shot, png in self?.swapClipboard(shot, png) }
+        editor.onCopied = { [weak self] shot, count in self?.copiedCapture = (shot.id, count) }
         editor.createsFiles = { [weak self] in self.map { ScreenshotAfterCapture.load($0.defaults).save } ?? true }
         editor.onClose = { [weak self] shot, document in
             guard let self else { return }

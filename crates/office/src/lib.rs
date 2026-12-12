@@ -126,19 +126,29 @@ fn read_pptx(bytes: &[u8]) -> Result<Deck, String> {
     Ok(deck)
 }
 
+/// Maximum nesting depth for ShapeKind::Group to prevent stack overflow on crafted PPTX files.
+const MAX_GROUP_DEPTH: usize = 64;
+
 /// Pictures used so far: each media id once, in the order slides first use it.
 struct Pictures<'a> {
     pres: &'a Presentation,
+    by_id: HashMap<u32, usize>,
     index: HashMap<u32, usize>,
     out: Vec<MediaOut>,
 }
 
-impl Pictures<'_> {
+impl<'a> Pictures<'a> {
+    fn new(pres: &'a Presentation) -> Self {
+        let by_id = pres.media.iter().enumerate().map(|(i, m)| (m.id.0, i)).collect();
+        Self { pres, by_id, index: HashMap::new(), out: Vec::new() }
+    }
+
     fn add(&mut self, id: craft_pptx::MediaId) -> Option<usize> {
         if let Some(&i) = self.index.get(&id.0) {
             return Some(i);
         }
-        let item = self.pres.media.iter().find(|m| m.id == id)?;
+        let &pos = self.by_id.get(&id.0)?;
+        let item = self.pres.media.get(pos)?;
         if item.link.is_some() || item.data.is_empty() || !is_picture(&item.content_type) {
             return None;
         }
@@ -197,7 +207,7 @@ impl<'a> Context<'a> {
 }
 
 pub fn deck_of(pres: &Presentation) -> Deck {
-    let mut pictures = Pictures { pres, index: HashMap::new(), out: Vec::new() };
+    let mut pictures = Pictures::new(pres);
     let mut deck = Deck::default();
     for slide in &pres.slides {
         if slide.hidden {
@@ -207,7 +217,7 @@ pub fn deck_of(pres: &Presentation) -> Deck {
         let mut out = SlideOut::default();
         let cx = Context { pres, slide };
         for shape in &slide.shapes {
-            shape_into(shape, &mut out, &mut pictures, &cx);
+            shape_into(shape, &mut out, &mut pictures, &cx, 0);
         }
         out.notes = notes_of(&slide.notes);
         deck.slides.push(out);
@@ -227,8 +237,14 @@ fn is_furniture(shape: &Shape) -> bool {
     })
 }
 
-fn shape_into<'a>(shape: &'a Shape, slide: &mut SlideOut, pictures: &mut Pictures, cx: &Context<'a>) {
-    if shape.hidden || is_furniture(shape) {
+fn shape_into<'a>(
+    shape: &'a Shape,
+    slide: &mut SlideOut,
+    pictures: &mut Pictures,
+    cx: &Context<'a>,
+    depth: usize,
+) {
+    if depth > MAX_GROUP_DEPTH || shape.hidden || is_furniture(shape) {
         return;
     }
     if is_title(shape) && slide.title.is_empty() {
@@ -254,7 +270,7 @@ fn shape_into<'a>(shape: &'a Shape, slide: &mut SlideOut, pictures: &mut Picture
     match &shape.kind {
         ShapeKind::Group { children, .. } => {
             for child in children {
-                shape_into(child, slide, pictures, cx);
+                shape_into(child, slide, pictures, cx, depth + 1);
             }
             return;
         }
@@ -423,9 +439,14 @@ pub unsafe extern "C" fn office_free(ptr: *mut u8, len: usize) {
 /// `ptr` must point to `len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn office_read(kind: u32, ptr: *const u8, len: usize) -> u64 {
-    // SAFETY: the caller copied `len` bytes there.
-    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
-    let json = read(kind, bytes).into_bytes().into_boxed_slice();
+    let payload = if ptr.is_null() && len > 0 {
+        serde_json::json!({ "ok": false, "error": "null input buffer" }).to_string()
+    } else {
+        // SAFETY: the caller copied `len` bytes there (or `len == 0`).
+        let bytes = if len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(ptr, len) } };
+        read(kind, bytes)
+    };
+    let json = payload.into_bytes().into_boxed_slice();
     let out_len = json.len();
     let out_ptr = Box::into_raw(json) as *mut u8;
     ((out_ptr as usize as u64) << 32) | out_len as u64

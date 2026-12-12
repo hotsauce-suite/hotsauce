@@ -113,7 +113,10 @@ export default function BriefcastPage() {
             </p>
           ) : null}
           {load.status === 'loading' ? (
-            <div className="h-40 animate-pulse rounded-xl bg-paper-sunk" aria-hidden="true" />
+            <div
+              className="h-40 rounded-xl bg-paper-sunk motion-safe:animate-pulse"
+              aria-hidden="true"
+            />
           ) : load.status === 'error' && load.message ? (
             <p role="alert" className="text-sm text-ink-soft" data-testid="briefcast-missing">
               {load.message}

@@ -303,7 +303,7 @@ export function FlatSnow({ still, heavy, paused }: Props) {
   }, [])
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60]">
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[35]">
       <canvas
         ref={ref}
         data-testid="snowfall"

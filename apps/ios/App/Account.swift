@@ -31,15 +31,17 @@ final class Account {
         self.key = key
     }
 
-    /// Revokes the key on the server (best effort) and forgets it here.
+    /// Revokes the key on the server (best effort) and forgets it here immediately.
     func disconnect() async {
+        let server = self.server
+        let key = self.key
+        forget()
         if let server, let key {
             var request = URLRequest(url: server.appendingPathComponent("api/dictation/devices/self"), timeoutInterval: 15)
             request.httpMethod = "DELETE"
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
             _ = try? await URLSession.shared.data(for: request)
         }
-        forget()
     }
 
     /// The server refused the key: it was disconnected from Settings on the web.

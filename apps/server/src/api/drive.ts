@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import {
   CHUNK_BYTES,
@@ -305,8 +305,7 @@ function sharedView(v: FileView) {
   }
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: Hono's context type varies by route
-function send(c: any, target: LocalMedia): Response {
+function send(c: Context, target: LocalMedia): Response {
   const headers: Record<string, string> = {
     'Content-Type': target.inline ? target.mime : 'application/octet-stream',
     'Accept-Ranges': 'bytes',

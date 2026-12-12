@@ -246,7 +246,7 @@ function createHandlers(
         chatUrl: 'https://chat.example.test',
         signInDomain: 'example.test',
         features: { ai: true, transcription: true },
-        version: '0.8.0',
+        version: import.meta.env.MODE === 'demo' ? '0.97.0' : '0.8.0',
       }),
     ),
 
@@ -271,6 +271,8 @@ function createHandlers(
         updatedAt: null,
       }),
     ),
+
+    http.get('/api/feedback/status', () => HttpResponse.json({ enabled: false })),
 
     http.get('/api/me', async ({ request }) => {
       await wait()
@@ -747,6 +749,64 @@ function createHandlers(
       latencyMs,
       principal,
       meetingCount: (user) => meetings.list(['team', user.handle], {}).length,
+    }),
+  )
+
+  let publicShareLinks = false
+  const shareStates = new Map<
+    string,
+    {
+      token: string
+      url: string
+      link: { anyone: boolean; expiresAt: string | null; ended: boolean }
+    }
+  >()
+  handlers.push(
+    http.get('/api/sharing', ({ request }) => {
+      const user = principal(request)
+      if (user instanceof Response) return user
+      return HttpResponse.json({ publicShareLinks })
+    }),
+    http.put('/api/sharing', async ({ request }) => {
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const body = (await request.json().catch(() => ({}))) as { publicShareLinks?: boolean }
+      if (typeof body.publicShareLinks === 'boolean') publicShareLinks = body.publicShareLinks
+      return HttpResponse.json({ publicShareLinks })
+    }),
+    http.get('/api/shares', ({ request }) => {
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const url = new URL(request.url)
+      const key = `${url.searchParams.get('space') ?? ''}/${url.searchParams.get('path') ?? ''}`
+      return HttpResponse.json(shareStates.get(key) ?? { token: null, url: null, link: null })
+    }),
+    http.post('/api/shares', async ({ request }) => {
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const body = (await request.json().catch(() => ({}))) as {
+        space?: string
+        path?: string
+        on?: boolean
+        anyone?: boolean
+        expiresDays?: number
+      }
+      const key = `${body.space ?? ''}/${body.path ?? ''}`
+      if (!body.on) {
+        shareStates.delete(key)
+        return HttpResponse.json({ token: null, url: null, link: null })
+      }
+      const existing = shareStates.get(key)
+      const token = existing?.token ?? `demo_${Math.random().toString(36).slice(2, 12)}`
+      const days = body.expiresDays === undefined ? 30 : body.expiresDays
+      const expiresAt = days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : null
+      const state = {
+        token,
+        url: `/s/${token}`,
+        link: { anyone: Boolean(body.anyone && publicShareLinks), expiresAt, ended: false },
+      }
+      shareStates.set(key, state)
+      return HttpResponse.json(state)
     }),
   )
 

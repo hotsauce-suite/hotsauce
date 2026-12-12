@@ -13,6 +13,7 @@ import {
 } from '../dictation/index.js'
 import { HotsauceError } from '../errors.js'
 import type { AppDeps, AppEnv } from './env.js'
+import { sessionOnly } from './tokens.js'
 import { valid } from './validate.js'
 
 const WordList = z
@@ -210,9 +211,10 @@ export function dictationRoutes(deps: AppDeps) {
         '/devices',
         valid('query', z.object({ kind: z.enum([...DEVICE_KINDS, 'all']).default('mac') })),
         (c) => {
+          const principal = sessionOnly(c.get('principal'))
           const { kind } = c.req.valid('query')
           const devices = store
-            .listDevices(c.get('principal').userId)
+            .listDevices(principal.userId)
             .filter((d) => kind === 'all' || d.kind === kind)
           return c.json(
             devices.map(({ id, kind, name, createdAt, lastUsedAt, appVersion }) => ({
@@ -238,7 +240,7 @@ export function dictationRoutes(deps: AppDeps) {
           }),
         ),
         (c) => {
-          const principal = c.get('principal')
+          const principal = sessionOnly(c.get('principal'))
           const { name, kind } = c.req.valid('json')
           const { device, token } = store.createDevice(principal, name, kind)
           c.header('Cache-Control', 'no-store')
@@ -258,13 +260,15 @@ export function dictationRoutes(deps: AppDeps) {
       )
       .delete('/devices/:id', (c) => {
         // `self` is the calling device, for a Mac that disconnects or reconnects itself.
-        const id = c.req.param('id') === 'self' ? c.get('deviceId') : c.req.param('id')
+        const isSelf = c.req.param('id') === 'self'
+        const principal = isSelf ? c.get('principal') : sessionOnly(c.get('principal'))
+        const id = isSelf ? c.get('deviceId') : c.req.param('id')
         if (!id)
           throw new HotsauceError(
             'bad_request',
             'Only a connected Mac or phone can disconnect itself',
           )
-        store.revokeDevice(c.get('principal').userId, id)
+        store.revokeDevice(principal.userId, id)
         return c.body(null, 204)
       })
   )

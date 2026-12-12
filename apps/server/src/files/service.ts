@@ -139,7 +139,7 @@ export class Files {
   #first: NodeJS.Timeout | null = null
   #stopping = false
   /** Uploads being finished now, and the last few finished, so a repeat complete is safe. */
-  readonly #completing = new Map<string, Promise<FileView>>()
+  readonly #completing = new Map<string, { owner: string; job: Promise<FileView> }>()
   readonly #completed = new Map<string, { owner: string; space: string; fileId: string }>()
 
   constructor(deps: FilesDeps) {
@@ -388,14 +388,20 @@ export class Files {
    * chunks so it can be retried.
    */
   async completeUpload(principal: Principal, id: string, via?: string): Promise<FileView> {
+    const owner = principal.email.toLowerCase()
     const done = this.#completed.get(id)
-    if (done && done.owner === principal.email.toLowerCase()) {
+    if (done && done.owner === owner) {
       return (await this.#read(done.space, done.fileId)).view
     }
     const running = this.#completing.get(id)
-    if (running) return running
+    if (running) {
+      if (running.owner !== owner) {
+        throw new HotsauceError('not_found', 'That upload isn’t there any more')
+      }
+      return running.job
+    }
     const job = this.#complete(principal, id, via).finally(() => this.#completing.delete(id))
-    this.#completing.set(id, job)
+    this.#completing.set(id, { owner, job })
     return job
   }
 

@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { devNull } from 'node:os'
 
 /** A failed `git` invocation. `exitCode` is null when git could not be spawned or was killed. */
@@ -102,5 +102,58 @@ export function runGitBuffer(
         resolve(stdout)
       },
     )
+  })
+}
+
+/** Runs `git <args>` with `stdin` piped in and collects stdout as a Buffer (e.g. `cat-file --batch`). */
+export function runGitBatch(
+  cwd: string,
+  args: string[],
+  stdin: string,
+  env?: Record<string, string>,
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const child = spawn('git', args, {
+      cwd,
+      env: { ...baseEnv(), ...env },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    const outChunks: Buffer[] = []
+    const errChunks: Buffer[] = []
+    let outBytes = 0
+    let settled = false
+    const fail = (err: Error) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      child.kill('SIGKILL')
+      reject(err)
+    }
+    const timer = setTimeout(() => {
+      fail(new GitError(cwd, args, null, '', `timed out after ${TIMEOUT_MS}ms`))
+    }, TIMEOUT_MS)
+    child.stdout.on('data', (chunk: Buffer) => {
+      outBytes += chunk.length
+      if (outBytes > MAX_BUFFER) {
+        fail(new GitError(cwd, args, null, '', 'stdout maxBuffer exceeded'))
+        return
+      }
+      outChunks.push(chunk)
+    })
+    child.stderr.on('data', (chunk: Buffer) => errChunks.push(chunk))
+    child.on('error', (err) => fail(new GitError(cwd, args, null, '', err.message)))
+    child.on('close', (code) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      if (code !== 0) {
+        const stderr = Buffer.concat(errChunks).toString('utf8')
+        reject(new GitError(cwd, args, code, '', stderr))
+        return
+      }
+      resolve(Buffer.concat(outChunks))
+    })
+    child.stdin.on('error', () => {})
+    child.stdin.end(stdin, 'utf8')
   })
 }

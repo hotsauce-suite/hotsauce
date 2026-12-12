@@ -167,11 +167,11 @@ async function main(): Promise<void> {
   void chrome.storage.local.set({ [TRIED_KEY]: true })
   const button = document.getElementById('take-notes') as HTMLButtonElement
   const tabId = tab.id
-  button.addEventListener('click', () => {
+  button.onclick = () => {
     button.disabled = true
     const message: WorkerMessage = { type: 'take-notes', tabId }
     void chrome.runtime.sendMessage(message).finally(() => window.close())
-  })
+  }
   button.focus()
 }
 

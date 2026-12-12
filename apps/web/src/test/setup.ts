@@ -8,6 +8,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest'
 import { setAuthHeaders, setUnauthorizedHandler } from '../api/client'
+import { resetFeedbackForTests } from '../api/feedback'
 import { hotsauceSocket } from '../api/ws'
 import { resetFolders } from '../apps/meetings/folders/store'
 import { forgetPins } from '../apps/pins'
@@ -68,6 +69,7 @@ afterEach(() => {
   resetBreakSettingsForTests()
   forgetPins()
   forgetForYou()
+  resetFeedbackForTests()
   // A test that cut the network leaves the app "offline"; the next one starts online.
   resetConnectionForTests(async () => true)
 })
