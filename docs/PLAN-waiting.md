@@ -1,11 +1,10 @@
 # Who's waiting on me, with nudges
 
 ## Status
-Building (2026-12-12). Sunflower ideas, idea 2; the owner said yes to the shape on 2026-12-11.
-The five choices below are the recommended answers, put to the owner on 2026-12-12: a reply is a
-comment on the item (or finishing the task); a task with a due date comes back only once that date
-has passed; Nudge posts a set line in one click; the clock starts over after a nudge, with no cap;
-workdays are Monday to Friday in the member's zone.
+Shipped in 0.95.0 (2026-12-12, hotsauce #297), live at Haven the same day. The owner said yes to
+all five choices on 2026-12-12: a reply is a comment on the item (or finishing the task); a task
+with a due date comes back only once that date has passed; Nudge posts a set line in one click; the
+clock starts over after a nudge, with no cap; workdays are Monday to Friday in the member's zone.
 
 ## What
 Two directions of "waiting", worked out from what is already in the team space (comments and
