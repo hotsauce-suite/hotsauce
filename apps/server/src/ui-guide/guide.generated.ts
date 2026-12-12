@@ -890,7 +890,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Switch task layouts',
-        body: 'Open Tasks → Inbox or a project. Choose **View → As List** (⌘⇧1) or **View → As Board** (⌘⇧2).\nThis changes the same preference as the List and Board buttons in Tasks.',
+        body: 'Open Tasks → Inbox or a project. Choose View → As List (⌘⇧1) or View → As Board (⌘⇧2).\nThis changes the same preference as the List and Board buttons in Tasks.',
       },
     ],
   },

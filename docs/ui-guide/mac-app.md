@@ -57,5 +57,5 @@ It updates itself: press Restart to update when it offers. Hotsauce → Check fo
 
 ## Switch task layouts
 
-Open Tasks → Inbox or a project. Choose **View → As List** (⌘⇧1) or **View → As Board** (⌘⇧2).
+Open Tasks → Inbox or a project. Choose View → As List (⌘⇧1) or View → As Board (⌘⇧2).
 This changes the same preference as the List and Board buttons in Tasks.
