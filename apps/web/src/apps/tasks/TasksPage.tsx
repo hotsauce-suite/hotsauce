@@ -541,6 +541,25 @@ export default function TasksPage() {
   const defaultSpace = view.id === 'project' && view.space === spaces.team ? 'team' : 'personal'
   // Dragging a filtered list would reorder around rows that aren't shown.
   const reorderable = isReorderable(view) && !q.trim()
+  const moveCard = (key: string, target: HTMLElement, clientY: number) => {
+    const group = groups.find((g) => !g.shared && g.key === target.dataset.group)
+    if (!group || !space || !reorderable) return
+
+    const task = flat.find((t) => taskKey(t) === key)
+    if (!task || task.space !== space) return
+    const rows = group.tasks.filter((t) => taskKey(t) !== key)
+    const nodes = [...target.querySelectorAll<HTMLElement>('[data-key]')].filter(
+      (n) => n.dataset.key !== key,
+    )
+    const at = nodes.filter((n) => {
+      const rect = n.getBoundingClientRect()
+      return rect.top + rect.height / 2 < clientY
+    }).length
+    const order =
+      orderForMove([...rows, task], rows.length, at) ??
+      (rows.length ? effectiveOrder(rows[rows.length - 1] as TaskView) + 1024 : 1024)
+    patch(task, { section: group.key || null, order })
+  }
   const open = list.tasks?.length ?? 0
   const searching = q.trim() !== ''
   // Under the row: whose project it is, or how many are open. Not while searching, when the
@@ -647,6 +666,42 @@ export default function TasksPage() {
               ) : (
                 <div
                   data-testid={board ? 'task-board' : 'task-groups'}
+                  onPointerDown={(event) => {
+                    if (!board || !reorderable || event.button !== 0 || !event.isPrimary) return
+                    const row = (event.target as Element).closest<HTMLElement>('[data-board-card]')
+                    const key = row?.dataset.key
+                    if (!key || !row) return
+                    const container = event.currentTarget
+                    const { pointerId, clientX, clientY } = event
+                    let dragging = false
+                    const move = (e: PointerEvent) => {
+                      if (e.pointerId !== pointerId) return
+                      if (!dragging && Math.hypot(e.clientX - clientX, e.clientY - clientY) < 5)
+                        return
+                      dragging = true
+                      row.style.pointerEvents = 'none'
+                      row.style.opacity = '0.6'
+                      row.style.transform = `translate(${e.clientX - clientX}px, ${e.clientY - clientY}px)`
+                    }
+                    const end = (e: PointerEvent) => {
+                      if (e.pointerId !== pointerId) return
+                      window.removeEventListener('pointermove', move)
+                      window.removeEventListener('pointerup', end)
+                      window.removeEventListener('pointercancel', end)
+                      if (!dragging) return
+                      const target = document
+                        .elementFromPoint(e.clientX, e.clientY)
+                        ?.closest<HTMLElement>('[data-board-column]')
+                      row.style.pointerEvents = ''
+                      row.style.opacity = ''
+                      row.style.transform = ''
+                      if (e.type === 'pointerup' && target && container.contains(target))
+                        moveCard(key, target, e.clientY)
+                    }
+                    window.addEventListener('pointermove', move)
+                    window.addEventListener('pointerup', end)
+                    window.addEventListener('pointercancel', end)
+                  }}
                   className={
                     board
                       ? 'flex snap-x snap-mandatory items-start gap-4 overflow-x-auto pb-24'
@@ -660,6 +715,7 @@ export default function TasksPage() {
                         aria-label={group.title || title}
                         data-testid="task-group"
                         data-group={group.key}
+                        data-board-column={board && !group.shared ? true : undefined}
                         className={
                           board
                             ? 'min-h-52 w-[min(82vw,20rem)] shrink-0 snap-start rounded-xl bg-paper-sunk p-3'
@@ -680,23 +736,6 @@ export default function TasksPage() {
                             void saveSections({ sections: next })
                             return
                           }
-                          const key = e.dataTransfer.getData('text/x-task-card')
-                          const task = flat.find((t) => taskKey(t) === key)
-                          if (!task || task.space !== space) return
-                          const rows = group.tasks.filter((t) => taskKey(t) !== key)
-                          const nodes = [
-                            ...e.currentTarget.querySelectorAll<HTMLElement>('[data-key]'),
-                          ].filter((n) => n.dataset.key !== key)
-                          const at = nodes.filter((n) => {
-                            const rect = n.getBoundingClientRect()
-                            return rect.top + rect.height / 2 < e.clientY
-                          }).length
-                          const order =
-                            orderForMove([...rows, task], rows.length, at) ??
-                            (rows.length
-                              ? effectiveOrder(rows[rows.length - 1] as TaskView) + 1024
-                              : 1024)
-                          patch(task, { section: group.key || null, order })
                         }}
                       >
                         {space && !q.trim() && !group.shared ? (

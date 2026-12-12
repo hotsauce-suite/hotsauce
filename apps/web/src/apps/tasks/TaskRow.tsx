@@ -50,17 +50,20 @@ export function TaskRow({
   const assignee = task.assignee ? people.find((p) => p.email === task.assignee) : undefined
   return (
     <li
-      draggable={!!board}
-      onDragStart={(e) => {
-        if (board) e.dataTransfer.setData('text/x-task-card', `${task.space}/${task.id}`)
-      }}
+      data-board-card={board ? true : undefined}
       data-testid="task-row"
       data-key={`${task.space}/${task.id}`}
       data-id={task.id}
       data-selected={selected ? 'true' : undefined}
       data-leaving={leaving ? 'true' : undefined}
       data-dragging={dragging ? 'true' : undefined}
-      style={offsetY ? { transform: `translateY(${offsetY}px)` } : undefined}
+      style={
+        board
+          ? { touchAction: 'none', userSelect: 'none', cursor: 'grab' }
+          : offsetY
+            ? { transform: `translateY(${offsetY}px)` }
+            : undefined
+      }
       onPointerDown={onSelect}
       className="task-row group flex items-start gap-2 px-4 py-2.5"
     >
