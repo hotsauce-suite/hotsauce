@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import type { Principal } from '../auth/index.js'
+import { memberEmails, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { findEvent } from '../meetings/calendar/types.js'
 import { coverage, matchMeetEvent, type NoteRef } from '../meetings/index.js'
@@ -82,7 +82,9 @@ export function calendarRoutes(deps: AppDeps) {
             from: new Date(now - 12 * HOUR_MS).toISOString(),
             to: new Date(now + 12 * HOUR_MS).toISOString(),
           })
-          return c.json(matchMeetEvent(events, c.req.valid('query').meet, principal.email, now))
+          return c.json(
+            matchMeetEvent(events, c.req.valid('query').meet, memberEmails(principal), now),
+          )
         },
       )
       .get(
@@ -96,7 +98,9 @@ export function calendarRoutes(deps: AppDeps) {
           const from = query.from ?? new Date(Date.parse(to) - 14 * DAY_MS).toISOString()
           const events = await calendar.upcoming(principal, { from, to })
           const until = Math.min(now, Date.parse(to))
-          return c.json(coverage(events, await notesByEvent(principal), principal.email, until))
+          return c.json(
+            coverage(events, await notesByEvent(principal), memberEmails(principal), until),
+          )
         },
       )
       // Meeting prep for one upcoming event (docs/PLAN-meeting-prep.md): `at` is its start, which

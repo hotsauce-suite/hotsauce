@@ -18,6 +18,7 @@ import { hotsauceSocket } from '../../api/ws'
 import { Icon, type IconName } from '../../components/Icon'
 import { Menu, type MenuAnchor, MenuItem } from '../../components/Menu'
 import { relativeTime } from '../../lib/time'
+import { win } from '../../lib/winSounds'
 import { type ForYouToast, ForYouToastBar } from '../for-you/ForYouList'
 import { refreshForYou } from '../for-you/store'
 
@@ -40,6 +41,15 @@ const KIND_LABEL: Record<NeedsYouKind, string> = {
   form: 'Form',
   mention: 'Mention',
   waiting: 'Waiting',
+}
+
+/**
+ * A calm sound for the member's own small win (docs/PLAN-win-sounds.md R2, R3): clearing the last
+ * item plays the bigger sound; otherwise Done on a due task sounds like finishing any task.
+ */
+export function winSound(next: NeedsYouView, item: NeedsYouItem | null): void {
+  if (next.items.length === 0) win('cleared')
+  else if (item?.kind === 'due') win('task')
 }
 
 /** Needs you's list, kept current: it follows changes as Today does. */
@@ -91,6 +101,8 @@ export function useNeedsYou() {
       try {
         const next = await needsYouApi.mark(item.key, how)
         if (ask === latest.current) setView(next)
+        if (ask === latest.current && (how.action === 'done' || how.action === 'later'))
+          winSound(next, item)
         if (item.kind === 'mention') void refreshForYou()
       } catch (err) {
         if (ask === latest.current) void load()
@@ -112,6 +124,7 @@ export function useNeedsYou() {
       try {
         const next = await needsYouApi.nudge(item.key)
         if (ask === latest.current) setView(next)
+        if (ask === latest.current) winSound(next, null)
       } catch (err) {
         if (ask === latest.current) void load()
         throw err

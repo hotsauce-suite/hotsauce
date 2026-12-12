@@ -45,7 +45,7 @@ import {
 } from '@hotsauce/sign'
 import { ulid } from 'ulid'
 import { stringify as toYaml } from 'yaml'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, type Principal, sameMemberEmail, shownEmailOf } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Files } from '../files/index.js'
 import {
@@ -212,7 +212,6 @@ export class Sign {
     sentAt: string
     canOpen: boolean
   }> {
-    const me = principal.email.toLowerCase()
     const out: ReturnType<Sign['waitingOn']> = []
     for (const { name } of this.#deps.index.listSpaces()) {
       for (const row of this.#deps.index.listFiles({ space: name, kind: 'envelope' })) {
@@ -220,7 +219,9 @@ export class Sign {
         if (!parsed.success || row.path !== envelopePath(parsed.data.id)) continue
         const fm = parsed.data
         if (fm.status !== 'sent') continue
-        const mine = signersUpNext(fm.signers, fm.signing_order).find((s) => s.email === me)
+        const mine = signersUpNext(fm.signers, fm.signing_order).find((s) =>
+          isMemberEmail(principal, s.email),
+        )
         if (!mine) continue
         out.push({
           space: name,
@@ -293,15 +294,15 @@ export class Sign {
       signers: [
         {
           id: 's1',
-          name: (principal.name || principal.email).slice(0, 120),
-          email: principal.email,
+          name: (principal.name || shownEmailOf(principal)).slice(0, 120),
+          email: shownEmailOf(principal),
           order: 1,
           status: 'pending' as const,
         },
       ],
       fields: [],
       created: now,
-      created_by: principal.email,
+      created_by: shownEmailOf(principal),
       updated: now,
     }
     const fm = EnvelopeFrontmatter.parse({
@@ -313,7 +314,7 @@ export class Sign {
           {
             event: 'created',
             actor: 'sender',
-            email: principal.email,
+            email: shownEmailOf(principal),
             meta: { file: file.name, sha256: file.sha256 },
             at: now,
           },
@@ -434,7 +435,7 @@ export class Sign {
           {
             event: 'sent',
             actor: 'sender',
-            email: principal.email,
+            email: shownEmailOf(principal),
             ip: meta.ip,
             agent: meta.agent,
             meta: {
@@ -490,7 +491,7 @@ export class Sign {
           {
             event: 'sent',
             actor: 'sender',
-            email: principal.email,
+            email: shownEmailOf(principal),
             ip: null,
             agent: null,
             meta: { to: [signer.email], newLink: true, emailed: input.email },
@@ -524,9 +525,7 @@ export class Sign {
       if (blobOid !== input.blobOid) {
         throw new HotsauceError('conflict', 'This envelope changed since you opened it; reload it')
       }
-      const signer = fm.signers.find(
-        (s) => s.email === principal.email.toLowerCase() && s.role !== 'copy',
-      )
+      const signer = fm.signers.find((s) => isMemberEmail(principal, s.email) && s.role !== 'copy')
       if (!signer) throw new HotsauceError('forbidden', 'You aren’t a signer of this envelope')
       if (
         fm.status === 'draft' &&
@@ -599,7 +598,7 @@ export class Sign {
       const { token_hash, token_expires, sent_at, viewed_at, ...rest } = signer
       let corrected: Signer = { ...rest, name, email }
       let link: SigningLink | null = null
-      const isSender = email === fm.created_by.toLowerCase()
+      const isSender = sameMemberEmail(email, fm.created_by)
       const turn = signersUpNext(fm.signers, fm.signing_order).some((s) => s.id === signer.id)
       if (signer.role !== 'copy' && turn && !isSender) {
         const made = this.#makeLink(fm, corrected)
@@ -627,7 +626,7 @@ export class Sign {
           {
             event: 'signer_corrected',
             actor: 'sender',
-            email: principal.email,
+            email: shownEmailOf(principal),
             ip: meta.ip,
             agent: meta.agent,
             meta: {
@@ -698,7 +697,7 @@ export class Sign {
       })),
       fields: fm.fields.map(stripFilled),
       created: now,
-      created_by: principal.email,
+      created_by: shownEmailOf(principal),
       updated: now,
       audit: chain(
         newId,
@@ -707,7 +706,7 @@ export class Sign {
           {
             event: 'copied',
             actor: 'sender',
-            email: principal.email,
+            email: shownEmailOf(principal),
             meta: { from: fm.id, file: fm.source.name, sha256: fm.source.sha256 },
             at: now,
           },
@@ -1105,7 +1104,7 @@ export class Sign {
   }
 
   #assertSender(principal: Principal, fm: EnvelopeFrontmatter): void {
-    if (principal.email.toLowerCase() !== fm.created_by.toLowerCase()) {
+    if (!isMemberEmail(principal, fm.created_by)) {
       throw new HotsauceError('forbidden', 'Only the person who made this envelope can send it')
     }
   }
@@ -1119,7 +1118,7 @@ export class Sign {
     const now = this.#now().getTime()
     let signers = fm.signers
     for (const s of signersUpNext(fm.signers, fm.signing_order)) {
-      if (skip && s.email === skip.toLowerCase()) continue
+      if (skip && sameMemberEmail(s.email, skip)) continue
       if (s.token_hash && s.token_expires && Date.parse(s.token_expires) > now) continue
       const made = this.#makeLink(fm, s)
       signers = signers.map((x) => (x.id === s.id ? made.signer : x))
@@ -1440,7 +1439,7 @@ export class Sign {
     fm: EnvelopeFrontmatter,
     blobOid: string,
   ): EnvelopeView {
-    const me = fm.signers.find((s) => s.email === principal.email.toLowerCase())
+    const me = fm.signers.find((s) => isMemberEmail(principal, s.email))
     return {
       ...summary(space, fm),
       source: fm.source,

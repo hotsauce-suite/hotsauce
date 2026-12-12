@@ -45,3 +45,18 @@
   timeout backstop so a hidden tab never leaves the page filtered.
 - **renderApp's `asyncUtilTimeout` is 5 s, the same as vitest's test timeout.** A whole-app test
   that waits on a first slow render can run out of time on CI; give such describes 15 s.
+
+## Small-win sounds (Dec 12, PLAN-win-sounds)
+
+- `vi.mock` can't replace a module that `src/test/setup.ts` already imported (setup pulls in
+  `api/tasks` and `lib/switchFx` through its resets). Mocking `./client` or `./switchFx` silently
+  did nothing. Decouple instead: actions send a window event (`hotsauce:win`, like `cheer()`), the
+  shell hook plays it, and `playWin` takes an injectable player. Tests listen for the event.
+- jsdom's `document.hidden` is true: a "silent when hidden" check makes every sound test fail
+  until you override it with `Object.defineProperty(document, 'hidden', …)`.
+- `music().getState().held` means "a recording holds the music", not "music is playing"; use
+  `playing` for that.
+- Importing anything from `components/DictateButton` into the shell drags the Dictate button
+  into the main chunk. Shared Dictate choices live in `lib/dictateChoices.ts`.
+- macOS Focus / Do Not Disturb needs `INFocusStatusCenter` plus the restricted communication
+  notifications entitlement; not worth risking the signed Mac app for UI sounds.

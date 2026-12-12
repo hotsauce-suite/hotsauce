@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { type DictationSettings, dictationApi, type SendKey } from '../api/dictation'
 import { useLeaveGuard } from '../hooks/useLeaveGuard'
+import { memberChoices } from '../lib/dictateChoices'
 import { playDictateSound } from '../lib/dictateSounds'
 import { Icon } from './Icon'
 
@@ -53,23 +54,6 @@ export function isSendKey(
       return false
   }
   return true
-}
-
-// The member's choices, asked for once per page load; Space and Soft until the server answers.
-let choices: Promise<Pick<DictationSettings, 'sendKey' | 'sounds'>> | null = null
-function memberChoices() {
-  choices ??= dictationApi.settings().then(
-    (s) => ({ sendKey: s.sendKey ?? 'space', sounds: s.sounds ?? 'soft' }),
-    () => {
-      choices = null
-      return { sendKey: 'space' as const, sounds: 'soft' as const }
-    },
-  )
-  return choices
-}
-/** Forget the cached choices (tests, and after the member changes them). */
-export function forgetDictateChoices() {
-  choices = null
 }
 
 /**

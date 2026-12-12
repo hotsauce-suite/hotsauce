@@ -43,7 +43,12 @@ export interface PublicBrand {
 
 export interface Principal {
   userId: string
+  /** The address their things are filed under; for showing, use `shownEmail` (lib/myEmails). */
   email: string
+  /** The newest address their sign-in confirms; absent means `email`. */
+  shownEmail?: string
+  /** Every address that is them; absent means `email` alone. */
+  emails?: readonly string[]
   name: string
   handle: string
   isAdmin: boolean

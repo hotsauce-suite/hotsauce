@@ -23,7 +23,7 @@ import {
 } from '@hotsauce/format'
 import { ulid } from 'ulid'
 import { stringify as toYaml } from 'yaml'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { ChatRooms } from '../forms/rooms.js'
 import {
@@ -733,7 +733,7 @@ export class Checkins {
       edited: a.fm.edited ?? null,
       text: a.body,
       replies: a.fm.replies,
-      mine: a.fm.submitted_by.toLowerCase() === principal.email.toLowerCase(),
+      mine: isMemberEmail(principal, a.fm.submitted_by),
       path: a.row.path,
     }
   }

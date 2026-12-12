@@ -43,7 +43,8 @@
       "Opening one marks it read",
       "Done clears it until you are mentioned there again",
       "Later hides it until 9 AM tomorrow or next Monday",
-      "Mentions also wait in Needs you at the top of Today"
+      "Mentions also wait in Needs you at the top of Today",
+      "Reply fast: jot a few points and Write it out turns them into a reply in your voice"
     ],
     "needs": "Nothing extra.",
     "video": "for-you",
@@ -145,6 +146,7 @@
       "A warm glow around your window while it listens, with flames that follow your voice",
       "Drops the “ums” and fixes “no wait, Wednesday”",
       "Press Space as you finish to send it in Slack or Messages",
+      "Write it out: say a few points and get a finished message in your own voice",
       "Sound themes, and music turned down while you talk",
       "Your word counts, time saved and recent dictations, kept on your Mac",
       "A shared team word list keeps names spelled right, even when they’re misheard, and imports your Wispr Flow or Aqua Voice words",
@@ -420,7 +422,7 @@
     "feats": [
       "Questions on any days and time, starting with the two Basecamp classics",
       "A push reminder and a card on Today when it's time to answer",
-      "Answer by typing or by voice",
+      "Answer by typing or by voice, or jot points and press Write it out for a full answer in your own voice",
       "Replies under each answer",
       "One summary to your chat room when everyone has answered, or at 5 PM",
       "Answers are files your team can search, and your daily briefing and agents read them",

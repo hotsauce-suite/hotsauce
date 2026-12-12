@@ -3,6 +3,7 @@ import { catchUpApi } from '../../api/catchUp'
 import type { Comment } from '../../api/comments'
 import { PersonFace } from '../../profile/MemberFace'
 import { Icon } from '../Icon'
+import { WriteItOut } from '../WriteItOut'
 import { Composer } from './Composer'
 import { CommentText, commentWhen } from './commentText'
 import type { Conversation as ConversationState } from './useComments'
@@ -282,6 +283,13 @@ export function Conversation({
           >
             {c.busy ? 'Sending…' : 'Comment'}
           </button>
+          <WriteItOut
+            text={c.draft.text}
+            onText={(text) => c.setDraft({ text, quote: c.draft.quote })}
+            place="comment"
+            context={() => replyContext(c.comments, c.draft.quote)}
+            disabled={c.busy || c.offline}
+          />
           {dense ? null : (
             <span className="text-xs text-ink-faint">
               Everyone on the team can read comments. Someone you @mention gets a notification.
@@ -291,6 +299,12 @@ export function Conversation({
       </form>
     </section>
   )
+}
+
+/** What a written-out comment answers: the quoted passage and the last few comments. */
+export function replyContext(comments: readonly Comment[], quote: string | null): string {
+  const said = comments.slice(-4).map((m) => `${m.name || m.author}: ${m.text}`)
+  return [...(quote ? [`About this passage: ${quote}`] : []), ...said].join('\n\n')
 }
 
 function CommentItem({

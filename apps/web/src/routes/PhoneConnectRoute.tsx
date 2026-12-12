@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import { dictationApi } from '../api/dictation'
 import { useAuthState } from '../auth/AuthContext'
 import { product } from '../brand/product'
+import { shownEmail } from '../lib/myEmails'
 import {
   iosCallback,
   iosDeclined,
@@ -35,7 +36,7 @@ export default function PhoneConnectRoute() {
     if (auth.status !== 'signed-in') return
     api
       .me()
-      .then((me) => setEmail(me.principal.email))
+      .then((me) => setEmail(shownEmail(me.principal) ?? me.principal.email))
       .catch(() => {})
   }, [auth.status])
 

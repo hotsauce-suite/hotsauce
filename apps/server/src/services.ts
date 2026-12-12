@@ -22,6 +22,7 @@ import {
   IdentityLedger,
   instanceOf,
   type Principal,
+  useAddressBook,
 } from './auth/index.js'
 import { createBackups } from './backup/index.js'
 import { BoardRooms, Boards } from './boards/index.js'
@@ -166,6 +167,7 @@ import {
 } from './updates/index.js'
 import { Usage } from './usage/index.js'
 import { Waiting } from './waiting/index.js'
+import { WriteOut } from './writeout/index.js'
 
 // Same depth from src/ and dist/: apps/server/{src,dist}/services.{ts,js} → the repo root.
 const ENV_FILE = fileURLToPath(new URL('../../../.env.local', import.meta.url))
@@ -285,6 +287,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   const allowAnyone = () => org.settings().publicShareLinks
   // Who each member is, whatever id the sign-in provider gives them (auth/identities.ts).
   const identities = new IdentityLedger({ dataDir: config.DATA_DIR })
+  // Any of a member's addresses finds them (docs/PLAN-member-addresses.md).
+  useAddressBook((email) => identities.homeOfEmail(email))
   // A member's sign-in picture is their profile photo until they upload one.
   const signInPhotos = new SignInPhotos(account, overrides.photoFetch)
   const auth = new TokenAuth(
@@ -476,6 +480,20 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     forcedGapMs: config.BRIEF_REFRESH_GAP_SECONDS * 1000,
     nightly: config.LLM_PROVIDER !== 'none',
   })
+  // Write it out in my voice (docs/PLAN-write-it-out.md): points to a reply, nothing stored.
+  const writeOut = new WriteOut({
+    llm: overrides.llm || config.LLM_PROVIDER !== 'none' ? llm : null,
+    model: config.CLEANUP_MODEL,
+    briefs,
+    index,
+    checkins,
+  })
+  dictation.setVoiceWriter(
+    writeOut.enabled
+      ? async (principal, points, place, spellings) =>
+          (await writeOut.write(principal, { points, place, spellings })).text
+      : null,
+  )
   // Briefcast (docs/plans/2026-11-12-briefcast.md): a spoken briefing each weekday morning.
   const speaker =
     overrides.speaker ??
@@ -707,6 +725,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     }),
     // Who's waiting on me (docs/PLAN-waiting.md): both directions, from comments and tasks.
     waiting: new Waiting({ index, comments, names: () => checkinMembers.all() }),
+    writeOut,
     // Catch me up (docs/PLAN-catch-up.md): changes since a member's last visit; visits in Git.
     catchUp: new CatchUp({
       git,

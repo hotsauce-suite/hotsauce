@@ -2,6 +2,7 @@
 
 import type { ParsedTask, TaskSource } from '@hotsauce/format'
 import { cheer } from '../lib/delight'
+import { win } from '../lib/winSounds'
 import { request } from './client'
 import type { MeetingActionItems } from './types'
 
@@ -178,6 +179,8 @@ export const tasksApi = {
       (task) => {
         // Something got done: the pepper in the left bar hops (lib/delight.ts).
         cheer()
+        // And a calm sound, if the member turned them on (docs/PLAN-win-sounds.md).
+        win('task')
         return task
       },
     ),

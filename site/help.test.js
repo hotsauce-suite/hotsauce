@@ -1,4 +1,5 @@
-// The help center (public/help/) and the FAQ (public/faq.html): every page is listed once, has
+// The help center (public/help/), the FAQ (public/faq.html) and Why Hotsauce (public/why.html,
+// docs/PLAN-why-and-faq.md): every page is listed once, has
 // the metadata search engines and link previews need, and links only to pages that exist.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -24,6 +25,7 @@ const pageHtml = (slug) => read(join(HELP, `${slug}.html`))
 function fileFor(path) {
   if (path === '/help/' || path === '/help') return join(HELP, 'index.html')
   if (path === '/faq') return join(PUBLIC, 'faq.html')
+  if (path === '/why') return join(PUBLIC, 'why.html')
   if (path === '/') return join(PUBLIC, 'index.html')
   if (/\.(css|js|md|txt|sh)$/.test(path)) return join(PUBLIC, path)
   const m = /^\/help\/([a-z0-9-]+)$/.exec(path)
@@ -72,14 +74,16 @@ describe('help center pages', () => {
   })
 })
 
-describe('links in the help center and FAQ', () => {
+describe('links in the help center, FAQ and Why Hotsauce', () => {
   const pages = [
     ...PAGES.map((p) => [`/help/${p.slug}`, pageHtml(p.slug)]),
     ['/help/', index],
     ['/faq', read(join(PUBLIC, 'faq.html'))],
+    ['/why', read(join(PUBLIC, 'why.html'))],
+    ['/', read(join(PUBLIC, 'index.html'))],
   ]
   it.each(pages)('%s links only to help pages and sections that exist', (_path, html) => {
-    for (const [, href] of html.matchAll(/href="(\/(?:help|faq|install\.md)[^"]*)"/g)) {
+    for (const [, href] of html.matchAll(/href="(\/(?:help|faq|why|install\.md)[^"]*)"/g)) {
       const [path, hash] = href.split('#')
       const file = fileFor(path)
       expect(file && existsSync(file), href).toBe(true)
@@ -94,11 +98,81 @@ describe('FAQ', () => {
     const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(faq)[1])
     expect(ld['@type']).toBe('FAQPage')
     expect(ld.mainEntity.length).toBe(faq.match(/<details /g).length)
+    const plain = (h) =>
+      h
+        .replace(/<[^>]+>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .trim()
+    const shown = [
+      ...faq.matchAll(/<details id="[^"]+"><summary>(.*?)<\/summary><p>(.*?)<\/p><\/details>/gs),
+    ]
+    expect(shown.length).toBe(ld.mainEntity.length)
+    shown.forEach(([, q, a], i) => {
+      expect(ld.mainEntity[i].name).toBe(plain(q))
+      expect(ld.mainEntity[i].acceptedAnswer.text).toBe(plain(a))
+    })
+  })
+  it('answers "Does it do X?" with a plain verdict on every question (R3)', () => {
+    const section = faq.split('<h2 id="does-it-do">')[1]?.split('</section>')[0] ?? ''
+    const questions = section.match(/<details /g) ?? []
+    expect(questions.length).toBeGreaterThanOrEqual(10)
+    const verdicts = [
+      ...section.matchAll(/<p><b class="verdict (yes|partly|soon|no)">([^<]+)<\/b> /g),
+    ]
+    expect(verdicts.length).toBe(questions.length)
+    const words = {
+      yes: /^Yes\.$/,
+      partly: /^Partly\.$/,
+      soon: /^Not yet\.$/,
+      no: /^No(, on purpose)?\.$/,
+    }
+    for (const [, cls, word] of verdicts) expect(word).toMatch(words[cls])
+  })
+  it('has a "deliberately won\u2019t do" list that links to Why Hotsauce (R4)', () => {
+    const section = faq.split('<h2 id="deliberately-not">')[1]?.split('</section>')[0] ?? ''
+    expect(section.match(/<li>/g)?.length ?? 0).toBeGreaterThanOrEqual(5)
+    expect(section).toContain('href="/why"')
   })
   it('gives every question its own link', () => {
     const ids = [...faq.matchAll(/<details id="([a-z0-9-]+)">/g)].map((m) => m[1])
     expect(ids.length).toBe(faq.match(/<details /g).length)
     expect(new Set(ids).size).toBe(ids.length)
+  })
+})
+
+describe('Why Hotsauce', () => {
+  const why = read(join(PUBLIC, 'why.html'))
+  it('has its title, description, canonical link, one h1 and the site header (R1)', () => {
+    expect(why).toContain('<title>Why Hotsauce</title>')
+    expect(why).toMatch(/<meta name="description" content="[^"]{20,}">/)
+    expect(why).toContain('<link rel="canonical" href="https://hotsauce.work/why">')
+    expect(why.match(/<h1[ >]/g)?.length).toBe(1)
+    expect(why).toContain('<script src="/help/help.js" defer></script>')
+  })
+  it('stays short: a handful of principles and what it asks of you (R2)', () => {
+    const tenets = why.split('<ol class="tenets">')[1]?.split('</ol>')[0] ?? ''
+    const n = tenets.match(/<li /g)?.length ?? 0
+    expect(n).toBeGreaterThanOrEqual(5)
+    expect(n).toBeLessThanOrEqual(10)
+    expect(why).toContain('id="asks"')
+  })
+  it('is linked from the header and footer of every help page, the FAQ and the landing page (R5)', () => {
+    for (const [path, html] of [
+      ...PAGES.map((p) => [`/help/${p.slug}`, pageHtml(p.slug)]),
+      ['/help/', index],
+      ['/faq', read(join(PUBLIC, 'faq.html'))],
+    ]) {
+      const nav = /<nav class="links"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? ''
+      expect(nav, `${path} header`).toContain('href="/why"')
+      const foot = /<footer class="foot">([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? ''
+      expect(foot, `${path} footer`).toContain('href="/why"')
+    }
+    const landing = read(join(PUBLIC, 'index.html'))
+    expect(landing).toContain('href="/why"')
+    expect(landing).toContain('href="/faq#does-it-do"')
   })
 })
 

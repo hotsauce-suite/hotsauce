@@ -26,7 +26,7 @@ struct AppMenuLayoutTests {
     @Test func helpMenuHoldsHelpAndSetup() {
         let titles = AppMenuLayout.help(name: "Hotsauce").map { $0.title ?? "—" }
         #expect(titles == [
-            "Hotsauce Help", "Keyboard Shortcuts", "Chrome Extension…", "Send Feedback…", "—",
+            "Hotsauce Help", "Why Hotsauce", "Hotsauce FAQ", "Keyboard Shortcuts", "Chrome Extension…", "Send Feedback…", "—",
             "Dictate…", "Check Permissions…", "Run Setup Again…", "—",
             "Hotsauce on GitHub",
         ])
@@ -42,5 +42,7 @@ struct AppMenuLayoutTests {
         #expect(AppMenuLayout.softQuit(recording: true) == .hideApp)
         #expect(AppMenuLayout.softQuit(recording: false) == .closeWindows)
         #expect(AboutInfo.helpURL.absoluteString == "https://hotsauce.work/help")
+        #expect(AboutInfo.whyURL.absoluteString == "https://hotsauce.work/why")
+        #expect(AboutInfo.faqURL.absoluteString == "https://hotsauce.work/faq#does-it-do")
     }
 }

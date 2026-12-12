@@ -64,8 +64,12 @@ describe('IdentityLedger (I1, I2, I3)', () => {
     ledger.resolve('user_a', seen('ada@example.test'))
     expect(ledger.resolve('user_a', seen('ada.l@example.test'))).toBe('user_a')
     expect(ledger.emailOf('user_a')).toBe('ada.l@example.test')
-    // The address she left is free for someone new.
-    expect(ledger.resolve('user_b', seen('ada@example.test'))).toBe('user_b')
+    // Her things stay filed under the address she left (docs/PLAN-member-addresses.md A9), so
+    // someone new given it is refused rather than handed them, and is never her.
+    expect(() => ledger.resolve('user_b', seen('ada@example.test'))).toThrow(
+      expect.objectContaining({ code: 'forbidden' }),
+    )
+    expect(ledger.authIdFor('user_a', DEV)).toBe('user_a')
   })
 
   it('I10: after a move and a verified change of address, the old address is nobody', () => {
@@ -73,10 +77,17 @@ describe('IdentityLedger (I1, I2, I3)', () => {
     ledger.resolve('user_old', seen('ada@example.test'))
     ledger.resolve('user_new', seen('ada@example.test', PROD))
     ledger.resolve('user_new', seen('ada.l@example.test', PROD))
-    // A new hire is given the address she left.
-    expect(ledger.resolve('user_hire', seen('ada@example.test', 'third'))).toBe('user_hire')
-    // And the hire is one member across instances, never her.
-    expect(ledger.resolve('user_hire2', seen('ada@example.test', PROD))).toBe('user_hire')
+    // A new hire given the address she left is never her: refused, since her things stay filed
+    // under it (docs/PLAN-member-addresses.md A9), in any instance.
+    for (const [id, instance] of [
+      ['user_hire', 'third'],
+      ['user_hire2', PROD],
+    ] as const) {
+      expect(() => ledger.resolve(id, seen('ada@example.test', instance))).toThrow(
+        expect.objectContaining({ code: 'forbidden' }),
+      )
+    }
+    expect(ledger.resolve('user_new', seen('ada.l@example.test', PROD))).toBe('user_old')
   })
 
   it('I11: an account made again in the same instance starts fresh, as before', () => {

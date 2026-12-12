@@ -272,6 +272,7 @@ describe('the /mcp endpoint', () => {
       'update_table',
       'update_task',
       'write_file',
+      'write_in_my_voice',
     ])
     await client.close()
   })

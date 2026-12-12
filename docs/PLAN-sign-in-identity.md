@@ -31,6 +31,6 @@ Each maps to a test in `identities.test.ts`, named by its number.
 - I7: After a move and before the member signs in again, their access token and Dictate device are refused with `unauthorized` and not revoked; after one sign-in both work.
 - I8: An account that already exists in the new instance is found by email without a sign-in.
 - I9: An account deleted in the same instance is still reported gone.
-- I10: After a verified change of address, every link of the member carries the new address; the old address matches nobody.
+- I10: After a verified change of address, every link of the member carries the new address; the old address matches nobody. (Since docs/PLAN-member-addresses.md, a new account with the old address is refused, because the member's things stay filed under it.)
 - I11: An account made again in the same instance is a new member; a later move follows the newest account.
 - I12: A rotated secret key is the same instance once an account is seen or looked up again.

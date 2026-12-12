@@ -192,15 +192,32 @@ export function tidyShort(
 export interface DictateRequest {
   audio: Uint8Array
   mimeType: string
-  mode: 'clean' | 'literal'
+  mode: DictationMode
   appName?: string | undefined
   appBundle?: string | undefined
   language?: string | undefined
 }
 
 /** What the cleanup needs to know about where the text is going. */
+/** `voice`: write the spoken points out in the member's voice (docs/PLAN-write-it-out.md R8). */
+export type DictationMode = 'clean' | 'literal' | 'voice'
+
+/** Writes points out in the member's voice; null leaves `voice` dictations to the cleanup. */
+export type VoiceWriter = (
+  principal: Principal,
+  points: string,
+  place: 'chat' | 'email' | 'comment',
+  spellings: string[],
+) => Promise<string>
+
+/**
+ * How long a Write it out dictation waits for the writer. The Mac's stream gives up 25 s after
+ * key-up, so a writer that is merely slow gets the words as heard, not a second model call.
+ */
+export const VOICE_TIMEOUT_MS = 12_000
+
 export interface CleanupContext {
-  mode: 'clean' | 'literal'
+  mode: DictationMode
   language?: string | undefined
   appName?: string | undefined
   appBundle?: string | undefined
@@ -264,6 +281,8 @@ export class Dictation {
   readonly #speechName: string
   readonly #cleanupAvailable: boolean
   readonly #chatNames: string[]
+  #writer: VoiceWriter | null = null
+  #voiceTimeoutMs = VOICE_TIMEOUT_MS
   readonly #limiter = new RateLimiter(RATE_LIMIT_PER_MINUTE, 60_000)
   readonly #log: (message: string) => void
 
@@ -291,6 +310,12 @@ export class Dictation {
     this.#speechName = opts.speechName ?? 'Test transcriber'
     this.#cleanupAvailable = opts.cleanupAvailable ?? true
     this.#chatNames = opts.chatNames ?? []
+  }
+
+  /** What writes `voice` dictations out; set once the agent briefs exist (services.ts). */
+  setVoiceWriter(writer: VoiceWriter | null, timeoutMs = VOICE_TIMEOUT_MS): void {
+    this.#writer = writer
+    this.#voiceTimeoutMs = timeoutMs
   }
 
   /** The member's cleanup choice and the models in use (R1). */
@@ -347,10 +372,9 @@ export class Dictation {
   }
 
   /** Literal when the request asks for it or the member turned cleanup off (R3). */
-  #modeFor(principal: Principal, mode: 'clean' | 'literal'): 'clean' | 'literal' {
-    return mode === 'literal' || this.store.cleanupChoice(principal.userId) === 'off'
-      ? 'literal'
-      : 'clean'
+  #modeFor(principal: Principal, mode: DictationMode): DictationMode {
+    if (mode === 'literal' || this.store.cleanupChoice(principal.userId) === 'off') return 'literal'
+    return mode === 'voice' && this.#writer ? 'voice' : 'clean'
   }
 
   /** The member's words then the team's, deduplicated. */
@@ -453,7 +477,7 @@ export class Dictation {
   speculate(principal: Principal, transcript: string, context: CleanupContext): Speculation | null {
     const raw = transcript.trim()
     if (
-      this.#modeFor(principal, context.mode) === 'literal' ||
+      this.#modeFor(principal, context.mode) !== 'clean' ||
       raw === '' ||
       skipsCleanup(raw, context.language, context.source)
     )
@@ -488,6 +512,8 @@ export class Dictation {
     const mode = this.#modeFor(principal, heard.mode)
     if (mode === 'literal' || raw === '') {
       cleanup = { text: raw, cleaned: false, skipped: true }
+    } else if (mode === 'voice') {
+      cleanup = await this.#voice(principal, raw, heard, style)
     } else if (speculation && speculation.transcript === raw) {
       speculated = true
       cleanup = await speculation.result
@@ -516,6 +542,42 @@ export class Dictation {
       `dictation ${JSON.stringify({ audioMs: result.durationMs, bytes: heard.bytes, asrMs: result.ms.asr, llmMs, words: wordCount(raw), cleaned: result.cleaned, skipped: cleanup.skipped, speculated, mode, style, via: heard.via })}`,
     )
     return result
+  }
+
+  /** Spoken points written out in the member's voice; the cleanup when that fails (R8). */
+  async #voice(
+    principal: Principal,
+    raw: string,
+    context: CleanupContext,
+    style: DictationStyle,
+  ): Promise<{ text: string; cleaned: boolean; skipped: boolean }> {
+    const writer = this.#writer
+    if (writer) {
+      const place = style === 'chat' ? 'chat' : style === 'email' ? 'email' : 'comment'
+      const spellings = withHeardAs(this.dictionary(principal.userId), this.fixes(principal.userId))
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const timedOut = Symbol('timed out')
+      try {
+        const answer = await Promise.race([
+          writer(principal, raw, place, spellings),
+          new Promise<typeof timedOut>((resolve) => {
+            timer = setTimeout(() => resolve(timedOut), this.#voiceTimeoutMs)
+          }),
+        ])
+        if (answer === timedOut) {
+          this.#log('dictation: write it out timed out; pasting the words as heard')
+          return { text: raw, cleaned: false, skipped: false }
+        }
+        return { text: answer, cleaned: true, skipped: false }
+      } catch (err) {
+        this.#log(
+          `dictation: write it out failed, cleaning instead: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+    return this.#clean(principal, raw, context)
   }
 
   /** The cleanup model, or the shortcut for a plain dictation. */
