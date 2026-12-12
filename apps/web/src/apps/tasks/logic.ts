@@ -157,6 +157,7 @@ export function sortTasks(view: TaskViewSpec, tasks: TaskView[]): TaskView[] {
 }
 
 export interface TaskGroup {
+  shared?: boolean
   key: string
   title: string
   /** Shown after the title, quieter: "Wed Nov 11". */
@@ -289,7 +290,7 @@ export function isOverdue(
 // Quick add.
 
 export interface Chip {
-  kind: 'date' | 'recur' | 'priority' | 'project' | 'label' | 'assignee'
+  kind: 'date' | 'recur' | 'priority' | 'project' | 'section' | 'label' | 'assignee'
   label: string
 }
 
@@ -300,6 +301,7 @@ export function chipsFor(parsed: ParsedTask, today: string): Chip[] {
   if (parsed.recur) chips.push({ kind: 'recur', label: parsed.recur })
   if (parsed.priority && parsed.priority < 4)
     chips.push({ kind: 'priority', label: `P${parsed.priority}` })
+  if (parsed.section) chips.push({ kind: 'section', label: `/${parsed.section}` })
   if (parsed.project) chips.push({ kind: 'project', label: `#${parsed.project}` })
   for (const label of parsed.labels) chips.push({ kind: 'label', label: `@${label}` })
   if (parsed.assignee) chips.push({ kind: 'assignee', label: `+${parsed.assignee}` })
@@ -349,6 +351,7 @@ function sameTask(a: ParsedTask, b: ParsedTask): boolean {
     a.recur === b.recur &&
     a.priority === b.priority &&
     a.project === b.project &&
+    a.section === b.section &&
     a.assignee === b.assignee &&
     (a.labels ?? []).join(',') === (b.labels ?? []).join(',')
   )
@@ -372,6 +375,8 @@ export function withPatch(task: TaskView, patch: TaskPatch, tz: string): TaskVie
   if (patch.notes !== undefined) next.notes = patch.notes
   if (patch.priority !== undefined) next.priority = patch.priority
   if (patch.recur !== undefined) next.recur = patch.recur
+  if (patch.project !== undefined && patch.project !== task.project) next.section = null
+  if (patch.section !== undefined) next.section = patch.section
   if (patch.project !== undefined) next.project = patch.project
   if (patch.labels !== undefined) next.labels = patch.labels
   if (patch.assignee !== undefined) next.assignee = patch.assignee
@@ -424,4 +429,30 @@ export function projectUrl(space: string, project: string): string {
 
 export function itemUrl(task: { space: string; id: string }): string {
   return `/tasks/item/${encodeURIComponent(task.space)}/${encodeURIComponent(task.id)}`
+}
+
+export function sectionGroups(
+  tasks: TaskView[],
+  sections: readonly string[],
+  space?: string,
+): TaskGroup[] {
+  const groups = new Map<string, TaskGroup>()
+  function group(key: string) {
+    let g = groups.get(key)
+    if (!g) {
+      g = { key, title: key || 'No section', tasks: [] }
+      groups.set(key, g)
+    }
+    return g
+  }
+  group('')
+  for (const name of sections) group(name)
+  const shared: TaskView[] = []
+  for (const task of tasks) {
+    if (space && task.space !== space) shared.push(task)
+    else group(task.section ?? '').tasks.push(task)
+  }
+  const result = [...groups.values()]
+  if (shared.length) result.push({ shared: true, key: 'team', title: 'Team Inbox', tasks: shared })
+  return result
 }

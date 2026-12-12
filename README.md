@@ -91,7 +91,8 @@ templates for customer calls, interviews and stand-ups. Also in Meetings:
 
 ### Tasks
 
-A fast task list with quick add (`Send the deck fri p1 #Launch`), projects, recurring tasks, and the
+Organize Inbox and project tasks in sections. Switch between List and Board, drag cards between columns,
+and quick add with `Send the deck fri p1 #Launch /Review`. Find recurring tasks and the
 action items from your meetings one click away. Talk through everything on your mind and it splits it
 into tasks. Import from Todoist.
 

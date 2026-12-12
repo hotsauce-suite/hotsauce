@@ -102,6 +102,7 @@ const CHIP_ICON: Record<Chip['kind'], IconName | null> = {
   recur: 'repeat',
   priority: 'flag',
   project: 'hash',
+  section: null,
   label: null,
   assignee: null,
 }
@@ -179,6 +180,8 @@ export interface QuickAddProps {
   defaultSpace: SpaceChoice
   /** The project of the list it opened in, used when the line names none. */
   defaultProject?: string | undefined
+  sectionNames?: string[]
+  defaultSection?: string
   /** Today's list adds tasks due today unless the line says when. */
   dueTodayByDefault?: boolean
   open: boolean
@@ -205,6 +208,10 @@ export function quickText(text: string, parsed: ParsedTask, dueTodayByDefault: b
  */
 export function QuickAdd(props: QuickAddProps) {
   const [text, setText] = useState('')
+  const [section, setSection] = useState(props.defaultSection ?? '')
+  useEffect(() => {
+    if (!props.open || props.defaultSection) setSection(props.defaultSection ?? '')
+  }, [props.defaultSection, props.open])
   const [choice, setChoice] = useState<SpaceChoice>(props.defaultSpace)
   const [busy, setBusy] = useState(false)
   const [rambling, setRambling] = useState(false)
@@ -234,6 +241,14 @@ export function QuickAdd(props: QuickAddProps) {
         tz: props.tz,
       }
       if (space) body.space = space
+      if (
+        section &&
+        !parsed.section &&
+        (!parsed.project || parsed.project === props.defaultProject) &&
+        choice === props.defaultSpace &&
+        !forcedTeam
+      )
+        body.section = section
       if (props.defaultProject && !parsed.project) body.project = props.defaultProject
       const task = await tasksApi.quick(body)
       props.onAdded(task)
@@ -309,6 +324,23 @@ export function QuickAdd(props: QuickAddProps) {
         <ChipRow chips={chips} />
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-ash/70 pt-3">
+        {props.sectionNames &&
+          choice === props.defaultSpace &&
+          !forcedTeam &&
+          (!parsed.project || parsed.project === props.defaultProject) &&
+          !parsed.section && (
+            <select
+              aria-label="Section"
+              className="h-8 max-w-36 rounded-lg border border-ash bg-paper px-2 text-sm"
+              value={section}
+              onChange={(e) => setSection(e.target.value)}
+            >
+              <option value="">No section</option>
+              {props.sectionNames.map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          )}
         <SpaceSwitch value={choice} onChange={setChoice} forcedTeam={forcedTeam} />
         <button
           type="button"

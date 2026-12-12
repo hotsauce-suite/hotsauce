@@ -252,6 +252,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '1. Press {key:tasks.quickAdd} (or New task) and type it. Words like “tomorrow 3pm”, “p1” or “#project” set the date, priority and project.\n2. Press Enter.\n3. Ramble lets you say several tasks out loud and adds them all.',
       },
       {
+        heading: 'Use sections in List or Board',
+        body: '1. Open [Inbox](/tasks) or a project. Choose **Add section**, type a name and press Enter.\n2. Choose **Board** to see a column for each section. **No section** comes first. Swipe sideways on a phone. Choose **List** to stack the same groups vertically. Each list remembers your view across devices.\n3. Choose **+ Add task** in a column, or type `Send the deck fri /In_review` to add it to In review. Use the Section picker for names with punctuation.\n4. Drag a card to a new position or column. With a keyboard, open a task, tab to **Section**, enter the name and press Enter. Clear that field to move it to No section.\n5. Use the section’s **•••** menu to rename, move or delete it. Deleting a section keeps its tasks in No section. Drag a column heading to change the column order.\n\nEveryone in a Team project shares its sections. Your layout choice stays private. Tasks assigned to you in Team without a project appear in Team Inbox. Todoist imports keep task sections separate from labels.',
+      },
+      {
         heading: 'Set a due date',
         body: '- Select a task in the list, then press {key:tasks.dueToday} for today or {key:tasks.dueTomorrow} for tomorrow.\n- Or open the task ({key:tasks.open}) and set Due. Repeat makes it come back.\n- {key:tasks.priority} sets priority 1 to 4.',
       },
@@ -891,6 +895,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Update the Mac app',
         body: 'It updates itself: press Restart to update when it offers. Hotsauce → Check for Updates… checks now.',
+      },
+      {
+        heading: 'Switch task layouts',
+        body: 'Open Tasks → Inbox or a project. Choose View → As List (⌘⇧1) or View → As Board (⌘⇧2).\nThis changes the same preference as the List and Board buttons in Tasks.',
       },
     ],
   },

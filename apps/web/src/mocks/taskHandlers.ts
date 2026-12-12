@@ -101,6 +101,7 @@ export class FakeTasks {
       tz: task.tz ?? null,
       recur: task.recur ?? null,
       project: task.project ?? null,
+      section: task.section ?? null,
       labels: task.labels ?? [],
       assignee: task.assignee ?? null,
       createdBy: task.createdBy,
@@ -238,6 +239,7 @@ export function seedTasks(fake: FakeTasks, user: FakeUser, today: string): void 
     createdBy: me,
     created: created(9),
     title: 'Write the launch announcement',
+    section: 'Writing',
     project: 'Launch',
     assignee: PRIYA.email,
     due: at(6),
@@ -247,6 +249,7 @@ export function seedTasks(fake: FakeTasks, user: FakeUser, today: string): void 
     createdBy: me,
     created: created(10),
     title: 'Record a demo clip',
+    section: 'Production',
     project: 'Launch',
     labels: ['video'],
   })
@@ -383,6 +386,8 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
           task.due = firstOccurrence(rule, localNow(new Date(), patch.tz ?? 'UTC').date)
       }
     }
+    if (patch.project !== undefined && patch.project !== task.project) task.section = null
+    if (patch.section !== undefined) task.section = patch.section?.trim() || null
     if (patch.project !== undefined) task.project = patch.project?.trim() || null
     if (patch.labels !== undefined) task.labels = patch.labels
     if (patch.order !== undefined) task.order = patch.order
@@ -420,7 +425,42 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
     return task
   }
 
+  const columns = new Map<string, string[]>()
+  const layouts = new Map<string, string>()
   return [
+    http.all(
+      '/api/tasks/sections',
+      authed(async ({ user, request, url }) => {
+        const body = (
+          request.method === 'GET' ? Object.fromEntries(url.searchParams) : await request.json()
+        ) as {
+          space: string
+          project: string
+          sections?: string[]
+          layout?: string
+          from?: string
+          to?: string | null
+        }
+        const { space, project, sections, layout, from, to } = body
+        if (!canAccess(user, space)) return error(403, 'forbidden', 'You cannot open this space')
+        const key = JSON.stringify([space, project])
+        const mine = JSON.stringify([user.email, key])
+        if (sections) columns.set(key, sections)
+        if (layout) layouts.set(mine, layout)
+        const names = new Set(columns.get(key))
+        for (const t of visibleTasks(user)) {
+          if (t.space !== space || (t.project ?? '') !== project) continue
+          if (from && t.section === from) t.section = to ?? null
+          if (t.section) names.add(t.section)
+        }
+        columns.set(key, [...names])
+        return HttpResponse.json({
+          sections: [...names],
+          layout: layouts.get(mine) ?? 'list',
+          revision: null,
+        })
+      }),
+    ),
     http.get(
       '/api/tasks',
       authed(({ user, url }) => {
@@ -534,6 +574,7 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
           tz: string
           space?: string
           project?: string
+          section?: string
           source?: TaskSource
         }
         if (!zoneOk(body.tz)) return error(400, 'bad_request', 'Unknown time zone')
@@ -548,6 +589,7 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
         if (parsed.due) input.due = parsed.due
         if (parsed.recur) input.recur = parsed.recur
         if (parsed.priority) input.priority = parsed.priority as Priority
+        input.section = parsed.section ?? body.section ?? null
         if (parsed.project ?? body.project) input.project = parsed.project ?? body.project ?? null
         if (parsed.assignee) input.assignee = parsed.assignee
         if (body.space) input.space = body.space

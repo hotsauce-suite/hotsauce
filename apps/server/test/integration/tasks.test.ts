@@ -521,7 +521,8 @@ describe('Todoist import', () => {
     expect(byTitle['Send deck']).toMatchObject({
       priority: 1,
       project: 'Board',
-      labels: ['Prep', 'work'],
+      section: 'Prep',
+      labels: ['work'],
     })
     expect(byTitle.Slides).toMatchObject({ priority: 4, notes: 'Sub-task of: Send deck' })
     expect(byTitle['Water plants']).toMatchObject({
@@ -559,7 +560,11 @@ describe('Todoist import', () => {
       labels: ['travel'],
       recur: 'every month',
     })
-    expect(byTitle['Book hotel']).toMatchObject({ labels: ['Logistics'], due: addDays(today(), 1) })
+    expect(byTitle['Book hotel']).toMatchObject({
+      section: 'Logistics',
+      labels: [],
+      due: addDays(today(), 1),
+    })
     expect(byTitle['Ask about "late" checkout']).toMatchObject({
       priority: 2,
       notes: 'Sub-task of: Book hotel',
@@ -603,6 +608,7 @@ describe('MCP tools', () => {
     const client = await connect()
     const added = await tool(client, 'add_task', {
       text: 'Send deck fri p2 #Board',
+      section: 'Design',
       notes: 'The Q4 numbers',
       tz: TZ,
     })
@@ -612,11 +618,13 @@ describe('MCP tools', () => {
       project: 'Board',
       notes: 'The Q4 numbers',
       source: { kind: 'mcp' },
+      section: 'Design',
     })
     const log = await runGit(bare('alice'), ['log', '-1', '--format=%an <%ae>|%B', 'main'])
     expect(log).toContain(`Alice <${ALICE}>|tasks: create "Send deck"`)
     expect(log).toContain('Hotsauce-Via: mcp')
 
+    expect((await tool(client, 'list_tasks', { section: 'Other' })).value).toEqual([])
     const listed = await tool(client, 'list_tasks')
     expect(listed.value.map((t: TaskView) => t.title)).toEqual(['Send deck'])
 
@@ -661,4 +669,55 @@ describe('index', () => {
       'Reindex me',
     ])
   })
+})
+
+it('saves, filters and clears sections on changing projects', async () => {
+  const task = await quick('Review #Launch /Prep')
+  expect(task.section).toBe('Prep')
+  expect(await readRemote(task.space, task.path)).toContain('section: Prep')
+  const path = `/api/tasks/${task.space}/${task.id}`
+  await api('PATCH', path, { json: { section: 'Next up' } })
+  expect((await api('GET', '/api/tasks?section=Prep')).tasks).toEqual([])
+  expect((await api('GET', '/api/tasks?section=Next%20up')).tasks).toMatchObject([{ id: task.id }])
+  expect(await api('PATCH', path, { json: { project: 'Ops' } })).toMatchObject({ section: null })
+})
+
+it('shares project sections but keeps layout private and moves tasks out on removal', async () => {
+  const path = '/api/tasks/sections'
+  const scope = { space: 'team', project: 'Launch' }
+  const save = (body: object) => api('POST', path, { json: { ...scope, ...body } })
+  await save({ sections: ['Draft', 'Empty'], layout: 'board' })
+  const read = (as: string) => api('GET', `${path}?space=team&project=Launch`, { as })
+  expect(await read(BOB)).toMatchObject({ layout: 'list', sections: ['Draft', 'Empty'] })
+  expect(await read(ALICE)).toMatchObject({ layout: 'board' })
+  const task = await quick('Send #Launch /Draft', { space: 'team' })
+  await save({ sections: ['Empty', 'Ready'], from: 'Draft', to: 'Ready' })
+  expect((await api('GET', `/api/tasks/team/${task.id}`)).section).toBe('Ready')
+  await save({ sections: ['Empty'], from: 'Ready', to: null })
+  expect((await api('GET', `/api/tasks/team/${task.id}`)).section).toBeNull()
+  expect(await read(BOB)).toMatchObject({ sections: ['Empty'] })
+  await api('GET', `${path}?space=alice&project=Launch`, { as: BOB, status: 403 })
+})
+
+it('retains the last empty section after reindex and rejects stale edits before changing tasks', async () => {
+  const a = await quick('One /Prep')
+  const b = await quick('Two /Prep')
+  const scope = { space: 'alice', project: '' }
+  const url = '/api/tasks/sections'
+  const get = () => api('GET', `${url}?space=alice&project=`)
+  const before = await get()
+  expect(before.revision).toBeTruthy()
+  await api('POST', url, { json: { ...scope, sections: ['Prep', 'Later'] } })
+  await api('POST', url, {
+    status: 409,
+    json: { ...scope, revision: before.revision, sections: ['Later'], from: 'Prep', to: null },
+  })
+  for (const task of [a, b]) {
+    const path = `/api/tasks/alice/${task.id}`
+    expect((await api('GET', path)).section).toBe('Prep')
+    await api('PATCH', path, { json: { section: 'New' } })
+  }
+  services.index.reindexSpace('alice', [])
+  await services.indexer.full('alice')
+  expect((await get()).sections).toEqual(['Prep', 'Later', 'New'])
 })

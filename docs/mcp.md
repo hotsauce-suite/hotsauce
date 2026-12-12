@@ -200,9 +200,9 @@ calendar, and the team's finished clips. A tool given anyone else's personal spa
 
 | Tool | What it does |
 | --- | --- |
-| `list_tasks` | Your tasks: open by due date, or done; by project, space, due date or words |
-| `add_task` | Add a task in quick-add syntax ("Send deck fri p2 #Board") |
-| `update_task` | Change a task's title, notes, due date, repeat, priority, project, labels or assignee |
+| `list_tasks` | Your tasks: open by due date, or done; by project, section (empty string for No section), space, due date or words |
+| `add_task` | Pass `section` or type it in quick add ("Send deck fri p2 #Board /Review") |
+| `update_task` | Change a task's title, notes, due date, repeat, priority, project, section (null clears it), labels or assignee |
 | `complete_task` | Tick a task off (a repeating one moves to its next date) |
 | `list_waiting` | Who's waiting on you and whom you're waiting on: @mentions with no reply and assigned tasks still open, with workdays and which are ready to nudge |
 

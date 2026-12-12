@@ -481,6 +481,7 @@ function registerTaskTools(
         status: z.enum(['open', 'done', 'all']).optional().describe('Default open'),
         mine: z.boolean().optional().describe('Only your own tasks; default true'),
         project: z.string().optional().describe('Only tasks in this project'),
+        section: z.string().optional().describe('Section name, or empty string for No section'),
         space: Space.optional(),
         due_before: z
           .string()
@@ -492,13 +493,14 @@ function registerTaskTools(
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ status, mine, project, space, due_before, q, limit }) =>
+    ({ status, mine, project, section, space, due_before, q, limit }) =>
       run(() =>
         tasks.list(principal, {
           status,
           // A team-only connection answers a group, so "mine" would be someone else's (§8.5).
           mine: mine ?? !isTeamOnly(principal),
           project,
+          section,
           space,
           dueBefore: due_before,
           q,
@@ -512,20 +514,21 @@ function registerTaskTools(
     {
       title: 'Add a task',
       description:
-        'Adds a task in quick-add syntax: the title, then any of a date or time in words ("fri 3pm", "tomorrow", "nov 20"), a repeat ("every monday"), a priority p1 (most urgent) to p4, #Project, @label, +handle to assign it. Example: "Send deck fri p2 #Board". A task assigned to someone else goes in the team space; otherwise it is personal unless you pass space "team".',
+        'Adds a task in quick-add syntax: the title, then any of a date or time in words ("fri 3pm", "tomorrow", "nov 20"), a repeat ("every monday"), a priority p1 (most urgent) to p4, #Project, /Section, @label, +handle to assign it. Example: "Send deck fri p2 #Board". A task assigned to someone else goes in the team space; otherwise it is personal unless you pass space "team".',
       inputSchema: {
         text: z.string().trim().min(1).max(2000).describe('The task in quick-add syntax'),
+        section: z.string().max(200).optional(),
         notes: z.string().max(100_000).optional().describe('Markdown notes'),
         space: Space.optional(),
         tz: Zone.optional(),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    ({ text, notes, space, tz }) =>
+    ({ text, notes, space, tz, section }) =>
       run(() =>
         tasks.quickAdd(
           principal,
-          { text, tz: tz ?? 'UTC', space, notes, source: { kind: 'mcp' } },
+          { text, tz: tz ?? 'UTC', space, notes, section, source: { kind: 'mcp' } },
           via,
         ),
       ),
@@ -547,6 +550,7 @@ function registerTaskTools(
         tz: Zone.optional(),
         recur: z.string().nullable().optional().describe('e.g. "every week", "every monday"'),
         project: z.string().nullable().optional(),
+        section: z.string().max(200).nullable().optional(),
         labels: z.array(z.string().min(1)).optional().describe('Replaces the labels'),
         assignee: z.string().nullable().optional().describe('A member email or handle'),
         order: z.number().nullable().optional(),

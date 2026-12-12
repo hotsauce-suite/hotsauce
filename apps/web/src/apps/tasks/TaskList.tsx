@@ -12,6 +12,7 @@ interface Drag {
 }
 
 export interface TaskListProps {
+  board?: boolean
   tasks: TaskView[]
   today: string
   now: Date
@@ -95,6 +96,7 @@ export function TaskList(props: TaskListProps) {
         return (
           <TaskRow
             key={key}
+            board={props.board}
             task={task}
             today={props.today}
             now={props.now}

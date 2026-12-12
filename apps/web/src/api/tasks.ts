@@ -25,6 +25,7 @@ export interface TaskView {
   dueAt: string | null
   recur: string | null
   project: string | null
+  section?: string | null
   labels: string[]
   assignee: string | null
   createdBy: string
@@ -40,6 +41,7 @@ export interface TaskFilter {
   status?: 'open' | 'done' | 'all'
   mine?: boolean
   project?: string
+  section?: string
   space?: string
   /** `YYYY-MM-DD`, inclusive. */
   dueBefore?: string
@@ -59,6 +61,7 @@ export interface TaskInput {
   tz?: string
   recur?: string | null
   project?: string | null
+  section?: string | null
   labels?: string[]
   assignee?: string | null
   order?: number
@@ -106,13 +109,27 @@ export function memberTimeZone(): string {
   }
 }
 
+export interface SectionState {
+  sections: string[]
+  layout: 'list' | 'board'
+  revision: string | null
+}
+export type SectionChange = Partial<SectionState> & { from?: string; to?: string | null }
 export const tasksApi = {
+  sections: (space: string, project: string) =>
+    request<SectionState>(`${BASE}/sections`, { query: { space, project } }),
+  saveSections: (space: string, project: string, change: SectionChange) =>
+    request<SectionState>(`${BASE}/sections`, {
+      method: 'POST',
+      json: { space, project, ...change },
+    }),
   list: async (filter: TaskFilter = {}): Promise<TaskView[]> => {
     const res = await request<{ tasks: TaskView[] }>(BASE, {
       query: {
         status: filter.status,
         mine: filter.mine === undefined ? undefined : String(filter.mine),
         project: filter.project,
+        section: filter.section,
         space: filter.space,
         due_before: filter.dueBefore,
         due_after: filter.dueAfter,
@@ -140,6 +157,7 @@ export const tasksApi = {
     tz: string
     space?: string
     project?: string
+    section?: string
     source?: TaskSource
   }) => request<TaskView>(`${BASE}/quick`, { method: 'POST', json: body }),
 

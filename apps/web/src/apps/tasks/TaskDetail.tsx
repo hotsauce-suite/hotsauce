@@ -21,6 +21,7 @@ export interface TaskDetailProps {
   people: readonly TaskPerson[]
   /** Project names in the task's space, for the project combobox. */
   projectNames: string[]
+  sectionNames?: string[]
   spaces: { personal: string | null; team: string | null }
   compact: boolean
   /** Bumped to put the cursor in the title (the `e` shortcut); 0 unless meant for this task. */
@@ -372,6 +373,29 @@ export function TaskDetail(props: TaskDetailProps) {
           </datalist>
         </Row>
 
+        <Row label="Section" htmlFor={`${id}-section`}>
+          <input
+            key={key + (task.section ?? '')}
+            id={`${id}-section`}
+            list={`${id}-sections`}
+            defaultValue={task.section ?? ''}
+            placeholder="No section"
+            className={control}
+            maxLength={200}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+            }}
+            onBlur={(e) => {
+              const section = e.target.value.trim() || null
+              if (section !== (task.section ?? null)) props.onPatch({ section })
+            }}
+          />
+          <datalist id={`${id}-sections`}>
+            {props.sectionNames?.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+        </Row>
         <Row label="Labels" htmlFor={`${id}-label`}>
           <div className="flex flex-wrap items-center gap-1.5">
             {task.labels.map((l) => (

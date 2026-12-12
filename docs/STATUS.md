@@ -39,7 +39,7 @@ Screen and camera recordings with a transcript, trimming, Summarize and Action i
 Needs the speech and AI keys and `ffmpeg` on the server; video lives on the volume or in R2/S3.
 
 ### Tasks
-Quick-add tasks with projects, recurrence and reminders; Ramble turns a voice note into tasks; Todoist import.
+Inbox and projects have List and Board layouts, sections and manual ordering. Quick add reads /Section. Tasks support recurrence and reminders. Ramble turns a voice note into tasks; Todoist import.
 Needs nothing extra; Ramble needs the speech and AI keys.
 
 ### Notes

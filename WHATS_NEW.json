@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.98.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Organize tasks into sections and switch between a list and a board in your Inbox or any project. Drag tasks between columns or use the Section field."
+        },
+        {
+          "text": "Keep your sections when importing from Todoist. On Mac, switch layouts from the View menu."
+        }
+      ]
+    },
+    {
       "version": "0.97.0",
       "date": "2026-12-12",
       "notes": [

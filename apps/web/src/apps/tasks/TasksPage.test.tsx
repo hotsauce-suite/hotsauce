@@ -696,3 +696,15 @@ describe('phone shortcuts (docs/PLAN-phone-shortcuts.md)', () => {
     await waitFor(() => expect(router.state.location.search).toBe(''))
   })
 })
+
+it('switches to Board, adds an empty column and returns to the grouped list', async () => {
+  const user = userEvent.setup()
+  await openList('/tasks')
+  await user.click(await screen.findByRole('button', { name: 'Board' }))
+  await user.click(screen.getByRole('button', { name: 'Add section' }))
+  await user.type(screen.getByLabelText('Section name'), 'Draft{Enter}')
+  expect(await screen.findByRole('region', { name: 'Draft' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'List' }))
+  expect(await screen.findByRole('region', { name: 'No section' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Draft' })).toBeInTheDocument()
+})

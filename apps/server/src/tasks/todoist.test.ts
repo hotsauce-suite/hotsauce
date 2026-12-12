@@ -77,6 +77,7 @@ describe('mapTodoistApi', () => {
       notes: t.notes,
       priority: t.priority,
       project: t.project,
+      section: t.section,
       labels: t.labels,
       due: t.due,
       recur: t.recur,
@@ -88,7 +89,8 @@ describe('mapTodoistApi', () => {
         notes: 'v3',
         priority: 1,
         project: 'Board',
-        labels: ['Prep', 'work'],
+        section: 'Prep',
+        labels: ['work'],
         due: undefined,
         recur: undefined,
         ref: 'a',
@@ -148,7 +150,7 @@ describe('parseTodoistCsv', () => {
     'task,Book hotel,,4,1,Alice (1),,,en,,,',
   ].join('\n')
 
-  it('maps rows: sections to labels, indents to sub-tasks, dates by quick add', () => {
+  it('maps rows: sections distinct from labels, indents to sub-tasks, dates by quick add', () => {
     const tasks = parseTodoistCsv(csv, { projectName: 'Offsite', today: '2026-11-11', tz: 'UTC' })
     expect(
       tasks.map((t) => ({
@@ -158,6 +160,7 @@ describe('parseTodoistCsv', () => {
         due: t.due,
         tz: t.tz,
         recur: t.recur,
+        section: t.section,
         labels: t.labels,
         project: t.project,
       })),
@@ -179,7 +182,8 @@ describe('parseTodoistCsv', () => {
         due: '2026-11-20T15:00',
         tz: 'America/New_York',
         recur: undefined,
-        labels: ['Logistics'],
+        section: 'Logistics',
+        labels: [],
         project: 'Offsite',
       },
       {
@@ -189,7 +193,8 @@ describe('parseTodoistCsv', () => {
         due: undefined,
         tz: undefined,
         recur: undefined,
-        labels: ['Logistics'],
+        section: 'Logistics',
+        labels: [],
         project: 'Offsite',
       },
       {
@@ -199,7 +204,8 @@ describe('parseTodoistCsv', () => {
         due: undefined,
         tz: undefined,
         recur: undefined,
-        labels: ['Logistics'],
+        section: 'Logistics',
+        labels: [],
         project: 'Offsite',
       },
     ])
