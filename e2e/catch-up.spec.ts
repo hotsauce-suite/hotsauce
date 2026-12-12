@@ -24,7 +24,7 @@ test('a doc says what a teammate changed since your last visit', async ({
     .toBeGreaterThan(0)
 
   const request = await playwright.request.newContext({
-    baseURL,
+    ...(baseURL ? { baseURL } : {}),
     extraHTTPHeaders: { 'x-hearth-dev-user': `e2e-mate-${id}@example.test` },
   })
   const mate = new HotsauceApi(request, `e2e-mate-${id}@example.test`)

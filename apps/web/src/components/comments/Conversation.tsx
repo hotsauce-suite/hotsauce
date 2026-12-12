@@ -144,16 +144,28 @@ export function Conversation({
     ) : null
   }
 
-  const hidden =
-    showAll || focused || c.comments.length <= COMMENTS_SHOWN
-      ? 0
-      : c.comments.length - COMMENTS_SHOWN
+  // Where the comments the member hasn't seen begin: someone else's, written after their visit
+  // and after their own newest reply (answering one means they read what came before).
+  const since = Math.max(
+    visitedAt ? Date.parse(visitedAt) : Number.NaN,
+    ...c.comments
+      .filter((m) => m.mine)
+      .map((m) => Date.parse(m.created))
+      .filter(Number.isFinite),
+  )
+  const firstNewAt =
+    visitedAt && !Number.isNaN(since)
+      ? c.comments.findIndex((m) => !m.mine && Date.parse(m.created) > since)
+      : -1
+  const firstNew = firstNewAt >= 0 ? (c.comments[firstNewAt]?.id ?? null) : null
+  // Show back to the first new one, so the line sits where the unseen comments begin.
+  const shownFrom = Math.min(
+    c.comments.length - COMMENTS_SHOWN,
+    firstNewAt >= 0 ? firstNewAt : Number.POSITIVE_INFINITY,
+  )
+  const hidden = showAll || focused || shownFrom <= 0 ? 0 : shownFrom
   const shown = hidden > 0 ? c.comments.slice(hidden) : c.comments
   const canSend = !c.busy && !c.offline && c.draft.text.trim() !== ''
-  // Where the comments the member hasn't seen begin: someone else's, written after their visit.
-  const firstNew = visitedAt
-    ? (shown.find((m) => !m.mine && m.created > visitedAt)?.id ?? null)
-    : null
 
   return (
     <section

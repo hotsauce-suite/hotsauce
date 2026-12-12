@@ -8,7 +8,6 @@ import {
   type CatchUpView,
   catchUpApi,
 } from '../api/catchUp'
-import { api } from '../api/client'
 import { relativeTime } from '../lib/time'
 import { Dialog } from './Dialog'
 import { DiffView } from './DiffView'
@@ -33,21 +32,26 @@ export function useCatchUp(space: string, path: string, enabled: boolean): Catch
     if (!enabled || asked.current === key) return
     asked.current = key
     let live = true
+    let settled = false
     setView(null)
     catchUpApi.get(space, path).then(
       (answer) => {
+        settled = true
         if (!live) return
         setView(answer)
         // Best effort: a visit not recorded only means the same strip shows again next time.
         if (answer.head) void catchUpApi.seen(space, path, answer.head).catch(() => {})
       },
       () => {
+        settled = true
         // Offline, or a server without catch-up: the doc opens as before.
         if (live) asked.current = null
       },
     )
     return () => {
       live = false
+      // Torn down before the answer came (StrictMode, a quick switch): ask again next time.
+      if (!settled) asked.current = null
     }
   }, [space, path, enabled])
   return { view, visitedAt: view?.visitedAt ?? null }
@@ -68,7 +72,8 @@ export function whoChanged(people: CatchUpPerson[], me: string | undefined): str
 /** "3 h ago", "yesterday", "on Dec 3". */
 export function sinceWhen(at: string, now = Date.now()): string {
   const when = relativeTime(at, now)
-  return /^\d|^just|^yesterday/.test(when) ? when : `on ${when}`
+  if (when === 'just now') return 'a moment ago'
+  return /^\d|^yesterday/.test(when) ? when : `on ${when}`
 }
 
 export function CatchUpStrip({
@@ -142,6 +147,10 @@ export function CatchUpStrip({
   )
 }
 
+function lines(n: number, what: string): string {
+  return `${n} ${n === 1 ? 'line' : 'lines'} ${what}`
+}
+
 function useGist(space: string, path: string, changes: CatchUpChanges | null): string | null {
   const [gist, setGist] = useState<string | null>(null)
   const base = changes?.base ?? null
@@ -180,7 +189,7 @@ function ChangesDialog({
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let live = true
-    api.diff(space, base, changes.head, path).then(
+    catchUpApi.diff(space, path, base, changes.head).then(
       (r) => live && setDiff(r.diff),
       () => live && setFailed(true),
     )
@@ -196,7 +205,8 @@ function ChangesDialog({
       testId="catch-up-changes"
     >
       <p className="mb-3 text-sm text-ink-soft">
-        {whoChanged(changes.people, me)} · {changes.added} lines added, {changes.removed} removed
+        {whoChanged(changes.people, me)} · {lines(changes.added, 'added')},{' '}
+        {lines(changes.removed, 'removed')}
       </p>
       {failed ? (
         <p className="text-sm text-ink-soft">The changes didn’t load. Try again in a moment.</p>

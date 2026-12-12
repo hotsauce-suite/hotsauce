@@ -61,7 +61,7 @@ export interface CatchUpView {
 }
 
 export interface CatchUpDeps {
-  git: Pick<GitStore, 'log' | 'diff' | 'readFile' | 'commit'>
+  git: Pick<GitStore, 'log' | 'diff' | 'diffMoved' | 'pathAt' | 'readFile' | 'commit'>
   index: Pick<Index, 'getFile' | 'getSyncState'>
   spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
@@ -102,7 +102,13 @@ export class CatchUp {
     const visit = (await this.#state(personal)).docs[this.#key(item)]
     const range = catchUpSince(commits, visit, principal.email)
     if (!visit || !range) return { head, visitedAt: visit?.at ?? null, changes: null }
-    return { head, visitedAt: visit.at, changes: await this.#changes(item, range, visit.at, log) }
+    // When their own edit moved the starting point, "since" is that edit, not the older visit.
+    const own = log.find((c) => c.oid === range.base)
+    const since =
+      own && range.base !== visit.commit && own.date > visit.at
+        ? new Date(own.date).toISOString()
+        : visit.at
+    return { head, visitedAt: visit.at, changes: await this.#changes(item, range, since, log) }
   }
 
   /** R4: records the visit at the doc's newest commit. Writes only when it moves. */
@@ -116,7 +122,12 @@ export class CatchUp {
     for (let attempt = 1; ; attempt++) {
       const file = await this.#readVisits(personal)
       const before = parseVisits(file?.content ?? '')
-      if (before.docs[key]?.commit === newest) return { recorded: false }
+      const was = before.docs[key]
+      // Same text as last time: write only when teammates have commented since, so the "New
+      // since your last visit" line moves on (a write per open would be a commit per click).
+      if (was?.commit === newest && !(await this.#newComments(principal, item, was.at))) {
+        return { recorded: false }
+      }
       const state = recordVisit(before, key, newest, this.#now())
       const content = serializeVisits(state)
       let oid: string | null = null
@@ -154,7 +165,7 @@ export class CatchUp {
     const key = `${item.space}\0${item.path}\0${item.base}\0${item.head}`
     let pending = this.#gists.get(key)
     if (!pending) {
-      pending = this.#d.git.diff(item.space, item.base, item.head, item.path).then(async (diff) => {
+      pending = this.#diff(item.space, item.path, item.base, item.head).then(async (diff) => {
         if (!diff.trim()) return null
         const { text } = await llm.complete({
           model: this.#d.model,
@@ -194,7 +205,9 @@ export class CatchUp {
     let pending = this.#summaries.get(key)
     if (!pending) {
       const lines = view.comments
-        .map((c) => `<comment by="${attr(c.name)}" at="${c.created}">${fence(c.text)}</comment>`)
+        .map(
+          (c) => `<comment by="${attr(c.name)}" at="${attr(c.created)}">${fence(c.text)}</comment>`,
+        )
         .join('\n')
       pending = llm
         .complete({
@@ -245,9 +258,7 @@ export class CatchUp {
     let added = 0
     let removed = 0
     if (range.base) {
-      const diff = await this.#d.git
-        .diff(item.space, range.base, range.head, item.path)
-        .catch(() => '')
+      const diff = await this.#diff(item.space, item.path, range.base, range.head).catch(() => '')
       for (const line of diff.split('\n')) {
         if (line.startsWith('+') && !line.startsWith('+++')) added++
         else if (line.startsWith('-') && !line.startsWith('---')) removed++
@@ -262,6 +273,24 @@ export class CatchUp {
       removed,
       people,
     }
+  }
+
+  async #newComments(principal: Principal, item: Item, since: string): Promise<boolean> {
+    const from = Date.parse(since)
+    const view = await this.#d.comments.list(principal, item)
+    return view.comments.some((c) => !c.mine && Date.parse(c.created) > from)
+  }
+
+  /** The doc's changes from `base` to `head`, following a rename or move in between. */
+  async diff(principal: Principal, item: Item & { base: string; head: string }): Promise<string> {
+    this.#allow(principal, item.space)
+    return this.#diff(item.space, item.path, item.base, item.head)
+  }
+
+  async #diff(space: string, path: string, base: string, head: string): Promise<string> {
+    const then = await this.#d.git.pathAt(space, base, path)
+    if (then && then !== path) return this.#d.git.diffMoved(space, base, then, head, path)
+    return this.#d.git.diff(space, base, head, path)
   }
 
   #key(item: Item): string {

@@ -493,6 +493,15 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
         })
       }),
     ),
+    http.get(
+      '/api/catch-up/diff',
+      authed(({ url }) => {
+        const q = (k: string) => url.searchParams.get(k) ?? ''
+        return HttpResponse.json({
+          diff: deps.repo.diff(q('space'), q('base'), q('head'), q('path')),
+        })
+      }),
+    ),
     http.post(
       '/api/catch-up/seen',
       authed(async ({ request, user }) => {

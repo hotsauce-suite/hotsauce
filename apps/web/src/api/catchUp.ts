@@ -32,6 +32,8 @@ export const catchUpApi = {
   get: (space: string, path: string) => request<CatchUpView>(BASE, { query: { space, path } }),
   gist: (space: string, path: string, base: string, head: string) =>
     request<{ gist: string | null }>(`${BASE}/gist`, { query: { space, path, base, head } }),
+  diff: (space: string, path: string, base: string, head: string) =>
+    request<{ diff: string }>(`${BASE}/diff`, { query: { space, path, base, head } }),
   seen: (space: string, path: string, head: string) =>
     request<{ recorded: boolean }>(`${BASE}/seen`, {
       method: 'POST',

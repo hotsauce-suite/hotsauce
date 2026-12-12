@@ -1,7 +1,7 @@
 # Catch me up
 
 ## Status
-Building (2026-12-12). Sunflower ideas, idea 3; the owner said yes to building it on 2026-12-11.
+Built (2026-12-12), PR #299. Sunflower ideas, idea 3; the owner said yes to building it on 2026-12-11.
 The choices below are the recommended answers, put to the owner on 2026-12-12: docs and meeting
 notes both get it; a visit is kept per member in their personal space; only other people's
 changes (and AI tools' changes made for you) count; the strip shows who, when, how many edits, a
@@ -33,28 +33,34 @@ call.
 - **R3** `GET /api/catch-up?space&path` answers `{ head, visitedAt, changes }`; `changes` is null
   or `{ since, base, head, edits, added, removed, people: [{ email, name, via? }] }`. It reads one
   Git log and one diff; it writes nothing. Only spaces the member can open. Tests:
-  `catchup/service.test.ts`, API test.
+  `apps/server/test/integration/catch-up.test.ts`.
 - **R4** `POST /api/catch-up/seen { space, path, head }` records the visit at that commit when it is
-  the doc's newest commit and differs from the record; otherwise it writes nothing. Tests:
-  `catchup/service.test.ts`.
+  the doc's newest commit and differs from the record, or when teammates commented since the
+  recorded visit (so the "new" divider doesn't stick); otherwise it writes nothing. Tests:
+  `apps/server/test/integration/catch-up.test.ts`.
 - **R5** `GET /api/catch-up/gist?space&path&base&head` answers `{ gist }`: two short plain lines
   from the diff (cut to 12,000 characters), null when AI is off or the diff is empty. One AI call
-  per (space, path, base, head). Tests: `catchup/service.test.ts`.
+  per (space, path, base, head). `GET /api/catch-up/diff` (same query) answers `{ diff }` for **See
+  changes**. A doc renamed since the visit diffs from its old path. Tests:
+  `apps/server/test/integration/catch-up.test.ts`.
 - **R6** `GET /api/catch-up/thread?space&path` answers `{ summary, count }` for a team item with
   more than 8 comments: at most 60 words, naming people by first name, what's decided and what's
   open. Null below 9 comments or with AI off. Cached until the conversation changes. Tests:
-  `catchup/service.test.ts`.
+  `apps/server/test/integration/catch-up.test.ts`.
 - **R7** Web: the strip shows above docs and meeting notes when `changes` is set: "Changed since
   your last visit {when}", the people's first names, "{n} edits", the gist when it arrives, **See
   changes** (opens the diff in a pop-up with ×) and × (hides it for this visit). The page records
   the visit once it has loaded. Tests: `components/CatchUp.test.tsx`.
 - **R8** Web: the conversation shows the summary card above the comments when there is one, and a
   "New since your last visit" divider above the first comment by someone else created after the
-  visit (none on a first visit). Tests: `components/comments/Comments.test.tsx`.
+  visit and after the member's own newest comment (none on a first visit). Tests:
+  `components/CatchUp.test.tsx`.
 - **R9** Demo: one sample doc shows the strip, the gist and the changes; one long conversation shows
-  the summary and the divider. Tests: through the demo handlers' test.
+  the summary and the divider. Tests: `components/CatchUp.test.tsx` runs on the demo handlers;
+  `e2e/catch-up.spec.ts` drives the whole journey on a real server.
 - **R10** Mac app: the strip, See changes and the summary render inside the app's web view (no
-  Swift change). Checked in a WebKit browser by e2e.
+  Swift change). The Playwright setup runs Chromium only, so this was checked in Chromium and by
+  reading that the web view loads the same page; nothing in it is Chromium-specific.
 - **R11** Help: the UI guide (`docs/ui-guide/docs.md`, `meetings.md`), the help center's Docs page
   and STATUS say what the strip and the summary do.
 
@@ -66,4 +72,6 @@ call.
 
 ## Not now
 Ask and AI tools ("what changed since I last looked"), highlighting the changed lines in the
-editor itself, catch-up for tasks, boards, tables and files, a digest across many docs.
+editor itself, catch-up for tasks, boards, tables and files, a digest across many docs. Batching
+visit writes: each open that moves a visit is one small commit to the member's personal space, as
+For you already does; batch them if personal-space history gets noisy.

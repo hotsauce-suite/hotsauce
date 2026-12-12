@@ -12,17 +12,23 @@ const Rev = z.string().regex(/^[0-9a-f]{7,64}$/)
  */
 export function catchUpRoutes(deps: Pick<AppDeps, 'catchUp'>) {
   const { catchUp } = deps
-  return new Hono<AppEnv>()
-    .get('/catch-up', valid('query', Item), async (c) =>
-      c.json(await catchUp.get(c.get('principal'), c.req.valid('query'))),
-    )
-    .get('/catch-up/gist', valid('query', Item.extend({ base: Rev, head: Rev })), async (c) =>
-      c.json(await catchUp.gist(c.get('principal'), c.req.valid('query'))),
-    )
-    .get('/catch-up/thread', valid('query', Item), async (c) =>
-      c.json(await catchUp.thread(c.get('principal'), c.req.valid('query'))),
-    )
-    .post('/catch-up/seen', valid('json', Item.extend({ head: Rev })), async (c) =>
-      c.json(await catchUp.seen(c.get('principal'), c.req.valid('json'))),
-    )
+  return (
+    new Hono<AppEnv>()
+      .get('/catch-up', valid('query', Item), async (c) =>
+        c.json(await catchUp.get(c.get('principal'), c.req.valid('query'))),
+      )
+      .get('/catch-up/gist', valid('query', Item.extend({ base: Rev, head: Rev })), async (c) =>
+        c.json(await catchUp.gist(c.get('principal'), c.req.valid('query'))),
+      )
+      // The changes behind See changes, following a rename since the visit.
+      .get('/catch-up/diff', valid('query', Item.extend({ base: Rev, head: Rev })), async (c) =>
+        c.json({ diff: await catchUp.diff(c.get('principal'), c.req.valid('query')) }),
+      )
+      .get('/catch-up/thread', valid('query', Item), async (c) =>
+        c.json(await catchUp.thread(c.get('principal'), c.req.valid('query'))),
+      )
+      .post('/catch-up/seen', valid('json', Item.extend({ head: Rev })), async (c) =>
+        c.json(await catchUp.seen(c.get('principal'), c.req.valid('json'))),
+      )
+  )
 }
