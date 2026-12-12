@@ -114,7 +114,7 @@ export function registerPageTools(
           .optional()
           .describe('When the link ends: 7 or 30 days, or 0 for never. Default 30.'),
       },
-      annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: false },
+      annotations: { readOnlyHint: false, openWorldHint: true, destructiveHint: false },
     },
     ({ space, path, on, anyone, expires_days }) =>
       runTool(async () => {

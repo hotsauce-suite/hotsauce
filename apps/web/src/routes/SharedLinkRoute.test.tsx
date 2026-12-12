@@ -3,7 +3,7 @@ import { HttpResponse, http, type JsonBodyType } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { AuthContext, type AuthState } from '../auth/AuthContext'
-import { PAGE_SANDBOX } from '../components/PageFrame'
+import { hardenPageHtml, PAGE_SANDBOX } from '../components/PageFrame'
 import { server } from '../test/mockServer'
 import SharedLinkRoute from './SharedLinkRoute'
 
@@ -114,7 +114,7 @@ describe('SharedLinkRoute', () => {
     const frame = (await screen.findByTestId('page-frame')) as HTMLIFrameElement
     expect(frame.getAttribute('sandbox')).toBe(PAGE_SANDBOX)
     expect(PAGE_SANDBOX).not.toContain('allow-same-origin')
-    expect(frame.getAttribute('srcdoc')).toBe('<h1>Hi</h1>')
+    expect(frame.getAttribute('srcdoc')).toBe(hardenPageHtml('<h1>Hi</h1>'))
   })
 
   it('asks a signed-out visitor to sign in when links are for members only', async () => {

@@ -17,3 +17,29 @@ describe('the Worker module (R10)', () => {
     expect(worker.ContainerProxy).toBeTypeOf('function')
   })
 })
+
+describe('latchableOrigin', () => {
+  it('refuses unauthenticated non-setup probes and insecure or internal origins', () => {
+    expect(worker.latchableOrigin(new Request('https://probe.workers.dev/'))).toBeNull()
+    expect(worker.latchableOrigin(new Request('http://team.example.com/setup'))).toBeNull()
+    expect(
+      worker.latchableOrigin(
+        new Request(`https://${STATE_HOST}/setup`, { headers: { authorization: 'Bearer x' } }),
+      ),
+    ).toBeNull()
+  })
+
+  it('latches HTTPS setup or authenticated requests and localhost dev setup', () => {
+    expect(worker.latchableOrigin(new Request('https://team.example.com/setup'))).toBe(
+      'https://team.example.com',
+    )
+    expect(
+      worker.latchableOrigin(
+        new Request('https://team.example.com/api/me', { headers: { cookie: '__session=abc' } }),
+      ),
+    ).toBe('https://team.example.com')
+    expect(worker.latchableOrigin(new Request('http://localhost:8787/setup'))).toBe(
+      'http://localhost:8787',
+    )
+  })
+})

@@ -34,9 +34,11 @@ test('S9: make a link, book it signed out, the event exists and the time is gone
   await booker.goto(url)
   await expect(booker.getByTestId('book-title')).toHaveText(title)
   let time = booker.getByTestId('book-time').first()
+  let usedNextWeek = false
   if (!(await time.isVisible().catch(() => false))) {
     // Late in the day there may be nothing left today's week view shows; try next week.
     await booker.getByTestId('book-next-week').click()
+    usedNextWeek = true
     time = booker.getByTestId('book-time').first()
   }
   await expect(time).toBeVisible()
@@ -70,9 +72,19 @@ test('S9: make a link, book it signed out, the event exists and the time is gone
   expect(event?.description).toContain(`Pricing ${id}`)
   expect(event?.attendees.map((a) => a.email)).toContain('jo@bolt.example')
 
-  // Back on the page, that time is gone.
+  // Back on the page (and the same week that was booked), that time is gone once slots load.
   await booker.goto(url)
   await expect(booker.getByTestId('book-title')).toHaveText(title)
+  if (usedNextWeek) {
+    const slotsLoaded = booker.waitForResponse(
+      (r) => r.url().includes('/api/book/') && r.request().method() === 'GET' && r.ok(),
+    )
+    await booker.getByTestId('book-next-week').click()
+    await slotsLoaded
+  } else {
+    // At least one other slot should still be rendered, proving the week loaded before checking.
+    await expect(booker.getByTestId('book-time').first()).toBeVisible()
+  }
   await expect(booker.locator(`[data-testid="book-time"][data-start="${start}"]`)).toHaveCount(0)
   await guest.close()
 })

@@ -52,15 +52,14 @@ export function loadOffice(bytes?: BufferSource): Promise<WebAssembly.Module> {
 }
 
 /**
- * Reads `data` as a file of `kind`. Each call gets a fresh instance, so a file that exhausts the
- * reader's memory can't affect the next one.
+ * Executes `office_read` on a fresh instance of `module`, so a file that exhausts the reader's
+ * 32-bit wasm memory cannot affect subsequent imports.
  */
-async function readOffice(kind: number, data: ArrayBuffer): Promise<unknown> {
-  // The reader holds the file, its pictures and the answer at once in 32-bit memory (4 GB).
-  if (data.byteLength > MAX_BYTES) {
-    throw new Error('it’s too large to import (the limit is 200 MB)')
-  }
-  const module = await loadOffice()
+export async function runOfficeWasm(
+  module: WebAssembly.Module,
+  kind: number,
+  data: ArrayBuffer,
+): Promise<unknown> {
   const instance = await WebAssembly.instantiate(module, stubImports(module))
   const wasm = instance.exports as unknown as OfficeExports
   const input = new Uint8Array(data)
@@ -83,6 +82,50 @@ async function readOffice(kind: number, data: ArrayBuffer): Promise<unknown> {
   const answer = JSON.parse(json) as { ok: true; deck: unknown } | { ok: false; error: string }
   if (!answer.ok) throw new Error(answer.error)
   return answer.deck
+}
+
+function readInWorker(kind: number, data: ArrayBuffer): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./readOffice.worker.ts', import.meta.url), {
+      type: 'module',
+    })
+    const copy = data.slice(0)
+    const cleanup = () => worker.terminate()
+    worker.addEventListener(
+      'message',
+      (event: MessageEvent<{ ok: true; deck: unknown } | { ok: false; error: string }>) => {
+        cleanup()
+        if (event.data.ok) resolve(event.data.deck)
+        else reject(new Error(event.data.error))
+      },
+    )
+    worker.addEventListener('error', () => {
+      cleanup()
+      reject(new Error('the PowerPoint reader didn’t load'))
+    })
+    worker.postMessage({ kind, data: copy }, [copy])
+  })
+}
+
+/**
+ * Reads `data` as a file of `kind`. In browsers, runs inside a dedicated Web Worker so large
+ * decks do not freeze the UI and wasm memory is reclaimed immediately on completion.
+ */
+async function readOffice(kind: number, data: ArrayBuffer): Promise<unknown> {
+  // The reader holds the file, its pictures and the answer at once in 32-bit memory (4 GB).
+  if (data.byteLength > MAX_BYTES) {
+    throw new Error('it’s too large to import (the limit is 200 MB)')
+  }
+  if (loaded === null && typeof Worker !== 'undefined') {
+    try {
+      return await readInWorker(kind, data)
+    } catch (err) {
+      // If the environment rejects module workers (e.g. restrictive test harness), fall back in-thread.
+      if (err instanceof Error && err.message !== 'the PowerPoint reader didn’t load') throw err
+    }
+  }
+  const module = await loadOffice()
+  return runOfficeWasm(module, kind, data)
 }
 
 /** A PowerPoint file's slides, text, pictures, tables, charts and speaker notes. */

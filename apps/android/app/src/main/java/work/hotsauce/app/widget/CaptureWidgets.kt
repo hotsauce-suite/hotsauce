@@ -39,7 +39,7 @@ import work.hotsauce.app.QuickActions
  * straight into it. Two when narrow, four when wide.
  */
 class CaptureWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(NARROW, WIDE))
+    override val sizeMode = SizeMode.Responsive(setOf(NARROW, WIDE, EXTRA_WIDE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent { GlanceTheme { CaptureBar() } }
@@ -48,6 +48,7 @@ class CaptureWidget : GlanceAppWidget() {
     companion object {
         val NARROW = DpSize(110.dp, 50.dp)
         val WIDE = DpSize(250.dp, 50.dp)
+        val EXTRA_WIDE = DpSize(320.dp, 50.dp)
     }
 }
 
@@ -61,8 +62,13 @@ private val GLYPH = mapOf("voice-note" to "🎙", "new-task" to "✓", "save-lin
 private fun CaptureBar() {
     val context = LocalContext.current
     val colors = GlanceTheme.colors
-    val wide = LocalSize.current.width >= CaptureWidget.WIDE.width
-    val shown = QuickActions.all.take(if (wide) 4 else 2)
+    val width = LocalSize.current.width
+    val count = when {
+        width >= CaptureWidget.EXTRA_WIDE.width -> QuickActions.all.size
+        width >= CaptureWidget.WIDE.width -> 4
+        else -> 2
+    }
+    val shown = QuickActions.all.take(count)
     Row(
         GlanceModifier.fillMaxSize().cornerRadius(24.dp).background(colors.widgetBackground).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

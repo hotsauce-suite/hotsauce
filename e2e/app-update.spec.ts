@@ -41,13 +41,21 @@ async function goToBackground(page: Page) {
   })
 }
 
+/** Triggers UpdateWatch's server check immediately and waits for /api/health to answer. */
+async function checkForUpdate(page: Page) {
+  const checked = page.waitForResponse(
+    (res) => new URL(res.url()).pathname === '/api/health' && res.request().method() === 'GET',
+  )
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await checked
+}
+
 test('reloads into a new release when moving to another page', async ({ page }) => {
   await serverReports(page, '99.0.0')
   await page.goto('/tasks')
   await expect(page.getByTestId('app-rail')).toBeVisible()
   await markLoad(page)
-  // The first check runs a few seconds after the page opens.
-  await page.waitForTimeout(6_000)
+  await checkForUpdate(page)
   const reloaded = page.waitForEvent('load', { timeout: 20_000 })
   await page.getByTestId('app-rail').getByTestId('app-switch-meetings').click()
   await expect(page).toHaveURL(/\/meetings$/)
@@ -57,10 +65,10 @@ test('reloads into a new release when moving to another page', async ({ page }) 
 
   // Back on the old build (this test's build is still the old one): no second reload.
   await markLoad(page)
-  await page.waitForTimeout(6_000)
+  await checkForUpdate(page)
   await page.getByTestId('app-rail').getByTestId('app-switch-tasks').click()
   await expect(page).toHaveURL(/\/tasks$/)
-  await page.waitForTimeout(3_000)
+  await page.waitForTimeout(2_000)
   expect(await sameLoad(page)).toBe(true)
 })
 
@@ -70,9 +78,9 @@ test('never reloads while something is being typed', async ({ page }) => {
   await page.getByTestId('tasks-add').click()
   await page.getByTestId('quick-add-input').fill('Call the lab')
   await markLoad(page)
-  await page.waitForTimeout(6_000)
+  await checkForUpdate(page)
   await goToBackground(page)
-  await page.waitForTimeout(3_000)
+  await page.waitForTimeout(2_000)
   expect(await sameLoad(page)).toBe(true)
   await expect(page.getByTestId('quick-add-input')).toHaveValue('Call the lab')
 })
@@ -81,9 +89,9 @@ test('does nothing when the server runs this build', async ({ page }) => {
   await page.goto('/tasks')
   await expect(page.getByTestId('app-rail')).toBeVisible()
   await markLoad(page)
-  await page.waitForTimeout(6_000)
+  await checkForUpdate(page)
   await goToBackground(page)
-  await page.waitForTimeout(2_000)
+  await page.waitForTimeout(1_500)
   expect(await sameLoad(page)).toBe(true)
 })
 
@@ -92,7 +100,7 @@ test('reloads when the window goes to the background', async ({ page }) => {
   await page.goto('/tasks')
   await expect(page.getByTestId('app-rail')).toBeVisible()
   await markLoad(page)
-  await page.waitForTimeout(6_000)
+  await checkForUpdate(page)
   const reloaded = page.waitForEvent('load', { timeout: 20_000 })
   await goToBackground(page)
   await reloaded
