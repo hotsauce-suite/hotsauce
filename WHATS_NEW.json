@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.99.2",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "After your email address changes (for example, your Google Workspace is renamed), Hotsauce shows your new address and still knows everything filed under your old one."
+        },
+        {
+          "text": "Signing requests, tasks, mentions and calendar invites sent to any of your addresses reach you."
+        },
+        {
+          "text": "The sign-in page and account menu show your newest address.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.99.1",
       "date": "2026-12-12",
       "notes": [
