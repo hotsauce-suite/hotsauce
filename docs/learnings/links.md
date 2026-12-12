@@ -105,3 +105,21 @@ Learnings from the read-later list's readable copies (`apps/server/src/links/`).
 - **A link that moves and deletes a file must own it.** Accept only a PDF the member put in the
   Links folder themselves, and one no other link keeps; otherwise "move to personal" can carry a
   teammate's file out of the team space.
+
+## Daily Edition (Dec 2026)
+
+- **A "today" that depends on a setting the member can change needs `>=`, not `===`.** The
+  edition's day is counted from the member's hour, so moving the hour later in the morning made
+  "today" yesterday again; an equality check then rebuilt yesterday's edition and the morning
+  pass notified a second time. Dates as YYYY-MM-DD compare correctly as text.
+- **Count a local day from the local clock, not by shifting the UTC instant.** Subtracting
+  `hour` hours from `now` and then taking the zoned date is an hour off on clock-change days. Take
+  `zonedParts(now, tz)` and step back a calendar day when the local hour is before the member's.
+- **A bulk action on "what's on screen" must say what's on screen.** Archive the rest sends the
+  edition's date; the server answers 409 when a newer edition was made meanwhile, so a tab left
+  open overnight can't archive pages the member never saw.
+- **A morning window that starts late in the day wraps past midnight.** Use
+  `(localHour - hour + 24) % 24 < window`, not `hour <= local < hour + window`.
+- **The site's app windows come from `site/public/apps.json`.** Edit that and run
+  `node site/sync-apps.mjs`; editing `const APPS` in `index.html` by hand fails `site/apps.test.js`
+  (only in the full `pnpm test`, not in the web or server projects).

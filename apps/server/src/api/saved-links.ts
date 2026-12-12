@@ -73,10 +73,17 @@ export function linkRoutes(deps: Pick<AppDeps, 'links' | 'editions'>) {
         return c.json(await editions.today(principal))
       })
       .post('/edition/refresh', async (c) => c.json(await editions.refresh(c.get('principal'))))
-      .post('/edition/archive-rest', async (c) => {
-        const principal = c.get('principal')
-        return c.json({ archived: await editions.archiveRest(principal, viaFor(principal)) })
-      })
+      .post(
+        '/edition/archive-rest',
+        valid('json', z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })),
+        async (c) => {
+          const principal = c.get('principal')
+          const { date } = c.req.valid('json')
+          return c.json({
+            archived: await editions.archiveRest(principal, date, viaFor(principal)),
+          })
+        },
+      )
       .put(
         '/edition/settings',
         valid(

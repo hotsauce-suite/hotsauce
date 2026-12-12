@@ -101,19 +101,29 @@ export function parseEditionFile(input: string | unknown): EditionFile {
 function parseEdition(value: unknown): Edition | null {
   const raw = RawEdition.safeParse(value)
   if (!raw.success) return null
-  const topics: EditionTopic[] = []
+  // A hand-edited file can repeat a topic or a page: each topic and each page shows once.
+  const byName = new Map<string, EditionTopic>()
+  const seen = new Set<string>()
   for (const t of raw.data.topics) {
     const topic = RawTopic.safeParse(t)
     if (!topic.success || typeof topic.data.name !== 'string') continue
     const items = Array.isArray(topic.data.items)
       ? topic.data.items.flatMap((i) => {
           const ref = Ref.safeParse(i)
-          return ref.success ? [{ space: ref.data.space, id: ref.data.id }] : []
+          if (!ref.success) return []
+          const k = `${ref.data.space}\n${ref.data.id}`
+          if (seen.has(k)) return []
+          seen.add(k)
+          return [{ space: ref.data.space, id: ref.data.id }]
         })
       : []
+    if (items.length === 0) continue
     const name = topicName(topic.data.name)
-    if (items.length > 0) topics.push({ name, items })
+    const same = byName.get(name.toLowerCase())
+    if (same) same.items.push(...items)
+    else byName.set(name.toLowerCase(), { name, items })
   }
+  const topics = [...byName.values()]
   return { date: raw.data.date, generated: new Date(raw.data.generated).toISOString(), topics }
 }
 
@@ -209,7 +219,12 @@ export function groupByTag(links: ReadonlyArray<EditionRef & { tags: string[] }>
       (a, b) => (order.get(`${a.space}\n${a.id}`) ?? 0) - (order.get(`${b.space}\n${b.id}`) ?? 0),
     )
   }
-  if (other.length > 0) topics.push({ name: OTHER_TOPIC, items: other })
+  if (other.length > 0) {
+    // A tag that is itself named "More to read" takes the untagged pages in, not a second topic.
+    const same = topics.find((t) => t.name.toLowerCase() === OTHER_TOPIC.toLowerCase())
+    if (same) same.items.push(...other)
+    else topics.push({ name: OTHER_TOPIC, items: other })
+  }
   return topics
 }
 

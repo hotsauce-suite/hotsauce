@@ -100,6 +100,19 @@ async function save(url: string, opts: Options & { space?: string } = {}): Promi
 
 const edition = (as = ALICE) => api<EditionView>('GET', `/api/links/edition?tz=${NY}`, { as })
 const titles = (e: EditionView) => e.topics.flatMap((t) => t.links.map((l) => l.title))
+const storedDate = async () =>
+  JSON.parse(await catFile(join(root, 'remotes', 'alice.git'), 'HEAD', '.hearth/edition.json'))
+    .edition.date as string
+const subscribe = () =>
+  api('POST', '/api/meetings/reminders', {
+    json: {
+      subscription: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/alice',
+        keys: { p256dh: 'p', auth: 'a' },
+      },
+    },
+    status: 204,
+  })
 const commits = async (space: string) =>
   (await runGit(join(root, 'remotes', `${space}.git`), ['log', '--format=%s'])).trim().split('\n')
 
@@ -174,18 +187,29 @@ describe('Daily Edition', () => {
     const opened = await save('https://a.test/opened')
     const left = await save('https://a.test/left')
     const also = await save('https://a.test/also-left')
-    await edition()
+    const { date } = await edition()
     await api('PUT', `/api/links/alice/${opened.id}/reading`, {
       status: 204,
       json: { anchor: 1, percent: 20 },
     })
-    const { archived } = await api('POST', '/api/links/edition/archive-rest')
+    const { archived } = await api('POST', '/api/links/edition/archive-rest', { json: { date } })
     expect(archived.map((r: { id: string }) => r.id).sort()).toEqual([left.id, also.id].sort())
     const unread = (await api('GET', '/api/links')).links as LinkView[]
     expect(unread.map((l) => l.id)).toEqual([opened.id])
     for (const r of archived)
       await api('PATCH', `/api/links/${r.space}/${r.id}`, { json: { archived: false } })
     expect(((await api('GET', '/api/links')).links as LinkView[]).length).toBe(3)
+  })
+
+  it('R5: an edition made after the one on screen isn’t archived', async () => {
+    await save('https://a.test/yesterdays-read')
+    const { date } = await edition()
+    now = new Date('2026-12-13T14:00:00Z') // the next morning, made by another tab
+    await save('https://a.test/todays-read')
+    expect((await edition()).date).toBe('2026-12-13')
+    await api('POST', '/api/links/edition/archive-rest', { json: { date }, status: 409 })
+    expect(((await api('GET', '/api/links')).links as LinkView[]).length).toBe(2)
+    await api('POST', '/api/links/edition/archive-rest', { json: {}, status: 400 })
   })
 
   it('R6: saves the hour and the switch; a bad hour is refused', async () => {
@@ -236,24 +260,50 @@ describe('Daily Edition', () => {
     now = new Date('2026-12-12T12:20:00Z')
     await services.editions.tick()
     expect(push.sent).toHaveLength(1)
-    // The next morning, with the switch off: made, but no notification.
+    // The next morning, with the switch off: made by the pass, but no notification.
     await api('PUT', '/api/links/edition/settings', { json: { notify: false } })
     now = new Date('2026-12-13T12:05:00Z')
     await services.editions.tick()
     expect(push.sent).toHaveLength(1)
-    expect((await edition()).date).toBe('2026-12-13')
+    expect(await storedDate()).toBe('2026-12-13')
+  })
+
+  it('R7: moving the hour later that morning keeps today’s edition and sends nothing more', async () => {
+    await subscribe()
+    now = new Date('2026-12-12T10:00:00Z')
+    await edition()
+    await save('https://a.test/morning-read')
+    now = new Date('2026-12-12T12:05:00Z') // 7:05 AM: made and sent
+    await services.editions.tick()
+    expect(push.sent).toHaveLength(1)
+    const made = editionCalls().length
+    now = new Date('2026-12-12T13:00:00Z') // 8 AM: the hour moves to 9
+    await api('PUT', '/api/links/edition/settings', { json: { hour: 9 } })
+    expect((await edition()).date).toBe('2026-12-12')
+    now = new Date('2026-12-12T14:05:00Z') // 9:05 AM
+    await services.editions.tick()
+    expect(push.sent).toHaveLength(1)
+    expect(await storedDate()).toBe('2026-12-12')
+    expect(editionCalls().length).toBe(made)
+  })
+
+  it('R7: the morning closes five hours after the hour, and an evening hour runs past midnight', async () => {
+    await subscribe()
+    now = new Date('2026-12-12T10:00:00Z')
+    await edition()
+    await save('https://a.test/late-read')
+    now = new Date('2026-12-12T17:05:00Z') // 12:05 PM: past 7 AM + 5 hours
+    await services.editions.tick()
+    expect(push.sent).toEqual([])
+    expect(await storedDate()).toBe('2026-12-11')
+    await api('PUT', '/api/links/edition/settings', { json: { hour: 22 } })
+    now = new Date('2026-12-13T05:30:00Z') // 12:30 AM on the 13th: still the 22:00 morning
+    await services.editions.tick()
+    expect(push.sent.map((s) => s.payload.tag)).toEqual(['edition-2026-12-12'])
   })
 
   it('R7: no notification for an empty edition, or one already opened that morning', async () => {
-    await api('POST', '/api/meetings/reminders', {
-      json: {
-        subscription: {
-          endpoint: 'https://fcm.googleapis.com/fcm/send/alice',
-          keys: { p256dh: 'p', auth: 'a' },
-        },
-      },
-      status: 204,
-    })
+    await subscribe()
     now = new Date('2026-12-12T12:05:00Z')
     await edition() // opened at 7:05, before the pass
     await save('https://a.test/later-read')

@@ -170,9 +170,11 @@ export const linksApi = {
   /** Today's Daily Edition, made first if there's none yet; tells the server the zone. */
   edition: () => request<EditionView>('/api/links/edition', { query: { tz: browserZone() } }),
   refreshEdition: () => request<EditionView>('/api/links/edition/refresh', { method: 'POST' }),
-  archiveRest: () =>
+  /** `date` is the edition on screen; a newer one made meanwhile answers 409. */
+  archiveRest: (date: string) =>
     request<{ archived: Array<{ space: string; id: string }> }>('/api/links/edition/archive-rest', {
       method: 'POST',
+      json: { date },
     }),
   editionSettings: (patch: Partial<EditionSettings>) =>
     request<EditionSettings>('/api/links/edition/settings', { method: 'PUT', json: patch }),

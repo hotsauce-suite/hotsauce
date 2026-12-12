@@ -222,6 +222,7 @@ export function linkHandlers(deps: LinkHandlerDeps): AnyHandler[] {
   }
 
   /** The demo's Daily Edition: made once per visit, grouped by tag (no AI in the demo). */
+  // The demo makes one edition a visit (kept until "Make it again"), so it never moves to a new day.
   const editionFor = (user: FakeUser, fresh = false) => {
     const had = links.editions.get(user.email)
     if (had && !fresh) return had
@@ -238,8 +239,9 @@ export function linkHandlers(deps: LinkHandlerDeps): AnyHandler[] {
   const editionView = (user: FakeUser, fresh = false): EditionView => {
     const { topics, settings } = editionFor(user, fresh)
     const today = new Date()
+    const local = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
     return {
-      date: today.toISOString().slice(0, 10),
+      date: local,
       label: today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
       generated: now(),
       settings,
@@ -266,7 +268,18 @@ export function linkHandlers(deps: LinkHandlerDeps): AnyHandler[] {
     ),
     http.post(
       '/api/links/edition/archive-rest',
-      route(({ user }) => {
+      route(async ({ user, request }) => {
+        const { date } = (await request.json()) as { date?: string }
+        if (date !== editionView(user).date)
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'conflict',
+                message: 'A newer Daily Edition was made. Reload to see it.',
+              },
+            },
+            { status: 409 },
+          )
         const archived: Array<{ space: string; id: string }> = []
         for (const ref of editionFor(user).topics.flatMap((t) => t.items)) {
           const l = links.get(ref.space, ref.id)
@@ -281,6 +294,12 @@ export function linkHandlers(deps: LinkHandlerDeps): AnyHandler[] {
       '/api/links/edition/settings',
       route(async ({ user, request }) => {
         const patch = (await request.json()) as Partial<EditionSettings>
+        const hour = patch.hour
+        if (hour !== undefined && !(Number.isInteger(hour) && hour >= 0 && hour <= 23))
+          return HttpResponse.json(
+            { error: { code: 'bad_request', message: 'The hour is 0 to 23' } },
+            { status: 400 },
+          )
         const e = editionFor(user)
         e.settings = { ...e.settings, ...patch }
         return HttpResponse.json(e.settings)

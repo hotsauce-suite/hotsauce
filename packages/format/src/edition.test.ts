@@ -71,6 +71,36 @@ describe('R1 the edition file', () => {
     expect(serializeEditionFile(file)).toBe(serializeEditionFile(parseEditionFile(text)))
     expect(serializeEditionFile(file).endsWith('}\n')).toBe(true)
   })
+
+  it('shows each topic and each page once in a hand-edited file', () => {
+    const file = parseEditionFile({
+      schema: 1,
+      edition: {
+        date: '2026-12-12',
+        generated: '2026-12-12T12:00:00Z',
+        topics: [
+          {
+            name: 'AI',
+            items: [
+              { space: 'team', id: 'A' },
+              { space: 'team', id: 'A' },
+            ],
+          },
+          { name: 'ai', items: [{ space: 'team', id: 'B' }] },
+          { name: 'Bio', items: [{ space: 'team', id: 'B' }] },
+        ],
+      },
+    })
+    expect(file.edition?.topics).toEqual([
+      {
+        name: 'AI',
+        items: [
+          { space: 'team', id: 'A' },
+          { space: 'team', id: 'B' },
+        ],
+      },
+    ])
+  })
 })
 
 describe('R2 picking', () => {
@@ -132,6 +162,19 @@ describe('R3 grouping', () => {
       ['AI', ['L0001', 'L0004']],
       ['Biosecurity', ['L0003']],
       [OTHER_TOPIC, ['L0002']],
+    ])
+  })
+
+  it('puts untagged pages into a tag already named More to read', () => {
+    const topics = groupByTag([link(1, { tags: ['more to read'] }), link(2)])
+    expect(topics).toEqual([
+      {
+        name: OTHER_TOPIC,
+        items: [
+          { space: 'team', id: 'L0001' },
+          { space: 'personal-me', id: 'L0002' },
+        ],
+      },
     ])
   })
 

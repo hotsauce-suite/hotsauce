@@ -96,9 +96,10 @@ export function EditionView() {
   }
 
   const archiveRest = async () => {
+    if (!edition) return
     setBusy(true)
     try {
-      const { archived } = await linksApi.archiveRest()
+      const { archived } = await linksApi.archiveRest(edition.date)
       const keys = new Set(archived.map((r) => `${r.space}/${r.id}`))
       setEdition((cur) =>
         cur
@@ -121,12 +122,20 @@ export function EditionView() {
               undo: () => {
                 void Promise.all(
                   archived.map((r) => linksApi.update(r.space, r.id, { archived: false })),
-                ).finally(load)
+                )
+                  .catch((e) =>
+                    setToast({
+                      message: errorMessage(e, 'That didn’t save. Check your connection.'),
+                    }),
+                  )
+                  .finally(load)
               },
             },
       )
     } catch (e) {
       setToast({ message: errorMessage(e, 'That didn’t work. Check your connection.') })
+      // A newer edition was made meanwhile (409): show it rather than archive unseen pages.
+      load()
     } finally {
       setBusy(false)
     }
