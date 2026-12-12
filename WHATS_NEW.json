@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.100.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Hotsauce.work/why: why Hotsauce is made the way it is, and what it asks of you"
+        },
+        {
+          "text": "The FAQ answers \"Does it do X?\" plainly, and lists what Hotsauce deliberately won't do"
+        },
+        {
+          "text": "Help → Why Hotsauce and Help → Hotsauce FAQ",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.99.2",
       "date": "2026-12-12",
       "notes": [
