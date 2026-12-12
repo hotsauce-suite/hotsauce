@@ -284,7 +284,7 @@ describe('completing', () => {
     const row = screen.getAllByTestId('task-row')[0] as HTMLElement
     await userEvent.click(within(row).getByTestId('task-check'))
     expect(row).toHaveAttribute('data-leaving', 'true')
-    expect(screen.getByTestId('task-toast')).toHaveTextContent(
+    expect(await screen.findByTestId('task-toast')).toHaveTextContent(
       'Completed “Renew the lab safety certificate”',
     )
     await waitFor(() =>
@@ -330,7 +330,7 @@ describe('completing', () => {
       .getAllByTestId('task-row')
       .find((r) => r.textContent?.includes('Water the office plants')) as HTMLElement
     await userEvent.click(within(row).getByTestId('task-check'))
-    expect(screen.getByTestId('task-toast')).toHaveTextContent('moved to its next date')
+    expect(await screen.findByTestId('task-toast')).toHaveTextContent('moved to its next date')
     await waitFor(() => expect(stored('Water the office plants').due).toBe(addDays(today(), 7)))
     await waitFor(() =>
       expect(screen.queryByText('Water the office plants')).not.toBeInTheDocument(),
@@ -707,4 +707,44 @@ it('switches to Board, adds an empty column and returns to the grouped list', as
   await user.click(screen.getByRole('button', { name: 'List' }))
   expect(await screen.findByRole('region', { name: 'No section' })).toBeInTheDocument()
   expect(screen.getByRole('region', { name: 'Draft' })).toBeInTheDocument()
+})
+
+describe('subtask controls', () => {
+  it('adds, expands, ticks and opens children, remembering expansion across reloads', async () => {
+    const user = userEvent.setup()
+    const parent = mockApi().tasks.add({
+      title: 'Prepare launch family',
+      space: 'ada',
+      createdBy: TEST_USER,
+    })
+    await openList(`/tasks/item/${parent.space}/${parent.id}`)
+    await user.type(
+      await screen.findByRole('textbox', { name: 'New subtask' }),
+      'Review launch checklist',
+    )
+    await user.click(screen.getByRole('button', { name: /^Add$/ }))
+    await screen.findByText('Review launch checklist')
+    expect(stored('Review launch checklist').parent).toBe(parent.id)
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    await user.click(
+      await screen.findByRole('button', { name: 'Expand subtasks: Prepare launch family' }),
+    )
+    expect(await screen.findByText('Review launch checklist')).toBeInTheDocument()
+    cleanup()
+    await openList('/tasks')
+    expect(
+      await screen.findByRole('button', { name: 'Collapse subtasks: Prepare launch family' }),
+    ).toHaveAttribute('aria-expanded', 'true')
+    const childRow = screen
+      .getByTestId('task-list')
+      .querySelector('[data-task-nested]') as HTMLElement
+    await user.click(within(childRow).getByRole('checkbox', { name: /Complete/ }))
+    await waitFor(() => expect(stored('Review launch checklist').status).toBe('done'))
+    expect(screen.getByTestId('subtask-progress')).toHaveTextContent('1/1')
+    await user.click(within(childRow).getByTestId('task-open'))
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Parent task' })).toHaveValue(parent.id),
+    )
+    expect(screen.queryByRole('textbox', { name: 'New subtask' })).not.toBeInTheDocument()
+  })
 })

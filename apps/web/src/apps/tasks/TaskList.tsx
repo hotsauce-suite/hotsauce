@@ -2,6 +2,7 @@ import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react'
 import { type TaskPerson, type TaskView, taskKey } from '../../api/tasks'
 import { listCardClass } from '../../components/ListCard'
 import { dropIndex } from './logic'
+import { inlineSubtasks, useSubtaskExpansion } from './subtasks'
 import { TaskRow } from './TaskRow'
 
 interface Drag {
@@ -18,6 +19,7 @@ export interface TaskListProps {
   now: Date
   selectedKey: string | null
   leaving: ReadonlySet<string>
+  pendingFamilies?: ReadonlySet<string> | undefined
   showProject: boolean
   people: readonly TaskPerson[]
   onToggle: (task: TaskView) => void
@@ -26,6 +28,9 @@ export interface TaskListProps {
   /** Present where the member orders by hand: a row dragged from `from` to `to`. */
   onReorder?: ((from: number, to: number) => void) | undefined
   label: string
+  independentDates?: boolean | undefined
+  expanded?: ReadonlySet<string> | undefined
+  onExpand?: ((task: TaskView) => void) | undefined
 }
 
 /**
@@ -36,6 +41,9 @@ export interface TaskListProps {
 export function TaskList(props: TaskListProps) {
   const listRef = useRef<HTMLUListElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
+  const local = useSubtaskExpansion()
+  const expanded = props.expanded ?? local.expanded
+  const toggleExpanded = props.onExpand ?? local.toggle
 
   const startDrag = (index: number, event: ReactPointerEvent<HTMLButtonElement>) => {
     if (!props.onReorder || event.button > 0) return
@@ -93,6 +101,9 @@ export function TaskList(props: TaskListProps) {
     >
       {props.tasks.map((task, i) => {
         const key = taskKey(task)
+        const children = inlineSubtasks(task, props.independentDates)
+        const all = task.subtasks ?? []
+        const open = expanded.has(key)
         return (
           <TaskRow
             key={key}
@@ -102,6 +113,7 @@ export function TaskList(props: TaskListProps) {
             now={props.now}
             selected={props.selectedKey === key}
             leaving={props.leaving.has(key)}
+            pending={props.pendingFamilies?.has(`${task.space}/${task.parent ?? task.id}`)}
             showProject={props.showProject}
             people={props.people}
             onToggle={() => props.onToggle(task)}
@@ -110,7 +122,53 @@ export function TaskList(props: TaskListProps) {
             onDragStart={props.onReorder ? (event) => startDrag(i, event) : undefined}
             dragging={drag?.from === i}
             offsetY={shiftOf(i)}
-          />
+            trailing={
+              all.length ? (
+                <button
+                  type="button"
+                  aria-label={`${open ? 'Collapse' : 'Expand'} subtasks: ${task.title}`}
+                  aria-expanded={open}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    toggleExpanded(task)
+                  }}
+                  className="rounded-md px-1.5 py-0.5 text-xs text-ink-faint hover:bg-paper-sunk hover:text-ink"
+                >
+                  <span data-testid="subtask-progress">
+                    {all.filter((t) => t.status === 'done').length}/{all.length}
+                  </span>
+                  <span aria-hidden="true" className="ml-1">
+                    {open ? '▾' : '▸'}
+                  </span>
+                </button>
+              ) : null
+            }
+          >
+            {open && children.length ? (
+              <ul aria-label={`Subtasks of ${task.title}`} className="border-l border-ash/70 pl-1">
+                {children.map((child) => (
+                  <TaskRow
+                    key={taskKey(child)}
+                    nested
+                    task={child}
+                    today={props.today}
+                    now={props.now}
+                    selected={props.selectedKey === taskKey(child)}
+                    leaving={props.leaving.has(taskKey(child))}
+                    pending={props.pendingFamilies?.has(
+                      `${child.space}/${child.parent ?? child.id}`,
+                    )}
+                    showProject={false}
+                    people={props.people}
+                    onToggle={() => props.onToggle(child)}
+                    onOpen={() => props.onOpen(child)}
+                    onSelect={() => props.onSelect(child)}
+                  />
+                ))}
+              </ul>
+            ) : null}
+          </TaskRow>
         )
       })}
     </ul>

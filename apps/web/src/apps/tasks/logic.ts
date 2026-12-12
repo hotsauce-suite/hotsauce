@@ -380,6 +380,7 @@ export function withPatch(task: TaskView, patch: TaskPatch, tz: string): TaskVie
   if (patch.project !== undefined) next.project = patch.project
   if (patch.labels !== undefined) next.labels = patch.labels
   if (patch.assignee !== undefined) next.assignee = patch.assignee
+  if (patch.parent !== undefined) next.parent = patch.parent
   if (patch.order !== undefined) next.order = patch.order
   if (patch.due !== undefined) {
     next.due = patch.due
@@ -396,10 +397,27 @@ export function completedCopy(task: TaskView, today: string, now: Date): TaskVie
     const due = nextDue(task.recur, task.due ?? undefined, today)
     if (due) {
       const zone = task.tz ?? 'UTC'
-      return { ...task, due, dueAt: isTimed(due) ? dueInstant(due, zone) : null }
+      return {
+        ...task,
+        due,
+        dueAt: isTimed(due) ? dueInstant(due, zone) : null,
+        subtasks: (task.subtasks ?? []).map((child) => ({
+          ...child,
+          status: 'open',
+          completed: null,
+          completedBy: null,
+        })),
+      }
     }
   }
-  return { ...task, status: 'done', completed: now.toISOString() }
+  return {
+    ...task,
+    status: 'done',
+    completed: now.toISOString(),
+    subtasks: (task.subtasks ?? []).map((child) =>
+      child.status === 'done' ? child : { ...child, status: 'done', completed: now.toISOString() },
+    ),
+  }
 }
 
 /** Which list a task opened by link belongs in. */
