@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.105.1",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Search by meaning also finds things added while it was switched off, once it's switched back on."
+        }
+      ]
+    },
+    {
       "version": "0.105.0",
       "date": "2026-12-12",
       "notes": [
