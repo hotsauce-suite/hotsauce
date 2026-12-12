@@ -17,3 +17,8 @@ See `docs/PLAN-extension-setup.md`.
 
 Not on the public Chrome Web Store. When more than a few people use it, publish it as a private
 listing for your domain (auto-updates, and Google Admin can force-install it).
+
+Chrome Web Store images (five 1280x800 screenshots, the 440x280 and 1400x560 promo tiles) come
+from `scripts/store-assets/make.mjs`: serve the demo build on :5192, then
+`PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium node scripts/store-assets/make.mjs <outDir>`.
+Re-run it when the popup, Meetings or Links screens change.
