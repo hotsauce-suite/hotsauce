@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { ReactNode, PointerEvent as ReactPointerEvent } from 'react'
 import type { TaskPerson, TaskView } from '../../api/tasks'
 import { Icon } from '../../components/Icon'
 import { dueWords, isOverdue, personInitials } from './logic'
@@ -9,6 +9,7 @@ export interface TaskRowProps {
   today: string
   now: Date
   selected: boolean
+  pending?: boolean | undefined
   leaving: boolean
   /** The project chip repeats the list's name in a project view; leave it out there. */
   showProject: boolean
@@ -22,6 +23,9 @@ export interface TaskRowProps {
   /** How far the row is moved while a drag is on: the dragged row follows the pointer, the
    * rows it passes make room. */
   offsetY?: number
+  nested?: boolean | undefined
+  trailing?: ReactNode
+  children?: ReactNode
 }
 
 /** One task: the round checkbox (colored by priority), the title and first line of notes, chips. */
@@ -31,6 +35,7 @@ export function TaskRow({
   now,
   selected,
   leaving,
+  pending,
   showProject,
   people,
   onToggle,
@@ -40,6 +45,9 @@ export function TaskRow({
   dragging = false,
   offsetY = 0,
   board,
+  nested,
+  trailing,
+  children,
 }: TaskRowProps) {
   const done = task.status === 'done'
   const overdue = isOverdue(task, today, now)
@@ -51,6 +59,7 @@ export function TaskRow({
   return (
     <li
       data-board-card={board ? true : undefined}
+      data-task-nested={nested ? true : undefined}
       data-testid="task-row"
       data-key={`${task.space}/${task.id}`}
       data-id={task.id}
@@ -64,8 +73,11 @@ export function TaskRow({
             ? { transform: `translateY(${offsetY}px)` }
             : undefined
       }
-      onPointerDown={onSelect}
-      className="task-row group flex items-start gap-2 px-4 py-2.5"
+      onPointerDown={(event) => {
+        if (nested) event.stopPropagation()
+        onSelect()
+      }}
+      className={`task-row group flex flex-wrap items-start gap-2 ${nested ? 'px-2 py-2' : 'px-4 py-2.5'}`}
     >
       {onDragStart ? (
         <button
@@ -81,9 +93,9 @@ export function TaskRow({
         >
           <Icon name="grip" className="size-3.5" />
         </button>
-      ) : (
+      ) : !board && !nested ? (
         <span className="hidden w-3 shrink-0 sm:block" aria-hidden="true" />
-      )}
+      ) : null}
       {/* biome-ignore lint/a11y/useSemanticElements: a round, priority-colored checkbox. */}
       <button
         type="button"
@@ -91,6 +103,7 @@ export function TaskRow({
         aria-checked={done || leaving}
         aria-label={`${done ? 'Reopen' : 'Complete'}: ${task.title}`}
         data-testid="task-check"
+        disabled={pending}
         data-priority={task.priority}
         onClick={(event) => {
           event.stopPropagation()
@@ -164,8 +177,10 @@ export function TaskRow({
               From a meeting
             </span>
           ) : null}
+          {task.parent && !nested ? <span className="text-ink-faint">Subtask</span> : null}
         </span>
       </button>
+      {!board ? trailing : null}
       {task.assignee ? (
         <span
           title={assignee?.name ?? task.assignee}
@@ -175,6 +190,8 @@ export function TaskRow({
           {personInitials(task.assignee, assignee?.name)}
         </span>
       ) : null}
+      {board && trailing ? <div className="flex basis-full justify-end">{trailing}</div> : null}
+      {children ? <div className="min-w-0 basis-full pl-5">{children}</div> : null}
     </li>
   )
 }

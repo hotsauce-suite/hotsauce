@@ -525,7 +525,11 @@ describe('Todoist import', () => {
       section: 'Prep',
       labels: ['work'],
     })
-    expect(byTitle.Slides).toMatchObject({ priority: 4, notes: 'Sub-task of: Send deck' })
+    expect(byTitle.Slides).toMatchObject({
+      priority: 4,
+      notes: '',
+      parent: byTitle['Send deck']?.id,
+    })
     expect(byTitle['Water plants']).toMatchObject({
       project: null,
       recur: 'every friday',
@@ -568,7 +572,8 @@ describe('Todoist import', () => {
     })
     expect(byTitle['Ask about "late" checkout']).toMatchObject({
       priority: 2,
-      notes: 'Sub-task of: Book hotel',
+      notes: '',
+      parent: byTitle['Book hotel']?.id,
     })
     expect(await api('POST', '/api/tasks/import/todoist', { json: body })).toEqual({
       imported: 0,
@@ -604,6 +609,26 @@ describe('MCP tools', () => {
       value: result.isError ? null : JSON.parse(text),
     }
   }
+
+  it('adds, discovers and detaches children through MCP', async () => {
+    const client = await connect()
+    const parent = (await tool(client, 'add_task', { text: 'Parent #Launch /Ready', tz: TZ })).value
+    const child = (
+      await tool(client, 'add_task', { text: 'Child', space: 'alice', parent: parent.id, tz: TZ })
+    ).value
+    expect(child).toMatchObject({ parent: parent.id, project: 'Launch', section: 'Ready' })
+    expect((await tool(client, 'list_tasks', { parent: parent.id })).value).toMatchObject([
+      { id: child.id },
+    ])
+    expect((await tool(client, 'list_tasks', { parent: '' })).value).toMatchObject([
+      { id: parent.id, subtasks: [{ id: child.id }] },
+    ])
+    expect(
+      (await tool(client, 'update_task', { space: 'alice', id: child.id, parent: null })).value
+        .parent,
+    ).toBeNull()
+    await client.close()
+  })
 
   it('lists, adds, updates and completes tasks, and searches them', async () => {
     const client = await connect()
@@ -784,5 +809,241 @@ it('renames completed members from Git even before the search index catches up',
   expect(await api('GET', `/api/tasks/team/${task.id}`)).toMatchObject({
     section: 'Ready',
     status: 'done',
+  })
+})
+
+describe('one level of subtasks', () => {
+  const child = (parent: TaskView, title: string, more: object = {}) =>
+    api<TaskView>('POST', '/api/tasks', {
+      status: 201,
+      json: { title, space: parent.space, parent: parent.id, ...more },
+    })
+
+  it('keeps parent ids in Git, discovers children, and rejects cycles, depth and cross-space links', async () => {
+    const parent = await quick('Launch #Pilot /Draft')
+    const sub = await child(parent, 'Write the announcement')
+    expect(sub).toMatchObject({ parent: parent.id, project: 'Pilot', section: 'Draft' })
+    expect(await readRemote(sub.space, sub.path)).toContain(`parent: ${parent.id}`)
+    expect(
+      (await api('GET', `/api/tasks?space=${parent.space}&parent=${parent.id}`)).tasks,
+    ).toMatchObject([{ id: sub.id }])
+    expect((await api('GET', `/api/tasks/${parent.space}/${parent.id}`)).subtasks).toMatchObject([
+      { id: sub.id },
+    ])
+    await api('PATCH', `/api/tasks/${parent.space}/${parent.id}`, {
+      status: 400,
+      json: { parent: sub.id },
+    })
+    await api('PATCH', `/api/tasks/${sub.space}/${sub.id}`, {
+      status: 400,
+      json: { parent: sub.id },
+    })
+    await api('POST', '/api/tasks', {
+      status: 400,
+      json: { title: 'Too deep', space: sub.space, parent: sub.id },
+    })
+    await api('POST', '/api/tasks', {
+      status: 404,
+      json: { title: 'Wrong space', space: 'team', parent: parent.id },
+    })
+    await api('PATCH', `/api/tasks/${parent.space}/${parent.id}`, {
+      json: { project: 'Next', section: 'Ready' },
+    })
+    expect(await api('GET', `/api/tasks/${sub.space}/${sub.id}`)).toMatchObject({
+      project: 'Next',
+      section: 'Ready',
+    })
+    await api('PATCH', `/api/tasks/${sub.space}/${sub.id}`, { json: { parent: null } })
+    expect((await api('GET', `/api/tasks/${parent.space}/${parent.id}`)).subtasks).toEqual([])
+  })
+
+  it.each([false, true])(
+    'keeps a concurrently attached child with its parent when a move stops (destination child: %s)',
+    async (attachAtDestination) => {
+      const parent = await quick('Moving parent')
+      const commit = services.git.commit.bind(services.git)
+      let sourceChild: TaskView | undefined
+      let targetChild: TaskView | undefined
+      vi.spyOn(services.git, 'commit').mockImplementation(async (space, args) => {
+        if (args.changes.some((c) => c.path === parent.path && c.content === null)) {
+          if (space === 'alice' && !sourceChild)
+            sourceChild = await child(parent, 'Attached while moving')
+          if (space === 'team' && attachAtDestination && !targetChild)
+            targetChild = await child({ ...parent, space: 'team' }, 'Attached to the copy')
+        }
+        return commit(space, args)
+      })
+      await api('POST', `/api/tasks/alice/${parent.id}/move`, {
+        status: 409,
+        json: { toSpace: 'team' },
+      })
+      expect(await api('GET', `/api/tasks/alice/${parent.id}`)).toMatchObject({
+        subtasks: [{ id: sourceChild?.id }],
+      })
+      if (attachAtDestination)
+        expect(await api('GET', `/api/tasks/team/${parent.id}`)).toMatchObject({
+          subtasks: [{ id: targetChild?.id }],
+        })
+      else await api('GET', `/api/tasks/team/${parent.id}`, { status: 404 })
+    },
+  )
+
+  it('keeps a destination family consistent when the source project changes during a move', async () => {
+    const parent = await quick('Moving parent #Original')
+    const commit = services.git.commit.bind(services.git)
+    let injected = false
+    vi.spyOn(services.git, 'commit').mockImplementation(async (space, args) => {
+      const result = await commit(space, args)
+      if (
+        !injected &&
+        space === 'team' &&
+        args.changes.some((c) => c.path === parent.path && c.content)
+      ) {
+        injected = true
+        await api('PATCH', `/api/tasks/alice/${parent.id}`, { json: { project: 'Revised' } })
+        await child({ ...parent, space: 'team' }, 'Destination child')
+      }
+      return result
+    })
+    await api('POST', `/api/tasks/alice/${parent.id}/move`, {
+      status: 409,
+      json: { toSpace: 'team' },
+    })
+    expect(await api('GET', `/api/tasks/alice/${parent.id}`)).toMatchObject({ project: 'Revised' })
+    expect(await api('GET', `/api/tasks/team/${parent.id}`)).toMatchObject({
+      project: 'Original',
+      subtasks: [{ project: 'Original' }],
+    })
+  })
+
+  it('completes the family atomically and Undo reopens only the children it completed', async () => {
+    const parent = await quick('Prepare the launch')
+    const open = await child(parent, 'Open child')
+    const done = await child(parent, 'Already done')
+    await api('POST', `/api/tasks/${done.space}/${done.id}/complete`, { json: { tz: TZ } })
+    const completed = await api('POST', `/api/tasks/${parent.space}/${parent.id}/complete`, {
+      json: { tz: TZ },
+    })
+    expect(completed).toMatchObject({ status: 'done', completionId: expect.any(String) })
+    expect(completed.subtasks.map((t: TaskView) => t.status)).toEqual(['done', 'done'])
+    await api('PATCH', `/api/tasks/${open.space}/${open.id}`, { json: { notes: 'A later note' } })
+    const undone = await api('POST', `/api/tasks/${parent.space}/${parent.id}/undo-completion`, {
+      json: { completionId: completed.completionId },
+    })
+    expect(undone.status).toBe('open')
+    expect(await api('GET', `/api/tasks/${open.space}/${open.id}`)).toMatchObject({
+      status: 'open',
+      notes: 'A later note',
+    })
+    expect((await api('GET', `/api/tasks/${done.space}/${done.id}`)).status).toBe('done')
+    await api('POST', `/api/tasks/${parent.space}/${parent.id}/undo-completion`, {
+      status: 409,
+      json: { completionId: completed.completionId },
+    })
+  })
+
+  it('reopens all children for a repeating parent and restores the precise state on Undo', async () => {
+    const parent = await quick('Weekly checks every week')
+    const done = await child(parent, 'Finished check')
+    const open = await child(parent, 'Pending check')
+    await api('POST', `/api/tasks/${done.space}/${done.id}/complete`, { json: { tz: TZ } })
+    const next = await api('POST', `/api/tasks/${parent.space}/${parent.id}/complete`, {
+      json: { tz: TZ },
+    })
+    expect(next.status).toBe('open')
+    expect(next.due).not.toBe(parent.due)
+    expect(next.subtasks.map((t: TaskView) => t.status)).toEqual(['open', 'open'])
+    const restored = await api('POST', `/api/tasks/${parent.space}/${parent.id}/undo-completion`, {
+      json: { completionId: next.completionId },
+    })
+    expect(restored.due).toBe(parent.due)
+    expect((await api('GET', `/api/tasks/${done.space}/${done.id}`)).status).toBe('done')
+    expect((await api('GET', `/api/tasks/${open.space}/${open.id}`)).status).toBe('open')
+  })
+
+  it('trashes a whole family in one commit and leaves unrelated tasks intact', async () => {
+    const parent = await quick('Family to remove')
+    const sub = await child(parent, 'Child to remove')
+    const kept = await quick('Keep this task')
+    await api('DELETE', `/api/tasks/${parent.space}/${parent.id}`, { status: 204 })
+    for (const task of [parent, sub]) {
+      await api('GET', `/api/tasks/${task.space}/${task.id}`, { status: 404 })
+      expect(
+        await readRemote(
+          task.space,
+          `.trash/${new Date().toISOString().slice(0, 10)}/${task.path}`,
+        ),
+      ).toContain(task.title)
+    }
+    expect((await api('GET', `/api/tasks/${kept.space}/${kept.id}`)).title).toBe(kept.title)
+  })
+
+  it('resolves out-of-order Todoist parents, flattens deeper trees and updates stable references without deleting absent rows', async () => {
+    todoist.pages = {
+      projects: [[{ id: 'p', name: 'Imported launch' }]],
+      sections: [[]],
+      tasks: [
+        [
+          { id: 'child', parent_id: 'parent', content: 'Child first', project_id: 'p' },
+          { id: 'grandchild', parent_id: 'child', content: 'Deep child', project_id: 'p' },
+          { id: 'parent', content: 'Parent last', project_id: 'p' },
+        ],
+      ],
+    }
+    expect(
+      (await api('POST', '/api/tasks/import/todoist', { json: { token: 'good-token' } })).imported,
+    ).toBe(3)
+    const imported: TaskView[] = (await api('GET', '/api/tasks?project=Imported%20launch')).tasks
+    const parent = imported.find((t) => t.title === 'Parent last')
+    const childTask = imported.find((t) => t.title === 'Child first')
+    expect(parent).toBeDefined()
+    for (const task of imported.filter((t) => t.id !== parent?.id))
+      expect(task.parent).toBe(parent?.id)
+    todoist.pages.tasks = [
+      [
+        {
+          id: 'child',
+          parent_id: 'parent',
+          content: 'Child revised',
+          description: 'New notes',
+          project_id: 'p',
+        },
+      ],
+    ]
+    expect(
+      await api('POST', '/api/tasks/import/todoist', { json: { token: 'good-token' } }),
+    ).toMatchObject({ imported: 0, updated: 1 })
+    expect(await api('GET', `/api/tasks/alice/${childTask?.id}`)).toMatchObject({
+      title: 'Child revised',
+      notes: 'New notes',
+      parent: parent?.id,
+    })
+    expect((await api('GET', '/api/tasks?project=Imported%20launch')).tasks).toHaveLength(3)
+    todoist.pages.projects = [[{ id: 'p', name: 'Moved import' }]]
+    todoist.pages.tasks = [[{ id: 'parent', content: 'Parent renamed', project_id: 'p' }]]
+    await api('POST', '/api/tasks/import/todoist', { json: { token: 'good-token' } })
+    expect((await api('GET', '/api/tasks?project=Moved%20import')).tasks).toHaveLength(3)
+    await api('POST', `/api/tasks/alice/${parent?.id}/complete`, { json: { tz: TZ } })
+    todoist.pages.tasks = [
+      [{ id: 'new-child', parent_id: 'parent', content: 'New open child', project_id: 'p' }],
+    ]
+    await api('POST', '/api/tasks/import/todoist', { json: { token: 'good-token' } })
+    expect(await api('GET', `/api/tasks/alice/${parent?.id}`)).toMatchObject({
+      status: 'open',
+      subtasks: expect.arrayContaining([
+        expect.objectContaining({ title: 'New open child', status: 'open' }),
+      ]),
+    })
+  })
+
+  it('rejects cyclic import references before writing any task', async () => {
+    todoist.pages.tasks = [
+      [
+        { id: 'a', parent_id: 'b', content: 'A' },
+        { id: 'b', parent_id: 'a', content: 'B' },
+      ],
+    ]
+    await api('POST', '/api/tasks/import/todoist', { status: 400, json: { token: 'good-token' } })
+    expect((await api('GET', '/api/tasks')).tasks).toEqual([])
   })
 })

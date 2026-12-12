@@ -35,6 +35,11 @@ const TaskFields = {
   recur: z.string().max(200).nullable().optional(),
   project: z.string().max(200).nullable().optional(),
   section: z.string().max(200).nullable().optional(),
+  parent: z
+    .string()
+    .regex(/^[0-9A-Z]{26}$/)
+    .nullable()
+    .optional(),
   labels: z.array(Label).max(50).optional(),
   assignee: z.string().max(320).nullable().optional(),
   order: z.number().finite().nullable().optional(),
@@ -50,6 +55,7 @@ const ListQuery = z.object({
   mine: Bool.optional(),
   project: z.string().optional(),
   section: z.string().optional(),
+  parent: z.string().optional(),
   space: z.string().min(1).optional(),
   due_before: z
     .string()
@@ -76,6 +82,7 @@ export function taskRoutes(deps: Pick<AppDeps, 'tasks'>) {
         mine: q.mine,
         project: q.project,
         section: q.section,
+        parent: q.parent,
         space: q.space,
         dueBefore: q.due_before,
         dueAfter: q.due_after,
@@ -124,6 +131,11 @@ export function taskRoutes(deps: Pick<AppDeps, 'tasks'>) {
           space: z.string().min(1).optional(),
           project: z.string().max(200).optional(),
           section: z.string().max(200).optional(),
+          parent: z
+            .string()
+            .regex(/^[0-9A-Z]{26}$/)
+            .nullable()
+            .optional(),
           source: TaskSource.optional(),
         }),
       ),
@@ -215,6 +227,24 @@ export function taskRoutes(deps: Pick<AppDeps, 'tasks'>) {
       const { space, id } = c.req.valid('param')
       return c.json(await service.reopen(principal, space, id, viaFor(principal)))
     })
+    .post(
+      '/:space/:id/undo-completion',
+      valid('param', Params),
+      valid('json', z.object({ completionId: z.string().regex(/^[0-9A-Z]{26}$/) })),
+      async (c) => {
+        const principal = c.get('principal')
+        const { space, id } = c.req.valid('param')
+        return c.json(
+          await service.undoCompletion(
+            principal,
+            space,
+            id,
+            c.req.valid('json').completionId,
+            viaFor(principal),
+          ),
+        )
+      },
+    )
     .post(
       '/:space/:id/move',
       valid('param', Params),

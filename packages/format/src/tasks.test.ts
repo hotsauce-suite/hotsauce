@@ -277,3 +277,15 @@ describe('task sections', () => {
     expect(q('Call plumber fri /House').tokens.map((t) => t.kind)).toEqual(['date', 'section'])
   })
 })
+
+describe('subtask frontmatter', () => {
+  it('round-trips a parent ULID while keeping each child its own file', () => {
+    const parent = '01KBNF6D8XYXDB6PCG30PSSS04'
+    const file = newTaskFile({ title: 'Child', createdBy: 'ada@example.test', parent })
+    expect(TaskFrontmatter.parse(parseFrontmatter(file.text).data).parent).toBe(parent)
+    expect(
+      TaskFrontmatter.safeParse({ ...parseFrontmatter(file.text).data, parent: '../private' })
+        .success,
+    ).toBe(false)
+  })
+})

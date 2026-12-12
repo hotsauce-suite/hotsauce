@@ -27,6 +27,9 @@ export interface TaskView {
   recur: string | null
   project: string | null
   section?: string | null
+  parent?: string | null
+  subtasks?: TaskView[]
+  completionId?: string | null
   labels: string[]
   assignee: string | null
   createdBy: string
@@ -43,6 +46,7 @@ export interface TaskFilter {
   mine?: boolean
   project?: string
   section?: string
+  parent?: string
   space?: string
   /** `YYYY-MM-DD`, inclusive. */
   dueBefore?: string
@@ -63,6 +67,7 @@ export interface TaskInput {
   recur?: string | null
   project?: string | null
   section?: string | null
+  parent?: string | null
   labels?: string[]
   assignee?: string | null
   order?: number
@@ -89,6 +94,7 @@ export interface RambleResult {
 }
 
 export interface ImportResult {
+  updated?: number
   imported: number
   skipped: number
   projects: string[]
@@ -131,6 +137,7 @@ export const tasksApi = {
         mine: filter.mine === undefined ? undefined : String(filter.mine),
         project: filter.project,
         section: filter.section,
+        parent: filter.parent,
         space: filter.space,
         due_before: filter.dueBefore,
         due_after: filter.dueAfter,
@@ -159,6 +166,7 @@ export const tasksApi = {
     space?: string
     project?: string
     section?: string
+    parent?: string
     source?: TaskSource
   }) => request<TaskView>(`${BASE}/quick`, { method: 'POST', json: body }),
 
@@ -187,6 +195,12 @@ export const tasksApi = {
 
   reopen: (space: string, id: string) =>
     request<TaskView>(`${one(space, id)}/reopen`, { method: 'POST', json: {} }),
+
+  undoCompletion: (space: string, id: string, completionId: string) =>
+    request<TaskView>(`${one(space, id)}/undo-completion`, {
+      method: 'POST',
+      json: { completionId },
+    }),
 
   move: (space: string, id: string, toSpace: string) =>
     request<TaskView>(`${one(space, id)}/move`, { method: 'POST', json: { toSpace } }),

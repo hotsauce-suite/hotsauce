@@ -237,6 +237,12 @@ export const SHORTCUTS = def({
   },
 
   // Tasks (TasksPage)
+  'tasks.indent': { keys: ['Tab'], label: 'Make a subtask (selected row)', section: 'tasks' },
+  'tasks.outdent': {
+    keys: ['shift+Tab'],
+    label: 'Make a separate task (selected row)',
+    section: 'tasks',
+  },
   'tasks.quickAdd': { keys: ['q'], label: 'Add a task', section: 'tasks' },
   'tasks.next': { keys: ['j', 'ArrowDown'], label: 'Next task', section: 'tasks' },
   'tasks.previous': { keys: ['k', 'ArrowUp'], label: 'Previous task', section: 'tasks' },

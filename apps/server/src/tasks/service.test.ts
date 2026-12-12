@@ -70,11 +70,21 @@ class FakeGit {
       changes: Change[]
       message: string
       unchanged?: { path: string; blobOid: string | null }
+      guards?: Array<{ path: string; blobOid: string | null }>
     },
   ): Promise<CommitResult> {
     const hook = this.beforeCommit
     this.beforeCommit = null
     hook?.(space)
+    for (const guard of args.guards ?? []) {
+      const actual =
+        guard.path === 'tasks'
+          ? (await this.readDirectorySnapshot(space, 'tasks')).treeOid
+          : this.files.has(`${space}:${guard.path}`)
+            ? oid(this.files.get(`${space}:${guard.path}`) ?? '')
+            : null
+      if (actual !== guard.blobOid) throw new HotsauceError('conflict', 'changed')
+    }
     if (args.unchanged) {
       const now = this.files.get(`${space}:${args.unchanged.path}`)
       // Like GitStore: a file deleted or moved since it was read is a conflict too.

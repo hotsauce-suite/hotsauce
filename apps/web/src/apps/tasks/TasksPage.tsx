@@ -51,6 +51,7 @@ import {
 import { QuickAdd } from './QuickAdd'
 import type { TasksRouteKind } from './routes'
 import { SectionHeading, SectionToolbar, useSections } from './Sections'
+import { familyRoots, useSubtaskExpansion, visibleFamilyRows } from './subtasks'
 import { TaskDetail } from './TaskDetail'
 import { TaskList } from './TaskList'
 import { TaskRow } from './TaskRow'
@@ -65,6 +66,7 @@ export const UNDO_MS = 5000
 interface Toast {
   id: number
   message: string
+  family?: string
   undo?: () => void
 }
 
@@ -133,11 +135,29 @@ export default function TasksPage() {
   const [fetched, setFetched] = useState<TaskView | null>(null)
   const [itemView, setItemView] = useState<TaskViewSpec | null>(fromState ?? null)
   const [missing, setMissing] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const [parentOptions, setParentOptions] = useState<TaskView[]>([])
+  useTasksChanged(() => setRevision((r) => r + 1))
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision refreshes the open task after local or remote writes.
+  useEffect(() => {
+    if (!itemKey || !params.space) return
+    let live = true
+    tasksApi.list({ space: params.space, status: 'all', parent: '' }).then(
+      (rows) => {
+        if (live) setParentOptions(rows)
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [itemKey, params.space, revision])
 
   useEffect(() => {
     if (fromState) setItemView(fromState)
   }, [fromState])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision refreshes the open task after local or remote writes.
   useEffect(() => {
     if (!itemKey || !params.space || !params.id) {
       setFetched(null)
@@ -162,7 +182,7 @@ export default function TasksPage() {
     return () => {
       live = false
     }
-  }, [itemKey, params.space, params.id, tz, notify])
+  }, [itemKey, params.space, params.id, tz, notify, revision])
 
   const view: TaskViewSpec = useMemo(() => {
     if (kind === 'item') return itemView ?? { id: 'inbox' }
@@ -193,14 +213,16 @@ export default function TasksPage() {
   useEffect(() => {
     if (listUrl) setTarget('')
   }, [listUrl])
+  const expansion = useSubtaskExpansion()
+  const independentDates = view.id === 'today' || view.id === 'upcoming'
   const groups = useMemo(
     () =>
       !tasks
         ? []
         : space
-          ? sectionGroups(tasks, sections.sections, space)
-          : groupTasks(view, tasks, today),
-    [space, tasks, sections.sections, view, today],
+          ? sectionGroups(familyRoots(tasks, independentDates), sections.sections, space)
+          : groupTasks(view, familyRoots(tasks, independentDates), today),
+    [space, tasks, sections.sections, view, today, independentDates],
   )
   const names = space
     ? groups
@@ -213,13 +235,23 @@ export default function TasksPage() {
     if (saved && change.from) tasksBus.emit({ type: 'changed' })
     return saved
   }
-  const flat = useMemo(() => groups.flatMap((g) => g.tasks), [groups])
+  const flat = useMemo(
+    () =>
+      visibleFamilyRows(
+        groups.flatMap((g) => g.tasks),
+        expansion.expanded,
+        independentDates,
+      ),
+    [groups, expansion.expanded, independentDates],
+  )
 
   const detail = itemKey ? (list.find(itemKey) ?? fetched) : null
   const detailKey = detail ? taskKey(detail) : null
 
   // ---------------------------------------------------------------------------- state
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const pendingRef = useRef(new Set<string>())
+  const [pendingFamilies, setPendingFamilies] = useState<ReadonlySet<string>>(new Set())
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set())
   const [quickOpen, setQuickOpen] = useState(false)
   // The `e` shortcut: which task's title to focus, and a counter so pressing it again refocuses.
@@ -285,48 +317,78 @@ export default function TasksPage() {
 
   const toggle = (task: TaskView) => {
     const key = taskKey(task)
+    const family = `${task.space}/${task.parent ?? task.id}`
+    if (pendingRef.current.has(family)) return
+    pendingRef.current.add(family)
+    setPendingFamilies(new Set(pendingRef.current))
+    const settled = () => {
+      pendingRef.current.delete(family)
+      setPendingFamilies(new Set(pendingRef.current))
+      setLeaving((s) => {
+        const next = new Set(s)
+        next.delete(key)
+        return next
+      })
+    }
     if (task.status === 'done') {
       list
         .mutate(key, { ...task, status: 'open', completed: null, completedBy: null }, () =>
           tasksApi.reopen(task.space, task.id),
         )
         .catch(() => {})
+        .finally(settled)
       return
     }
-    if (leaving.has(key)) return
     if (isSpicy(task.title)) burstFromLastClick()
     setLeaving((s) => new Set(s).add(key))
     const pending = new Promise<TaskView | null>((resolve) => {
       setTimeout(() => {
-        setLeaving((s) => {
-          const next = new Set(s)
-          next.delete(key)
-          return next
-        })
         listRef.current
           .mutate(key, completedCopy(task, today, new Date()), () =>
             tasksApi.complete(task.space, task.id, tz),
           )
-          .then(resolve, () => resolve(null))
+          .then(
+            (result) => {
+              settled()
+              resolve(result)
+            },
+            () => {
+              settled()
+              resolve(null)
+            },
+          )
       }, LEAVE_MS)
     })
-    showToast({
-      message: task.recur ? `“${task.title}” moved to its next date` : `Completed “${task.title}”`,
-      undo: () => {
-        setToast(null)
-        void pending.then((done) => {
-          if (!done) return
-          const run = task.recur
-            ? () =>
-                tasksApi.update(
-                  task.space,
-                  task.id,
-                  task.due ? { due: task.due, ...(task.tz ? { tz: task.tz } : {}) } : { due: null },
-                )
-            : () => tasksApi.reopen(task.space, task.id)
-          listRef.current.mutate(key, task, run).catch(() => {})
-        })
-      },
+    void pending.then((done) => {
+      if (!done) return
+      showToast({
+        family,
+        message: task.recur
+          ? `“${task.title}” moved to its next date`
+          : `Completed “${task.title}”`,
+        undo: () => {
+          if (pendingRef.current.has(family)) return
+          setToast(null)
+          pendingRef.current.add(family)
+          setPendingFamilies(new Set(pendingRef.current))
+          const run = done.completionId
+            ? () => tasksApi.undoCompletion(task.space, task.id, done.completionId as string)
+            : task.recur
+              ? () =>
+                  tasksApi.update(
+                    task.space,
+                    task.id,
+                    task.due
+                      ? { due: task.due, ...(task.tz ? { tz: task.tz } : {}) }
+                      : { due: null },
+                  )
+              : () => tasksApi.reopen(task.space, task.id)
+          listRef.current
+            .mutate(key, task, run)
+            .catch(() => {})
+            .finally(settled)
+        },
+      })
     })
   }
 
@@ -458,6 +520,31 @@ export default function TasksPage() {
   useShortcut('tasks.dueToday', due(0))
   useShortcut('tasks.dueTomorrow', due(1))
 
+  // Keep native focus traversal unless a row was selected with list navigation.
+  const indent = (out: boolean) => {
+    if (detail || !isReorderable(view) || q.trim() || document.activeElement !== document.body)
+      return false
+    const { rows, index, selected } = current()
+    if (!selected) return false
+    if (out && selected.parent) {
+      actions.current.patch(selected, { parent: null })
+      return true
+    }
+    if (!out && !selected.parent && !selected.subtasks?.length) {
+      const parent = rows
+        .slice(0, index)
+        .reverse()
+        .find((t) => !t.parent && t.space === selected.space && t.status === 'open')
+      if (!parent) return false
+      if (!expansion.expanded.has(taskKey(parent))) expansion.toggle(parent)
+      actions.current.patch(selected, { parent: parent.id })
+      return true
+    }
+    return false
+  }
+  useShortcut('tasks.indent', () => indent(false))
+  useShortcut('tasks.outdent', () => indent(true))
+
   // Command-K's "On this page": add, and act on the selected task.
   const chosen = current().selected
   const onChosen = (act: (task: TaskView) => void) => () => {
@@ -548,7 +635,7 @@ export default function TasksPage() {
     const task = flat.find((t) => taskKey(t) === key)
     if (!task || task.space !== space) return
     const rows = group.tasks.filter((t) => taskKey(t) !== key)
-    const nodes = [...target.querySelectorAll<HTMLElement>('[data-key]')].filter(
+    const nodes = [...target.querySelectorAll<HTMLElement>('[data-board-card]')].filter(
       (n) => n.dataset.key !== key,
     )
     const at = nodes.filter((n) => {
@@ -667,7 +754,14 @@ export default function TasksPage() {
                 <div
                   data-testid={board ? 'task-board' : 'task-groups'}
                   onPointerDown={(event) => {
-                    if (!board || !reorderable || event.button !== 0 || !event.isPrimary) return
+                    if (
+                      !board ||
+                      !reorderable ||
+                      event.button !== 0 ||
+                      !event.isPrimary ||
+                      (event.target as Element).closest('[data-task-nested]')
+                    )
+                      return
                     const row = (event.target as Element).closest<HTMLElement>('[data-board-card]')
                     const key = row?.dataset.key
                     if (!key || !row) return
@@ -768,10 +862,14 @@ export default function TasksPage() {
                         <TaskList
                           label={group.title || title}
                           tasks={group.tasks}
+                          expanded={expansion.expanded}
+                          onExpand={expansion.toggle}
+                          independentDates={independentDates}
                           today={today}
                           now={now}
                           selectedKey={selectedKey}
                           leaving={leaving}
+                          pendingFamilies={pendingFamilies}
                           showProject={view.id !== 'project'}
                           people={people}
                           onToggle={toggle}
@@ -819,8 +917,8 @@ export default function TasksPage() {
               ) : null}
 
               <p className="mt-10 hidden text-[0.72rem] text-ink-faint md:block">
-                q add · j/k move · x complete · Enter open · e edit · 1–4 priority · t today · m
-                tomorrow · Delete
+                q add · j/k move · {reorderable && !board ? 'Tab/Shift-Tab subtasks · ' : ''}x
+                complete · Enter open · e edit · 1–4 priority · t today · m tomorrow · Delete
               </p>
             </ListPanel>
           </ListColumn>
@@ -836,6 +934,27 @@ export default function TasksPage() {
             people={people}
             projectNames={projectNames}
             sectionNames={detail.space === space ? names : []}
+            parentOptions={parentOptions}
+            pending={pendingFamilies.has(`${detail.space}/${detail.parent ?? detail.id}`)}
+            onToggleTask={toggle}
+            onOpenTask={openTask}
+            onPatchTask={patch}
+            onAddSubtask={async (title) => {
+              try {
+                const child = await tasksApi.create({
+                  space: detail.space,
+                  parent: detail.id,
+                  title,
+                  tz,
+                })
+                list.adopt(child)
+                tasksBus.emit({ type: 'changed' })
+                return true
+              } catch (err) {
+                notify(errorMessage(err))
+                return false
+              }
+            }}
             spaces={spaces}
             compact={compact}
             focusTitle={focusTitle && focusTitle.key === detailKey ? focusTitle.n : 0}
@@ -855,7 +974,8 @@ export default function TasksPage() {
           testId="task-delete-dialog"
         >
           <p className="text-sm text-ink-soft">
-            “{confirmDelete.title}” goes to the space’s trash. Its history stays in Git.
+            “{confirmDelete.title}” and its subtasks go to the space’s trash. Its history stays in
+            Git.
           </p>
           <div className="mt-5 flex justify-end gap-2">
             <button
@@ -888,6 +1008,7 @@ export default function TasksPage() {
             <button
               type="button"
               data-testid="task-undo"
+              disabled={!!toast.family && pendingFamilies.has(toast.family)}
               onClick={toast.undo}
               className="shrink-0 font-semibold text-ember-strong hover:underline"
             >
