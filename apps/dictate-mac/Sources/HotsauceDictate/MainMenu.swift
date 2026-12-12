@@ -80,6 +80,8 @@ extension AppDelegate: NSMenuItemValidation {
         go.addItem(home)
         // docs/PLAN-year-in-review.md R12.
         go.addItem(entry(YearInReview.title, #selector(openYearInReview), ""))
+        // docs/PLAN-daily-edition.md R9.
+        go.addItem(entry(DailyEdition.title, #selector(openDailyEdition), ""))
         go.addItem(.separator())
         for (index, shortcut) in Brand.railShortcuts.enumerated() {
             let key = index < 9 ? "\(index + 1)" : ""
@@ -266,6 +268,12 @@ extension AppDelegate: NSMenuItemValidation {
         NSApp.activate(ignoringOtherApps: true)
         suite.show()
         suite.open(path: YearInReview.path(on: Date()))
+    }
+
+    @objc func openDailyEdition() {
+        NSApp.activate(ignoringOtherApps: true)
+        suite.show()
+        suite.open(path: DailyEdition.path)
     }
 
     @objc func openRailApp(_ sender: NSMenuItem) {

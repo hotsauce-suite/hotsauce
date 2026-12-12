@@ -60,7 +60,7 @@ morning schedule is volume state like Briefcast's (`DATA_DIR/edition/members.jso
 - **R8** Web: Links has an Edition tab first. It shows the day, "6 pages · about 40 min", each
   topic with its pages (title to the reader, site and reading time, the gist in two lines, Read and
   Mark done), done/read pages dimmed, Archive the rest with an Undo toast, the hour picker and
-  notify switch, and an empty state ("Nothing waiting. Enjoy the quiet."). Tests:
+  notify switch, **Make it again** (the refresh), and an empty state ("Nothing waiting. Enjoy the quiet."). Tests:
   `apps/web/src/apps/links/edition.test.tsx`.
 - **R9** Mac app: Go → Daily Edition opens `/links?view=edition`; the notification opens there in
   the app (existing server notifications). Tests: `apps/dictate-mac/Tests` (menu path).

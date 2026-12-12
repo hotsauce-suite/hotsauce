@@ -366,8 +366,85 @@ export function seedLinks(people: { ada: string; priya: string; sam: string }): 
       body: TWO_PIZZA,
       reading: { anchor: 2, percent: 100, furthest: 100, daysAgo: 19 },
     },
+    // Unread saves of Ada's own, so the Daily Edition has a morning's reading
+    // (docs/PLAN-daily-edition.md R10).
+    {
+      n: 9,
+      space: 'ada',
+      url: 'https://fieldnotes.example/quiet-hours',
+      title: 'Quiet hours: what happened when a lab stopped meeting before noon',
+      site: 'Field Notes',
+      description: 'A twelve-person lab tried six weeks without morning meetings.',
+      summary:
+        'A small lab moved every meeting after noon for six weeks; focused work went up and nobody missed the stand-up.',
+      tags: ['process'],
+      savedBy: people.ada,
+      daysAgo: 0,
+      source: 'extension',
+      body: QUIET_HOURS,
+    },
+    {
+      n: 10,
+      space: 'ada',
+      url: 'https://methods.example/pre-registration',
+      title: 'Pre-registration for small teams, without the paperwork',
+      site: 'Methods Monthly',
+      description: 'Write down what you expect before you look.',
+      summary:
+        'Writing the expected result in one paragraph before an experiment keeps a small team honest about what it found.',
+      tags: ['research'],
+      savedBy: people.ada,
+      daysAgo: 2,
+      source: 'web',
+      body: PRE_REGISTRATION,
+    },
+    {
+      n: 11,
+      space: 'ada',
+      url: 'https://smallteams.example/one-page-plans',
+      title: 'The one-page plan',
+      site: 'smallteams.example',
+      description: 'If the plan doesn’t fit on a page, it isn’t a plan yet.',
+      summary:
+        'A plan that fits on one page names the goal, the next three steps and who owns each, and gets read.',
+      tags: ['writing'],
+      savedBy: people.ada,
+      daysAgo: 3,
+      source: 'share',
+      body: ONE_PAGE_PLAN,
+    },
   ]
 }
+
+const QUIET_HOURS = `For six weeks, a twelve-person lab moved every meeting to the afternoon. Mornings were for bench work, analysis and writing.
+
+## What changed
+
+People started experiments earlier and finished them the same day. The shared calendar went quiet until noon, and the afternoon meetings got shorter because there was more to report.
+
+## What they kept
+
+The stand-up became a written note posted by ten. Nobody asked to bring it back.`
+
+const PRE_REGISTRATION = `Before you run the experiment, write one paragraph: what you expect to see, and what would change your mind.
+
+## Why it helps
+
+A small team rarely has a reviewer looking over its shoulder. The paragraph is that reviewer. When the result comes in, you compare it with what you wrote, not with what you now wish you had expected.
+
+## Keep it light
+
+One paragraph, dated, in the same doc as the results. That is all the paperwork it needs.`
+
+const ONE_PAGE_PLAN = `A plan that runs to ten pages is a plan nobody reads twice. Fit it on one.
+
+## Three parts
+
+The goal, in one sentence. The next three steps, each with one owner. The date you will look at it again.
+
+## Why one page works
+
+It forces the hard choice of what not to do. And a page is short enough to read at the start of every weekly review.`
 
 /** What a link saved in the demo reads, since the demo can't visit pages. */
 export function demoCopy(url: string): string {

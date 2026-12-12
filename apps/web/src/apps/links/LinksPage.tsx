@@ -23,6 +23,7 @@ import { useShortcut } from '../../keyboard/shortcuts'
 import { inputClass } from '../../routes/org/fields'
 import { useSession } from '../../state/session'
 import { secondaryButton } from '../meetings/components/common'
+import { EditionView } from './EditionView'
 import { addPdf, pdfProblem } from './pdfUpload'
 import { errorMessage, savedDay, useLinksChanged, usePollWhile } from './useLinks'
 import { withRecentPlace } from './useReadingPlace'
@@ -39,7 +40,10 @@ export default function LinksPage() {
   const [dragging, setDragging] = useState(false)
   const [params, setParams] = useSearchParams()
   const viewParam = params.get('view')
-  const view = viewParam === 'archive' || viewParam === 'highlights' ? viewParam : 'unread'
+  const view =
+    viewParam === 'archive' || viewParam === 'highlights' || viewParam === 'edition'
+      ? viewParam
+      : 'unread'
   const tag = params.get('tag') ?? ''
   const [q, setQ] = useState(params.get('q') ?? '')
   const [links, setLinks] = useState<LinkView[] | null>(null)
@@ -53,6 +57,8 @@ export default function LinksPage() {
 
   const load = useCallback(() => {
     const query = params.get('q') ?? ''
+    // The Edition loads itself (EditionView).
+    if (view === 'edition') return
     if (view === 'highlights') {
       linksApi.highlights(query ? { q: query } : {}).then(
         (r) => {
@@ -207,6 +213,7 @@ export default function LinksPage() {
         <ListColumn width="reading">
           <ListBar
             tabs={[
+              { id: 'edition', label: 'Edition', testId: 'links-view-edition' },
               { id: 'unread', label: 'Unread', testId: 'links-view-unread' },
               { id: 'archive', label: 'Archive', testId: 'links-view-archive' },
               { id: 'highlights', label: 'Highlights', testId: 'links-view-highlights' },
@@ -216,11 +223,18 @@ export default function LinksPage() {
             tabsLabel="Which saved pages"
             search={{
               value: q,
+              // Searching from the Edition searches the whole list.
               onChange: (value) => {
                 setQ(value)
                 if (!value) set('q', '')
               },
-              onSubmit: () => set('q', q.trim()),
+              onSubmit: () => {
+                const next = new URLSearchParams(params)
+                if (q.trim()) next.set('q', q.trim())
+                else next.delete('q')
+                if (view === 'edition') next.delete('view')
+                setParams(next, { replace: true })
+              },
               label: 'Search saved pages',
               placeholder:
                 view === 'highlights' ? 'Search highlights and notes' : 'Search saved pages',
@@ -229,91 +243,101 @@ export default function LinksPage() {
             className="mb-4"
           />
           <ListPanel tab={view}>
-            <form onSubmit={save} className="mb-4 flex gap-2">
-              <input
-                data-testid="links-paste"
-                className={inputClass}
-                type="url"
-                inputMode="url"
-                placeholder="Paste a link to save"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                aria-label="Link to save"
-              />
-              <button type="submit" className={secondaryButton} disabled={saving || !url.trim()}>
-                {saving ? 'Saving…' : 'Save'}
-              </button>
-              <button
-                type="button"
-                data-testid="links-add-pdf"
-                className={`${secondaryButton} shrink-0 whitespace-nowrap`}
-                disabled={adding > 0}
-                onClick={() => pdfInput.current?.click()}
-                title="Add a PDF from your computer (or drop it on this page)"
-              >
-                <Icon name="upload" />
-                <span className="hidden sm:inline">{adding > 0 ? 'Adding…' : 'Add a PDF'}</span>
-                <span className="sr-only sm:hidden">Add a PDF</span>
-              </button>
-              <input
-                ref={pdfInput}
-                type="file"
-                accept="application/pdf,.pdf"
-                multiple
-                hidden
-                data-testid="links-pdf-input"
-                onChange={(e) => {
-                  const files = e.target.files ? [...e.target.files] : []
-                  e.target.value = ''
-                  void addPdfs(files)
-                }}
-              />
-            </form>
-            {saveError ? (
-              <p role="alert" className="mb-2 text-sm text-ember-strong">
-                {saveError}
-              </p>
-            ) : null}
-
-            {tags.length > 0 && view !== 'highlights' ? (
-              <fieldset className="mb-4 flex flex-wrap gap-1.5">
-                <legend className="sr-only">Tags</legend>
-                {tags.map((t) => (
-                  <button
-                    key={t.name}
-                    type="button"
-                    data-testid="links-tag"
-                    aria-pressed={tag === t.name}
-                    onClick={() => set('tag', tag === t.name ? '' : t.name)}
-                    className={`rounded-full border px-2.5 py-0.5 text-xs ${tag === t.name ? 'border-ember bg-ember/10 text-ink' : 'border-ash-strong text-ink-soft hover:text-ink'}`}
-                  >
-                    {t.name} <span className="text-ink-faint">{t.count}</span>
-                  </button>
-                ))}
-              </fieldset>
-            ) : null}
-
-            {failed ? <LoadError things="links" onRetry={load} className="mb-4" /> : null}
-            {view === 'highlights' ? (
-              <HighlightList marks={marks} failed={failed} filtered={!!params.get('q')} />
-            ) : links === null ? (
-              failed ? null : (
-                <p className="text-sm text-ink-soft">Loading…</p>
-              )
-            ) : links.length === 0 && failed ? null : links.length === 0 ? (
-              <EmptyList view={view} filtered={!!tag || !!params.get('q')} />
+            {view === 'edition' ? (
+              <EditionView />
             ) : (
-              <ListCard data-testid="links-list">
-                {links.map((l) => (
-                  <LinkRow
-                    key={`${l.space}/${l.id}`}
-                    link={l}
-                    onDone={() => toggleDone(l)}
-                    onRetry={() => retry(l)}
-                    onTag={(t) => set('tag', t)}
+              <>
+                <form onSubmit={save} className="mb-4 flex gap-2">
+                  <input
+                    data-testid="links-paste"
+                    className={inputClass}
+                    type="url"
+                    inputMode="url"
+                    placeholder="Paste a link to save"
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    aria-label="Link to save"
                   />
-                ))}
-              </ListCard>
+                  <button
+                    type="submit"
+                    className={secondaryButton}
+                    disabled={saving || !url.trim()}
+                  >
+                    {saving ? 'Saving…' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="links-add-pdf"
+                    className={`${secondaryButton} shrink-0 whitespace-nowrap`}
+                    disabled={adding > 0}
+                    onClick={() => pdfInput.current?.click()}
+                    title="Add a PDF from your computer (or drop it on this page)"
+                  >
+                    <Icon name="upload" />
+                    <span className="hidden sm:inline">{adding > 0 ? 'Adding…' : 'Add a PDF'}</span>
+                    <span className="sr-only sm:hidden">Add a PDF</span>
+                  </button>
+                  <input
+                    ref={pdfInput}
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    multiple
+                    hidden
+                    data-testid="links-pdf-input"
+                    onChange={(e) => {
+                      const files = e.target.files ? [...e.target.files] : []
+                      e.target.value = ''
+                      void addPdfs(files)
+                    }}
+                  />
+                </form>
+                {saveError ? (
+                  <p role="alert" className="mb-2 text-sm text-ember-strong">
+                    {saveError}
+                  </p>
+                ) : null}
+
+                {tags.length > 0 && view !== 'highlights' ? (
+                  <fieldset className="mb-4 flex flex-wrap gap-1.5">
+                    <legend className="sr-only">Tags</legend>
+                    {tags.map((t) => (
+                      <button
+                        key={t.name}
+                        type="button"
+                        data-testid="links-tag"
+                        aria-pressed={tag === t.name}
+                        onClick={() => set('tag', tag === t.name ? '' : t.name)}
+                        className={`rounded-full border px-2.5 py-0.5 text-xs ${tag === t.name ? 'border-ember bg-ember/10 text-ink' : 'border-ash-strong text-ink-soft hover:text-ink'}`}
+                      >
+                        {t.name} <span className="text-ink-faint">{t.count}</span>
+                      </button>
+                    ))}
+                  </fieldset>
+                ) : null}
+
+                {failed ? <LoadError things="links" onRetry={load} className="mb-4" /> : null}
+                {view === 'highlights' ? (
+                  <HighlightList marks={marks} failed={failed} filtered={!!params.get('q')} />
+                ) : links === null ? (
+                  failed ? null : (
+                    <p className="text-sm text-ink-soft">Loading…</p>
+                  )
+                ) : links.length === 0 && failed ? null : links.length === 0 ? (
+                  <EmptyList view={view} filtered={!!tag || !!params.get('q')} />
+                ) : (
+                  <ListCard data-testid="links-list">
+                    {links.map((l) => (
+                      <LinkRow
+                        key={`${l.space}/${l.id}`}
+                        link={l}
+                        onDone={() => toggleDone(l)}
+                        onRetry={() => retry(l)}
+                        onTag={(t) => set('tag', t)}
+                      />
+                    ))}
+                  </ListCard>
+                )}
+              </>
             )}
           </ListPanel>
         </ListColumn>

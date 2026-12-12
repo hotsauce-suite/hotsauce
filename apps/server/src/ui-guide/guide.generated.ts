@@ -586,6 +586,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '- Open the link. Select words to highlight them or add a note.\n- {key:links.done} marks it done (or back to Unread). {key:links.original} opens the original page.\n- For a PDF, **Open PDF**; if the page links one, **Add the PDF** keeps it too.',
       },
       {
+        heading: 'Read the Daily Edition',
+        body: "1. Open [Links](/links?view=edition) and click the **Edition** tab (the first tab). The Mac app has Go → Daily Edition.\n2. Each morning it lists the pages you saved but haven't read, a few lines each, grouped by topic. Click **Read** to open one; the check marks it done.\n3. **Archive the rest** marks done every page you haven't opened; **Undo** brings them back.\n4. **Arrives at** picks the hour it's made (7 AM unless you change it). **Notify me** sends one notification then, only when there's something to read. **Make it again** adds what you saved since it was made.",
+      },
+      {
         heading: 'Share a link with the team',
         body: 'Open the link → Share (on a phone, **More**) → Share with team. Your highlights go with it. **Copy link** copies the Hotsauce link; **Copy the page’s web address** copies the original.',
       },

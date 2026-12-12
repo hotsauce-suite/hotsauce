@@ -137,7 +137,45 @@ export interface SaveLinkInput {
 const enc = encodeURIComponent
 const at = (space: string, id: string) => `/api/links/${enc(space)}/${enc(id)}`
 
+/** One topic of the Daily Edition with its pages (docs/PLAN-daily-edition.md). */
+export interface EditionTopicView {
+  name: string
+  links: LinkView[]
+}
+
+export interface EditionSettings {
+  /** Local hour (0–23) it arrives. */
+  hour: number
+  notify: boolean
+}
+
+export interface EditionView {
+  date: string
+  /** "Saturday, December 12". */
+  label: string
+  generated: string
+  topics: EditionTopicView[]
+  settings: EditionSettings
+}
+
+function browserZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+  } catch {
+    return undefined
+  }
+}
+
 export const linksApi = {
+  /** Today's Daily Edition, made first if there's none yet; tells the server the zone. */
+  edition: () => request<EditionView>('/api/links/edition', { query: { tz: browserZone() } }),
+  refreshEdition: () => request<EditionView>('/api/links/edition/refresh', { method: 'POST' }),
+  archiveRest: () =>
+    request<{ archived: Array<{ space: string; id: string }> }>('/api/links/edition/archive-rest', {
+      method: 'POST',
+    }),
+  editionSettings: (patch: Partial<EditionSettings>) =>
+    request<EditionSettings>('/api/links/edition/settings', { method: 'PUT', json: patch }),
   list: (q: { view?: LinkListView; tag?: string; q?: string } = {}) =>
     request<{ links: LinkView[] }>('/api/links', {
       query: { view: q.view, tag: q.tag, q: q.q?.trim() || undefined },
