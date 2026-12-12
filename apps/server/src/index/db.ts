@@ -119,6 +119,8 @@ export class Index {
   readonly #fresh = new Map<string, PendingPassage>()
   /** Models for which a full scan found nothing waiting, and nothing has overflowed `#fresh` since. */
   readonly #scanned = new Set<string>()
+  /** Where the last scan for waiting passages stopped, so the next one carries on from there. */
+  #cursor = { fileRowid: -1, seq: -1 }
   /** Set when a passage went away, so the next prune has something to do. */
   #pruneNeeded = true
   /** The current model's vectors in memory, loaded at the first search by meaning. */
@@ -225,12 +227,24 @@ export class Index {
       else out.push(p)
     }
     if (out.length > 0 || this.#scanned.has(model)) return out
+    // Carry on from where the last scan stopped, so a long fill reads each passage once; from the
+    // start again once it reaches the end, and done when a scan from the start finds none.
+    let rows = this.#q.passagesToEmbed.all({ model, limit: max, ...this.#cursor })
+    if (rows.length === 0 && this.#cursor.fileRowid >= 0) {
+      this.#cursor = { fileRowid: -1, seq: -1 }
+      rows = this.#q.passagesToEmbed.all({ model, limit: max, ...this.#cursor })
+    }
+    const last = rows[rows.length - 1]
+    if (!last) {
+      this.#scanned.add(model)
+      return out
+    }
+    this.#cursor = { fileRowid: last.fileRowid, seq: last.seq }
     const seen = new Set<string>()
-    for (const p of this.#q.passagesToEmbed.all({ model, limit: max })) {
+    for (const { fileRowid: _f, seq: _s, ...p } of rows) {
       if (!seen.has(p.hash)) out.push(p)
       seen.add(p.hash)
     }
-    if (out.length === 0) this.#scanned.add(model)
     return out
   }
 
@@ -576,9 +590,14 @@ function prepareStatements(db: Database.Database) {
     }>(`
       INSERT INTO file_passages (file_rowid, seq, hash, context, text)
       VALUES (@fileRowid, @seq, @hash, @context, @text)`),
-    passagesToEmbed: db.prepare<{ model: string; limit: number }, PendingPassage>(`
-      SELECT p.hash, p.context, p.text FROM file_passages p
-      WHERE NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.hash = p.hash AND e.model = @model)
+    passagesToEmbed: db.prepare<
+      { model: string; limit: number; fileRowid: number; seq: number },
+      PendingPassage & { fileRowid: number; seq: number }
+    >(`
+      SELECT p.file_rowid AS fileRowid, p.seq, p.hash, p.context, p.text FROM file_passages p
+      WHERE (p.file_rowid, p.seq) > (@fileRowid, @seq)
+        AND NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.hash = p.hash AND e.model = @model)
+      ORDER BY p.file_rowid, p.seq
       LIMIT @limit`),
     hasEmbedding: db.prepare<[string, string], { one: number }>(
       'SELECT 1 AS one FROM embeddings WHERE hash = ? AND model = ?',
