@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.103.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Pick your app icon in Settings → Appearance: Standard, Warm, Dark, Spruce, Plain or Seasonal (changes with the season). The browser tab shows it at once, and installing the web app uses it."
+        },
+        {
+          "text": "The Dock icon changes right away to the icon you pick, and keeps it after a restart.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.102.0",
       "date": "2026-12-12",
       "notes": [
