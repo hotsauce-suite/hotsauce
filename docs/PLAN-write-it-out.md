@@ -48,7 +48,8 @@ of their check-in answers, as examples. With none of these it writes plain and f
 - **R7** Web: the comment box and the check-in answer box show **Write it out** when the box has
   text and AI is on; a click replaces the text with the reply and shows **Undo**, which puts the
   points back; typing after it drops Undo; a reply that arrives after the member typed on never
-  replaces their text; nothing is sent. Tests: `WriteItOut.test.tsx`,
+  replaces their text, and one for a box that has closed (the member switched views) is dropped;
+  nothing is sent. Tests: `WriteItOut.test.tsx`,
   `e2e/write-it-out.spec.ts`.
 - **R8** Dictate mode `voice`: the server writes the transcript out (place from the app: chat,
   email, else comment) with the member's word list as spellings, instead of cleaning it; with AI
@@ -59,7 +60,8 @@ of their check-in answers, as examples. With none of these it writes plain and f
 - **R9** Mac: `DictationMode.voice`, titled "Write it out", in the menu bar's mode menu and This
   Mac settings. The app tells This Mac which modes it knows (`modes`), so an older app isn't
   offered Write it out; a server older than this answers 400 to `voice`, and the Mac sends the
-  dictation again as Clean up. Tests: `DictateCoreTests`, `macSettings.test.ts`.
+  dictation again as Clean up (also when "On this Mac only" sends just the text to be tidied).
+  Tests: `DictateCoreTests`, `macSettings.test.ts`.
 
 ## Not doing
 - Sending anything. Rewriting text that is already a full reply (it's a points-to-prose tool).

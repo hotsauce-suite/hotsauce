@@ -599,7 +599,16 @@ final class DictationController {
                !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                let connection = ConnectionStore.connection() {
                 let client = DictationClient(server: connection.server, token: connection.token)
-                if let tidied = try? await client.clean(text, like: request) {
+                var tidied: DictationResult?
+                do {
+                    tidied = try await client.clean(text, like: request)
+                } catch let error as DictationError where SpeechRouting.retriesAsCleanUp(after: error, mode: request.mode) {
+                    // A server older than Write it out refuses the mode: tidy it as Clean up instead.
+                    var cleanUp = request
+                    cleanUp.mode = .clean
+                    tidied = try? await client.clean(text, like: cleanUp)
+                } catch {}
+                if let tidied {
                     result = DictationResult(text: tidied.text, raw: text, cleaned: tidied.cleaned, durationMs: samples.count / 16, ms: tidied.ms)
                 }
             }
