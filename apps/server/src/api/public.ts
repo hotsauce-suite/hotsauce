@@ -27,7 +27,7 @@ const limitWebhookBody = bodyLimit({
 
 /** Routes reachable without a session (see `isPublic` in middleware.ts). */
 export function publicRoutes(deps: AppDeps) {
-  const { config, host, index, syncer } = deps
+  const { config, host, index, syncer, embedWorker } = deps
   const version = readVersion()
   return (
     new Hono<AppEnv>()
@@ -49,6 +49,8 @@ export function publicRoutes(deps: AppDeps) {
           signInDomain: config.ALLOWED_EMAIL_DOMAINS[0] ?? null,
           // Invited people sign in with an emailed code; whether to offer it, never who they are.
           emailCodeSignIn: config.ALLOWED_EMAILS.length > 0,
+          // Search by meaning: off, loading its model, catching up (pending passages), or ready.
+          search: embedWorker ? embedWorker.status() : { meaning: 'off' as const, pending: 0 },
           features: {
             ai: config.LLM_PROVIDER !== 'none',
             transcription: config.ASR_PROVIDER !== 'none',

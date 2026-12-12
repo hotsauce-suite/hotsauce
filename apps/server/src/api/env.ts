@@ -12,6 +12,7 @@ import type { Clips } from '../clips/index.js'
 import type { Comments } from '../comments/index.js'
 import type { Config } from '../config.js'
 import type { DeviceKind, Dictation } from '../dictation/index.js'
+import type { EmbedWorker } from '../embed/index.js'
 import type { Feedback } from '../feedback/index.js'
 import type { Files } from '../files/index.js'
 import type { ChatRooms, Forms } from '../forms/index.js'
@@ -31,6 +32,7 @@ import type { Pages } from '../pages/index.js'
 import type { People } from '../people/index.js'
 import type { Recaps } from '../recap/index.js'
 import type { Bookings } from '../scheduling/index.js'
+import type { Search } from '../search/index.js'
 import type { LinkStore, Shares } from '../shares/index.js'
 import type { Sign } from '../sign/index.js'
 import type { SlideDrafter } from '../slides/index.js'
@@ -51,6 +53,10 @@ export interface AppDeps {
   git: GitStore
   host: HostAdapter
   index: Index
+  /** Search by words and by meaning (docs/PLAN-search-by-meaning.md). */
+  search: Search
+  /** Embeds passages for search by meaning; null when it is off. */
+  embedWorker: EmbedWorker | null
   account: AccountStore
   /** Members' sign-in pictures as default profile photos; absent where sign-in has none. */
   signInPhotos?: SignInPhotos

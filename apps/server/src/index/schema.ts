@@ -136,6 +136,30 @@ export const MIGRATIONS: readonly string[] = [
     ON files (json_extract(frontmatter, '$.share'))
     WHERE json_extract(frontmatter, '$.share') IS NOT NULL;
   `,
+  `
+  -- Search by meaning (docs/PLAN-search-by-meaning.md): each file's body cut into passages, and one
+  -- vector per passage text and model. Vectors are keyed by a hash of the text they embed, so a
+  -- reindex or a moved file embeds nothing again. Forgetting the sync points fills passages in.
+  CREATE TABLE file_passages (
+    file_rowid INTEGER NOT NULL,
+    seq        INTEGER NOT NULL,
+    hash       TEXT NOT NULL,
+    context    TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    PRIMARY KEY (file_rowid, seq)
+  ) WITHOUT ROWID;
+  CREATE INDEX file_passages_hash ON file_passages (hash);
+  CREATE TABLE embeddings (
+    hash   TEXT NOT NULL,
+    model  TEXT NOT NULL,
+    vector BLOB NOT NULL,
+    PRIMARY KEY (hash, model)
+  ) WITHOUT ROWID;
+  CREATE TRIGGER files_ad_passages AFTER DELETE ON files BEGIN
+    DELETE FROM file_passages WHERE file_rowid = old.rowid;
+  END;
+  DELETE FROM sync_state;
+  `,
 ]
 
 /** Applies pending migrations in one IMMEDIATE transaction, so a second process waits instead of racing. */

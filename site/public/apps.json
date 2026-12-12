@@ -72,7 +72,7 @@
       "Draft a slide deck from a doc with AI, and download it as a PDF",
       "Live task lists dropped into a page",
       "Comments under every team doc, with @mentions that notify a teammate and wait in their For you list; long threads start with a summary",
-      "Instant search across every space you can see"
+      "Instant search across every space you can see, by your words and by what you mean"
     ],
     "needs": "Nothing extra. Docs works the moment the server is up.",
     "video": "docs",
