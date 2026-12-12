@@ -91,11 +91,14 @@ function readInWorker(kind: number, data: ArrayBuffer): Promise<unknown> {
     })
     const copy = data.slice(0)
     const cleanup = () => worker.terminate()
-    worker.addEventListener('message', (event: MessageEvent<{ ok: true; deck: unknown } | { ok: false; error: string }>) => {
-      cleanup()
-      if (event.data.ok) resolve(event.data.deck)
-      else reject(new Error(event.data.error))
-    })
+    worker.addEventListener(
+      'message',
+      (event: MessageEvent<{ ok: true; deck: unknown } | { ok: false; error: string }>) => {
+        cleanup()
+        if (event.data.ok) resolve(event.data.deck)
+        else reject(new Error(event.data.error))
+      },
+    )
     worker.addEventListener('error', () => {
       cleanup()
       reject(new Error('the PowerPoint reader didn’t load'))

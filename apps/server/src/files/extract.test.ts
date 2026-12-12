@@ -14,7 +14,10 @@ afterEach(async () => {
   }
 })
 
-async function tempFile(name: string, bytes: Uint8Array | string): Promise<{ file: string; size: number }> {
+async function tempFile(
+  name: string,
+  bytes: Uint8Array | string,
+): Promise<{ file: string; size: number }> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'hs-extract-'))
   temps.push(dir)
   const file = path.join(dir, name)
@@ -37,7 +40,8 @@ describe('extractText', () => {
   })
 
   it('extracts DOCX paragraphs and returns failed on malformed PDFs without throwing', async () => {
-    const xml = '<w:document><w:body><w:p><w:r><w:t>Quarterly &amp; Plan</w:t></w:r></w:p></w:body></w:document>'
+    const xml =
+      '<w:document><w:body><w:p><w:r><w:t>Quarterly &amp; Plan</w:t></w:r></w:p></w:body></w:document>'
     const zipped = zipSync({ 'word/document.xml': new TextEncoder().encode(xml) })
     const docx = await tempFile('plan.docx', zipped)
     expect(
