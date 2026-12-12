@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.96.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Docs and meeting notes say what changed since your last visit: who, when, a two-line summary and the changes highlighted."
+        },
+        {
+          "text": "A comment thread with more than 8 comments starts with a short summary, and a \"New since your last visit\" line shows where the comments you haven't seen begin."
+        }
+      ]
+    },
+    {
       "version": "0.95.0",
       "date": "2026-12-12",
       "notes": [

@@ -34,6 +34,7 @@ import {
   type Speaker,
   UnconfiguredSpeaker,
 } from './briefcast/index.js'
+import { CatchUp } from './catchup/index.js'
 import { ChatClaude, ChatReader, ChatStore, chatInvolving } from './chat/index.js'
 import { CheckinMembers, CheckinScheduler, Checkins } from './checkins/index.js'
 import {
@@ -662,6 +663,17 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     }),
     // Who's waiting on me (docs/PLAN-waiting.md): both directions, from comments and tasks.
     waiting: new Waiting({ index, comments, names: () => checkinMembers.all() }),
+    // Catch me up (docs/PLAN-catch-up.md): changes since a member's last visit; visits in Git.
+    catchUp: new CatchUp({
+      git,
+      index,
+      spaces,
+      syncer,
+      comments,
+      names: () => checkinMembers.all(),
+      llm: overrides.llm || config.LLM_PROVIDER !== 'none' ? llm : null,
+      model: config.CLEANUP_MODEL,
+    }),
     org,
     brand,
     brandFonts,
