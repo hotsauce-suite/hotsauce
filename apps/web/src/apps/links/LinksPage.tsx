@@ -38,6 +38,8 @@ export default function LinksPage() {
   const pdfInput = useRef<HTMLInputElement>(null)
   const [adding, setAdding] = useState(0)
   const [dragging, setDragging] = useState(false)
+  // Save a link asked for the paste field; on the Edition it appears once Unread is showing.
+  const [wantPaste, setWantPaste] = useState(0)
   const [params, setParams] = useSearchParams()
   const viewParam = params.get('view')
   const view =
@@ -85,6 +87,13 @@ export default function LinksPage() {
   }, [load])
   useLinksChanged(load)
   usePollWhile(links?.some((l) => l.status === 'fetching') ?? false, load)
+
+  useEffect(() => {
+    if (wantPaste === 0 || view === 'edition') return
+    const field = document.querySelector<HTMLInputElement>('[data-testid="links-paste"]')
+    field?.scrollIntoView({ block: 'center' })
+    field?.focus()
+  }, [wantPaste, view])
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params)
@@ -197,9 +206,8 @@ export default function LinksPage() {
           icon="plus"
           testId="links-save-main"
           onClick={() => {
-            const field = document.querySelector<HTMLInputElement>('[data-testid="links-paste"]')
-            field?.scrollIntoView({ block: 'center' })
-            field?.focus()
+            if (view === 'edition') set('view', '')
+            setWantPaste((n) => n + 1)
           }}
         >
           Save a link

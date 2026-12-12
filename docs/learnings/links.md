@@ -116,7 +116,7 @@ Learnings from the read-later list's readable copies (`apps/server/src/links/`).
   `hour` hours from `now` and then taking the zoned date is an hour off on clock-change days. Take
   `zonedParts(now, tz)` and step back a calendar day when the local hour is before the member's.
 - **A bulk action on "what's on screen" must say what's on screen.** Archive the rest sends the
-  edition's date; the server answers 409 when a newer edition was made meanwhile, so a tab left
+  edition's `generated` time (not its date: Make it again keeps the date); the server answers 409 when another edition was made meanwhile, so a tab left
   open overnight can't archive pages the member never saw.
 - **A morning window that starts late in the day wraps past midnight.** Use
   `(localHour - hour + 24) % 24 < window`, not `hour <= local < hour + window`.

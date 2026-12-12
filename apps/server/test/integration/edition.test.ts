@@ -187,12 +187,14 @@ describe('Daily Edition', () => {
     const opened = await save('https://a.test/opened')
     const left = await save('https://a.test/left')
     const also = await save('https://a.test/also-left')
-    const { date } = await edition()
+    const { generated } = await edition()
     await api('PUT', `/api/links/alice/${opened.id}/reading`, {
       status: 204,
       json: { anchor: 1, percent: 20 },
     })
-    const { archived } = await api('POST', '/api/links/edition/archive-rest', { json: { date } })
+    const { archived } = await api('POST', '/api/links/edition/archive-rest', {
+      json: { generated },
+    })
     expect(archived.map((r: { id: string }) => r.id).sort()).toEqual([left.id, also.id].sort())
     const unread = (await api('GET', '/api/links')).links as LinkView[]
     expect(unread.map((l) => l.id)).toEqual([opened.id])
@@ -203,13 +205,36 @@ describe('Daily Edition', () => {
 
   it('R5: an edition made after the one on screen isn’t archived', async () => {
     await save('https://a.test/yesterdays-read')
-    const { date } = await edition()
+    const first = await edition()
     now = new Date('2026-12-13T14:00:00Z') // the next morning, made by another tab
     await save('https://a.test/todays-read')
-    expect((await edition()).date).toBe('2026-12-13')
-    await api('POST', '/api/links/edition/archive-rest', { json: { date }, status: 409 })
-    expect(((await api('GET', '/api/links')).links as LinkView[]).length).toBe(2)
+    const next = await edition()
+    expect(next.date).toBe('2026-12-13')
+    const stale = { generated: first.generated }
+    await api('POST', '/api/links/edition/archive-rest', { json: stale, status: 409 })
+    // Make it again the same day, in another tab: the first tab's edition is stale too.
+    now = new Date('2026-12-13T14:30:00Z')
+    await save('https://a.test/newer-read')
+    await api('POST', '/api/links/edition/refresh')
+    await api('POST', '/api/links/edition/archive-rest', {
+      json: { generated: next.generated },
+      status: 409,
+    })
+    expect(((await api('GET', '/api/links')).links as LinkView[]).length).toBe(3)
     await api('POST', '/api/links/edition/archive-rest', { json: {}, status: 400 })
+  })
+
+  it('R2: a long history of done pages doesn’t crowd out an older unread one', async () => {
+    const old = await save('https://a.test/old-unread')
+    for (let n = 0; n < 3; n++) {
+      const l = await save(`https://a.test/done-${n}`)
+      await api('PATCH', `/api/links/alice/${l.id}`, { json: { archived: true } })
+    }
+    const listed = services.links.list.bind(services.links)
+    // Only two links fit the read: the newest done ones, unless the read asks for unread first.
+    services.links.list = (p, f) => listed(p, { ...f, limit: Math.min(f?.limit ?? 2, 2) })
+    expect(titles(await edition()).length).toBe(1)
+    expect((await edition()).topics[0]?.links[0]?.id).toBe(old.id)
   })
 
   it('R6: saves the hour and the switch; a bad hour is refused', async () => {

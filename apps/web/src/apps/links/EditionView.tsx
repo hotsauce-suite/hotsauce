@@ -99,7 +99,7 @@ export function EditionView() {
     if (!edition) return
     setBusy(true)
     try {
-      const { archived } = await linksApi.archiveRest(edition.date)
+      const { archived } = await linksApi.archiveRest(edition.generated)
       const keys = new Set(archived.map((r) => `${r.space}/${r.id}`))
       setEdition((cur) =>
         cur

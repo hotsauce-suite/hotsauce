@@ -118,23 +118,26 @@ export class Editions {
 
   /**
    * R5: marks done the edition's pages the member hasn't opened; answers the ones it changed.
-   * `date` is the edition on the member's screen: when a newer one was made meanwhile, nothing
-   * is archived, so pages they never saw stay.
+   * `generated` names the edition on the member's screen: when another was made meanwhile (the
+   * next morning, or Make it again in another tab), nothing is archived, so pages they never saw
+   * stay.
    */
-  async archiveRest(principal: Principal, date: string, via?: string): Promise<EditionRef[]> {
+  async archiveRest(principal: Principal, generated: string, via?: string): Promise<EditionRef[]> {
     const personal = await this.#personal(principal)
-    return this.#lock.run(principal.email, () => this.#archiveRest(principal, personal, date, via))
+    return this.#lock.run(principal.email, () =>
+      this.#archiveRest(principal, personal, generated, via),
+    )
   }
 
   async #archiveRest(
     principal: Principal,
     personal: string,
-    date: string,
+    generated: string,
     via?: string,
   ): Promise<EditionRef[]> {
     const { file } = await this.#readFile(personal)
     if (!file.edition) return []
-    if (file.edition.date !== date)
+    if (file.edition.generated !== new Date(generated).toISOString())
       throw new HotsauceError('conflict', 'A newer Daily Edition was made. Reload to see it.')
     const byKey = await this.#mine(principal)
     const archived: EditionRef[] = []
@@ -295,20 +298,22 @@ export class Editions {
 
   // ── reading ──────────────────────────────────────────────────────────────
 
-  /** The member's own saves (every view), by `space\nid`, with their reading places. */
-  async #mine(principal: Principal): Promise<Map<string, LinkView>> {
-    const links = await this.#d.links.list(principal, {
-      view: 'all',
-      savedBy: principal.email,
-      limit: RESOLVE_LIMIT,
-    })
-    return new Map(links.map((l) => [key(l), l]))
+  /**
+   * The member's own saves, by `space\nid`, with their reading places. Unread ones are read on
+   * their own, so a long history of done pages can't crowd out an older unread one; `withDone`
+   * adds the newest of every view, to show pages marked done since the edition was made.
+   */
+  async #mine(principal: Principal, withDone = false): Promise<Map<string, LinkView>> {
+    const read = (view: 'unread' | 'all') =>
+      this.#d.links.list(principal, { view, savedBy: principal.email, limit: RESOLVE_LIMIT })
+    const [unread, all] = await Promise.all([read('unread'), withDone ? read('all') : []])
+    return new Map([...all, ...unread].map((l) => [key(l), l]))
   }
 
   async #view(principal: Principal, file: EditionFile): Promise<EditionView> {
     const edition = file.edition
     if (!edition) throw new HotsauceError('internal', 'The edition wasn’t made')
-    const byKey = edition.topics.length > 0 ? await this.#mine(principal) : new Map()
+    const byKey = edition.topics.length > 0 ? await this.#mine(principal, true) : new Map()
     const topics = edition.topics
       .map((t) => ({
         name: t.name,

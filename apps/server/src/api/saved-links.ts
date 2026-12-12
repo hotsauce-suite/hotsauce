@@ -75,12 +75,12 @@ export function linkRoutes(deps: Pick<AppDeps, 'links' | 'editions'>) {
       .post('/edition/refresh', async (c) => c.json(await editions.refresh(c.get('principal'))))
       .post(
         '/edition/archive-rest',
-        valid('json', z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })),
+        valid('json', z.object({ generated: z.string().datetime({ offset: true }) })),
         async (c) => {
           const principal = c.get('principal')
-          const { date } = c.req.valid('json')
+          const { generated } = c.req.valid('json')
           return c.json({
-            archived: await editions.archiveRest(principal, date, viaFor(principal)),
+            archived: await editions.archiveRest(principal, generated, viaFor(principal)),
           })
         },
       )

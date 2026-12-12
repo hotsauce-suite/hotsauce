@@ -109,6 +109,27 @@ describe('Links → Edition', () => {
 })
 
 describe('edition helpers', () => {
+  it('Save a link on the Edition goes to Unread with the paste field ready', async () => {
+    renderApp('/links?view=edition')
+    await screen.findByTestId('edition-date')
+    await userEvent.click(screen.getByTestId('links-save-main'))
+    await waitFor(() => expect(screen.getByTestId('links-paste')).toHaveFocus())
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Unread')
+  })
+
+  it('searching from the Edition searches the whole list', async () => {
+    renderApp('/links?view=edition')
+    await screen.findByTestId('edition-date')
+    const search =
+      within(screen.getByTestId('links-search')).queryByRole('searchbox') ??
+      screen.getByRole('searchbox')
+    await userEvent.type(search, 'quiet{Enter}')
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Unread'),
+    )
+    expect(screen.queryByTestId('edition-date')).toBeNull()
+  })
+
   it('labels hours', () => {
     expect([0, 7, 12, 23].map(hourLabel)).toEqual(['12 AM', '7 AM', '12 PM', '11 PM'])
   })

@@ -52,7 +52,10 @@ export class FakeLinks {
   /** Each member's place, by link id then email. */
   readonly places = new Map<string, Map<string, ReadingPlace>>()
   /** Each member's Daily Edition and settings, by email (docs/PLAN-daily-edition.md). */
-  readonly editions = new Map<string, { topics: EditionTopic[]; settings: EditionSettings }>()
+  readonly editions = new Map<
+    string,
+    { generated: string; topics: EditionTopic[]; settings: EditionSettings }
+  >()
   #seq = 0
 
   key(space: string, id: string): string {
@@ -230,6 +233,7 @@ export function linkHandlers(deps: LinkHandlerDeps): AnyHandler[] {
       .filter(visible(user))
       .map((l) => ({ ...l, furthest: links.place(l.id, user.email)?.furthest ?? null }))
     const made = {
+      generated: now(),
       topics: groupByTag(pickEditionLinks(mine, user.email)),
       settings: had?.settings ?? { hour: 7, notify: true },
     }
@@ -237,13 +241,13 @@ export function linkHandlers(deps: LinkHandlerDeps): AnyHandler[] {
     return made
   }
   const editionView = (user: FakeUser, fresh = false): EditionView => {
-    const { topics, settings } = editionFor(user, fresh)
+    const { topics, settings, generated } = editionFor(user, fresh)
     const today = new Date()
     const local = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
     return {
       date: local,
       label: today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
-      generated: now(),
+      generated,
       settings,
       topics: topics
         .map((t) => ({
@@ -269,8 +273,8 @@ export function linkHandlers(deps: LinkHandlerDeps): AnyHandler[] {
     http.post(
       '/api/links/edition/archive-rest',
       route(async ({ user, request }) => {
-        const { date } = (await request.json()) as { date?: string }
-        if (date !== editionView(user).date)
+        const { generated } = (await request.json()) as { generated?: string }
+        if (generated !== editionFor(user).generated)
           return HttpResponse.json(
             {
               error: {
