@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.99.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Links has a new Edition tab: each morning, the pages you saved but haven't read, two lines each, grouped by topic, with Read, Mark done and Archive the rest (with Undo)."
+        },
+        {
+          "text": "A quiet notification at the hour you pick (7 AM by default) when there's something to read; switch it off beside the hour."
+        },
+        {
+          "text": "Go → Daily Edition, and the notification opens the Edition in the app.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.98.1",
       "date": "2026-12-12",
       "notes": [
