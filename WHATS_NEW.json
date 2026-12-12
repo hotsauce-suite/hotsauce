@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.102.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Write it out: turn a few jotted points into a full comment or check-in answer in your own voice, with Undo. Nothing is sent until you press Send."
+        },
+        {
+          "text": "Ask and connected AI tools can write a reply in your voice from your points."
+        },
+        {
+          "text": "Dictate has a new choice, Write it out: say your points and a finished message lands at your cursor.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.101.0",
       "date": "2026-12-12",
       "notes": [
