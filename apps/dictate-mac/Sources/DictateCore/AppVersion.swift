@@ -85,6 +85,12 @@ public enum AppVersion {
         }
     }
 
+    /// The Hotsauce version a server runs, from its `/api/health` (`version`), or nil.
+    public static func serverVersion(healthJSON data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return valid(object["version"] as? String)
+    }
+
     /// Where the newest build's version is published on a server.
     public static func infoURL(server: URL) -> URL {
         server.appendingPathComponent("downloads/mac-app.json")

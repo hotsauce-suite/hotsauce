@@ -1119,10 +1119,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return
             }
             let update = AppVersion.update(installed: installed, installedBuild: AppVersion.build, latest: latest)
+            // Only a check someone asked for says which Hotsauce the workspace runs; the quiet
+            // checks every 15 minutes don't need it.
+            var running: String?
+            if update == nil, report != nil, let healthURL = ServerAddress.healthURL(server: server) {
+                let health = URLRequest(url: healthURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+                if let (body, _) = try? await URLSession.shared.data(for: health) {
+                    running = AppVersion.serverVersion(healthJSON: body)
+                }
+            }
+            let workspaceVersion = running
             await MainActor.run {
                 guard let self else { return }
                 self.updater.offer(update, server: server)
-                report?(update == nil ? .upToDate(version: installed, build: AppVersion.build) : .newer(self.updater.state))
+                report?(update == nil ? .upToDate(version: installed, build: AppVersion.build, server: workspaceVersion) : .newer(self.updater.state))
             }
         }
     }
