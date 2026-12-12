@@ -7,21 +7,18 @@ export function RecipeChips({
   onPick,
   label = 'Recipes',
   className = '',
-  scroll = false,
 }: {
   recipes: Recipe[]
   onPick: (recipe: Recipe) => void
   label?: string
   className?: string
-  /** One row that scrolls sideways on a phone, for bars at the foot of a page. */
-  scroll?: boolean
 }) {
   if (recipes.length === 0) return null
   return (
     <ul
       aria-label={label}
       data-testid="recipe-chips"
-      className={`flex gap-1.5 ${scroll ? '[scrollbar-width:none] -mx-1 overflow-x-auto px-1 max-md:flex-nowrap md:flex-wrap' : 'flex-wrap'} ${className}`}
+      className={`flex flex-wrap gap-1.5 ${className}`}
     >
       {recipes.map((r) => (
         <li key={`${r.source}:${r.id}`} className="shrink-0">
