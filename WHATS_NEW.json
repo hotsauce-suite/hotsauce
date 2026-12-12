@@ -1,6 +1,51 @@
 {
   "releases": [
     {
+      "version": "0.102.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Write it out: turn a few jotted points into a full comment or check-in answer in your own voice, with Undo. Nothing is sent until you press Send."
+        },
+        {
+          "text": "Ask and connected AI tools can write a reply in your voice from your points."
+        },
+        {
+          "text": "Dictate has a new choice, Write it out: say your points and a finished message lands at your cursor.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.101.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Settings → Appearance has a new switch, Play a calm sound for small wins (off until you turn it on): a short, quiet sound when you finish a task, send a comment or clear the last thing in Needs you, in your Dictate sound style."
+        },
+        {
+          "text": "The small-win sounds play in the Mac app too, once turned on there.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.100.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Hotsauce.work/why: why Hotsauce is made the way it is, and what it asks of you"
+        },
+        {
+          "text": "The FAQ answers \"Does it do X?\" plainly, and lists what Hotsauce deliberately won't do"
+        },
+        {
+          "text": "Help → Why Hotsauce and Help → Hotsauce FAQ",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.99.2",
       "date": "2026-12-12",
       "notes": [

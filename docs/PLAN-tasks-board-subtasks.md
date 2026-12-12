@@ -1,6 +1,6 @@
 # Tasks • Sections, Board, subtasks and quick add
 
-> Status • A shipped in 0.98.0. Section concurrency and live-sync follow-ups shipped in 0.99.1 and verified in two signed-in Haven windows. B implemented on its own branch; release verification pending. C waits for B live.
+> Status • A shipped in 0.98.0. Section concurrency and live-sync follow-ups shipped in 0.99.1 and verified in two signed-in Haven windows. B implemented in #316; release verification is recorded there. C waits for B live.
 > Release each separately after test, review and desktop, phone and Mac checks.
 
 ## A • Sections and Board

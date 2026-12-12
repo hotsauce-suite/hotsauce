@@ -11,6 +11,8 @@ import Testing
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         #expect(url.path == "/api/dictation/transcribe")
         #expect(items.first { $0.name == "mode" }?.value == "literal")
+        #expect(DictationMode.voice.rawValue == "voice")
+        #expect(DictationMode.voice.title == "Write it out")
         #expect(items.first { $0.name == "app_name" }?.value == "Slack & Co")
         #expect(items.first { $0.name == "app_bundle" }?.value == "com.tinyspeck.slackmacgap")
         #expect(request.httpMethod == "POST")

@@ -126,7 +126,9 @@ imported PowerPoint file becomes one, speaker notes and all).
 Every team doc, meeting note and task has a conversation under it: comment where the work is, quote
 a passage, and @mention a teammate to send them a notification that opens on your comment. Every
 mention also waits in the teammate's For you list (on the rail and on Today) until they mark it Done
-or put it off until tomorrow or next Monday.
+or put it off until tomorrow or next Monday. Jot a few points in a comment or check-in answer and
+**Write it out** turns them into a full reply in your own voice, from your agent brief and your
+own recent writing; it only says what your points say, and nothing is sent until you press Send.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/default-docs-dark.webp">

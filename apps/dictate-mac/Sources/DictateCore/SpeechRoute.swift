@@ -28,6 +28,13 @@ public enum SpeechRouting {
         return false
     }
 
+    /// A Write it out dictation the server refused as a bad request: a server older than Write it
+    /// out (docs/PLAN-write-it-out.md) doesn't know the mode, so the Mac sends it again as Clean up.
+    public static func retriesAsCleanUp(after error: DictationError, mode: DictationMode) -> Bool {
+        guard mode == .voice, case .server(status: 400, _) = error else { return false }
+        return true
+    }
+
     /// A refusal that may mean the member just chose "On this Mac only" on the web: the Mac asks
     /// for their choices, and if so writes this one up itself instead of failing it.
     public static func mayBeKeptOnMac(after error: DictationError) -> Bool {

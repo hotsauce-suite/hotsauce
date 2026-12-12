@@ -21,17 +21,19 @@ The Mac app puts Hotsauce in its own window and menu bar, dictates into any app,
 - **Go**: Back, Forward, Home, Year in Review, then every app; ⌘ 1 to ⌘ 9 open the first nine.
 - **Music**: play, pause and pick the background music.
 - **Window**: Minimize, Zoom, Hotsauce and Bring All to Front.
-- **Help**: Hotsauce Help, Keyboard Shortcuts, Chrome Extension…, Send Feedback…, Dictate…, Check Permissions…, Run Setup Again… and Hotsauce on GitHub.
+- **Help**: Hotsauce Help, Why Hotsauce and Hotsauce FAQ (open those pages on hotsauce.work), Keyboard Shortcuts, Chrome Extension…, Send Feedback…, Dictate…, Check Permissions…, Run Setup Again… and Hotsauce on GitHub.
 
 ## The menu bar bottle and the Dock menu
 
 1. Click the bottle in the menu bar, or right-click the Hotsauce icon in the Dock.
 2. Pick New Task, Save Link (it offers the link you copied), Ask or Ramble Tasks. Recipes runs a saved Ask question.
-3. The bottle’s menu also has Needs you, Mode (Clean up or Literal), Hotkey (which key you hold to dictate), Music and Dictate….
+3. The bottle’s menu also has Needs you, Mode (Clean up, Literal or Write it out), Hotkey (which key you hold to dictate), Music and Dictate….
 
 ## Dictate in any app
 
 Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → [This Mac](/settings/mac).
+
+To say a few points and get a finished message in your own voice, pick Mode → Write it out in the bottle’s menu (or Mode in Settings → [This Mac](/settings/mac)). It shapes the message for the app you’re in (a chat, an email) and pastes it at your cursor without sending it. Pick Clean up to go back. It needs AI on your workspace; with tidying set to Off in Dictate → Models you get your words as said.
 
 ## Take notes on any call
 

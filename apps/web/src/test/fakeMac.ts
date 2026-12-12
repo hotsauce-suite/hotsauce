@@ -175,6 +175,7 @@ export function defaultMacSettings(): MacSettings {
     quietAudio: 'off',
     keepMicReady: true,
     needsYouCount: true,
+    modes: ['clean', 'literal', 'voice'],
     mouseButton: 'off',
     microphoneChoice: null,
     microphones: [

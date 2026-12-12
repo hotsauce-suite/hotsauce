@@ -43,6 +43,7 @@ import type { TokenStore } from '../tokens/index.js'
 import type { Updater } from '../updates/index.js'
 import type { Usage } from '../usage/index.js'
 import type { Waiting } from '../waiting/index.js'
+import type { WriteOut } from '../writeout/index.js'
 
 /** Everything the API is built from; tests pass a temp data dir, LocalHost and DevAuth. */
 export interface AppDeps {
@@ -101,6 +102,8 @@ export interface AppDeps {
   /** What waits on each member to act, at the top of Today (docs/PLAN-needs-you.md). */
   needsYou: NeedsYou
   waiting: Waiting
+  /** Jotted points written out in the member's voice (docs/PLAN-write-it-out.md). */
+  writeOut: WriteOut
   /** What changed in a doc since the member last opened it (docs/PLAN-catch-up.md). */
   catchUp: CatchUp
   org: OrgStore

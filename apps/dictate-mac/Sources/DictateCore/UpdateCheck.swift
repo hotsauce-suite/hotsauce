@@ -152,6 +152,10 @@ public enum AboutInfo {
     public static let sourceURL = URL(string: "https://github.com/hotsauce-suite/hotsauce")!
     /// The help center (Help → Hotsauce Help).
     public static let helpURL = URL(string: "https://hotsauce.work/help")!
+    /// Why Hotsauce, the short page on why it's made this way (Help → Why Hotsauce).
+    public static let whyURL = URL(string: "https://hotsauce.work/why")!
+    /// The FAQ, opening on "Does it do X?" (Help → Hotsauce FAQ).
+    public static let faqURL = URL(string: "https://hotsauce.work/faq#does-it-do")!
     /// The link's text: the address without its scheme.
     public static var sourceLabel: String { "github.com" + sourceURL.path }
 }

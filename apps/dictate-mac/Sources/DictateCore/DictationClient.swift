@@ -3,11 +3,15 @@ import Foundation
 public enum DictationMode: String, CaseIterable, Codable, Sendable {
     case clean
     case literal
+    /// Write it out: the spoken points become a finished message in the member's own voice
+    /// (docs/PLAN-write-it-out.md R8, R9).
+    case voice
 
     public var title: String {
         switch self {
         case .clean: "Clean up"
         case .literal: "Literal"
+        case .voice: "Write it out"
         }
     }
 }
