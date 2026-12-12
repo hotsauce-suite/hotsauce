@@ -19,6 +19,7 @@ import Testing
         }
         #expect(set("hotkey", "fn") == .set(.hotkey(.fn)))
         #expect(set("mode", "literal") == .set(.mode(.literal)))
+        #expect(set("mode", "voice") == .set(.mode(.voice)))
         #expect(set("edgeGlow", NSNumber(value: false)) == .set(.edgeGlow(false)))
         #expect(set("meetingReminders", NSNumber(value: true)) == .set(.meetingReminders(true)))
         #expect(set("offerCallNotes", NSNumber(value: true)) == .set(.offerCallNotes(true)))
@@ -69,6 +70,7 @@ import Testing
         #expect(reply["account"] is NSNull)
         #expect(reply["connected"] as? Bool == true)
         #expect(reply["needsYouCount"] as? Bool == true)
+        #expect(reply["modes"] as? [String] == ["clean", "literal", "voice"])
         let permissions = reply["permissions"] as? [String: Any]
         #expect(permissions?["notifications"] as? String == "undecided")
         #expect(permissions?["accessibility"] as? Bool == false)

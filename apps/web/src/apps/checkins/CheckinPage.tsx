@@ -17,6 +17,7 @@ import { Icon } from '../../components/Icon'
 import { readingColumn } from '../../components/ItemColumn'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
+import { WriteItOut } from '../../components/WriteItOut'
 import { insertDictation, useKeepWords } from '../../lib/smartSpacing'
 import { PersonFace } from '../../profile/MemberFace'
 import { inputClass } from '../../routes/org/fields'
@@ -177,6 +178,7 @@ export default function CheckinPage() {
                 <AnswerBox
                   key={`${current.date}-${mine?.id ?? 'new'}`}
                   checkinId={view.id}
+                  question={view.title}
                   date={current.date}
                   existing={mine}
                   onSaved={() => void load()}
@@ -261,11 +263,13 @@ export default function CheckinPage() {
 
 function AnswerBox({
   checkinId,
+  question,
   date,
   existing,
   onSaved,
 }: {
   checkinId: string
+  question: string
   date: string
   existing: CheckinAnswer | null
   onSaved: () => void
@@ -361,6 +365,13 @@ function AnswerBox({
             })
           }}
           onError={setError}
+        />
+        <WriteItOut
+          text={text}
+          onText={setText}
+          place="checkin"
+          context={() => question}
+          disabled={busy}
         />
         <span className="flex-1" />
         {existing ? (

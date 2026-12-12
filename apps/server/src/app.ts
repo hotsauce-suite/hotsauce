@@ -58,6 +58,7 @@ import {
   todayRoutes,
   tokenRoutes,
   usageRoutes,
+  writeOutRoutes,
 } from './api/index.js'
 import { HotsauceError } from './errors.js'
 import { mcpRoutes } from './mcp/index.js'
@@ -128,6 +129,7 @@ export function createApp(deps: AppDeps) {
     .route('/api', forYouRoutes(deps))
     .route('/api', needsYouRoutes(deps))
     .route('/api', catchUpRoutes(deps))
+    .route('/api', writeOutRoutes(deps))
     .route('/api', assistantRoutes(deps))
     .route('/api', oauthApiRoutes(deps))
   // e2e hooks (ARCHITECTURE §7.8); never mounted outside NODE_ENV=test.

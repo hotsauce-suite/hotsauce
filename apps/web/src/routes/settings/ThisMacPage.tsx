@@ -229,7 +229,9 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
           hint={
             settings.mode === 'clean'
               ? 'Clean up tidies your words the way you chose in Dictate → Models (Fast, Careful or Off).'
-              : 'Literal types exactly what you said.'
+              : settings.mode === 'voice'
+                ? 'Write it out turns the points you say into a finished message in your own voice, shaped for the app it goes into. Nothing is sent: it lands at your cursor.'
+                : 'Literal types exactly what you said.'
           }
         >
           <select
@@ -238,12 +240,20 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
             value={settings.mode}
             aria-disabled={busy}
             onChange={(e) =>
-              void change('mode', e.target.value === 'literal' ? 'literal' : 'clean')
+              void change(
+                'mode',
+                e.target.value === 'literal' || e.target.value === 'voice'
+                  ? e.target.value
+                  : 'clean',
+              )
             }
             className="h-9 rounded-lg border border-ash-strong bg-paper-raised px-2 text-sm"
           >
             <option value="clean">Clean up</option>
             <option value="literal">Literal</option>
+            {settings.modes?.includes('voice') || settings.mode === 'voice' ? (
+              <option value="voice">Write it out</option>
+            ) : null}
           </select>
         </Row>
         <SwitchRow

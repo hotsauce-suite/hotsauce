@@ -68,6 +68,19 @@ export function scriptedResponse(req: LLMRequest): string {
     return `<deck>\n${slides.join('\n\n---\n\n')}\n</deck>`
   }
   // Year in review (docs/PLAN-year-in-review.md): the first line not already shown, and a title.
+  // Write it out (docs/PLAN-write-it-out.md): the points joined into sentences, marked as written.
+  const points = tagged(prompt, 'points')
+  if (points !== null) {
+    const said = points
+      .split(/\r?\n|;/)
+      .map((line) => line.replace(/^\s*[-*•]\s*/, '').trim())
+      .filter(Boolean)
+      .map(
+        (line) =>
+          `${line[0]?.toUpperCase() ?? ''}${line.slice(1)}${/[.!?]$/.test(line) ? '' : '.'}`,
+      )
+    return `<reply>Written out: ${said.join(' ')}</reply>`
+  }
   const recapLines = tagged(prompt, 'recap_lines')
   if (recapLines !== null) {
     const first = /^(\d+)\. /m.exec(recapLines)

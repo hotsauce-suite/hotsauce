@@ -204,6 +204,7 @@ calendar, and the team's finished clips. A tool given anyone else's personal spa
 | `add_task` | Pass `section` or type it in quick add ("Send deck fri p2 #Board /Review") |
 | `update_task` | Change a task's title, notes, due date, repeat, priority, project, section (null clears it), labels or assignee |
 | `complete_task` | Tick a task off (a repeating one moves to its next date) |
+| `write_in_my_voice` | Turns a few points into a full reply in the member's own voice (comment, chat, check-in answer or email); says only what the points say, and sends or saves nothing |
 | `list_waiting` | Who's waiting on you and whom you're waiting on: @mentions with no reply and assigned tasks still open, with workdays and which are ready to nudge |
 
 **Notes**
