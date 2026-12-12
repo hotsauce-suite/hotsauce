@@ -19,6 +19,28 @@ const PORT = 3000
 const START_TIMEOUT_MS = 5 * 60_000
 const ORIGIN_KEY = 'publicOrigin'
 
+/**
+ * Returns the request's origin if it is safe to persist as the workspace's public origin:
+ * HTTPS (or localhost for local dev), never the internal state gateway, and only on a setup
+ * route or a request carrying session/auth credentials so random probes to `*.workers.dev`
+ * before setup cannot hijack `PUBLIC_URL`.
+ */
+export function latchableOrigin(request: Request): string | null {
+  let url: URL
+  try {
+    url = new URL(request.url)
+  } catch {
+    return null
+  }
+  const host = url.hostname.toLowerCase()
+  if (host === STATE_HOST || host.endsWith(`.${STATE_HOST}`)) return null
+  const local = host === 'localhost' || host === '127.0.0.1'
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) return null
+  const isSetup = url.pathname === '/setup' || url.pathname.startsWith('/api/setup/')
+  const hasAuth = Boolean(request.headers.get('cookie') || request.headers.get('authorization'))
+  return isSetup || hasAuth ? url.origin : null
+}
+
 export class HotsauceServer extends Container<Env> {
   defaultPort = PORT
   sleepAfter = '30m'
@@ -33,14 +55,17 @@ export class HotsauceServer extends Container<Env> {
   }
 
   /**
-   * The address people reach the site at: PUBLIC_URL when set, otherwise the first address anyone
-   * opened it at, kept from then on so a later visit through another hostname doesn't change it.
+   * The address people reach the site at: PUBLIC_URL when set, otherwise the latched origin from
+   * setup or an authenticated visit so an unauthenticated probe on another hostname cannot latch it.
    */
-  async #origin(seen: string | null): Promise<string | null> {
+  async #origin(seen: string | null, latch: string | null): Promise<string | null> {
     if (this.env.PUBLIC_URL) return String(this.env.PUBLIC_URL)
     const saved = await this.ctx.storage.get<string>(ORIGIN_KEY)
     if (saved) return saved
-    if (seen) await this.ctx.storage.put(ORIGIN_KEY, seen)
+    if (latch) {
+      await this.ctx.storage.put(ORIGIN_KEY, latch)
+      return latch
+    }
     return seen
   }
 
@@ -49,9 +74,9 @@ export class HotsauceServer extends Container<Env> {
    * library starts a stopped container from `envVars` on its own too, and a fresh instance of this
    * object would otherwise start it with none (no state store, no master key).
    */
-  async ensureStarted(seen: string | null): Promise<void> {
+  async ensureStarted(seen: string | null, latch: string | null = null): Promise<void> {
     const token = await stateTokenOf(this.env)
-    this.envVars = containerEnv(this.env, await this.#origin(seen), token)
+    this.envVars = containerEnv(this.env, await this.#origin(seen, latch), token)
     if (this.ctx.container?.running) return
     await this.startAndWaitForPorts({
       ports: PORT,
@@ -60,15 +85,16 @@ export class HotsauceServer extends Container<Env> {
   }
 
   override async fetch(request: Request): Promise<Response> {
-    await this.ensureStarted(new URL(request.url).origin)
+    const seen = new URL(request.url).origin
+    await this.ensureStarted(seen, latchableOrigin(request))
     return super.fetch(request)
   }
 
   /** The cron's call: start the container if it stopped, and count as activity. */
   async keepAlive(): Promise<void> {
     // Before anyone has opened the site there's no address to give it; the first visit starts it.
-    if (!(await this.#origin(null))) return
-    await this.ensureStarted(null)
+    if (!(await this.#origin(null, null))) return
+    await this.ensureStarted(null, null)
     this.renewActivityTimeout()
   }
 
