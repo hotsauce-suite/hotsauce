@@ -552,6 +552,15 @@ final class DictationController {
                         return
                     }
                 }
+                if SpeechRouting.retriesAsCleanUp(after: dictationError, mode: request.mode) {
+                    var cleanUp = request
+                    cleanUp.mode = .clean
+                    if let result = try? await client.transcribe(cleanUp) {
+                        let timings = self?.record(result, sentAt: sentAt, answeredAt: Date()) ?? [:]
+                        self?.deliver(result, request: request, timings: timings, to: target)
+                        return
+                    }
+                }
                 guard SpeechRouting.fallsBackOnDevice(after: dictationError) else {
                     self?.fail(dictationError, request: request, target: target, samples: samples)
                     return

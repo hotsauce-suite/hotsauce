@@ -51,6 +51,11 @@ import Testing
         #expect(SpeechRouting.fallsBackOnDevice(after: .network("offline")))
         #expect(!SpeechRouting.fallsBackOnDevice(after: .notConnected))
         #expect(!SpeechRouting.fallsBackOnDevice(after: .server(status: 500, message: "busy")))
+        // Write it out on a server that predates it: sent again as Clean up, and only then.
+        #expect(SpeechRouting.retriesAsCleanUp(after: .server(status: 400, message: "bad"), mode: .voice))
+        #expect(!SpeechRouting.retriesAsCleanUp(after: .server(status: 400, message: "bad"), mode: .clean))
+        #expect(!SpeechRouting.retriesAsCleanUp(after: .server(status: 429, message: "slow"), mode: .voice))
+        #expect(!SpeechRouting.retriesAsCleanUp(after: .network("offline"), mode: .voice))
         #expect(!SpeechRouting.fallsBackOnDevice(after: .server(status: 413, message: "too long")))
     }
 

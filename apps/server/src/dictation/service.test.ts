@@ -284,3 +284,62 @@ describe('also heard as (H3, H4)', () => {
     expect(JSON.stringify(llm.calls[0])).toContain('Rajiv (also heard as Rajeev)')
   })
 })
+
+describe('Write it out (docs/PLAN-write-it-out.md R8)', () => {
+  const said = 'thursday works bring the deck ask sam about the budget'
+  const voice = { ...req, mode: 'voice' as const }
+
+  it('writes a voice dictation out, with the place from the app and the word list', async () => {
+    const { service, llm } = dictation(said)
+    const seen: Array<{ points: string; place: string; spellings: string[] }> = []
+    service.store.setWords(MEMBER.userId, ['Sam'])
+    service.store.setHeardAs(MEMBER.userId, 'Sam', ['Psalm'])
+    service.setVoiceWriter(async (_p, points, place, spellings) => {
+      seen.push({ points, place, spellings })
+      return 'Thursday works!'
+    })
+    expect(await service.dictate(MEMBER, voice)).toMatchObject({
+      text: 'Thursday works!',
+      cleaned: true,
+    })
+    await service.dictate(MEMBER, { ...voice, appName: 'Mail' })
+    await service.dictate(MEMBER, { ...voice, appName: 'Notes' })
+    expect(seen.map((s) => s.place)).toEqual(['chat', 'email', 'comment'])
+    expect(seen[0]?.points).toBe(said)
+    expect(seen[0]?.spellings).toContain('Sam (also heard as Psalm)')
+    expect(llm.calls).toHaveLength(0)
+    // No early cleanup is started for it.
+    expect(service.speculate(MEMBER, said, { mode: 'voice' })).toBeNull()
+  })
+
+  it('Clean up set to Off still means literal', async () => {
+    const { service } = dictation(said)
+    let called = false
+    service.setVoiceWriter(async () => {
+      called = true
+      return 'x'
+    })
+    service.store.setCleanupChoice(MEMBER.userId, 'off')
+    expect(await service.dictate(MEMBER, voice)).toMatchObject({ text: said, cleaned: false })
+    expect(called).toBe(false)
+  })
+
+  it('with no writer (AI off) it is a normal cleanup; a failing writer falls back to it', async () => {
+    const off = dictation(said)
+    expect(await off.service.dictate(MEMBER, voice)).toMatchObject({ text: 'Cleaned.' })
+    const failing = dictation(said)
+    failing.service.setVoiceWriter(async () => {
+      throw new Error('boom')
+    })
+    expect(await failing.service.dictate(MEMBER, voice)).toMatchObject({ text: 'Cleaned.' })
+    expect(failing.logs.some((l) => l.includes('write it out failed'))).toBe(true)
+  })
+
+  it('a writer that hangs gives the words as heard, with no second model call', async () => {
+    const { service, llm, logs } = dictation(said)
+    service.setVoiceWriter(() => new Promise<string>(() => {}), 20)
+    expect(await service.dictate(MEMBER, voice)).toMatchObject({ text: said, cleaned: false })
+    expect(llm.calls).toHaveLength(0)
+    expect(logs.some((l) => l.includes('timed out'))).toBe(true)
+  })
+})

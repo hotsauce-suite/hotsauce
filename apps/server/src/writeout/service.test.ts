@@ -150,3 +150,17 @@ describe('WriteOut (docs/PLAN-write-it-out.md)', () => {
     expect(styleSection('## Other\nx')).toBe('')
   })
 })
+
+describe('WriteOut text the member wrote', () => {
+  it('keeps "<3", "a < b" and "->" as written, and fences spellings', () => {
+    const { user } = buildWriteOutPrompt({
+      points: '<3 thanks; a < b; deploy -> staging',
+      place: 'chat',
+      style: '',
+      samples: [],
+      spellings: ['Rajiv (also heard as Rajeev)'],
+    })
+    expect(user).toContain('<3 thanks; a < b; deploy -> staging')
+    expect(user).toContain('<spellings>Rajiv (also heard as Rajeev)</spellings>')
+  })
+})

@@ -70,6 +70,7 @@ import Testing
         #expect(reply["account"] is NSNull)
         #expect(reply["connected"] as? Bool == true)
         #expect(reply["needsYouCount"] as? Bool == true)
+        #expect(reply["modes"] as? [String] == ["clean", "literal", "voice"])
         let permissions = reply["permissions"] as? [String: Any]
         #expect(permissions?["notifications"] as? String == "undecided")
         #expect(permissions?["accessibility"] as? Bool == false)

@@ -878,7 +878,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Dictate in any app',
-        body: 'Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → [This Mac](/settings/mac).\n\nTo say a few points and get a finished message in your own voice, pick Mode → Write it out in the bottle’s menu (or Mode in Settings → [This Mac](/settings/mac)). It shapes the message for the app you’re in (a chat, an email) and pastes it at your cursor without sending it. Pick Clean up to go back.',
+        body: 'Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → [This Mac](/settings/mac).\n\nTo say a few points and get a finished message in your own voice, pick Mode → Write it out in the bottle’s menu (or Mode in Settings → [This Mac](/settings/mac)). It shapes the message for the app you’re in (a chat, an email) and pastes it at your cursor without sending it. Pick Clean up to go back. It needs AI on your workspace; with tidying set to Off in Dictate → Models you get your words as said.',
       },
       {
         heading: 'Take notes on any call',

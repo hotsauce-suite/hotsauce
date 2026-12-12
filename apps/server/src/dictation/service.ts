@@ -207,7 +207,14 @@ export type VoiceWriter = (
   principal: Principal,
   points: string,
   place: 'chat' | 'email' | 'comment',
+  spellings: string[],
 ) => Promise<string>
+
+/**
+ * How long a Write it out dictation waits for the writer. The Mac's stream gives up 25 s after
+ * key-up, so a writer that is merely slow gets the words as heard, not a second model call.
+ */
+export const VOICE_TIMEOUT_MS = 12_000
 
 export interface CleanupContext {
   mode: DictationMode
@@ -275,6 +282,7 @@ export class Dictation {
   readonly #cleanupAvailable: boolean
   readonly #chatNames: string[]
   #writer: VoiceWriter | null = null
+  #voiceTimeoutMs = VOICE_TIMEOUT_MS
   readonly #limiter = new RateLimiter(RATE_LIMIT_PER_MINUTE, 60_000)
   readonly #log: (message: string) => void
 
@@ -305,8 +313,9 @@ export class Dictation {
   }
 
   /** What writes `voice` dictations out; set once the agent briefs exist (services.ts). */
-  setVoiceWriter(writer: VoiceWriter | null): void {
+  setVoiceWriter(writer: VoiceWriter | null, timeoutMs = VOICE_TIMEOUT_MS): void {
     this.#writer = writer
+    this.#voiceTimeoutMs = timeoutMs
   }
 
   /** The member's cleanup choice and the models in use (R1). */
@@ -544,14 +553,28 @@ export class Dictation {
   ): Promise<{ text: string; cleaned: boolean; skipped: boolean }> {
     const writer = this.#writer
     if (writer) {
+      const place = style === 'chat' ? 'chat' : style === 'email' ? 'email' : 'comment'
+      const spellings = withHeardAs(this.dictionary(principal.userId), this.fixes(principal.userId))
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const timedOut = Symbol('timed out')
       try {
-        const place = style === 'chat' ? 'chat' : style === 'email' ? 'email' : 'comment'
-        const text = await writer(principal, raw, place)
-        return { text, cleaned: true, skipped: false }
+        const answer = await Promise.race([
+          writer(principal, raw, place, spellings),
+          new Promise<typeof timedOut>((resolve) => {
+            timer = setTimeout(() => resolve(timedOut), this.#voiceTimeoutMs)
+          }),
+        ])
+        if (answer === timedOut) {
+          this.#log('dictation: write it out timed out; pasting the words as heard')
+          return { text: raw, cleaned: false, skipped: false }
+        }
+        return { text: answer, cleaned: true, skipped: false }
       } catch (err) {
         this.#log(
           `dictation: write it out failed, cleaning instead: ${err instanceof Error ? err.message : String(err)}`,
         )
+      } finally {
+        clearTimeout(timer)
       }
     }
     return this.#clean(principal, raw, context)

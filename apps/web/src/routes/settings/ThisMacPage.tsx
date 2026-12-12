@@ -251,7 +251,9 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
           >
             <option value="clean">Clean up</option>
             <option value="literal">Literal</option>
-            <option value="voice">Write it out</option>
+            {settings.modes?.includes('voice') || settings.mode === 'voice' ? (
+              <option value="voice">Write it out</option>
+            ) : null}
           </select>
         </Row>
         <SwitchRow

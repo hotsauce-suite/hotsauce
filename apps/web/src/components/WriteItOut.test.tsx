@@ -59,22 +59,46 @@ describe('Write it out', () => {
     expect(within(section).queryByTestId('write-out-undo')).toBeNull()
   })
 
-  it('R7: says so when AI is off', async () => {
+  it('R7: shows no button when AI is off on the server', async () => {
     server.use(
-      http.post('/api/write-out', () =>
-        HttpResponse.json(
-          { error: { code: 'not_configured', message: 'AI is switched off on this server' } },
-          { status: 503 },
-        ),
+      http.get('/api/health', () =>
+        HttpResponse.json({
+          ok: true,
+          authMode: 'dev',
+          setupRequired: false,
+          productName: 'Hotsauce',
+          orgName: 'Acme',
+          features: { ai: false, transcription: true },
+        }),
       ),
     )
     renderApp(Q4)
     const section = await screen.findByTestId('comments')
     await userEvent.type(within(section).getByTestId('comment-input'), 'ok')
-    await userEvent.click(within(section).getByTestId('write-out'))
-    expect(await within(section).findByTestId('write-out-error')).toHaveTextContent(
-      'AI, which is off',
+    expect(within(section).queryByTestId('write-out')).toBeNull()
+  })
+
+  it('R7: a reply that arrives after the member typed on never replaces their text', async () => {
+    let release: () => void = () => {}
+    server.use(
+      http.post('/api/write-out', async () => {
+        await new Promise<void>((r) => {
+          release = r
+        })
+        return HttpResponse.json({ text: 'A full reply.' })
+      }),
     )
+    renderApp(Q4)
+    const section = await screen.findByTestId('comments')
+    const box = within(section).getByTestId('comment-input')
+    await userEvent.type(box, 'ok')
+    await userEvent.click(within(section).getByTestId('write-out'))
+    await userEvent.type(box, ' and more')
+    release()
+    expect(await within(section).findByTestId('write-out-error')).toHaveTextContent(
+      'changed the text',
+    )
+    expect(box).toHaveValue('ok and more')
   })
 
   it('gives the AI the quote and the last few comments to reply to', () => {

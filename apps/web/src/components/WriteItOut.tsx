@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useRouteLoaderData } from 'react-router'
 import { HotsauceApiError } from '../api/client'
+import type { Health } from '../api/types'
 import { type WriteOutPlace, writeOutApi } from '../api/writeOut'
 import { Icon } from './Icon'
 
@@ -22,6 +24,10 @@ export function WriteItOut({ text, onText, place, context, disabled }: WriteItOu
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [undo, setUndo] = useState<{ points: string; written: string } | null>(null)
+  const health = useRouteLoaderData('root') as Health | undefined
+  // What the box holds now, for a reply that arrives after the member typed on.
+  const latest = useRef(text)
+  latest.current = text
 
   // Once the member changes the written reply, Undo would throw their edits away: drop it.
   useEffect(() => {
@@ -45,6 +51,8 @@ export function WriteItOut({ text, onText, place, context, disabled }: WriteItOu
     )
   }
 
+  // A server with AI switched off can't write anything: no button (R7).
+  if (health?.features?.ai === false) return null
   const points = text.trim()
   if (!points && !error) return null
 
@@ -52,8 +60,17 @@ export function WriteItOut({ text, onText, place, context, disabled }: WriteItOu
     setBusy(true)
     setError(null)
     try {
+      const asked = text
       const { text: written } = await writeOutApi.write(points, place, context?.())
-      setUndo({ points: text, written })
+      // Typed on (or sent) while it was writing: never replace what is in the box now.
+      if (latest.current !== asked) {
+        // An empty box means it was sent meanwhile: nothing to say.
+        if (latest.current.trim()) {
+          setError('You changed the text while it was writing. Press Write it out again.')
+        }
+        return
+      }
+      setUndo({ points: asked, written })
       onText(written)
     } catch (err) {
       setError(

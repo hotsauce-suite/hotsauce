@@ -243,6 +243,8 @@ public enum MacSettingsBridge {
             reply["keepMicReady"] = keepMicReady
             reply["mouseButton"] = mouseButton.rawValue
             reply["needsYouCount"] = needsYouCount
+            // The web offers only the modes this app knows (Write it out came in later).
+            reply["modes"] = DictationMode.allCases.map(\.rawValue)
             return reply
         }
 

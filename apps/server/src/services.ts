@@ -464,8 +464,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   })
   dictation.setVoiceWriter(
     writeOut.enabled
-      ? async (principal, points, place) =>
-          (await writeOut.write(principal, { points, place })).text
+      ? async (principal, points, place, spellings) =>
+          (await writeOut.write(principal, { points, place, spellings })).text
       : null,
   )
   // Briefcast (docs/plans/2026-11-12-briefcast.md): a spoken briefing each weekday morning.
@@ -697,8 +697,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     }),
     // Who's waiting on me (docs/PLAN-waiting.md): both directions, from comments and tasks.
     waiting: new Waiting({ index, comments, names: () => checkinMembers.all() }),
-    // Catch me up (docs/PLAN-catch-up.md): changes since a member's last visit; visits in Git.
     writeOut,
+    // Catch me up (docs/PLAN-catch-up.md): changes since a member's last visit; visits in Git.
     catchUp: new CatchUp({
       git,
       index,

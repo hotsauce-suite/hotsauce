@@ -73,6 +73,8 @@ export interface MacSettings {
   mouseButton: MouseButton | null
   /** The Needs you count on the Dock and menu bar (docs/PLAN-needs-you.md R8); null from an app that predates it. */
   needsYouCount: boolean | null
+  /** The dictation modes this Mac app knows; null from an app that predates the list (clean and literal only). */
+  modes: DictationMode[] | null
 }
 
 export interface MacScreenshotSettings {
@@ -232,6 +234,9 @@ export function parseMacSettings(reply: unknown): MacSettings | null {
       : null,
     keepMicReady: typeof r.keepMicReady === 'boolean' ? r.keepMicReady : null,
     needsYouCount: typeof r.needsYouCount === 'boolean' ? r.needsYouCount : null,
+    modes: Array.isArray(r.modes)
+      ? r.modes.filter((m): m is DictationMode => m === 'clean' || m === 'literal' || m === 'voice')
+      : null,
     mouseButton: MOUSE_BUTTONS.some((b) => b.id === r.mouseButton)
       ? (r.mouseButton as MouseButton)
       : null,
