@@ -125,9 +125,13 @@ export function useAppIconChoice(): AppIconChoice {
   return useSyncExternalStore(subscribe, readAppIcon)
 }
 
+/** Where a link pointed before any pick changed it: the page's own icon, or the organization's. */
+const ORIGINAL = 'data-standard-href'
+
 /**
- * Points the page's `<link rel=…>`s that `match` at `href`. With `create`, adds one when there
- * are none; without, a page that has none (the demo has no install manifest) is left alone.
+ * Points the page's `<link rel=…>`s that `match` at `href`, remembering where each pointed first.
+ * With `create`, adds one when there are none; without, a page that has none (the demo has no
+ * install manifest) is left alone.
  */
 function pointLink(
   rel: string,
@@ -143,10 +147,29 @@ function pointLink(
     link.rel = rel
     link.type = create.type
     link.setAttribute('href', href)
+    // Added by a pick: Standard takes it away again.
+    link.setAttribute(ORIGINAL, '')
     document.head.appendChild(link)
     return
   }
-  for (const link of found) if (link.getAttribute('href') !== href) link.setAttribute('href', href)
+  for (const link of found) {
+    if (!link.hasAttribute(ORIGINAL)) link.setAttribute(ORIGINAL, link.getAttribute('href') ?? '')
+    if (link.getAttribute('href') !== href) link.setAttribute('href', href)
+  }
+}
+
+/** Standard: every link a pick changed points where it did before (the organization's mark too). */
+function restoreLinks(): void {
+  for (const link of Array.from(
+    document.head.querySelectorAll<HTMLLinkElement>(`link[${ORIGINAL}]`),
+  )) {
+    const original = link.getAttribute(ORIGINAL) ?? ''
+    if (original === '') link.remove()
+    else {
+      link.setAttribute('href', original)
+      link.removeAttribute(ORIGINAL)
+    }
+  }
 }
 
 interface Handler {
@@ -166,15 +189,19 @@ export function inMacApp(): boolean {
 
 /**
  * I4, I5, I6: shows `look` in the tab, offers it to the next install, and tells the Mac app.
- * Browsers prefer the SVG; the `sizes="any"` link (the .ico, for Standard) serves those that don't.
- * /favicon.ico itself never changes, for services that only ask for that.
+ * Standard leaves the page's own icons alone, so an organization's brand mark stays in the tab.
+ * Any other look: the `sizes="any"` link gets a PNG (browsers that skip SVG icons), every other
+ * icon link the SVG tile. /favicon.ico itself never changes, for services that only ask for that.
  */
 export function applyAppIcon(look: AppIconLook): void {
-  const files = iconFiles(look)
-  const svg = 'image/svg+xml'
-  pointLink('icon', files.tab, (l) => l.getAttribute('type') === svg, { type: svg })
-  pointLink('icon', files.tabPng, (l) => l.getAttribute('sizes') === 'any')
-  pointLink('apple-touch-icon', files.touch, () => true)
-  pointLink('manifest', files.manifest, () => true)
+  if (look === 'standard') restoreLinks()
+  else {
+    const files = iconFiles(look)
+    const any = (l: HTMLLinkElement) => l.getAttribute('sizes') === 'any'
+    pointLink('icon', files.tab, (l) => !any(l), { type: 'image/svg+xml' })
+    pointLink('icon', files.tabPng, any)
+    pointLink('apple-touch-icon', files.touch, () => true)
+    pointLink('manifest', files.manifest, () => true)
+  }
   macHandler()?.postMessage({ icon: look })
 }

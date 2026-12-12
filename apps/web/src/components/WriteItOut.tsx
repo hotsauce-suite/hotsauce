@@ -28,6 +28,14 @@ export function WriteItOut({ text, onText, place, context, disabled }: WriteItOu
   // What the box holds now, for a reply that arrives after the member typed on.
   const latest = useRef(text)
   latest.current = text
+  // A box that closed (the member switched views) keeps no pending reply: it would land unseen.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   // Once the member changes the written reply, Undo would throw their edits away: drop it.
   useEffect(() => {
@@ -62,6 +70,7 @@ export function WriteItOut({ text, onText, place, context, disabled }: WriteItOu
     try {
       const asked = text
       const { text: written } = await writeOutApi.write(points, place, context?.())
+      if (!mounted.current) return
       // Typed on (or sent) while it was writing: never replace what is in the box now.
       if (latest.current !== asked) {
         // An empty box means it was sent meanwhile: nothing to say.

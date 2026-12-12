@@ -109,3 +109,35 @@ describe('Write it out', () => {
     expect(ctx).toContain('P5: said 5')
   })
 })
+
+describe('Write it out, on its own', () => {
+  it('R7: a reply that arrives after the box closed changes nothing', async () => {
+    const { render } = await import('@testing-library/react')
+    const { RouterProvider, createMemoryRouter } = await import('react-router')
+    const { WriteItOut } = await import('./WriteItOut')
+    let answer: (() => void) | undefined
+    server.use(
+      http.post('/api/write-out', async () => {
+        await new Promise<void>((done) => {
+          answer = done
+        })
+        return HttpResponse.json({ text: 'Written out.' })
+      }),
+    )
+    const written: string[] = []
+    const router = createMemoryRouter([
+      {
+        id: 'root',
+        path: '/',
+        element: <WriteItOut text="ok" onText={(t) => written.push(t)} place="comment" />,
+      },
+    ])
+    const view = render(<RouterProvider router={router} />)
+    await userEvent.click(await screen.findByTestId('write-out'))
+    await waitFor(() => expect(answer).toBeDefined())
+    view.unmount()
+    answer?.()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(written).toEqual([])
+  })
+})

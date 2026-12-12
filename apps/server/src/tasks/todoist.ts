@@ -14,11 +14,15 @@ const MAX_PAGES = 200
 const FROM = 'todoist'
 
 /** A task ready to write, before `createdBy` is known. */
-export type ImportedTask = Omit<NewTask, 'createdBy'> & { source: NonNullable<NewTask['source']> }
+export type ImportedTask = Omit<NewTask, 'createdBy'> & {
+  source: NonNullable<NewTask['source']>
+  parentRef?: string | undefined
+}
 
 export interface ImportResult {
   imported: number
   skipped: number
+  updated?: number
   projects: string[]
 }
 
@@ -129,7 +133,6 @@ export function mapTodoistApi(
     const t = ApiTask.safeParse(raw)
     return t.success ? [t.data] : []
   })
-  const titles = new Map(tasks.map((t) => [t.id, t.content.trim()]))
   return tasks.map((t) => {
     const labels = (t.labels ?? [])
       .filter((l): l is string => Boolean(l?.trim()))
@@ -141,11 +144,11 @@ export function mapTodoistApi(
       recur = normalizeRecurrence(t.due.string) ?? undefined
       if (!recur) repeats = `Repeats: ${t.due.string}`
     }
-    const parent = t.parent_id ? titles.get(t.parent_id) : undefined
     const project = t.project_id ? projects.get(t.project_id) : undefined
     return {
       title: t.content,
-      notes: joinNotes(parent ? `Sub-task of: ${parent}` : null, t.description, repeats),
+      notes: joinNotes(null, t.description, repeats),
+      parentRef: t.parent_id ?? undefined,
       priority: priorityFromApi(t.priority),
       due: due?.due,
       tz: due?.tz,
@@ -223,6 +226,7 @@ export function parseTodoistCsv(
   const project = /^inbox$/i.test(opts.projectName.trim()) ? undefined : opts.projectName.trim()
   const out: ImportedTask[] = []
   const parents: string[] = []
+  const parentRefs: string[] = []
   const seen = new Map<string, number>()
   let section: string | undefined
   for (const r of rows) {
@@ -230,6 +234,7 @@ export function parseTodoistCsv(
     if (type === 'section') {
       section = get(r, 'CONTENT') || undefined
       parents.length = 0
+      parentRefs.length = 0
       continue
     }
     if (type !== 'task') continue
@@ -244,7 +249,9 @@ export function parseTodoistCsv(
     if (!title) continue
     const indent = Math.max(Number.parseInt(get(r, 'INDENT'), 10) || 1, 1)
     parents.length = Math.min(parents.length, indent - 1)
+    parentRefs.length = Math.min(parentRefs.length, indent - 1)
     const parent = indent > 1 ? parents[indent - 2] : undefined
+    const parentRef = indent > 1 ? parentRefs[indent - 2] : undefined
     parents[indent - 1] = title
 
     const date = get(r, 'DATE')
@@ -256,9 +263,12 @@ export function parseTodoistCsv(
     const n = (seen.get(key) ?? 0) + 1
     seen.set(key, n)
     const hash = createHash('sha1').update(key).digest('hex').slice(0, 16)
+    const ref = get(r, 'ID') || `csv:${hash}${n > 1 ? `:${n}` : ''}`
+    parentRefs[indent - 1] = ref
     out.push({
       title,
-      notes: joinNotes(parent ? `Sub-task of: ${parent}` : null, get(r, 'DESCRIPTION'), unparsed),
+      notes: joinNotes(null, get(r, 'DESCRIPTION'), unparsed),
+      parentRef,
       priority: csvPriority >= 1 && csvPriority <= 3 ? csvPriority : undefined,
       due,
       tz: due?.includes('T') ? (validZone(get(r, 'TIMEZONE')) ?? opts.tz) : undefined,
@@ -266,7 +276,7 @@ export function parseTodoistCsv(
       project,
       section,
       labels: [...new Set(labels)],
-      source: { kind: 'import', from: FROM, ref: `csv:${hash}${n > 1 ? `:${n}` : ''}` },
+      source: { kind: 'import', from: FROM, ref },
     })
   }
   return out
@@ -279,18 +289,17 @@ export type TodoistImportInput =
   | { csv: string; projectName: string; tz?: string | undefined }
 
 /**
- * One-time import from Todoist into the member's personal space, one commit. Tasks already
- * imported (by their Todoist id, or a CSV row's hash) are skipped, so running it again only adds
- * new ones. The API token is used for these requests only: never logged, stored or returned.
+ * Import from Todoist into the member's personal space, one commit. Source references
+ * identify matching tasks for updates; absent rows stay untouched. The API token is used for these requests only: never logged, stored or returned.
  */
 export class TodoistImport {
-  readonly #tasks: Pick<Tasks, 'importedRefs' | 'personalSpace' | 'addMany'>
+  readonly #tasks: Pick<Tasks, 'personalSpace' | 'importTasks'>
   readonly #fetch: typeof fetch
   readonly #now: () => Date
   readonly #api: string
 
   constructor(deps: {
-    tasks: Pick<Tasks, 'importedRefs' | 'personalSpace' | 'addMany'>
+    tasks: Pick<Tasks, 'personalSpace' | 'importTasks'>
     fetch?: typeof fetch
     now?: () => Date
     /** Tests point this elsewhere. */
@@ -315,16 +324,9 @@ export class TodoistImport {
             today: localNow(this.#now(), tz).date,
             tz,
           })
-    const done = await this.#tasks.importedRefs(principal, FROM)
-    const fresh = all.filter((t) => !done.has(t.source.ref ?? ''))
-    const batch = fresh.slice(0, MAX_IMPORT_TASKS)
-    await this.#tasks.addMany(principal, space, batch, `tasks: import ${batch.length} from Todoist`)
-    const projects = [...new Set(batch.map((t) => t.project).filter((p): p is string => !!p))]
-    return {
-      imported: batch.length,
-      skipped: all.length - fresh.length,
-      projects: projects.sort((a, b) => a.localeCompare(b)),
-    }
+    if (all.length > MAX_IMPORT_TASKS)
+      throw new HotsauceError('bad_request', 'Import at most 5000 tasks at a time')
+    return this.#tasks.importTasks(principal, space, all)
   }
 
   async #fetchAll(token: string) {

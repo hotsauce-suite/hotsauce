@@ -148,6 +148,16 @@ jobs:
             org.opencontainers.image.licenses=AGPL-3.0-only
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - if: steps.version.outputs.release == 'true'
+        name: Scan pushed image for HIGH/CRITICAL CVEs (advisory)
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: ghcr.io/${{ github.repository }}:${{ steps.version.outputs.version }}
+          format: table
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
       # Tag and publish only once the image exists, so an instance that sees the release can
       # always pull it. If the build fails, main already says the new number but no tag exists;
       # the next run picks the same number again and finishes the job.

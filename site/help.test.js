@@ -72,6 +72,13 @@ describe('help center pages', () => {
     expect(pageHtml(p.slug).includes('<p class="soon"'), 'note on the page').toBe(Boolean(p.soon))
     expect(card.includes('Coming soon'), 'badge on the card').toBe(Boolean(p.soon))
   })
+
+  it('keeps data-k search keywords in index.html in sync with every article', async () => {
+    const { syncHelpIndex } = await import('../scripts/update-help-keywords.mjs')
+    expect(index, 'Run `node scripts/update-help-keywords.mjs` after editing help pages.').toBe(
+      syncHelpIndex(index, pageHtml),
+    )
+  })
 })
 
 describe('links in the help center, FAQ and Why Hotsauce', () => {

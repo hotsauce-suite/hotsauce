@@ -18,7 +18,7 @@ With a doc or meeting note open, a chip in the panel shows it, so “summarize t
 
 ## Recipes
 
-Recipes are saved questions. Click one under the box, or type / to pick one. Press the book button beside a question you asked (Save as recipe) to make one.
+Recipes are saved questions. Click one under the box, or type / to pick one. Press the book button beside a question you asked (Save as recipe) to make one. On a phone, the ask bar at the foot of Meetings shows no recipe buttons: type / there.
 
 ## Undo what Ask changed
 

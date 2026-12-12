@@ -12,7 +12,8 @@ import { Icon } from '../../components/Icon'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
 import { meetingUrl } from '../../lib/paths'
-import { dueWords } from './logic'
+import { dueWords, orderForMove } from './logic'
+import { TaskList } from './TaskList'
 
 export interface TaskDetailProps {
   task: TaskView
@@ -27,6 +28,12 @@ export interface TaskDetailProps {
   compact: boolean
   /** Bumped to put the cursor in the title (the `e` shortcut); 0 unless meant for this task. */
   focusTitle: number
+  pending?: boolean
+  parentOptions?: TaskView[]
+  onToggleTask?: (task: TaskView) => void
+  onOpenTask?: (task: TaskView) => void
+  onPatchTask?: (task: TaskView, patch: TaskPatch) => void
+  onAddSubtask?: (title: string) => Promise<boolean>
   onPatch: (patch: TaskPatch) => void
   onToggle: () => void
   onMove: (toSpace: string) => void
@@ -89,6 +96,9 @@ export function TaskDetail(props: TaskDetailProps) {
   const [recurError, setRecurError] = useState<string | null>(null)
   const [project, setProject] = useState(task.project ?? '')
   const [label, setLabel] = useState('')
+  const [childTitle, setChildTitle] = useState('')
+  const [addingChild, setAddingChild] = useState(false)
+  const children = task.subtasks ?? []
 
   // Adopt the server's values when another edit (or a teammate) changes them, unless the member
   // is typing in that field right now.
@@ -180,6 +190,7 @@ export function TaskDetail(props: TaskDetailProps) {
           role="checkbox"
           aria-checked={done}
           aria-label={done ? 'Reopen' : 'Complete'}
+          disabled={props.pending}
           data-priority={task.priority}
           data-testid="detail-check"
           onClick={props.onToggle}
@@ -358,6 +369,7 @@ export function TaskDetail(props: TaskDetailProps) {
             list={`${id}-projects`}
             data-field="project"
             data-testid="detail-project"
+            disabled={!!task.parent}
             value={project}
             placeholder="No project"
             onChange={(e) => setProject(e.target.value)}
@@ -378,6 +390,7 @@ export function TaskDetail(props: TaskDetailProps) {
           <input
             key={key + (task.section ?? '')}
             id={`${id}-section`}
+            disabled={!!task.parent}
             list={`${id}-sections`}
             defaultValue={task.section ?? ''}
             placeholder="No section"
@@ -397,6 +410,106 @@ export function TaskDetail(props: TaskDetailProps) {
             ))}
           </datalist>
         </Row>
+        <Row label="Parent task" htmlFor={`${id}-parent`}>
+          <select
+            id={`${id}-parent`}
+            aria-label="Parent task"
+            className={control}
+            value={task.parent ?? ''}
+            disabled={children.length > 0}
+            onChange={(event) => props.onPatch({ parent: event.target.value || null })}
+          >
+            <option value="">No parent</option>
+            {task.parent && !(props.parentOptions ?? []).some((t) => t.id === task.parent) ? (
+              <option value={task.parent}>Current parent</option>
+            ) : null}
+            {(props.parentOptions ?? [])
+              .filter(
+                (t) =>
+                  t.id !== task.id && !t.parent && (t.status === 'open' || t.id === task.parent),
+              )
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                </option>
+              ))}
+          </select>
+          {task.parent ? (
+            <Link
+              className="text-xs text-ember-strong hover:underline"
+              to={`/tasks/item/${task.space}/${task.parent}`}
+            >
+              Open parent task
+            </Link>
+          ) : null}
+          {children.length ? (
+            <p className="text-xs text-ink-faint">
+              Make its subtasks separate tasks before adding a parent.
+            </p>
+          ) : null}
+          {task.parent ? (
+            <p className="text-xs text-ink-faint">Project and section follow the parent task.</p>
+          ) : null}
+        </Row>
+        {!task.parent ? (
+          <Row
+            label={`Subtasks · ${children.filter((t) => t.status === 'done').length}/${children.length}`}
+          >
+            {children.length ? (
+              <TaskList
+                label={`Subtasks of ${task.title}`}
+                tasks={children}
+                today={props.today}
+                now={new Date()}
+                selectedKey={null}
+                leaving={new Set()}
+                pendingFamilies={props.pending ? new Set([`${task.space}/${task.id}`]) : new Set()}
+                showProject={false}
+                people={props.people}
+                onSelect={() => {}}
+                onToggle={(child) => props.onToggleTask?.(child)}
+                onOpen={(child) => props.onOpenTask?.(child)}
+                onReorder={(from, to) => {
+                  const child = children[from]
+                  const order = orderForMove(children, from, to)
+                  if (child && order !== null) props.onPatchTask?.(child, { order })
+                }}
+              />
+            ) : null}
+            <form
+              className="flex gap-2"
+              onSubmit={async (event) => {
+                event.preventDefault()
+                if (!childTitle.trim() || addingChild || !props.onAddSubtask) return
+                setAddingChild(true)
+                try {
+                  if (await props.onAddSubtask(childTitle.trim())) setChildTitle('')
+                } finally {
+                  setAddingChild(false)
+                }
+              }}
+            >
+              <input
+                aria-label="New subtask"
+                className={control}
+                placeholder="Add a subtask"
+                value={childTitle}
+                onChange={(event) => setChildTitle(event.target.value)}
+                disabled={task.status === 'done' || addingChild}
+              />
+              <button
+                type="submit"
+                className="rounded-lg px-3 text-sm font-semibold text-ember-strong disabled:opacity-50"
+                disabled={task.status === 'done' || addingChild || !childTitle.trim()}
+              >
+                Add
+              </button>
+            </form>
+            {task.status === 'done' ? (
+              <p className="text-xs text-ink-faint">Reopen the task to add a subtask.</p>
+            ) : null}
+          </Row>
+        ) : null}
         <Row label="Labels" htmlFor={`${id}-label`}>
           <div className="flex flex-wrap items-center gap-1.5">
             {task.labels.map((l) => (
@@ -466,9 +579,11 @@ export function TaskDetail(props: TaskDetailProps) {
                   aria-checked={task.space === s.name}
                   data-testid={`detail-space-${s.label.toLowerCase()}`}
                   disabled={
-                    s.name === props.spaces.personal &&
-                    !!task.assignee &&
-                    task.assignee !== props.me
+                    !!task.parent ||
+                    children.length > 0 ||
+                    (s.name === props.spaces.personal &&
+                      !!task.assignee &&
+                      task.assignee !== props.me)
                   }
                   onClick={() => task.space !== s.name && props.onMove(s.name as string)}
                   className="disabled:cursor-not-allowed disabled:opacity-50"
@@ -477,6 +592,11 @@ export function TaskDetail(props: TaskDetailProps) {
                 </button>
               ))}
             </div>
+            {task.parent || children.length ? (
+              <p className="text-xs text-ink-faint">
+                Make the subtasks separate tasks before changing space.
+              </p>
+            ) : null}
           </Row>
         ) : null}
 
