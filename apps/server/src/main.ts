@@ -21,7 +21,7 @@ import { rebuildRegistryFromClones, TEAM_SPACE } from './spaces/index.js'
 import { ensurePushKeys, openStateMirror } from './state/index.js'
 import { attachWebSocket, Poller } from './sync/index.js'
 import { writeTeamCopy } from './ui-guide/teamCopy.js'
-import { manifestFor } from './webManifest'
+import { manifestFor } from './webManifest.js'
 
 // apps/server/{src,dist}/main.{ts,js} → apps/web/dist, whatever the working directory.
 const WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url))
