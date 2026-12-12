@@ -335,7 +335,25 @@ test('Board moves a task to another column and remembers the layout', async ({ p
   await page.goto('/tasks')
   await page.getByRole('button', { name: 'Board', exact: true }).click()
   const ready = page.getByTestId('task-board').getByRole('region', { name: 'Ready' })
-  await row(page, card).dragTo(ready)
+  const source = row(page, card)
+  await expect(source).toHaveAttribute('data-board-card', 'true')
+  await ready.scrollIntoViewIfNeeded()
+  await expect(ready).toBeInViewport({ ratio: 0.85 })
+  await expect(source).toBeInViewport({ ratio: 0.85 })
+  const start = await source.boundingBox()
+  const end = await ready.boundingBox()
+  if (!start || !end) throw new Error('Missing Board card or destination')
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(end.x + end.width / 2, end.y + 95, { steps: 16 })
+  await expect(source).toHaveCSS('pointer-events', 'none')
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === 'PATCH' && response.url().includes('/api/tasks'),
+    { timeout: 5000 },
+  )
+  await page.mouse.up()
+  const response = await saved
+  expect(response.ok(), await response.text()).toBe(true)
   await expect
     .poll(() => findTask(member, card))
     .toMatchObject({ section: 'Ready', order: expect.any(Number) })

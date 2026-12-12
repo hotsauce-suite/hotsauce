@@ -689,9 +689,17 @@ export default function TasksPage() {
                       window.removeEventListener('pointerup', end)
                       window.removeEventListener('pointercancel', end)
                       if (!dragging) return
-                      const target = document
-                        .elementFromPoint(e.clientX, e.clientY)
-                        ?.closest<HTMLElement>('[data-board-column]')
+                      const target = [
+                        ...container.querySelectorAll<HTMLElement>('[data-board-column]'),
+                      ].find((column) => {
+                        const rect = column.getBoundingClientRect()
+                        return (
+                          e.clientX >= rect.left &&
+                          e.clientX < rect.right &&
+                          e.clientY >= rect.top &&
+                          e.clientY <= rect.bottom
+                        )
+                      })
                       row.style.pointerEvents = ''
                       row.style.opacity = ''
                       row.style.transform = ''
@@ -702,11 +710,7 @@ export default function TasksPage() {
                     window.addEventListener('pointerup', end)
                     window.addEventListener('pointercancel', end)
                   }}
-                  className={
-                    board
-                      ? 'flex snap-x snap-mandatory items-start gap-4 overflow-x-auto pb-24'
-                      : 'space-y-6'
-                  }
+                  className={board ? 'flex items-stretch gap-4 overflow-x-auto pb-24' : 'space-y-6'}
                 >
                   {groups.map((group) =>
                     !space && group.tasks.length === 0 && group.key === 'today' ? null : (
@@ -718,7 +722,7 @@ export default function TasksPage() {
                         data-board-column={board && !group.shared ? true : undefined}
                         className={
                           board
-                            ? 'min-h-52 w-[min(82vw,20rem)] shrink-0 snap-start rounded-xl bg-paper-sunk p-3'
+                            ? 'min-h-52 w-[clamp(14rem,calc((100%_-_2rem)/3),20rem)] shrink-0 rounded-xl bg-paper-sunk p-3'
                             : ''
                         }
                         onDragOver={(e) => {
