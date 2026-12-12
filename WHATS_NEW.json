@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.95.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Needs you on Today brings back anyone who hasn't replied to your @mention or assigned task in 3 workdays, with a Nudge button that adds a polite reminder comment"
+        },
+        {
+          "text": "Ask has a new recipe, \"Who's waiting on me?\", and AI tools get a `list_waiting` tool for both directions"
+        },
+        {
+          "text": "The menu bar's Needs you list shows waits as \"Waiting\", and counts workdays in your own time zone",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.94.1",
       "date": "2026-12-12",
       "notes": [
