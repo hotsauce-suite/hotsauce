@@ -82,4 +82,14 @@ describe('Search.find (R4)', () => {
     const hits = await strict.closest('recruiting engineer', { spaces: ['team'] })
     expect(hits.map((h) => h.path)).toEqual(['docs/recruit.md'])
   })
+
+  it("measures 'far below' against what the words didn't already find", async () => {
+    // hiring.md is the closest by meaning, but the words list it; recruit.md still follows.
+    const strict = new Search(index, fake, { minSimilarity: 0.01, maxGap: 0 })
+    const hits = await strict.find('hiring plan', { spaces: ['team'] })
+    expect(hits.map((h) => [h.path, h.match])).toEqual([
+      ['docs/hiring.md', 'words'],
+      ['docs/recruit.md', 'meaning'],
+    ])
+  })
 })

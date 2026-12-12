@@ -73,8 +73,9 @@ export class Search {
       .map((hit) => ({ ...hit, match: 'words' as const }))
     if (words.length >= limit) return words
     const seen = new Set(words.map((h) => `${h.space}\0${h.path}`))
-    const meaning = (await this.closest(q, { ...opts, limit: limit + words.length }))
-      .filter((h) => !seen.has(`${h.space}\0${h.path}`))
+    // Files the words found are left out before the best is picked, so a good match elsewhere
+    // isn't dropped for being far below one already listed.
+    const meaning = (await this.closest(q, { ...opts, limit: limit + words.length }, seen))
       .slice(0, Math.min(limit - words.length, MAX_MEANING_HITS))
       .map(({ similarity, ...hit }) => ({
         ...hit,
@@ -89,7 +90,11 @@ export class Search {
    * Files close in meaning to `q`, best first, each with its closest passage in full; [] when
    * meaning isn't available right now.
    */
-  async closest(q: string, opts: SearchOptions): Promise<MeaningHit[]> {
+  async closest(
+    q: string,
+    opts: SearchOptions,
+    exclude: ReadonlySet<string> = new Set(),
+  ): Promise<MeaningHit[]> {
     const vector = await this.#queryVector(q)
     if (!vector || !this.#embedder) return []
     const { anyTerm: _anyTerm, ...rest } = opts
@@ -98,8 +103,9 @@ export class Search {
       model: this.#embedder.model,
       minSimilarity: this.#minSimilarity,
     })
-    const best = hits[0]?.similarity ?? 0
-    return hits.filter((h) => h.similarity >= best - this.#maxGap)
+    const left = hits.filter((h) => !exclude.has(`${h.space}\0${h.path}`))
+    const best = left[0]?.similarity ?? 0
+    return left.filter((h) => h.similarity >= best - this.#maxGap)
   }
 
   async #queryVector(q: string): Promise<Float32Array | null> {

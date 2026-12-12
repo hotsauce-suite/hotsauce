@@ -66,7 +66,11 @@ fails alone twice, and stopping never waits long on a model still loading. Tests
 - Query: about 4 ms. Passage of ~250 tokens: about 46 ms. Memory: about 150 MB more.
 - The first fill on a big workspace (10,000 passages) takes several minutes of background time;
   word search works the whole time.
-- Vectors in memory: 1.5 KB a passage (65,000 passages is about 100 MB); a search compares them
-  all in a few milliseconds.
+- Vectors in memory: 1.5 KB a passage (64,000 passages is about 100 MB). With 64,000 passages a
+  search takes about 55 ms (the first one loads the vectors, about 0.7 s), a save and its queue
+  under 1 ms, and the fill's bookkeeping 9 s in all.
+- What the small model reaches: "hiring" finds "Bringing on a new engineer" (0.63), "travel
+  budget" finds "Q1 spending" (0.68); looser questions like "who are we bringing on" stay under
+  the 0.6 floor and are answered by words.
 - Changing how passages are cut (`index/passages.ts`) needs a migration that empties
   `file_passages` and `sync_state`, or old passages stay.
