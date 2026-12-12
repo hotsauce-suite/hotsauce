@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.97.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Admins can move Hotsauce to a new web address from Settings → Organization → Workspace → Address: a checklist checks each step and one Switch button does the move, with the old address forwarding."
+        }
+      ]
+    },
+    {
       "version": "0.96.0",
       "date": "2026-12-12",
       "notes": [
