@@ -109,8 +109,8 @@ for (const choice of CHOICES) {
     const item = page.getByTestId('connection-item').filter({ hasText: 'E2E Tool' })
     await expect(item).toContainText('ai-tool.example')
     await expect(item.getByTestId('connection-team-only')).toHaveCount(choice.teamOnly ? 1 : 0)
-    page.once('dialog', (d) => void d.accept())
     await item.getByTestId('connection-disconnect').click()
+    await page.getByTestId('confirm-dialog-confirm').click()
     await expect(item).toHaveCount(0)
 
     const after = await fetch(`${base}/mcp`, {

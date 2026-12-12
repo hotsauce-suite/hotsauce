@@ -111,12 +111,12 @@ test('a token made in Settings connects an MCP client that searches, reads and w
 
   // Revoked in Settings, the token stops working at once.
   await page.goto('/settings/connections')
-  page.once('dialog', (dialog) => void dialog.accept())
   await page
     .getByTestId('token-item')
     .filter({ hasText: `e2e ${id}` })
     .getByTestId('token-revoke')
     .click()
+  await page.getByTestId('confirm-dialog-confirm').click()
   await expect(page.getByTestId('token-item').filter({ hasText: `e2e ${id}` })).toHaveCount(0)
   await expect(connect(baseURL ?? '', token)).rejects.toThrow()
 })

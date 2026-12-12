@@ -137,17 +137,20 @@ async function main(): Promise<void> {
   // headers too; a route that sets its own policy keeps it (Files' inline PDF previews).
   app.use('*', async (c, next) => {
     await next()
+    // Mutate c.res.headers directly rather than calling c.header(): @hono/node-server's patched
+    // Response drops headers added via c.res.headers.set (such as MCP's WWW-Authenticate) when
+    // c.header() clones a finalized response.
     if (!c.res.headers.has('Content-Security-Policy')) {
-      c.header(
+      c.res.headers.set(
         'Content-Security-Policy',
         "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
       )
     }
-    if (!c.res.headers.has('X-Frame-Options')) c.header('X-Frame-Options', 'DENY')
-    c.header('X-Content-Type-Options', 'nosniff')
+    if (!c.res.headers.has('X-Frame-Options')) c.res.headers.set('X-Frame-Options', 'DENY')
+    c.res.headers.set('X-Content-Type-Options', 'nosniff')
     // A signing link's page holds its secret in the URL, so it sends no referrer at all.
     if (!c.res.headers.has('Referrer-Policy')) {
-      c.header(
+      c.res.headers.set(
         'Referrer-Policy',
         c.req.path.startsWith('/signing/') ? 'no-referrer' : 'strict-origin-when-cross-origin',
       )
