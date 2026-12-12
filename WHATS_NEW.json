@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.99.1",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Empty section changes appear in other open sessions without reloading."
+        },
+        {
+          "text": "Renaming or deleting a section stops safely if another task changes during the edit, so no tasks are left behind."
+        }
+      ]
+    },
+    {
       "version": "0.99.0",
       "date": "2026-12-12",
       "notes": [
