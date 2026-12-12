@@ -1,6 +1,46 @@
 {
   "releases": [
     {
+      "version": "0.105.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "⌘K search also finds things about the same thing in other words, after the results that have your words (\"hiring\" finds a doc about recruiting an engineer)."
+        },
+        {
+          "text": "Ask about meetings and the AI tools' search use the same search, so a plain question finds the right meeting or doc."
+        },
+        {
+          "text": "Self-hosters: on by default; the Docker image carries the model, other installs download it once. `SEMANTIC_SEARCH=off` turns it off. About 150 MB more memory."
+        },
+        {
+          "text": "The Team tab of Year in review opens faster on servers with many members."
+        },
+        {
+          "text": "On a phone, the recipe buttons are back in the ask bar at the foot of Meetings, as a row you swipe sideways."
+        },
+        {
+          "text": "Write it out no longer drops a late reply into a comment box after you switch a document between reading and editing."
+        },
+        {
+          "text": "On a phone, the ask bar at the foot of Meetings no longer shows recipe buttons that ran off the screen; type / to pick a recipe."
+        },
+        {
+          "text": "Write it out with \"On this Mac only\" still tidies your words on servers that don't have Write it out yet.",
+          "area": "Mac app"
+        },
+        {
+          "text": "**Faster file imports and steadier offline drafts:** Large Office file imports run off the main thread without freezing the browser, server PDF and document indexing runs in an isolated worker with timeouts, and offline doc edits keep a backup copy across tabs without double-saving."
+        },
+        {
+          "text": "**Android shortcuts and widgets:** Press and hold the Hotsauce icon on Android to switch servers directly, and widen the Quick Capture widget to see all five capture actions including Ramble."
+        },
+        {
+          "text": "**More reliable Mac app, Chrome extension, and Help search:** The Mac app validates update downloads more strictly and stops repeatedly stealing focus while opening dropped files, the Chrome extension handles slow saves reliably when idle, and Help Center search stays automatically up to date with every guide."
+        }
+      ]
+    },
+    {
       "version": "0.104.1",
       "date": "2026-12-12",
       "notes": [
