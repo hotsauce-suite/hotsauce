@@ -71,6 +71,7 @@ import { GitStore } from './git/index.js'
 import { createHostAdapter } from './hosts/index.js'
 import { Index, Indexer, indexPath } from './index/index.js'
 import {
+  Editions,
   fakePageFetcher,
   Links,
   liveFetcher,
@@ -189,6 +190,8 @@ export interface ServiceOverrides {
   backupStore?: ObjectStore | null
   /** Briefcast's voice; tests pass a FakeSpeaker to see what was read. */
   speaker?: Speaker
+  /** The Daily Edition's clock, so tests can step through mornings. */
+  editionNow?: () => Date
   /** Briefcast's clock, so tests can step through mornings. */
   briefcastNow?: () => Date
   /** The clock Check-ins and its scheduler read; tests pin it. */
@@ -494,6 +497,21 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
         .members()
         .find((m) => m.email.toLowerCase() === email.toLowerCase())?.name ?? null,
   })
+  // The Daily Edition (docs/PLAN-daily-edition.md): a calm morning page of unread links.
+  const editions = new Editions({
+    git,
+    spaces,
+    syncer,
+    links,
+    llm: overrides.llm || config.LLM_PROVIDER !== 'none' ? llm : null,
+    model: config.LINKS_MODEL,
+    members: new BriefMembers(config.DATA_DIR, 'edition'),
+    auth,
+    push: meetings.pushSender
+      ? { store: meetings.reminderStore, sender: meetings.pushSender }
+      : null,
+    ...(overrides.editionNow ? { now: overrides.editionNow } : {}),
+  })
   const briefcasts = new Briefcasts({
     git,
     index,
@@ -616,6 +634,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       internalDomains: config.ALLOWED_EMAIL_DOMAINS,
     }),
     briefcasts,
+    editions,
     bookings: createBookings(
       config,
       { git, index, spaces, syncer, meetings },

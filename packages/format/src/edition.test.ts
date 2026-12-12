@@ -108,7 +108,9 @@ describe('R2 picking', () => {
         expect(l.furthest ?? 0).toBeLessThan(95)
       }
       for (let i = 1; i < picked.length; i++) {
-        expect((picked[i - 1] as EditionCandidate).saved >= (picked[i] as EditionCandidate).saved).toBe(true)
+        expect(
+          (picked[i - 1] as EditionCandidate).saved >= (picked[i] as EditionCandidate).saved,
+        ).toBe(true)
       }
       const eligible = links.filter(
         (l) => l.savedBy === ME && !l.archived && l.status === 'ready' && (l.furthest ?? 0) < 95,
@@ -138,7 +140,9 @@ describe('R3 grouping', () => {
     const tags = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
     for (let run = 0; run < 300; run++) {
       const links = Array.from({ length: 1 + Math.floor(random() * 12) }, (_, i) =>
-        link(i, { tags: random() < 0.2 ? [] : [tags[Math.floor(random() * tags.length)] as string] }),
+        link(i, {
+          tags: random() < 0.2 ? [] : [tags[Math.floor(random() * tags.length)] as string],
+        }),
       )
       const topics = groupByTag(links)
       expect(topics.length).toBeLessThanOrEqual(MAX_EDITION_TOPICS)
@@ -154,7 +158,10 @@ describe('R3 grouping', () => {
       links,
     )
     expect(topics).toEqual([
-      { name: 'Biosecurity', items: [links[0], links[2], links[1]].map((l) => ({ space: l?.space, id: l?.id })) },
+      {
+        name: 'Biosecurity',
+        items: [links[0], links[2], links[1]].map((l) => ({ space: l?.space, id: l?.id })),
+      },
       { name: OTHER_TOPIC, items: [{ space: links[3]?.space, id: links[3]?.id }] },
     ])
     expect(parseTopicAnswer('no json', links)).toBeNull()
@@ -168,8 +175,9 @@ describe('R3 grouping', () => {
       const answer = {
         topics: Array.from({ length: Math.floor(random() * 7) }, (_, t) => ({
           name: random() < 0.1 ? '' : `Topic ${t % 3}`,
-          items: Array.from({ length: Math.floor(random() * 6) }, () =>
-            Math.floor(random() * 16) - 2,
+          items: Array.from(
+            { length: Math.floor(random() * 6) },
+            () => Math.floor(random() * 16) - 2,
           ),
         })),
       }

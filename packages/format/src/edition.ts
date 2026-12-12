@@ -217,7 +217,10 @@ export function groupByTag(links: ReadonlyArray<EditionRef & { tags: string[] }>
  * R3: the AI's answer, `{"topics":[{"name":"…","items":[0,2]}]}`, placed onto `links` (by index).
  * Every page lands exactly once; null when the answer isn't usable at all.
  */
-export function parseTopicAnswer(answer: string, links: readonly EditionRef[]): EditionTopic[] | null {
+export function parseTopicAnswer(
+  answer: string,
+  links: readonly EditionRef[],
+): EditionTopic[] | null {
   const start = answer.indexOf('{')
   const end = answer.lastIndexOf('}')
   if (start < 0 || end <= start) return null
@@ -234,7 +237,8 @@ export function parseTopicAnswer(answer: string, links: readonly EditionRef[]): 
   for (const t of topicsRaw) {
     if (topics.length >= MAX_EDITION_TOPICS) break
     const raw = RawTopic.safeParse(t)
-    if (!raw.success || typeof raw.data.name !== 'string' || !Array.isArray(raw.data.items)) continue
+    if (!raw.success || typeof raw.data.name !== 'string' || !Array.isArray(raw.data.items))
+      continue
     const items: EditionRef[] = []
     for (const i of raw.data.items) {
       if (typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i >= links.length) continue

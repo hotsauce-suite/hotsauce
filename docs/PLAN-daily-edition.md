@@ -56,7 +56,7 @@ morning schedule is volume state like Briefcast's (`DATA_DIR/edition/members.jso
   hour (until 5 hours later), it makes the edition if today's isn't there and, when it has pages
   and notify is on, sends one notification ("Your Daily Edition", "6 pages: Biosecurity, AI and
   one more", `/links?view=edition`, tag `edition-<date>`). Tests:
-  `apps/server/src/links/edition.test.ts` (fake clock, fake push).
+  `apps/server/test/integration/edition.test.ts` (fake clock, fake push).
 - **R8** Web: Links has an Edition tab first. It shows the day, "6 pages · about 40 min", each
   topic with its pages (title to the reader, site and reading time, the gist in two lines, Read and
   Mark done), done/read pages dimmed, Archive the rest with an Undo toast, the hour picker and

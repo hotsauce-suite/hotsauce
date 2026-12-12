@@ -1,3 +1,11 @@
+export {
+  dayLabel,
+  Editions,
+  type EditionsDeps,
+  type EditionTopicView,
+  type EditionView,
+  editionDay,
+} from './edition.js'
 export { fakePageFetcher, fakePaperPdf } from './fake.js'
 export {
   type FetchKind,
