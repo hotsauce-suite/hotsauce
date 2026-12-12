@@ -208,6 +208,17 @@ in), and admins change anything later in **Settings**, under **Organization**. T
   their copy at the same path, and tick "Allow GitHub Actions to create and approve pull requests"
   in the copy's **Settings → Actions → General**.
 
+## 5. Moving to a new address later
+
+If the person later wants Hotsauce at a different address, don't redeploy with a new
+`PUBLIC_URL`. An admin does it in **Settings → Organization → Workspace → Address**: type the new
+address and press **Check**, then work through the list. Your part, where you can reach the
+accounts: add the DNS record for the new name and the certificate on the host (on Fly
+`fly certs add <new host> --app <name>`; Docker's Caddy gets one by itself once DNS points at the
+server). `HUMAN:` the Clerk domain change, Google redirect and Turnstile hostname, each shown with a
+copy button on that page. The switch itself is one button there, and the old address keeps
+forwarding. Guide: https://hotsauce.work/help/change-address
+
 ## If something goes wrong
 
 - **Cloudflare deploy fails with a containers error**: the account isn't on Workers Paid yet.

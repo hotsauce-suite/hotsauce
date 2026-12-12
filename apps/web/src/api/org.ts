@@ -76,6 +76,8 @@ export interface OrgState {
     transcription: boolean
     publicUrl: string
   }
+  /** Where the instance lives (docs/PLAN-change-address.md R7). Absent in the setup wizard's older servers. */
+  address?: AddressState
   brand: Brand
   fontChoices: Record<FontChoice, { label: string; display: string; ui: string }>
   setupMode: boolean
@@ -188,4 +190,61 @@ export type BackupsState =
 export const backupsApi = {
   get: () => request<BackupsState>('/api/admin/org/backups'),
   run: () => request<{ status: BackupStatus }>('/api/admin/org/backups/run', { method: 'POST' }),
+}
+
+/** Settings → Organization → Address (docs/PLAN-change-address.md). */
+export interface AddressState {
+  url: string
+  oldHosts: Array<{ host: string; setBy: 'host' | 'settings' }>
+  movedHere: boolean
+  envUrl: string | null
+  clerkKey: 'live' | 'test' | 'none' | 'other'
+  pending: { url: string; clerkHost: string; since: string; error?: string | null } | null
+}
+
+export interface AddressCheck {
+  id: 'address' | 'reaches' | 'clerk' | 'google' | 'turnstile' | 'signin' | 'after'
+  state: 'ok' | 'todo' | 'fail' | 'manual'
+  title: string
+  detail: string
+  copy?: string
+  link?: string
+}
+
+export interface AddressCheckResult {
+  url: string | null
+  checks: AddressCheck[]
+  clerkPublishableKey: string | null
+  needsClerkKey: boolean
+  emailDomain: string | null
+  emailDomainAllowed: boolean
+  ready: boolean
+  signInReady: boolean
+  clerkHost: string | null
+}
+
+export interface MoveRequest {
+  url: string
+  clerkPublishableKey?: string
+  allowEmailDomain?: boolean
+  when?: 'now' | 'when-clerk-moves'
+}
+
+export const addressApi = {
+  check: (url: string, clerkPublishableKey?: string) =>
+    request<AddressCheckResult>('/api/admin/org/address/check', {
+      method: 'POST',
+      json: { url, ...(clerkPublishableKey ? { clerkPublishableKey } : {}) },
+    }),
+  move: (body: MoveRequest) =>
+    request<{ ok: true; restarting?: true; pending?: true; url: string }>(
+      '/api/admin/org/address/move',
+      { method: 'POST', json: body },
+    ),
+  cancelPending: () => request<OrgState>('/api/admin/org/address/pending', { method: 'DELETE' }),
+  removeOld: (host: string) =>
+    request<{ ok: true; restarting: true }>(
+      `/api/admin/org/address/old/${encodeURIComponent(host)}`,
+      { method: 'DELETE' },
+    ),
 }

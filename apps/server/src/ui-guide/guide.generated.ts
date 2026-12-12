@@ -834,6 +834,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '- [General](/settings): Account and Sign out, Breaks, Notifications, Keyboard (single-key shortcuts on or off) and Weather.\n- [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; Today’s sky; seasonal touches.\n- [This Mac](/settings/mac): only in the Mac app. The dictation shortcut, microphone, meeting reminders, permissions, dictation history and screenshots.\n- [Connections](/settings/connections): which calendars Meetings reads, and personal tokens to connect an AI tool.\n- [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.\n- [Hotsauce 101](/settings/101): a card and short video for every app.\n- [What’s new](/settings/whats-new): the changes in each release.\n- Organization (admins): people and access, AI, updates, brand and the workspace’s other settings.',
       },
       {
+        heading: 'Move to a new address (admins)',
+        body: '1. Open [Settings → Organization → Workspace](/settings/organization) and find Address.\n2. Type the new address and press Check. Each step shows a tick when it’s done, or what to do, with a copy button for values to paste elsewhere (DNS, Google, Turnstile).\n3. Press Check again after each step. When the new address reaches the server, press Switch to the new address, or, with a Clerk production instance, Switch when Clerk moves and then change the domain in Clerk.\n4. Open the new address and sign in again. Old addresses keep forwarding; Stop forwarding under Address ends that.',
+      },
+      {
         heading: 'Sign out',
         body: 'Open [Settings](/settings) → Account → Sign out.',
       },

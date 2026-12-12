@@ -49,6 +49,14 @@ export function orgState(): OrgState {
       transcription: false,
       publicUrl: '',
     },
+    address: {
+      url: 'https://office.acme.test',
+      oldHosts: [],
+      movedHere: false,
+      envUrl: 'https://office.acme.test',
+      clerkKey: 'none',
+      pending: null,
+    },
     brand: {
       primary: '#c63d19',
       accent: '#e8a13a',

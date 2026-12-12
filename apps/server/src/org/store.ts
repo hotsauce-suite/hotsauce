@@ -16,6 +16,7 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
+import { AddressMoveSchema, addressEnv, PendingMoveSchema } from './address.js'
 
 /**
  * The organization's own settings, chosen in the setup wizard or Settings → Organization rather
@@ -94,6 +95,13 @@ export const OrgSettingsSchema = z.object({
   stepsDone: z.array(z.string()).default([]),
   setupComplete: z.boolean().default(false),
   completedAt: z.string().optional(),
+  /**
+   * A move to a new address made in Settings (docs/PLAN-change-address.md). It wins over the
+   * environment's PUBLIC_URL, LEGACY_HOSTS and CLERK_PUBLISHABLE_KEY, and nothing else.
+   */
+  addressMove: AddressMoveSchema.nullable().default(null),
+  /** A move waiting for Clerk to answer at the new address; the server switches when it does. */
+  addressPending: PendingMoveSchema.nullable().default(null),
 })
 export type OrgSettings = z.infer<typeof OrgSettingsSchema>
 
@@ -146,6 +154,21 @@ export class OrgStore {
       console.warn('HOTSAUCE_MASTER_KEY is not set: generated one on the data volume')
     }
     return readFileSync(file, 'utf8').trim()
+  }
+
+  /**
+   * A stable id for this instance that reveals nothing about it, so the address checks can tell
+   * whether a new address reaches this same server (/api/org/address-probe).
+   */
+  instanceId(): string {
+    return createHash('sha256').update(this.#key).update('address-probe').digest('hex').slice(0, 24)
+  }
+
+  /** The environment values a move made in Settings overrides (see `addressEnv`). */
+  addressEnv(env: Record<string, string | undefined> = this.#env): Record<string, string> {
+    // The way back if a move went wrong and nobody can sign in: set this and restart.
+    if (env.HOTSAUCE_IGNORE_ADDRESS_MOVE === 'true') return {}
+    return addressEnv(this.settings().addressMove, env)
   }
 
   settings(): OrgSettings {

@@ -18,13 +18,15 @@ const at = (host: string, path: string, method = 'GET') =>
 describe('legacyHostRedirect', () => {
   it('sends pages on an old address to the same path on the current one', async () => {
     const res = await at('old.example', '/book/abc?when=tomorrow')
-    expect(res.status).toBe(301)
+    // Temporary and uncached, so moving back to an old address can't loop (PLAN-change-address).
+    expect(res.status).toBe(302)
+    expect(res.headers.get('cache-control')).toBe('no-store')
     expect(res.headers.get('location')).toBe('https://hotsauce.acme.example/book/abc?when=tomorrow')
   })
 
   it('matches the old host without its port or letter case', async () => {
     const res = await at('WWW.Old.Example:443', '/docs')
-    expect(res.status).toBe(301)
+    expect(res.status).toBe(302)
   })
 
   it('keeps serving the API, sockets, MCP and downloads on the old address for installed apps', async () => {

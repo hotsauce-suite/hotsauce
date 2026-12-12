@@ -26,7 +26,7 @@ afterEach(async () => {
 /** A fresh instance, the way main.ts builds one: saved org settings under the given env. */
 async function instance(
   env: Record<string, string> = {},
-  extra: { fontFetch?: typeof fetch } = {},
+  extra: { fontFetch?: typeof fetch; addressFetch?: typeof fetch } = {},
 ) {
   root ??= ''
   root = await makeTempDir('hotsauce-org-')
@@ -43,6 +43,7 @@ async function instance(
     ...org.toEnv(),
     HOTSAUCE_SETUP_PENDING: org.settings().setupComplete ? 'false' : 'true',
     ...base,
+    ...org.addressEnv(base),
   })
   services = createServices(config, { org, ...extra })
   await services.spaces.ensureTeamSpace()
@@ -554,5 +555,132 @@ describe('brand fonts for downloads', () => {
     expect((await call('GET', '/api/org/fonts?family=Fraunces')).status).toBe(404)
     up = true
     expect((await call('GET', '/api/org/fonts?family=Fraunces')).status).toBe(200)
+  })
+})
+
+describe('changing the address (docs/PLAN-change-address.md)', () => {
+  const env = {
+    AUTH_MODE: 'dev',
+    ALLOWED_EMAIL_DOMAINS: 'example.org',
+    ADMIN_EMAILS: ADMIN,
+    PUBLIC_URL: 'https://office.example.org',
+    LEGACY_HOSTS: 'ancient.example.org',
+  }
+  const admin = { 'x-hearth-dev-user': ADMIN }
+
+  /** The new address answers with this instance's probe. */
+  const reaching = (org: () => OrgStore) =>
+    (async (input: string | URL | Request) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url === 'https://hotsauce.example.net/api/org/address-probe') {
+        return Response.json({ id: org().instanceId() })
+      }
+      throw Object.assign(new Error('fetch failed'), { cause: { code: 'ENOTFOUND' } })
+    }) as typeof fetch
+
+  it('answers the probe with a stable id that reveals nothing (R2)', async () => {
+    const { call, org } = await instance(env)
+    const res = await call('GET', '/api/org/address-probe')
+    expect(res.status).toBe(200)
+    const { id } = await res.json()
+    expect(id).toBe(org.instanceId())
+    expect(id).toMatch(/^[0-9a-f]{24}$/)
+  })
+
+  it('reports the address and old addresses to admins only (R7)', async () => {
+    const { call } = await instance(env)
+    expect(
+      (await call('GET', '/api/admin/org/state', { headers: { 'x-hearth-dev-user': MEMBER } }))
+        .status,
+    ).toBe(403)
+    const state = await (await call('GET', '/api/admin/org/state', { headers: admin })).json()
+    expect(state.address).toMatchObject({
+      url: 'https://office.example.org',
+      oldHosts: [{ host: 'ancient.example.org', setBy: 'host' }],
+      movedHere: false,
+      pending: null,
+    })
+  })
+
+  it('checks a new address live and refuses to switch until it reaches this server (R1, R4)', async () => {
+    const { call, restart } = await instance(env)
+    const check = await (
+      await call('POST', '/api/admin/org/address/check', {
+        headers: admin,
+        json: { url: 'hotsauce.example.net' },
+      })
+    ).json()
+    expect(check.ready).toBe(false)
+    expect(check.checks.find((c: { id: string }) => c.id === 'reaches').detail).toMatch(/DNS/)
+    const move = await call('POST', '/api/admin/org/address/move', {
+      headers: admin,
+      json: { url: 'hotsauce.example.net' },
+    })
+    expect(move.status).toBe(400)
+    expect(restart).not.toHaveBeenCalled()
+  })
+
+  it('switches: the move wins over the environment, the old host forwards, a restart follows (R4, R5)', async () => {
+    let current: OrgStore | undefined
+    const { call, org, restart, base } = await instance(env, {
+      addressFetch: reaching(() => current as OrgStore),
+    })
+    current = org
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      const res = await call('POST', '/api/admin/org/address/move', {
+        headers: admin,
+        json: { url: 'https://hotsauce.example.net', allowEmailDomain: false },
+      })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({
+        restarting: true,
+        url: 'https://hotsauce.example.net',
+      })
+      vi.advanceTimersByTime(1000)
+      expect(restart).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+    // What the next start loads: the environment still says office.example.org.
+    const next = loadConfig({ ...base, ...org.addressEnv(base) })
+    expect(next.PUBLIC_URL).toBe('https://hotsauce.example.net')
+    expect(next.LEGACY_HOSTS).toEqual(['ancient.example.org', 'office.example.org'])
+    // Nothing else moves over the environment.
+    expect(next.ALLOWED_EMAIL_DOMAINS).toEqual(['example.org'])
+  })
+
+  it('won’t add a sign-in domain the environment sets (R4)', async () => {
+    let current: OrgStore | undefined
+    const { call, org } = await instance(env, { addressFetch: reaching(() => current as OrgStore) })
+    current = org
+    const res = await call('POST', '/api/admin/org/address/move', {
+      headers: admin,
+      json: { url: 'hotsauce.example.net', allowEmailDomain: true },
+    })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error.message).toContain('ALLOWED_EMAIL_DOMAINS')
+    expect(org.settings().addressMove).toBeNull()
+  })
+
+  it('removes an old address added here, but not one the host sets (R6)', async () => {
+    const { call, org } = await instance(env)
+    org.saveSettings({
+      addressMove: {
+        url: 'https://office.example.org',
+        oldHosts: ['before.example.org'],
+        clerkPublishableKey: '',
+        movedAt: new Date().toISOString(),
+      },
+    })
+    const host = await call('DELETE', '/api/admin/org/address/old/ancient.example.org', {
+      headers: admin,
+    })
+    expect(host.status).toBe(400)
+    const ours = await call('DELETE', '/api/admin/org/address/old/before.example.org', {
+      headers: admin,
+    })
+    expect(ours.status).toBe(200)
+    expect(org.settings().addressMove?.oldHosts).toEqual([])
   })
 })

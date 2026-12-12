@@ -51,6 +51,7 @@ const PAGES = [
   { slug: 'agents', title: 'Connect an AI tool', group: 'devices' },
   { slug: 'admin', title: 'Run Hotsauce for your team', group: 'admin' },
   { slug: 'install', title: 'Install Hotsauce', group: 'admin' },
+  { slug: 'change-address', title: 'Move to a new address', group: 'admin' },
 ]
 
 {

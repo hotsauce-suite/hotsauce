@@ -98,6 +98,25 @@ You can change the Clerk application your server uses at any time, for example f
 
 To go back, set the old two keys again. The record is `identities/identities.json` in the data directory and is part of every backup.
 
+## Moving to a new address
+
+Admins move an instance from **Settings → Organization → Workspace → Address**. Type the new address and press **Check**: the server checks each step live and shows what to do next, with a copy button for every value. Step by step: [Move to a new address](https://hotsauce.work/help/change-address).
+
+1. **DNS and certificate.** Point the new name at the server and add it to your host (on Fly: `fly certs add office.acme.io`). The check calls the new address and only goes green when it reaches this same server (`/api/org/address-probe` answers with this instance's id).
+2. **Google and Turnstile.** If you use your own Google OAuth client in Clerk, add `https://clerk.<new host>/v1/oauth_callback` to its redirect URIs. If Turnstile is on, add the new host to its widget. The page shows both values.
+3. **Switch.** With a Clerk development instance, press **Switch to the new address**. With a production instance, press **Switch when Clerk moves** first, then change the domain in the Clerk dashboard (Domains → Danger zone → Change domain; pick the same primary or secondary setup you had) and add the DNS records it lists, unproxied. Clerk signs everyone out at that moment, admins included, which is why the server watches instead: it checks the Frontend API of the new key (`https://clerk.<new host>/v1/environment`, or the host inside a key you pasted) every ten seconds and switches by itself as soon as Clerk calls the new address home (it gives up after two hours). Never change Clerk's domain before arming the switch: the old key stops working the moment you confirm, and nobody can sign in to finish. Before arming, the server also checks it could start with the move, and refuses to switch now while Clerk doesn't answer at the new address.
+4. Everyone signs in once more. Their data, tokens and settings stay theirs.
+
+The switch saves the move on the volume and restarts. It needs no rebuild and no redeploy:
+
+- **The address wins over the environment.** A move made in Settings overrides `PUBLIC_URL`, `LEGACY_HOSTS` (both lists together) and `CLERK_PUBLISHABLE_KEY`, and nothing else. Settings says so next to the address. To hand the address back to your environment, set it there and add `HOTSAUCE_IGNORE_ADDRESS_MOVE=true` (or remove `addressMove` from `org/settings.json` on the volume). That is also the way out if a move ever leaves you unable to sign in.
+- **The Clerk key is worked out for you.** A production publishable key is `pk_live_` plus base64 of `<Frontend API host>$`, so when yours is `clerk.<current host>`, the new one is `clerk.<new host>`. If your Frontend API lives elsewhere (on the apex domain, say), paste the key Clerk shows.
+- **The old address keeps working.** Pages there forward to the new one; its API, WebSockets, MCP and downloads keep answering, so older Mac apps and browser extensions keep working, and the Mac app switches to the new address by itself. Remove an old address under Address when nobody uses it (ones set in `LEGACY_HOSTS` are removed there).
+- **Backups stay in one folder.** The folder under `backups/` is named after the address the first time a backup runs, then kept (`org/backup-folder` on the volume), so a move doesn't start a new one. `BACKUP_FOLDER` sets it yourself. Instances that moved before this kept their older backups under the old name; `restore --from <old host>` reads them, and on a fresh volume `restore` needs `--from` (or `BACKUP_FOLDER`) to find the right folder.
+- Point uptime monitors at the new address.
+
+To do it all by hand instead: steps 1 and 2, then change Clerk's domain, set `PUBLIC_URL=https://office.acme.io`, add the old host to `LEGACY_HOSTS`, set the new `CLERK_PUBLISHABLE_KEY`, and restart.
+
 ## Backups
 
 With a storage bucket set up (Cloudflare R2 or any S3-compatible one), the server backs up its data volume to that bucket every night and keeps 14 daily and 8 weekly copies. **Settings → Data and updates** shows the last one and has a **Back up now** button.
