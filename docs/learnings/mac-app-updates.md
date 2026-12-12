@@ -58,3 +58,5 @@ Learnings from the Granola-style app menu (`docs/PLAN-mac-app-menu.md`).
   asked every six hours. A 15-minute check plus one on switching to the app (throttled to 5
   minutes) costs one tiny JSON request to the member's own server and fixes most of it; Morgan then asked for instant push, which rides on the sync WebSocket
   (Broadcaster.announce) and the existing hotsauceMacUpdate bridge, no new channel needed. Tell people about Hotsauce → Check for Updates… in the meantime.
+
+- **"Up to date" read as "the update didn't arrive" (Dec 12).** A web-only release (0.83.1) made no new Mac app (`sameAppSince`), so Check for Updates said build 190 was the newest while Haven ran 0.83.1. Morgan took that for a missed update. When the app is current but the workspace's `/api/health` version differs, the reply now names both and says the screens come from the workspace. Only a check someone asked for fetches the health version; the quiet checks don't.

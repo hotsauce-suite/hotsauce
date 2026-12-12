@@ -15,6 +15,25 @@ struct UpdateCheckTests {
         #expect(UpdateCheck.message(.newer(.none), name: "Hotsauce") == UpdateCheck.message(.upToDate(version: nil, build: nil), name: "Hotsauce"))
     }
 
+    /// Morgan, Dec 12: a check that finds nothing while the workspace runs a newer Hotsauce looked
+    /// like a missed update. It now says the screens come from the workspace.
+    @Test func saysTheScreensComeFromTheWorkspace() {
+        let message = UpdateCheck.message(.upToDate(version: "0.82.1", build: "190", server: "0.83.1"), name: "Hotsauce")
+        #expect(message.title == "The Mac app is up to date")
+        #expect(message.text == "Hotsauce 0.82.1 (build 190) is the newest Mac app. Hotsauce 0.83.1 comes from your workspace, so its screens update on their own. Press ⌘R if one looks out of date.")
+        #expect(message.action == .none)
+        // The same number on both, or no number from the workspace: the plain reply.
+        #expect(UpdateCheck.message(.upToDate(version: "0.83.1", build: "192", server: "0.83.1"), name: "Hotsauce").text == "Hotsauce 0.83.1 (build 192) is the newest version.")
+        #expect(UpdateCheck.message(.upToDate(version: "0.82.1", build: "190", server: nil), name: "Hotsauce").title == "You’re up to date")
+        #expect(UpdateCheck.message(.upToDate(version: "0.82.1", build: "190", server: "not a version"), name: "Hotsauce").title == "You’re up to date")
+    }
+
+    @Test func readsTheWorkspaceVersion() {
+        #expect(AppVersion.serverVersion(healthJSON: Data(#"{"ok":true,"version":"0.83.1"}"#.utf8)) == "0.83.1")
+        #expect(AppVersion.serverVersion(healthJSON: Data(#"{"ok":true}"#.utf8)) == nil)
+        #expect(AppVersion.serverVersion(healthJSON: Data("nope".utf8)) == nil)
+    }
+
     @Test func offersTheRestartWhenReady() {
         let message = UpdateCheck.message(.newer(.ready("0.63.0")), name: "Hotsauce")
         #expect(message.title == "Hotsauce 0.63.0 is ready")

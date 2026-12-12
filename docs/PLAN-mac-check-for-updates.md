@@ -13,6 +13,10 @@ C2. It always answers: "You're up to date" with the version and build; "Hotsauce
     **Restart Now** / Later; "Downloading Hotsauce X…" (then, once the download is checked, the
     ready message comes up by itself); "Hotsauce X is out" with **Download** / Later when this copy
     can't update itself. [UpdateCheckTests]
+C2a. (Dec 12, Morgan) When the app is current but the workspace runs another Hotsauce number, it
+    says "The Mac app is up to date" and that the workspace's version comes from the workspace, so
+    its screens update on their own (⌘R if one looks old). Releases that change only the web don't
+    make a new Mac app (`sameAppSince`). [UpdateCheckTests]
 C3. It says why when it can't check: no workspace yet, the workspace didn't answer (or its
     answer wasn't a Mac app version, which then leaves a download or ready update alone), the
     workspace offers no Mac app (404), or a development build with no version. [UpdateCheckTests]

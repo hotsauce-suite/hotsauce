@@ -12,8 +12,9 @@ public enum UpdateCheck {
         case notOffered
         /// This build has no version of its own (a development build), so nothing to compare.
         case unversioned
-        /// Nothing newer than this copy.
-        case upToDate(version: String?, build: String?)
+        /// Nothing newer than this copy. `server` is the Hotsauce version the workspace runs, whose
+        /// screens the app shows: they update with the server, not with the app.
+        case upToDate(version: String?, build: String?, server: String? = nil)
         /// A newer build, and where the updater stands with it.
         case newer(UpdateState)
     }
@@ -109,7 +110,16 @@ public enum UpdateCheck {
                 title: "Can’t check this build",
                 text: "This copy of \(name) has no version number (a development build), so there’s nothing to compare.",
                 button: "OK", cancel: nil, action: .none)
-        case .upToDate(let version, let build):
+        case .upToDate(let version, let build, let server):
+            if let server = AppVersion.valid(server), let mine = versionText(version, build: build),
+               AppVersion.valid(version) != server {
+                // The workspace is on a newer (or older) Hotsauce than the app's own number: say
+                // which is which, so a check that finds nothing doesn't look like a missed update.
+                return Message(
+                    title: "The Mac app is up to date",
+                    text: "\(name) \(mine) is the newest Mac app. \(name) \(server) comes from your workspace, so its screens update on their own. Press ⌘R if one looks out of date.",
+                    button: "OK", cancel: nil, action: .none)
+            }
             let which = versionText(version, build: build).map { "\(name) \($0)" } ?? "This copy of \(name)"
             return Message(
                 title: "You’re up to date",
