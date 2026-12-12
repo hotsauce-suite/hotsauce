@@ -757,6 +757,11 @@ export class Tasks {
     return (await this.#trash(principal, space, id, 'delete', via)).trashPath
   }
 
+  /** Whether the task has a conversation under it (Tidy leaves those alone, docs/PLAN-tidy.md). */
+  hasComments(space: string, id: string): boolean {
+    return commentRemovals(this.#index, space, [taskPath(id)]).length > 0
+  }
+
   /**
    * Brings a task back from the trash path `remove` answered (Tidy, docs/PLAN-tidy.md R5). Refuses
    * when a task with that id is back already, or the trashed copy is gone.

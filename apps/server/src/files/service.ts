@@ -876,6 +876,26 @@ export class Files {
         throw new HotsauceError('not_found', 'That file is no longer in the trash')
       throw err
     }
+    // Only Files writes pointers (§18.3), and a pointer names bytes by id alone: anything else put
+    // in the trash (a doc saved there by hand) must never come back as a pointer. So the trashed
+    // copy must be one this member's own Files delete wrote, and still name the same file.
+    const [last] = await this.#deps.git.log(space, { path: trashPath, limit: 1 })
+    if (
+      !last ||
+      !last.message.startsWith('files: delete ') ||
+      last.author.email.toLowerCase() !== principal.email.toLowerCase()
+    ) {
+      throw new HotsauceError('forbidden', 'Only a file you deleted in Files can come back')
+    }
+    let pointerId: string | null = null
+    try {
+      const fm = FileFrontmatter.safeParse(parseFrontmatter(file.content).data)
+      pointerId = fm.success ? fm.data.id : null
+    } catch {
+      pointerId = null
+    }
+    if (pointerId !== id)
+      throw new HotsauceError('bad_request', `${trashPath} isn’t a trashed file`)
     await this.#commit(principal, space, {
       changes: [
         { path: p, content: file.content },

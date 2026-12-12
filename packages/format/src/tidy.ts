@@ -227,6 +227,8 @@ export function staleTasks<T extends TidyTaskCandidate>(tasks: T[], me: string, 
 }
 
 export interface TidyFileCandidate extends TidyRef {
+  /** The folder in Files; copies other apps keep (Links' PDFs, form answers) are left alone. */
+  folder: string
   sha256: string
   createdBy: string
   createdAt: string
@@ -234,15 +236,23 @@ export interface TidyFileCandidate extends TidyRef {
   deleteAfter: string | null
 }
 
+/** Folders other apps fill with files they point at: a copy there is never "extra". */
+export const TIDY_KEPT_FOLDERS = ['Links', 'Forms']
+
+const inKeptFolder = (folder: string) =>
+  TIDY_KEPT_FOLDERS.some((k) => folder === k || folder.startsWith(`${k}/`))
+
 /**
  * Q3: extra copies of the same bytes the member uploaded into the same space. The oldest copy
- * stays (ties: the smaller id); every other copy is returned, oldest first.
+ * stays (ties: the smaller id); every other copy is returned, oldest first. Files in the folders
+ * Links and Forms keep (TIDY_KEPT_FOLDERS) are neither offered nor counted.
  */
 export function duplicateFiles<T extends TidyFileCandidate>(files: T[], me: string): T[] {
   const who = me.toLowerCase()
   const groups = new Map<string, T[]>()
   for (const f of files) {
-    if (f.createdBy.toLowerCase() !== who || f.deleteAfter !== null) continue
+    if (f.createdBy.toLowerCase() !== who || f.deleteAfter !== null || inKeptFolder(f.folder))
+      continue
     const key = `${f.space}\u0000${f.sha256}`
     const list = groups.get(key)
     if (list) list.push(f)

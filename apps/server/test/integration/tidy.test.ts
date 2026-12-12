@@ -236,6 +236,34 @@ describe('Tidy', () => {
     expect(back.name).toBe('Plan (1).pdf')
   })
 
+  it('keeps tasks that have comments, so a tidy never loses a conversation', async () => {
+    const talked = await addTask('Talked about', { space: 'team' })
+    await addTask('Quiet', { space: 'team' })
+    await api('POST', '/api/comments', {
+      status: 201,
+      json: { space: talked.space, path: `tasks/${talked.id}.md`, text: 'Still want this?' },
+    })
+    later(31)
+    expect((await suggest('tasks')).items.map((i) => i.title)).toEqual(['Quiet'])
+  })
+
+  it('never brings back a pointer that a Files delete by me did not put in the trash', async () => {
+    const file = await upload('Plan.pdf', 'some bytes')
+    const pointer = await catFile(join(root, 'remotes', 'team.git'), 'HEAD', `files/${file.id}.md`)
+    const forgedId = '01ARZ3NDEKTSV4RRFFQ69G5FAV'
+    const trashPath = `.trash/2026-01-01/files/${forgedId}.md`
+    await services.git.commit('team', {
+      author: { name: 'Alice', email: ALICE },
+      message: 'docs: save',
+      changes: [{ path: trashPath, content: pointer.replaceAll(file.id, forgedId) }],
+    })
+    const alice = await services.auth.principalForUser(`dev:${ALICE}`)
+    if (!alice) throw new Error('no principal')
+    await expect(services.files!.restoreFromTrash(alice, 'team', trashPath)).rejects.toMatchObject({
+      code: 'forbidden',
+    })
+  })
+
   it('R6: Not now hides the line for 30 days; Recently tidied lists batches', async () => {
     for (let n = 0; n < 6; n++) await save(n)
     later(61)

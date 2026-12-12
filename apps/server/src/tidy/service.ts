@@ -74,7 +74,7 @@ export interface TidyDeps {
   spaces: Pick<SpaceService, 'visibleSpaces'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
   links: Pick<Links, 'list' | 'update'>
-  tasks: Pick<Tasks, 'list' | 'remove' | 'restoreFromTrash'>
+  tasks: Pick<Tasks, 'list' | 'remove' | 'restoreFromTrash' | 'hasComments'>
   /** Null when Files isn't set up: its suggestion is always empty. */
   files: Pick<Files, 'available' | 'all' | 'remove' | 'restoreFromTrash'> | null
   now?: () => Date
@@ -223,12 +223,15 @@ export class Tidy {
     }
     if (app === 'tasks') {
       const tasks = await this.#d.tasks.list(principal, { status: 'open' })
-      return staleTasks(tasks, principal.email, now).map((t) => ({
-        space: t.space,
-        id: t.id,
-        title: t.title || 'Untitled task',
-        detail: `${t.project ? `${t.project} · ` : ''}added ${shortDate(t.created)}`,
-      }))
+      // A task with a conversation under it stays: deleting it would take the comments along.
+      return staleTasks(tasks, principal.email, now)
+        .filter((t) => !this.#d.tasks.hasComments(t.space, t.id))
+        .map((t) => ({
+          space: t.space,
+          id: t.id,
+          title: t.title || 'Untitled task',
+          detail: `${t.project ? `${t.project} · ` : ''}added ${shortDate(t.created)}`,
+        }))
     }
     const files = this.#d.files
     if (!files?.available) return []
@@ -338,7 +341,10 @@ const key = (r: TidyRef) => `${r.space}\u0000${r.id}`
 function isSkippable(err: unknown): boolean {
   return (
     err instanceof HotsauceError &&
-    (err.code === 'not_found' || err.code === 'forbidden' || err.code === 'conflict')
+    (err.code === 'not_found' ||
+      err.code === 'forbidden' ||
+      err.code === 'conflict' ||
+      err.code === 'bad_request')
   )
 }
 

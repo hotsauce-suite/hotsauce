@@ -210,6 +210,7 @@ describe('the rules (R2)', () => {
   const file = (n: number, over: Partial<TidyFileCandidate> = {}): TidyFileCandidate => ({
     space: 'team',
     id: `F${String(n).padStart(3, '0')}`,
+    folder: '',
     sha256: 'a'.repeat(64),
     createdBy: 'me@example.test',
     createdAt: daysAgo(10 - n),
@@ -227,6 +228,8 @@ describe('the rules (R2)', () => {
         file(5, { sha256: 'b'.repeat(64) }),
         file(6, { createdBy: 'you@example.test' }),
         file(7, { deleteAfter: daysAgo(-1) }),
+        file(8, { folder: 'Links' }),
+        file(9, { folder: 'Forms/Intake' }),
       ],
       ME,
     )
