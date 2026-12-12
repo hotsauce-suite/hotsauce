@@ -33,3 +33,12 @@ Tap the back of the iPhone, talk, and paste clean text anywhere, through Apple�
 2. Follow the steps it shows to make a “Dictate” shortcut: Record Audio, Get Contents of URL with the address and key it gives you (each has a **Copy** button; the key is shown once), Get Dictionary Value for text, Copy to Clipboard. Then tap **Done**.
 3. Start it with Back Tap (iPhone Settings → Accessibility → Touch → Back Tap), the Action Button (iPhone 15 Pro and newer) or Control Center.
 4. To stop an iPhone dictating, press **Disconnect** next to it in the same card.
+
+## The Hotsauce iPhone app and its keyboard
+
+A keyboard, **Hotsauce Dictate**, with a big mic key that types what you say where the cursor is. It comes with the **Hotsauce** app (on TestFlight for teams that build it).
+
+1. Open the Hotsauce app, type your Hotsauce address (the one in your browser) and tap **Connect**. Sign in and tap **Allow** on the page that opens.
+2. Under **Set up the keyboard**, tap **Open Settings**, then Keyboards: turn on Hotsauce Dictate and **Allow Full Access** (the keyboard needs it to hear back from the app).
+3. In any app, hold the globe key and pick Hotsauce Dictate. Tap the mic: the first time it opens Hotsauce to start listening; go back (top left) and tap the mic again, talk, and tap it to stop. The text appears at the cursor.
+4. Hotsauce keeps listening in the background and stops after five minutes without dictating; the mic key opens it again. **Writing** picks Clean up or Exactly as said; **Recent dictations** lists what you dictated (tap one to copy it); **Disconnect** removes the iPhone's key.

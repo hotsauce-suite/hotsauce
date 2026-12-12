@@ -96,7 +96,9 @@ describe('/phone/connect?app=ios', () => {
     )
     const user = userEvent.setup()
     renderAt(`/phone/connect?state=${STATE}&app=ios`, {})
-    expect(await screen.findByRole('heading', { name: 'Let this iPhone dictate?' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Let this iPhone dictate?' }),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Allow' }))
     const back = await screen.findByRole('link', { name: `Back to ${product()}` })
     expect(made).toEqual([{ name: 'iPhone', kind: 'iphone' }])

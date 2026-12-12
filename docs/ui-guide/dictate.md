@@ -20,7 +20,7 @@ Dictate turns speech into clean text: hold a key on a Mac and talk into any app,
 
 ## Dictate on an iPhone
 
-Settings → [Apps](/settings/apps) → iPhone dictation connects an iPhone and shows how to make the shortcut (see the Phone guide).
+Settings → [Apps](/settings/apps) → iPhone dictation connects an iPhone and shows how to make the shortcut (see the Phone guide). The Hotsauce iPhone app adds a keyboard, Hotsauce Dictate, whose mic key types what you say at the cursor (also in the Phone guide).
 
 ## Record a voice note
 

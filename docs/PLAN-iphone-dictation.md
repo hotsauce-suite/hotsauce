@@ -1,7 +1,8 @@
 # Plan: Hotsauce dictation on iPhone
 
-**Status:** Dec 11, 2026. Slice 1 (Shortcut dictation) being built. Slice 2 (the keyboard app)
-waits on an Apple Developer account for TestFlight.
+**Status:** Dec 12, 2026. Slice 1 (Shortcut dictation) shipped in 0.92.0. Slice 2 (the keyboard
+app, `apps/ios`) is built; its first TestFlight build waits on the App Store Connect key secrets
+and the app record in App Store Connect. Not yet checked on a real iPhone.
 
 An iPhone user wants Hotsauce dictation in place of Granola's iPhone voice typing. A full native
 Hotsauce app isn't needed. iOS keyboards can't use the microphone, so dictation keyboards (Granola,
@@ -70,8 +71,8 @@ which types it where the cursor is. TestFlight only, with Rajiv as an internal t
 - Connecting: the app asks for the server address, checks it with `/api/health`, and opens
   `<server>/phone/connect?app=ios&state=<nonce>` in a browser sheet (`ASWebAuthenticationSession`).
   The member signs in and approves; the page sends back `hotsauce://connect?state=…&token=hdt_…`.
-  The key is an iPhone key (slice 1's kind), kept in the Keychain, shared with the keyboard only
-  through the App Group keychain group. It can only dictate.
+  The key is an iPhone key (slice 1's kind), kept in the app's Keychain; the keyboard never sees
+  it. It can only dictate.
 - Keyboard ↔ app: App Group defaults hold the app's state (idle, listening, working, a result with
   its request id, an error) and a heartbeat; Darwin notifications say "start", "stop", "cancel" and
   "changed". A heartbeat older than a few seconds means the app isn't listening any more, and the
