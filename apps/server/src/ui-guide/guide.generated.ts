@@ -256,6 +256,14 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '1. Open [Inbox](/tasks) or a project. Choose **Add section**, type a name and press Enter.\n2. Choose **Board** to see a column for each section. **No section** comes first. Swipe sideways on a phone. Choose **List** to stack the same groups vertically. Each list remembers your view across devices.\n3. Choose **+ Add task** in a column, or type `Send the deck fri /In_review` to add it to In review. Use the Section picker for names with punctuation.\n4. Drag a card to a new position or column. With a keyboard, open a task, tab to **Section**, enter the name and press Enter. Clear that field to move it to No section.\n5. Use the section’s **•••** menu to rename, move or delete it. Deleting a section keeps its tasks in No section. Drag a column heading to change the column order.\n\nEveryone in a Team project shares its sections. Your layout choice stays private. Tasks assigned to you in Team without a project appear in Team Inbox. Todoist imports keep task sections separate from labels.\nSection changes appear in other open sessions without reloading. If someone changes the list\nwhile you rename or remove a section, the edit stops and refreshes the list so you can try again.',
       },
       {
+        heading: 'Use subtasks',
+        body: '1. Open a task, type a name in **Add a subtask**, and press **Add**. Each subtask is a separate task, with its own notes, due date and assignee. There is one level of subtasks.\n2. In List or Board, the done/total button expands the children. Your browser remembers expanded families. Tick a child inline, or click its title to open it. In the parent’s detail, drag children by their grips to reorder them.\n3. In Inbox or a project List, select a row with {key:tasks.next} or {key:tasks.previous}, then press {key:tasks.indent} to make it a child of the preceding top-level task. {key:tasks.outdent} makes the selected child a separate task. Tab keeps moving focus normally when a control has focus.\n4. **Parent task** in task detail also attaches or detaches a child. Children follow their parent’s project and section. Make them separate tasks before changing between Personal and Team.\n5. Completing a parent completes its open children. **Undo** restores only the fields that completion changed, keeping later edits and children that were already done. Completing a repeating parent moves it to the next date and reopens its children.\n6. Today and Upcoming show a dated child on its own date. Undated children stay below a visible parent. Deleting a parent sends its children to the trash too.',
+      },
+      {
+        heading: 'Import subtasks from Todoist',
+        body: 'API imports resolve parent IDs even when children arrive first. Deeper Todoist families become one level under their top task. CSV indentation becomes parent relationships. Importing again updates matching tasks and adds new ones; tasks missing from that import remain here. CSV rows without an ID use a deterministic reference based on project, section, parent title and content, so renaming such a row is a new task.',
+      },
+      {
         heading: 'Set a due date',
         body: '- Select a task in the list, then press {key:tasks.dueToday} for today or {key:tasks.dueTomorrow} for tomorrow.\n- Or open the task ({key:tasks.open}) and set Due. Repeat makes it come back.\n- {key:tasks.priority} sets priority 1 to 4.',
       },
@@ -1095,6 +1103,14 @@ export const GUIDE_KEYS: Record<string, { mac: string; other: string }> = {
   'recording.transcript': {
     mac: '⌥⌘T',
     other: 'Ctrl+Alt+T',
+  },
+  'tasks.indent': {
+    mac: 'Tab',
+    other: 'Tab',
+  },
+  'tasks.outdent': {
+    mac: '⇧Tab',
+    other: 'Shift+Tab',
   },
   'tasks.quickAdd': {
     mac: 'q',

@@ -39,7 +39,7 @@ Screen and camera recordings with a transcript, trimming, Summarize and Action i
 Needs the speech and AI keys and `ffmpeg` on the server; video lives on the volume or in R2/S3.
 
 ### Tasks
-Inbox and projects have List and Board layouts, sections and manual ordering. Quick add reads /Section. Tasks support recurrence and reminders. Ramble turns a voice note into tasks; Todoist import.
+Inbox and projects have List and Board layouts, sections and manual ordering. Quick add reads /Section. Tasks support one level of subtasks with progress, inline completion, family Undo, inherited project/section, recurrence and reminders. Todoist imports preserve and update families. Ramble turns a voice note into tasks; Todoist import.
 Needs nothing extra; Ramble needs the speech and AI keys.
 
 ### Notes
@@ -143,4 +143,4 @@ No app work is in an open pull request at the date above. Waiting outside the co
 - **A notarized Mac app** waits on an Apple Developer account.
 - **The Android app** (`docs/PLAN-android.md`) waits on its upload key and the Play Console app entry (Morgan) to reach phones.
 
-Planned, not started: a board view for Tasks, deadlines and reminders in Sign (`docs/PLAN-sign.md` slices 4 and 5), reading docs offline (`docs/PLAN-offline.md` step B), and newsletters by email into Links.
+Planned, not started: deadlines and reminders in Sign (`docs/PLAN-sign.md` slices 4 and 5), reading docs offline (`docs/PLAN-offline.md` step B), and newsletters by email into Links.

@@ -6,3 +6,5 @@
 - The Mac View menu lives in MainMenu.swift. Check the web view’s origin and route before dispatching a layout event.
 - Guarding only the tasks discovered before a rename misses a concurrent create or move into an existing section. Read membership from one Git commit and guard the whole tasks tree at write time; the index can still be catching up.
 - Empty section edits touch only `.hearth/tasks/`, so a listener restricted to `tasks/` never sees them. Test two authenticated clients with empty columns and no intervening task edits.
+
+- Family writes must guard the entire immutable tasks tree: a parent/blob guard alone misses a newly attached child. Store precise completion deltas so Undo preserves prior completed children and later notes. Keep dated children independent while deduplicating parent payloads in date views.

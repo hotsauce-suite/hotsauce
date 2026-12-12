@@ -7,6 +7,7 @@ import {
   isTimed,
   localNow,
   type NewTask,
+  newId,
   newTaskFile,
   nextDue,
   normalizeRecurrence,
@@ -19,6 +20,7 @@ import {
   taskIdOf,
   taskPath,
 } from '@hotsauce/format'
+import { z } from 'zod'
 import { isMemberEmail, type Principal, sameMemberEmail } from '../auth/index.js'
 import { nameFromEmail } from '../auth/principal.js'
 import { commentRemovals } from '../comments/index.js'
@@ -35,11 +37,26 @@ import {
 import { assertTimeZone } from '../meetings/zoned-time.js'
 import { type Space, type SpaceService, TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
+import type { ImportedTask, ImportResult } from './todoist.js'
 
 export const MAX_TASK_LIST = 500
 const WRITE_ATTEMPTS = 3
 const DUE = /^\d{4}-\d{2}-\d{2}(?:T([01]\d|2[0-3]):[0-5]\d)?$/
 const TASK_ID = /^[0-9A-Z]{26}$/
+const CompletionFields = z.object({
+  status: z.enum(['open', 'done']).optional(),
+  due: z.string().nullable().optional(),
+  completed: z.string().nullable().optional(),
+  completed_by: z.string().nullable().optional(),
+  completion_id: z.string().nullable().optional(),
+})
+const CompletionRecord = z.object({
+  task: z.string().regex(TASK_ID),
+  changes: z.array(
+    z.object({ id: z.string().regex(TASK_ID), before: CompletionFields, after: CompletionFields }),
+  ),
+})
+const COMPLETION_KEYS = ['status', 'due', 'completed', 'completed_by', 'completion_id'] as const
 
 export interface TaskView {
   space: string
@@ -57,6 +74,9 @@ export interface TaskView {
   recur: string | null
   project: string | null
   section?: string | null
+  parent?: string | null
+  subtasks?: TaskView[]
+  completionId?: string | null
   labels: string[]
   assignee: string | null
   createdBy: string
@@ -75,6 +95,7 @@ export interface TaskFilter {
   /** Only this project; `''` is only tasks with no project. */
   project?: string | undefined
   section?: string | undefined
+  parent?: string | null | undefined
   space?: string | undefined
   /** `YYYY-MM-DD`, inclusive: only tasks due on or before it. */
   dueBefore?: string | undefined
@@ -98,6 +119,7 @@ export interface TaskInput {
   recur?: string | null | undefined
   project?: string | null | undefined
   section?: string | null | undefined
+  parent?: string | null | undefined
   labels?: string[] | undefined
   assignee?: string | null | undefined
   order?: number | null | undefined
@@ -120,6 +142,11 @@ interface TaskRecord {
   id: string
   blobOid: string
   fm: TaskFrontmatter
+}
+
+interface FamilySnapshot {
+  treeOid: string | null
+  tasks: Array<{ record: TaskRecord; content: string; notes: string }>
 }
 
 type TasksGit = Pick<GitStore, 'readFile' | 'commit' | 'readBlobText' | 'readDirectorySnapshot'>
@@ -248,6 +275,8 @@ function toView(
     recur: fm.recur ?? null,
     project: fm.project ?? null,
     section: fm.section ?? null,
+    parent: fm.parent ?? null,
+    completionId: typeof fm.completion_id === 'string' ? fm.completion_id : null,
     labels: fm.labels ?? [],
     assignee: fm.assignee?.toLowerCase() ?? null,
     createdBy: fm.created_by.toLowerCase(),
@@ -312,14 +341,15 @@ export class Tasks {
     const limit = Math.min(Math.max(Math.trunc(filter.limit ?? MAX_TASK_LIST), 1), MAX_TASK_LIST)
     const matching = filter.q?.trim() ? this.#searchPaths(filter.q, scope) : null
 
-    const views = this.#records(scope)
+    const all = this.#records(scope).map((r) => toView(r, '', principal, personal))
+    const views = all
       .filter((r) => matching === null || matching.has(`${r.space}\n${r.path}`))
-      .map((r) => toView(r, '', principal, personal))
       .filter((t) => {
         if (status !== 'all' && t.status !== status) return false
         if (filter.mine && !t.mine) return false
         // An empty project is "no project" (the Inbox).
         if (filter.section !== undefined && (t.section ?? '') !== filter.section) return false
+        if (filter.parent !== undefined && (t.parent ?? '') !== (filter.parent ?? '')) return false
         if (filter.project !== undefined && t.project !== (filter.project || null)) return false
         if (filter.dueBefore && (t.due === null || t.due.slice(0, 10) > filter.dueBefore)) {
           return false
@@ -342,20 +372,41 @@ export class Tasks {
       .slice(0, limit)
 
     const bySpace = new Map<string, string[]>()
-    for (const t of views) bySpace.set(t.space, [...(bySpace.get(t.space) ?? []), t.path])
+    const selected = new Set(views.filter((t) => !t.parent).map((t) => `${t.space}/${t.id}`))
+    const children = all.filter((t) => t.parent && selected.has(`${t.space}/${t.parent}`))
+    for (const t of [...views, ...children])
+      bySpace.set(t.space, [...(bySpace.get(t.space) ?? []), t.path])
     const bodies = new Map<string, string>()
     for (const [space, paths] of bySpace) {
       for (const [path, body] of this.#index.bodies(space, paths)) {
         bodies.set(`${space}\n${path}`, body)
       }
     }
-    return views.map((t) => ({ ...t, notes: notesOf(bodies.get(`${t.space}\n${t.path}`) ?? '') }))
+    const noted = (t: TaskView): TaskView => ({
+      ...t,
+      notes: notesOf(bodies.get(`${t.space}\n${t.path}`) ?? ''),
+    })
+    return views.map((t) => ({
+      ...noted(t),
+      subtasks: children
+        .filter((child) => child.space === t.space && child.parent === t.id)
+        .sort(
+          (a, b) =>
+            (a.order ?? Date.parse(a.created) / 1000) - (b.order ?? Date.parse(b.created) / 1000) ||
+            a.id.localeCompare(b.id),
+        )
+        .map(noted),
+    }))
   }
 
   async get(principal: Principal, space: string, id: string): Promise<TaskView> {
     this.#assertAccess(principal, space)
     const file = await this.#read(space, id)
-    return toView(file.record, file.notes, principal, await this.#personal(principal))
+    const view = toView(file.record, file.notes, principal, await this.#personal(principal))
+    return {
+      ...view,
+      subtasks: view.parent ? [] : await this.list(principal, { space, parent: id, status: 'all' }),
+    }
   }
 
   async #sectionFile(space: string, path: string, ref = 'HEAD') {
@@ -457,6 +508,7 @@ export class Tasks {
           guards,
           unchanged: { path, blobOid: revision },
           message: 'tasks: arrange sections',
+          sectionCatalog: false,
           via: undefined,
         })
     }
@@ -614,6 +666,8 @@ export class Tasks {
     this.#assertAssignable(space, assignee, principal)
     const today = localNow(this.#now(), input.tz ?? 'UTC').date
     const fields = this.#fields(principal, input, null, today)
+    const snapshot = input.parent ? await this.#familySnapshot(space) : null
+    if (snapshot) Object.assign(fields, this.#parentFields(snapshot, '', input.parent, input))
     const file = newTaskFile({
       ...(fields as Omit<NewTask, 'createdBy' | 'title'>),
       title: input.title,
@@ -627,6 +681,7 @@ export class Tasks {
       verb: 'create',
       title,
       via,
+      ...(snapshot ? { guards: [{ path: 'tasks', blobOid: snapshot.treeOid }] } : {}),
     })
     return this.#viewOf(principal, space, file.path, file.text, result)
   }
@@ -639,6 +694,7 @@ export class Tasks {
       space?: string | undefined
       project?: string | undefined
       section?: string | undefined
+      parent?: string | null | undefined
       source?: TaskSource | undefined
       notes?: string | undefined
     },
@@ -658,6 +714,7 @@ export class Tasks {
         recur: parsed.recur,
         project: parsed.project ?? input.project,
         section: parsed.section ?? input.section,
+        parent: input.parent,
         labels: parsed.labels,
         assignee: parsed.assignee,
         tz: input.tz,
@@ -687,34 +744,44 @@ export class Tasks {
     const today = localNow(this.#now(), tz ?? 'UTC').date
     const fieldPatch: TaskPatch = { ...patch, ...(tz ? { tz } : {}) }
     let base: { title: string; notes: string } | null | undefined
-    return this.#edit(principal, space, id, 'edit', via, async (cur, blobOid) => {
-      if (opts.baseBlobOid && opts.baseBlobOid !== blobOid && touchesText(patch)) {
-        base ??= await this.#textAt(space, opts.baseBlobOid)
-        const titleChanged = patch.title !== undefined && base?.title !== cur.fm.title
-        const notesChanged = patch.notes !== undefined && base?.notes !== cur.notes
-        if (base === null || titleChanged || notesChanged) {
-          throw new HotsauceError(
-            'conflict',
-            'Someone else changed this task’s title or notes; reload to see theirs',
-          )
+    return this.#edit(
+      principal,
+      space,
+      id,
+      'edit',
+      via,
+      async (cur, blobOid) => {
+        if (opts.baseBlobOid && opts.baseBlobOid !== blobOid && touchesText(patch)) {
+          base ??= await this.#textAt(space, opts.baseBlobOid)
+          const titleChanged = patch.title !== undefined && base?.title !== cur.fm.title
+          const notesChanged = patch.notes !== undefined && base?.notes !== cur.notes
+          if (base === null || titleChanged || notesChanged) {
+            throw new HotsauceError(
+              'conflict',
+              'Someone else changed this task’s title or notes; reload to see theirs',
+            )
+          }
         }
-      }
-      const fields = this.#fields(principal, fieldPatch, cur.fm, today)
-      // `tz` is the member's zone. It becomes the task's only with a timed due: one this patch
-      // sets (in #fields), or the task's own timed due that has no zone yet.
-      if (!('due' in fields) && tz && cur.fm.due && isTimed(cur.fm.due) && !cur.fm.tz) {
-        fields.tz = tz
-      }
-      const assignee =
-        'assignee' in fields ? (fields.assignee as string | undefined) : cur.fm.assignee
-      this.#assertAssignable(space, assignee, principal)
-      let text = patchFrontmatter(cur.content, fields)
-      if (patch.notes !== undefined && notesOf(patch.notes) !== cur.notes) {
-        const { body } = parseFrontmatter(text)
-        text = text.slice(0, text.length - body.length) + bodyFor(patch.notes)
-      }
-      return text === cur.content ? null : text
-    })
+        const fields = this.#fields(principal, fieldPatch, cur.fm, today)
+        // `tz` is the member's zone. It becomes the task's only with a timed due: one this patch
+        // sets (in #fields), or the task's own timed due that has no zone yet.
+        if (!('due' in fields) && tz && cur.fm.due && isTimed(cur.fm.due) && !cur.fm.tz) {
+          fields.tz = tz
+        }
+        const assignee =
+          'assignee' in fields ? (fields.assignee as string | undefined) : cur.fm.assignee
+        this.#assertAssignable(space, assignee, principal)
+        let text = patchFrontmatter(cur.content, fields)
+        if (patch.notes !== undefined && notesOf(patch.notes) !== cur.notes) {
+          const { body } = parseFrontmatter(text)
+          text = text.slice(0, text.length - body.length) + bodyFor(patch.notes)
+        }
+        return text === cur.content ? null : text
+      },
+      patch.parent !== undefined || patch.project !== undefined || patch.section !== undefined
+        ? patch
+        : undefined,
+    )
   }
 
   /**
@@ -732,34 +799,156 @@ export class Tasks {
     assertTimeZone(opts.tz)
     const now = this.#now()
     const today = localNow(now, opts.tz).date
-    let changed = false
-    const view = await this.#edit(principal, space, id, 'complete', via, async (cur) => {
-      if (cur.fm.status === 'done') return null
-      changed = true
-      const next = cur.fm.recur ? nextDue(cur.fm.recur, cur.fm.due, today) : null
-      return patchFrontmatter(
-        cur.content,
-        next
-          ? { due: next }
-          : { status: 'done', completed: isoNow(now), completed_by: principal.email.toLowerCase() },
-      )
+    let sources: Array<TaskSource | null> = []
+    await this.#writeFamily(principal, space, id, 'complete', via, (snapshot, root) => {
+      sources = []
+      if (root.record.fm.status === 'done') return []
+      const token = newId()
+      const next = root.record.fm.recur
+        ? nextDue(root.record.fm.recur, root.record.fm.due, today)
+        : null
+      const family = [root, ...snapshot.tasks.filter((t) => t.record.fm.parent === id)]
+      const changes: Array<{ path: string; content: string | null }> = []
+      const undo: z.infer<typeof CompletionRecord> = { task: id, changes: [] }
+      for (const file of family) {
+        const fm = file.record.fm
+        const fields: Record<string, unknown> =
+          file === root && next
+            ? { due: next }
+            : next
+              ? { status: 'open', completed: undefined, completed_by: undefined }
+              : fm.status === 'open'
+                ? {
+                    status: 'done',
+                    completed: isoNow(now),
+                    completed_by: principal.email.toLowerCase(),
+                  }
+                : {}
+        if (!Object.entries(fields).some(([key, value]) => (fm[key] ?? null) !== (value ?? null)))
+          continue
+        fields.completion_id = token
+        const content = patchFrontmatter(file.content, fields)
+        const afterFm = parseFrontmatter(content).data
+        const before: Record<string, string | null> = {}
+        const after: Record<string, string | null> = {}
+        for (const key of COMPLETION_KEYS) {
+          const a = typeof fm[key] === 'string' ? (fm[key] as string) : null
+          const b = typeof afterFm[key] === 'string' ? (afterFm[key] as string) : null
+          if (a !== b) {
+            before[key] = a
+            after[key] = b
+          }
+        }
+        undo.changes.push({ id: file.record.id, before, after } as z.infer<
+          typeof CompletionRecord
+        >['changes'][number])
+        changes.push({ path: file.record.path, content })
+        if (fields.status === 'done' || file === root) sources.push(fm.source ?? null)
+      }
+      if (changes.length)
+        changes.push({
+          path: `.hearth/tasks/completions/${token}.json`,
+          content: `${JSON.stringify(undo)}\n`,
+        })
+      return changes
     })
-    if (changed) await this.#tickMeetingItem(principal, view.source)
-    return view
+    for (const source of sources) await this.#tickMeetingItem(principal, source)
+    return this.get(principal, space, id)
+  }
+
+  /** Reverts only fields changed by this completion, without overwriting newer edits. */
+  async undoCompletion(
+    principal: Principal,
+    space: string,
+    id: string,
+    token: string,
+    via?: string,
+  ): Promise<TaskView> {
+    this.#assertAccess(principal, space)
+    if (!TASK_ID.test(token)) throw new HotsauceError('bad_request', 'Invalid completion')
+    const file = await this.#sectionFile(space, `.hearth/tasks/completions/${token}.json`)
+    const parsed = CompletionRecord.safeParse(file ? JSON.parse(file.content) : null)
+    if (!parsed.success || parsed.data.task !== id)
+      throw new HotsauceError('conflict', 'That completion is no longer available')
+    const operation = parsed.data
+    const sources: Array<TaskSource | null> = []
+    await this.#writeFamily(principal, space, id, 'reopen', via, (snapshot, root) => {
+      sources.length = 0
+      if (root.record.fm.completion_id !== token)
+        throw new HotsauceError('conflict', 'This task changed after completing it')
+      const changes: Array<{ path: string; content: string | null }> = []
+      for (const previous of operation.changes) {
+        const current = snapshot.tasks.find((t) => t.record.id === previous.id)
+        if (!current || (previous.id !== id && current.record.fm.parent !== id)) continue
+        const matches = Object.entries(previous.after).every(
+          ([key, value]) => (current.record.fm[key] ?? null) === value,
+        )
+        if (!matches) {
+          if (previous.id === id)
+            throw new HotsauceError('conflict', 'This task changed after completing it')
+          continue
+        }
+        const fields = Object.fromEntries(
+          Object.entries(previous.before).map(([key, value]) => [key, value ?? undefined]),
+        )
+        changes.push({
+          path: current.record.path,
+          content: patchFrontmatter(current.content, fields),
+        })
+        if (previous.before.status === 'open') sources.push(current.record.fm.source ?? null)
+      }
+      if (
+        root.record.fm.parent &&
+        operation.changes.some((c) => c.id === id && c.before.status === 'open')
+      ) {
+        const parent = snapshot.tasks.find((t) => t.record.id === root.record.fm.parent)
+        if (parent?.record.fm.status === 'done')
+          changes.push({
+            path: parent.record.path,
+            content: patchFrontmatter(parent.content, {
+              status: 'open',
+              completed: undefined,
+              completed_by: undefined,
+              completion_id: undefined,
+            }),
+          })
+      }
+      return changes
+    })
+    for (const source of sources) await this.#tickMeetingItem(principal, source, 'reopen')
+    return this.get(principal, space, id)
   }
 
   async reopen(principal: Principal, space: string, id: string, via?: string): Promise<TaskView> {
     this.#assertAccess(principal, space)
+    const existing = await this.#read(space, id)
+    const token = existing.record.fm.completion_id
+    if (existing.record.fm.status === 'done' && typeof token === 'string' && TASK_ID.test(token)) {
+      const saved = await this.#sectionFile(space, `.hearth/tasks/completions/${token}.json`)
+      const parsed = CompletionRecord.safeParse(saved ? JSON.parse(saved.content) : null)
+      if (parsed.success && parsed.data.task === id)
+        return this.undoCompletion(principal, space, id, token, via)
+    }
     let changed = false
-    const view = await this.#edit(principal, space, id, 'reopen', via, async (cur) => {
-      if (cur.fm.status === 'open') return null
-      changed = true
-      return patchFrontmatter(cur.content, {
+    await this.#writeFamily(principal, space, id, 'reopen', via, (snapshot, root) => {
+      changed = root.record.fm.status === 'done'
+      if (!changed) return []
+      const fields = {
         status: 'open',
         completed: undefined,
         completed_by: undefined,
-      })
+        completion_id: undefined,
+      }
+      const changes = [{ path: root.record.path, content: patchFrontmatter(root.content, fields) }]
+      const parent = snapshot.tasks.find((t) => t.record.id === root.record.fm.parent)
+      if (parent?.record.fm.status === 'done')
+        changes.push({
+          path: parent.record.path,
+          content: patchFrontmatter(parent.content, fields),
+        })
+      return changes
     })
+    const view = await this.get(principal, space, id)
     // A recurring task's line was ticked by an earlier completion, not this one: leave it.
     if (changed && !view.recur) await this.#tickMeetingItem(principal, view.source, 'reopen')
     return view
@@ -768,7 +957,28 @@ export class Tasks {
   /** Moves the task to `.trash/<YYYY-MM-DD>/tasks/<id>.md`, like deleting a doc. */
   async remove(principal: Principal, space: string, id: string, via?: string): Promise<void> {
     this.#assertAccess(principal, space)
-    await this.#trash(principal, space, id, 'delete', via)
+    const day = isoNow(this.#now()).slice(0, 10)
+    await this.#writeFamily(principal, space, id, 'delete', via, async (snapshot, root) => {
+      const family = [root, ...snapshot.tasks.filter((t) => t.record.fm.parent === id)]
+      const changes: Array<{ path: string; content: string | null }> = []
+      for (const file of family) {
+        let trash = `${SPACE_LAYOUT.trash}/${day}/${file.record.path}`
+        if (await this.#exists(space, trash))
+          trash = `${SPACE_LAYOUT.trash}/${day}-${newId()}/${file.record.path}`
+        changes.push(
+          { path: file.record.path, content: null },
+          { path: trash, content: file.content },
+        )
+      }
+      changes.push(
+        ...commentRemovals(
+          this.#index,
+          space,
+          family.map((t) => t.record.path),
+        ),
+      )
+      return changes
+    })
   }
 
   /** One commit per space: the task is added to `toSpace`, then trashed where it was. */
@@ -784,6 +994,12 @@ export class Tasks {
     if (toSpace === space) return this.get(principal, space, id)
     const path = taskPath(id)
     const file = await this.#read(space, id)
+    const family = await this.#familySnapshot(space)
+    if (file.record.fm.parent || family.tasks.some((t) => t.record.fm.parent === id))
+      throw new HotsauceError(
+        'bad_request',
+        'Make the subtasks separate tasks before moving this task to another space',
+      )
     this.#assertAssignable(toSpace, file.record.fm.assignee, principal)
     if (await this.#exists(toSpace, path)) {
       throw new HotsauceError('conflict', `A task with id ${id} is already in ${toSpace}`)
@@ -812,6 +1028,167 @@ export class Tasks {
   }
 
   /** Commits new task files (an import) in one commit. */
+  async importTasks(
+    principal: Principal,
+    space: string,
+    rows: ImportedTask[],
+  ): Promise<ImportResult> {
+    this.#assertAccess(principal, space)
+    const allImported = await this.importedRefs(principal, 'todoist')
+    for (let attempt = 1; ; attempt++) {
+      const snapshot = await this.#familySnapshot(space)
+      const existing = new Map(
+        snapshot.tasks
+          .filter((t) => t.record.fm.source?.from === 'todoist' && t.record.fm.source.ref)
+          .map((t) => [t.record.fm.source?.ref ?? '', t]),
+      )
+      const incoming = new Map<string, ImportedTask>()
+      const ids = new Map([...existing].map(([ref, t]) => [ref, t.record.id]))
+      for (const row of rows) {
+        const ref = row.source.ref
+        if (!ref)
+          throw new HotsauceError('bad_request', 'An imported task needs a source reference')
+        if (incoming.has(ref))
+          throw new HotsauceError('bad_request', 'Duplicate imported task reference')
+        if (allImported.has(ref) && !existing.has(ref)) continue
+        incoming.set(ref, row)
+        if (!ids.has(ref)) ids.set(ref, newId())
+      }
+      const parentOf = (ref: string): string | undefined => {
+        const seen = new Set([ref])
+        let parentRef = incoming.get(ref)?.parentRef
+        let parentId: string | undefined
+        while (parentRef) {
+          if (seen.has(parentRef))
+            throw new HotsauceError('bad_request', 'Imported tasks contain a parent cycle')
+          seen.add(parentRef)
+          parentId = ids.get(parentRef)
+          if (!parentId) return undefined
+          const row = incoming.get(parentRef)
+          if (row) parentRef = row.parentRef
+          else {
+            const prior = existing.get(parentRef)
+            return prior?.record.fm.parent ?? parentId
+          }
+        }
+        return parentId
+      }
+      const desired = new Map<
+        string,
+        { row: ImportedTask; parent: string | undefined; fm: TaskFrontmatter; text: string }
+      >()
+      for (const [ref, row] of incoming) {
+        const file = newTaskFile({
+          ...row,
+          id: ids.get(ref),
+          createdBy: principal.email,
+          created: existing.get(ref)?.record.fm.created ?? isoNow(this.#now()),
+        })
+        const fm = parseTask(parseFrontmatter(file.text).data)
+        if (!fm) throw new HotsauceError('bad_request', 'Invalid imported task')
+        desired.set(ref, { row, parent: parentOf(ref), fm, text: file.text })
+      }
+      const desiredById = new Map([...desired.values()].map((d) => [d.fm.id, d]))
+      let imported = 0
+      let updated = 0
+      const projects = new Set<string>()
+      const changes: Array<{ path: string; content: string | null }> = []
+      for (const [ref, next] of desired) {
+        const prior = existing.get(ref)
+        const parent = next.parent
+          ? (desiredById.get(next.parent)?.fm ??
+            snapshot.tasks.find((t) => t.record.id === next.parent)?.record.fm)
+          : undefined
+        const fields: Record<string, unknown> = { parent: next.parent }
+        for (const key of [
+          'title',
+          'priority',
+          'due',
+          'tz',
+          'recur',
+          'project',
+          'section',
+          'labels',
+          'assignee',
+          'source',
+        ] as const)
+          fields[key] = next.fm[key]
+        if (parent) {
+          fields.project = parent.project
+          fields.section = parent.section
+        }
+        let content = patchFrontmatter(prior?.content ?? next.text, fields)
+        if (prior) {
+          const body = parseFrontmatter(content).body
+          content = content.slice(0, content.length - body.length) + bodyFor(next.row.notes ?? '')
+        }
+        if (content === prior?.content) continue
+        changes.push({ path: taskPath(next.fm.id), content })
+        if (prior) updated++
+        else imported++
+        if (fields.project) projects.add(String(fields.project))
+      }
+      // Reimports can move a parent without including all its children. Keep those children
+      // attached in the same project/section; a newly open child reopens a completed parent.
+      const finalFiles = new Map(snapshot.tasks.map((t) => [t.record.path, t.content]))
+      for (const change of changes)
+        if (change.content !== null) finalFiles.set(change.path, change.content)
+      const finalTasks = new Map<string, { path: string; content: string; fm: TaskFrontmatter }>(
+        [...finalFiles].flatMap(([path, content]) => {
+          const fm = parseTask(parseFrontmatter(content).data)
+          return fm ? [[fm.id, { path, content, fm }] as const] : []
+        }),
+      )
+      const replace = (path: string, content: string) => {
+        const prior = changes.find((c) => c.path === path)
+        if (prior) prior.content = content
+        else changes.push({ path, content })
+      }
+      for (const child of finalTasks.values()) {
+        if (!child.fm.parent) continue
+        const parent = finalTasks.get(child.fm.parent)
+        if (!parent || parent.fm.parent)
+          throw new HotsauceError('bad_request', 'Subtasks can only be one level deep')
+        if (child.fm.project !== parent.fm.project || child.fm.section !== parent.fm.section) {
+          child.content = patchFrontmatter(child.content, {
+            project: parent.fm.project,
+            section: parent.fm.section,
+          })
+          replace(child.path, child.content)
+        }
+        if (child.fm.status === 'open' && parent.fm.status === 'done') {
+          parent.content = patchFrontmatter(parent.content, {
+            status: 'open',
+            completed: undefined,
+            completed_by: undefined,
+            completion_id: undefined,
+          })
+          parent.fm.status = 'open'
+          replace(parent.path, parent.content)
+        }
+      }
+      if (!changes.length) return { imported: 0, skipped: rows.length, projects: [] }
+      try {
+        await this.#commit(principal, space, {
+          changes,
+          guards: [{ path: 'tasks', blobOid: snapshot.treeOid }],
+          message: `tasks: import ${imported + updated} from Todoist`,
+          via: undefined,
+        })
+        return {
+          imported,
+          skipped: rows.length - imported - updated,
+          ...(updated ? { updated } : {}),
+          projects: [...projects].sort((a, b) => a.localeCompare(b)),
+        }
+      } catch (err) {
+        if (!(err instanceof HotsauceError && err.code === 'conflict') || attempt >= WRITE_ATTEMPTS)
+          throw err
+      }
+    }
+  }
+
+  /** Commits new task files (a reviewed voice capture) in one commit. */
   async addMany(
     principal: Principal,
     space: string,
@@ -848,6 +1225,90 @@ export class Tasks {
 
   async #personal(principal: Principal): Promise<Set<string>> {
     return personalOf(await this.#spaces.visibleSpaces(principal))
+  }
+
+  async #familySnapshot(space: string): Promise<FamilySnapshot> {
+    const snapshot = await this.#git.readDirectorySnapshot(space, 'tasks')
+    const tasks: FamilySnapshot['tasks'] = []
+    for (const file of snapshot.files) {
+      const id = taskIdOf(file.path)
+      if (!id) continue
+      try {
+        const parsed = parseFrontmatter(file.content)
+        const fm = parseTask(parsed.data)
+        if (fm)
+          tasks.push({
+            content: file.content,
+            notes: notesOf(parsed.body),
+            record: { space, path: file.path, id, blobOid: file.blobOid, fm },
+          })
+      } catch (err) {
+        if (!(err instanceof FrontmatterError)) throw err
+      }
+    }
+    return { treeOid: snapshot.treeOid, tasks }
+  }
+
+  #familyFile(snapshot: FamilySnapshot, id: string) {
+    const file = snapshot.tasks.find((t) => t.record.id === id)
+    if (!file) throw new HotsauceError('not_found', 'That task is not available')
+    return file
+  }
+
+  async #writeFamily(
+    principal: Principal,
+    space: string,
+    id: string,
+    verb: string,
+    via: string | undefined,
+    edit: (
+      snapshot: FamilySnapshot,
+      root: FamilySnapshot['tasks'][number],
+    ) =>
+      | Array<{ path: string; content: string | null }>
+      | Promise<Array<{ path: string; content: string | null }>>,
+  ): Promise<void> {
+    this.#assertAccess(principal, space)
+    for (let attempt = 1; ; attempt++) {
+      const snapshot = await this.#familySnapshot(space)
+      const root = this.#familyFile(snapshot, id)
+      const changes = await edit(snapshot, root)
+      if (!changes.length) return
+      try {
+        await this.#commit(principal, space, {
+          changes,
+          verb,
+          title: root.record.fm.title,
+          via,
+          guards: [{ path: 'tasks', blobOid: snapshot.treeOid }],
+        })
+        return
+      } catch (err) {
+        if (!(err instanceof HotsauceError && err.code === 'conflict') || attempt >= WRITE_ATTEMPTS)
+          throw err
+      }
+    }
+  }
+
+  #parentFields(
+    snapshot: FamilySnapshot,
+    id: string,
+    parent: string | null | undefined,
+    input: TaskPatch,
+  ): Record<string, unknown> {
+    if (!parent) return {}
+    if (!TASK_ID.test(parent)) throw new HotsauceError('bad_request', 'Invalid parent task id')
+    if (parent === id || snapshot.tasks.some((t) => t.record.fm.parent === id))
+      throw new HotsauceError('bad_request', 'Subtasks can only be one level deep')
+    const target = this.#familyFile(snapshot, parent).record.fm
+    if (target.parent) throw new HotsauceError('bad_request', 'Subtasks can only be one level deep')
+    if (target.status === 'done')
+      throw new HotsauceError('bad_request', 'Reopen the parent before adding a subtask')
+    if (input.project !== undefined && (input.project?.trim() || undefined) !== target.project)
+      throw new HotsauceError('bad_request', 'A subtask uses its parent’s project')
+    if (input.section !== undefined && (input.section?.trim() || undefined) !== target.section)
+      throw new HotsauceError('bad_request', 'Move the parent to change its section')
+    return { parent, project: target.project, section: target.section }
   }
 
   #records(spaces: Space[]): TaskRecord[] {
@@ -976,6 +1437,11 @@ export class Tasks {
         throw new HotsauceError('bad_request', 'Invalid section')
       f.section = section || undefined
     }
+    if (input.parent !== undefined) {
+      if (input.parent && !TASK_ID.test(input.parent))
+        throw new HotsauceError('bad_request', 'Invalid parent task id')
+      f.parent = input.parent || undefined
+    }
     if (input.labels !== undefined) {
       const labels = [...new Set(input.labels.map((l) => l.trim()).filter(Boolean))]
       f.labels = labels.length > 0 ? labels : undefined
@@ -1001,9 +1467,11 @@ export class Tasks {
       cur: { content: string; fm: TaskFrontmatter; notes: string },
       blobOid: string,
     ) => Promise<string | null>,
+    relation?: TaskPatch,
   ): Promise<TaskView> {
     for (let attempt = 1; ; attempt++) {
-      const file = await this.#read(space, id)
+      const snapshot = relation ? await this.#familySnapshot(space) : null
+      const file = snapshot ? this.#familyFile(snapshot, id) : await this.#read(space, id)
       const cur = { content: file.content, fm: file.record.fm, notes: file.notes }
       let text: string | null
       try {
@@ -1015,16 +1483,42 @@ export class Tasks {
       if (text === null) {
         return toView(file.record, file.notes, principal, await this.#personal(principal))
       }
+      const changes = [{ path: file.record.path, content: text }]
+      if (snapshot) {
+        const fm = parseTask(parseFrontmatter(text).data)
+        if (!fm) throw new HotsauceError('bad_request', 'Invalid task')
+        const inherited = this.#parentFields(snapshot, id, fm.parent, relation ?? {})
+        text = patchFrontmatter(text, inherited)
+        changes[0] = { path: file.record.path, content: text }
+        const next = parseTask(parseFrontmatter(text).data)
+        if (next && !next.parent) {
+          for (const child of snapshot.tasks.filter((t) => t.record.fm.parent === id)) {
+            if (
+              child.record.fm.project === next.project &&
+              child.record.fm.section === next.section
+            )
+              continue
+            changes.push({
+              path: child.record.path,
+              content: patchFrontmatter(child.content, {
+                project: next.project,
+                section: next.section,
+              }),
+            })
+          }
+        }
+      }
       const title = parseTask(parseFrontmatter(text).data)?.title ?? cur.fm.title
       try {
-        const result = await this.#commit(principal, space, {
-          changes: [{ path: file.record.path, content: text }],
+        await this.#commit(principal, space, {
+          changes,
           verb,
           title,
           via,
           unchanged: { path: file.record.path, blobOid: file.record.blobOid },
+          ...(snapshot ? { guards: [{ path: 'tasks', blobOid: snapshot.treeOid }] } : {}),
         })
-        return this.#viewOf(principal, space, file.record.path, text, result)
+        return this.get(principal, space, id)
       } catch (err) {
         if (
           !(err instanceof HotsauceError && err.code === 'conflict') ||
@@ -1092,6 +1586,7 @@ export class Tasks {
       via: string | undefined
       unchanged?: { path: string; blobOid: string | null }
       guards?: Array<{ path: string; blobOid: string | null }>
+      sectionCatalog?: boolean
     },
   ): Promise<CommitResult> {
     const message = withVia(
@@ -1102,7 +1597,7 @@ export class Tasks {
     const guards = args.guards ?? []
     const changes = [...args.changes]
     // Add implicit sections in the same commit, including quick add and bulk imports.
-    if (!args.guards) {
+    if (args.sectionCatalog !== false) {
       const additions = new Map<string, Set<string>>()
       for (const change of changes) {
         if (!change.content || !taskIdOf(change.path)) continue

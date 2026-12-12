@@ -101,6 +101,8 @@ into tasks. Import from Todoist.
   <img src="docs/screenshots/tasks-light.webp" alt="Hotsauce Tasks: an inbox with due dates and a recurring task">
 </picture>
 
+Subtasks stay under their parent in List or Board, with progress and inline completion. Completing a parent completes its open children; Undo restores that completion. Repeating parents reopen their children for the next date.
+
 ### Notes
 
 Quick notes and checklists on colored cards, with labels, pins and an archive. Import from Google Keep.

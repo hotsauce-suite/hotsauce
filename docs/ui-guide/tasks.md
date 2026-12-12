@@ -29,6 +29,19 @@ Everyone in a Team project shares its sections. Your layout choice stays private
 Section changes appear in other open sessions without reloading. If someone changes the list
 while you rename or remove a section, the edit stops and refreshes the list so you can try again.
 
+## Use subtasks
+
+1. Open a task, type a name in **Add a subtask**, and press **Add**. Each subtask is a separate task, with its own notes, due date and assignee. There is one level of subtasks.
+2. In List or Board, the done/total button expands the children. Your browser remembers expanded families. Tick a child inline, or click its title to open it. In the parent’s detail, drag children by their grips to reorder them.
+3. In Inbox or a project List, select a row with {key:tasks.next} or {key:tasks.previous}, then press {key:tasks.indent} to make it a child of the preceding top-level task. {key:tasks.outdent} makes the selected child a separate task. Tab keeps moving focus normally when a control has focus.
+4. **Parent task** in task detail also attaches or detaches a child. Children follow their parent’s project and section. Make them separate tasks before changing between Personal and Team.
+5. Completing a parent completes its open children. **Undo** restores only the fields that completion changed, keeping later edits and children that were already done. Completing a repeating parent moves it to the next date and reopens its children.
+6. Today and Upcoming show a dated child on its own date. Undated children stay below a visible parent. Deleting a parent sends its children to the trash too.
+
+## Import subtasks from Todoist
+
+API imports resolve parent IDs even when children arrive first. Deeper Todoist families become one level under their top task. CSV indentation becomes parent relationships. Importing again updates matching tasks and adds new ones; tasks missing from that import remain here. CSV rows without an ID use a deterministic reference based on project, section, parent title and content, so renaming such a row is a new task.
+
 ## Set a due date
 
 - Select a task in the list, then press {key:tasks.dueToday} for today or {key:tasks.dueTomorrow} for tomorrow.

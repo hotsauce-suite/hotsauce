@@ -200,10 +200,10 @@ calendar, and the team's finished clips. A tool given anyone else's personal spa
 
 | Tool | What it does |
 | --- | --- |
-| `list_tasks` | Your tasks: open by due date, or done; by project, section (empty string for No section), space, due date or words |
-| `add_task` | Pass `section` or type it in quick add ("Send deck fri p2 #Board /Review") |
-| `update_task` | Change a task's title, notes, due date, repeat, priority, project, section (null clears it), labels or assignee |
-| `complete_task` | Tick a task off (a repeating one moves to its next date) |
+| `list_tasks` | Your tasks: open by due date, or done; by project, section (empty string for No section), parent (empty string for roots), space, due date or words; roots include subtasks |
+| `add_task` | Pass `parent` for a same-space top-level parent, or `section` (also available in quick add) ("Send deck fri p2 #Board /Review") |
+| `update_task` | Set or clear `parent`; children inherit project and section. Change a task's title, notes, due date, repeat, priority, project, section (null clears it), labels or assignee |
+| `complete_task` | Complete a task and its open children; a repeating parent advances its date and reopens children |
 | `list_waiting` | Who's waiting on you and whom you're waiting on: @mentions with no reply and assigned tasks still open, with workdays and which are ready to nudge |
 
 **Notes**

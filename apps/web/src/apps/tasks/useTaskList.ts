@@ -147,14 +147,7 @@ export function useTaskList(
   const upsert = useCallback(
     (key: string, task: TaskView | null) => {
       setServer((list) => {
-        const current = list ?? []
-        const rest = current.filter((t) => taskKey(t) !== key)
-        if (!task) return rest
-        const at = current.findIndex((t) => taskKey(t) === key)
-        if (at === -1) return [...rest, task]
-        const next = [...current]
-        next[at] = task
-        return next
+        return applyFamilyChange(list ?? [], key, task)
       })
     },
     [setServer],
@@ -197,12 +190,9 @@ export function useTaskList(
 
   const merged = useMemo(() => {
     if (server === null) return null
-    const byKey = new Map(server.map((t) => [taskKey(t), t] as const))
-    for (const [key, o] of overrides) {
-      if (o.task) byKey.set(key, o.task)
-      else byKey.delete(key)
-    }
-    return [...byKey.values()]
+    let rows = server
+    for (const [key, o] of overrides) rows = applyFamilyChange(rows, key, o.task)
+    return rows
   }, [server, overrides])
 
   const tasks = useMemo(() => {
@@ -214,7 +204,42 @@ export function useTaskList(
     )
   }, [merged, viewKey, today, now])
 
-  const find = useCallback((key: string) => merged?.find((t) => taskKey(t) === key), [merged])
+  const find = useCallback(
+    (key: string) =>
+      merged?.find((t) => taskKey(t) === key) ??
+      merged?.flatMap((t) => t.subtasks ?? []).find((t) => taskKey(t) === key),
+    [merged],
+  )
 
   return { tasks, error, reload: load, mutate, adopt, find }
+}
+
+/** Apply family responses and optimistic edits to both flat date rows and nested rows. */
+export function applyFamilyChange(
+  rows: TaskView[],
+  key: string,
+  task: TaskView | null,
+): TaskView[] {
+  const previous = rows.find((t) => taskKey(t) === key)
+  if (!task) {
+    const removed = new Set([key, ...(previous?.subtasks ?? []).map(taskKey)])
+    return rows
+      .filter((t) => !removed.has(taskKey(t)) && `${t.space}/${t.parent}` !== key)
+      .map((t) => ({ ...t, subtasks: (t.subtasks ?? []).filter((c) => !removed.has(taskKey(c))) }))
+  }
+  const children = new Map((task.subtasks ?? []).map((t) => [taskKey(t), t]))
+  let found = false
+  const next = rows.map((row) => {
+    if (taskKey(row) === key) {
+      found = true
+      return task
+    }
+    const changedChild = children.get(taskKey(row))
+    if (changedChild) return changedChild
+    if (row.parent) return row
+    const subtasks = (row.subtasks ?? []).filter((child) => taskKey(child) !== key)
+    if (task.parent === row.id && task.space === row.space) subtasks.push(task)
+    return { ...row, subtasks }
+  })
+  return found ? next : [...next, task]
 }

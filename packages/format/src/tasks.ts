@@ -54,6 +54,8 @@ export const TaskFrontmatter = z.looseObject({
   recur: optional(z.string()),
   project: optional(z.string()),
   section: optional(z.string()),
+  /** A same-space top-level task. Services validate membership and depth. */
+  parent: optional(z.string().refine(isId, 'Invalid parent task id')),
   labels: optional(z.array(z.string())),
   /** The member it's assigned to, by email. */
   assignee: optional(z.string()),
@@ -76,6 +78,7 @@ export interface NewTask {
   recur?: string | undefined
   project?: string | undefined
   section?: string | undefined
+  parent?: string | undefined
   labels?: string[] | undefined
   assignee?: string | undefined
   order?: number | undefined
@@ -101,6 +104,7 @@ export function newTaskFile(task: NewTask): { id: string; path: string; text: st
     recur: task.recur || undefined,
     project: task.project?.trim() || undefined,
     section: task.section?.trim() || undefined,
+    parent: task.parent || undefined,
     labels: task.labels && task.labels.length > 0 ? task.labels : undefined,
     assignee: task.assignee?.trim().toLowerCase() || undefined,
     created: task.created ?? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
