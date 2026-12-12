@@ -32,9 +32,22 @@ const Link = z.object({
 })
 type Link = z.infer<typeof Link>
 
+const Addresses = z.object({
+  /**
+   * The address the member's things are filed under (personal space, pins, settings...). The
+   * first address they were known by, kept for good even when they change address
+   * (docs/PLAN-member-addresses.md).
+   */
+  home: z.string(),
+  /** Their other addresses that could sign in here, verified, as their account last listed them. */
+  also: z.array(z.string()).default([]),
+})
+
 const State = z.object({
   /** Provider id → its link. */
   ids: z.record(z.string(), Link).default({}),
+  /** Member → every address that is them. */
+  addresses: z.record(z.string(), Addresses).default({}),
   /** Instances whose existing accounts were all recorded, and when. */
   listed: z.record(z.string(), z.string()).default({}),
 })
@@ -62,6 +75,7 @@ export class IdentityLedger {
     this.#file = opts.dataDir ? path.join(opts.dataDir, 'identities', 'identities.json') : null
     this.#log = opts.log ?? console.log
     this.#state = this.#read()
+    this.#backfillHomes()
   }
 
   /**
@@ -81,6 +95,8 @@ export class IdentityLedger {
     const email = who.email.toLowerCase()
     const known = this.#state.ids[authId]
     if (known) {
+      // The address their things were filed under before any change below.
+      if (!this.#state.addresses[known.member]) this.#setHome(known.member, known.email)
       const ids = { ...this.#state.ids }
       let changed = false
       // The same account under a rotated key: it is in this instance now.
@@ -116,6 +132,7 @@ export class IdentityLedger {
       linkedAt: now.toISOString(),
     }
     this.#write({ ...this.#state, ids: { ...this.#state.ids, [authId]: link } })
+    if (!this.#state.addresses[link.member]) this.#setHome(link.member, email)
     if (member !== null) {
       this.#log(`sign-in: ${email} has a new account id; kept as the same member`)
     } else if (Object.values(this.#state.listed).length > 0 && !this.wasListed(who.instance)) {
@@ -145,6 +162,46 @@ export class IdentityLedger {
     return best?.email ?? null
   }
 
+  /**
+   * The address this member's things are filed under, or null for a member this record doesn't
+   * know. It never changes, whatever their account's main address becomes.
+   */
+  homeOf(member: string): string | null {
+    return this.#state.addresses[member]?.home ?? null
+  }
+
+  /**
+   * Records the member's current addresses (verified, able to sign in here), so other members'
+   * mentions, requests and invites to any of them reach the same person.
+   */
+  noteAddresses(member: string, emails: readonly string[]): void {
+    const entry = this.#state.addresses[member]
+    if (!entry) return
+    const also = [...new Set(emails.map((e) => e.toLowerCase()))]
+      .filter((e) => e !== entry.home && matchable(e))
+      .sort()
+    if (also.join('\n') === [...entry.also].sort().join('\n')) return
+    this.#write({
+      ...this.#state,
+      addresses: { ...this.#state.addresses, [member]: { ...entry, also } },
+    })
+  }
+
+  /**
+   * The home address of the member this address belongs to (their home or one of their other
+   * addresses), or null when it is nobody's. An address on two members (one left it, the other
+   * took it) belongs to the one who listed it as theirs; a home always wins.
+   */
+  homeOfEmail(email: string): string | null {
+    const needle = email.trim().toLowerCase()
+    let other: string | null = null
+    for (const entry of Object.values(this.#state.addresses)) {
+      if (entry.home === needle) return entry.home
+      if (other === null && entry.also.includes(needle)) other = entry.home
+    }
+    return other
+  }
+
   /** How many members are recorded (logged at startup, so a move can be checked first). */
   memberCount(): number {
     return new Set(Object.values(this.#state.ids).map((l) => l.member)).size
@@ -170,6 +227,32 @@ export class IdentityLedger {
     })
   }
 
+  #setHome(member: string, email: string): void {
+    this.#write({
+      ...this.#state,
+      addresses: { ...this.#state.addresses, [member]: { home: email.toLowerCase(), also: [] } },
+    })
+  }
+
+  /**
+   * Members recorded before addresses were kept get their current address as their home. That
+   * is the address everything of theirs was filed under until then.
+   */
+  #backfillHomes(): void {
+    const missing = new Set(
+      Object.values(this.#state.ids)
+        .map((l) => l.member)
+        .filter((m) => !this.#state.addresses[m]),
+    )
+    if (missing.size === 0) return
+    const addresses = { ...this.#state.addresses }
+    for (const member of missing) {
+      const email = this.emailOf(member)
+      if (email !== null) addresses[member] = { home: email, also: [] }
+    }
+    this.#write({ ...this.#state, addresses })
+  }
+
   /** The member whose newest verified link carries this email, or null. */
   #memberWithEmail(email: string): string | null {
     let best: Link | null = null
@@ -182,12 +265,13 @@ export class IdentityLedger {
   }
 
   #read(): State {
-    if (!this.#file) return { ids: {}, listed: {} }
+    if (!this.#file) return { ids: {}, addresses: {}, listed: {} }
     let text: string
     try {
       text = readFileSync(this.#file, 'utf8')
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { ids: {}, listed: {} }
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT')
+        return { ids: {}, addresses: {}, listed: {} }
       throw err
     }
     try {

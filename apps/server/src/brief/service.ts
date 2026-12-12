@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 import { parseFrontmatter, parseTranscript, transcriptPathFor } from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
-import type { Authenticator, Principal } from '../auth/index.js'
+import { type Authenticator, memberEmails, type Principal } from '../auth/index.js'
 import type { Checkins } from '../checkins/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import type { Index } from '../index/index.js'
-import { matchesPerson } from '../meetings/list.js'
+import { matchesAnyPerson } from '../meetings/list.js'
 import type { LLM } from '../meetings/llm/types.js'
 import { zonedParts } from '../meetings/zoned-time.js'
 import type { SpaceService } from '../spaces/index.js'
@@ -304,9 +304,7 @@ export class AgentBriefs {
           .filter((f) => f.frontmatter?.type === 'meeting')
           // Their own meetings, and shared ones they were at.
           .filter(
-            (f) =>
-              space === personal ||
-              (principal.email !== '' && matchesPerson(f.frontmatter, principal.email)),
+            (f) => space === personal || matchesAnyPerson(f.frontmatter, memberEmails(principal)),
           )
           .map((f) => ({ ...f, time: Date.parse(String(f.frontmatter?.date ?? '')) })),
       )

@@ -1,7 +1,7 @@
 import type { WriteStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { newId, parseFrontmatter } from '@hotsauce/format'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
@@ -557,7 +557,7 @@ export class MeetingSessions {
 
   #owned(id: string, principal: Principal): Live {
     const live = this.#require(id)
-    if (live.meta.owner !== principal.email.toLowerCase()) {
+    if (!isMemberEmail(principal, live.meta.owner)) {
       throw new HotsauceError('forbidden', 'This meeting session belongs to someone else')
     }
     return live

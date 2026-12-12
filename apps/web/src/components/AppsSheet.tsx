@@ -14,6 +14,7 @@ import {
 } from '../apps/pins'
 import type { AppId } from '../apps/registry'
 import { openFeedback } from '../feedback/pageShot'
+import { shownEmail } from '../lib/myEmails'
 import { MusicPanel, musicStatus } from '../music/MusicPanel'
 import { useMusic } from '../music/useMusic'
 import { useSession } from '../state/session'
@@ -300,7 +301,11 @@ function AppsSheet({
           )}
 
           <div className="mt-3 flex flex-col gap-0.5 border-t border-ash/70 pt-2">
-            <AccountHeader name={principal?.name} email={principal?.email} />
+            <AccountHeader
+              name={principal?.name}
+              email={principal?.email}
+              shown={shownEmail(principal)}
+            />
             <MusicRow className={row} />
             <button
               type="button"

@@ -19,3 +19,11 @@
 - Do every step that changes nothing for users first (DNS, certificate, OAuth redirect, Turnstile, allowed email domains). Then the risky switch is one dialog, one key and one deploy.
 - A domain's DNS can sit in a different account from everything else. Find out which account owns the zone before planning steps that need it.
 
+
+## A member with more than one address
+
+- A Workspace rename changes everyone's address, but Clerk keeps the old one as the main address. Google's external account has the new address first, so that is the address to show.
+- Dozens of stores file things by `principal.email`. Changing what that field holds would have emptied personal spaces, pins and settings. Keep the stored key stable (the home address) and add a shown address and a list of addresses beside it.
+- Grep for `principal.email` compared with `===`, `!==` or `toLowerCase()`, and for `const me = principal.email`: those are the "is this them?" checks. Assignment and storage uses can stay.
+- Calendar attendees come from Google, so after a rename they carry the new address while everything Hotsauce wrote carries the old one. Meetings, briefings and prep all needed the list of addresses.
+- Integration tests can swap the authenticator: `createApp({ ...services, auth })` with a small fake that returns principals with several addresses.

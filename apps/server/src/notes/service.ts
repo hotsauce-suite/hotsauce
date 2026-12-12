@@ -19,7 +19,7 @@ import {
   patchFrontmatter,
   SPACE_LAYOUT,
 } from '@hotsauce/format'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { type CommitResult, formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import type { Index } from '../index/index.js'
@@ -399,7 +399,7 @@ export class Notes {
       if (
         space === TEAM_SPACE &&
         toSpace !== TEAM_SPACE &&
-        file.record.fm.created_by.toLowerCase() !== principal.email.toLowerCase()
+        !isMemberEmail(principal, file.record.fm.created_by)
       ) {
         throw new HotsauceError(
           'forbidden',

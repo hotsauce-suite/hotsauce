@@ -14,7 +14,7 @@ import {
   parseForYouState,
   serializeForYouState,
 } from '@hotsauce/format'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, memberEmails, type Principal } from '../auth/index.js'
 import { itemUrl } from '../comments/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore } from '../git/index.js'
@@ -82,19 +82,26 @@ export class ForYou {
     const state = space ? await this.#state(space) : { schema: 1 as const, items: {} }
     const names = await this.#d.names()
     const now = this.#now()
-    const me = principal.email.toLowerCase()
+    const mine = memberEmails(principal)
     const byItem = new Map<string, Array<{ fm: CommentFrontmatter; body: string; when: string }>>()
-    for (const row of this.#d.index.commentsMentioning(TEAM_SPACE, principal.email)) {
+    const seen = new Set<string>()
+    // Any of their addresses (docs/PLAN-member-addresses.md).
+    for (const row of mine.flatMap((e) => this.#d.index.commentsMentioning(TEAM_SPACE, e))) {
       const fm = CommentFrontmatter.safeParse(row.frontmatter ?? {})
-      if (!fm.success) continue
+      if (!fm.success || seen.has(fm.data.id)) continue
+      seen.add(fm.data.id)
       // Naming yourself isn't asking for your own attention.
-      if (fm.data.author.toLowerCase() === principal.email.toLowerCase()) continue
+      if (isMemberEmail(principal, fm.data.author)) continue
       const list = byItem.get(fm.data.item) ?? []
       // An edit that named them later counts from the edit, as its push did.
+      const named = mine
+        .map((e) => fm.data.named?.[e])
+        .filter((w): w is string => !!w)
+        .sort()[0]
       list.push({
         fm: fm.data,
         body: row.body.trim(),
-        when: fm.data.named?.[me] ?? fm.data.created,
+        when: named ?? fm.data.created,
       })
       byItem.set(fm.data.item, list)
     }

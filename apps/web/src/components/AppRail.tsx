@@ -33,6 +33,7 @@ import { GO_KEYS } from '../keyboard/catalog'
 import { useOnline } from '../lib/connection'
 import { HELP_DOCS } from '../lib/helpLinks'
 import { installedMacAppVersion, macVersionLabel } from '../lib/macAppVersion'
+import { shownEmail } from '../lib/myEmails'
 import { chooseTheme, currentTheme, customIdOf, type ThemeChoice } from '../lib/theme'
 import { MusicPanel, musicStatus } from '../music/MusicPanel'
 import { music } from '../music/player'
@@ -494,7 +495,7 @@ function AccountButton({
   }
   const principal = session.me?.principal
   const feedbackOn = useFeedbackEnabled()
-  const label = principal ? `Account: ${principal.email}` : 'Account'
+  const label = principal ? `Account: ${shownEmail(principal)}` : 'Account'
   // Outside the menu, so a pick still lands if the menu closed while the file dialog was open.
   const photos = usePhotoPicker()
   const tip = useRailTip({
@@ -540,7 +541,7 @@ function AccountButton({
         />
         {wide ? (
           <span className="min-w-0 flex-1 truncate text-sm font-medium">
-            {principal?.name || principal?.email || 'Account'}
+            {principal?.name || shownEmail(principal) || 'Account'}
           </span>
         ) : null}
       </button>
@@ -550,7 +551,12 @@ function AccountButton({
         <Menu anchor={anchor} onClose={close} label="Account">
           <PhotoPicker.Provider value={photos}>
             <div className="w-64" data-testid="account-menu-body">
-              <AccountHeader name={principal?.name} email={principal?.email} face />
+              <AccountHeader
+                name={principal?.name}
+                email={principal?.email}
+                shown={shownEmail(principal)}
+                face
+              />
               {photos.error ? (
                 <p
                   role="alert"
@@ -853,10 +859,14 @@ function Versions({ onOpen }: { onOpen: () => void }) {
 export function AccountHeader({
   name,
   email,
+  shown,
   face = false,
 }: {
   name: string | undefined
+  /** Their home address, which their face is filed under. */
   email: string | undefined
+  /** The address to show; defaults to `email`. */
+  shown?: string | undefined
   /** With the member's face beside their name, which they can change (the desktop menu). */
   face?: boolean
 }): ReactNode {
@@ -865,8 +875,12 @@ export function AccountHeader({
       {face ? <FaceButton name={name} email={email} /> : null}
       <div className="min-w-0">
         {name ? <p className="truncate text-sm font-medium text-ink">{name}</p> : null}
-        <p data-testid="account-email" className="truncate text-xs text-ink-faint" title={email}>
-          {email ?? ' '}
+        <p
+          data-testid="account-email"
+          className="truncate text-xs text-ink-faint"
+          title={shown ?? email}
+        >
+          {shown ?? email ?? ' '}
         </p>
       </div>
     </div>

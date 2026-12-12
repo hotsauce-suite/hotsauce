@@ -1,4 +1,4 @@
-import type { Principal } from '../../auth/index.js'
+import { memberEmails, type Principal } from '../../auth/index.js'
 import { HotsauceError } from '../../errors.js'
 import { type CalendarCache, PRIMARY } from './cache.js'
 import {
@@ -220,14 +220,14 @@ export class CalendarSync {
 }
 
 /** On a calendar other than primary, `self` is that calendar's owner: judge by the member. */
-function member(principal: Principal, calendarId: string): string | undefined {
-  return calendarId === PRIMARY ? undefined : principal.email
+function member(principal: Principal, calendarId: string): readonly string[] | undefined {
+  return calendarId === PRIMARY ? undefined : memberEmails(principal)
 }
 
 /** An incremental page's items as cache changes: kept events upserted, the rest removed. */
 export function changesOf(
   items: GoogleEvent[],
-  forMember?: string,
+  forMember?: string | readonly string[],
 ): { upserts: CalendarEvent[]; removals: string[] } {
   const upserts: CalendarEvent[] = []
   const removals: string[] = []

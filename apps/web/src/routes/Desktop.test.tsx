@@ -51,6 +51,30 @@ describe('/desktop/connect', () => {
     expect(asked).toBe(1)
   })
 
+  it('names the member by their newest address after a change (docs/PLAN-member-addresses.md A8)', async () => {
+    server.use(
+      http.get('/api/me', () =>
+        HttpResponse.json({
+          principal: {
+            userId: 'u1',
+            email: 'ada@old.test',
+            shownEmail: 'ada@new.test',
+            emails: ['ada@old.test', 'ada@new.test'],
+            name: 'Ada',
+            handle: 'ada',
+            isAdmin: false,
+          },
+          photo: null,
+          spaces: [],
+          settings: { idleCommitMs: 1000 },
+        }),
+      ),
+    )
+    renderAt(`/desktop/connect?state=${STATE}`, {})
+    expect(await screen.findByText('ada@new.test')).toBeInTheDocument()
+    expect(screen.queryByText('ada@old.test')).not.toBeInTheDocument()
+  })
+
   it('sends a signed-out member to sign in, then back here', async () => {
     const router = renderAt(`/desktop/connect?state=${STATE}`, { status: 'signed-out' })
     expect(await screen.findByText('sign-in page')).toBeInTheDocument()
