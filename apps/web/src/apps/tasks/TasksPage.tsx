@@ -900,8 +900,8 @@ export default function TasksPage() {
               ) : null}
 
               <p className="mt-10 hidden text-[0.72rem] text-ink-faint md:block">
-                q add · j/k move · x complete · Enter open · e edit · 1–4 priority · t today · m
-                tomorrow · Delete
+                q add · j/k move · Tab/Shift-Tab subtasks · x complete · Enter open · e edit · 1–4
+                priority · t today · m tomorrow · Delete
               </p>
             </ListPanel>
           </ListColumn>

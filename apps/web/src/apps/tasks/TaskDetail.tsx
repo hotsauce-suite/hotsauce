@@ -420,6 +420,9 @@ export function TaskDetail(props: TaskDetailProps) {
             onChange={(event) => props.onPatch({ parent: event.target.value || null })}
           >
             <option value="">No parent</option>
+            {task.parent && !(props.parentOptions ?? []).some((t) => t.id === task.parent) ? (
+              <option value={task.parent}>Current parent</option>
+            ) : null}
             {(props.parentOptions ?? [])
               .filter(
                 (t) =>

@@ -93,9 +93,9 @@ export function TaskRow({
         >
           <Icon name="grip" className="size-3.5" />
         </button>
-      ) : (
+      ) : !board && !nested ? (
         <span className="hidden w-3 shrink-0 sm:block" aria-hidden="true" />
-      )}
+      ) : null}
       {/* biome-ignore lint/a11y/useSemanticElements: a round, priority-colored checkbox. */}
       <button
         type="button"
@@ -180,7 +180,7 @@ export function TaskRow({
           {task.parent && !nested ? <span className="text-ink-faint">Subtask</span> : null}
         </span>
       </button>
-      {trailing}
+      {!board ? trailing : null}
       {task.assignee ? (
         <span
           title={assignee?.name ?? task.assignee}
@@ -190,6 +190,7 @@ export function TaskRow({
           {personInitials(task.assignee, assignee?.name)}
         </span>
       ) : null}
+      {board && trailing ? <div className="flex basis-full justify-end">{trailing}</div> : null}
       {children ? <div className="min-w-0 basis-full pl-5">{children}</div> : null}
     </li>
   )
