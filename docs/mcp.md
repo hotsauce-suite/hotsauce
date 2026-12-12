@@ -204,6 +204,7 @@ calendar, and the team's finished clips. A tool given anyone else's personal spa
 | `add_task` | Add a task in quick-add syntax ("Send deck fri p2 #Board") |
 | `update_task` | Change a task's title, notes, due date, repeat, priority, project, labels or assignee |
 | `complete_task` | Tick a task off (a repeating one moves to its next date) |
+| `list_waiting` | Who's waiting on you and whom you're waiting on: @mentions with no reply and assigned tasks still open, with workdays and which are ready to nudge |
 
 **Notes**
 

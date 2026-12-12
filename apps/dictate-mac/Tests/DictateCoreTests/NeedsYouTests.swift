@@ -11,7 +11,7 @@ import Testing
         calendar.timeZone = TimeZone(identifier: "America/New_York")!
         // 01:30 UTC on the 11th is still the 10th in New York.
         let now = Date(timeIntervalSince1970: 1_765_416_600)
-        #expect(NeedsYou.path(now: now, calendar: calendar) == "/api/needs-you?date=2025-12-10")
+        #expect(NeedsYou.path(now: now, calendar: calendar) == "/api/needs-you?date=2025-12-10&zone=America/New_York")
     }
 
     @Test func readsTheServersReply() {
@@ -37,6 +37,8 @@ import Testing
         #expect(line.hasPrefix("Task: "))
         #expect(line.hasSuffix("…"))
         #expect(line.count == "Task: ".count + NeedsYou.titleLimit)
+        let wait = NeedsYouItem(key: "wait:d1:a@x.test", kind: "waiting", title: "Budget", why: "Waiting on Alice for 4 workdays", url: "/docs/team/docs/budget.md")
+        #expect(NeedsYou.menuTitle(wait) == "Waiting: Budget")
         #expect(NeedsYou.heading(3) == "Needs you (3)")
         #expect(NeedsYou.heading(0) == "Nothing needs you right now")
     }

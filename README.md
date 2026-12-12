@@ -50,7 +50,7 @@ saved links and files as you, with the same permissions you have. History shows 
 The home page: a live clock, what's next and (if you turn it on) the weather up top, a 3D sky behind
 your greeting with the sun or moon and today's sunrise and sunset, then Needs you (everything
 waiting on you to act: things to sign, check-ins, tasks due, new form answers and @mentions, each
-with Done and Later, plus one quiet line of what teammates changed, shared and saved; the Mac app
+with Done and Later, and teammates who haven't replied to you in 3 workdays, with a Nudge button, plus one quiet line of what teammates changed, shared and saved; the Mac app
 shows its count on the Dock and in the menu bar), then tiles you
 arrange yourself. Out of the box they're your meetings for the day with one click to take notes, tasks
 due and overdue, to-dos from your meeting notes that aren't tasks yet, docs that changed since

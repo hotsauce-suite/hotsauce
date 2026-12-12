@@ -56,6 +56,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '1. Click a line in Needs you to open it.\n2. Press Done to take it off (a task is ticked off). Undo appears for a moment.\n3. Press Later → **Tomorrow at 9 AM** or **Next Monday at 9 AM** to hide it until then.\n4. Clear all clears the line about what teammates did this week.',
       },
       {
+        heading: 'Nudge someone who hasn’t replied',
+        body: 'When you @mention a teammate, or assign them a task, and they haven’t replied in 3 workdays, it comes back in Needs you as “Waiting on …”. A task with a due date comes back once the date has passed.\n\n1. Press **Nudge** on that line. It adds a polite comment that mentions them, so they get a notification.\n2. Or press Done to stop waiting on it, or Later to hide it until 9 AM tomorrow or next Monday.\n\nTo see everything waiting both ways, ask Ask “Who’s waiting on me?” (it’s a built-in recipe).',
+      },
+      {
         heading: 'Add a task for today',
         body: 'Use the box in the tasks tile (Add a task for today), or press {key:tasks.quickAdd}.',
       },

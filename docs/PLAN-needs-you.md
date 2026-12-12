@@ -62,4 +62,4 @@ Dock icon and menu bar icon, and lists the items at the top of its menu bar menu
   menu bar.
 
 ## Not now
-Email, chat messages, reminders for people waiting on the member (idea 2, its own thread).
+Email, chat messages. Reminders for people waiting on the member became `docs/PLAN-waiting.md`.

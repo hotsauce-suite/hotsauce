@@ -21,6 +21,7 @@ import type { Links } from '../links/index.js'
 import type { Sign } from '../sign/index.js'
 import { TEAM_SPACE } from '../spaces/index.js'
 import type { Tasks } from '../tasks/index.js'
+import type { Waiting } from '../waiting/index.js'
 
 const DAY_MS = 86_400_000
 /** How far back the updates line looks, at most. */
@@ -30,7 +31,7 @@ const HISTORY_COMMITS = 2_000
 /** Items per kind on the updates line. */
 export const UPDATES_LISTED = 20
 
-export type NeedsYouKind = 'sign' | 'checkin' | 'due' | 'form' | 'mention'
+export type NeedsYouKind = 'sign' | 'checkin' | 'due' | 'form' | 'mention' | 'waiting'
 
 export interface NeedsYouItem {
   /** What its marks are kept under: a mention's item id, or a Needs you key. */
@@ -45,6 +46,8 @@ export interface NeedsYouItem {
   at: string
   /** A repeating due task: Done moves it to its next date, so there is no Undo. */
   repeats?: boolean
+  /** A wait ready to nudge (docs/PLAN-waiting.md): the name of the person waited on. */
+  who?: string
 }
 
 export interface NeedsYouUpdate {
@@ -72,6 +75,7 @@ export interface NeedsYouDeps {
   forms: Pick<Forms, 'list'>
   clips: Pick<Clips, 'list'>
   links: Pick<Links, 'list'>
+  waiting: Pick<Waiting, 'list' | 'nudge'>
   git: Pick<GitStore, 'activity'>
   index: Pick<Index, 'listFiles' | 'getFile' | 'getSyncState'>
   /** Members' names now, by lowercase email. */
@@ -83,7 +87,7 @@ type Commits = Awaited<ReturnType<GitStore['activity']>>
 /** How long the team's history is reused even after new commits. */
 const HISTORY_TTL_MS = 60_000
 
-const ORDER: NeedsYouKind[] = ['sign', 'checkin', 'due', 'form', 'mention']
+const ORDER: NeedsYouKind[] = ['sign', 'checkin', 'due', 'form', 'mention', 'waiting']
 
 export class NeedsYou {
   readonly #d: NeedsYouDeps
@@ -101,16 +105,23 @@ export class NeedsYou {
     this.#now = deps.now ?? (() => new Date())
   }
 
-  /** `date` is the member's calendar date (from their device), for what is due. */
-  async list(principal: Principal, day: { date: string }): Promise<NeedsYouView> {
+  /**
+   * `date` is the member's calendar date (from their device), for what is due; `zone` their time
+   * zone, for how many workdays a wait has run (UTC when the device doesn't say).
+   */
+  async list(
+    principal: Principal,
+    day: { date: string; zone?: string | undefined },
+  ): Promise<NeedsYouView> {
     const now = this.#now()
     const me = principal.email.toLowerCase()
-    const [{ state, canMark }, mentions, due, checkins, names] = await Promise.all([
+    const [{ state, canMark }, mentions, due, checkins, names, waits] = await Promise.all([
       this.#d.forYou.marks(principal),
       this.#d.forYou.list(principal),
       this.#d.tasks.list(principal, { status: 'open', mine: true, dueBefore: day.date }),
       this.#d.checkins.due(principal),
       this.#d.names(),
+      this.#d.waiting.list(principal, day),
     ])
     const nameOf = (email: string) => names[email.toLowerCase()]?.name || email
     const items: NeedsYouItem[] = []
@@ -119,7 +130,7 @@ export class NeedsYou {
       if (standing.shown) items.push({ ...item, at: standing.at })
     }
     /** A key, or null for an odd name or id: that one item is left out, never the whole list. */
-    const keyOf = (kind: 'sign' | 'checkin' | 'due' | 'form', ...parts: string[]) => {
+    const keyOf = (kind: 'sign' | 'checkin' | 'due' | 'form' | 'wait', ...parts: string[]) => {
       try {
         return needsYouKey(kind, ...parts)
       } catch {
@@ -215,11 +226,35 @@ export class NeedsYou {
       })
     }
 
+    // Waits with no reply for 3 workdays (docs/PLAN-waiting.md R4): Nudge brings them back to life.
+    for (const w of waits) {
+      if (w.direction !== 'on_others' || !w.readyToNudge) continue
+      const key = keyOf('wait', w.item, w.who.email)
+      if (!key) continue
+      const long = w.due
+        ? `it was due ${shortDate(w.due.slice(0, 10))}`
+        : `for ${w.workdays} workdays`
+      add(
+        {
+          key,
+          kind: 'waiting',
+          title: w.title,
+          why: `Waiting on ${w.who.name}${w.due ? ',' : ''} ${long}${w.text ? `: ${w.text}` : ''}`,
+          url: w.url,
+          at: w.since,
+          who: w.who.name,
+        },
+        state.items[key],
+      )
+    }
+
     items.sort((a, b) => {
       const k = ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)
       if (k !== 0) return k
       // Due tasks keep the oldest first (already sorted); the rest are newest first.
       if (a.kind === 'due' || a.kind === 'sign' || a.kind === 'checkin') return 0
+      // The longest wait first.
+      if (a.kind === 'waiting') return a.at.localeCompare(b.at)
       return b.at.localeCompare(a.at)
     })
 
@@ -251,7 +286,24 @@ export class NeedsYou {
     } else {
       await this.#d.forYou.markKey(principal, key, req, titleOfKey(key))
     }
-    return this.list(principal, { date: opts.date })
+    return this.list(principal, { date: opts.date, zone: opts.zone })
+  }
+
+  /**
+   * Nudge on a wait (docs/PLAN-waiting.md R5): adds the polite reminder comment, so the wait starts
+   * over and leaves the list.
+   */
+  async nudge(
+    principal: Principal,
+    key: string,
+    day: { date: string; zone?: string | undefined },
+  ): Promise<NeedsYouView> {
+    const [kind, item, email, ...rest] = key.split(':')
+    if (kind !== 'wait' || !item || !email || rest.length > 0) {
+      throw new HotsauceError('bad_request', 'Only a wait can be nudged')
+    }
+    await this.#d.waiting.nudge(principal, item, email, day)
+    return this.list(principal, day)
   }
 
   /** Clear all: the updates line starts again from now. */
@@ -380,6 +432,8 @@ function titleOfKey(key: string): string {
       return 'form answers'
     case 'due':
       return 'a due task'
+    case 'wait':
+      return 'a wait'
     default:
       return 'an item'
   }

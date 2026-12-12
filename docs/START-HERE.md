@@ -230,7 +230,7 @@ file format and one sign-in. Closed-source products and GPL/AGPL projects gave i
 | --- | --- | --- |
 | **Granola** (closed) | Bot-free meeting notes written from your notes plus the transcript; templates; the call-detected card with one Take notes button; agent brief; Recipes; meeting prep; folders with suggestions; year in review ("Crunched"); the Mac app menu; an importer | Meetings, Today, Mac app (`PLAN-granola-calls`, `PLAN-recipes`, `PLAN-meeting-prep`, `PLAN-meeting-folders`, `PLAN-year-in-review`, `PLAN-mac-app-menu`) |
 | **Basecamp** (closed) | Automatic check-ins; comments with @mentions and one list of what's for you. Later candidates: a Tasks board view, project pages, hill charts, a Tasks calendar feed | Check-ins, comments, For you (`PLAN-checkins`, `PLAN-comments`) |
-| **Sunflower** (closed) | Needs you: one place for everything waiting on you. Queued next: who's waiting on me with nudges, catch me up, a daily edition | Today (`PLAN-needs-you`) |
+| **Sunflower** (closed) | Needs you: one place for everything waiting on you; who's waiting on me, with nudges. Queued next: catch me up, a daily edition | Today (`PLAN-needs-you`, `PLAN-waiting`) |
 | **Superwhisper** (closed) | Offline dictation with a downloadable open model, a send key, sound themes, quiet-mic warnings, fitting text to the cursor | Dictate (`PLAN-offline-speech-model`, `PLAN-dictate-send-and-sounds`, `PLAN-dictate-polish`) |
 | **Wispr Flow, Aqua Voice** (closed) | Dictation feel; their word-list exports import into ours | Dictate word lists |
 | **Omnivore** (AGPL, ideas only) | Clean page copy, reading position, highlights and notes, PDFs and papers | Links (`PLAN-links-*`) |

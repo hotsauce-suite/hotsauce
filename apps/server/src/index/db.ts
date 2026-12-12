@@ -180,6 +180,17 @@ export class Index {
   }
 
   /**
+   * Every comment in `space` on an item where `email` wrote a comment or was named in one, each with
+   * its body: what Who's waiting works out both directions from (docs/PLAN-waiting.md R11). One
+   * query over the index, no Git reads.
+   */
+  commentsAround(space: string, email: string): Array<FileRow & { body: string }> {
+    return this.#q.commentsAround
+      .all({ space, email: email.toLowerCase() })
+      .map((row) => ({ ...toFileRow(row), body: row.body }))
+  }
+
+  /**
    * The indexed body (the text after the frontmatter) of each of `paths` in `space` that is
    * indexed, keyed by path. One query, so a list of tasks shows its notes without a Git read each.
    */
@@ -370,6 +381,21 @@ function prepareStatements(db: Database.Database) {
         AND EXISTS (
           SELECT 1 FROM json_each(files.frontmatter, '$.mentions') m
           WHERE m.type = 'text' AND lower(m.value) = @email
+        )`),
+
+    commentsAround: db.prepare<{ space: string; email: string }, RawFileRow & { body: string }>(`
+      SELECT ${FILE_COLUMNS}, body FROM files
+      WHERE space = @space AND kind = 'comment'
+        AND json_extract(frontmatter, '$.item') IN (
+          SELECT json_extract(c.frontmatter, '$.item') FROM files c
+          WHERE c.space = @space AND c.kind = 'comment'
+            AND (
+              lower(json_extract(c.frontmatter, '$.author')) = @email
+              OR EXISTS (
+                SELECT 1 FROM json_each(c.frontmatter, '$.mentions') m
+                WHERE m.type = 'text' AND lower(m.value) = @email
+              )
+            )
         )`),
 
     bodyAt: db.prepare<[string, string], { body: string; bodyLine: number }>(

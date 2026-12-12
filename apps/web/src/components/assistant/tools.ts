@@ -45,6 +45,7 @@ const LABELS: Record<string, string> = {
   create_table: 'Created a table',
   list_checkins: 'Looked at check-ins',
   get_checkin: 'Read a check-in',
+  list_waiting: 'Checked who’s waiting',
   how_to: 'Looked up how to',
 }
 

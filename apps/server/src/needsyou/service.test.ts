@@ -1,6 +1,7 @@
 import { type ForYouState, markForYou } from '@hotsauce/format'
 import { describe, expect, it, vi } from 'vitest'
 import type { Principal } from '../auth/index.js'
+import type { Wait } from '../waiting/index.js'
 import { NeedsYou, type NeedsYouDeps } from './service.js'
 
 // Needs you (docs/PLAN-needs-you.md R1 to R5, R10) with every source faked: what it gathers, the
@@ -29,12 +30,15 @@ interface Setup {
   /** The history read fails this many times first. */
   historyFails?: number
   now?: Date
+  /** What Who's waiting answers (docs/PLAN-waiting.md). */
+  waits?: Wait[]
 }
 
 function setup(s: Setup = {}) {
   let state: ForYouState = s.state ?? { schema: 1, items: {} }
   const marks: Array<{ key: string; action: string }> = []
   const complete = vi.fn(async () => ({}))
+  const nudge = vi.fn(async () => ({}) as Wait)
   let fails = s.historyFails ?? 0
   const activity = vi.fn(async () => {
     if (fails > 0) {
@@ -226,6 +230,7 @@ function setup(s: Setup = {}) {
           },
         ] as never,
     },
+    waiting: { list: async () => s.waits ?? [], nudge },
     git: { activity: activity as never },
     index: {
       getSyncState: () => ({ headOid: 'head-1' }) as never,
@@ -239,7 +244,7 @@ function setup(s: Setup = {}) {
     }),
     now: () => s.now ?? NOW,
   }
-  return { needsYou: new NeedsYou(deps), marks, complete, activity }
+  return { needsYou: new NeedsYou(deps), marks, complete, activity, nudge }
 }
 
 describe('what needs you (R1, R2, R4)', () => {
@@ -449,5 +454,73 @@ describe('what the review found', () => {
       'NDA',
       'Offer',
     ])
+  })
+})
+
+describe('waits ready to nudge (docs/PLAN-waiting.md R4, R5)', () => {
+  const wait = (over: Partial<Wait>): Wait => ({
+    direction: 'on_others',
+    item: 'item-9',
+    title: 'Budget',
+    url: '/docs/team/docs/budget.md',
+    why: 'mention',
+    who: { email: 'alice@example.test', name: 'Alice' },
+    since: '2026-12-07T10:00:00Z',
+    text: '@Alice can you check the numbers?',
+    due: null,
+    workdays: 4,
+    readyToNudge: true,
+    ...over,
+  })
+
+  it('lists only my waits that are ready, after mentions, longest first', async () => {
+    const { needsYou } = setup({
+      waits: [
+        wait({ item: 'item-10', title: 'Newer', since: '2026-12-08T10:00:00Z', workdays: 3 }),
+        wait({}),
+        wait({ item: 'item-11', title: 'Not yet', readyToNudge: false, workdays: 1 }),
+        wait({ item: 'item-12', title: 'On me', direction: 'on_me' }),
+        wait({
+          item: '01JD3Z6Q8W8Y5G2N4K7M9P0R1S',
+          title: 'Task late',
+          why: 'task',
+          due: '2026-12-09',
+          text: null,
+          since: '2026-12-09T10:00:00Z',
+        }),
+      ],
+    })
+    const view = await needsYou.list(bob, { date: DATE, zone: 'UTC' })
+    const waits = view.items.filter((i) => i.kind === 'waiting')
+    expect(view.items.at(-1)?.kind).toBe('waiting')
+    expect(waits.map((w) => w.title)).toEqual(['Budget', 'Newer', 'Task late'])
+    expect(waits[0]).toMatchObject({
+      key: 'wait:item-9:alice@example.test',
+      why: 'Waiting on Alice for 4 workdays: @Alice can you check the numbers?',
+      url: '/docs/team/docs/budget.md',
+      who: 'Alice',
+    })
+    expect(waits[2]?.why).toBe('Waiting on Alice, it was due Dec 9')
+  })
+
+  it('Done hides a wait until a newer mention', async () => {
+    const { needsYou } = setup({ waits: [wait({})] })
+    const view = await needsYou.mark(
+      bob,
+      'wait:item-9:alice@example.test',
+      { action: 'done' },
+      { zone: 'UTC', date: DATE },
+    )
+    expect(view.items.some((i) => i.kind === 'waiting')).toBe(false)
+  })
+
+  it('Nudge asks Who’s waiting to add the reminder', async () => {
+    const { needsYou, nudge } = setup({ waits: [wait({})] })
+    await needsYou.nudge(bob, 'wait:item-9:alice@example.test', { date: DATE, zone: 'UTC' })
+    expect(nudge).toHaveBeenCalledWith(bob, 'item-9', 'alice@example.test', {
+      date: DATE,
+      zone: 'UTC',
+    })
+    await expect(needsYou.nudge(bob, 'due:T1', { date: DATE })).rejects.toThrow(/Only a wait/)
   })
 })

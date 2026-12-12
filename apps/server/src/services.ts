@@ -161,6 +161,7 @@ import {
   UpdateStore,
 } from './updates/index.js'
 import { Usage } from './usage/index.js'
+import { Waiting } from './waiting/index.js'
 
 // Same depth from src/ and dist/: apps/server/{src,dist}/services.{ts,js} → the repo root.
 const ENV_FILE = fileURLToPath(new URL('../../../.env.local', import.meta.url))
@@ -657,6 +658,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       names: () => checkinMembers.all(),
       ...(overrides.forYouNow ? { now: overrides.forYouNow } : {}),
     }),
+    // Who's waiting on me (docs/PLAN-waiting.md): both directions, from comments and tasks.
+    waiting: new Waiting({ index, comments, names: () => checkinMembers.all() }),
     org,
     brand,
     brandFonts,
@@ -709,6 +712,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     forms,
     clips,
     links,
+    waiting: services.waiting,
     git,
     index,
     names: () => checkinMembers.all(),
