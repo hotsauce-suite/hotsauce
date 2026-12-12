@@ -13,7 +13,7 @@ export function makeManifest(productName: string, version: string): Record<strin
     // The setup page (docs/PLAN-extension-setup.md) is also Options on the icon's right-click menu.
     options_ui: { page: 'setup.html', open_in_tab: true },
     background: { service_worker: 'background.js', type: 'module' },
-    permissions: ['tabCapture', 'storage', 'activeTab', 'contextMenus', 'scripting'],
+    permissions: ['tabCapture', 'storage', 'activeTab', 'contextMenus', 'scripting', 'alarms'],
     host_permissions: ['https://meet.google.com/*'],
     // Asked for one site at a time, when the person connects to their server.
     optional_host_permissions: ['https://*/*', 'http://localhost/*'],

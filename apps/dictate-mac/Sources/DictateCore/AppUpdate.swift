@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Security
 
@@ -5,6 +6,21 @@ import Security
 /// app out of it, accept it only when it is newer, the same app and signed so it satisfies this
 /// app's own designated requirement, then swap it in after quitting and reopen it.
 public enum AppUpdate {
+    /// Upper bound on a downloaded disk image before mounting, preventing unbounded temp growth.
+    private static let maxDiskImageBytes: Int64 = 250 * 1024 * 1024
+
+    private final class HTTPSOnlyRedirectDelegate: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            completionHandler(request.url?.scheme?.lowercased() == "https" ? request : nil)
+        }
+    }
+
     public enum Failure: Error, Equatable, Sendable {
         /// Running from a disk image or a translocated copy: nothing of ours to replace.
         case notInstalled
@@ -130,16 +146,32 @@ public enum AppUpdate {
         dmg url: URL, into folder: URL, installed: BundleInfo, requirement: SecRequirement,
         session: URLSession = .shared
     ) async -> Result<Staged, Failure> {
+        let scheme = url.scheme?.lowercased()
+        guard scheme == "https" || scheme == "file" else { return .failure(.download) }
+
         let files = FileManager.default
-        try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? files.createDirectory(
+            at: folder,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
         let image = folder.appendingPathComponent("update.dmg")
         let mount = folder.appendingPathComponent("mount", isDirectory: true)
         defer { try? files.removeItem(at: image) }
 
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         request.setValue("application/x-apple-diskimage", forHTTPHeaderField: "Accept")
-        guard let (download, response) = try? await session.download(for: request) else { return .failure(.download) }
-        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+        guard let (download, response) = try? await session.download(for: request, delegate: HTTPSOnlyRedirectDelegate()) else {
+            return .failure(.download)
+        }
+        if let http = response as? HTTPURLResponse,
+           http.statusCode != 200 || http.url?.scheme?.lowercased() != "https" {
+            try? files.removeItem(at: download)
+            return .failure(.download)
+        }
+        let size = (try? files.attributesOfItem(atPath: download.path)[.size] as? NSNumber)?.int64Value ?? 0
+        guard size > 0, size <= maxDiskImageBytes else {
             try? files.removeItem(at: download)
             return .failure(.download)
         }
@@ -195,7 +227,13 @@ public enum AppUpdate {
             task.standardError = FileHandle.nullDevice
             task.terminationHandler = { done.resume(returning: $0.terminationStatus) }
             do { try task.run() } catch { return done.resume(returning: -1) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if task.isRunning { task.terminate() } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                guard task.isRunning else { return }
+                task.terminate()
+                DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+                    if task.isRunning { _ = kill(task.processIdentifier, SIGKILL) }
+                }
+            }
         }
     }
 
