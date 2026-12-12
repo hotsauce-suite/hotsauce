@@ -25,7 +25,8 @@ import {
 } from '../../components/ListBar'
 import { listCardClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
-import { MainButton } from '../../components/PageHeader'
+import { MainButton, MoreMenu } from '../../components/PageHeader'
+import { useTidy } from '../../components/tidy/useTidy'
 import { isSpicy } from '../../eggs/logic'
 import { burstFromLastClick } from '../../eggs/peppers'
 import { useCommands } from '../../keyboard/commands'
@@ -172,6 +173,10 @@ export default function TasksPage() {
   }, [kind, itemView, params.space, params.name])
 
   const list = useTaskList(view, { today, now, onError: notify })
+  const tidy = useTidy(
+    'tasks',
+    useCallback(() => tasksBus.emit({ type: 'changed' }), []),
+  )
   // For timers that fire after the view may have changed: write into the list shown then.
   const listRef = useRef(list)
   listRef.current = list
@@ -574,6 +579,7 @@ export default function TasksPage() {
   return (
     <>
       <MeetingsPageHeader title="Tasks">
+        <MoreMenu>{(close) => tidy.menuItems(close)}</MoreMenu>
         <MainButton icon="plus" testId="tasks-add" onClick={() => setQuickOpen(true)}>
           New task
         </MainButton>
@@ -608,6 +614,7 @@ export default function TasksPage() {
                 </div>
               ) : null}
 
+              {view.id === 'inbox' || view.id === 'all' ? tidy.line : null}
               {space && !q.trim() && (
                 <SectionToolbar key={listUrl} board={board} save={saveSections} names={names} />
               )}
@@ -896,6 +903,7 @@ export default function TasksPage() {
           ) : null}
         </div>
       ) : null}
+      {tidy.overlays}
     </>
   )
 }

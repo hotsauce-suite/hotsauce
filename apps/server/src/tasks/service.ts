@@ -18,6 +18,7 @@ import {
   type TaskSource,
   taskIdOf,
   taskPath,
+  untrashedPath,
 } from '@hotsauce/format'
 import type { Principal } from '../auth/index.js'
 import { nameFromEmail } from '../auth/principal.js'
@@ -747,10 +748,61 @@ export class Tasks {
     return view
   }
 
-  /** Moves the task to `.trash/<YYYY-MM-DD>/tasks/<id>.md`, like deleting a doc. */
-  async remove(principal: Principal, space: string, id: string, via?: string): Promise<void> {
+  /**
+   * Moves the task to `.trash/<YYYY-MM-DD>/tasks/<id>.md`, like deleting a doc. Answers where it
+   * went, so it can be brought back (`restoreFromTrash`).
+   */
+  async remove(principal: Principal, space: string, id: string, via?: string): Promise<string> {
     this.#assertAccess(principal, space)
-    await this.#trash(principal, space, id, 'delete', via)
+    return (await this.#trash(principal, space, id, 'delete', via)).trashPath
+  }
+
+  /** Whether the task has a conversation under it (Tidy leaves those alone, docs/PLAN-tidy.md). */
+  hasComments(space: string, id: string): boolean {
+    return commentRemovals(this.#index, space, [taskPath(id)]).length > 0
+  }
+
+  /**
+   * Brings a task back from the trash path `remove` answered (Tidy, docs/PLAN-tidy.md R5). Refuses
+   * when a task with that id is back already, or the trashed copy is gone.
+   */
+  async restoreFromTrash(
+    principal: Principal,
+    space: string,
+    trashPath: string,
+    via?: string,
+  ): Promise<void> {
+    this.#assertAccess(principal, space)
+    const path = untrashedPath(trashPath)
+    if (!path || !taskIdOf(path))
+      throw new HotsauceError('bad_request', `${trashPath} isn’t a trashed task`)
+    if (await this.#exists(space, path)) {
+      throw new HotsauceError('conflict', `That task is already back in ${space}`)
+    }
+    let file: { content: string; blobOid: string }
+    try {
+      file = await this.#git.readFile(space, trashPath)
+    } catch (err) {
+      if (err instanceof HotsauceError && err.code === 'not_found')
+        throw new HotsauceError('not_found', 'That task is no longer in the trash')
+      throw err
+    }
+    const title = parseTask(parseFrontmatter(file.content).data)?.title ?? path
+    const result = await this.#commit(principal, space, {
+      changes: [
+        { path, content: file.content },
+        { path: trashPath, content: null },
+      ],
+      verb: 'restore',
+      title,
+      via,
+      guards: [
+        { path, blobOid: null },
+        { path: trashPath, blobOid: file.blobOid },
+      ],
+    })
+    if (result.status === 'conflict')
+      throw new HotsauceError('conflict', 'That task changed at the same time; try again')
   }
 
   /** One commit per space: the task is added to `toSpace`, then trashed where it was. */
@@ -1029,7 +1081,7 @@ export class Tasks {
     verb: 'delete' | 'move',
     via: string | undefined,
     beforeCommit?: (content: string) => Promise<void>,
-  ): Promise<CommitResult> {
+  ): Promise<{ result: CommitResult; trashPath: string }> {
     const day = isoNow(this.#now()).slice(0, 10)
     for (let attempt = 1; ; attempt++) {
       const file = await this.#read(space, id)
@@ -1039,7 +1091,7 @@ export class Tasks {
         trashPath = `${SPACE_LAYOUT.trash}/${day}-${id.slice(-8)}/${file.record.path}`
       }
       try {
-        return await this.#commit(principal, space, {
+        const result = await this.#commit(principal, space, {
           changes: [
             { path: trashPath, content: file.content },
             { path: file.record.path, content: null },
@@ -1052,6 +1104,7 @@ export class Tasks {
           via,
           unchanged: { path: file.record.path, blobOid: file.record.blobOid },
         })
+        return { result, trashPath }
       } catch (err) {
         if (
           !(err instanceof HotsauceError && err.code === 'conflict') ||

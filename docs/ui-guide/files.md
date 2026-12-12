@@ -38,7 +38,13 @@ Hover the file → ⋯ (More for …) → **Rename** → type the name → Renam
 
 ## Restore a deleted file
 
-There is no Trash screen for files yet. Ask Ask (press {key:global.assistant}) “bring back the file I deleted called …”.
+There is no Trash screen for files yet. Ask Ask (press {key:global.assistant}) “bring back the file I deleted called …”. Copies put away by a tidy-up come back from **More** → **Recently tidied**.
+
+## Tidy up duplicate files
+
+1. **More** (⋯, top right) → **Tidy up…** lists the extra copies of files you uploaded more than once (the same file, byte for byte, in the same space). The oldest copy always stays.
+2. Untick any you want to keep, then click **Move to Trash**. With five or more, a line at the top of Files offers **Review** too.
+3. **Undo** on the message brings them back; **More** → **Recently tidied** → **Bring back** does it for 30 days.
 
 ## Folders
 

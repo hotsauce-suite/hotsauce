@@ -150,6 +150,7 @@ import { Broadcaster, Syncer } from './sync/index.js'
 import { Tables } from './tables/index.js'
 import { Ramble, TaskReminders, type TaskServices, Tasks, TodoistImport } from './tasks/index.js'
 import { Themes } from './themes/index.js'
+import { Tidy } from './tidy/index.js'
 import { TokenAuth, TokenStore } from './tokens/index.js'
 import {
   type FlyApi,
@@ -192,6 +193,8 @@ export interface ServiceOverrides {
   speaker?: Speaker
   /** The Daily Edition's clock, so tests can step through mornings. */
   editionNow?: () => Date
+  /** Tidy's clock, so tests can age links and tasks. */
+  tidyNow?: () => Date
   /** Briefcast's clock, so tests can step through mornings. */
   briefcastNow?: () => Date
   /** The clock Check-ins and its scheduler read; tests pin it. */
@@ -512,6 +515,16 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       : null,
     ...(overrides.editionNow ? { now: overrides.editionNow } : {}),
   })
+  // Tidy suggestions (docs/PLAN-tidy.md): clutter in Links, Tasks and Files, put away on confirm.
+  const tidy = new Tidy({
+    git,
+    spaces,
+    syncer,
+    links,
+    tasks: taskService,
+    files,
+    ...(overrides.tidyNow ? { now: overrides.tidyNow } : {}),
+  })
   const briefcasts = new Briefcasts({
     git,
     index,
@@ -635,6 +648,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     }),
     briefcasts,
     editions,
+    tidy,
     bookings: createBookings(
       config,
       { git, index, spaces, syncer, meetings },

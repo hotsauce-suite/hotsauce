@@ -281,7 +281,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Restore a deleted task',
-        body: 'There is no Undo or Trash screen for a deleted task. Ask Ask (press {key:global.assistant}) “bring back the task I deleted called …” and it puts it back where it was. (Undo on the message at the bottom of the screen takes back ticking a task off.)',
+        body: 'There is no Undo or Trash screen for a deleted task. Ask Ask (press {key:global.assistant}) “bring back the task I deleted called …” and it puts it back where it was. (Undo on the message at the bottom of the screen takes back ticking a task off.) Tasks put away by a tidy-up come back from **More** → **Recently tidied**.',
+      },
+      {
+        heading: 'Tidy up old tasks',
+        body: '1. When you have five or more tasks you made over 30 days ago with no date, a line at the top of Inbox says so. Click **Review**, or open **More** (⋯, top right) → **Tidy up…** at any time.\n2. Every task in the list is ticked. Untick any you want to keep, then click **Move to Trash**.\n3. **Undo** on the message at the bottom brings them back. Later, **More** → **Recently tidied** → **Bring back** does it for 30 days.\n4. **Not now** hides the line for 30 days. Tasks with a date, repeating tasks and tasks given to someone else are never suggested.',
       },
       {
         heading: 'Move around the list',
@@ -376,7 +380,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Restore a deleted file',
-        body: 'There is no Trash screen for files yet. Ask Ask (press {key:global.assistant}) “bring back the file I deleted called …”.',
+        body: 'There is no Trash screen for files yet. Ask Ask (press {key:global.assistant}) “bring back the file I deleted called …”. Copies put away by a tidy-up come back from **More** → **Recently tidied**.',
+      },
+      {
+        heading: 'Tidy up duplicate files',
+        body: '1. **More** (⋯, top right) → **Tidy up…** lists the extra copies of files you uploaded more than once (the same file, byte for byte, in the same space). The oldest copy always stays.\n2. Untick any you want to keep, then click **Move to Trash**. With five or more, a line at the top of Files offers **Review** too.\n3. **Undo** on the message brings them back; **More** → **Recently tidied** → **Bring back** does it for 30 days.',
       },
       {
         heading: 'Folders',
@@ -592,6 +600,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Read the Daily Edition',
         body: "1. Open [Links](/links?view=edition) and click the **Edition** tab, next to Unread. The Mac app has Go → Daily Edition.\n2. Each morning it lists the pages you saved but haven't read, a few lines each, grouped by topic. Click **Read** to open one; the check marks it done.\n3. **Archive the rest** marks done every page you haven't opened; **Undo** brings them back.\n4. **Arrives at** picks the hour it's made (7 AM unless you change it). **Notify me** sends one notification then, only when there's something to read. **Make it again** adds what you saved since it was made.",
+      },
+      {
+        heading: 'Tidy up old saves',
+        body: '1. When you have five or more pages you saved over two months ago and never opened, a line at the top of Unread says so. Click **Review**, or open **More** (⋯, top right) → **Tidy up…** at any time.\n2. Every page in the list is ticked. Untick any you want to keep, then click **Archive**. They move to the Archive tab.\n3. **Undo** on the message at the bottom brings them back. Later, **More** → **Recently tidied** → **Bring back** does it for 30 days.\n4. **Not now** hides the line for 30 days.',
       },
       {
         heading: 'Share a link with the team',

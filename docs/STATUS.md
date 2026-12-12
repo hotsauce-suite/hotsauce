@@ -39,7 +39,7 @@ Screen and camera recordings with a transcript, trimming, Summarize and Action i
 Needs the speech and AI keys and `ffmpeg` on the server; video lives on the volume or in R2/S3.
 
 ### Tasks
-Inbox and projects have List and Board layouts, sections and manual ordering. Quick add reads /Section. Tasks support recurrence and reminders. Ramble turns a voice note into tasks; Todoist import.
+Inbox and projects have List and Board layouts, sections and manual ordering. Quick add reads /Section. Tasks support recurrence and reminders. Ramble turns a voice note into tasks; Todoist import. Tidy (`docs/PLAN-tidy.md`): the member's own open tasks with no date, not repeating and not given to someone else, made 30+ days ago, can go to the trash after a review (line above Inbox at five or more, More → Tidy up… any time; Undo and Recently tidied bring them back).
 Needs nothing extra; Ramble needs the speech and AI keys.
 
 ### Notes
@@ -55,7 +55,7 @@ Everyone you meet with, from the calendar and meeting notes, with a short team n
 Needs the Google calendar connection to fill itself; without it, only meeting attendees and task assignees.
 
 ### Files
-Upload and share files and folders with previews and search inside them; Git keeps a pointer, the bytes live elsewhere. A file can carry a date it deletes itself on (shown on its row, with Keep to stop it). PDF tools (a PDF's ⋯ menu or the open PDF; `docs/PLAN-pdf-tools.md`): Pages (combine, reorder, turn, remove), Split, Shrink (For email, Balanced, Keep quality), Make searchable (reads scanned pages and adds hidden text; English in the browser with tesseract.js served from `/ocr/`, the Mac's Vision in the Mac app) and Redact (boxes drawn or found by word; those pages become pictures, read again for their other words). The browser does the work and saves a new PDF beside the original, which never changes. In the Mac app, PDFs dropped on the icon go to Personal files and open in PDF tools.
+Upload and share files and folders with previews and search inside them; Git keeps a pointer, the bytes live elsewhere. A file can carry a date it deletes itself on (shown on its row, with Keep to stop it). PDF tools (a PDF's ⋯ menu or the open PDF; `docs/PLAN-pdf-tools.md`): Pages (combine, reorder, turn, remove), Split, Shrink (For email, Balanced, Keep quality), Make searchable (reads scanned pages and adds hidden text; English in the browser with tesseract.js served from `/ocr/`, the Mac's Vision in the Mac app) and Redact (boxes drawn or found by word; those pages become pictures, read again for their other words). The browser does the work and saves a new PDF beside the original, which never changes. In the Mac app, PDFs dropped on the icon go to Personal files and open in PDF tools. Tidy (`docs/PLAN-tidy.md`): More → Tidy up… lists extra copies of files the member uploaded twice (same bytes, same space; the oldest stays) and moves them to the trash on confirm, with Undo and Recently tidied.
 Needs nothing extra on the server's volume; R2/S3 when configured. PDF tools need nothing extra.
 
 ### Forms
@@ -76,6 +76,7 @@ Needs nothing extra.
 
 ### Links
 A read-later list: save from the Chrome extension, phone or app, read a clean copy, keep the page as you saw it. PDFs (from an address, or added from your computer) are kept in Files with a readable copy of their text; arXiv, bioRxiv and medRxiv papers get their authors, abstract, version and DOI. Remembers where each person stopped reading and shows how much they've read. Highlights and notes on a page (kept in the link's file, read by search, Ask, Briefcast and AI tools), a Highlights tab, and Copy highlights to a Doc. Links an AI tool saves wait for the member to press Get the page. Daily Edition (`docs/PLAN-daily-edition.md`): the Edition tab, next to Unread, is each morning's calm page of the member's own unread, unfinished saves (up to 12, newest first) with their two-line summaries under 2 to 4 topics, Read and done on each, and Archive the rest (pages not opened; Undo); it is made at the member's hour (7 AM by default, their zone, kept with today's edition in `.hearth/edition.json` in their personal space), with one notification on the web and in the Mac app when it has pages (an off switch beside the hour); the Mac app has Go → Daily Edition.
+Tidy (`docs/PLAN-tidy.md`): five or more of the member's own pages saved 60+ days ago and never opened bring a quiet line above Unread; Review lists them ticked and one button archives them (Undo, and More → Recently tidied brings any batch back for 30 days; Not now hides the line for 30 days).
 Needs nothing extra; the AI summary and the Edition's topic names need the AI key (without it, pages group by their first tag).
 
 ### Briefcast
