@@ -14,7 +14,8 @@ export type NeedsYouKind = 'due' | 'sign' | 'checkin' | 'form' | 'wait'
  */
 export const NEEDS_YOU_UPDATES_KEY = 'updates:all'
 
-const PART = /^[A-Za-z0-9][A-Za-z0-9_.@-]{0,79}$/
+// `+` lets an email like sam+work@… be a part; no part holds `/` or `:`, so a key is never a path.
+const PART = /^[A-Za-z0-9][A-Za-z0-9_.@+-]{0,79}$/
 const KINDS: readonly NeedsYouKind[] = ['due', 'sign', 'checkin', 'form', 'wait']
 
 /**

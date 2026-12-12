@@ -37,11 +37,20 @@ export function workdaysSince(since: string, today: string, timeZone: string): n
 
 /**
  * Whether a wait is ready to nudge: 3 workdays with no reply, and for a task with a due date, only
- * once that date (YYYY-MM-DD, perhaps with a time) is before `today`.
+ * once that date (YYYY-MM-DD, perhaps with a time) is before `today`. A mention (or nudge) made
+ * after the due date starts the 3 workdays again, so a nudge on a late task takes it off the list.
+ * `since` is when the wait began, an ISO instant.
  */
-export function readyToNudge(workdays: number, today: string, due?: string | null): boolean {
-  if (due) return due.slice(0, 10) < today
-  return workdays >= NUDGE_AFTER_WORKDAYS
+export function readyToNudge(
+  workdays: number,
+  today: string,
+  due?: string | null,
+  since?: string,
+): boolean {
+  if (!due) return workdays >= NUDGE_AFTER_WORKDAYS
+  const day = due.slice(0, 10)
+  if (day >= today) return false
+  return since && since.slice(0, 10) > day ? workdays >= NUDGE_AFTER_WORKDAYS : true
 }
 
 /** The comment Nudge adds, naming the person waited on as `mention` ("@Rajiv Shah"). */

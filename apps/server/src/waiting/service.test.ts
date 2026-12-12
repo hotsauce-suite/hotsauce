@@ -153,6 +153,31 @@ describe('nudge (R5)', () => {
     await expect(waiting.nudge(bob, 'd1', CAROL, DAY)).rejects.toThrow(/not waiting/)
   })
 
+  it('refuses a wait not ready yet, and one on someone who has left', async () => {
+    const early = setup([comment('d1', ME, '2026-12-10T10:00:00Z', [ALICE])])
+    await expect(early.waiting.nudge(bob, 'd1', ALICE, DAY)).rejects.toThrow(/not waiting/)
+    const gone = setup([comment('d2', ME, '2026-12-01T10:00:00Z', ['dana@example.test'])])
+    expect(await gone.waiting.list(bob, DAY)).toEqual([])
+  })
+
+  it('a nudge on a late task takes it off until 3 more workdays pass', async () => {
+    const late = {
+      id: TASK,
+      type: 'task',
+      title: 'Late',
+      status: 'open',
+      assignee: ALICE,
+      due: '2026-12-05',
+      created: '2026-12-01T09:00:00Z',
+      created_by: ME,
+    }
+    const before = setup([], [late])
+    expect((await before.waiting.list(bob, DAY))[0]?.readyToNudge).toBe(true)
+    const after = setup([comment(TASK, ME, '2026-12-11T10:00:00Z', [ALICE], 'nudge')], [late])
+    expect((await after.waiting.list(bob, DAY))[0]?.readyToNudge).toBe(false)
+    expect((await after.waiting.list(bob, { date: '2026-12-16' }))[0]?.readyToNudge).toBe(true)
+  })
+
   it('falls back to a handle when a name is shared', () => {
     const twins = [
       { email: 'a@x.test', name: 'Sam', handle: 'sam-a' },

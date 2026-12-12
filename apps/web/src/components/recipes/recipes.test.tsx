@@ -31,6 +31,7 @@ describe('the Mac app is told the recipes (PLAN-recipes R13)', () => {
       recipes: [
         { id: 'my-open-to-dos', name: 'My open to-dos' },
         { id: 'prep-my-day', name: 'Prep my day' },
+        { id: 'whos-waiting-on-me', name: 'Who’s waiting on me?' },
         { id: 'draft-follow-up-email', name: 'Draft a follow-up email' },
         { id: 'what-did-we-decide', name: 'What did we decide about…' },
       ],

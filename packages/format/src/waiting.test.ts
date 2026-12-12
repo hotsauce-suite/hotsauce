@@ -40,6 +40,13 @@ describe('readyToNudge', () => {
     expect(readyToNudge(10, '2026-12-10', '2026-12-10')).toBe(false)
     expect(readyToNudge(0, '2026-12-10', '2026-12-09T17:00')).toBe(true)
   })
+
+  it('starts the 3 workdays again after a nudge made once the due date passed', () => {
+    expect(readyToNudge(0, '2026-12-11', '2026-12-05', '2026-12-11T10:00:00Z')).toBe(false)
+    expect(readyToNudge(3, '2026-12-16', '2026-12-05', '2026-12-11T10:00:00Z')).toBe(true)
+    // A wait that began before the due date is ready once it passes.
+    expect(readyToNudge(0, '2026-12-06', '2026-12-05', '2026-12-01T10:00:00Z')).toBe(true)
+  })
 })
 
 it('writes a polite nudge naming the person', () => {

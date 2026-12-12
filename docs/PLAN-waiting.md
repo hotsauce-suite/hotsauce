@@ -33,7 +33,8 @@ submenu like every recipe).
   ways (assigned and mentioned) is one entry, dated by the later. Tests: `waiting/service.test.ts`.
 - **R3** Workdays: Monday to Friday after the day the wait began, up to and including the member's
   date, in the member's zone (UTC when the device doesn't say). A wait is ready to nudge at 3. A
-  task with a due date is ready only once that date is before the member's date. Tests:
+  task with a due date is ready only once that date is before the member's date; a mention or nudge
+  made after that starts the 3 workdays again. Only waits between current members count. Tests:
   `packages/format/src/waiting.test.ts`, `waiting/service.test.ts`.
 - **R4** Needs you lists each wait ready to nudge as kind `waiting`, after mentions, under the key
   `wait:<item id>:<email>`, with "Waiting on Name for N workdays". Done hides it until the wait
@@ -61,4 +62,6 @@ submenu like every recipe).
 - `apps/dictate-mac/Sources/DictateCore/NeedsYou.swift`: the label.
 
 ## Not now
-Email and chat, holidays, a cap on nudges, nudging from Ask (Ask lists; Today nudges).
+Email and chat, holidays, a cap on nudges, nudging from Ask (Ask lists; Today nudges). A task keeps
+no record of who assigned it or when, so a task wait runs from when the task was made and is
+waited on by whoever made it, even if someone else reassigned it later.

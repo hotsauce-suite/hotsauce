@@ -72,3 +72,11 @@ describe('dueDayStart', () => {
     expect(standing.shown).toBe(false)
   })
 })
+
+it('keeps a wait on an email with a plus (docs/PLAN-waiting.md R4)', () => {
+  expect(needsYouKey('wait', 'item-1', 'sam+work@example.test')).toBe(
+    'wait:item-1:sam+work@example.test',
+  )
+  expect(isMarkKey('wait:item-1:sam+work@example.test')).toBe(true)
+  expect(() => needsYouKey('wait', 'item-1', 'a/b')).toThrow()
+})

@@ -89,6 +89,8 @@ export class Waiting {
       this.#d.comments.members(principal),
     ])
     const known = new Map(members.map((m) => [m.email.toLowerCase(), m.name]))
+    // A wait on (or from) someone who is no longer a member can't be answered or nudged.
+    const isMember = (email: string) => email === me || known.has(email)
     const nameOf = (email: string) => known.get(email) || names[email]?.name || email
     const zone = day.zone || 'UTC'
 
@@ -183,6 +185,7 @@ export class Waiting {
       const due = assigned ? (o.task?.due ?? null) : null
       const workdays = workdaysSince(o.since, day.date, zone)
       const other = o.direction === 'on_others' ? o.waitedOn : o.waiter
+      if (!isMember(other)) continue
       out.push({
         direction: o.direction,
         item: o.item,
@@ -194,7 +197,7 @@ export class Waiting {
         text: o.text,
         due,
         workdays,
-        readyToNudge: readyToNudge(workdays, day.date, due),
+        readyToNudge: readyToNudge(workdays, day.date, due, o.since),
       })
     }
     return out.sort((a, b) => a.since.localeCompare(b.since) || a.item.localeCompare(b.item))
@@ -211,7 +214,11 @@ export class Waiting {
     day: { date: string; zone?: string | undefined },
   ): Promise<Wait> {
     const wait = (await this.list(principal, day)).find(
-      (w) => w.direction === 'on_others' && w.item === item && w.who.email === email.toLowerCase(),
+      (w) =>
+        w.direction === 'on_others' &&
+        w.readyToNudge &&
+        w.item === item &&
+        w.who.email === email.toLowerCase(),
     )
     const row = wait ? this.#row(item) : null
     if (!wait || !row) throw new HotsauceError('not_found', 'You’re not waiting on that any more')

@@ -1,8 +1,18 @@
+import { localNow } from '@hotsauce/format'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type { AppDeps } from '../../api/env.js'
 import type { Principal } from '../../auth/index.js'
 import { READ_ONLY, runTool } from '../result.js'
+
+/** Today in the member's zone when the tool is told it, else in UTC. */
+function todayIn(zone: string | undefined): string {
+  try {
+    return localNow(new Date(), zone || 'UTC').date
+  } catch {
+    return new Date().toISOString().slice(0, 10)
+  }
+}
 
 export type WaitingToolDeps = Pick<AppDeps, 'waiting' | 'config'>
 
@@ -26,7 +36,7 @@ export function registerWaitingTools(
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
           .optional()
-          .describe("The member's date, YYYY-MM-DD; default today in UTC"),
+          .describe("The member's date, YYYY-MM-DD; default today in zone (or UTC)"),
         zone: z.string().min(1).max(80).optional().describe("The member's IANA time zone"),
       },
       annotations: READ_ONLY,
@@ -34,7 +44,7 @@ export function registerWaitingTools(
     ({ direction, today, zone }) =>
       runTool(async () => {
         const waits = await deps.waiting.list(principal, {
-          date: today ?? new Date().toISOString().slice(0, 10),
+          date: today ?? todayIn(zone),
           zone,
         })
         return waits
