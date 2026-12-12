@@ -39,6 +39,7 @@ import type { Syncer } from '../sync/index.js'
 import type { Tables } from '../tables/index.js'
 import type { TaskServices } from '../tasks/index.js'
 import type { Themes } from '../themes/index.js'
+import type { Tidy } from '../tidy/index.js'
 import type { TokenStore } from '../tokens/index.js'
 import type { Updater } from '../updates/index.js'
 import type { Usage } from '../usage/index.js'
@@ -92,6 +93,8 @@ export interface AppDeps {
   links: Links
   /** The Daily Edition in Links (docs/PLAN-daily-edition.md). */
   editions: Editions
+  /** Tidy suggestions in Links, Tasks and Files (docs/PLAN-tidy.md). */
+  tidy: Tidy
   checkins: Checkins
   checkinScheduler: CheckinScheduler
   /** The conversation under a team item (ARCHITECTURE §27). */

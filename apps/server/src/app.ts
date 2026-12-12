@@ -55,6 +55,7 @@ import {
   taskRoutes,
   testRoutes,
   themeRoutes,
+  tidyRoutes,
   todayRoutes,
   tokenRoutes,
   usageRoutes,
@@ -127,6 +128,7 @@ export function createApp(deps: AppDeps) {
     .route('/api', commentRoutes(deps))
     .route('/api', forYouRoutes(deps))
     .route('/api', needsYouRoutes(deps))
+    .route('/api', tidyRoutes(deps))
     .route('/api', catchUpRoutes(deps))
     .route('/api', assistantRoutes(deps))
     .route('/api', oauthApiRoutes(deps))

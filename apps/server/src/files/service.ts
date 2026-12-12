@@ -11,6 +11,7 @@ import {
   FILES_FOLDERS_PATH,
   FileFrontmatter,
   FrontmatterError,
+  fileIdOf,
   fileMimeType,
   filePointerPath,
   fileStoreKey,
@@ -23,6 +24,7 @@ import {
   patchFrontmatter,
   previewKind,
   SPACE_LAYOUT,
+  untrashedPath,
 } from '@hotsauce/format'
 import { ulid } from 'ulid'
 import type { Principal } from '../auth/index.js'
@@ -199,6 +201,12 @@ export class Files {
       .flatMap((s) => this.#records(s.name))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .slice(0, limit)
+  }
+
+  /** Every file in the member's spaces (Tidy's duplicate check, docs/PLAN-tidy.md). */
+  async all(principal: Principal): Promise<FileView[]> {
+    const spaces = await this.#deps.spaces.visibleSpaces(principal)
+    return spaces.flatMap((s) => this.#records(s.name))
   }
 
   async get(principal: Principal, space: string, id: string): Promise<FileView> {
@@ -816,21 +824,79 @@ export class Files {
     })
   }
 
-  /** Moves the pointer to `.trash/`. The bytes stay in the store for now (see §18.5). */
-  async remove(principal: Principal, space: string, id: string, via?: string): Promise<void> {
+  /**
+   * Moves the pointer to `.trash/`. The bytes stay in the store for now (see §18.5). Answers where
+   * it went, or null for a file that was going to delete itself (it goes for good).
+   */
+  async remove(
+    principal: Principal,
+    space: string,
+    id: string,
+    via?: string,
+  ): Promise<string | null> {
     this.#assertAccess(principal, space)
     const file = await this.#read(space, id)
     // A file that was going to delete itself anyway goes for good now, bytes and link too.
     if (file.view.deleteAfter !== null) {
       await this.#discard(principal, file.view, 'delete', via)
-      return
+      return null
     }
+    const changes = trashChanges(file.view.path, file.content, this.#now())
     await this.#commit(principal, space, {
-      changes: trashChanges(file.view.path, file.content, this.#now()),
+      changes,
       verb: 'delete',
       title: file.view.name,
       via,
     })
+    return changes[1]?.path ?? null
+  }
+
+  /**
+   * Brings a file back from the trash path `remove` answered (Tidy, docs/PLAN-tidy.md R5): the
+   * pointer goes back where it was; the bytes never left the store.
+   */
+  async restoreFromTrash(
+    principal: Principal,
+    space: string,
+    trashPath: string,
+    via?: string,
+  ): Promise<FileView> {
+    this.#assertAccess(principal, space)
+    const p = untrashedPath(trashPath)
+    const id = p ? fileIdOf(p) : null
+    if (!p || !id) throw new HotsauceError('bad_request', `${trashPath} isn’t a trashed file`)
+    if (await this.#has(space, p)) {
+      throw new HotsauceError('conflict', `That file is already back in ${space}`)
+    }
+    let file: { content: string; blobOid: string }
+    try {
+      file = await this.#deps.git.readFile(space, trashPath)
+    } catch (err) {
+      if (err instanceof HotsauceError && err.code === 'not_found')
+        throw new HotsauceError('not_found', 'That file is no longer in the trash')
+      throw err
+    }
+    await this.#commit(principal, space, {
+      changes: [
+        { path: p, content: file.content },
+        { path: trashPath, content: null },
+      ],
+      verb: 'restore',
+      title: nameIn(file.content) ?? p,
+      via,
+      unchanged: { path: trashPath, blobOid: file.blobOid },
+    })
+    return (await this.#read(space, id)).view
+  }
+
+  async #has(space: string, p: string): Promise<boolean> {
+    try {
+      await this.#deps.git.readFile(space, p)
+      return true
+    } catch (err) {
+      if (err instanceof HotsauceError && err.code === 'not_found') return false
+      throw err
+    }
   }
 
   async createFolder(principal: Principal, space: string, folder: string, via?: string) {
@@ -1127,6 +1193,15 @@ function isDue(deleteAfter: string | null, now: number): boolean {
 function foldersJson(folders: string[]): string {
   const unique = [...new Set(folders.map(cleanFolder).filter(Boolean))].sort()
   return `${JSON.stringify({ folders: unique }, null, 2)}\n`
+}
+
+function nameIn(content: string): string | null {
+  try {
+    const fm = FileFrontmatter.safeParse(parseFrontmatter(content).data)
+    return fm.success ? fm.data.title : null
+  } catch {
+    return null
+  }
 }
 
 function trashChanges(p: string, content: string, now: Date): Change[] {
