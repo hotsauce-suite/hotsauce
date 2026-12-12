@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.104.1",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "On a workspace with its own logo, the browser tab keeps that logo unless you pick another app icon."
+        }
+      ]
+    },
+    {
       "version": "0.104.0",
       "date": "2026-12-12",
       "notes": [
