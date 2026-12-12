@@ -61,7 +61,7 @@ export function SwitchFxSettings() {
       {/* The pepper and the logo's wobble (docs/PLAN-rail-account-menu.md, requirement 17). */}
       <Switch
         title="Pepper in the left bar"
-        detail="A small pepper keeps you company at the bottom of the left bar and hops when you finish a task or a recording, and the logo wobbles under your pointer. Turning it off turns off the seasonal touches too. Movement is skipped when your device is set to reduce motion."
+        detail="A small pepper keeps you company at the bottom of the left bar and hops when you finish a task or a recording (in the wide bar it stands bigger and dances now and then), and the logo wobbles under your pointer. Turning it off turns off the seasonal touches too. Movement is skipped when your device is set to reduce motion."
         checked={delight}
         testId="delight-switch"
         onChange={setDelight}

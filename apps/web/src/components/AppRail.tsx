@@ -182,7 +182,7 @@ export function AppRail({
           ) : null}
         </RailApps>
         <div className="flex w-full shrink-0 flex-col items-center gap-1 pt-2">
-          <RailMascot />
+          <RailMascot wide={wide} />
           <LauncherButton
             active={active}
             wide={wide}
@@ -643,8 +643,8 @@ function offerMacApp(): boolean {
 }
 
 /** The pepper, greeting the member by name. */
-function RailMascot() {
-  return <Mascot name={useSession().me?.principal.name} />
+function RailMascot({ wide }: { wide: boolean }) {
+  return <Mascot name={useSession().me?.principal.name} wide={wide} />
 }
 
 function MenuDivider() {

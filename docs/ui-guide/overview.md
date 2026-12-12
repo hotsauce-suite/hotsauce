@@ -11,7 +11,8 @@ Hotsauce is one suite with many apps. This guide says where each thing is and wh
 1. The left bar holds your pinned apps. Rest the pointer on one to see its name and shortcut.
 2. The grid button near the bottom of the left bar opens All apps. Type a few letters and press Enter to open one. **Edit pins** changes what is on the bar.
 3. Your initials or photo at the bottom of the left bar open the account menu: **Settings**, **What’s new**, help, **Take the tour**, **Keyboard shortcuts**, **Send feedback**, **Get the Mac app**, light or dark, and music.
-4. On a phone, the bar at the bottom holds a few apps and Apps opens the rest. At the top of each page, **More** (the three dots) holds what a computer shows in the top bar, such as Share, Download, History and Delete.
+4. The pepper above All apps is just for company. Widen the bar (click the logo at the top) and he stands bigger and dances now and then. Turn him off in Settings → Appearance.
+5. On a phone, the bar at the bottom holds a few apps and Apps opens the rest. At the top of each page, **More** (the three dots) holds what a computer shows in the top bar, such as Share, Download, History and Delete.
 
 ## Search and jump anywhere
 

@@ -5,6 +5,7 @@ import { cheer, DELIGHT_KEY, reloadDelight } from '../lib/delight'
 import { chooseTheme } from '../lib/theme'
 import { renderApp } from '../test/renderApp'
 import { asleepAt, greeting, Mascot } from './Mascot'
+import { setRailWide } from './railWide'
 
 // The pepper in the left bar (docs/PLAN-rail-account-menu.md, requirement 17).
 
@@ -91,5 +92,29 @@ describe('the pepper', () => {
     expect(await screen.findByTestId('rail-mascot')).toBeInTheDocument()
     expect(localStorage.getItem(DELIGHT_KEY)).toBeNull()
     reloadDelight()
+  })
+
+  it('P1-P3: stands bigger and dances in the wide bar, and not in the narrow one', () => {
+    vi.useFakeTimers({ now: at(14) })
+    const narrow = render(<Mascot name="Ada" />)
+    const small = screen.getByTestId('rail-mascot')
+    expect(small).not.toHaveAttribute('data-wide')
+    expect(small).toHaveClass('size-9')
+    narrow.unmount()
+
+    render(<Mascot name="Ada" wide />)
+    const big = screen.getByTestId('rail-mascot')
+    expect(big).toHaveAttribute('data-wide')
+    expect(big).toHaveAttribute('data-mood', 'awake')
+    expect(big).toHaveClass('size-20')
+    expect(big.querySelector('svg')).toHaveClass('size-[4.5rem]')
+  })
+
+  it('P2-P4: the widened bar passes its width to the pepper', async () => {
+    act(() => setRailWide(true))
+    renderApp('/docs')
+    await waitFor(() => expect(screen.getByTestId('app-rail')).toHaveAttribute('data-wide'))
+    expect(await screen.findByTestId('rail-mascot')).toHaveAttribute('data-wide')
+    act(() => setRailWide(false))
   })
 })

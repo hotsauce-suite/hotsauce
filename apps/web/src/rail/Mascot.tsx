@@ -1,6 +1,7 @@
 // The pepper at the foot of the left bar (docs/PLAN-rail-account-menu.md, requirement 17). It
 // blinks, sleeps at night, wears sunglasses in a dark theme and hops when something gets done.
-// Decoration only: nothing depends on it, and Settings → Appearance turns it off.
+// Decoration only: nothing depends on it, and Settings → Appearance turns it off. In the wide bar
+// it stands bigger and does a little dance now and then (docs/PLAN-pepper-dance.md).
 
 import { useEffect, useState } from 'react'
 import { useSeason } from '../components/seasonal/useSeason'
@@ -60,7 +61,7 @@ function useNow(everyMs: number): Date {
 
 const HOP_MS = 700
 
-export function Mascot({ name }: { name: string | undefined }) {
+export function Mascot({ name, wide = false }: { name: string | undefined; wide?: boolean }) {
   const on = useDelight()
   // docs/PLAN-seasonal-touches.md S8: a knit hat and scarf in winter.
   const winter = useSeason().winter
@@ -95,19 +96,20 @@ export function Mascot({ name }: { name: string | undefined }) {
         data-shades={dark && !asleep ? '' : undefined}
         data-hop={hop > 0 ? '' : undefined}
         data-season={winter ? 'winter' : undefined}
+        data-wide={wide ? '' : undefined}
         onPointerEnter={tip.handlers.onPointerEnter}
         onPointerLeave={tip.handlers.onPointerLeave}
         onPointerDown={() => {
           tip.handlers.onPointerDown()
           if (!reducedMotion() && !asleep) setHop((n) => n + 1)
         }}
-        className="rail-mascot mb-1 grid size-9 shrink-0 place-items-center"
+        className={`rail-mascot grid shrink-0 place-items-center ${wide ? 'mt-1 mb-2 size-20' : 'mb-1 size-9'}`}
       >
         <svg
           key={hop}
           viewBox="0 0 48 48"
           aria-hidden="true"
-          className="rail-mascot-body size-8 overflow-visible"
+          className={`rail-mascot-body overflow-visible ${wide ? 'size-[4.5rem]' : 'size-8'}`}
         >
           {/* Stem and cap */}
           <path
