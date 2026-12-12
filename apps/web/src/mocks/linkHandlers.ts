@@ -2,9 +2,19 @@
 // (docs/PLAN-links-demo.md). Pages aren't visited: a new link reads a stand-in copy after a short
 // "fetching" pause, and "Get the page" on a waiting link brings back the copy its seed holds.
 
-import { docPath, highlightsDoc, linkPath, newDoc } from '@hotsauce/format'
+import {
+  docPath,
+  type EditionSettings,
+  type EditionTopic,
+  groupByTag,
+  highlightsDoc,
+  linkPath,
+  newDoc,
+  pickEditionLinks,
+} from '@hotsauce/format'
 import { type AnyHandler, delay, HttpResponse, http } from 'msw'
 import type {
+  EditionView,
   HighlightInput,
   HighlightView,
   LinkHighlight,
@@ -41,6 +51,11 @@ export class FakeLinks {
   readonly links = new Map<string, Stored>()
   /** Each member's place, by link id then email. */
   readonly places = new Map<string, Map<string, ReadingPlace>>()
+  /** Each member's Daily Edition and settings, by email (docs/PLAN-daily-edition.md). */
+  readonly editions = new Map<
+    string,
+    { generated: string; topics: EditionTopic[]; settings: EditionSettings }
+  >()
   #seq = 0
 
   key(space: string, id: string): string {
@@ -209,7 +224,91 @@ export function linkHandlers(deps: LinkHandlerDeps): AnyHandler[] {
     return file?.mime === 'application/pdf' ? file : null
   }
 
+  /** The demo's Daily Edition: made once per visit, grouped by tag (no AI in the demo). */
+  // The demo makes one edition a visit (kept until "Make it again"), so it never moves to a new day.
+  const editionFor = (user: FakeUser, fresh = false) => {
+    const had = links.editions.get(user.email)
+    if (had && !fresh) return had
+    const mine = [...links.links.values()]
+      .filter(visible(user))
+      .map((l) => ({ ...l, furthest: links.place(l.id, user.email)?.furthest ?? null }))
+    const made = {
+      generated: now(),
+      topics: groupByTag(pickEditionLinks(mine, user.email)),
+      settings: had?.settings ?? { hour: 7, notify: true },
+    }
+    links.editions.set(user.email, made)
+    return made
+  }
+  const editionView = (user: FakeUser, fresh = false): EditionView => {
+    const { topics, settings, generated } = editionFor(user, fresh)
+    const today = new Date()
+    const local = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+    return {
+      date: local,
+      label: today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
+      generated,
+      settings,
+      topics: topics
+        .map((t) => ({
+          name: t.name,
+          links: t.items.flatMap((i) => {
+            const l = links.get(i.space, i.id)
+            return l ? [links.view(l, user.email)] : []
+          }),
+        }))
+        .filter((t) => t.links.length > 0),
+    }
+  }
+
   return [
+    http.get(
+      '/api/links/edition',
+      route(({ user }) => HttpResponse.json(editionView(user))),
+    ),
+    http.post(
+      '/api/links/edition/refresh',
+      route(({ user }) => HttpResponse.json(editionView(user, true))),
+    ),
+    http.post(
+      '/api/links/edition/archive-rest',
+      route(async ({ user, request }) => {
+        const { generated } = (await request.json()) as { generated?: string }
+        if (generated !== editionFor(user).generated)
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'conflict',
+                message: 'A newer Daily Edition was made. Reload to see it.',
+              },
+            },
+            { status: 409 },
+          )
+        const archived: Array<{ space: string; id: string }> = []
+        for (const ref of editionFor(user).topics.flatMap((t) => t.items)) {
+          const l = links.get(ref.space, ref.id)
+          if (!l || l.archived || links.place(l.id, user.email)) continue
+          l.archived = true
+          archived.push(ref)
+        }
+        return HttpResponse.json({ archived })
+      }),
+    ),
+    http.put(
+      '/api/links/edition/settings',
+      route(async ({ user, request }) => {
+        const patch = (await request.json()) as Partial<EditionSettings>
+        const hour = patch.hour
+        if (hour !== undefined && !(Number.isInteger(hour) && hour >= 0 && hour <= 23))
+          return HttpResponse.json(
+            { error: { code: 'bad_request', message: 'The hour is 0 to 23' } },
+            { status: 400 },
+          )
+        const e = editionFor(user)
+        e.settings = { ...e.settings, ...patch }
+        return HttpResponse.json(e.settings)
+      }),
+    ),
     http.get(
       '/api/links',
       route(({ user, request }) => {

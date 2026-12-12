@@ -75,8 +75,8 @@ Trackers with spreadsheet formulas, kept as CSV in Git.
 Needs nothing extra.
 
 ### Links
-A read-later list: save from the Chrome extension, phone or app, read a clean copy, keep the page as you saw it. PDFs (from an address, or added from your computer) are kept in Files with a readable copy of their text; arXiv, bioRxiv and medRxiv papers get their authors, abstract, version and DOI. Remembers where each person stopped reading and shows how much they've read. Highlights and notes on a page (kept in the link's file, read by search, Ask, Briefcast and AI tools), a Highlights tab, and Copy highlights to a Doc. Links an AI tool saves wait for the member to press Get the page.
-Needs nothing extra; the AI summary needs the AI key.
+A read-later list: save from the Chrome extension, phone or app, read a clean copy, keep the page as you saw it. PDFs (from an address, or added from your computer) are kept in Files with a readable copy of their text; arXiv, bioRxiv and medRxiv papers get their authors, abstract, version and DOI. Remembers where each person stopped reading and shows how much they've read. Highlights and notes on a page (kept in the link's file, read by search, Ask, Briefcast and AI tools), a Highlights tab, and Copy highlights to a Doc. Links an AI tool saves wait for the member to press Get the page. Daily Edition (`docs/PLAN-daily-edition.md`): the Edition tab, next to Unread, is each morning's calm page of the member's own unread, unfinished saves (up to 12, newest first) with their two-line summaries under 2 to 4 topics, Read and done on each, and Archive the rest (pages not opened; Undo); it is made at the member's hour (7 AM by default, their zone, kept with today's edition in `.hearth/edition.json` in their personal space), with one notification on the web and in the Mac app when it has pages (an off switch beside the hour); the Mac app has Go → Daily Edition.
+Needs nothing extra; the AI summary and the Edition's topic names need the AI key (without it, pages group by their first tag).
 
 ### Briefcast
 A five-minute spoken briefing each weekday morning, as a private podcast feed.

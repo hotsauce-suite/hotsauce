@@ -78,6 +78,18 @@ export function scriptedResponse(req: LLMRequest): string {
   }
   // After-call transcript cleanup's spelling pass: nothing to fix unless a test says so.
   if (tagged(prompt, 'cleanup_transcript') !== null) return '[]'
+  // The Daily Edition's topics (docs/PLAN-daily-edition.md): even pages first, then the rest.
+  const saved = tagged(prompt, 'saved_pages')
+  if (saved !== null) {
+    const count = saved.split('\n').filter((l) => /^\d+\. /.test(l)).length
+    const all = Array.from({ length: count }, (_, i) => i)
+    return JSON.stringify({
+      topics: [
+        { name: 'Worth your morning', items: all.filter((i) => i % 2 === 0) },
+        { name: 'When you have time', items: all.filter((i) => i % 2 === 1) },
+      ],
+    })
+  }
   // A saved link's summary and tags (§23): named after the page's title, tagged "reading".
   const page = /<link_page title="([^"]*)"/.exec(prompt)
   if (page) {

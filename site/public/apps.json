@@ -440,6 +440,7 @@
     "line": "Pages, PDFs and papers saved to read later, with a clean copy you, Ask and your AI tools can search.",
     "how": "Save a page from the Chrome extension, your phone's share sheet or the app, or add a PDF from your computer. Hotsauce keeps a clean copy to read, remembers where you stopped, and lets you highlight passages and add notes. You, Ask and your AI tools can search everything you've saved; share a link to give it to the team.",
     "feats": [
+      "Daily Edition: each morning, one calm page of what you saved but haven't read, a few lines each, grouped by topic, with Archive the rest",
       "Save from the Chrome extension, your phone's share sheet, the app, or an AI tool",
       "A clean copy to read, or the page exactly as your browser showed it",
       "Picks up where you stopped, with how much you've read in the list",
@@ -450,7 +451,7 @@
       "Tags, search, and an archive for what you've read",
       "Private by default; share a link with the team when it's worth it"
     ],
-    "needs": "Nothing extra to save and read. An Anthropic key adds a short summary and tags to each page.",
+    "needs": "Nothing extra to save and read. An Anthropic key adds a short summary and tags to each page, and names the Daily Edition's topics.",
     "video": "links",
     "open": "/links",
     "requires": [],

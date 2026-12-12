@@ -19,7 +19,7 @@ import type { ForYou } from '../foryou/index.js'
 import type { Author, GitStore } from '../git/index.js'
 import type { HostAdapter } from '../hosts/index.js'
 import type { Index } from '../index/index.js'
-import type { Links } from '../links/index.js'
+import type { Editions, Links } from '../links/index.js'
 import type { MeetingServices } from '../meetings/index.js'
 import type { NeedsYou } from '../needsyou/index.js'
 import type { Notes } from '../notes/index.js'
@@ -90,6 +90,8 @@ export interface AppDeps {
   chatClaude: ChatClaude
   tables: Tables
   links: Links
+  /** The Daily Edition in Links (docs/PLAN-daily-edition.md). */
+  editions: Editions
   checkins: Checkins
   checkinScheduler: CheckinScheduler
   /** The conversation under a team item (ARCHITECTURE §27). */
