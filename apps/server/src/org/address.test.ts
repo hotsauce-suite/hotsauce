@@ -89,9 +89,14 @@ describe('addressEnv (R5)', () => {
 
 describe('emailDomainOf', () => {
   it('takes the registrable part', () => {
-    expect(emailDomainOf('https://hotsauce.havenready.com')).toBe('havenready.com')
+    expect(emailDomainOf('https://hotsauce.acme.org')).toBe('acme.org')
     expect(emailDomainOf('https://office.acme.co.uk')).toBe('acme.co.uk')
     expect(emailDomainOf('https://acme.org')).toBe('acme.org')
+  })
+  it('is nobody’s for an IP address or a one-word name', () => {
+    expect(emailDomainOf('http://127.0.0.1:3999')).toBeNull()
+    expect(emailDomainOf('http://localhost:3000')).toBeNull()
+    expect(emailDomainOf('http://[::1]:3000')).toBeNull()
   })
 })
 

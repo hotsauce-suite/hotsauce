@@ -50,7 +50,7 @@ export interface PendingWatchDeps {
   /** Problems the server would have starting with the saved settings; empty when fine. */
   problems: () => string[]
   restart: () => void
-  emailDomain: (url: string) => string
+  emailDomain: (url: string) => string | null
   intervalMs?: number
   /** A pending move is dropped after this long without Clerk moving (default two hours). */
   maxMs?: number

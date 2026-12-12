@@ -122,8 +122,11 @@ export function predictClerkKey(
 }
 
 /** The email domain an address most likely belongs to: its last two labels (three for co.uk-style). */
-export function emailDomainOf(url: string): string {
-  const labels = new URL(url).hostname.toLowerCase().split('.')
+export function emailDomainOf(url: string): string | null {
+  const host = new URL(url).hostname.toLowerCase()
+  // An IP address or a one-word name (localhost) is no one's email domain.
+  if (host.startsWith('[') || /^[\d.]+$/.test(host) || !host.includes('.')) return null
+  const labels = host.split('.')
   const twoPart = /^(co|com|org|net|ac|gov|edu)$/.test(labels.at(-2) ?? '') && labels.length > 2
   return labels.slice(twoPart ? -3 : -2).join('.')
 }
@@ -282,7 +285,9 @@ export async function checkAddress(o: CheckInputs): Promise<AddressCheckResult> 
             id: 'reaches',
             state: 'ok',
             title: 'The new address reaches this server',
-            detail: `${host} answers, with a valid certificate, and it’s this server.`,
+            detail: url.startsWith('https:')
+              ? `${host} answers, with a valid certificate, and it’s this server.`
+              : `${host} answers, and it’s this server.`,
           }
         : {
             id: 'reaches',
@@ -376,14 +381,17 @@ export async function checkAddress(o: CheckInputs): Promise<AddressCheckResult> 
   }
 
   const emailDomain = emailDomainOf(url)
-  const emailDomainAllowed = o.allowedDomains.map((d) => d.toLowerCase()).includes(emailDomain)
+  const emailDomainAllowed =
+    !!emailDomain && o.allowedDomains.map((d) => d.toLowerCase()).includes(emailDomain)
   checks.push({
     id: 'signin',
     state: 'ok',
     title: 'Who can sign in',
-    detail: emailDomainAllowed
-      ? `${emailDomain} addresses may already sign in.`
-      : `Sign-in stays open to ${o.allowedDomains.join(', ') || 'the same people'}. If your team’s email moved to ${emailDomain} too, tick the box below to let those addresses in.`,
+    detail: !emailDomain
+      ? `Sign-in stays open to ${o.allowedDomains.join(', ') || 'the same people'}.`
+      : emailDomainAllowed
+        ? `${emailDomain} addresses may already sign in.`
+        : `Sign-in stays open to ${o.allowedDomains.join(', ') || 'the same people'}. If your team’s email moved to ${emailDomain} too, tick the box below to let those addresses in.`,
   })
 
   checks.push({

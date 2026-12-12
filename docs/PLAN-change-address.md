@@ -1,7 +1,10 @@
 # Change address
 
 ## Status
-Building (2026-12-12). Recommendations put to the product owner; built on them while waiting:
+Done (2026-12-12): server, Settings page, help and guides shipped in one PR; independent review
+fixed (one watcher, dry run before arming, no switch-now before Clerk moves, escape hatch
+`HOTSAUCE_IGNORE_ADDRESS_MOVE`, 302 forwards). Not automated: Clerk's own Change domain, DNS and the
+host's certificate stay manual steps the page checks. Recommendations put to the product owner; built on them while waiting:
 the page may override the host's address, old addresses and Clerk key (Q1); Hotsauce works out the
 new Clerk key (Q2); backups keep one folder for good (Q3); a new email domain is offered, unticked
 (Q4); old addresses forward until an admin removes them (Q5); no command-line tool (Q6).
