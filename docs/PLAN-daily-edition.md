@@ -8,7 +8,7 @@ block if he answers differently.
 ## What
 Each morning, one calm page in Links made from what the member saved but hasn't read: a two-line
 gist per page, grouped under a few topics, with **Read** on each and one **Archive the rest** at
-the foot. It is the first tab in Links ("Edition"); Links still opens on Unread. A quiet
+the foot. It is a tab in Links ("Edition"), next to Unread, which Links still opens on. A quiet
 notification at the member's hour (7 AM by default, their zone) opens it, on the web and in the
 Mac app, only when there is something to read.
 
@@ -22,7 +22,8 @@ Decisions (2026-12-12, recommended answers):
   they've started stay. An Undo shows for a few seconds; no "are you sure".
 - **Q4** Every day, weekends too, at 7 AM in the member's zone unless they pick another hour on the
   page; the notification has an off switch beside the hour.
-- **Q5** A first tab "Edition" in Links; the notification and the Mac app's Go → Daily Edition
+- **Q5** A tab "Edition" in Links, second after Unread (the open tab is always the first, per
+  `e2e/consistency.spec.ts`); the notification and the Mac app's Go → Daily Edition
   open `/links?view=edition`.
 
 Storage: one JSON file in the member's personal space, `.hearth/edition.json`:
@@ -57,7 +58,7 @@ morning schedule is volume state like Briefcast's (`DATA_DIR/edition/members.jso
   and notify is on, sends one notification ("Your Daily Edition", "6 pages: Biosecurity, AI and
   one more", `/links?view=edition`, tag `edition-<date>`). Tests:
   `apps/server/test/integration/edition.test.ts` (fake clock, fake push).
-- **R8** Web: Links has an Edition tab first. It shows the day, "6 pages · about 40 min", each
+- **R8** Web: Links has an Edition tab next to Unread. It shows the day, "6 pages · about 40 min", each
   topic with its pages (title to the reader, site and reading time, the gist in two lines, Read and
   Mark done), done/read pages dimmed, Archive the rest with an Undo toast, the hour picker and
   notify switch, **Make it again** (the refresh), and an empty state ("Nothing waiting. Enjoy the quiet."). Tests:

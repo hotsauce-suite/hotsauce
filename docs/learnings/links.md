@@ -123,3 +123,6 @@ Learnings from the read-later list's readable copies (`apps/server/src/links/`).
 - **The site's app windows come from `site/public/apps.json`.** Edit that and run
   `node site/sync-apps.mjs`; editing `const APPS` in `index.html` by hand fails `site/apps.test.js`
   (only in the full `pnpm test`, not in the web or server projects).
+- **The tab a list opens on is always its first tab** (`e2e/consistency.spec.ts`, "the row above a
+  list"). A new tab that isn't the default goes after it, not before; run that spec locally when you
+  add a tab.

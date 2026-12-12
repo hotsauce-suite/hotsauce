@@ -213,8 +213,8 @@ export default function LinksPage() {
         <ListColumn width="reading">
           <ListBar
             tabs={[
-              { id: 'edition', label: 'Edition', testId: 'links-view-edition' },
               { id: 'unread', label: 'Unread', testId: 'links-view-unread' },
+              { id: 'edition', label: 'Edition', testId: 'links-view-edition' },
               { id: 'archive', label: 'Archive', testId: 'links-view-archive' },
               { id: 'highlights', label: 'Highlights', testId: 'links-view-highlights' },
             ]}

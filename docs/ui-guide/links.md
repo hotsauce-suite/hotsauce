@@ -23,7 +23,7 @@ Click Links in the left bar, or press {key:go.links}. It opens [Links](/links).
 
 ## Read the Daily Edition
 
-1. Open [Links](/links?view=edition) and click the **Edition** tab (the first tab). The Mac app has Go → Daily Edition.
+1. Open [Links](/links?view=edition) and click the **Edition** tab, next to Unread. The Mac app has Go → Daily Edition.
 2. Each morning it lists the pages you saved but haven't read, a few lines each, grouped by topic. Click **Read** to open one; the check marks it done.
 3. **Archive the rest** marks done every page you haven't opened; **Undo** brings them back.
 4. **Arrives at** picks the hour it's made (7 AM unless you change it). **Notify me** sends one notification then, only when there's something to read. **Make it again** adds what you saved since it was made.

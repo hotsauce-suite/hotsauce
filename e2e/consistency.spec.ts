@@ -389,7 +389,7 @@ const LIST_ROWS: ListRow[] = [
   {
     name: 'Links',
     url: '/links',
-    tabs: ['Unread', 'Archive', 'Highlights'],
+    tabs: ['Unread', 'Edition', 'Archive', 'Highlights'],
     search: 'links-search',
     width: 'reading',
   },

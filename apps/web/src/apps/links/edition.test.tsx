@@ -14,10 +14,11 @@ afterEach(cleanup)
 const items = () => screen.findAllByTestId('edition-item')
 
 describe('Links → Edition', () => {
-  it('R8: is the first tab and shows the day, the topics and each page’s gist', async () => {
+  it('R8: is the tab next to Unread and shows the day, the topics and each page’s gist', async () => {
     renderApp('/links?view=edition')
     const tabs = await screen.findAllByRole('tab')
-    expect(tabs[0]).toHaveTextContent('Edition')
+    expect(tabs.map((t) => t.textContent)).toEqual(['Unread', 'Edition', 'Archive', 'Highlights'])
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByTestId('edition-date')).toHaveTextContent(/day, \w+ \d+/)
     const topics = await screen.findAllByTestId('edition-topic')
     expect(topics.map((t) => within(t).getByRole('heading').textContent)).toEqual([
