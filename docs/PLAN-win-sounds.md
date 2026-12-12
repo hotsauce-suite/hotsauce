@@ -10,8 +10,9 @@ Sunflower (closed source): ideas only, the sounds are made here in code.
 ## Requirements
 
 - **R1** Finishing a task plays the task sound once the server says it is done, wherever it is
-  finished from (Tasks, Today's tiles, task lists in docs). A failed completion plays nothing.
-  Test: `api/winSounds.test.ts`.
+  finished from (Tasks, Today's tiles, task query blocks in docs). A failed completion plays
+  nothing. Ticking a `- [ ]` checkbox while editing a doc is editing text, not finishing a task,
+  and plays nothing. Test: `api/winSounds.test.ts`, `components/useWinSounds.test.tsx`.
 - **R2** Sending a comment plays the comment sound once it is saved. Editing one plays nothing.
   Test: `api/winSounds.test.ts`.
 - **R3** In Needs you, Done or Later on the last item (or a Nudge that empties the list) plays the
@@ -23,7 +24,8 @@ Sunflower (closed source): ideas only, the sounds are made here in code.
   browser (`hotsauce:win-sounds`). Test: `lib/winSounds.test.ts`, `AppearanceSettings.test.tsx`.
 - **R6** Silent while a meeting records or is paused, while music plays, and when the page is
   hidden. Only the member's own actions sound; nothing a teammate does. Test:
-  `lib/winSounds.test.ts` (property).
+  `lib/winSounds.test.ts` (property). The style is read again after each win, so a change in
+  Dictate reaches the next one without a reload.
 - **R7** Each sound is under a second, never louder than Dictate's loudest in the same style, and
   "cleared" lasts at least as long as "task". Test: `lib/winSounds.test.ts`.
 
