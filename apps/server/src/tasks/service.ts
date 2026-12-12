@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   addDays,
   dueInstant,
@@ -55,6 +56,7 @@ export interface TaskView {
   dueAt: string | null
   recur: string | null
   project: string | null
+  section?: string | null
   labels: string[]
   assignee: string | null
   createdBy: string
@@ -72,6 +74,7 @@ export interface TaskFilter {
   mine?: boolean | undefined
   /** Only this project; `''` is only tasks with no project. */
   project?: string | undefined
+  section?: string | undefined
   space?: string | undefined
   /** `YYYY-MM-DD`, inclusive: only tasks due on or before it. */
   dueBefore?: string | undefined
@@ -94,6 +97,7 @@ export interface TaskInput {
   tz?: string | undefined
   recur?: string | null | undefined
   project?: string | null | undefined
+  section?: string | null | undefined
   labels?: string[] | undefined
   assignee?: string | null | undefined
   order?: number | null | undefined
@@ -244,6 +248,7 @@ function toView(
     dueAt: due && isTimed(due) ? safeInstant(due, tz) : null,
     recur: fm.recur ?? null,
     project: fm.project ?? null,
+    section: fm.section ?? null,
     labels: fm.labels ?? [],
     assignee: fm.assignee?.toLowerCase() ?? null,
     createdBy: fm.created_by.toLowerCase(),
@@ -266,6 +271,12 @@ function parseTask(data: unknown): TaskFrontmatter | null {
  * Hotsauce Tasks on the server (ARCHITECTURE §12.2): one Markdown file per task, listed from the
  * index, every write a read → patch → commit retried on a concurrent change.
  */
+function sectionKey(space: string, project: string) {
+  return createHash('sha256')
+    .update(JSON.stringify([space, project]))
+    .digest('hex')
+}
+
 export class Tasks {
   readonly #git: TasksGit
   readonly #index: TasksIndex
@@ -309,6 +320,7 @@ export class Tasks {
         if (status !== 'all' && t.status !== status) return false
         if (filter.mine && !t.mine) return false
         // An empty project is "no project" (the Inbox).
+        if (filter.section !== undefined && (t.section ?? '') !== filter.section) return false
         if (filter.project !== undefined && t.project !== (filter.project || null)) return false
         if (filter.dueBefore && (t.due === null || t.due.slice(0, 10) > filter.dueBefore)) {
           return false
@@ -345,6 +357,98 @@ export class Tasks {
     this.#assertAccess(principal, space)
     const file = await this.#read(space, id)
     return toView(file.record, file.notes, principal, await this.#personal(principal))
+  }
+
+  async #sectionFile(space: string, path: string) {
+    try {
+      return await this.#git.readFile(space, path)
+    } catch (err) {
+      if (err instanceof HotsauceError && err.code === 'not_found') return null
+      throw err
+    }
+  }
+
+  /** Each list owns its column order. Layout lives only in the viewer's personal space. */
+  async sections(
+    principal: Principal,
+    input: {
+      space: string
+      project: string
+      sections?: string[] | undefined
+      from?: string | undefined
+      to?: string | null | undefined
+      layout?: 'list' | 'board' | undefined
+      revision?: string | null | undefined
+    },
+    write = false,
+  ): Promise<{ sections: string[]; layout: 'list' | 'board'; revision: string | null }> {
+    const { space, project, sections, from, to, layout } = input
+    const visible = await this.#spaces.visibleSpaces(principal)
+    this.#assertAccess(principal, space)
+    const own = visible.find((s) => s.kind === 'personal')?.name
+    const scope = visible.filter((s) => s.name === space)
+    const key = sectionKey(space, project)
+    const path = `.hearth/tasks/sections/${key}.json`
+    const pref = `.hearth/tasks/layout/${key}.json`
+    const file = await this.#sectionFile(space, path)
+    const preference = own ? await this.#sectionFile(own, pref) : null
+    const revision = file?.blobOid ?? null
+    const saved: unknown = file ? JSON.parse(file.content) : []
+    if (!Array.isArray(saved) || !saved.every((n) => typeof n === 'string'))
+      throw new HotsauceError('conflict', 'Invalid section list')
+    const records = this.#records(scope).filter((r) => (r.fm.project ?? '') === project)
+    const names = new Set<string>(saved)
+    for (const r of records) if (r.fm.section) names.add(r.fm.section)
+    const current = preference?.content.trim() === '"board"' ? 'board' : 'list'
+    if (!write) return { sections: [...names], layout: current, revision }
+    if (layout && !own) throw new HotsauceError('forbidden', 'Layout needs a personal space')
+    if (sections) {
+      if (input.revision !== undefined && input.revision !== revision)
+        throw new HotsauceError('conflict', 'Sections changed. Reload and try again.')
+      const next = new Set(sections)
+      if (
+        next.size !== sections.length ||
+        [...names].some((n) => n !== from && !next.has(n)) ||
+        (from &&
+          (!names.has(from) ||
+            next.has(from) ||
+            to === undefined ||
+            (to && (!next.has(to) || names.has(to)))))
+      ) {
+        throw new HotsauceError('conflict', 'Check the section names and try again.')
+      }
+      const changes = [{ path, content: `${JSON.stringify(sections)}\n` }]
+      const guards = []
+      // All task versions and the section catalog must match under the same Git lock.
+      if (from)
+        for (const r of records) {
+          if (r.fm.section !== from) continue
+          const { content, record } = await this.#read(space, r.id)
+          if (record.fm.section !== from || (record.fm.project ?? '') !== project)
+            throw new HotsauceError('conflict', 'The list changed. Reload and try again.')
+          guards.push({ path: r.path, blobOid: record.blobOid })
+          changes.push({
+            path: r.path,
+            content: patchFrontmatter(content, { section: to ?? undefined }),
+          })
+        }
+      if (changes.length > 1 || changes[0]?.content !== file?.content)
+        await this.#commit(principal, space, {
+          changes,
+          guards,
+          unchanged: { path, blobOid: revision },
+          message: 'tasks: arrange sections',
+          via: undefined,
+        })
+    }
+    if (layout && own && layout !== current)
+      await this.#commit(principal, own, {
+        changes: [{ path: pref, content: `${JSON.stringify(layout)}\n` }],
+        unchanged: { path: pref, blobOid: preference?.blobOid ?? null },
+        message: 'tasks: change layout',
+        via: undefined,
+      })
+    return this.sections(principal, { space, project })
   }
 
   /** Projects with any task in the member's visible spaces, and how many of their tasks are open. */
@@ -515,6 +619,7 @@ export class Tasks {
       tz: string
       space?: string | undefined
       project?: string | undefined
+      section?: string | undefined
       source?: TaskSource | undefined
       notes?: string | undefined
     },
@@ -533,6 +638,7 @@ export class Tasks {
         due: parsed.due,
         recur: parsed.recur,
         project: parsed.project ?? input.project,
+        section: parsed.section ?? input.section,
         labels: parsed.labels,
         assignee: parsed.assignee,
         tz: input.tz,
@@ -664,18 +770,19 @@ export class Tasks {
     if (await this.#exists(toSpace, path)) {
       throw new HotsauceError('conflict', `A task with id ${id} is already in ${toSpace}`)
     }
+    const destination = (text: string) => patchFrontmatter(text, { section: undefined })
     let added = await this.#commit(principal, toSpace, {
-      changes: [{ path, content: file.content }],
+      changes: [{ path, content: destination(file.content) }],
       verb: 'move',
       title: file.record.fm.title,
       via,
     })
-    let content = file.content
+    let content = destination(file.content)
     // The trash commit refuses a task that changed since it was copied; then the copy is brought
     // up to date and the trash tried again.
     await this.#trash(principal, space, id, 'move', via, async (current) => {
-      if (current === content) return
-      content = current
+      if (destination(current) === content) return
+      content = destination(current)
       added = await this.#commit(principal, toSpace, {
         changes: [{ path, content }],
         verb: 'move',
@@ -844,6 +951,13 @@ export class Tasks {
       }
     }
     if (input.project !== undefined) f.project = input.project?.trim() || undefined
+    if (input.project !== undefined && f.project !== current?.project) f.section = undefined
+    if (input.section !== undefined) {
+      const section = input.section?.trim()
+      if (section && (section.length > 200 || /[\r\n]/.test(section)))
+        throw new HotsauceError('bad_request', 'Invalid section')
+      f.section = section || undefined
+    }
     if (input.labels !== undefined) {
       const labels = [...new Set(input.labels.map((l) => l.trim()).filter(Boolean))]
       f.labels = labels.length > 0 ? labels : undefined
@@ -958,7 +1072,8 @@ export class Tasks {
       title?: string
       message?: string
       via: string | undefined
-      unchanged?: { path: string; blobOid: string }
+      unchanged?: { path: string; blobOid: string | null }
+      guards?: Array<{ path: string; blobOid: string | null }>
     },
   ): Promise<CommitResult> {
     const message = withVia(
@@ -966,8 +1081,34 @@ export class Tasks {
         formatCommitMessage({ app: 'tasks', verb: args.verb ?? 'edit', title: args.title ?? '' }),
       args.via,
     )
+    const guards = args.guards ?? []
+    const changes = [...args.changes]
+    // Add implicit sections in the same commit, including quick add and bulk imports.
+    if (!args.guards) {
+      const additions = new Map<string, Set<string>>()
+      for (const change of changes) {
+        if (!change.content || !taskIdOf(change.path)) continue
+        const task = parseTask(parseFrontmatter(change.content).data)
+        if (!task?.section) continue
+        const path = `.hearth/tasks/sections/${sectionKey(space, task.project ?? '')}.json`
+        const names = additions.get(path) ?? new Set<string>()
+        names.add(task.section)
+        additions.set(path, names)
+      }
+      for (const [path, names] of additions) {
+        const file = await this.#sectionFile(space, path)
+        const saved: unknown = file ? JSON.parse(file.content) : []
+        if (!Array.isArray(saved) || !saved.every((n) => typeof n === 'string'))
+          throw new HotsauceError('conflict', 'Invalid section list')
+        guards.push({ path, blobOid: file?.blobOid ?? null })
+        const all = new Set([...saved, ...names])
+        if (all.size > saved.length)
+          changes.push({ path, content: `${JSON.stringify([...all])}\n` })
+      }
+    }
     const result = await this.#git.commit(space, {
-      changes: args.changes,
+      changes,
+      guards,
       author: { name: principal.name, email: principal.email },
       message,
       ...(args.unchanged ? { unchanged: args.unchanged } : {}),

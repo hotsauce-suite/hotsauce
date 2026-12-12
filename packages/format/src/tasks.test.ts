@@ -257,3 +257,23 @@ describe('task files', () => {
     expect(taskIdOf('docs/01JBZ8Q2X3Y4Z5A6B7C8D9E0FG.md')).toBeNull()
   })
 })
+
+describe('task sections', () => {
+  it('round trips a section name in Markdown', () => {
+    const file = newTaskFile({
+      title: 'Review',
+      createdBy: 'writer@example.test',
+      section: '  Next up ',
+    })
+    expect(TaskFrontmatter.parse(parseFrontmatter(file.text).data).section).toBe('Next up')
+  })
+  it('recognizes a standalone section without taking dates, links or paths', () => {
+    expect(q('Read /tmp/notes /a.txt https://example.test/go 12/24 #Ops /Next_up')).toMatchObject({
+      title: 'Read /tmp/notes /a.txt https://example.test/go',
+      project: 'Ops',
+      section: 'Next up',
+      due: '2026-12-24',
+    })
+    expect(q('Call plumber fri /House').tokens.map((t) => t.kind)).toEqual(['date', 'section'])
+  })
+})

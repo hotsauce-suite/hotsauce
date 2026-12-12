@@ -8,6 +8,20 @@ import type { AppDeps, AppEnv } from './env.js'
 import { sessionOnly, viaFor } from './tokens.js'
 import { PathParam, valid } from './validate.js'
 
+const Scope = z.object({ space: z.string().min(1), project: z.string().max(200) })
+const SectionName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .regex(/^[^\r\n]+$/)
+const SectionChange = Scope.extend({
+  sections: z.array(SectionName).max(500).optional(),
+  from: SectionName.optional(),
+  to: SectionName.nullable().optional(),
+  layout: z.enum(['list', 'board']).optional(),
+  revision: z.string().nullable().optional(),
+})
 const Title = z.string().trim().min(1).max(500)
 const Zone = z.string().min(1).max(100)
 const Label = z.string().trim().min(1).max(100)
@@ -20,6 +34,7 @@ const TaskFields = {
   due: z.string().max(20).nullable().optional(),
   recur: z.string().max(200).nullable().optional(),
   project: z.string().max(200).nullable().optional(),
+  section: z.string().max(200).nullable().optional(),
   labels: z.array(Label).max(50).optional(),
   assignee: z.string().max(320).nullable().optional(),
   order: z.number().finite().nullable().optional(),
@@ -34,6 +49,7 @@ const ListQuery = z.object({
   status: z.enum(['open', 'done', 'all']).optional(),
   mine: Bool.optional(),
   project: z.string().optional(),
+  section: z.string().optional(),
   space: z.string().min(1).optional(),
   due_before: z
     .string()
@@ -59,6 +75,7 @@ export function taskRoutes(deps: Pick<AppDeps, 'tasks'>) {
         status: q.status,
         mine: q.mine,
         project: q.project,
+        section: q.section,
         space: q.space,
         dueBefore: q.due_before,
         dueAfter: q.due_after,
@@ -68,6 +85,12 @@ export function taskRoutes(deps: Pick<AppDeps, 'tasks'>) {
       })
       return c.json({ tasks })
     })
+    .get('/sections', valid('query', Scope), async (c) =>
+      c.json(await service.sections(c.get('principal'), c.req.valid('query'))),
+    )
+    .post('/sections', valid('json', SectionChange), async (c) =>
+      c.json(await service.sections(c.get('principal'), c.req.valid('json'), true)),
+    )
     .get('/projects', async (c) => c.json(await service.projects(c.get('principal'))))
     .get('/people', (c) => c.json(service.people(c.get('principal'))))
     .get(
@@ -100,6 +123,7 @@ export function taskRoutes(deps: Pick<AppDeps, 'tasks'>) {
           tz: Zone,
           space: z.string().min(1).optional(),
           project: z.string().max(200).optional(),
+          section: z.string().max(200).optional(),
           source: TaskSource.optional(),
         }),
       ),

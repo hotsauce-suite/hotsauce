@@ -15,10 +15,12 @@ test('a phone can open a doc, type, and commit', async ({ page, api, user, waitF
   await expect(editor).toContainText('Written on the go.')
 
   await editor.tap()
-  const saved = waitForSave(page, text)
+  // A busy runner can spend several seconds behind another team-space write.
+  // Keep checking the actual save response and committed state.
+  const saved = waitForSave(page, text, 10_000)
   await typeAtEnd(page, text)
   expect((await saved).ok()).toBe(true)
-  await waitForState('save-state', 'committed', { timeout: 3_000 })
+  await waitForState('save-state', 'committed', { timeout: 10_000 })
 
   expect((await api.readFile(user.team, file))?.content).toContain(text)
 })

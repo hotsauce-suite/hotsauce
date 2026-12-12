@@ -1,4 +1,5 @@
 import { parseQuickAdd } from '@hotsauce/format'
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { TaskView } from '../../api/tasks'
 import {
@@ -14,6 +15,7 @@ import {
   lineFor,
   orderForMove,
   resolvePerson,
+  sectionGroups,
   sortTasks,
   viewQuery,
   withPatch,
@@ -313,4 +315,41 @@ describe('All tasks', () => {
       { key: 'all', title: '', tasks: [mine] },
     ])
   })
+})
+
+it('parses generated section tokens into exactly one section chip', () => {
+  fc.assert(
+    fc.property(fc.stringMatching(/^[A-Za-z]{1,14}$/), (name) => {
+      const parsed = parseQuickAdd(`Check /${name}`, { today: '2026-11-11' })
+      expect(chipsFor(parsed, '2026-11-11').filter((c) => c.kind === 'section')).toEqual([
+        { kind: 'section', label: `/${name}` },
+      ])
+    }),
+  )
+})
+
+it('keeps empty sections in order, assigns every task once and pins No section first', () => {
+  fc.assert(
+    fc.property(fc.array(fc.constantFrom('A', 'B', 'C', '')), (names) => {
+      const items = names.map((section, i) => task({ id: String(i), section }))
+      const groups = sectionGroups(items, ['B', 'Empty', 'A'])
+      expect(groups.slice(0, 4).map((g) => g.title)).toEqual(['No section', 'B', 'Empty', 'A'])
+      expect(
+        groups
+          .flatMap((g) => g.tasks)
+          .map((t) => t.id)
+          .sort(),
+      ).toEqual(items.map((t) => t.id).sort())
+      for (const group of groups)
+        expect(group.tasks.every((t) => t.section === group.key)).toBe(true)
+    }),
+  )
+})
+
+it('keeps shared Inbox tasks outside private sections even when the names match', () => {
+  const personal = task({ space: 'alice', section: 'Planning' })
+  const shared = task({ space: 'team', section: 'Planning' })
+  const groups = sectionGroups([personal, shared], ['Planning'], 'alice')
+  expect(groups.find((g) => g.key === 'Planning')?.tasks).toEqual([personal])
+  expect(groups.find((g) => g.shared)?.tasks).toEqual([shared])
 })

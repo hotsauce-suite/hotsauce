@@ -435,6 +435,8 @@ export class GitStore {
        * blob means the file must not exist yet (create only), checked under the space lock.
        */
       unchanged?: { path: string; blobOid: string | null }
+      /** Check all related paths before applying a multi-file edit. */
+      guards?: Array<{ path: string; blobOid: string | null }>
       /** Skip `guardMarkdown`: the one writer allowed to make what it refuses (Share). */
       trusted?: boolean
     },
@@ -447,8 +449,10 @@ export class GitStore {
     }))
     const { author, message } = args
     const trusted = args.trusted === true
+    if (args.base && args.guards?.length)
+      throw new HotsauceError('bad_request', 'Cannot combine merge and guards')
     if (args.base === undefined) {
-      // "Must not exist": no blob can equal '', and a missing file is fine.
+      // "Must not exist" : no blob can equal '', and a missing file is fine.
       const unchanged = args.unchanged && {
         path: normalizeRepoPath(args.unchanged.path),
         blobOid: args.unchanged.blobOid ?? '',
@@ -461,6 +465,7 @@ export class GitStore {
           message,
           trusted,
           ...(unchanged ? { unchanged } : {}),
+          guards: (args.guards ?? []).map((g) => ({ ...g, path: normalizeRepoPath(g.path) })),
         }),
       )
     }
@@ -648,6 +653,7 @@ export class GitStore {
        * (unless `missingOk`: a move's removal of a source someone else already removed).
        */
       unchanged?: { path: string; blobOid: string; missingOk?: boolean }
+      guards?: Array<{ path: string; blobOid: string | null }>
       /** Write `base.path` even if HEAD no longer has it (resolving a conflict). */
       allowRecreate?: boolean
       trusted?: boolean
@@ -661,6 +667,11 @@ export class GitStore {
       // 1. Catch up with origin.
       await this.catchUp(space, dir)
       const before = await this.revParse(dir, 'HEAD')
+      for (const g of args.guards ?? []) {
+        const actual = await this.treeEntry(dir, 'HEAD', g.path)
+        if ((actual?.oid ?? null) !== g.blobOid)
+          throw new HotsauceError('conflict', 'A related file changed. Reload and try again.')
+      }
       if (args.unchanged) {
         const head = await this.treeEntry(dir, 'HEAD', args.unchanged.path)
         const gone = head === null && !args.unchanged.missingOk

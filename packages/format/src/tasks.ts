@@ -53,6 +53,7 @@ export const TaskFrontmatter = z.looseObject({
   /** A rule `parseRecurrence` accepts, normalized: `every week`, `every monday, friday`. */
   recur: optional(z.string()),
   project: optional(z.string()),
+  section: optional(z.string()),
   labels: optional(z.array(z.string())),
   /** The member it's assigned to, by email. */
   assignee: optional(z.string()),
@@ -74,6 +75,7 @@ export interface NewTask {
   tz?: string | undefined
   recur?: string | undefined
   project?: string | undefined
+  section?: string | undefined
   labels?: string[] | undefined
   assignee?: string | undefined
   order?: number | undefined
@@ -98,6 +100,7 @@ export function newTaskFile(task: NewTask): { id: string; path: string; text: st
     tz: task.due && isTimed(task.due) ? task.tz : undefined,
     recur: task.recur || undefined,
     project: task.project?.trim() || undefined,
+    section: task.section?.trim() || undefined,
     labels: task.labels && task.labels.length > 0 ? task.labels : undefined,
     assignee: task.assignee?.trim().toLowerCase() || undefined,
     created: task.created ?? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
@@ -353,7 +356,15 @@ export function nextDue(rule: string, due: string | undefined, today: string): s
 // Quick add: "Call Sam fri 3pm p1 #Ops @calls +alex every week". The tokens are taken out of the
 // text; what's left is the title.
 
-export type QuickToken = 'date' | 'time' | 'recur' | 'priority' | 'project' | 'label' | 'assignee'
+export type QuickToken =
+  | 'date'
+  | 'time'
+  | 'recur'
+  | 'priority'
+  | 'project'
+  | 'section'
+  | 'label'
+  | 'assignee'
 
 export interface ParsedTask {
   title: string
@@ -361,6 +372,7 @@ export interface ParsedTask {
   recur?: string
   priority?: number
   project?: string
+  section?: string
   labels: string[]
   /** What followed `+`: a handle or an email, for the caller to resolve to a member. */
   assignee?: string
@@ -396,6 +408,7 @@ interface Draft {
   recur?: string
   priority?: number
   project?: string
+  section?: string
   labels: string[]
   assignee?: string
 }
@@ -563,6 +576,12 @@ export function parseQuickAdd(text: string, opts: { today: string }): ParsedTask
     })
   })
 
+  // Require a full token so paths and URLs stay in the title.
+  scan(/(?<=^|\s)\/([\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*)(?=\s|$)/gu, (m) => {
+    add('section', m.index, m.index + m[0].length, (d) => {
+      d.section = (m[1] ?? '').replace(/_/g, ' ').trim()
+    })
+  })
   // #project, @label, +assignee.
   scan(/(?<=^|\s)#([\p{L}\p{N}_\-/]+)/gu, (m) => {
     add('project', m.index, m.index + m[0].length, (d) => {
@@ -621,6 +640,7 @@ export function parseQuickAdd(text: string, opts: { today: string }): ParsedTask
   if (due) result.due = due
   if (draft.recur) result.recur = draft.recur
   if (draft.priority) result.priority = draft.priority
+  if (draft.section) result.section = draft.section
   if (draft.project) result.project = draft.project
   if (draft.assignee) result.assignee = draft.assignee
   return result
