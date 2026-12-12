@@ -26,6 +26,8 @@ Tasks is your to-do list, with due dates, projects and the team’s shared tasks
 5. Use the section’s **•••** menu to rename, move or delete it. Deleting a section keeps its tasks in No section. Drag a column heading to change the column order.
 
 Everyone in a Team project shares its sections. Your layout choice stays private. Tasks assigned to you in Team without a project appear in Team Inbox. Todoist imports keep task sections separate from labels.
+Section changes appear in other open sessions without reloading. If someone changes the list
+while you rename or remove a section, the edit stops and refreshes the list so you can try again.
 
 ## Set a due date
 

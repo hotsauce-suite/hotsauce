@@ -23,7 +23,7 @@ export const tasksBus = {
   },
 }
 
-/** Calls `fn` (debounced) whenever a commit touches `tasks/`, here or from anyone else. */
+/** Refresh tasks and their section/layout catalogs, here or from anyone else. */
 export function useTasksChanged(fn: () => void, delayMs = REFETCH_DEBOUNCE_MS): void {
   const ref = useRef(fn)
   ref.current = fn
@@ -34,7 +34,7 @@ export function useTasksChanged(fn: () => void, delayMs = REFETCH_DEBOUNCE_MS): 
       timer = setTimeout(() => ref.current(), delayMs)
     }
     const offSocket = hotsauceSocket.onChanged((event) => {
-      if (event.paths.some((p) => p.startsWith('tasks/'))) later()
+      if (event.paths.some((p) => p.startsWith('tasks/') || p.startsWith('.hearth/tasks/'))) later()
     })
     const offBus = tasksBus.on((event) => {
       if (event.type === 'changed') later()

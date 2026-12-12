@@ -1,9 +1,9 @@
 import { join } from 'node:path'
-import { taskPath } from '@hotsauce/format'
+import { patchFrontmatter, taskPath } from '@hotsauce/format'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
 import type {
@@ -68,6 +68,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   services.index.close()
   services.dictation.store.close()
   await removeDir(root)
@@ -720,4 +721,68 @@ it('retains the last empty section after reindex and rejects stale edits before 
   services.index.reindexSpace('alice', [])
   await services.indexer.full('alice')
   expect((await get()).sections).toEqual(['Prep', 'Later', 'New'])
+})
+
+describe.each(['create', 'move'] as const)('concurrent section membership: %s', (operation) => {
+  it.each(['Ready', null])(
+    'refuses a partial rename/removal to %s and succeeds on retry',
+    async (to) => {
+      const first = await quick('First #Launch /Draft', { space: 'team' })
+      const other = operation === 'move' ? await quick('Other #Launch', { space: 'team' }) : null
+      const scope = { space: 'team', project: 'Launch' }
+      const url = '/api/tasks/sections'
+      const get = () => api('GET', `${url}?space=team&project=Launch`)
+      const before = await get()
+      const commit = services.git.commit.bind(services.git)
+      let late: TaskView | undefined
+      let injected = false
+      vi.spyOn(services.git, 'commit').mockImplementation(async (space, args) => {
+        if (!injected && args.message === 'tasks: arrange sections') {
+          injected = true
+          late = other
+            ? await api('PATCH', `/api/tasks/team/${other.id}`, { json: { section: 'Draft' } })
+            : await quick('Late #Launch /Draft', { space: 'team' })
+        }
+        return commit(space, args)
+      })
+      const change = {
+        ...scope,
+        revision: before.revision,
+        sections: to ? [to] : [],
+        from: 'Draft',
+        to,
+      }
+      await api('POST', url, { status: 409, json: change })
+      expect(injected).toBe(true)
+      for (const task of [first, late]) {
+        expect(task).toBeDefined()
+        expect((await api('GET', `/api/tasks/team/${task?.id}`)).section).toBe('Draft')
+      }
+      expect((await get()).sections).toEqual(['Draft'])
+      await api('POST', url, { json: { ...change, revision: (await get()).revision } })
+      for (const task of [first, late])
+        expect((await api('GET', `/api/tasks/team/${task?.id}`)).section).toBe(to)
+      expect((await get()).sections).toEqual(to ? [to] : [])
+    },
+  )
+})
+
+it('renames completed members from Git even before the search index catches up', async () => {
+  await quick('First #Launch /Draft', { space: 'team' })
+  const task = await quick('Completed #Launch', { space: 'team' })
+  await api('POST', `/api/tasks/team/${task.id}/complete`, { json: { tz: TZ } })
+  const file = await services.git.readFile('team', task.path)
+  await services.git.commit('team', {
+    changes: [{ path: task.path, content: patchFrontmatter(file.content, { section: 'Draft' }) }],
+    author: { name: 'Alice', email: ALICE },
+    message: 'Outside task assignment before indexing',
+  })
+  expect(services.index.getFile('team', task.path)?.frontmatter?.section).toBeUndefined()
+  await api('POST', '/api/tasks/sections', {
+    json: { space: 'team', project: 'Launch', sections: ['Ready'], from: 'Draft', to: 'Ready' },
+  })
+  expect(await api('GET', `/api/tasks/team/${task.id}`)).toMatchObject({
+    section: 'Ready',
+    status: 'done',
+  })
 })

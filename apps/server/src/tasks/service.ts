@@ -122,7 +122,7 @@ interface TaskRecord {
   fm: TaskFrontmatter
 }
 
-type TasksGit = Pick<GitStore, 'readFile' | 'commit' | 'readBlobText'>
+type TasksGit = Pick<GitStore, 'readFile' | 'commit' | 'readBlobText' | 'readDirectorySnapshot'>
 type TasksIndex = Pick<
   Index,
   'listFiles' | 'search' | 'listSpaces' | 'bodies' | 'bodyAt' | 'getFile' | 'filesById'
@@ -359,9 +359,9 @@ export class Tasks {
     return toView(file.record, file.notes, principal, await this.#personal(principal))
   }
 
-  async #sectionFile(space: string, path: string) {
+  async #sectionFile(space: string, path: string, ref = 'HEAD') {
     try {
-      return await this.#git.readFile(space, path)
+      return await this.#git.readFile(space, path, ref)
     } catch (err) {
       if (err instanceof HotsauceError && err.code === 'not_found') return null
       throw err
@@ -390,13 +390,32 @@ export class Tasks {
     const key = sectionKey(space, project)
     const path = `.hearth/tasks/sections/${key}.json`
     const pref = `.hearth/tasks/layout/${key}.json`
-    const file = await this.#sectionFile(space, path)
+    // Read membership from one Git snapshot, including writes not yet indexed. Guard
+    // the whole tasks tree at commit time: guarding only existing members misses a
+    // concurrent create or move into an already-catalogued section.
+    const snapshot = write && from ? await this.#git.readDirectorySnapshot(space, 'tasks') : null
+    const file = await this.#sectionFile(space, path, snapshot?.head)
     const preference = own ? await this.#sectionFile(own, pref) : null
     const revision = file?.blobOid ?? null
     const saved: unknown = file ? JSON.parse(file.content) : []
     if (!Array.isArray(saved) || !saved.every((n) => typeof n === 'string'))
       throw new HotsauceError('conflict', 'Invalid section list')
-    const records = this.#records(scope).filter((r) => (r.fm.project ?? '') === project)
+    const records: TaskRecord[] = snapshot
+      ? snapshot.files.flatMap((entry) => {
+          const id = taskIdOf(entry.path)
+          if (!id) return []
+          let fm: TaskFrontmatter | null
+          try {
+            fm = parseTask(parseFrontmatter(entry.content).data)
+          } catch (err) {
+            if (err instanceof FrontmatterError) return []
+            throw err
+          }
+          return fm && (fm.project ?? '') === project
+            ? [{ space, path: entry.path, id, blobOid: entry.blobOid, fm }]
+            : []
+        })
+      : this.#records(scope).filter((r) => (r.fm.project ?? '') === project)
     const names = new Set<string>(saved)
     for (const r of records) if (r.fm.section) names.add(r.fm.section)
     const current = preference?.content.trim() === '"board"' ? 'board' : 'list'
@@ -419,14 +438,15 @@ export class Tasks {
       }
       const changes = [{ path, content: `${JSON.stringify(sections)}\n` }]
       const guards = []
+      if (snapshot) guards.push({ path: 'tasks', blobOid: snapshot.treeOid })
       // All task versions and the section catalog must match under the same Git lock.
       if (from)
         for (const r of records) {
           if (r.fm.section !== from) continue
-          const { content, record } = await this.#read(space, r.id)
-          if (record.fm.section !== from || (record.fm.project ?? '') !== project)
+          const content = snapshot?.files.find((file) => file.path === r.path)?.content
+          if (content === undefined)
             throw new HotsauceError('conflict', 'The list changed. Reload and try again.')
-          guards.push({ path: r.path, blobOid: record.blobOid })
+          guards.push({ path: r.path, blobOid: r.blobOid })
           changes.push({
             path: r.path,
             content: patchFrontmatter(content, { section: to ?? undefined }),

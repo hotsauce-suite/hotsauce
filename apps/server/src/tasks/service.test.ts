@@ -47,6 +47,23 @@ class FakeGit {
     throw new HotsauceError('bad_request', 'Unknown blob')
   }
 
+  async readDirectorySnapshot(space: string, dir: string) {
+    const prefix = `${space}:${dir}/`
+    const files = [...this.files]
+      .filter(([key]) => key.startsWith(prefix) && !key.slice(prefix.length).includes('/'))
+      .map(([key, content]) => ({
+        path: key.slice(space.length + 1),
+        content,
+        blobOid: oid(content),
+      }))
+      .sort((a, b) => a.path.localeCompare(b.path))
+    return {
+      head: oid(JSON.stringify([...this.files])),
+      treeOid: files.length ? oid(JSON.stringify(files)) : null,
+      files,
+    }
+  }
+
   async commit(
     space: string,
     args: {
