@@ -284,7 +284,7 @@ describe('completing', () => {
     const row = screen.getAllByTestId('task-row')[0] as HTMLElement
     await userEvent.click(within(row).getByTestId('task-check'))
     expect(row).toHaveAttribute('data-leaving', 'true')
-    expect(screen.getByTestId('task-toast')).toHaveTextContent(
+    expect(await screen.findByTestId('task-toast')).toHaveTextContent(
       'Completed “Renew the lab safety certificate”',
     )
     await waitFor(() =>
@@ -330,7 +330,7 @@ describe('completing', () => {
       .getAllByTestId('task-row')
       .find((r) => r.textContent?.includes('Water the office plants')) as HTMLElement
     await userEvent.click(within(row).getByTestId('task-check'))
-    expect(screen.getByTestId('task-toast')).toHaveTextContent('moved to its next date')
+    expect(await screen.findByTestId('task-toast')).toHaveTextContent('moved to its next date')
     await waitFor(() => expect(stored('Water the office plants').due).toBe(addDays(today(), 7)))
     await waitFor(() =>
       expect(screen.queryByText('Water the office plants')).not.toBeInTheDocument(),

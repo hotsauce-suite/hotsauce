@@ -66,6 +66,7 @@ export const UNDO_MS = 5000
 interface Toast {
   id: number
   message: string
+  family?: string
   undo?: () => void
 }
 
@@ -338,7 +339,6 @@ export default function TasksPage() {
         .finally(settled)
       return
     }
-    if (leaving.has(key)) return
     if (isSpicy(task.title)) burstFromLastClick()
     setLeaving((s) => new Set(s).add(key))
     const pending = new Promise<TaskView | null>((resolve) => {
@@ -347,16 +347,30 @@ export default function TasksPage() {
           .mutate(key, completedCopy(task, today, new Date()), () =>
             tasksApi.complete(task.space, task.id, tz),
           )
-          .then(resolve, () => resolve(null))
-          .finally(settled)
+          .then(
+            (result) => {
+              settled()
+              resolve(result)
+            },
+            () => {
+              settled()
+              resolve(null)
+            },
+          )
       }, LEAVE_MS)
     })
-    showToast({
-      message: task.recur ? `“${task.title}” moved to its next date` : `Completed “${task.title}”`,
-      undo: () => {
-        setToast(null)
-        void pending.then((done) => {
-          if (!done) return
+    void pending.then((done) => {
+      if (!done) return
+      showToast({
+        family,
+        message: task.recur
+          ? `“${task.title}” moved to its next date`
+          : `Completed “${task.title}”`,
+        undo: () => {
+          if (pendingRef.current.has(family)) return
+          setToast(null)
+          pendingRef.current.add(family)
+          setPendingFamilies(new Set(pendingRef.current))
           const run = done.completionId
             ? () => tasksApi.undoCompletion(task.space, task.id, done.completionId as string)
             : task.recur
@@ -369,9 +383,12 @@ export default function TasksPage() {
                       : { due: null },
                   )
               : () => tasksApi.reopen(task.space, task.id)
-          listRef.current.mutate(key, task, run).catch(() => {})
-        })
-      },
+          listRef.current
+            .mutate(key, task, run)
+            .catch(() => {})
+            .finally(settled)
+        },
+      })
     })
   }
 
@@ -991,6 +1008,7 @@ export default function TasksPage() {
             <button
               type="button"
               data-testid="task-undo"
+              disabled={!!toast.family && pendingFamilies.has(toast.family)}
               onClick={toast.undo}
               className="shrink-0 font-semibold text-ember-strong hover:underline"
             >

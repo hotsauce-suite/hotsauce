@@ -458,7 +458,25 @@ test('subtasks stay one family across detail, List, Board, completion and Undo',
   await expect
     .poll(async () => (await listTasks(member.request)).map((t) => t.status))
     .toEqual(['done', 'done'])
+  let releaseUndo: () => void = () => {}
+  const undoGate = new Promise<void>((resolve) => {
+    releaseUndo = resolve
+  })
+  await page.route('**/undo-completion', async (route) => {
+    await undoGate
+    await route.continue()
+  })
   await page.getByTestId('task-undo').click()
+  try {
+    await expect(
+      page.getByRole('checkbox', { name: `Complete: ${title}`, exact: true }),
+    ).toBeDisabled()
+    await expect(
+      page.getByRole('checkbox', { name: 'Complete: Review the plan', exact: true }),
+    ).toBeDisabled()
+  } finally {
+    releaseUndo()
+  }
   await expect
     .poll(async () => (await listTasks(member.request)).map((t) => t.status))
     .toEqual(['open', 'open'])
