@@ -199,7 +199,7 @@ export interface AddressState {
   movedHere: boolean
   envUrl: string | null
   clerkKey: 'live' | 'test' | 'none' | 'other'
-  pending: { url: string; clerkHost: string; since: string } | null
+  pending: { url: string; clerkHost: string; since: string; error?: string | null } | null
 }
 
 export interface AddressCheck {

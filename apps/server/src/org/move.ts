@@ -20,8 +20,9 @@ export interface MoveRequest {
 export function saveMove(org: OrgStore, currentUrl: string, req: MoveRequest): () => void {
   const before = org.snapshot()
   const s = org.settings()
-  const newHost = new URL(req.url).host.toLowerCase()
-  const currentHost = new URL(currentUrl).host.toLowerCase()
+  // Hostnames, never host:port: the forwarding compares the Host header without its port.
+  const newHost = new URL(req.url).hostname.toLowerCase()
+  const currentHost = new URL(currentUrl).hostname.toLowerCase()
   const old = [...(s.addressMove?.oldHosts ?? []), currentHost]
     .map((h) => h.toLowerCase())
     .filter((h, i, all) => h !== newHost && all.indexOf(h) === i)
@@ -72,11 +73,17 @@ export async function clerkHasMoved(f: typeof fetch, clerkHost: string, url: str
   }
 }
 
+export interface PendingWatch {
+  /** Checks now, rather than at the next interval. */
+  tick: () => Promise<void>
+  stop: () => void
+}
+
 /**
  * Checks the pending move every few seconds; when Clerk has moved, saves the move and restarts.
- * Returns a function that stops watching. Safe to start when nothing is pending.
+ * Safe to start when nothing is pending: it idles. Start one per server.
  */
-export function watchPendingMove(d: PendingWatchDeps): () => void {
+export function watchPendingMove(d: PendingWatchDeps): PendingWatch {
   const every = d.intervalMs ?? 10_000
   const maxMs = d.maxMs ?? 2 * 60 * 60 * 1000
   const log = d.log ?? ((l: string) => console.log(l))
@@ -93,7 +100,11 @@ export function watchPendingMove(d: PendingWatchDeps): () => void {
         log(`Address move to ${pending.url} dropped: Clerk didn't move within two hours`)
         return
       }
+      if (pending.error) return
       if (!(await clerkHasMoved(d.fetch, pending.clerkHost, pending.url))) return
+      // The admin may have called it off, or armed another move, while Clerk was asked.
+      const now = d.org.settings().addressPending
+      if (!now || now.since !== pending.since || now.url !== pending.url) return
       const undo = saveMove(d.org, d.currentUrl, {
         url: pending.url,
         clerkPublishableKey: pending.clerkPublishableKey,
@@ -102,8 +113,9 @@ export function watchPendingMove(d: PendingWatchDeps): () => void {
       })
       const problems = d.problems()
       if (problems.length > 0) {
+        // Kept, with the reason, so Settings shows it rather than the move quietly vanishing.
         undo()
-        d.org.saveSettings({ addressPending: null })
+        d.org.saveSettings({ addressPending: { ...pending, error: problems.join('; ') } })
         log(`Address move to ${pending.url} not applied: ${problems.join('; ')}`)
         return
       }
@@ -117,8 +129,11 @@ export function watchPendingMove(d: PendingWatchDeps): () => void {
   const timer = setInterval(() => void tick(), every)
   timer.unref?.()
   void tick()
-  return () => {
-    stopped = true
-    clearInterval(timer)
+  return {
+    tick,
+    stop: () => {
+      stopped = true
+      clearInterval(timer)
+    },
   }
 }

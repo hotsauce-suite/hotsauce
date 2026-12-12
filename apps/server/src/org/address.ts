@@ -29,6 +29,8 @@ export const PendingMoveSchema = z.object({
   clerkHost: z.string(),
   allowEmailDomain: z.boolean().default(false),
   since: z.string(),
+  /** Why the switch couldn't be applied when Clerk moved; it stops trying until called off. */
+  error: z.string().optional(),
 })
 export type PendingMove = z.infer<typeof PendingMoveSchema>
 
@@ -65,7 +67,7 @@ export function addressEnv(
   env: Record<string, string | undefined>,
 ): Record<string, string> {
   if (!move) return {}
-  const host = new URL(move.url).host.toLowerCase()
+  const host = new URL(move.url).hostname.toLowerCase()
   const old = [...new Set([...csv(env.LEGACY_HOSTS), ...move.oldHosts.map((h) => h.toLowerCase())])]
   const out: Record<string, string> = {
     PUBLIC_URL: move.url,
@@ -184,7 +186,9 @@ async function getJson(
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
     })
-    const body = await res.json().catch(() => null)
+    // Small answers only: this fetches an address an admin typed.
+    const length = Number(res.headers.get('content-length') ?? '0')
+    const body = length > 256 * 1024 ? null : await res.json().catch(() => null)
     return { ok: true, status: res.status, body }
   } catch (err) {
     const cause = (err as { cause?: { code?: string; message?: string } }).cause

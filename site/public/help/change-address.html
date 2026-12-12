@@ -48,7 +48,7 @@
 <li><b>Google sign-in.</b> If you use your own Google OAuth client in Clerk (for Google Calendar, for example), copy the redirect address the list shows into the client’s Authorized redirect URIs in Google Cloud. If you use Clerk’s shared Google sign-in, skip this.</li>
 <li><b>Booking links and forms.</b> If Turnstile is on, add the new name to your Turnstile widget’s hostnames in Cloudflare.</li>
 <li><b>Who can sign in.</b> If your team’s email moved to the new domain too, tick <b>Also let those addresses sign in</b>.</li>
-<li><b>Switch.</b> If you sign in with a Clerk production instance, press <b>Switch when Clerk moves</b>, then change the domain in Clerk (Domains → Change domain) and add the DNS records Clerk lists, not proxied. Clerk signs everyone out when you confirm, so Hotsauce watches Clerk and switches by itself within seconds of Clerk answering at the new address. With a Clerk development instance, press <b>Switch to the new address</b> instead.</li>
+<li><b>Switch.</b> If you sign in with a Clerk production instance, press <b>Switch when Clerk moves</b> first, and only then change the domain in Clerk (Domains → Change domain) and add the DNS records Clerk lists, not proxied. Clerk signs everyone out when you confirm, so Hotsauce watches Clerk and switches by itself within seconds of Clerk answering at the new address. Change Clerk before pressing it and nobody, you included, can sign in to finish the move. With a Clerk development instance, press <b>Switch to the new address</b> instead.</li>
 <li>Open the new address and sign in once more. Tell your team to do the same.</li>
 </ol>
 <h2 id="after">What happens after</h2>
@@ -59,7 +59,7 @@
 <li>Point any uptime monitors at the new address’s <code>/api/health</code> and <code>/api/health/backup</code>.</li>
 </ul>
 <h2 id="trouble">If something goes wrong</h2>
-<p>Hotsauce won’t switch until the new address reaches your server, and it won’t save a move the server couldn’t start with. If Clerk hasn’t moved within two hours, the waiting switch is called off; press <b>Call it off</b> to stop it sooner. To go back, move to the old address the same way. Values your host sets in the server’s environment for anything other than the address stay as they are. The self-hosting guide has the details for running it by hand.</p>
+<p>Hotsauce won’t switch until the new address reaches your server, and it won’t save a move the server couldn’t start with. If Clerk hasn’t moved within two hours, the waiting switch is called off; press <b>Call it off</b> to stop it sooner. To go back, move to the old address the same way. Values your host sets in the server’s environment for anything other than the address stay as they are. If you’re ever locked out mid-move, set the address in your host’s environment and add <code>HOTSAUCE_IGNORE_ADDRESS_MOVE=true</code>: the server then ignores the move saved in Settings. The self-hosting guide has the details for running it by hand.</p>
 <aside class="needs"><b>What it needs</b><p>An admin account, the new name’s DNS, your server host and, with a Clerk production instance, the Clerk dashboard. No new keys and no redeploy.</p></aside>
 <nav class="pager" id="pager" aria-label="Next and previous"></nav>
 </main>

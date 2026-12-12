@@ -166,6 +166,8 @@ export class OrgStore {
 
   /** The environment values a move made in Settings overrides (see `addressEnv`). */
   addressEnv(env: Record<string, string | undefined> = this.#env): Record<string, string> {
+    // The way back if a move went wrong and nobody can sign in: set this and restart.
+    if (env.HOTSAUCE_IGNORE_ADDRESS_MOVE === 'true') return {}
     return addressEnv(this.settings().addressMove, env)
   }
 

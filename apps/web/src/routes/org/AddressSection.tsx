@@ -132,6 +132,12 @@ function PendingMove({
         </a>{' '}
         and sign in again. If Clerk hasn’t moved in two hours, this is called off.
       </p>
+      {p.error ? (
+        <p role="alert" className="text-ember-strong" data-testid="address-pending-error">
+          Clerk moved, but Hotsauce couldn’t switch: {p.error}. Set the new address in the server’s
+          environment instead (see the help page), or call this off.
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         <a
           className={`${primaryButton} h-9`}

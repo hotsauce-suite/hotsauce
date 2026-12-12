@@ -67,7 +67,7 @@ describe('a move waiting on Clerk', () => {
     org.saveSettings({ addressPending: { ...pending, since: new Date().toISOString() } })
     let home: string | null = 'https://a.acme.com'
     const restart = vi.fn()
-    const stop = watchPendingMove({
+    const { stop } = watchPendingMove({
       org,
       currentUrl: 'https://a.acme.com',
       fetch: (async (...a: Parameters<typeof fetch>) => clerk(home)(...a)) as typeof fetch,
@@ -89,11 +89,11 @@ describe('a move waiting on Clerk', () => {
     })
   })
 
-  it('undoes the move when the server couldn’t start with it', async () => {
+  it('undoes the move when the server couldn’t start with it, and keeps the reason', async () => {
     const org = store()
     org.saveSettings({ addressPending: { ...pending, since: new Date().toISOString() } })
     const restart = vi.fn()
-    const stop = watchPendingMove({
+    const { stop } = watchPendingMove({
       org,
       currentUrl: 'https://a.acme.com',
       fetch: clerk('https://b.acme.org'),
@@ -103,7 +103,31 @@ describe('a move waiting on Clerk', () => {
       intervalMs: 5,
       log: () => {},
     })
-    await vi.waitFor(() => expect(org.settings().addressPending).toBeNull())
+    await vi.waitFor(() => expect(org.settings().addressPending?.error).toBe('broken'))
+    stop()
+    expect(restart).not.toHaveBeenCalled()
+    expect(org.settings().addressMove).toBeNull()
+  })
+
+  it('leaves a move alone when it was called off while Clerk was asked', async () => {
+    const org = store()
+    org.saveSettings({ addressPending: { ...pending, since: new Date().toISOString() } })
+    const restart = vi.fn()
+    const slow = (async () => {
+      org.saveSettings({ addressPending: null })
+      return Response.json({ display_config: { home_url: 'https://b.acme.org' } })
+    }) as unknown as typeof fetch
+    const { tick, stop } = watchPendingMove({
+      org,
+      currentUrl: 'https://a.acme.com',
+      fetch: slow,
+      problems: () => [],
+      restart,
+      emailDomain: emailDomainOf,
+      intervalMs: 60_000,
+      log: () => {},
+    })
+    await tick()
     stop()
     expect(restart).not.toHaveBeenCalled()
     expect(org.settings().addressMove).toBeNull()
@@ -112,7 +136,7 @@ describe('a move waiting on Clerk', () => {
   it('gives up after the time limit', async () => {
     const org = store()
     org.saveSettings({ addressPending: { ...pending, since: '2020-01-01T00:00:00Z' } })
-    const stop = watchPendingMove({
+    const { stop } = watchPendingMove({
       org,
       currentUrl: 'https://a.acme.com',
       fetch: clerk(null),
@@ -125,5 +149,24 @@ describe('a move waiting on Clerk', () => {
     await vi.waitFor(() => expect(org.settings().addressPending).toBeNull())
     stop()
     expect(org.settings().addressMove).toBeNull()
+  })
+})
+
+describe('the escape hatch (R5)', () => {
+  it('HOTSAUCE_IGNORE_ADDRESS_MOVE=true puts the environment back in charge', () => {
+    dir = mkdtempSync(join(tmpdir(), 'hotsauce-move-'))
+    const org = new OrgStore({ dataDir: dir, masterKey: 'k', env: {} })
+    saveMove(org, 'https://a.acme.com', {
+      url: 'https://b.acme.org',
+      clerkPublishableKey: KEY,
+      allowEmailDomain: false,
+      emailDomain: null,
+    })
+    expect(org.addressEnv({ PUBLIC_URL: 'https://a.acme.com' }).PUBLIC_URL).toBe(
+      'https://b.acme.org',
+    )
+    expect(
+      org.addressEnv({ PUBLIC_URL: 'https://a.acme.com', HOTSAUCE_IGNORE_ADDRESS_MOVE: 'true' }),
+    ).toEqual({})
   })
 })
