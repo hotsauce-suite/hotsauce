@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { memberChoices } from '../lib/dictateChoices'
 import { unlockAudio } from '../lib/switchFx'
 import {
   playWin,
@@ -9,7 +10,7 @@ import {
   WIN,
   type WinEvent,
 } from '../lib/winSounds'
-import { memberChoices } from './DictateButton'
+import { music } from '../music/player'
 import { recording } from './useSwitchFx'
 
 // The app shell's side of the small-win sounds (docs/PLAN-win-sounds.md).
@@ -17,6 +18,16 @@ import { recording } from './useSwitchFx'
 /** The member's choice on this device, live (Settings → Appearance). */
 export function useWinSoundsOn(): boolean {
   return useSyncExternalStore(subscribeWinSounds, readWinSounds, () => false)
+}
+
+/** Something is on air: a meeting or capture records, or the music is playing (R6). */
+export function onAir(): boolean {
+  if (recording()) return true
+  try {
+    return music().getState().playing
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -28,14 +39,21 @@ export function useWinSoundsOn(): boolean {
 export function useWinSounds(): void {
   const on = useWinSoundsOn()
   useEffect(() => {
-    setWinQuiet(recording)
+    setWinQuiet(onAir)
     if (!on) return
     let gone = false
-    void memberChoices().then((c) => {
-      if (!gone) setWinTheme(c.sounds)
-    })
+    // The style is read again after each win, so a change in Dictate (or a failed first read)
+    // reaches the next one without a reload.
+    const learnStyle = () =>
+      void memberChoices().then((c) => {
+        if (!gone) setWinTheme(c.sounds)
+      })
+    learnStyle()
     const wake = () => unlockAudio()
-    const onWin = (e: Event) => playWin((e as CustomEvent<WinEvent>).detail)
+    const onWin = (e: Event) => {
+      playWin((e as CustomEvent<WinEvent>).detail)
+      learnStyle()
+    }
     document.addEventListener('pointerdown', wake, { capture: true, passive: true })
     document.addEventListener('keydown', wake, { capture: true })
     window.addEventListener(WIN, onWin)

@@ -101,7 +101,8 @@ export function useNeedsYou() {
       try {
         const next = await needsYouApi.mark(item.key, how)
         if (ask === latest.current) setView(next)
-        if (how.action === 'done' || how.action === 'later') winSound(next, item)
+        if (ask === latest.current && (how.action === 'done' || how.action === 'later'))
+          winSound(next, item)
         if (item.kind === 'mention') void refreshForYou()
       } catch (err) {
         if (ask === latest.current) void load()
@@ -123,7 +124,7 @@ export function useNeedsYou() {
       try {
         const next = await needsYouApi.nudge(item.key)
         if (ask === latest.current) setView(next)
-        winSound(next, null)
+        if (ask === latest.current) winSound(next, null)
       } catch (err) {
         if (ask === latest.current) void load()
         throw err
