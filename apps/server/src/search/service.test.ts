@@ -67,6 +67,16 @@ describe('Search.find (R4)', () => {
     expect(load).toHaveBeenCalledOnce()
   })
 
+  it("doesn't try a failed model again on every search", async () => {
+    fake.ready = false
+    const load = vi.spyOn(fake, 'load').mockRejectedValue(new Error('offline'))
+    const s = search()
+    await s.find('hiring', { spaces: ['team'] })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await s.find('hiring', { spaces: ['team'] })
+    expect(load).toHaveBeenCalledOnce()
+  })
+
   it('leaves out meaning matches far below the best one', async () => {
     const strict = new Search(index, fake, { minSimilarity: 0.01, maxGap: 0 })
     const hits = await strict.closest('recruiting engineer', { spaces: ['team'] })

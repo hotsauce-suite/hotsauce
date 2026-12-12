@@ -7,6 +7,7 @@ import { extractDoc, type FileKind } from './extract.js'
 import { type Passage, passagesOf } from './passages.js'
 import { toFtsAnyQuery, toFtsQuery } from './query.js'
 import { migrate } from './schema.js'
+import { VectorStore } from './vectors.js'
 
 export interface IndexFile {
   path: string
@@ -103,12 +104,25 @@ const TITLE_WEIGHT = 4
 const BODY_WEIGHT = 1
 const DEFAULT_LIMIT = 20
 const MAX_LIMIT = 100
+// Passages written since the worker last looked, kept so it embeds fresh edits first without
+// scanning every passage. Past this many it scans instead.
+const MAX_FRESH = 512
+// Passages close enough to a query that are looked up in SQLite, at most.
+const MAX_CANDIDATES = 2000
 
 export class Index {
   readonly #db: Database.Database
   readonly #q: ReturnType<typeof prepareStatements>
   readonly #passages: boolean
   readonly #changeListeners = new Set<() => void>()
+  /** Passages written lately, by hash, until they have a vector. */
+  readonly #fresh = new Map<string, PendingPassage>()
+  /** Models for which a full scan found nothing waiting, and nothing has overflowed `#fresh` since. */
+  readonly #scanned = new Set<string>()
+  /** Set when a passage went away, so the next prune has something to do. */
+  #pruneNeeded = true
+  /** The current model's vectors in memory, loaded at the first search by meaning. */
+  #vectors: { model: string; store: VectorStore } | null = null
 
   /** `file` is a path, or ':memory:'. */
   constructor(file: string, opts: IndexOptions = {}) {
@@ -142,7 +156,7 @@ export class Index {
       // A space indexed for the first time (a new volume, a deleted index) has no idea when its
       // files last changed: they get the epoch, not "just now", so Today doesn't list them all.
       const mtime = had.length === 0 ? NEVER_CHANGED : new Date().toISOString()
-      for (const { path } of had) if (!keep.has(path)) this.#q.deleteFile.run(space, path)
+      for (const { path } of had) if (!keep.has(path)) this.#deleteFile(space, path)
       for (const file of files) this.#writeFile(space, file, mtime)
     })()
     this.#changed()
@@ -158,7 +172,7 @@ export class Index {
 
   removeFiles(space: string, paths: string[]): void {
     this.#db.transaction(() => {
-      for (const p of paths) this.#q.deleteFile.run(space, p)
+      for (const p of paths) this.#deleteFile(space, p)
     })()
   }
 
@@ -173,28 +187,59 @@ export class Index {
     for (const listener of this.#changeListeners) listener()
   }
 
-  /** Upserts one file, and its passages when its row changed or it has none yet. */
+  #deleteFile(space: string, path: string): void {
+    // The files_ad_passages trigger takes its passages with it.
+    if (this.#q.deleteFile.run(space, path).changes > 0) this.#pruneNeeded = true
+  }
+
+  /**
+   * Upserts one file, and its passages when its row changed or it has none yet. With passages off,
+   * a changed file drops the ones it had, so turning meaning back on never shows old text.
+   */
   #writeFile(space: string, file: IndexFile, mtime: string): void {
     const doc = extractDoc(file.path, file.content)
     const changed = this.#q.upsertFile.run(toRow(space, file, doc, mtime)).changes > 0
-    if (!this.#passages) return
+    if (!this.#passages && !changed) return
     const rowid = this.#q.rowidOf.get(space, file.path)?.rowid
     if (rowid === undefined) return
-    if (!changed && this.#q.hasPassages.get(rowid)) return
-    this.#q.deletePassages.run(rowid)
+    if (this.#passages && !changed && this.#q.hasPassages.get(rowid)) return
+    if (this.#q.deletePassages.run(rowid).changes > 0) this.#pruneNeeded = true
+    if (!this.#passages) return
     passagesOf(doc.kind, doc.title, doc.body).forEach((p: Passage, seq) => {
       this.#q.insertPassage.run({ fileRowid: rowid, seq, ...p })
+      if (this.#fresh.size < MAX_FRESH) this.#fresh.set(p.hash, p)
+      else if (!this.#fresh.has(p.hash)) this.#scanned.clear()
     })
   }
 
-  /** Passages with no vector from `model` yet, one per text, newest files first. */
+  /**
+   * Passages with no vector from `model` yet, one per text: lately written ones first, then any
+   * others a scan finds. The scan runs only until it once finds none.
+   */
   passagesToEmbed(model: string, limit: number): PendingPassage[] {
-    return this.#q.passagesToEmbed.all({ model, limit: Math.max(Math.trunc(limit), 1) })
+    const max = Math.max(Math.trunc(limit), 1)
+    const out: PendingPassage[] = []
+    for (const [hash, p] of this.#fresh) {
+      if (out.length >= max) break
+      if (this.#q.hasEmbedding.get(hash, model)) this.#fresh.delete(hash)
+      else out.push(p)
+    }
+    if (out.length > 0 || this.#scanned.has(model)) return out
+    const seen = new Set<string>()
+    for (const p of this.#q.passagesToEmbed.all({ model, limit: max })) {
+      if (!seen.has(p.hash)) out.push(p)
+      seen.add(p.hash)
+    }
+    if (out.length === 0) this.#scanned.add(model)
+    return out
   }
 
   /** How many distinct passage texts still wait for a vector from `model`. */
   pendingPassages(model: string): number {
-    return this.#q.pendingCount.get({ model })?.n ?? 0
+    if (!this.#scanned.has(model)) return this.#q.pendingCount.get({ model })?.n ?? 0
+    let n = 0
+    for (const hash of this.#fresh.keys()) if (!this.#q.hasEmbedding.get(hash, model)) n++
+    return n
   }
 
   storeEmbeddings(model: string, rows: Array<{ hash: string; vector: Float32Array }>): void {
@@ -203,11 +248,33 @@ export class Index {
         this.#q.insertEmbedding.run({ hash: row.hash, model, vector: toBlob(row.vector) })
       }
     })()
+    const vectors = this.#vectors?.model === model ? this.#vectors.store : null
+    for (const row of rows) {
+      this.#fresh.delete(row.hash)
+      vectors?.set(row.hash, row.vector)
+    }
   }
 
-  /** Deletes vectors of other models, and of texts no passage has any more. Returns how many. */
+  /**
+   * Deletes vectors of other models, and of texts no passage has any more, when a passage has gone
+   * since the last prune. Returns how many.
+   */
   pruneEmbeddings(model: string): number {
-    return this.#q.pruneEmbeddings.run({ model }).changes
+    if (!this.#pruneNeeded) return 0
+    this.#pruneNeeded = false
+    const removed = this.#q.pruneEmbeddings.run({ model }).changes
+    if (removed > 0) this.#vectors = null
+    return removed
+  }
+
+  #vectorStore(model: string, dims: number): VectorStore {
+    if (this.#vectors?.model === model) return this.#vectors.store
+    const store = new VectorStore(dims, this.#q.embeddingCount.get(model)?.n ?? 0)
+    for (const row of this.#q.embeddingsOf.iterate(model)) {
+      store.set(row.hash, fromBlob(row.vector))
+    }
+    this.#vectors = { model, store }
+    return store
   }
 
   /**
@@ -217,17 +284,37 @@ export class Index {
   searchByMeaning(vector: Float32Array, opts: MeaningOptions): MeaningHit[] {
     if (opts.spaces.length === 0) return []
     const limit = Math.min(Math.max(Math.trunc(opts.limit ?? DEFAULT_LIMIT), 1), MAX_LIMIT)
-    return this.#q.searchByMeaning
-      .all({
-        vector: toBlob(vector),
-        model: opts.model,
-        spaces: JSON.stringify(opts.spaces),
-        kinds: opts.kinds ? JSON.stringify(opts.kinds) : null,
-        prefix: opts.prefix ?? null,
-        maxDistance: 1 - opts.minSimilarity,
-        limit,
-      })
-      .map(({ distance, ...hit }) => ({ ...hit, similarity: 1 - distance }))
+    const store = this.#vectorStore(opts.model, vector.length)
+    const near = store.nearest(unit(vector), opts.minSimilarity, MAX_CANDIDATES)
+    if (near.length === 0) return []
+    const similarity = new Map(near.map((n) => [n.hash, n.similarity]))
+    const best = new Map<number, MeaningHit>()
+    for (const row of this.#q.passagesOfHashes.iterate({
+      hashes: JSON.stringify(near.map((n) => n.hash)),
+      spaces: JSON.stringify(opts.spaces),
+      kinds: opts.kinds ? JSON.stringify(opts.kinds) : null,
+      prefix: opts.prefix ?? null,
+    })) {
+      const sim = similarity.get(row.hash) ?? 0
+      const had = best.get(row.fileRowid)
+      if (!had || sim > had.similarity) {
+        best.set(row.fileRowid, {
+          space: row.space,
+          path: row.path,
+          title: row.title,
+          snippet: row.snippet,
+          similarity: sim,
+        })
+      }
+    }
+    return [...best.values()]
+      .sort(
+        (a, b) =>
+          b.similarity - a.similarity ||
+          a.space.localeCompare(b.space) ||
+          a.path.localeCompare(b.path),
+      )
+      .slice(0, limit)
   }
 
   getFile(space: string, path: string): FileRow | null {
@@ -415,6 +502,20 @@ function toBlob(vector: Float32Array): Buffer {
   return Buffer.from(vector.buffer, vector.byteOffset, vector.byteLength)
 }
 
+function fromBlob(blob: Buffer): Float32Array {
+  const copy = new Uint8Array(blob.byteLength)
+  copy.set(blob)
+  return new Float32Array(copy.buffer)
+}
+
+function unit(vector: Float32Array): Float32Array {
+  let norm = 0
+  for (const x of vector) norm += x * x
+  if (norm === 0) return vector
+  const scale = 1 / Math.sqrt(norm)
+  return vector.map((x) => x * scale)
+}
+
 function toRow(
   space: string,
   file: IndexFile,
@@ -476,11 +577,18 @@ function prepareStatements(db: Database.Database) {
       INSERT INTO file_passages (file_rowid, seq, hash, context, text)
       VALUES (@fileRowid, @seq, @hash, @context, @text)`),
     passagesToEmbed: db.prepare<{ model: string; limit: number }, PendingPassage>(`
-      SELECT p.hash, p.context, p.text FROM file_passages p JOIN files f ON f.rowid = p.file_rowid
+      SELECT p.hash, p.context, p.text FROM file_passages p
       WHERE NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.hash = p.hash AND e.model = @model)
-      GROUP BY p.hash
-      ORDER BY max(f.mtime) DESC, max(p.file_rowid) DESC, min(p.seq)
       LIMIT @limit`),
+    hasEmbedding: db.prepare<[string, string], { one: number }>(
+      'SELECT 1 AS one FROM embeddings WHERE hash = ? AND model = ?',
+    ),
+    embeddingCount: db.prepare<[string], { n: number }>(
+      'SELECT count(*) AS n FROM embeddings WHERE model = ?',
+    ),
+    embeddingsOf: db.prepare<[string], { hash: string; vector: Buffer }>(
+      'SELECT hash, vector FROM embeddings WHERE model = ?',
+    ),
     pendingCount: db.prepare<{ model: string }, { n: number }>(`
       SELECT count(DISTINCT p.hash) AS n FROM file_passages p
       WHERE NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.hash = p.hash AND e.model = @model)`),
@@ -490,33 +598,24 @@ function prepareStatements(db: Database.Database) {
     pruneEmbeddings: db.prepare<{ model: string }>(`
       DELETE FROM embeddings
       WHERE model != @model OR NOT EXISTS (SELECT 1 FROM file_passages p WHERE p.hash = embeddings.hash)`),
-    // A bare column beside min() comes from the row holding the minimum, so the snippet is the
-    // closest passage of each file.
-    searchByMeaning: db.prepare<
+    passagesOfHashes: db.prepare<
+      { hashes: string; spaces: string; kinds: string | null; prefix: string | null },
       {
-        vector: Buffer
-        model: string
-        spaces: string
-        kinds: string | null
-        prefix: string | null
-        maxDistance: number
-        limit: number
-      },
-      Omit<MeaningHit, 'similarity'> & { distance: number }
+        fileRowid: number
+        hash: string
+        space: string
+        path: string
+        title: string
+        snippet: string
+      }
     >(`
-      SELECT f.space, f.path, f.title, p.text AS snippet,
-        min(vec_distance_cosine(e.vector, @vector)) AS distance
-      FROM file_passages p
-        JOIN embeddings e ON e.hash = p.hash AND e.model = @model
-        JOIN files f ON f.rowid = p.file_rowid
-      WHERE f.space IN (SELECT value FROM json_each(@spaces))
+      SELECT p.file_rowid AS fileRowid, p.hash, f.space, f.path, f.title, p.text AS snippet
+      FROM file_passages p JOIN files f ON f.rowid = p.file_rowid
+      WHERE p.hash IN (SELECT value FROM json_each(@hashes))
+        AND f.space IN (SELECT value FROM json_each(@spaces))
         AND (CASE WHEN @kinds IS NULL THEN f.kind != 'comment'
              ELSE f.kind IN (SELECT value FROM json_each(@kinds)) END)
-        AND (@prefix IS NULL OR substr(f.path, 1, length(@prefix)) = @prefix)
-      GROUP BY p.file_rowid
-      HAVING distance <= @maxDistance
-      ORDER BY distance, f.space, f.path
-      LIMIT @limit`),
+        AND (@prefix IS NULL OR substr(f.path, 1, length(@prefix)) = @prefix)`),
     deleteSpace: db.prepare<[string]>('DELETE FROM files WHERE space = ?'),
     spacePaths: db.prepare<[string], { path: string }>('SELECT path FROM files WHERE space = ?'),
     getFile: db.prepare<[string, string], RawFileRow>(

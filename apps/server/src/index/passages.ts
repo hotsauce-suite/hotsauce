@@ -31,6 +31,8 @@ export const MEANING_KINDS: ReadonlySet<FileKind> = new Set<FileKind>([
   'other',
 ])
 
+// Changing how passages are cut needs a migration that empties file_passages and sync_state:
+// passages are only rewritten when their file changes.
 // About 200 tokens: what the model reads at its best speed, and a snippet's worth of text.
 export const PASSAGE_CHARS = 900
 // A long PDF or transcript is found by its first 200 passages (180,000 characters).

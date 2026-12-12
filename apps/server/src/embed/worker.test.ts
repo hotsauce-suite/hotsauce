@@ -17,7 +17,7 @@ beforeEach(() => {
   worker = new EmbedWorker(index, fake, { batch: 2, retryMs: 60_000, log: (m) => logs.push(m) })
 })
 afterEach(async () => {
-  await worker.stop()
+  await worker.stop(100)
   index.close()
 })
 
@@ -60,6 +60,30 @@ describe('EmbedWorker (R2)', () => {
     await worker.kick()
     expect(worker.state).toBe('ready')
     expect(worker.pending()).toBe(0)
+  })
+
+  it("skips a passage the model can't read and embeds the rest", async () => {
+    index.upsertFiles('team', [
+      file('docs/a.md', '# A\n\nOne.\n'),
+      file('docs/b.md', '# B\n\nPoison.\n'),
+      file('docs/c.md', '# C\n\nThree.\n'),
+    ])
+    fake.unreadable = 'Poison'
+    await worker.kick()
+    expect(worker.state).toBe('ready')
+    expect(worker.pending()).toBe(0)
+    expect(fake.seen.sort()).toEqual(['A\n\nOne.', 'C\n\nThree.'])
+    expect(logs).toEqual(["Skipped 1 passage(s) the search model can't read"])
+  })
+
+  it("doesn't hold up a shutdown while the model is still loading", async () => {
+    fake.ready = false
+    fake.load = () => new Promise(() => {})
+    index.upsertFiles('team', [file('docs/a.md', '# A\n\nOne.\n')])
+    void worker.kick()
+    const started = Date.now()
+    await worker.stop(50)
+    expect(Date.now() - started).toBeLessThan(1000)
   })
 
   it('does nothing once stopped', async () => {

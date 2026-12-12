@@ -130,6 +130,48 @@ describe('Index passages (R1, R2)', () => {
     after.close()
   })
 
+  it('drops old text when a file changes while it is off', async () => {
+    // Turned off, edited, turned back on: the old passage must not come back as a snippet.
+    const path = `/tmp/hotsauce-semantic-off-${process.pid}-${Date.now()}.sqlite`
+    const first = new Index(path, { passages: true })
+    first.upsertFiles('team', [file('docs/a.md', '# A\n\nThe secret budget is large.\n')])
+    index.close()
+    index = first
+    await embedAll()
+    first.close()
+    const off = new Index(path)
+    off.upsertFiles('team', [file('docs/a.md', '# A\n\nWe are recruiting now.\n')])
+    off.close()
+    index = new Index(path, { passages: true })
+    index.reindexSpace('team', [file('docs/a.md', '# A\n\nWe are recruiting now.\n')])
+    await embedAll()
+    const hits = index.searchByMeaning(await fake.embedQuery('budget recruiting'), {
+      spaces: ['team'],
+      model: MODEL,
+      minSimilarity: 0,
+    })
+    expect(hits.map((h) => h.snippet)).toEqual(['We are recruiting now.'])
+  })
+
+  it('hands out a fresh edit first, and prunes only after something went away', async () => {
+    index.upsertFiles('team', [
+      file('docs/a.md', '# A\n\nOne.\n'),
+      file('docs/b.md', '# B\n\nTwo.\n'),
+    ])
+    await embedAll()
+    expect(index.pruneEmbeddings(MODEL)).toBe(0)
+    expect(index.passagesToEmbed(MODEL, 8)).toEqual([])
+    index.upsertFiles('team', [file('docs/a.md', '# A\n\nOne, edited.\n')])
+    expect(index.pendingPassages(MODEL)).toBe(1)
+    expect(index.passagesToEmbed(MODEL, 8).map((p) => p.text)).toEqual(['One, edited.'])
+    await embedAll()
+    expect(index.pendingPassages(MODEL)).toBe(0)
+    expect(index.pruneEmbeddings(MODEL)).toBe(1)
+    expect(index.pruneEmbeddings(MODEL)).toBe(0)
+    index.removeFiles('team', ['docs/b.md'])
+    expect(index.pruneEmbeddings(MODEL)).toBe(1)
+  })
+
   it('embeds new vectors for a new model and prunes the old ones', async () => {
     index.upsertFiles('team', [file('docs/a.md', '# A\n\nText.\n')])
     await embedAll()
@@ -181,6 +223,15 @@ describe('searchByMeaning (R3)', () => {
     ])
     expect((await near('hiring', { prefix: 'docs/' })).map((h) => h.path)).toEqual(['docs/hire.md'])
     expect(await near('hiring', { spaces: [] })).toEqual([])
+  })
+
+  it('finds what was embedded after its first search', async () => {
+    expect((await near('hiring', { prefix: 'notes/' })).length).toBe(0)
+    index.upsertFiles('team', [file('notes/jobs.md', '# Jobs\n\nHiring two designers.\n')])
+    await embedAll()
+    expect((await near('hiring', { prefix: 'notes/' })).map((h) => h.path)).toEqual([
+      'notes/jobs.md',
+    ])
   })
 
   it('leaves out what is not similar enough, and vectors of another model', async () => {

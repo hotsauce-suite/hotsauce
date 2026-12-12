@@ -13,6 +13,8 @@ export interface SearchServiceOptions {
   maxGap?: number
   /** A query the model hasn't embedded by then is searched by words alone. */
   queryTimeoutMs?: number
+  /** After the model fails to load, searches wait this long before trying again. */
+  retryMs?: number
   log?: (message: string, err?: unknown) => void
 }
 
@@ -40,6 +42,9 @@ export class Search {
   readonly #timeoutMs: number
   readonly #log: (message: string, err?: unknown) => void
   readonly #cache = new Map<string, Float32Array>()
+  readonly #retryMs: number
+  /** When the model last failed to load: searches don't try again for `retryMs`. */
+  #loadFailedAt = Number.NEGATIVE_INFINITY
 
   constructor(
     index: Pick<Index, 'search' | 'searchByMeaning'>,
@@ -51,6 +56,7 @@ export class Search {
     this.#minSimilarity = opts.minSimilarity ?? MIN_SIMILARITY
     this.#maxGap = opts.maxGap ?? MAX_GAP
     this.#timeoutMs = opts.queryTimeoutMs ?? 2000
+    this.#retryMs = opts.retryMs ?? 5 * 60_000
     this.#log = opts.log ?? ((message, err) => console.warn(`[search] ${message}`, err ?? ''))
   }
 
@@ -104,8 +110,14 @@ export class Search {
     const cached = this.#cache.get(key)
     if (cached) return cached
     if (!embedder.ready) {
-      // The first search after a start loads the model; this one is answered by words.
-      embedder.load().catch((err) => this.#log('The search model did not load', err))
+      // The first search after a start loads the model; this one is answered by words. After a
+      // failed load, searches leave it alone for a while (the worker retries on its own).
+      if (Date.now() - this.#loadFailedAt >= this.#retryMs) {
+        embedder.load().catch((err) => {
+          this.#loadFailedAt = Date.now()
+          this.#log('The search model did not load', err)
+        })
+      }
       return null
     }
     let timer: NodeJS.Timeout | undefined

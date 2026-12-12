@@ -67,6 +67,8 @@ export class OnnxEmbedder implements Embedder {
           intraOpNumThreads: 1,
           interOpNumThreads: 1,
           graphOptimizationLevel: 'all',
+          // The arena keeps its peak forever; without it memory goes back after a batch.
+          enableCpuMemArena: false,
         })
         this.#ready = true
         return { session, tokenizer, ort }

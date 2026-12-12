@@ -26,6 +26,8 @@ export class FakeEmbedder implements Embedder {
   /** Every text embedded, in order: tests count them. */
   readonly seen: string[] = []
   failing = false
+  /** A passage containing this can't be read: its batch fails. */
+  unreadable: string | null = null
 
   constructor(model = 'fake-1') {
     this.model = model
@@ -40,6 +42,8 @@ export class FakeEmbedder implements Embedder {
 
   async embedPassages(texts: string[]): Promise<Float32Array[]> {
     if (this.failing) throw new Error('fake model failure')
+    const bad = this.unreadable
+    if (bad && texts.some((t) => t.includes(bad))) throw new Error('fake unreadable text')
     this.seen.push(...texts)
     return texts.map(vectorOf)
   }

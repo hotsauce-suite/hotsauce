@@ -19,6 +19,8 @@ export const MODEL: {
   files: Array<{ name: string; remote: string; sha256: string }>
 } = spec
 
+const DOWNLOAD_TIMEOUT_MS = 5 * 60_000
+
 /** The folder holding `MODEL`'s files under a models folder. */
 export function modelDir(modelsDir: string): string {
   return path.join(modelsDir, MODEL.id)
@@ -46,7 +48,9 @@ export async function ensureModel(dir: string, fetchImpl: typeof fetch = fetch):
   for (const file of MODEL.files) {
     const target = path.join(dir, file.name)
     if (sha256Of(target) === file.sha256) continue
-    const res = await fetchImpl(`${MODEL.base}/${file.remote}`)
+    const res = await fetchImpl(`${MODEL.base}/${file.remote}`, {
+      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+    })
     if (!res.ok) throw new Error(`Downloading ${file.remote} failed: HTTP ${res.status}`)
     const bytes = Buffer.from(await res.arrayBuffer())
     const got = createHash('sha256').update(bytes).digest('hex')

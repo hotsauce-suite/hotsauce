@@ -1,4 +1,4 @@
-import type { Index } from '../index/index.js'
+import type { Index, PendingPassage } from '../index/index.js'
 import { embeddingInput } from '../index/index.js'
 import type { Embedder } from './embedder.js'
 
@@ -40,6 +40,8 @@ export class EmbedWorker {
   #state: MeaningState = 'loading'
   #timer: NodeJS.Timeout | null = null
   #unsubscribe: (() => void) | null = null
+  /** Passages that failed alone once: a second time, they are skipped. */
+  readonly #suspect = new Set<string>()
 
   constructor(index: WorkerIndex, embedder: Embedder, opts: EmbedWorkerOptions = {}) {
     this.#index = index
@@ -57,14 +59,25 @@ export class EmbedWorker {
     this.kick()
   }
 
-  /** Stops, once the batch in hand is stored. */
-  async stop(): Promise<void> {
+  /**
+   * Stops once the batch in hand is stored, waiting at most `waitMs`: a model still downloading
+   * must not hold up a shutdown (the index is closed after this; a late batch is then dropped).
+   */
+  async stop(waitMs = 5000): Promise<void> {
     this.#stopped = true
     this.#unsubscribe?.()
     this.#unsubscribe = null
     if (this.#timer) clearTimeout(this.#timer)
     this.#timer = null
-    await this.#running
+    if (!this.#running) return
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([
+      this.#running,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, waitMs)
+      }),
+    ])
+    clearTimeout(timer)
   }
 
   get state(): MeaningState {
@@ -106,6 +119,36 @@ export class EmbedWorker {
     return this.#running
   }
 
+  /**
+   * Vectors for a batch. When the batch fails, each passage is tried alone. One that fails alone
+   * twice gets an empty vector, which matches nothing, so one bad text can't stop the rest; when
+   * every passage fails the model is what's broken, and the run stops to try again later.
+   */
+  async #embed(batch: PendingPassage[]): Promise<Array<{ hash: string; vector: Float32Array }>> {
+    try {
+      const vectors = await this.#embedder.embedPassages(batch.map(embeddingInput))
+      return batch.map((p, i) => ({ hash: p.hash, vector: vectors[i] as Float32Array }))
+    } catch (err) {
+      const rows: Array<{ hash: string; vector: Float32Array }> = []
+      const failed: string[] = []
+      for (const p of batch) {
+        try {
+          const [vector] = await this.#embedder.embedPassages([embeddingInput(p)])
+          rows.push({ hash: p.hash, vector: vector as Float32Array })
+        } catch {
+          failed.push(p.hash)
+        }
+      }
+      const skip = failed.filter((hash) => this.#suspect.has(hash))
+      for (const hash of failed) this.#suspect.add(hash)
+      if (rows.length === 0 && skip.length === 0) throw err
+      for (const hash of skip) rows.push({ hash, vector: new Float32Array(0) })
+      if (skip.length > 0)
+        this.#log(`Skipped ${skip.length} passage(s) the search model can't read`)
+      return rows
+    }
+  }
+
   async #runOnce(): Promise<void> {
     const model = this.#embedder.model
     try {
@@ -119,11 +162,9 @@ export class EmbedWorker {
         if (batch.length === 0) break
         this.#state = 'indexing'
         const started = Date.now()
-        const vectors = await this.#embedder.embedPassages(batch.map(embeddingInput))
-        this.#index.storeEmbeddings(
-          model,
-          batch.map((p, i) => ({ hash: p.hash, vector: vectors[i] as Float32Array })),
-        )
+        const rows = await this.#embed(batch)
+        if (this.#stopped) return
+        this.#index.storeEmbeddings(model, rows)
         const rest = (Date.now() - started) * this.#restFactor
         if (rest > 0) await new Promise((resolve) => setTimeout(resolve, rest))
       }

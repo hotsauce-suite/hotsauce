@@ -211,12 +211,26 @@ export class MeetingChat {
   }
 
   /**
+   * The chunk of a meaning hit's file that best matches its closest passage by words (transcripts
+   * are cut differently here than in the index), else the file's first.
+   */
+  #closestChunk(chunks: Chunk[], hit: MeaningHit): Chunk | undefined {
+    const own = chunks.filter((c) => c.space === hit.space && c.path === hit.path)
+    const [best] = this.#index.rankPassages(
+      hit.snippet,
+      own.map((c) => c.text),
+      1,
+    )
+    return (best ? own[best.index] : undefined) ?? own[0]
+  }
+
+  /**
    * The best passages by bm25, and the passage of each meeting found by meaning that holds its
    * closest text; for one meeting, topped up in file order so it always has context.
    */
   #pick(question: string, chunks: Chunk[], wholeMeeting: boolean, meaning: MeaningHit[]): Chunk[] {
     const byMeaning = meaning
-      .map((hit) => closestChunk(chunks, hit))
+      .map((hit) => this.#closestChunk(chunks, hit))
       .filter((c): c is Chunk => c !== undefined)
     const ranked = this.#index.rankPassages(
       question,
@@ -236,14 +250,6 @@ export class MeetingChat {
     }
     return picked
   }
-}
-
-/** The chunk of a meaning hit's file holding the start of its closest passage, else its first. */
-function closestChunk(chunks: Chunk[], hit: MeaningHit): Chunk | undefined {
-  const own = chunks.filter((c) => c.space === hit.space && c.path === hit.path)
-  const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
-  const start = flat(hit.snippet).slice(0, 60)
-  return (start ? own.find((c) => flat(c.text).includes(start)) : undefined) ?? own[0]
 }
 
 /**
