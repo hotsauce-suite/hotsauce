@@ -123,7 +123,8 @@
       "Ramble: talk for up to five minutes and get a list of tasks",
       "Reminders on your phone or computer when a task is due",
       "Action items from meetings one click away",
-      "Import from Todoist"
+      "Import from Todoist",
+      "Tidy suggestions: old tasks with no date, moved to Trash only when you say so, with Undo"
     ],
     "needs": "Ramble needs Deepgram and Anthropic keys. Everything else works out of the box.",
     "video": "tasks",
@@ -247,7 +248,8 @@
       "Drop PDFs on the Mac app's icon to open them in PDF tools",
       "A Recent view of what you touched last",
       "Share a file with a link your team, or someone outside, can open",
-      "Attach files to tasks"
+      "Attach files to tasks",
+      "Tidy suggestions: duplicate copies you uploaded twice, cleared only when you say so, with Undo"
     ],
     "needs": "Nothing extra on your own server. On Cloudflare, files are stored in an R2 bucket.",
     "video": "files",
@@ -449,7 +451,8 @@
       "PDFs kept in Files with a readable copy of their text",
       "arXiv, bioRxiv and medRxiv papers with their authors, abstract, version and DOI",
       "Tags, search, and an archive for what you've read",
-      "Private by default; share a link with the team when it's worth it"
+      "Private by default; share a link with the team when it's worth it",
+      "Tidy suggestions: pages left unopened for 2 months, archived only when you say so, with Undo"
     ],
     "needs": "Nothing extra to save and read. An Anthropic key adds a short summary and tags to each page, and names the Daily Edition's topics.",
     "video": "links",

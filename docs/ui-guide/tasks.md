@@ -58,7 +58,14 @@ Move it to Team (above), then set Assignee. Team tasks have comments at the bott
 
 ## Restore a deleted task
 
-There is no Undo or Trash screen for a deleted task. Ask Ask (press {key:global.assistant}) “bring back the task I deleted called …” and it puts it back where it was. (Undo on the message at the bottom of the screen takes back ticking a task off.)
+There is no Undo or Trash screen for a deleted task. Ask Ask (press {key:global.assistant}) “bring back the task I deleted called …” and it puts it back where it was. (Undo on the message at the bottom of the screen takes back ticking a task off.) Tasks put away by a tidy-up come back from **More** → **Recently tidied**.
+
+## Tidy up old tasks
+
+1. When you have five or more tasks you made over 30 days ago with no date, a line at the top of Inbox says so. Click **Review**, or open **More** (⋯, top right) → **Tidy up…** at any time.
+2. Every task in the list is ticked. Untick any you want to keep, then click **Move to Trash**.
+3. **Undo** on the message at the bottom brings them back. Later, **More** → **Recently tidied** → **Bring back** does it for 30 days.
+4. **Not now** hides the line for 30 days. Tasks with a date, repeating tasks and tasks given to someone else are never suggested.
 
 ## Move around the list
 

@@ -1820,3 +1820,18 @@ GET  /api/recap/team?year&tz   → TeamRecap
 ```
 
 - **Web.** `/meetings/recap` (`?tab=team`, `?year=`): one card per number, each with Save as image (`modern-screenshot`, the card alone, controls marked `data-no-shot` left out). Meetings sidebar and ⌘K link it; `RecapBanner` on Today from December 1 to January 15 (closing it is remembered per year on the device). The Mac app opens the same page from Go → Year in Review and, in season, the Dock menu.
+
+## 29. Tidy suggestions
+
+Plan `docs/PLAN-tidy.md`. Pure parts in `packages/format/src/tidy.ts`: the member's file `.hearth/tidy.json` in their personal space (`{ schema: 1, snoozed: { <app>: iso }, runs: [{ id, app, at, items: [{ space, id, title, trash? }], undone? }] }`, lenient parse, stable JSON, batches past 30 days pruned on write) and the rules `staleLinks` (own saves, not archived, no reading place, saved 60+ days ago), `staleTasks` (open, no due, no recurrence, made by the member, unassigned or theirs, made 30+ days ago; tasks keep no edit time) and `duplicateFiles` (same `sha256` in the same space, uploaded by the member, not self-deleting; the oldest stays). `tidy/service.ts` (`Tidy`):
+
+```
+GET  /api/tidy/:app               → { app, label, verb, items: [{ space, id, title, detail }], show }
+POST /api/tidy/:app { items }     → { run, skipped }   only items that still match go
+POST /api/tidy/:app/not-now       → { until }          hides the line 30 days
+GET  /api/tidy/runs?app           → { runs }           last 30 days
+POST /api/tidy/runs/:id/undo      → { run, skipped }
+```
+
+Links are archived through `Links.update`; tasks and files go to `.trash/` through `Tasks.remove` and `Files.remove`, which now answer the trash path, recorded in the batch so `Tasks.restoreFromTrash` and `Files.restoreFromTrash` can move the file back (refused when the item is back already). A deleted task's comments are not restored. `show` is 5 or more items and not snoozed. Web: `components/tidy/useTidy.tsx` gives each of Links, Tasks and Files its line, its ⋯ menu items (Tidy up…, Recently tidied) and the dialogs; the Mac app shows the same pages.
+

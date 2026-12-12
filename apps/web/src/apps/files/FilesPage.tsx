@@ -15,6 +15,7 @@ import { needsConnection } from '../../components/Offline'
 import { MainButton, MoreMenu } from '../../components/PageHeader'
 import { describeLink, fileLink, ReadOnlyLinkItems, useLink } from '../../components/ReadOnlyLink'
 import { ShareButton } from '../../components/ShareButton'
+import { useTidy } from '../../components/tidy/useTidy'
 import { useListKeys } from '../../keyboard/listKeys'
 import { useShortcut } from '../../keyboard/shortcuts'
 import { useOnline } from '../../lib/connection'
@@ -271,6 +272,11 @@ export default function FilesPage() {
     return true
   })
   const loading = kind === 'recent' ? recent === null : listing === null
+  const tidy = useTidy(
+    'files',
+    // The page listens on the bus too, so this refetches it and tells the sidebar.
+    useCallback(() => filesBus.emit({ type: 'changed' }), []),
+  )
 
   return (
     <>
@@ -286,22 +292,25 @@ export default function FilesPage() {
             New folder
           </button>
         )}
-        {compact && kind !== 'recent' ? (
-          <MoreMenu>
-            {(close) => (
-              <MenuItem
-                icon="folderPlus"
-                testId="files-new-folder"
-                onSelect={() => {
-                  close()
-                  setDialog({ kind: 'new-folder' })
-                }}
-              >
-                New folder
-              </MenuItem>
-            )}
-          </MoreMenu>
-        ) : null}
+        <MoreMenu>
+          {(close) => (
+            <>
+              {compact && kind !== 'recent' ? (
+                <MenuItem
+                  icon="folderPlus"
+                  testId="files-new-folder"
+                  onSelect={() => {
+                    close()
+                    setDialog({ kind: 'new-folder' })
+                  }}
+                >
+                  New folder
+                </MenuItem>
+              ) : null}
+              {tidy.menuItems(close)}
+            </>
+          )}
+        </MoreMenu>
         <MainButton
           icon="upload"
           onClick={() => input.current?.click()}
@@ -391,6 +400,7 @@ export default function FilesPage() {
               )}
             </nav>
           </ListBar>
+          {tidy.line}
           {error ? (
             <p className="mb-4 rounded-lg bg-ember-wash px-3 py-2 text-sm text-ink" role="alert">
               {error}
@@ -678,6 +688,7 @@ export default function FilesPage() {
           {toast}
         </div>
       ) : null}
+      {tidy.overlays}
     </>
   )
 }
