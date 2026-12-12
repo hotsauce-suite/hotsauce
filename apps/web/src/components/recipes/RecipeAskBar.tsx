@@ -39,7 +39,9 @@ export function RecipeAskBar({ placeholder }: { placeholder: string }) {
       className="shrink-0 border-t border-ash/70 bg-paper/85 py-2.5 backdrop-blur-sm"
     >
       <div className="mx-auto w-full max-w-[var(--measure)] px-3 md:px-6">
-        <RecipeChips recipes={recipes ?? []} onPick={runRecipe} className="mb-2" scroll />
+        {/* A phone has no room for a row of chips at the foot (they'd run off the side, R11):
+            "/" in the box lists the recipes there. */}
+        <RecipeChips recipes={recipes ?? []} onPick={runRecipe} className="mb-2 max-md:hidden" />
         <form
           onSubmit={ask}
           data-snow-ledge

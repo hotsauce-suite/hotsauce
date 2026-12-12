@@ -7,6 +7,8 @@ test('shows the member’s year, shuffles the quote and saves a card as an image
   page,
   member,
 }) => {
+  // Twelve commits and a reindex before the page opens: more than the default budget on a busy runner.
+  test.setTimeout(90_000)
   const id = uid()
   // A year no other test writes meetings in, so the numbers are this test's alone.
   const year = 2019
