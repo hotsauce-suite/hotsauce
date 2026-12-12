@@ -12,6 +12,14 @@ RUN corepack enable
 WORKDIR /repo
 
 
+# Search by meaning's model (docs/PLAN-search-by-meaning.md), about 35 MB, checked against the
+# hashes in model.json. Its own stage, so it is downloaded again only when the model changes.
+FROM base AS search-model
+COPY apps/server/src/embed/model.json apps/server/src/embed/model.json
+COPY scripts/fetch-search-model.mjs scripts/fetch-search-model.mjs
+RUN node scripts/fetch-search-model.mjs /models
+
+
 FROM base AS deps
 # Compilers for native modules (better-sqlite3) when no prebuilt binary matches.
 RUN apt-get update \
@@ -57,6 +65,12 @@ RUN for ext in dmg zip; do \
 # packages are injected; setting that here alone leaves dev symlinks alone.
 RUN pnpm --config.inject-workspace-packages=true --filter @hotsauce/server \
     deploy --prod --offline /prod/server
+# onnxruntime ships its library for every system; keep only this one's (about 250 MB less).
+RUN ort="$(find /prod/server/node_modules -maxdepth 8 -type d -name 'napi-v*' -path '*/onnxruntime-node/bin/*' | head -1)" \
+ && arch="$(node -p process.arch)" \
+ && test -d "$ort/linux/$arch" \
+ && find "$ort" -mindepth 1 -maxdepth 1 ! -name linux -exec rm -rf {} + \
+ && find "$ort/linux" -mindepth 1 -maxdepth 1 ! -name "$arch" -exec rm -rf {} +
 
 
 FROM node:22-slim AS runtime
@@ -65,7 +79,8 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production \
     PORT=3000 \
-    DATA_DIR=/data
+    DATA_DIR=/data \
+    MODELS_DIR=/app/models
 WORKDIR /app
 # Same relative layout as the repo, so the server finds apps/web/dist either
 # relative to its own file or to the working directory.
@@ -74,6 +89,7 @@ COPY --from=build /prod/server/node_modules apps/server/node_modules
 COPY --from=build /repo/apps/server/dist apps/server/dist
 COPY --from=build /repo/apps/web/dist apps/web/dist
 COPY --from=build /repo/apps/extension/dist apps/extension/dist
+COPY --from=search-model /models /app/models
 # The release this image is, reported by /api/health and compared with newer releases.
 COPY HOTSAUCE_VERSION ./HOTSAUCE_VERSION
 COPY --chmod=755 scripts/docker-entrypoint.sh /usr/local/bin/hotsauce-entrypoint

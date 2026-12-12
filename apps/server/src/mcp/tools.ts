@@ -37,6 +37,7 @@ export type McpDeps = Pick<
   AppDeps,
   | 'git'
   | 'index'
+  | 'search'
   | 'spaces'
   | 'syncer'
   | 'meetings'
@@ -146,7 +147,7 @@ export function registerTools(
     {
       title: 'Search',
       description:
-        'Full-text search over Docs, Meetings (notes and transcripts), Tasks, Notes and Files (names and the text of PDFs and Office files) in the spaces you can see. All words must match; quote a phrase to match it exactly. Matches in snippets are marked **like this**.',
+        'Searches Docs, Meetings (notes and transcripts), Tasks, Notes, saved Links and Files (names and the text of PDFs and Office files) in the spaces you can see. Results whose text has all the words come first (match: "words"; quote a phrase to match it exactly; matches in snippets are marked **like this**), then results about the same thing in other words (match: "meaning"), so a plain question works too.',
       inputSchema: {
         query: z.string().min(1).describe('Words to search for'),
         kind: z
@@ -164,7 +165,7 @@ export function registerTools(
     ({ query, kind, space, prefix, limit }) =>
       run(async () => {
         if (space) assertAccess(space)
-        const hits = index.search(query, {
+        const hits = await deps.search.find(query, {
           spaces: space ? [space] : await visible(),
           limit: limit ?? 20,
           ...(kind ? { kinds: Array.isArray(kind) ? kind : [kind] } : {}),

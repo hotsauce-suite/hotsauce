@@ -215,7 +215,7 @@ The same integration suite (`test/integration/hosts.test.ts`) runs against every
 
 ### 3.4 Index (`index/`)
 
-SQLite via `better-sqlite3`, file `DATA_DIR/index.sqlite`, WAL mode, forward-only migrations (`schema_version`). `sqlite-vec` is loaded (smoke-tested) but unused until P1 embeddings.
+SQLite via `better-sqlite3`, file `DATA_DIR/index.sqlite`, WAL mode, forward-only migrations (`schema_version`). `sqlite-vec` is loaded; search by meaning compares vectors in memory instead (below).
 
 ```sql
 files(rowid INTEGER PRIMARY KEY, space, path, id, kind, title, body, blob_oid, size, mtime, UNIQUE(space,path))
@@ -223,7 +223,11 @@ files_fts USING fts5(title, body, content='files', tokenize='porter unicode61') 
 sync_state(space PRIMARY KEY, head_oid, synced_at)
 conflicts(space, ref, path, created_at, PRIMARY KEY(space, ref))
 spaces(name PRIMARY KEY, kind CHECK(kind IN ('team','personal')), owner_email NULL, created_at)   -- personal spaces are bound to the owner's email, never to the derived handle alone
+file_passages(file_rowid, seq, hash, context, text, PRIMARY KEY(file_rowid, seq))   -- search by meaning; deleted with the file row by trigger
+embeddings(hash, model, vector BLOB, PRIMARY KEY(hash, model))                      -- one float32 vector per passage text and model
 ```
+
+**Search by meaning** (docs/PLAN-search-by-meaning.md). With `SEMANTIC_SEARCH=on` (the default outside tests) the index cuts each searchable file's body into passages (`index/passages.ts`: `chunkMarkdown` at 900 characters, at most 200 a file, the title and heading as `context`; comments, tables, envelopes, forms and answers are left out) in the same transaction as its row. `EmbedWorker` (`embed/worker.ts`) embeds passages with no vector for the current model, 8 at a time, resting as long as each batch took, and starts again on `Index.onChange`. The index hands out passages written since the worker last looked first (up to 512 kept in memory), and scans for others only until a scan finds none, so a save costs no full scan. A batch that fails is tried passage by passage; one that fails alone twice gets an empty vector that matches nothing. After a passage goes away, vectors nothing uses or of another model are deleted. With meaning off, a changed file drops its passages. Vectors are keyed by the hash of the text, so a restart, a full reindex or a moved file embeds nothing again. The model (`embed/`) is bge-small-en-v1.5 (MIT), the 8-bit ONNX export pinned in `embed/model.json`, run by onnxruntime-node on one thread with `@huggingface/tokenizers`; CLS vector, normalized, queries prefixed as the model expects. It loads from `MODELS_DIR` (the image has it at `/app/models`) or is downloaded once into `DATA_DIR/models/`, SHA-256 checked. `Index.searchByMeaning(vector, opts)` compares the query with every vector in memory (`index/vectors.ts`, one Float32Array, loaded at the first search and kept in step; about 1.5 KB a passage), then looks up the passages of the closest texts in the spaces, kinds and folder asked for and returns each file's closest passage. `Search.find` (`search/service.ts`) returns `Index.search`'s word hits, then up to 8 meaning hits the words missed with similarity ≥ 0.6 and within 0.06 of the best; every hit carries `match: 'words' | 'meaning'`. A query under 3 letters, a model still loading (the first search starts it) or failing, or one taking over 2 s is answered by words alone. ⌘K (`/api/search`), the MCP `search` tool (so Ask) and `MeetingChat` (up to 4 meetings found by meaning, each with the passage holding its closest text) use it. `/api/health` reports `search: { meaning: off|loading|indexing|ready|failed, pending }`.
 
 Each member's recents, stars, rail pins, themes and profile photo (their own upload, or the picture from their sign-in until they upload one: `account/signInPhotos.ts`; `GET /api/members/photos` lists who has one) are **not** in the index: they live in `DATA_DIR/account.sqlite` (`AccountStore`, `account/`), which is backed up and mirrored; their titles are looked up in the index per row. Releases before it kept them in the index's `recents`, `stars` and `pins` tables; the first start with the store copies them over, and those tables stay, so a rollback still finds them. Each start compares a fingerprint of them with the one saved in the store's `meta` table: changed (an older release ran after a rollback and members used it) means the older release's lists replace the store's; empty (a rebuilt index) is ignored (docs/PLAN-member-lists.md). A profile photo (`api/photo.ts`, `photos` table) is a 256 px square JPEG the web app cuts from the picture the member picks (`profile/photo.ts`); the server keeps only what its first bytes say is a JPEG, PNG or WebP, up to 500 KB, and serves it to signed-in members at `/api/members/:email/photo?v=<tag>` (the tag changes with the photo, so that address is cached for good). `GET /api/me` carries `photo`, the address or null. The web app fetches photos through the API client and shows them as object URLs, since an `<img src>` can't carry the sign-in token.
 
@@ -469,7 +473,8 @@ export class MeetingChat { constructor(index: Index, git: GitStore, llm: LLM, op
 //   as `[n] <space>/<path>#L<line>: text`, line = 1-based file line where the passage starts. Citations come back in order of first
 //   use and the answer's markers are renumbered to match (`[1]` is citations[0]; unknown numbers dropped; a combined marker such
 //   as `[2, 5]` is written back as `[1][2]`, one marker per citation, which is what the web links). Nothing found → a fixed
-//   answer, no model call. Semantic retrieval is P1.
+//   answer, no model call. Search by meaning adds up to 4 meetings the words missed (Search.closest), each contributing the
+//   passage that holds its closest text (docs/PLAN-search-by-meaning.md).
 
 // calendar
 export interface CalendarEvent { id: string; title: string; start: string; end: string; attendees: Array<{ email: string; name?: string }>; description?: string; meetLink?: string }

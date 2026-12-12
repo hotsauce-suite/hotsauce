@@ -92,6 +92,12 @@ export const ConfigSchema = z
       z.coerce.number().int().positive().optional(),
     ),
 
+    // Search by meaning (docs/PLAN-search-by-meaning.md): a small model on this server. On by
+    // default, off in tests. MODELS_DIR is where the Docker image keeps the model; without it there,
+    // the server downloads it once into DATA_DIR/models.
+    SEMANTIC_SEARCH: z.enum(['on', 'off']).optional(),
+    MODELS_DIR: z.string().optional(),
+
     AUTH_MODE: z.enum(['clerk', 'dev']).default('clerk'),
     CLERK_SECRET_KEY: z.string().optional(),
     CLERK_PUBLISHABLE_KEY: z.string().optional(),
@@ -435,6 +441,8 @@ export const ConfigSchema = z
   .transform((c) => ({
     ...c,
     DATA_DIR: path.resolve(c.DATA_DIR),
+    SEMANTIC_SEARCH: c.SEMANTIC_SEARCH ?? (c.NODE_ENV === 'test' ? 'off' : 'on'),
+    MODELS_DIR: c.MODELS_DIR === undefined ? undefined : path.resolve(c.MODELS_DIR),
     LOCAL_HOST_DIR: path.resolve(c.LOCAL_HOST_DIR ?? path.join(c.DATA_DIR, 'remotes')),
   }))
 

@@ -138,6 +138,11 @@ export interface SearchResult {
   /** Matched terms are wrapped in \u0002 … \u0003. */
   snippet: string
   score: number
+  /**
+   * `words`: it has the words searched for. `meaning`: it is about the same thing in other words
+   * (docs/PLAN-search-by-meaning.md); these come after the word matches and mark no terms.
+   */
+  match?: 'words' | 'meaning'
 }
 
 /** A chat message from a room read for context (docs/PLAN-chat-context.md). */

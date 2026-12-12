@@ -206,7 +206,8 @@ Anything that needs the server says so instead of failing quietly.
 ### Keyboard first
 
 Press ⌘K (Ctrl+K) to search everything, jump anywhere, add a task (`task: call Sam tomorrow`) or hand a
-question to the assistant. `g` and a letter goes to any app (`g d` Docs, `g t` Tasks), `c` creates the main thing in the
+question to the assistant. Search finds things by meaning as well as by words ("hiring" finds a doc about
+recruiting), with a small model that runs on your own server, so nothing leaves it. `g` and a letter goes to any app (`g d` Docs, `g t` Tasks), `c` creates the main thing in the
 app you’re in, and `?` shows every shortcut for the page you’re on. The full list is in the
 [help center](https://hotsauce.work/help/shortcuts).
 
