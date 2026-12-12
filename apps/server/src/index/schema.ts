@@ -160,6 +160,13 @@ export const MIGRATIONS: readonly string[] = [
   END;
   DELETE FROM sync_state;
   `,
+  `
+  -- Settings the index was last opened with, e.g. whether it kept passages for search by meaning.
+  CREATE TABLE index_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ]
 
 /** Applies pending migrations in one IMMEDIATE transaction, so a second process waits instead of racing. */

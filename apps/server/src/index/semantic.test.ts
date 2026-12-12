@@ -153,6 +153,20 @@ describe('Index passages (R1, R2)', () => {
     expect(hits.map((h) => h.snippet)).toEqual(['We are recruiting now.'])
   })
 
+  it('reads every space again when it is turned on over an index built with it off', () => {
+    const path = `/tmp/hotsauce-semantic-meta-${process.pid}-${Date.now()}.sqlite`
+    const off = new Index(path)
+    off.setSyncState('team', 'abc')
+    off.close()
+    const on = new Index(path, { passages: true })
+    expect(on.getSyncState('team')).toBeNull()
+    on.setSyncState('team', 'abc')
+    on.close()
+    const again = new Index(path, { passages: true })
+    expect(again.getSyncState('team')?.headOid).toBe('abc')
+    again.close()
+  })
+
   it('hands out a fresh edit first, and prunes only after something went away', async () => {
     index.upsertFiles('team', [
       file('docs/a.md', '# A\n\nOne.\n'),
@@ -233,6 +247,18 @@ describe('searchByMeaning (R3)', () => {
       'notes/jobs.md',
     ])
   })
+
+  it('finds a match in the spaces asked for behind thousands of closer ones elsewhere', async () => {
+    index.upsertFiles(
+      'alice',
+      Array.from({ length: 2100 }, (_, i) =>
+        file(`docs/r${i}.md`, `# Recruiting\n\nRecruiting engineers n${i}.\n`),
+      ),
+    )
+    await embedAll()
+    const hits = await near('recruiting engineers', { spaces: ['team'], kinds: ['meeting'] })
+    expect(hits.map((h) => h.path)).toEqual(['meetings/2026/standup.md'])
+  }, 30_000)
 
   it('leaves out what is not similar enough, and vectors of another model', async () => {
     expect(await near('hiring', { minSimilarity: 0.99 })).toEqual([])
