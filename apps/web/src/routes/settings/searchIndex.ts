@@ -300,6 +300,13 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     ],
   },
   {
+    id: 'app-icon',
+    title: 'App icon',
+    ...APPEARANCE,
+    summary: 'The icon in your browser tab, Dock and home screen on this device.',
+    words: ['icon', 'app icon', 'dock icon', 'favicon', 'tab icon', 'home screen', 'bottle'],
+  },
+  {
     id: 'today-sky',
     title: 'Today’s sky',
     ...APPEARANCE,

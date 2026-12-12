@@ -82,6 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         OutputVolume.restoreLeftover()
         warmOfflineModel()
         NSApp.mainMenu = makeMainMenu()
+        // The Dock icon the member picked last time (docs/PLAN-app-icon.md I6).
+        DockIcon.restore()
         suite.showMessage = { [weak self] in self?.controller.showMessage($0) }
         suite.breaksMessage = { [weak self] in self?.breaks.received($0) }
         suite.holdBreaks = { [weak self] in self?.breaks.hold($0, $1) }

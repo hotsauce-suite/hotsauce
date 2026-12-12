@@ -7,7 +7,7 @@ test('a member picks light or dark in Settings, and it sticks across reloads', a
   await expect(page.getByTestId('theme-system')).toBeChecked()
   await expect(html).not.toHaveAttribute('data-theme')
 
-  await page.getByText('Dark', { exact: true }).click()
+  await page.getByTestId('theme-picker').getByText('Dark', { exact: true }).click()
   await expect(html).toHaveAttribute('data-theme', 'dark')
   const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   const dark = await paper()
@@ -16,7 +16,7 @@ test('a member picks light or dark in Settings, and it sticks across reloads', a
   await expect(html).toHaveAttribute('data-theme', 'dark')
   await expect(page.getByTestId('theme-dark')).toBeChecked()
 
-  await page.getByText('Light', { exact: true }).click()
+  await page.getByTestId('theme-picker').getByText('Light', { exact: true }).click()
   await expect(html).toHaveAttribute('data-theme', 'light')
   expect(await paper()).not.toBe(dark)
 

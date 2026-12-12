@@ -135,6 +135,8 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         configuration.userContentController.add(WeakScriptHandler(self), name: SlidesBridge.handlerName)
         // Seasonal touches: the page says when it's winter, for the Dock icon's snow cap.
         configuration.userContentController.add(WeakScriptHandler(self), name: SeasonBridge.handlerName)
+        // The app icon the member picked in Settings → Appearance, for the Dock.
+        configuration.userContentController.add(WeakScriptHandler(self), name: AppIconBridge.handlerName)
         configuration.userContentController.addUserScript(WKUserScript(
             source: SlidesBridge.displaysScript(count: NSScreen.screens.count), injectionTime: .atDocumentStart, forMainFrameOnly: true
         ))
@@ -1058,7 +1060,11 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
             return
         }
         if message.name == SeasonBridge.handlerName {
-            if let winter = SeasonBridge.parse(message.body) { DockSnow.set(winter: winter) }
+            if let winter = SeasonBridge.parse(message.body) { DockIcon.set(winter: winter) }
+            return
+        }
+        if message.name == AppIconBridge.handlerName {
+            if let look = AppIconBridge.parse(message.body) { DockIcon.set(look: look) }
             return
         }
         if message.name == BreaksBridge.handlerName {

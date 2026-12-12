@@ -241,7 +241,12 @@ export default defineConfig(({ mode, command }) => ({
             // Precache every screen (appScreens above), in the background once the page has
             // loaded. Library chunks loaded on demand (dozens of CodeMirror modes, diagrams) are
             // cached the first time they load; their names are content-hashed, so cache-first is safe.
-            globPatterns: ['index.html', 'assets/**/*.{js,css,woff2}', '*.{svg,png}'],
+            globPatterns: [
+              'index.html',
+              'assets/**/*.{js,css,woff2}',
+              '*.{svg,png}',
+              'icons/*/tile.svg',
+            ],
             manifestTransforms: [screens.transform],
             maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
             runtimeCaching: [

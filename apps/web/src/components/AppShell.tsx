@@ -41,6 +41,7 @@ import { music } from '../music/player'
 import { NOT_FOUND_ROUTE_ID } from '../routes/notFound'
 import { SessionProvider, useSession } from '../state/session'
 import { forgetDeletedTheme } from './AppearanceSettings'
+import { AppIconSync } from './AppIconSync'
 import { AppRail, rememberAppLocation } from './AppRail'
 import { AssistantHost } from './assistant/AssistantHost'
 import { useFocusTrap } from './focusTrap'
@@ -294,6 +295,7 @@ function ShellLayout() {
       <OfflineBar />
       <BreakOverlay />
       <SeasonalTouches />
+      <AppIconSync />
       <div className="flex min-h-0 flex-1">
         {compact ? (
           drawerOpen ? (
