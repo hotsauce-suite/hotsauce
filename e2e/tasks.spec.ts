@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
-import { uid } from './fixtures'
+import { signIn, uid } from './fixtures'
 import { expect, type Member, test } from './meetings-fixtures'
 
 // Hotsauce Tasks (ARCHITECTURE §12), against the built server with fake transcriber and model.
@@ -359,4 +359,69 @@ test('Board moves a task to another column and remembers the layout', async ({ p
     .toMatchObject({ section: 'Ready', order: expect.any(Number) })
   await page.reload()
   await expect(ready.getByText(card, { exact: true })).toBeVisible()
+})
+
+test('empty section changes reach another signed-in session without reloading', async ({
+  page,
+  browser,
+  baseURL,
+  member,
+  newMember,
+}) => {
+  test.setTimeout(60_000)
+  if (!baseURL) throw new Error('Missing browser test base URL')
+  const project = `Sections${uid()}`
+  await quick(member, `Shared task #${project}`, { space: member.team })
+  const other = await newMember()
+  const context = await browser.newContext({ baseURL, reducedMotion: 'reduce' })
+  try {
+    const second = await context.newPage()
+    const connected = new Promise<void>((resolve) => {
+      second.on('websocket', (socket) => {
+        if (!socket.url().endsWith('/ws')) return
+        socket.on('framereceived', ({ payload }) => {
+          if (JSON.parse(String(payload)).type === 'ready') resolve()
+        })
+      })
+    })
+    await signIn(second, other.email)
+    await connected
+    const route = `/tasks/project/${member.team}/${project}`
+    for (const client of [page, second]) {
+      await client.goto(route)
+      await client.getByRole('button', { name: 'Board', exact: true }).click()
+      await expect(client.getByTestId('task-board')).toBeVisible()
+    }
+    const add = async (client: Page, name: string) => {
+      await client.getByRole('button', { name: 'Add section', exact: true }).click()
+      await client.getByRole('textbox', { name: 'Section name', exact: true }).fill(name)
+      await client.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(client.getByRole('region', { name, exact: true })).toBeVisible()
+    }
+    await add(page, 'Ready')
+    await expect(second.getByRole('region', { name: 'Ready', exact: true })).toBeVisible()
+    await page.getByLabel('Manage Ready', { exact: true }).click()
+    await page.getByRole('button', { name: 'Rename', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Section name', exact: true }).fill('Review')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(second.getByRole('region', { name: 'Review', exact: true })).toBeVisible()
+    await expect(second.getByRole('region', { name: 'Ready', exact: true })).toHaveCount(0)
+    await add(second, 'Later')
+    await expect(page.getByRole('region', { name: 'Later', exact: true })).toBeVisible()
+    await page.getByLabel('Manage Review', { exact: true }).click()
+    await page.getByRole('button', { name: 'Move right', exact: true }).click()
+    await expect
+      .poll(() => second.getByTestId('task-board').getByRole('heading').allTextContents())
+      .toEqual(['No section', 'Later', 'Review'])
+    // Re-open after the menu's re-render, then remove an empty column.
+    const menu = page.getByLabel('Manage Review', { exact: true })
+    if (!(await page.getByRole('button', { name: 'Delete section', exact: true }).isVisible()))
+      await menu.click()
+    page.once('dialog', (dialog) => void dialog.accept())
+    await page.getByRole('button', { name: 'Delete section', exact: true }).click()
+    await expect(second.getByRole('region', { name: 'Review', exact: true })).toHaveCount(0)
+    await expect(second.getByRole('region', { name: 'Later', exact: true })).toBeVisible()
+  } finally {
+    await context.close()
+  }
 })

@@ -1001,6 +1001,11 @@ files and catalog are checked and written together. Each space stores ordered na
 `.hearth/tasks/sections/`. Layout lives in the viewer’s personal space under `.hearth/tasks/layout/`.
 Both use the SHA-256 hash of the JSON array [space, project] as the filename stem and JSON content.
 Empty sections survive reindexing. Tasks assigned in Team stay separate from the personal Inbox’s sections.
+Rename and removal read membership from an immutable Git commit, including completed tasks and
+writes not yet indexed. The commit guards the entire `tasks/` tree as well as the section catalog,
+so a concurrent create or move refuses the edit before any task changes. Unrelated document
+writes do not invalidate the task-tree guard. Open clients refetch on task, section-catalog and
+layout changes under `.hearth/tasks/`.
 
 ### 12.2 Server (`apps/server/src/tasks/`)
 
