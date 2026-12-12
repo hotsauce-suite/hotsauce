@@ -47,6 +47,7 @@ import { useSession } from '../state/session'
 import { freeDocPath } from '../state/treeStore'
 import { useShell } from './AppShell'
 import { ConflictBanner, DraftBanner } from './Banners'
+import { CatchUpStrip, useCatchUp } from './CatchUp'
 import { ConflictResolver } from './ConflictResolver'
 import { Conversation, commentIdFromHash } from './comments/Conversation'
 import { QuoteButton } from './comments/QuoteButton'
@@ -290,6 +291,8 @@ export function DocumentView({
   // the text, in its own request; in the editor it sits in a slot after the last line.
   const teamSpace = session.spaces.find((s) => s.kind === 'team')?.name
   const conversation = useComments(space, path, opened && space === teamSpace)
+  // What others changed since the member last opened it (docs/PLAN-catch-up.md).
+  const catchUp = useCatchUp(space, path, opened)
   const conversationRef = useRef(conversation)
   conversationRef.current = conversation
   const [commentsHost] = useState(() => {
@@ -714,6 +717,15 @@ export function DocumentView({
         />
       ) : null}
 
+      {state.status === 'ready' ? (
+        <CatchUpStrip
+          space={space}
+          path={path}
+          catchUp={catchUp}
+          me={session.me?.principal.email}
+        />
+      ) : null}
+
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           {header?.(doc)}
@@ -778,6 +790,8 @@ export function DocumentView({
                         conversation={conversation}
                         focusId={focusComment}
                         focusBox={focusBox}
+                        visitedAt={catchUp.visitedAt}
+                        summaryOf={{ space, path }}
                       />
                     </div>
                     <QuoteButton container={readingPane} onQuote={quoteIntoComment} />
@@ -803,6 +817,8 @@ export function DocumentView({
                         conversation={conversation}
                         focusId={focusComment}
                         focusBox={focusBox}
+                        visitedAt={catchUp.visitedAt}
+                        summaryOf={{ space, path }}
                         onReveal={() => editor.current?.revealEnd?.()}
                       />
                     </div>

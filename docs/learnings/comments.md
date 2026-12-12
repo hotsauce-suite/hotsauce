@@ -53,3 +53,17 @@
   rail draws. The offline tests cut the network while that answer was still on its way; it landed
   after, and "the server answered" put the app back online. Those tests now wait until nothing is in
   flight (`request:end` and `request:unhandled` from MSW) before cutting it.
+
+## Catch me up (docs/PLAN-catch-up.md, Dec 2026)
+
+- **Record the doc's commit, not a time.** A visit keeps the doc's newest commit oid, so "what's new"
+  is an exact slice of `git log --follow` and the diff has a real `from`. A time is only the fallback
+  when that commit has left the history read (200 commits).
+- **Your own edits move the line.** The base is the member's newest commit without a `Hotsauce-Via`
+  trailer: anything before it they saw while editing. An AI tool's commit under their name still
+  counts as news, which is why the pure rule takes `via`.
+- **Keep GET pure and record with a separate POST.** React StrictMode and a doc switch both ask
+  twice; a GET that also recorded the visit answered "nothing new" the second time.
+- **Seeding a commit into the mocks moves other things.** Today's updates line and Recent read the
+  same fake history; pick a sample doc no other test asserts on (the architecture notes) and check
+  with the whole web suite.
