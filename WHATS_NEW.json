@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.101.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Settings → Appearance has a new switch, Play a calm sound for small wins (off until you turn it on): a short, quiet sound when you finish a task, send a comment or clear the last thing in Needs you, in your Dictate sound style."
+        },
+        {
+          "text": "The small-win sounds play in the Mac app too, once turned on there.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.100.0",
       "date": "2026-12-12",
       "notes": [
