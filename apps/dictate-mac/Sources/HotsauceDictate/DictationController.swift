@@ -27,6 +27,8 @@ final class DictationController {
     private var target: NSRunningApplication?
     private var maxTimer: Timer?
     private var inFlight: Task<Void, Never>?
+    /// Each dictation's words go in once, whichever path writes them up (docs/PLAN-dictate-paste-once.md, R1).
+    private var pasteOnce = PasteOnce()
     /// The member's sounds (docs/PLAN-dictate-send-and-sounds.md, R11).
     private let sounds = DictateSoundPlayer()
     /// This dictation ends with Return after its paste: the send key, or ⇧ as it finished (R9, R10).
@@ -494,13 +496,14 @@ final class DictationController {
         stream: DictationStream? = nil,
         route: SpeechRoute
     ) {
+        let dictation = pasteOnce.begin()
         if route == .onDevice {
             status = .processing
             overlay.showProcessing()
             glow.think()
             let tidy = keptOnMac && tidyOnMac
             inFlight = Task { @MainActor [weak self] in
-                await self?.writeUpOnDevice(samples, request: request, to: target, tidy: tidy)
+                await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, tidy: tidy)
             }
             return
         }
@@ -534,7 +537,7 @@ final class DictationController {
                 self?.serverFailedAt = nil
                 var timings = self?.record(result, sentAt: sentAt, answeredAt: Date()) ?? [:]
                 timings["streamed"] = streamed == nil ? 0 : 1
-                self?.deliver(result, request: request, timings: timings, to: target)
+                self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation)
             } catch {
                 let dictationError = error as? DictationError ?? .network(error.localizedDescription)
                 // Refused because the member just chose "On this Mac only" on the web: honour it now.
@@ -543,12 +546,12 @@ final class DictationController {
                         SpeechPreference.set(choices.known)
                         DictatePrefs.remember(sendKey: choices.sendKey, sounds: choices.sounds)
                         if choices.keepsSpeechOnMac {
-                            await self?.writeUpOnDevice(samples, request: request, to: target, tidy: choices.tidiesText)
+                            await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, tidy: choices.tidiesText)
                             return
                         }
                     } else if case let .server(_, message) = dictationError, message.contains("On this Mac only") {
                         SpeechPreference.set(.init(keepOnMac: true, tidy: false))
-                        await self?.writeUpOnDevice(samples, request: request, to: target)
+                        await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation)
                         return
                     }
                 }
@@ -558,7 +561,7 @@ final class DictationController {
                 }
                 // Couldn't reach the server: write it up on this Mac rather than wait (A2.2).
                 self?.serverFailedAt = Date()
-                await self?.writeUpOnDevice(samples, request: request, to: target, afterServer: true)
+                await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, afterServer: true)
             }
         }
     }
@@ -568,7 +571,7 @@ final class DictationController {
     /// (or, for a member on "On this Mac only", tries the Mac again).
     /// `tidy`: the member chose "On this Mac only", so the text (never the audio) goes to the
     /// server to be tidied; if that fails, the text is pasted as heard.
-    private func writeUpOnDevice(_ samples: [Int16], request: DictationRequest, to target: NSRunningApplication?, afterServer: Bool = false, tidy: Bool = false) async {
+    private func writeUpOnDevice(_ samples: [Int16], request: DictationRequest, to target: NSRunningApplication?, dictation: Int, afterServer: Bool = false, tidy: Bool = false) async {
         let started = Date()
         do {
             let text = try await OnDeviceSpeech.transcribe(samples)
@@ -597,7 +600,7 @@ final class DictationController {
             // The server already wrote these when it tidied the text; offline, this Mac does (H6).
             result = DictationResult(text: WordFixes.apply(result.text, WordFixes.cached()), raw: result.raw, cleaned: result.cleaned, durationMs: result.durationMs, ms: result.ms)
             let timings = ["audioMs": samples.count / 16, "onDeviceMs": heardMs, "serverLlmMs": result.ms.llm, "keyUpToTextMs": ms(keyUpAt)]
-            deliver(result, request: request, timings: timings, to: target, onDevice: true)
+            deliver(result, request: request, timings: timings, to: target, dictation: dictation, onDevice: true)
         } catch {
             inFlight = nil
             slowTimer?.invalidate()
@@ -646,7 +649,7 @@ final class DictationController {
         return timings
     }
 
-    private func deliver(_ result: DictationResult, request: DictationRequest, timings: [String: Int], to target: NSRunningApplication?, onDevice: Bool = false) {
+    private func deliver(_ result: DictationResult, request: DictationRequest, timings: [String: Int], to target: NSRunningApplication?, dictation: Int, onDevice: Bool = false) {
         inFlight = nil
         // Only the dictation that was kept for Retry is done with; another one still waits.
         if failed?.request.audio == request.audio { failed = nil }
@@ -667,9 +670,11 @@ final class DictationController {
         let takeNow = take
         Task { @MainActor [weak self] in
             let fitted = await Inserter.fitted(text, pid: pid)
+            // Already put in (or copied) once: never again, Return or not.
+            guard let self, self.pasteOnce.claim(dictation) else { return }
             // A new dictation started while the text was being fitted: don't type into it or hide
             // its pill. The words wait on the clipboard.
-            guard let self, self.take == takeNow, !self.recorder.isRecording else {
+            guard self.take == takeNow, !self.recorder.isRecording else {
                 Inserter.copy(fitted)
                 return
             }
