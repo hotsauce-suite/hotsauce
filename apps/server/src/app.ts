@@ -15,6 +15,7 @@ import {
   briefcastRoutes,
   briefRoutes,
   calendarRoutes,
+  catchUpRoutes,
   chatRoutes,
   checkinRoutes,
   clipRoutes,
@@ -124,6 +125,7 @@ export function createApp(deps: AppDeps) {
     .route('/api', commentRoutes(deps))
     .route('/api', forYouRoutes(deps))
     .route('/api', needsYouRoutes(deps))
+    .route('/api', catchUpRoutes(deps))
     .route('/api', assistantRoutes(deps))
     .route('/api', oauthApiRoutes(deps))
   // e2e hooks (ARCHITECTURE §7.8); never mounted outside NODE_ENV=test.

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { catchUpApi } from '../../api/catchUp'
 import type { Comment } from '../../api/comments'
 import { PersonFace } from '../../profile/MemberFace'
 import { Icon } from '../Icon'
@@ -25,6 +26,42 @@ export interface ConversationProps {
   onReveal?: () => void
   /** Tighter, for the task panel. */
   dense?: boolean
+  /** The member's previous visit: "New since your last visit" goes above what came after. */
+  visitedAt?: string | null
+  /** The doc it is under, for the summary of a long conversation (docs/PLAN-catch-up.md R8). */
+  summaryOf?: { space: string; path: string }
+}
+
+/** A conversation longer than this starts with a summary (docs/PLAN-catch-up.md R6). */
+export const SUMMARY_AFTER = 8
+
+/** The summary of a long conversation, asked for again only when the conversation changes. */
+function useThreadSummary(
+  of: { space: string; path: string } | undefined,
+  comments: Comment[],
+): string | null {
+  const [summary, setSummary] = useState<string | null>(null)
+  const long = comments.length > SUMMARY_AFTER
+  const last = comments.at(-1)
+  const key =
+    long && of ? `${of.space}\0${of.path}\0${comments.length}\0${last?.id}\0${last?.edited}` : ''
+  const space = of?.space
+  const path = of?.path
+  useEffect(() => {
+    if (!key || !space || !path) {
+      setSummary(null)
+      return
+    }
+    let live = true
+    catchUpApi.thread(space, path).then(
+      (r) => live && setSummary(r.summary),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [key, space, path])
+  return summary
 }
 
 const quietButton = 'text-xs text-ink-faint hover:text-ink hover:underline disabled:opacity-50'
@@ -52,8 +89,11 @@ export function Conversation({
   focusBox = 0,
   onReveal,
   dense = false,
+  visitedAt = null,
+  summaryOf,
 }: ConversationProps) {
   const [showAll, setShowAll] = useState(false)
+  const summary = useThreadSummary(summaryOf, c.comments)
   const box = useRef<HTMLTextAreaElement | null>(null)
   const list = useRef<HTMLOListElement | null>(null)
   const reveal = useRef(onReveal)
@@ -110,6 +150,10 @@ export function Conversation({
       : c.comments.length - COMMENTS_SHOWN
   const shown = hidden > 0 ? c.comments.slice(hidden) : c.comments
   const canSend = !c.busy && !c.offline && c.draft.text.trim() !== ''
+  // Where the comments the member hasn't seen begin: someone else's, written after their visit.
+  const firstNew = visitedAt
+    ? (shown.find((m) => !m.mine && m.created > visitedAt)?.id ?? null)
+    : null
 
   return (
     <section
@@ -127,6 +171,18 @@ export function Conversation({
         ) : null}
       </h2>
 
+      {summary ? (
+        <div
+          data-testid="comments-summary"
+          className="rounded-lg border border-ash bg-paper-sunk/60 px-3 py-2 text-sm"
+        >
+          <p className="text-[0.7rem] font-semibold tracking-wide text-ink-faint uppercase">
+            Summary of {c.comments.length} comments
+          </p>
+          <p className="mt-1 whitespace-pre-line text-ink-soft">{summary}</p>
+        </div>
+      ) : null}
+
       {hidden > 0 ? (
         <button
           type="button"
@@ -141,12 +197,20 @@ export function Conversation({
       {shown.length > 0 ? (
         <ol ref={list} className={dense ? 'space-y-3' : 'space-y-4'}>
           {shown.map((comment) => (
-            <CommentItem
-              key={comment.id}
-              comment={comment}
-              conversation={c}
-              marked={comment.id === focusId}
-            />
+            <Fragment key={comment.id}>
+              {comment.id === firstNew ? (
+                <li
+                  data-testid="comments-new"
+                  aria-label="New since your last visit"
+                  className="flex items-center gap-2 text-[0.7rem] font-semibold tracking-wide text-ember-strong uppercase"
+                >
+                  <span className="h-px flex-1 bg-ember/40" />
+                  New since your last visit
+                  <span className="h-px flex-1 bg-ember/40" />
+                </li>
+              ) : null}
+              <CommentItem comment={comment} conversation={c} marked={comment.id === focusId} />
+            </Fragment>
           ))}
         </ol>
       ) : null}
