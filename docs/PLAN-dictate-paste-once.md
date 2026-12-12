@@ -20,12 +20,14 @@ lands after the message has gone, so it is left in the box.
 ## Requirements
 
 R1. A dictation's words go in at most once, whichever path writes it up (stream, upload, the Mac's
-own speech recognition after a failure, Retry). Every dictation gets a number when it is sent and
+own speech recognition after a failure, Retry). Today each path already delivers once; this is a
+guard so a future path can't paste a dictation twice. Every dictation gets a number when it is sent and
 the paste claims it; a second claim is refused. Test: `PasteOnceTests` (a finished dictation can't
 paste twice, however many tries and in any order).
 
 R2. Only one copy of the app runs. At launch, before the key tap starts: the copy in Applications
-wins over one elsewhere (it quits the others); between equals, the copy already running stays and
+wins over one elsewhere, then the newer build (an old Hearth.app still running gives way to a new
+Hotsauce.app, which then trashes it as before); between equals, the copy already running stays and
 the new one brings it forward and quits. A copy still on its way out (a restart, an update, the
 install script) gets 3 seconds to go first. Test: `PasteOnceTests` (`OneCopy.decide`).
 

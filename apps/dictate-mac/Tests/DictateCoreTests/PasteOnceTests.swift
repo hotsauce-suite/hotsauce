@@ -83,6 +83,25 @@ final class PasteOnceTests: XCTestCase {
         )
     }
 
+    func testANewerInstalledBuildReplacesAnOldInstalledCopy() {
+        // An old Hearth.app still running at login, and the new Hotsauce.app opened next to it.
+        XCTAssertEqual(
+            OneCopy.decide(me: .init(pid: 10, installed: true, build: 200), others: [.init(pid: 7, installed: true, build: 120)]),
+            .quitOthers([7])
+        )
+        XCTAssertEqual(
+            OneCopy.decide(me: .init(pid: 10, installed: true, build: 120), others: [.init(pid: 7, installed: true, build: 200)]),
+            .quitSelf(activate: 7)
+        )
+    }
+
+    func testInstalledBeatsANewerBuildFromTheDiskImage() {
+        XCTAssertEqual(
+            OneCopy.decide(me: .init(pid: 10, installed: false, build: 300), others: [.init(pid: 7, installed: true, build: 200)]),
+            .quitSelf(activate: 7)
+        )
+    }
+
     func testAnInstalledCopyIsBroughtForwardBeforeAnyOther() {
         let decision = OneCopy.decide(
             me: .init(pid: 10, installed: false),

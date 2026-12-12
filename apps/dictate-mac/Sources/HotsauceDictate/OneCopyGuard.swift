@@ -14,6 +14,12 @@ enum OneCopyGuard {
             .contains { $0.standardizedFileURL == folder }
     }
 
+    /// The copy's build number from its Info.plist; 0 when it can't be read.
+    static func build(of bundleURL: URL?) -> Int {
+        guard let bundleURL, let version = Bundle(url: bundleURL)?.infoDictionary?["CFBundleVersion"] as? String else { return 0 }
+        return Int(version) ?? 0
+    }
+
     /// False when this copy should quit at once, before anything else starts.
     static func mayRun() -> Bool {
         guard let bundleID = Bundle.main.bundleIdentifier else { return true }
@@ -21,8 +27,8 @@ enum OneCopyGuard {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
             .filter { $0.processIdentifier != me && isAlive($0.processIdentifier) }
         let decision = OneCopy.decide(
-            me: .init(pid: me, installed: isInstalled(Bundle.main.bundleURL)),
-            others: running.map { .init(pid: $0.processIdentifier, installed: isInstalled($0.bundleURL)) }
+            me: .init(pid: me, installed: isInstalled(Bundle.main.bundleURL), build: build(of: Bundle.main.bundleURL)),
+            others: running.map { .init(pid: $0.processIdentifier, installed: isInstalled($0.bundleURL), build: build(of: $0.bundleURL)) }
         )
         switch decision {
         case .run:

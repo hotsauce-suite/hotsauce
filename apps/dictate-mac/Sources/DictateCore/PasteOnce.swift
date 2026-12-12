@@ -22,9 +22,8 @@ public struct PasteOnce: Equatable, Sendable {
     public mutating func claim(_ dictation: Int) -> Bool {
         guard dictation > floor, dictation <= next, !claimed.contains(dictation) else { return false }
         claimed.append(dictation)
-        if claimed.count > Self.remembered {
-            let oldest = claimed.removeFirst()
-            floor = max(floor, oldest)
+        if claimed.count > Self.remembered, let lowest = claimed.min() {
+            floor = max(floor, lowest)
             claimed.removeAll { $0 <= floor }
         }
         return true
@@ -40,10 +39,19 @@ public enum OneCopy {
         public let pid: Int32
         /// Directly in an Applications folder.
         public let installed: Bool
+        /// Its build number (CFBundleVersion); 0 when unknown.
+        public let build: Int
 
-        public init(pid: Int32, installed: Bool) {
+        public init(pid: Int32, installed: Bool, build: Int = 0) {
             self.pid = pid
             self.installed = installed
+            self.build = build
+        }
+
+        /// Installed beats not installed; then the newer build. Equal ranks: neither beats the other.
+        func outranks(_ other: Copy) -> Bool {
+            if installed != other.installed { return installed }
+            return build > other.build
         }
     }
 
@@ -56,13 +64,16 @@ public enum OneCopy {
         case quitSelf(activate: Int32)
     }
 
-    /// The installed copy wins; between equals, the one already running stays.
+    /// The installed copy wins, then the newer build (an old Hearth.app left running gives way to
+    /// the new Hotsauce.app); between equals, the one already running stays.
     public static func decide(me: Copy, others: [Copy]) -> Decision {
         let others = others.filter { $0.pid != me.pid }
         guard let first = others.first else { return .run }
-        if me.installed, !others.contains(where: \.installed) {
+        if others.allSatisfy({ me.outranks($0) }) {
             return .quitOthers(others.map(\.pid))
         }
-        return .quitSelf(activate: (others.first(where: \.installed) ?? first).pid)
+        // The best of the others: none outranks it.
+        let best = others.first { candidate in !others.contains { $0.outranks(candidate) } } ?? first
+        return .quitSelf(activate: best.pid)
     }
 }
