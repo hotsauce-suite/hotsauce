@@ -52,3 +52,15 @@
   web vitest fails to resolve `@hotsauce/format`.
 
 - A plan on the draft branch can coexist with implementation commits only in a local checkout. Compare the draft’s changed paths with the implementation before reporting a release.
+
+- **When main's e2e goes red for everyone, check whether another thread is fixing the same test.**
+  On 2026-12-12 two threads fixed one phone overflow check in opposite ways (one made the recipe row
+  an allowed carousel and asserted it shows, the other hid it on phones). Each PR was green alone;
+  together main was red. Before fixing a shared test, read `git log origin/main -- <spec>` and the
+  open PRs touching it, and tell the coordinator which way you're going.
+- **A "flaky" e2e that times out late in the run can be a real scaling bug.** Year in review's Team
+  tab read every space's git history one at a time; with hundreds of test spaces on the e2e server
+  it ran past the page's wait, but passed alone. Reproduce it with many spaces in a unit test, not
+  by re-running.
+- **Re-running a `whats-new` job replays the old PR description.** After editing the body, wait for
+  the run the edit triggers instead of re-running the failed one.
