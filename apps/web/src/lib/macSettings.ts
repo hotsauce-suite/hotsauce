@@ -13,7 +13,7 @@ export const HOTKEYS = [
 ] as const
 
 export type HotkeyId = (typeof HOTKEYS)[number]['id']
-export type DictationMode = 'clean' | 'literal'
+export type DictationMode = 'clean' | 'literal' | 'voice'
 export type HistoryDays = 7 | 30 | 90
 export type NotificationsPermission = 'on' | 'off' | 'undecided'
 
@@ -175,7 +175,7 @@ export function parseMacSettings(reply: unknown): MacSettings | null {
   const r = reply as Record<string, unknown>
   const p = r.permissions as Record<string, unknown> | undefined
   if (!HOTKEYS.some((h) => h.id === r.hotkey)) return null
-  if (r.mode !== 'clean' && r.mode !== 'literal') return null
+  if (r.mode !== 'clean' && r.mode !== 'literal' && r.mode !== 'voice') return null
   if (!HISTORY_DAYS.includes(r.historyDays as HistoryDays)) return null
   const flags = [
     r.edgeGlow,

@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'react'
+import { HotsauceApiError } from '../api/client'
+import { type WriteOutPlace, writeOutApi } from '../api/writeOut'
+import { Icon } from './Icon'
+
+export interface WriteItOutProps {
+  /** What is in the box now: the points to write out. */
+  text: string
+  /** Puts new text in the box (the reply, or the points again on Undo). */
+  onText: (text: string) => void
+  place: WriteOutPlace
+  /** What the reply answers (the question, the conversation so far), read at the click. */
+  context?: () => string
+  disabled?: boolean
+}
+
+/**
+ * Write it out in my voice (docs/PLAN-write-it-out.md R7): turns the points in a box into a full
+ * reply written the way the member writes, in the same box, with Undo. It never sends anything.
+ */
+export function WriteItOut({ text, onText, place, context, disabled }: WriteItOutProps) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [undo, setUndo] = useState<{ points: string; written: string } | null>(null)
+
+  // Once the member changes the written reply, Undo would throw their edits away: drop it.
+  useEffect(() => {
+    if (undo && text !== undo.written) setUndo(null)
+  }, [text, undo])
+
+  if (undo) {
+    return (
+      <button
+        type="button"
+        data-testid="write-out-undo"
+        onClick={() => {
+          onText(undo.points)
+          setUndo(null)
+        }}
+        className={quiet}
+      >
+        <Icon name="rotateLeft" className="size-3.5" />
+        Undo
+      </button>
+    )
+  }
+
+  const points = text.trim()
+  if (!points && !error) return null
+
+  const write = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const { text: written } = await writeOutApi.write(points, place, context?.())
+      setUndo({ points: text, written })
+      onText(written)
+    } catch (err) {
+      setError(
+        err instanceof HotsauceApiError && err.code === 'not_configured'
+          ? 'Writing it out needs AI, which is off on this server.'
+          : err instanceof Error && err.message
+            ? err.message
+            : 'Couldn’t write it out. Try again.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2">
+      {points ? (
+        <button
+          type="button"
+          data-testid="write-out"
+          disabled={disabled || busy}
+          title="Turn your points into a full reply in your own voice. Nothing is sent."
+          onClick={() => void write()}
+          className={quiet}
+        >
+          <Icon name="sparkle" className="size-3.5" />
+          {busy ? 'Writing…' : 'Write it out'}
+        </button>
+      ) : null}
+      {error ? (
+        <span role="alert" data-testid="write-out-error" className="text-xs text-ember-strong">
+          {error}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+const quiet =
+  'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm whitespace-nowrap text-ink-soft hover:bg-paper-sunk hover:text-ink disabled:cursor-not-allowed disabled:opacity-50'

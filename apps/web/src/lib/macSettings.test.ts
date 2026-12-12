@@ -18,7 +18,7 @@ import {
 
 const settingsArb: fc.Arbitrary<MacSettings> = fc.record({
   hotkey: fc.constantFrom(...HOTKEYS.map((h) => h.id)),
-  mode: fc.constantFrom('clean' as const, 'literal' as const),
+  mode: fc.constantFrom('clean' as const, 'literal' as const, 'voice' as const),
   edgeGlow: fc.boolean(),
   meetingReminders: fc.boolean(),
   offerCallNotes: fc.boolean(),

@@ -19,6 +19,7 @@ import Testing
         }
         #expect(set("hotkey", "fn") == .set(.hotkey(.fn)))
         #expect(set("mode", "literal") == .set(.mode(.literal)))
+        #expect(set("mode", "voice") == .set(.mode(.voice)))
         #expect(set("edgeGlow", NSNumber(value: false)) == .set(.edgeGlow(false)))
         #expect(set("meetingReminders", NSNumber(value: true)) == .set(.meetingReminders(true)))
         #expect(set("offerCallNotes", NSNumber(value: true)) == .set(.offerCallNotes(true)))

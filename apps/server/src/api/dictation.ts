@@ -30,7 +30,7 @@ const MAX_CLEAN_TEXT = 40_000
 
 const CleanBody = z.strictObject({
   text: z.string().max(MAX_CLEAN_TEXT),
-  mode: z.enum(['clean', 'literal']).default('clean'),
+  mode: z.enum(['clean', 'literal', 'voice']).default('clean'),
   app_name: z.string().max(200).optional(),
   app_bundle: z.string().max(200).optional(),
   language: z
@@ -46,7 +46,7 @@ const isMp4 = (b: Uint8Array) =>
   b.length >= 8 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70
 
 const TranscribeQuery = z.object({
-  mode: z.enum(['clean', 'literal']).default('clean'),
+  mode: z.enum(['clean', 'literal', 'voice']).default('clean'),
   app_name: z.string().max(200).optional(),
   app_bundle: z.string().max(200).optional(),
   language: z

@@ -48,6 +48,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
       'mode',
       'literal',
       'clean up',
+      'write it out',
       'glow',
       'voice',
       'typing',
