@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.93.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "IPhone: the Hotsauce iPhone app (TestFlight) adds a keyboard, Hotsauce Dictate, whose mic key types what you say at the cursor in any app."
+        }
+      ]
+    },
+    {
       "version": "0.92.0",
       "date": "2026-12-11",
       "notes": [
