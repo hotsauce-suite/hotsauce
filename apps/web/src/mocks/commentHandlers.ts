@@ -489,7 +489,7 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
         if (added.length === 0) return HttpResponse.json({ gist: null })
         const first = added[0] ?? ''
         return HttpResponse.json({
-          gist: `Added “${first.length > 60 ? `${first.slice(0, 59)}…` : first}”${added.length > 1 ? ` and ${added.length - 1} more lines` : ''}.\nThe rest reads as before.`,
+          gist: `Added “${first.length > 60 ? `${first.slice(0, 59)}…` : first}”${added.length > 2 ? ` and ${added.length - 1} more lines` : added.length === 2 ? ' and 1 more line' : ''}.\nThe rest reads as before.`,
         })
       }),
     ),
