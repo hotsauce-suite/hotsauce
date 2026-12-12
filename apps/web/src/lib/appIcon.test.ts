@@ -113,12 +113,22 @@ describe('app icon', () => {
     applyAppIcon('dark')
     const href = (sel: string) => document.head.querySelector(sel)?.getAttribute('href')
     expect(href('link[rel="icon"][type="image/svg+xml"]')).toBe('/icons/dark/tile.svg')
-    expect(href('link[rel="icon"][sizes="any"]')).toBe('/favicon.ico')
+    expect(href('link[rel="icon"][sizes="any"]')).toBe('/icons/dark/favicon-64.png')
     expect(href('link[rel="apple-touch-icon"]')).toBe('/icons/dark/apple-touch-icon.png')
     expect(href('link[rel="manifest"]')).toBe('/manifest.webmanifest?icon=dark')
     expect(postMessage).toHaveBeenCalledWith({ icon: 'dark' })
     applyAppIcon('standard')
     expect(href('link[rel="icon"][type="image/svg+xml"]')).toBe('/favicon.svg')
     expect(href('link[rel="manifest"]')).toBe('/manifest.webmanifest')
+    expect(href('link[rel="icon"][sizes="any"]')).toBe('/favicon.ico')
+  })
+
+  it('I5: a page with no install manifest (the demo) gets none added', () => {
+    applyAppIcon('spruce')
+    expect(document.head.querySelector('link[rel="manifest"]')).toBeNull()
+    expect(document.head.querySelector('link[rel="apple-touch-icon"]')).toBeNull()
+    expect(
+      document.head.querySelector('link[rel="icon"][type="image/svg+xml"]')?.getAttribute('href'),
+    ).toBe('/icons/spruce/tile.svg')
   })
 })

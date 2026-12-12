@@ -5,6 +5,7 @@
 //
 // - tile.svg: the rounded tile with the bottle, for the browser tab and the Settings picker.
 // - icon-192.png, icon-512.png: the same, for installed apps (transparent corners).
+// - favicon-64.png: the tab icon for browsers that skip SVG ones (older Safari).
 // - apple-touch-icon.png (180) and icon-maskable-512.png: full squares, since iOS and Android
 //   cut their own shape; the maskable one keeps the bottle inside the safe zone.
 //
@@ -88,6 +89,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       writeFileSync(join(dir, 'tile.svg'), `${tileSvg(name)}\n`)
       await shoot(192, tileSvg(name, { radius: 12.8 }), join(dir, 'icon-192.png'))
       await shoot(512, tileSvg(name, { radius: 12.8 }), join(dir, 'icon-512.png'))
+      await shoot(64, tileSvg(name), join(dir, 'favicon-64.png'))
       await shoot(180, tileSvg(name, { radius: 0, mark: 0.86 }), join(dir, 'apple-touch-icon.png'))
       await shoot(512, tileSvg(name, { radius: 0, mark: 0.72 }), join(dir, 'icon-maskable-512.png'))
     }

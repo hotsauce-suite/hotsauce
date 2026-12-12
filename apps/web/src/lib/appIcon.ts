@@ -56,6 +56,8 @@ export function lookFor(choice: AppIconChoice, now: Date, lat: number | null): A
 /** Where a look's pictures are. Standard is the files the page ships with. */
 export function iconFiles(look: AppIconLook): {
   tab: string
+  /** A PNG for browsers that skip SVG tab icons (older Safari). */
+  tabPng: string
   touch: string
   manifest: string
   preview: string
@@ -63,6 +65,7 @@ export function iconFiles(look: AppIconLook): {
   if (look === 'standard') {
     return {
       tab: '/favicon.svg',
+      tabPng: '/favicon.ico',
       touch: '/apple-touch-icon.png',
       manifest: '/manifest.webmanifest',
       preview: '/icon-192.png',
@@ -70,6 +73,7 @@ export function iconFiles(look: AppIconLook): {
   }
   return {
     tab: `/icons/${look}/tile.svg`,
+    tabPng: `/icons/${look}/favicon-64.png`,
     touch: `/icons/${look}/apple-touch-icon.png`,
     manifest: `/manifest.webmanifest?icon=${look}`,
     preview: `/icons/${look}/tile.svg`,
@@ -121,19 +125,23 @@ export function useAppIconChoice(): AppIconChoice {
   return useSyncExternalStore(subscribe, readAppIcon)
 }
 
-/** Points the page's `<link rel=…>`s that `match` at `href`, adding one when there are none. */
+/**
+ * Points the page's `<link rel=…>`s that `match` at `href`. With `create`, adds one when there
+ * are none; without, a page that has none (the demo has no install manifest) is left alone.
+ */
 function pointLink(
   rel: string,
   href: string,
   match: (link: HTMLLinkElement) => boolean,
-  type?: string,
+  create?: { type: string },
 ): void {
   const links = Array.from(document.head.querySelectorAll<HTMLLinkElement>(`link[rel="${rel}"]`))
   const found = links.filter(match)
   if (found.length === 0) {
+    if (!create) return
     const link = document.createElement('link')
     link.rel = rel
-    if (type) link.type = type
+    link.type = create.type
     link.setAttribute('href', href)
     document.head.appendChild(link)
     return
@@ -158,12 +166,14 @@ export function inMacApp(): boolean {
 
 /**
  * I4, I5, I6: shows `look` in the tab, offers it to the next install, and tells the Mac app.
- * The `.ico` stays for services that only ask for /favicon.ico; browsers prefer the SVG.
+ * Browsers prefer the SVG; the `sizes="any"` link (the .ico, for Standard) serves those that don't.
+ * /favicon.ico itself never changes, for services that only ask for that.
  */
 export function applyAppIcon(look: AppIconLook): void {
   const files = iconFiles(look)
   const svg = 'image/svg+xml'
-  pointLink('icon', files.tab, (l) => l.getAttribute('type') === svg, svg)
+  pointLink('icon', files.tab, (l) => l.getAttribute('type') === svg, { type: svg })
+  pointLink('icon', files.tabPng, (l) => l.getAttribute('sizes') === 'any')
   pointLink('apple-touch-icon', files.touch, () => true)
   pointLink('manifest', files.manifest, () => true)
   macHandler()?.postMessage({ icon: look })

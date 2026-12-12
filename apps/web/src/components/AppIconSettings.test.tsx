@@ -25,9 +25,6 @@ describe('Appearance: app icon', () => {
     expect(screen.getByTestId('app-icon-spruce')).toBeChecked()
     expect(localStorage.getItem(APP_ICON_KEY)).toBe('spruce')
     await waitFor(() => expect(tabIcon()).toBe('/icons/spruce/tile.svg'))
-    expect(document.head.querySelector('link[rel="manifest"]')?.getAttribute('href')).toBe(
-      '/manifest.webmanifest?icon=spruce',
-    )
   }, 15_000)
 
   it('I6, I7: in the Mac app the Dock hears the pick and the card speaks of the Dock', async () => {
