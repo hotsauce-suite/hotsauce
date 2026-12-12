@@ -16,14 +16,16 @@ import type { Health } from '../api/types'
 import { forgetMember, setSignOutPending, signOutPending } from '../lib/offlineStart'
 import { AuthContext, type AuthState } from './AuthContext'
 
-// A key baked into the build wins (VITE_CLERK_PUBLISHABLE_KEY); otherwise the server says which
-// Clerk instance to use, as saved in the setup wizard.
+// The server says which Clerk instance to use (its environment, the setup wizard, or a move to a
+// new address made in Settings), so a new key takes effect at a restart with no rebuild
+// (docs/PLAN-change-address.md R9). A key baked into the build (VITE_CLERK_PUBLISHABLE_KEY) is
+// only the fallback for a server that names none.
 const BUILD_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined
 
 export function ClerkAuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const health = useRouteLoaderData('root') as Health | undefined
-  const PUBLISHABLE_KEY = BUILD_KEY || health?.clerkPublishableKey
+  const PUBLISHABLE_KEY = health?.clerkPublishableKey || BUILD_KEY
   if (!PUBLISHABLE_KEY) {
     return (
       <p role="alert" className="p-8 text-ink">

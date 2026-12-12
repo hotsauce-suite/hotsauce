@@ -111,6 +111,8 @@ export interface AppDeps {
   backups: BackupService | null
   /** Stops gracefully and exits so the process manager starts us with the new settings. */
   restart?: () => void
+  /** The network, for the address checks (docs/PLAN-change-address.md). */
+  addressFetch: typeof fetch
 }
 
 export type AppEnv = {

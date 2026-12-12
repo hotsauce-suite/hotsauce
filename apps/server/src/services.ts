@@ -224,6 +224,8 @@ export interface ServiceOverrides {
   fontFetch?: typeof fetch
   /** Stands in for the network in the Todoist import. */
   todoistFetch?: typeof fetch
+  /** Stands in for the network in the address checks (docs/PLAN-change-address.md). */
+  addressFetch?: typeof fetch
   /** The organization store, when the caller already opened one (main.ts). */
   org?: OrgStore
   /** Where feedback is filed; null turns Send feedback off. */
@@ -718,7 +720,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     names: () => checkinMembers.all(),
     ...(overrides.forYouNow ? { now: overrides.forYouNow } : {}),
   })
-  return { ...services, assistant, needsYou }
+  return { ...services, assistant, needsYou, addressFetch: overrides.addressFetch ?? fetch }
 }
 /**
  * Booking links' robot check: Cloudflare Turnstile with both keys; otherwise the dev stand-in, or
