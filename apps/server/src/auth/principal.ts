@@ -6,7 +6,21 @@ export interface Principal {
    * auth/identities.ts keeps the link.
    */
   userId: string
+  /**
+   * The address this member's things are filed under: personal space, pins, settings, records
+   * they made. It stays the same when they change address. Not for showing: use `shownEmail`.
+   * To ask "is this address theirs?", use `isMemberEmail` (docs/PLAN-member-addresses.md).
+   */
   email: string
+  /**
+   * The address to show them and to write to: the newest one their sign-in confirms. Absent
+   * means the same as `email`.
+   */
+  shownEmail?: string
+  /**
+   * Every address that is this member, lowercased, `email` among them. Absent means `email` alone.
+   */
+  emails?: readonly string[]
   name: string
   handle: string
   isAdmin: boolean
@@ -24,6 +38,27 @@ export interface Principal {
  */
 export function isTeamOnly(p: Pick<Principal, 'via'>): boolean {
   return p.via?.access === 'team-read'
+}
+
+/** Every address that is this member, lowercased. */
+export function memberEmails(p: Pick<Principal, 'email' | 'emails'>): readonly string[] {
+  return p.emails && p.emails.length > 0 ? p.emails : [p.email.toLowerCase()]
+}
+
+/** Whether this address (any case, `Name <address>` or bare) is one of the member's. */
+export function isMemberEmail(
+  p: Pick<Principal, 'email' | 'emails'>,
+  email: string | null | undefined,
+): boolean {
+  if (!email) return false
+  const bracketed = /<([^<>]*)>\s*$/.exec(email)
+  const needle = (bracketed?.[1] ?? email).trim().toLowerCase()
+  return needle !== '' && memberEmails(p).includes(needle)
+}
+
+/** The address to show the member and to write to. */
+export function shownEmailOf(p: Pick<Principal, 'email' | 'shownEmail'>): string {
+  return p.shownEmail || p.email
 }
 
 export interface Authenticator {
@@ -113,16 +148,32 @@ export function domainNotAllowed(email: string, allowedDomains: readonly string[
 }
 
 export function toPrincipal(
-  user: { userId: string; email: string; name: string },
+  user: {
+    userId: string
+    /** The member's home address (see `Principal.email`). */
+    email: string
+    name: string
+    /** The address to show; defaults to `email`. */
+    shownEmail?: string
+    /** Their other addresses. */
+    emails?: readonly string[]
+  },
   adminEmails: readonly string[],
   opts: { invited?: boolean } = {},
 ): Principal {
   const email = user.email.toLowerCase()
+  const shownEmail = (user.shownEmail ?? email).toLowerCase()
+  const emails = [
+    ...new Set([email, shownEmail, ...(user.emails ?? []).map((e) => e.toLowerCase())]),
+  ]
+  const admins = new Set(adminEmails.map((a) => a.trim().toLowerCase()))
   return {
     userId: user.userId,
     email,
+    ...(shownEmail !== email ? { shownEmail } : {}),
+    ...(emails.length > 1 ? { emails } : {}),
     name: user.name,
     handle: deriveHandle(email, { qualified: opts.invited === true }),
-    isAdmin: adminEmails.some((a) => a.toLowerCase() === email),
+    isAdmin: emails.some((e) => admins.has(e)),
   }
 }

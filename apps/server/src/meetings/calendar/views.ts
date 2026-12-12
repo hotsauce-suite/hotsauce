@@ -16,9 +16,11 @@ export function meetCode(link: string | undefined): string | null {
 }
 
 /** Whether anyone but the member is invited: a meeting, not a focus block. */
-export function hasOthers(event: CalendarEvent, memberEmail: string): boolean {
-  const me = memberEmail.toLowerCase()
-  return event.attendees.some((a) => a.email.toLowerCase() !== me)
+export function hasOthers(event: CalendarEvent, memberEmail: string | readonly string[]): boolean {
+  const mine = new Set(
+    (typeof memberEmail === 'string' ? [memberEmail] : memberEmail).map((e) => e.toLowerCase()),
+  )
+  return event.attendees.some((a) => !mine.has(a.email.toLowerCase()))
 }
 
 /**
@@ -29,7 +31,8 @@ export function hasOthers(event: CalendarEvent, memberEmail: string): boolean {
 export function matchMeetEvent(
   events: readonly CalendarEvent[],
   code: string,
-  memberEmail: string,
+  /** The member's addresses (docs/PLAN-member-addresses.md). */
+  memberEmail: string | readonly string[],
   now: number,
 ): { event: CalendarEvent | null; by: 'meet' | 'now' | null } {
   const distance = (e: CalendarEvent) => {
@@ -74,7 +77,8 @@ export interface CoverageItem {
 export function coverage(
   events: readonly CalendarEvent[],
   notes: ReadonlyMap<string, NoteRef>,
-  memberEmail: string,
+  /** The member's addresses (docs/PLAN-member-addresses.md). */
+  memberEmail: string | readonly string[],
   now: number,
 ): CoverageItem[] {
   return events

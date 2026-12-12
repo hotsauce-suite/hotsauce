@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { parseFrontmatter } from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
-import type { Authenticator, Principal } from '../auth/index.js'
+import { type Authenticator, isMemberEmail, memberEmails, type Principal } from '../auth/index.js'
 import { type BriefMembers, isDue } from '../brief/index.js'
 import type { Checkins } from '../checkins/index.js'
 import { HotsauceError } from '../errors.js'
@@ -12,7 +12,7 @@ import { extractDoc, type Index, kindOf } from '../index/index.js'
 import type { Links, LinkView } from '../links/index.js'
 import type { AudioStore } from '../meetings/audio/types.js'
 import type { CalendarSource } from '../meetings/calendar/types.js'
-import { matchesPerson } from '../meetings/list.js'
+import { matchesAnyPerson, matchesPerson } from '../meetings/list.js'
 import type { LLM } from '../meetings/llm/types.js'
 import type { PushSender } from '../meetings/reminders/sender.js'
 import type { ReminderStore } from '../meetings/reminders/store.js'
@@ -302,9 +302,7 @@ export class Briefcasts {
           .listFiles({ space: s.name, kind: 'meeting', order: 'date_desc' })
           .filter((f) => f.frontmatter?.type === 'meeting')
           .filter(
-            (f) =>
-              s.name === personal ||
-              (principal.email !== '' && matchesPerson(f.frontmatter, principal.email)),
+            (f) => s.name === personal || matchesAnyPerson(f.frontmatter, memberEmails(principal)),
           )
           .map((f) => ({ ...f, time: Date.parse(String(f.frontmatter?.date ?? '')) })),
       )
@@ -337,10 +335,9 @@ export class Briefcasts {
       // No Google connection is normal; the briefing goes on without the calendar.
       this.#log(`briefcast: calendar unavailable for ${principal.email}: ${errorText(err)}`)
     }
-    const me = principal.email.toLowerCase()
     const events: CastEvent[] = []
     for (const e of upcoming.slice(0, MAX_EVENTS)) {
-      const others = e.attendees.filter((a) => a.email !== '' && a.email.toLowerCase() !== me)
+      const others = e.attendees.filter((a) => a.email !== '' && !isMemberEmail(principal, a.email))
       const prep: CastEvent['prep'] = []
       for (const row of rows) {
         if (prep.length >= 2) break
@@ -390,7 +387,7 @@ export class Briefcasts {
     const links = await this.#savedLinks(principal, since, weekday === 'Mon')
     // Teammates' check-in answers since the last briefing; the listener's own add nothing.
     const checkins = (this.#d.checkins?.answersSince(since, { limit: MAX_CHECKINS * 2 }) ?? [])
-      .filter((a) => a.email.toLowerCase() !== principal.email.toLowerCase())
+      .filter((a) => !isMemberEmail(principal, a.email))
       .slice(0, MAX_CHECKINS)
       .map((a) => ({
         question: a.question,
@@ -444,7 +441,6 @@ export class Briefcasts {
   ): Promise<CastLink[]> {
     const links = this.#d.links
     if (!links) return cast
-    const me = principal.email.toLowerCase()
     return Promise.all(
       cast.map(async (c, i) => {
         const l = from[i]
@@ -452,7 +448,7 @@ export class Briefcasts {
         try {
           const full = await links.get(principal, l.space, l.id)
           const mine = full.highlights
-            .filter((h) => h.by === me)
+            .filter((h) => isMemberEmail(principal, h.by))
             .slice(0, MAX_LINK_HIGHLIGHTS)
             .map((h) => ({
               quote: cut(h.quote, HIGHLIGHT_CHARS),
@@ -472,7 +468,6 @@ export class Briefcasts {
     spaces: Array<{ name: string }>,
     since: Date,
   ): Promise<CastDoc[]> {
-    const me = principal.email.toLowerCase()
     const docs: CastDoc[] = []
     for (const { name: space } of spaces) {
       if (docs.length >= MAX_DOCS) break
@@ -503,7 +498,7 @@ export class Briefcasts {
           ...new Set(
             history
               .filter((c) => Date.parse(c.date) >= since.getTime())
-              .filter((c) => c.author.email.toLowerCase() !== me)
+              .filter((c) => !isMemberEmail(principal, c.author.email))
               .map((c) => c.author.name || c.author.email),
           ),
         ]

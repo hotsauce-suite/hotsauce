@@ -22,6 +22,7 @@ import { LoadError } from '../../components/LoadError'
 import { MainButton } from '../../components/PageHeader'
 import { RecipeAskBar } from '../../components/recipes/RecipeAskBar'
 import { useListKeys } from '../../keyboard/listKeys'
+import { isMyEmail, myEmails } from '../../lib/myEmails'
 import { meetingUrl } from '../../lib/paths'
 import { useSession } from '../../state/session'
 import { ActionItems } from './ActionItems'
@@ -331,7 +332,7 @@ function RecentMeetings({ items, now }: { items: CoverageItem[]; now: number }) 
         {items.map(({ event, note }) => {
           const start = new Date(event.start)
           const day = dayLabel(start, new Date(now))
-          const others = event.attendees.filter((a) => a.email !== session.me?.principal.email)
+          const others = event.attendees.filter((a) => !isMyEmail(session.me?.principal, a.email))
           return (
             <li
               key={event.id}
@@ -457,7 +458,7 @@ function EventRow({ event, now }: { event: CalendarEvent; now: number }) {
   const [open, setOpen] = useState(() => params.get('prep') === event.id)
   const start = Date.parse(event.start)
   const soon = start - now < SOON_MS
-  const others = event.attendees.filter((a) => a.email !== session.me?.principal.email)
+  const others = event.attendees.filter((a) => !isMyEmail(session.me?.principal, a.email))
   const minutes = Math.max(0, Math.ceil((start - now) / 60_000))
   return (
     <li
@@ -518,7 +519,7 @@ function EventRow({ event, now }: { event: CalendarEvent; now: number }) {
       </Link>
       {open ? (
         <div id={`prep-${event.id}`} className="basis-full border-t border-ash/70 pt-3">
-          <PrepCard event={event} me={session.me?.principal.email} />
+          <PrepCard event={event} me={myEmails(session.me?.principal)} />
         </div>
       ) : null}
     </li>
@@ -542,7 +543,7 @@ function Filters({
     for (const m of all.meetings) {
       for (const a of m.attendees) {
         const email = /<([^>]+)>/.exec(a)?.[1] ?? a
-        if (email !== session.me?.principal.email) people.set(email, attendeeName(a))
+        if (!isMyEmail(session.me?.principal, email)) people.set(email, attendeeName(a))
       }
       for (const c of m.companies) companies.add(c)
       if (m.folder) folders.add(m.folder)

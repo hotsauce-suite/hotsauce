@@ -22,6 +22,7 @@ import { IconButton } from '../../components/TopBar'
 import { shortcut } from '../../keyboard/catalog'
 import { formatSpec } from '../../keyboard/keys'
 import { useShortcut } from '../../keyboard/shortcuts'
+import { amongEmails, myEmails } from '../../lib/myEmails'
 import { isExternalHref, meetingUrl, openExternal } from '../../lib/paths'
 import { useSession } from '../../state/session'
 import { CaptureError, type CaptureMode, captureAudio, supportsTabCapture } from './audio/capture'
@@ -366,7 +367,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
         </button>
       </header>
 
-      {event ? <EventContext event={event} me={session.me?.principal.email ?? null} /> : null}
+      {event ? <EventContext event={event} me={myEmails(session.me?.principal)} /> : null}
 
       {!live.capturing && !ended ? (
         <Banner>
@@ -568,8 +569,8 @@ function useSessionEvent(eventId: string | undefined, startedAt: string): Calend
 }
 
 /** The calendar event, collapsed to one line until opened (PRD §6.3). */
-function EventContext({ event, me }: { event: CalendarEvent; me: string | null }) {
-  const others = event.attendees.filter((a) => a.email !== me)
+function EventContext({ event, me }: { event: CalendarEvent; me: readonly string[] }) {
+  const others = event.attendees.filter((a) => !amongEmails(me, a.email))
   return (
     <details className="group shrink-0 border-b border-ash/70 bg-paper-raised/40 px-4 text-sm">
       <summary className="flex h-9 cursor-pointer list-none items-center gap-2 text-ink-soft">

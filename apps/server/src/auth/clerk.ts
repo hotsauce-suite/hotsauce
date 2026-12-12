@@ -45,6 +45,14 @@ export interface ClerkUserLike {
     /** Clerk's proof the person holds the mailbox (an emailed code, or Google vouching for it). */
     verification?: { status: string } | null
   }>
+  /**
+   * Accounts at other services they sign in with (Google). Each carries the address that service
+   * gives them now, which is how a renamed Workspace address shows up first.
+   */
+  externalAccounts?: ReadonlyArray<{
+    emailAddress: string
+    verification?: { status: string } | null
+  }>
   firstName: string | null
   lastName: string | null
   /** Banned or locked in the Clerk dashboard: treated as gone, so their access tokens stop too. */
@@ -63,7 +71,10 @@ const LIST_PAGE = 100
 interface CachedUser {
   /** Our id for the member (auth/identities.ts), which is what `Principal.userId` carries. */
   member: string
+  /** Their home address (`Principal.email`). */
   email: string
+  shownEmail: string
+  emails: string[]
   name: string
   invited: boolean
   expiresAt: number
@@ -204,7 +215,13 @@ export class ClerkAuth implements Authenticator {
 
   #principal(user: CachedUser): Principal {
     return toPrincipal(
-      { userId: user.member, email: user.email, name: user.name },
+      {
+        userId: user.member,
+        email: user.email,
+        shownEmail: user.shownEmail,
+        emails: user.emails,
+        name: user.name,
+      },
       this.#adminEmails,
       { invited: user.invited },
     )
@@ -238,9 +255,18 @@ export class ClerkAuth implements Authenticator {
     // Refuses a new account whose unverified email is already a member's.
     const member = this.#identities.resolve(userId, { email, verified, instance: this.#instance })
     this.#absent.delete(member)
+    const home = this.#identities.homeOf(member) ?? email.toLowerCase()
+    // Another member's home stays theirs, even if this account has verified it since.
+    const addresses = this.#addresses(user, email, (e) => {
+      const holder = this.#identities.memberWithHome(e)
+      return holder === null || holder === member
+    })
+    this.#identities.noteAddresses(member, addresses.all)
     const entry = {
       member,
-      email,
+      email: home,
+      shownEmail: addresses.shown || home,
+      emails: [...new Set([home, ...addresses.all])],
       name,
       invited: allowance === 'invited',
       expiresAt: Date.now() + USER_CACHE_TTL_MS,
@@ -252,6 +278,29 @@ export class ClerkAuth implements Authenticator {
       // A photo never stands between a member and signing in.
     }
     return entry
+  }
+
+  /**
+   * The account's verified addresses that could sign in here, and the one to show: the address
+   * the service they sign in with (Google) gives them now, else the main one. When a Workspace is
+   * renamed, Google has the new address before anyone changes the main one by hand.
+   */
+  #addresses(
+    user: ClerkUserLike,
+    primary: string,
+    mayHave: (email: string) => boolean,
+  ): { all: string[]; shown: string } {
+    const all = user.emailAddresses
+      .filter((e) => e.verification?.status === 'verified')
+      .map((e) => e.emailAddress.trim().toLowerCase())
+      .filter((e) => signInAllowance(e, this.#allowedDomains, this.#allowedEmails) !== null)
+      .filter(mayHave)
+    const fromService = (user.externalAccounts ?? [])
+      .filter((a) => !a.verification || a.verification.status === 'verified')
+      .map((a) => a.emailAddress.trim().toLowerCase())
+      .find((e) => all.includes(e))
+    const main = primary.toLowerCase()
+    return { all, shown: fromService ?? (mayHave(main) ? main : (all[0] ?? '')) }
   }
 }
 

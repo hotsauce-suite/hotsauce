@@ -2,7 +2,7 @@
 // the index and the calendar cache. No Git reads and no model calls, so it stays inside the API
 // budget (platform PRD §9) however many files the spaces hold.
 
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Index } from '../index/index.js'
 import type { MeetingActionItems } from '../meetings/action-items.js'
@@ -101,12 +101,11 @@ export class Today {
     ])
 
     const since = new Date(now - DAY_MS).toISOString()
-    const me = principal.email.toLowerCase()
     // The member's own notes: a teammate's quick note in the team space isn't theirs to file.
     const unfiled = recentNotes
       .filter(
         (n) =>
-          n.createdBy.toLowerCase() === me &&
+          isMemberEmail(principal, n.createdBy) &&
           !n.pinned &&
           n.labels.length === 0 &&
           n.created >= since,

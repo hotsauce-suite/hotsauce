@@ -9,7 +9,7 @@ import {
   NEEDS_YOU_UPDATES_KEY,
   needsYouKey,
 } from '@hotsauce/format'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, type Principal } from '../auth/index.js'
 import type { Checkins } from '../checkins/index.js'
 import type { Clips } from '../clips/index.js'
 import { HotsauceError } from '../errors.js'
@@ -114,7 +114,6 @@ export class NeedsYou {
     day: { date: string; zone?: string | undefined },
   ): Promise<NeedsYouView> {
     const now = this.#now()
-    const me = principal.email.toLowerCase()
     const [{ state, canMark }, mentions, due, checkins, names, waits] = await Promise.all([
       this.#d.forYou.marks(principal),
       this.#d.forYou.list(principal),
@@ -195,7 +194,7 @@ export class NeedsYou {
     }
 
     for (const f of this.#d.forms.list(principal)) {
-      if (!f.lastAnswer || f.createdBy?.toLowerCase() !== me) continue
+      if (!f.lastAnswer || !isMemberEmail(principal, f.createdBy)) continue
       const key = keyOf('form', f.space, f.id)
       if (!key) continue
       const mark = state.items[key]
@@ -318,10 +317,9 @@ export class NeedsYou {
     names: Record<string, { name: string }>,
   ): Promise<NeedsYouView['updates']> {
     const nameOf = (email: string) => names[email.toLowerCase()]?.name || email
-    const me = principal.email.toLowerCase()
     const after = since.toISOString()
     const [docs, clips, links] = await Promise.all([
-      this.#docs(me, since, names),
+      this.#docs(principal, since, names),
       this.#d.clips
         .list(principal, { scope: 'team', from: after, limit: UPDATES_LISTED * 2 })
         .catch(() => []),
@@ -342,7 +340,7 @@ export class NeedsYou {
           url: `/clips/${enc(c.id)}`,
         })),
       links: links
-        .filter((l) => l.savedBy.toLowerCase() !== me && l.saved >= after)
+        .filter((l) => !isMemberEmail(principal, l.savedBy) && l.saved >= after)
         .sort((a, b) => b.saved.localeCompare(a.saved))
         .slice(0, UPDATES_LISTED)
         .map((l) => ({
@@ -356,7 +354,7 @@ export class NeedsYou {
 
   /** Team docs someone else changed since `since`: the newest change of each, from history. */
   async #docs(
-    me: string,
+    principal: Principal,
     since: Date,
     names: Record<string, { name: string }>,
   ): Promise<NeedsYouUpdate[]> {
@@ -371,7 +369,7 @@ export class NeedsYou {
         if (seen.has(file.path)) continue
         seen.add(file.path)
         // The newest change to each doc decides: a doc the member changed last isn't news.
-        if (commit.email.toLowerCase() === me) continue
+        if (isMemberEmail(principal, commit.email)) continue
         const row = this.#d.index.getFile(TEAM_SPACE, file.path)
         if (row?.kind !== 'docs') continue
         out.push({

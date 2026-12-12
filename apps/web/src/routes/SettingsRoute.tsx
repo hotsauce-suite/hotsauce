@@ -31,6 +31,7 @@ import {
 import { Keys } from '../keyboard/KeyCaps'
 import { setSingleKeys, useSingleKeys } from '../keyboard/prefs'
 import { useInstallPrompt } from '../lib/install'
+import { shownEmail } from '../lib/myEmails'
 import { MemberFace } from '../profile/MemberFace'
 import { usePhotoPicker } from '../profile/usePhotoPicker'
 import { useSession } from '../state/session'
@@ -300,7 +301,7 @@ function AccountSection() {
             <span className="block truncate font-medium text-ink">{principal.name}</span>
           ) : null}
           <span data-testid="settings-email" className="block truncate text-sm text-ink-soft">
-            {principal?.email ?? ''}
+            {shownEmail(principal) ?? ''}
           </span>
           {/* Their profile photo (docs/PLAN-rail-account-menu.md, requirements 12 and 13). */}
           <span className="mt-1 flex items-center gap-3">

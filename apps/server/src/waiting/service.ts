@@ -10,7 +10,13 @@ import {
   taskIdOf,
   workdaysSince,
 } from '@hotsauce/format'
-import type { Principal } from '../auth/index.js'
+import {
+  homeEmail,
+  isMemberEmail,
+  memberEmails,
+  type Principal,
+  sameMemberEmail,
+} from '../auth/index.js'
 import { type Comments, itemUrl } from '../comments/index.js'
 import { HotsauceError } from '../errors.js'
 import type { FileRow, Index } from '../index/index.js'
@@ -83,6 +89,8 @@ export class Waiting {
     day: { date: string; zone?: string | undefined },
   ): Promise<Wait[]> {
     const me = principal.email.toLowerCase()
+    // Every address as the member it belongs to, by their home (docs/PLAN-member-addresses.md).
+    const canon = (email: string) => (isMemberEmail(principal, email) ? me : homeEmail(email))
     // Members by name now; someone who has left keeps the name their browser last gave.
     const [names, members] = await Promise.all([
       this.#d.names(),
@@ -96,17 +104,24 @@ export class Waiting {
 
     // Every comment on an item the member wrote in or was named in, grouped by item.
     const byItem = new Map<string, Said[]>()
-    for (const row of this.#d.index.commentsAround(TEAM_SPACE, me)) {
+    const seen = new Set<string>()
+    const around = memberEmails(principal).flatMap((e) =>
+      this.#d.index.commentsAround(TEAM_SPACE, e),
+    )
+    for (const row of around) {
       const fm = CommentFrontmatter.safeParse(row.frontmatter ?? {})
-      if (!fm.success) continue
+      if (!fm.success || seen.has(fm.data.id)) continue
+      seen.add(fm.data.id)
       const named = new Map<string, string>()
       for (const e of fm.data.mentions) {
-        const email = e.toLowerCase()
-        named.set(email, fm.data.named?.[email] ?? fm.data.created)
+        const when = fm.data.named?.[e.toLowerCase()] ?? fm.data.created
+        const email = canon(e)
+        const had = named.get(email)
+        if (had === undefined || when < had) named.set(email, when)
       }
       const list = byItem.get(fm.data.item) ?? []
       list.push({
-        author: fm.data.author.toLowerCase(),
+        author: canon(fm.data.author),
         created: fm.data.created,
         named,
         body: row.body.trim(),
@@ -155,8 +170,8 @@ export class Waiting {
     for (const row of this.#d.index.listFiles({ space: TEAM_SPACE, kind: 'task' })) {
       const fm = TaskFrontmatter.safeParse(row.frontmatter ?? {})
       if (!fm.success || fm.data.status !== 'open' || !fm.data.assignee) continue
-      const assignee = fm.data.assignee.toLowerCase()
-      const by = fm.data.created_by.toLowerCase()
+      const assignee = canon(fm.data.assignee)
+      const by = canon(fm.data.created_by)
       if (assignee === by || (assignee !== me && by !== me)) continue
       const item = taskIdOf(row.path)
       if (!item) continue
@@ -180,8 +195,9 @@ export class Waiting {
       if (!row) continue
       // A task assigned to them is about the task, whichever came last; its due date decides.
       const assigned =
-        o.task?.assignee?.toLowerCase() === o.waitedOn &&
-        o.task?.created_by.toLowerCase() === o.waiter
+        !!o.task?.assignee &&
+        canon(o.task.assignee) === o.waitedOn &&
+        canon(o.task?.created_by ?? '') === o.waiter
       const due = assigned ? (o.task?.due ?? null) : null
       const workdays = workdaysSince(o.since, day.date, zone)
       const other = o.direction === 'on_others' ? o.waitedOn : o.waiter
@@ -218,7 +234,7 @@ export class Waiting {
         w.direction === 'on_others' &&
         w.readyToNudge &&
         w.item === item &&
-        w.who.email === email.toLowerCase(),
+        sameMemberEmail(w.who.email, email),
     )
     const row = wait ? this.#row(item) : null
     if (!wait || !row) throw new HotsauceError('not_found', 'You’re not waiting on that any more')
