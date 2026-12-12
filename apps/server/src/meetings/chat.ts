@@ -2,7 +2,8 @@ import { chunkMarkdown, parseTranscript, transcriptPathFor } from '@hotsauce/for
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { GitStore } from '../git/index.js'
-import type { Index } from '../index/index.js'
+import type { Index, MeaningHit } from '../index/index.js'
+import type { Search } from '../search/index.js'
 import type { SpaceService } from '../spaces/index.js'
 import { folderPrefix, matchesCompany, matchesPerson } from './list.js'
 import type { LLM, LLMUsage } from './llm/types.js'
@@ -35,6 +36,8 @@ const MAX_FILES = 8
 const MAX_SCOPED_MEETINGS = 20
 const NOTE_CHUNK_CHARS = 800
 const TRANSCRIPT_LINES_PER_CHUNK = 3
+// Of the passages the model sees, how many can be ones found by meaning rather than by words.
+const MAX_MEANING_CHUNKS = 4
 const NOTHING_FOUND = "I couldn't find anything about that in your meetings."
 
 const SYSTEM = `You answer questions about the user's meetings using only the numbered excerpts from their meeting notes and transcripts.
@@ -57,18 +60,25 @@ export class MeetingChat {
   readonly #llm: LLM
   readonly #model: string
   readonly #spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
+  readonly #search: Pick<Search, 'closest'> | null
 
   constructor(
     index: ChatIndex,
     git: Pick<GitStore, 'readFile'>,
     llm: LLM,
-    opts: { model: string; spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'> },
+    opts: {
+      model: string
+      spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
+      /** Adds meetings close in meaning to the ones the words find (PLAN-search-by-meaning R5). */
+      search?: Pick<Search, 'closest'>
+    },
   ) {
     this.#index = index
     this.#git = git
     this.#llm = llm
     this.#model = opts.model
     this.#spaces = opts.spaces
+    this.#search = opts.search ?? null
   }
 
   async ask(
@@ -77,9 +87,9 @@ export class MeetingChat {
   ): Promise<{ answer: string; citations: Citation[]; usage: LLMUsage }> {
     const { question, scope } = input
     const spaces = await this.#scopeSpaces(principal, scope)
-    const files = await this.#candidates(question, spaces, scope)
+    const { files, meaning } = await this.#candidates(question, spaces, scope)
     const chunks = (await Promise.all(files.map((f) => this.#chunksOf(f.space, f.path)))).flat()
-    const picked = this.#pick(question, chunks, scope.meetingPath !== undefined)
+    const picked = this.#pick(question, chunks, scope.meetingPath !== undefined, meaning)
     if (picked.length === 0) {
       return { answer: NOTHING_FOUND, citations: [], usage: { input: 0, output: 0 } }
     }
@@ -114,8 +124,41 @@ export class MeetingChat {
     question: string,
     spaces: string[],
     scope: ChatScope,
-  ): Promise<Array<{ space: string; path: string }>> {
+  ): Promise<{ files: Array<{ space: string; path: string }>; meaning: MeaningHit[] }> {
     const prefix = folderPrefix(scope.folder)
+    const files = this.#scopedFiles(spaces, scope, prefix)
+    if (files !== null) return { files, meaning: [] }
+    // Uploaded files' text (Hotsauce Files, §18.3) answers too: a contract, a deck; and the
+    // readable copies of saved links (§23).
+    const kinds: Array<'meeting' | 'transcript' | 'file' | 'link'> = [
+      'meeting',
+      'transcript',
+      'file',
+      'link',
+    ]
+    const byWords = this.#index
+      .search(question, { spaces, kinds, anyTerm: true, limit: MAX_FILES, prefix })
+      .map((hit) => ({ space: hit.space, path: hit.path }))
+    const key = (f: { space: string; path: string }) => `${f.space}\0${f.path}`
+    const seen = new Set(byWords.map(key))
+    // Meetings about the same thing in other words: their closest passage joins the excerpts.
+    const meaning = this.#search
+      ? (await this.#search.closest(question, { spaces, kinds, limit: MAX_FILES, prefix }))
+          .filter((hit) => !seen.has(key(hit)))
+          .slice(0, MAX_MEANING_CHUNKS)
+      : []
+    return {
+      files: [...byWords, ...meaning.map((h) => ({ space: h.space, path: h.path }))],
+      meaning,
+    }
+  }
+
+  /** The files a meeting, person or company scope reads; null when the scope names none. */
+  #scopedFiles(
+    spaces: string[],
+    scope: ChatScope,
+    prefix: string | undefined,
+  ): Array<{ space: string; path: string }> | null {
     if (scope.meetingPath !== undefined) {
       const space = spaces[0] ?? ''
       const note = scope.meetingPath
@@ -147,17 +190,7 @@ export class MeetingChat {
             ]
       })
     }
-    return this.#index
-      .search(question, {
-        spaces,
-        // Uploaded files' text (Hotsauce Files, §18.3) answers too: a contract, a deck; and the
-        // readable copies of saved links (§23).
-        kinds: ['meeting', 'transcript', 'file', 'link'],
-        anyTerm: true,
-        limit: MAX_FILES,
-        prefix,
-      })
-      .map((hit) => ({ space: hit.space, path: hit.path }))
+    return null
   }
 
   #transcriptOf(space: string, notePath: string): string | null {
@@ -177,14 +210,24 @@ export class MeetingChat {
     return chunkFile(space, path, content)
   }
 
-  /** The best passages by bm25; for one meeting, topped up in file order so it always has context. */
-  #pick(question: string, chunks: Chunk[], wholeMeeting: boolean): Chunk[] {
+  /**
+   * The best passages by bm25, and the passage of each meeting found by meaning that holds its
+   * closest text; for one meeting, topped up in file order so it always has context.
+   */
+  #pick(question: string, chunks: Chunk[], wholeMeeting: boolean, meaning: MeaningHit[]): Chunk[] {
+    const byMeaning = meaning
+      .map((hit) => closestChunk(chunks, hit))
+      .filter((c): c is Chunk => c !== undefined)
     const ranked = this.#index.rankPassages(
       question,
       chunks.map((c) => c.text),
       MAX_CHUNKS,
     )
-    const picked = ranked.map((r) => chunks[r.index]).filter((c): c is Chunk => c !== undefined)
+    const picked = ranked
+      .map((r) => chunks[r.index])
+      .filter((c): c is Chunk => c !== undefined && !byMeaning.includes(c))
+      .slice(0, MAX_CHUNKS - byMeaning.length)
+    picked.push(...byMeaning)
     if (wholeMeeting) {
       for (const chunk of chunks) {
         if (picked.length >= MAX_CHUNKS) break
@@ -193,6 +236,14 @@ export class MeetingChat {
     }
     return picked
   }
+}
+
+/** The chunk of a meaning hit's file holding the start of its closest passage, else its first. */
+function closestChunk(chunks: Chunk[], hit: MeaningHit): Chunk | undefined {
+  const own = chunks.filter((c) => c.space === hit.space && c.path === hit.path)
+  const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
+  const start = flat(hit.snippet).slice(0, 60)
+  return (start ? own.find((c) => flat(c.text).includes(start)) : undefined) ?? own[0]
 }
 
 /**

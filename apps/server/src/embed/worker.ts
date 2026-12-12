@@ -1,0 +1,142 @@
+import type { Index } from '../index/index.js'
+import { embeddingInput } from '../index/index.js'
+import type { Embedder } from './embedder.js'
+
+type WorkerIndex = Pick<
+  Index,
+  'passagesToEmbed' | 'pendingPassages' | 'storeEmbeddings' | 'pruneEmbeddings' | 'onChange'
+>
+
+export type MeaningState = 'off' | 'loading' | 'indexing' | 'ready' | 'failed'
+
+export interface EmbedWorkerOptions {
+  /** Passages per model call. */
+  batch?: number
+  /**
+   * Rest after each batch, as a multiple of the time the batch took: 1 keeps the model to about
+   * half of one core while it catches up, so requests stay quick.
+   */
+  restFactor?: number
+  /** Wait before trying again after the model failed to load or run. */
+  retryMs?: number
+  log?: (message: string, err?: unknown) => void
+}
+
+/**
+ * Embeds the index's passages in the background (docs/PLAN-search-by-meaning.md R2): a batch, a
+ * rest, the next batch, until none is left; then vectors nothing uses are deleted. A change to the
+ * index starts it again. Only one run at a time.
+ */
+export class EmbedWorker {
+  readonly #index: WorkerIndex
+  readonly #embedder: Embedder
+  readonly #batch: number
+  readonly #restFactor: number
+  readonly #retryMs: number
+  readonly #log: (message: string, err?: unknown) => void
+  #running: Promise<void> | null = null
+  #again = false
+  #stopped = false
+  #state: MeaningState = 'loading'
+  #timer: NodeJS.Timeout | null = null
+  #unsubscribe: (() => void) | null = null
+
+  constructor(index: WorkerIndex, embedder: Embedder, opts: EmbedWorkerOptions = {}) {
+    this.#index = index
+    this.#embedder = embedder
+    this.#batch = opts.batch ?? 8
+    this.#restFactor = opts.restFactor ?? 1
+    this.#retryMs = opts.retryMs ?? 5 * 60_000
+    this.#log = opts.log ?? ((message, err) => console.warn(`[search] ${message}`, err ?? ''))
+  }
+
+  /** Starts embedding, and again whenever the index changes. */
+  start(): void {
+    this.#stopped = false
+    this.#unsubscribe ??= this.#index.onChange(() => this.kick())
+    this.kick()
+  }
+
+  /** Stops, once the batch in hand is stored. */
+  async stop(): Promise<void> {
+    this.#stopped = true
+    this.#unsubscribe?.()
+    this.#unsubscribe = null
+    if (this.#timer) clearTimeout(this.#timer)
+    this.#timer = null
+    await this.#running
+  }
+
+  get state(): MeaningState {
+    return this.#state
+  }
+
+  /** Distinct passage texts still waiting for a vector. */
+  pending(): number {
+    return this.#index.pendingPassages(this.#embedder.model)
+  }
+
+  #counted: { at: number; pending: number } | null = null
+
+  /** The state and the waiting count, counted at most every 30 seconds (health is polled). */
+  status(now = Date.now()): { meaning: MeaningState; pending: number } {
+    if (!this.#counted || now - this.#counted.at > 30_000) {
+      this.#counted = { at: now, pending: this.pending() }
+    }
+    return { meaning: this.#state, pending: this.#counted.pending }
+  }
+
+  /** Runs now, or once more after the run in progress. Resolves when no work is left. */
+  kick(): Promise<void> {
+    if (this.#stopped) return Promise.resolve()
+    if (this.#running) {
+      this.#again = true
+      return this.#running
+    }
+    this.#running = (async () => {
+      try {
+        do {
+          this.#again = false
+          await this.#runOnce()
+        } while (this.#again && !this.#stopped)
+      } finally {
+        this.#running = null
+      }
+    })()
+    return this.#running
+  }
+
+  async #runOnce(): Promise<void> {
+    const model = this.#embedder.model
+    try {
+      if (!this.#embedder.ready) {
+        this.#state = 'loading'
+        await this.#embedder.load()
+      }
+      for (;;) {
+        if (this.#stopped) return
+        const batch = this.#index.passagesToEmbed(model, this.#batch)
+        if (batch.length === 0) break
+        this.#state = 'indexing'
+        const started = Date.now()
+        const vectors = await this.#embedder.embedPassages(batch.map(embeddingInput))
+        this.#index.storeEmbeddings(
+          model,
+          batch.map((p, i) => ({ hash: p.hash, vector: vectors[i] as Float32Array })),
+        )
+        const rest = (Date.now() - started) * this.#restFactor
+        if (rest > 0) await new Promise((resolve) => setTimeout(resolve, rest))
+      }
+      this.#index.pruneEmbeddings(model)
+      this.#state = 'ready'
+    } catch (err) {
+      this.#state = 'failed'
+      this.#log('Search by meaning paused; word search still works', err)
+      if (!this.#stopped) {
+        if (this.#timer) clearTimeout(this.#timer)
+        this.#timer = setTimeout(() => void this.kick(), this.#retryMs)
+        this.#timer.unref()
+      }
+    }
+  }
+}

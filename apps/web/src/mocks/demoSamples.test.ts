@@ -3,6 +3,7 @@
 
 import { isTableId } from '@hotsauce/format'
 import { describe, expect, it } from 'vitest'
+import { api } from '../api/client'
 import { clipsApi } from '../api/clips'
 import { formsApi } from '../api/forms'
 import { pagesApi } from '../api/shares'
@@ -166,5 +167,16 @@ describe('demo pages', () => {
     expect(latest.html).toContain('4 weeks')
     const older = await pagesApi.get(plan.space, plan.id, latest.versions[1]?.oid)
     expect(older.html).toContain('5 weeks')
+  })
+})
+
+describe('demo search', () => {
+  it('finds docs by meaning after the word matches (docs/PLAN-search-by-meaning.md)', async () => {
+    const hits = await api.search('recruiting', ['team'])
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits.every((h) => h.match === 'meaning')).toBe(true)
+    expect(hits.map((h) => h.path)).toContain('docs/plans/hiring.md')
+    const words = await api.search('hiring', ['team'])
+    expect(words[0]?.match).toBe('words')
   })
 })

@@ -107,6 +107,8 @@ async function main(): Promise<void> {
   services.checkinScheduler.start()
   services.chatReader.start()
   services.files.start()
+  // Search by meaning embeds what the index holds, in the background (PLAN-search-by-meaning).
+  services.embedWorker?.start()
   // An update this server started either took or was rolled back; then keep checking.
   services.updates.reconcile()
   services.updates.startTimer()
@@ -248,6 +250,7 @@ async function main(): Promise<void> {
     await services.chatReader.close()
     services.chatReader.store.close()
     await services.files.close()
+    await services.embedWorker?.stop()
     services.updates.stopTimer()
     await services.sign.settled()
     await services.backups?.close()

@@ -133,7 +133,7 @@ production refuses the test stand-ins, so nothing pretends to work.
 | Booking links and public Forms | `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` | Pages open to anyone need a robot check; without it they say they can't take answers yet. |
 | Send feedback | `FEEDBACK_REPO` and `FEEDBACK_GITHUB_TOKEN` | Needs a repo to file into. |
 | Self-update | `FLY_API_TOKEN` (Fly only) | Other hosts update by pulling the new image. |
-| Semantic search | not wired | `sqlite-vec` is loaded but unused; search and Ask use keyword search. |
+| Search by meaning | on by default | A small model on the server (bge-small-en-v1.5, MIT, about 35 MB, English) embeds every searchable file's passages in the background; ⌘K, the MCP `search` tool (so Ask) and Ask about meetings add meaning matches after word matches. `SEMANTIC_SEARCH=off` turns it off; `/api/health` says how far along it is. docs/PLAN-search-by-meaning.md. |
 
 ## In flight
 

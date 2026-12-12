@@ -56,6 +56,7 @@ import {
   FakeDictationTranscriber,
   teamChatNames,
 } from './dictation/index.js'
+import { createEmbedder, type Embedder, EmbedWorker } from './embed/index.js'
 import {
   Clarifier,
   DuplicateFinder,
@@ -140,6 +141,7 @@ import {
   type RobotCheck,
   Turnstile,
 } from './scheduling/index.js'
+import { Search } from './search/index.js'
 import { assertOwnShare, LinkStore, Shares } from './shares/index.js'
 import { Sign } from './sign/index.js'
 import { SlideDrafter } from './slides/index.js'
@@ -234,6 +236,8 @@ export interface ServiceOverrides {
   org?: OrgStore
   /** Where feedback is filed; null turns Send feedback off. */
   feedbackTracker?: FeedbackTracker | null
+  /** Search by meaning's model; null turns it off whatever SEMANTIC_SEARCH says. */
+  embedder?: Embedder | null
 }
 
 /** The real services, wired from config. Shared by the server and the CLI. */
@@ -246,7 +250,17 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     guardMarkdown: assertOwnShare,
   })
   const host = createHostAdapter(config)
-  const index = new Index(indexPath(config.DATA_DIR))
+  // Search by meaning (docs/PLAN-search-by-meaning.md): the model, the passages it embeds, and the
+  // background job that embeds them.
+  const embedder =
+    overrides.embedder !== undefined
+      ? overrides.embedder
+      : config.SEMANTIC_SEARCH === 'on'
+        ? createEmbedder(config)
+        : null
+  const index = new Index(indexPath(config.DATA_DIR), { passages: embedder !== null })
+  const search = new Search(index, embedder)
+  const embedWorker = embedder ? new EmbedWorker(index, embedder) : null
   // Recents, stars and rail pins: their own backed-up file, brought over from
   // the index's old tables on first start, and again after a rollback changed them.
   const account = new AccountStore(accountPath(config.DATA_DIR))
@@ -327,7 +341,16 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   })
   const meetings = createMeetingServices(
     config,
-    { git, index, auth, identities, spaces, syncer, keyterms: (p) => dictation.keyterms(p) },
+    {
+      git,
+      index,
+      search,
+      auth,
+      identities,
+      spaces,
+      syncer,
+      keyterms: (p) => dictation.keyterms(p),
+    },
     { ...overrides, llm },
   )
   const dictationSockets = new DictationSocketServer({
@@ -594,6 +617,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     host,
     index,
     indexer,
+    search,
+    embedWorker,
     account,
     signInPhotos,
     auth,
@@ -839,6 +864,7 @@ function createMeetingServices(
   deps: {
     git: GitStore
     index: Index
+    search: Search
     auth: Authenticator
     identities: IdentityLedger
     spaces: SpaceService
@@ -847,7 +873,7 @@ function createMeetingServices(
   },
   overrides: ServiceOverrides,
 ): MeetingServices {
-  const { git, index, auth, identities, spaces, syncer, keyterms } = deps
+  const { git, index, search, auth, identities, spaces, syncer, keyterms } = deps
   const transcriber =
     overrides.transcriber ??
     (config.ASR_PROVIDER === 'deepgram'
@@ -895,7 +921,7 @@ function createMeetingServices(
     sockets: new MeetingSocketServer({ auth, sessions, publicUrl: config.PUBLIC_URL }),
     templates,
     enhancer: new Enhancer(llm, { model: config.ENHANCE_MODEL }),
-    chat: new MeetingChat(index, git, llm, { model: config.CHAT_MODEL, spaces }),
+    chat: new MeetingChat(index, git, llm, { model: config.CHAT_MODEL, spaces, search }),
     calendar,
     calendarSync,
     fakeGoogle,

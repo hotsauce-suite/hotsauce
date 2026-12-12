@@ -145,6 +145,15 @@ export interface FakeUser {
   handle: string
 }
 
+// Words the demo treats as meaning the same, for its search by meaning.
+const MEANING_GROUPS: string[][] = [
+  ['hiring', 'hire', 'recruit', 'recruiting', 'candidate', 'interview', 'onboarding'],
+  ['money', 'budget', 'revenue', 'cost', 'pricing', 'invoice', 'cash'],
+  ['customer', 'client', 'account'],
+  ['launch', 'release', 'rollout', 'ship'],
+  ['bug', 'crash', 'error', 'broken'],
+]
+
 export class FakeRepo {
   readonly spaces = new Map<string, FakeSpace>()
   readonly recents = new Map<string, RecentItem[]>()
@@ -419,10 +428,58 @@ export class FakeRepo {
           title,
           snippet,
           score: titleHits * 4 + Math.min(bodyHits, 5),
+          match: 'words',
         })
       }
     }
-    return results.sort((a, b) => b.score - a.score).slice(0, limit)
+    const words = results.sort((a, b) => b.score - a.score).slice(0, limit)
+    return [...words, ...this.#byMeaning(terms, spaceNames, words, limit - words.length)]
+  }
+
+  /**
+   * The demo's stand-in for search by meaning (docs/PLAN-search-by-meaning.md): docs that use a
+   * word from the same small group as a search word, after the word matches.
+   */
+  #byMeaning(
+    terms: string[],
+    spaceNames: string[],
+    found: SearchResult[],
+    room: number,
+  ): SearchResult[] {
+    const related = new Set(
+      MEANING_GROUPS.filter((group) => terms.some((t) => group.some((w) => w.startsWith(t))))
+        .flat()
+        .filter((w) => !terms.some((t) => w.startsWith(t))),
+    )
+    if (related.size === 0 || room <= 0) return []
+    const hits: SearchResult[] = []
+    for (const spaceName of spaceNames) {
+      for (const [path, content] of this.space(spaceName).files) {
+        if (!path.startsWith('docs/') || !isMarkdown(path)) continue
+        if (found.some((f) => f.space === spaceName && f.path === path)) continue
+        const body = parseFrontmatter(content).body
+        const lower = body.toLowerCase()
+        const uses = [...related].reduce(
+          (n, w) => n + (lower.match(new RegExp(`\\b${escapeRegExp(w)}`, 'g'))?.length ?? 0),
+          0,
+        )
+        if (uses === 0) continue
+        const title = extractTitle(content) ?? basename(path).replace(/\.md$/, '')
+        const text = body
+          .replace(/^#[^\n]*\n/, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+        hits.push({
+          space: spaceName,
+          path,
+          title,
+          snippet: text.length > 160 ? `${text.slice(0, 160)}…` : text,
+          score: uses,
+          match: 'meaning',
+        })
+      }
+    }
+    return hits.sort((a, b) => b.score - a.score).slice(0, Math.min(room, 5))
   }
 
   addRecent(user: string, space: string, path: string): void {
