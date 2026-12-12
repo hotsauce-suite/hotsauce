@@ -96,10 +96,13 @@ enum ProductMark {
         return image
     }
 
-    /// The app icon at `pixels` square: macOS's rounded tile (824 of 1024, inset 100) in
-    /// hotsauce.work's dark ink with a rust glow from below, and the bottle on it at 90% of the
-    /// tile. Matches `apps/web/scripts/render-icons.mjs --mac`, which rendered Resources/AppIcon.icns.
-    static func appIcon(pixels: Int) -> NSBitmapImageRep {
+    /// The app icon at `pixels` square: macOS's rounded tile (824 of 1024, inset 100) in `look`'s
+    /// colours (AppIconBridge.Look; Standard is hotsauce.work's dark ink with a rust glow from
+    /// below), and the bottle on it at 90% of the tile. Standard matches
+    /// `apps/web/scripts/render-icons.mjs --mac`, which rendered Resources/AppIcon.icns; the other
+    /// looks match `render-app-icons.mjs`. Winter's snow is drawn on top by DockIcon.
+    static func appIcon(pixels: Int, look: AppIconBridge.Look = .standard) -> NSBitmapImageRep {
+        let palette = look.palette
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
                                    samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
                                    bytesPerRow: 0, bitsPerPixel: 0)!
@@ -114,17 +117,27 @@ enum ProductMark {
         shadow.shadowOffset = NSSize(width: 0, height: -10 * s)
         shadow.shadowBlurRadius = 24 * s
         shadow.set()
-        NSColor(srgbHex: 0x16262D).setFill()
+        NSColor(srgbHex: palette.tile).setFill()
         tile.fill()
         NSGraphicsContext.restoreGraphicsState()
-        NSGradient(colorsAndLocations: (NSColor(srgbHex: 0xA94E26).withAlphaComponent(0.55), 0),
-                   (NSColor(srgbHex: 0x16262D).withAlphaComponent(0), 0.8))!
-            .draw(in: tile, relativeCenterPosition: NSPoint(x: 0, y: -0.7))
+        if let glow = palette.glow {
+            NSGradient(colorsAndLocations: (NSColor(srgbHex: glow.color).withAlphaComponent(glow.alpha), 0),
+                       (NSColor(srgbHex: glow.color).withAlphaComponent(0), 0.8))!
+                .draw(in: tile, relativeCenterPosition: NSPoint(x: 0, y: -0.7))
+        }
+        if let ring = palette.ring {
+            // The web's circle at (32, 35), radius 24, on the tile's 64 units.
+            let u = tileRect.width / 64
+            NSColor(srgbHex: ring).setFill()
+            NSBezierPath(ovalIn: NSRect(x: tileRect.minX + 8 * u, y: tileRect.minY + (64 - 35 - 24) * u,
+                                        width: 48 * u, height: 48 * u)).fill()
+        }
         // The bottle spans 58 of its 64 units (about 61 with its outline): drawn at 90% of the tile it fills
-        // most of the tile's height, centred. Its outline is darker than the tile so it still shows.
+        // most of the tile's height, centred. On dark tiles its outline is darker than the tile so it still shows.
         let side = tileRect.width * 0.9
         let m = shapes(in: NSRect(x: tileRect.midX - side / 2, y: tileRect.midY - side / 2, width: side, height: side))
-        NSColor(srgbHex: 0x0B1418).setStroke()
+        let outline = NSColor(srgbHex: palette.outline)
+        outline.setStroke()
         for (shape, fill, width) in [(m.cap, 0x1F4D3A, m.outline), (m.bottle, 0xA94E26, m.outline),
                                      (m.label, 0xFFF4E2, m.outline * 2.25 / 2.75)] as [(NSBezierPath, UInt32, CGFloat)] {
             NSColor(srgbHex: fill).setFill()
@@ -134,7 +147,7 @@ enum ProductMark {
             if shape === m.bottle {
                 NSColor(srgbHex: 0xFFF4E2).withAlphaComponent(0.85).setStroke()
                 m.glint.stroke()
-                NSColor(srgbHex: 0x0B1418).setStroke()
+                outline.setStroke()
             }
         }
         NSColor(srgbHex: 0xA94E26).setFill()

@@ -838,8 +838,12 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '1. Open [Settings](/settings) (General).\n2. Turn on Notifications on this device and allow them when your browser asks.\n3. Press Send test notification.',
       },
       {
+        heading: 'Change the app icon',
+        body: '1. Open [Settings → Appearance](/settings/appearance) and find App icon.\n2. Pick Standard, Warm, Dark, Spruce, Plain or Seasonal (it changes with the season where you are).\n3. The browser tab changes at once, and so does the Dock icon in the Mac app. The pick is for this device only. An icon already on a phone’s home screen changes when the phone next checks, or when you add it again.',
+      },
+      {
         heading: 'The pages',
-        body: '- [General](/settings): Account and Sign out, Breaks, Notifications, Keyboard (single-key shortcuts on or off) and Weather.\n- [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; Today’s sky; seasonal touches.\n- [This Mac](/settings/mac): only in the Mac app. The dictation shortcut, microphone, meeting reminders, permissions, dictation history and screenshots.\n- [Connections](/settings/connections): which calendars Meetings reads, and personal tokens to connect an AI tool.\n- [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.\n- [Hotsauce 101](/settings/101): a card and short video for every app.\n- [What’s new](/settings/whats-new): the changes in each release.\n- Organization (admins): people and access, AI, updates, brand and the workspace’s other settings.',
+        body: '- [General](/settings): Account and Sign out, Breaks, Notifications, Keyboard (single-key shortcuts on or off) and Weather.\n- [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; the app icon; Today’s sky; seasonal touches.\n- [This Mac](/settings/mac): only in the Mac app. The dictation shortcut, microphone, meeting reminders, permissions, dictation history and screenshots.\n- [Connections](/settings/connections): which calendars Meetings reads, and personal tokens to connect an AI tool.\n- [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.\n- [Hotsauce 101](/settings/101): a card and short video for every app.\n- [What’s new](/settings/whats-new): the changes in each release.\n- Organization (admins): people and access, AI, updates, brand and the workspace’s other settings.',
       },
       {
         heading: 'Move to a new address (admins)',

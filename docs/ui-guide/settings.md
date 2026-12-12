@@ -20,10 +20,16 @@ Type in Search settings at the top of the menu (or press {key:global.search}). E
 2. Turn on Notifications on this device and allow them when your browser asks.
 3. Press Send test notification.
 
+## Change the app icon
+
+1. Open [Settings → Appearance](/settings/appearance) and find App icon.
+2. Pick Standard, Warm, Dark, Spruce, Plain or Seasonal (it changes with the season where you are).
+3. The browser tab changes at once, and so does the Dock icon in the Mac app. The pick is for this device only. An icon already on a phone’s home screen changes when the phone next checks, or when you add it again.
+
 ## The pages
 
 - [General](/settings): Account and Sign out, Breaks, Notifications, Keyboard (single-key shortcuts on or off) and Weather.
-- [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; Today’s sky; seasonal touches.
+- [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; the app icon; Today’s sky; seasonal touches.
 - [This Mac](/settings/mac): only in the Mac app. The dictation shortcut, microphone, meeting reminders, permissions, dictation history and screenshots.
 - [Connections](/settings/connections): which calendars Meetings reads, and personal tokens to connect an AI tool.
 - [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.
