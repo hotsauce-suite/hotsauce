@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.94.1",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Check for Updates says when your workspace runs a newer Hotsauce than the app's own number, and that its screens update on their own.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.94.0",
       "date": "2026-12-12",
       "notes": [
