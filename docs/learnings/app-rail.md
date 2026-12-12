@@ -70,3 +70,8 @@
 - A search box that gets focus on open changes keyboard behaviour around it: Escape must clear a non-empty box before it closes the panel (the panel's document listener already skips `defaultPrevented` keys, so `preventDefault()` in the input is enough), and Enter must ignore an empty box and IME composition (`isComposing`, keyCode 229). Don't autofocus it on phones: the keyboard would cover the sheet.
 - `<section aria-labelledby>` turns every group into a landmark; for a few headed lists inside a popover, plain lists labelled by their heading are enough.
 - Group colours are four `--tone-*` tokens, set in all three theme blocks of `tokens.css`; `groups.test.ts` counts them, so a fourth theme block would need them too.
+
+## Pepper's size and dance (2026-12-12)
+- The pepper (rail/Mascot.tsx) takes a `wide` prop from AppRail; `data-wide` on it drives both the size classes and the CSS dance, so a test can assert the attribute without reading computed animations (jsdom has none).
+- To see the app locally with mock data: `VITE_MOCK_API=1 pnpm exec vite` in apps/web, sign in on the dev form with any `@example.test` address, and set `localStorage['hotsauce:rail']='wide'` before load. Headless browsers run in UTC, so pass a `timezoneId` or Pepper may be asleep in your screenshots.
+- Changing docs/ui-guide needs `UPDATE_UI_GUIDE=1 pnpm exec vitest run src/guide/uiGuide.test.ts` in apps/web to refresh the server's generated copy.

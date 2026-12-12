@@ -178,6 +178,11 @@ button {
   animation: hotsauce-mascot-breathe 4.5s ease-in-out infinite;
 }
 
+.rail-mascot[data-wide][data-mood="awake"] .rail-mascot-body {
+  /* The wide bar has room to dance: a sway, then a little shimmy and jump every few seconds. */
+  animation: hotsauce-mascot-dance 6s ease-in-out infinite;
+}
+
 .rail-mascot[data-hop] .rail-mascot-body {
   animation: hotsauce-mascot-hop 700ms cubic-bezier(0.3, 0.7, 0.3, 1);
 }
@@ -207,6 +212,40 @@ button:hover > .rail-logo {
   }
   50% {
     transform: rotate(2.5deg);
+  }
+}
+
+@keyframes hotsauce-mascot-dance {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  30% {
+    transform: rotate(3deg);
+  }
+  55% {
+    transform: rotate(-3deg);
+  }
+  62% {
+    transform: translateY(-2px) rotate(-12deg);
+  }
+  68% {
+    transform: translateY(0) rotate(12deg) scale(1.04, 0.96);
+  }
+  74% {
+    transform: translateY(-2px) rotate(-12deg);
+  }
+  80% {
+    transform: translateY(0) rotate(12deg) scale(1.04, 0.96);
+  }
+  86% {
+    transform: translateY(-8px) rotate(0) scale(0.96, 1.06);
+  }
+  92% {
+    transform: translateY(0) scale(1.08, 0.92);
+  }
+  96% {
+    transform: rotate(-3deg) scale(1);
   }
 }
 
@@ -283,6 +322,7 @@ button:hover > .rail-logo {
 @media (prefers-reduced-motion: reduce) {
   .rail-mascot-body,
   .rail-mascot[data-mood="asleep"] .rail-mascot-body,
+  .rail-mascot[data-wide][data-mood="awake"] .rail-mascot-body,
   .rail-mascot[data-hop] .rail-mascot-body,
   .rail-mascot-eyes,
   .rail-mascot-z,
