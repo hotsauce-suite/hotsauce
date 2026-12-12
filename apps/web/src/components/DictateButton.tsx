@@ -57,7 +57,7 @@ export function isSendKey(
 
 // The member's choices, asked for once per page load; Space and Soft until the server answers.
 let choices: Promise<Pick<DictationSettings, 'sendKey' | 'sounds'>> | null = null
-function memberChoices() {
+export function memberChoices() {
   choices ??= dictationApi.settings().then(
     (s) => ({ sendKey: s.sendKey ?? 'space', sounds: s.sounds ?? 'soft' }),
     () => {

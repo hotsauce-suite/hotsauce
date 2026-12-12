@@ -205,3 +205,31 @@ export function playTick(): void {
     // No audio here: the switch is silent.
   }
 }
+
+/**
+ * Plays made-in-the-page samples (between -1 and 1) through the shared audio context, the way the
+ * tick plays: silent until a click or key press unlocked audio (Safari, the Mac app). Used by the
+ * small-win sounds (lib/winSounds.ts). Never throws.
+ */
+export function playSamples(make: (sampleRate: number) => Float32Array<ArrayBuffer>): boolean {
+  try {
+    const ctx = audioContext()
+    if (!ctx) return false
+    if (ctx.state !== 'running') {
+      if (!audioUnlocked) return false
+      void ctx.resume()
+    }
+    const samples = make(ctx.sampleRate)
+    if (samples.length === 0) return false
+    const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate)
+    buffer.copyToChannel(samples, 0)
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.connect(ctx.destination)
+    source.start()
+    scheduleSuspend()
+    return true
+  } catch {
+    return false
+  }
+}
