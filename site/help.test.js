@@ -98,6 +98,22 @@ describe('FAQ', () => {
     const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(faq)[1])
     expect(ld['@type']).toBe('FAQPage')
     expect(ld.mainEntity.length).toBe(faq.match(/<details /g).length)
+    const plain = (h) =>
+      h
+        .replace(/<[^>]+>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .trim()
+    const shown = [
+      ...faq.matchAll(/<details id="[^"]+"><summary>(.*?)<\/summary><p>(.*?)<\/p><\/details>/gs),
+    ]
+    expect(shown.length).toBe(ld.mainEntity.length)
+    shown.forEach(([, q, a], i) => {
+      expect(ld.mainEntity[i].name).toBe(plain(q))
+      expect(ld.mainEntity[i].acceptedAnswer.text).toBe(plain(a))
+    })
   })
   it('answers "Does it do X?" with a plain verdict on every question (R3)', () => {
     const section = faq.split('<h2 id="does-it-do">')[1]?.split('</section>')[0] ?? ''
@@ -107,6 +123,13 @@ describe('FAQ', () => {
       ...section.matchAll(/<p><b class="verdict (yes|partly|soon|no)">([^<]+)<\/b> /g),
     ]
     expect(verdicts.length).toBe(questions.length)
+    const words = {
+      yes: /^Yes\.$/,
+      partly: /^Partly\.$/,
+      soon: /^Not yet\.$/,
+      no: /^No(, on purpose)?\.$/,
+    }
+    for (const [, cls, word] of verdicts) expect(word).toMatch(words[cls])
   })
   it('has a "deliberately won\u2019t do" list that links to Why Hotsauce (R4)', () => {
     const section = faq.split('<h2 id="deliberately-not">')[1]?.split('</section>')[0] ?? ''

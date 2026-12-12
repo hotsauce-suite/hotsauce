@@ -805,6 +805,9 @@ footer.foot a {
 .verdict.partly {
   background: var(--paper-2);
 }
+.verdict.soon {
+  background: var(--rust-soft);
+}
 .verdict.no {
   background: var(--rust);
   color: var(--rust-ink);
