@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.104.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Add subtasks with progress in List and Board, complete them inline, and use Tab or Shift-Tab on a selected List row to indent or detach it."
+        },
+        {
+          "text": "Complete or delete a parent together with its children; Undo restores that completion, and repeating parents reopen children for the next date."
+        },
+        {
+          "text": "Keep Todoist subtasks and update matching imported tasks without creating duplicates."
+        }
+      ]
+    },
+    {
       "version": "0.103.0",
       "date": "2026-12-12",
       "notes": [
