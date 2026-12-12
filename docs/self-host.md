@@ -98,6 +98,18 @@ You can change the Clerk application your server uses at any time, for example f
 
 To go back, set the old two keys again. The record is `identities/identities.json` in the data directory and is part of every backup.
 
+## Moving to a new address
+
+To move from `hotsauce.acme.com` to `office.acme.io` without breaking installed apps:
+
+1. Point the new name at the server and get its certificate (on Fly: `fly certs add office.acme.io`).
+2. If you sign in with a Clerk production instance, change its domain in the Clerk dashboard (Domains → Danger zone → Change domain) and add the DNS records Clerk lists, unproxied. Pick the same primary or secondary setup you had, so the Frontend API lands on the host you expect. Clerk then issues a new publishable key; the secret key stays. The change signs everyone out until step 4 is live, so do it at a quiet hour with the next steps ready.
+3. Add the new sign-in callback (`https://clerk.<new host>/v1/oauth_callback`) to your own Google OAuth client, if you use one, and the new host to your Turnstile widget.
+4. Set `PUBLIC_URL=https://office.acme.io`, `LEGACY_HOSTS=hotsauce.acme.com` and the new `CLERK_PUBLISHABLE_KEY`, then restart. Pages opened at the old address forward to the new one; its API, WebSockets, MCP and downloads keep answering, so older Mac apps and browser extensions keep working, and the Mac app switches to the new address by itself.
+5. Everyone signs in once more. Their data, tokens and settings stay theirs.
+
+Backups go to a folder named after `PUBLIC_URL`'s host, so new ones start in a new folder; the old one stays, and a restore can read it with `--from`. Point any uptime monitors at the new address. Keep the old name in `LEGACY_HOSTS` until nobody uses it.
+
 ## Backups
 
 With a storage bucket set up (Cloudflare R2 or any S3-compatible one), the server backs up its data volume to that bucket every night and keeps 14 daily and 8 weekly copies. **Settings → Data and updates** shows the last one and has a **Back up now** button.

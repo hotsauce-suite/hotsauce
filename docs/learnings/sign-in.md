@@ -10,3 +10,12 @@
 - Naming the instance by a hash of the secret key means a rotated key looks like a new instance. Heal the link when the same account id is seen again.
 - The quickest proof after a real move is a credential made before it: a connected AI tool that still lists the member's own clips as theirs shows the id carried over, with no server access needed.
 - Reading the server's data over SSH to cross-check ids can be refused by the operator's own safety rules. Put the check in the product's log line instead, so a move never depends on shell access.
+
+## Moving an instance to a new address
+
+- Clerk's "Change domain" signs everyone out the moment you confirm it, and the old publishable key stops working. Have the DNS records, the new key and the deploy queued first, so the gap is minutes.
+- A Clerk publishable key is `pk_live_` plus base64 of `<frontend api host>$`. You can compute the new one before Clerk shows it, and check a deploy used the right one from `/api/health`.
+- "Primary" vs "secondary" in Clerk's change-domain dialog decides the Frontend API host: primary puts it on `clerk.<apex>`, secondary on `clerk.<subdomain>`. When the apex already runs another Clerk app, only secondary works.
+- Do every step that changes nothing for users first (DNS, certificate, OAuth redirect, Turnstile, allowed email domains). Then the risky switch is one dialog, one key and one deploy.
+- A domain's DNS can sit in a different account from everything else. Find out which account owns the zone before planning steps that need it.
+
