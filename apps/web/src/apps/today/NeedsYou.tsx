@@ -1,6 +1,7 @@
 // Needs you (docs/PLAN-needs-you.md R6): the top of Today. Everything waiting on the member to act
-// (things to sign, check-ins, due tasks, form answers, mentions), each with Done and Later, and
-// under it one quiet line of small updates from teammates with Clear all.
+// (things to sign, check-ins, due tasks, form answers, mentions, and waits with no reply that are
+// ready to nudge: docs/PLAN-waiting.md), each with Done and Later, and under it one quiet line of
+// small updates from teammates with Clear all.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
@@ -29,6 +30,7 @@ const KIND_ICON: Record<NeedsYouKind, IconName> = {
   due: 'tasks',
   form: 'form',
   mention: 'at',
+  waiting: 'people',
 }
 
 const KIND_LABEL: Record<NeedsYouKind, string> = {
@@ -37,6 +39,7 @@ const KIND_LABEL: Record<NeedsYouKind, string> = {
   due: 'Task',
   form: 'Form',
   mention: 'Mention',
+  waiting: 'Waiting',
 }
 
 /** Needs you's list, kept current: it follows changes as Today does. */
@@ -97,6 +100,26 @@ export function useNeedsYou() {
     [load],
   )
 
+  /** Nudge on a wait: the row goes at once; the server adds the reminder comment. */
+  const nudge = useCallback(
+    async (item: NeedsYouItem) => {
+      const ask = ++latest.current
+      setView((v) => {
+        if (!v) return v
+        const items = v.items.filter((i) => i.key !== item.key)
+        return { ...v, items, count: items.length }
+      })
+      try {
+        const next = await needsYouApi.nudge(item.key)
+        if (ask === latest.current) setView(next)
+      } catch (err) {
+        if (ask === latest.current) void load()
+        throw err
+      }
+    },
+    [load],
+  )
+
   const clearUpdates = useCallback(async () => {
     const ask = ++latest.current
     setView((v) => (v ? { ...v, updates: { docs: [], clips: [], links: [] } } : v))
@@ -109,11 +132,11 @@ export function useNeedsYou() {
     }
   }, [load])
 
-  return { view, failed, load, mark, clearUpdates }
+  return { view, failed, load, mark, nudge, clearUpdates }
 }
 
 export function NeedsYou() {
-  const { view, failed, load, mark, clearUpdates } = useNeedsYou()
+  const { view, failed, load, mark, nudge, clearUpdates } = useNeedsYou()
   const [toast, setToast] = useState<ForYouToast | null>(null)
 
   if (!view) {
@@ -167,6 +190,7 @@ export function NeedsYou() {
               item={item}
               canMark={view.canMark}
               onMark={mark}
+              onNudge={nudge}
               onToast={setToast}
               fail={fail}
             />
@@ -187,12 +211,14 @@ function NeedsYouRow({
   item,
   canMark,
   onMark,
+  onNudge,
   onToast,
   fail,
 }: {
   item: NeedsYouItem
   canMark: boolean
   onMark: (item: NeedsYouItem, how: NeedsYouMark) => Promise<void>
+  onNudge: (item: NeedsYouItem) => Promise<void>
   onToast: (toast: ForYouToast | null) => void
   fail: (what: string) => () => void
 }) {
@@ -230,6 +256,13 @@ function NeedsYouRow({
     )
   }
 
+  const nudge = () => {
+    void onNudge(item).then(
+      () => onToast({ message: `Nudged ${item.who ?? 'them'}` }),
+      fail('Nudge'),
+    )
+  }
+
   const body = (
     <>
       <span className="flex items-baseline gap-2">
@@ -259,12 +292,31 @@ function NeedsYouRow({
       )}
       {canMark ? (
         <span className="flex shrink-0 items-center gap-1">
+          {item.kind === 'waiting' ? (
+            <button
+              type="button"
+              data-testid="needs-you-nudge"
+              onClick={nudge}
+              aria-label={`Nudge ${item.who ?? ''} about ${item.title}`}
+              title="Nudge: add a polite reminder comment that mentions them"
+              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-ember-strong hover:bg-paper-raised"
+            >
+              <Icon name="bell" className="size-3.5" />
+              <span className="hidden sm:inline">Nudge</span>
+            </button>
+          ) : null}
           <button
             type="button"
             data-testid="needs-you-done"
             onClick={done}
             aria-label={`Done: ${item.title}`}
-            title={item.kind === 'due' ? 'Done: tick the task off' : 'Done: take it off the list'}
+            title={
+              item.kind === 'due'
+                ? 'Done: tick the task off'
+                : item.kind === 'waiting'
+                  ? 'Done: stop waiting on this'
+                  : 'Done: take it off the list'
+            }
             className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper-raised hover:text-ink"
           >
             <Icon name="check" className="size-3.5" />

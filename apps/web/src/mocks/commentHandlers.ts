@@ -242,6 +242,16 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
             url: `/forms/team/${seedId('FRM', 2)}/answers`,
             at: hoursAgo(24),
           },
+          {
+            // Who's waiting on me (docs/PLAN-waiting.md): a mention of Sam's, unanswered.
+            key: `wait:sample-hiring:${SAM.email}`,
+            kind: 'waiting',
+            title: 'Pilot plan',
+            why: `Waiting on ${SAM.name} for 4 workdays: @${SAM.name} can you check the budget numbers?`,
+            url: '/docs/team/docs/pilot-plan.md',
+            at: hoursAgo(24 * 6),
+            who: SAM.name,
+          },
         ]
       : []
   const sampleUpdates = (): NeedsYouView['updates'] =>
@@ -282,7 +292,7 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
       const standing = forYouStanding(state.items[item.key], item.at, now)
       if (standing.shown) items.push({ ...item, at: standing.at })
     }
-    const [sign, checkin, form] = samples()
+    const [sign, checkin, form, waiting] = samples()
     if (sign) add(sign)
     if (checkin) add(checkin)
     const due = [...(deps.dueTasks?.(user, date) ?? [])].sort((a, b) => a.due.localeCompare(b.due))
@@ -312,6 +322,7 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
         at: m.at,
       })
     }
+    if (waiting) add(waiting)
     const cleared = state.items[NEEDS_YOU_UPDATES_KEY]?.done
     const fresh = (u: { at: string }) => !cleared || u.at > cleared
     const all = sampleUpdates()
@@ -400,6 +411,18 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
           user.email,
           markForYou(before, NEEDS_YOU_UPDATES_KEY, { action: 'done' }, new Date()),
         )
+        return HttpResponse.json(needsYou(user, body.date ?? new Date().toISOString().slice(0, 10)))
+      }),
+    ),
+    // Nudge (docs/PLAN-waiting.md R5): the demo keeps no comment, but the wait leaves the list.
+    http.post(
+      '/api/needs-you/:key/nudge',
+      authed(async ({ request, user, params }) => {
+        const body = (await request.json()) as { date?: string }
+        const key = String(params.key)
+        if (!key.startsWith('wait:')) return error(400, 'bad_request', 'Only a wait can be nudged')
+        const before = marks.get(user.email) ?? emptyForYouState()
+        marks.set(user.email, markForYou(before, key, { action: 'done' }, new Date()))
         return HttpResponse.json(needsYou(user, body.date ?? new Date().toISOString().slice(0, 10)))
       }),
     ),

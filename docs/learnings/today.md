@@ -172,3 +172,15 @@
 - **Don't fetch audio on mount in a tile.** A blob fetch ignores `preload="none"`; load on Play.
 - **Snow ledges check the whole top edge** of a panel (`snowLedges.ts`): sampling only the middle
   drew a ledge across a menu that covered one end of Today's sky.
+- **"Who's waiting" needs no new data.** Both directions come from comments already in the team
+  space plus task frontmatter (`docs/PLAN-waiting.md`): a reply is a later comment by the person
+  named. A nudge is an ordinary comment, so push, For you and the Mac notification come for free,
+  and the wait restarts because the nudge is the newest mention.
+- **A due date and the 3-workday clock must combine, not replace each other.** The first cut let
+  a past due date alone decide readiness, so Nudge on a late task posted a comment and the row came
+  straight back. A mention made after the due date now restarts the 3 workdays. The demo mock hid
+  this (it drops the row on nudge); the independent review caught it.
+- **Adding a starter recipe breaks every test that pins the starter list** (Ask chips, the slash
+  menu, the Mac bridge payload, the meetings Ask page). Search for `prep-my-day` before adding one.
+- **Locally, e2e may need `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium`** when the bundled
+  headless shell version doesn't match the sandbox's.

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { forYouApi } from '../../api/forYou'
+import { needsYouApi } from '../../api/needsYou'
 import { renderApp } from '../../test/renderApp'
 
 afterEach(() => vi.restoreAllMocks())
@@ -22,8 +23,8 @@ describe('Needs you on Today', () => {
     expect(list[1]).toBe('checkin')
     expect(list).toContain('form')
     expect(list.filter((k) => k === 'mention')).toHaveLength(2)
-    // Mentions come last.
-    expect(list.slice(-2)).toEqual(['mention', 'mention'])
+    // Mentions come next to last, then waits ready to nudge (docs/PLAN-waiting.md R4).
+    expect(list.slice(-3)).toEqual(['mention', 'mention', 'waiting'])
     expect(within(section).getByTestId('needs-you-count')).toHaveTextContent(String(list.length))
     expect(section).toHaveTextContent('Priya Natarajan asked you to sign')
     // It sits above the tiles.
@@ -88,5 +89,26 @@ describe('Needs you on Today', () => {
     expect(list).toHaveTextContent('Priya Natarajan')
     await userEvent.click(within(line).getByTestId('needs-you-clear'))
     await waitFor(() => expect(screen.queryByTestId('needs-you-updates')).toBeNull())
+  })
+})
+
+describe('Who’s waiting on me (docs/PLAN-waiting.md R6, R9)', () => {
+  it('a wait with no reply shows Nudge, which takes it off and says so', async () => {
+    const nudge = vi.spyOn(needsYouApi, 'nudge')
+    renderApp('/today')
+    await screen.findByTestId('needs-you')
+    const wait = (await rows()).find(
+      (r) => r.getAttribute('data-kind') === 'waiting',
+    ) as HTMLElement
+    expect(wait).toHaveTextContent('Waiting on Sam')
+    expect(wait).toHaveTextContent('Waiting')
+    // Only a wait has Nudge.
+    expect(screen.getAllByTestId('needs-you-nudge')).toHaveLength(1)
+    const before = (await rows()).length
+    await userEvent.click(within(wait).getByTestId('needs-you-nudge'))
+    expect(await screen.findByTestId('for-you-toast')).toHaveTextContent(/^Nudged Sam/)
+    expect(nudge).toHaveBeenCalledWith(expect.stringMatching(/^wait:/))
+    await waitFor(async () => expect(await rows()).toHaveLength(before - 1))
+    expect(await kinds()).not.toContain('waiting')
   })
 })

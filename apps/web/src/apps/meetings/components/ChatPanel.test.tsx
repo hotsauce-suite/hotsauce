@@ -53,7 +53,7 @@ describe('recipes on a meeting note (PLAN-recipes R10)', () => {
   it('has no chips on the Ask across meetings page', async () => {
     renderDock('page')
     await userEvent.type(screen.getByTestId('meeting-chat-input'), '/')
-    expect(await screen.findAllByTestId('recipe-slash-item')).toHaveLength(4)
+    expect(await screen.findAllByTestId('recipe-slash-item')).toHaveLength(5)
     expect(screen.queryByTestId('recipe-chip')).not.toBeInTheDocument()
   })
 })

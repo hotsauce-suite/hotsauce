@@ -77,4 +77,11 @@ describe('blanks and ids (PLAN-recipes R2, R4)', () => {
   it('starters have valid ids', () => {
     for (const r of STARTER_RECIPES) expect(isRecipeId(r.id)).toBe(true)
   })
+
+  it('has a starter for who is waiting, built on list_waiting (docs/PLAN-waiting.md R8)', () => {
+    const r = STARTER_RECIPES.find((x) => x.id === 'whos-waiting-on-me')
+    expect(r?.name).toBe('Who’s waiting on me?')
+    expect(r?.prompt).toContain('list_waiting')
+    expect(recipeNeedsInput(r?.prompt ?? '')).toBe(false)
+  })
 })

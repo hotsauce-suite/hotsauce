@@ -94,6 +94,7 @@ describe('recipes in the assistant panel (PLAN-recipes)', () => {
     expect(chips.map((c) => c.textContent)).toEqual([
       'My open to-dos',
       'Prep my day',
+      'Who’s waiting on me?',
       'Draft a follow-up email',
       'What did we decide about…',
     ])
@@ -114,7 +115,7 @@ describe('recipes in the assistant panel (PLAN-recipes)', () => {
     await screen.findAllByTestId('recipe-chip')
     const box = screen.getByTestId('assistant-input')
     await userEvent.type(box, '/')
-    expect(screen.getAllByTestId('recipe-slash-item')).toHaveLength(4)
+    expect(screen.getAllByTestId('recipe-slash-item')).toHaveLength(5)
     await userEvent.type(box, 'pr')
     expect(screen.getAllByTestId('recipe-slash-item').map((i) => i.textContent)).toEqual([
       '/Prep my day',

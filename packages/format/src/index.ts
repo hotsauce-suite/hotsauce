@@ -469,4 +469,10 @@ export {
   toggleQuickAction,
   updateTile,
 } from './today.js'
+export {
+  NUDGE_AFTER_WORKDAYS,
+  nudgeText,
+  readyToNudge,
+  workdaysSince,
+} from './waiting.js'
 export { daysSinceMonday, endOfWeek, monthGrid, startOfWeek, WEEK_DAY_NAMES } from './weeks.js'

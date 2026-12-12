@@ -258,6 +258,7 @@ describe('the /mcp endpoint', () => {
       'list_spaces',
       'list_tables',
       'list_tasks',
+      'list_waiting',
       'move_file',
       'publish_page',
       'read_board',

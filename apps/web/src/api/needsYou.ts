@@ -4,7 +4,7 @@
 import { request } from './client'
 import { localDay } from './today'
 
-export type NeedsYouKind = 'sign' | 'checkin' | 'due' | 'form' | 'mention'
+export type NeedsYouKind = 'sign' | 'checkin' | 'due' | 'form' | 'mention' | 'waiting'
 
 export interface NeedsYouItem {
   /** What its marks are kept under: a mention's item id, or a Needs you key. */
@@ -18,6 +18,8 @@ export interface NeedsYouItem {
   at: string
   /** A repeating due task: Done moves it to its next date, so there is no Undo. */
   repeats?: boolean
+  /** A wait ready to nudge (docs/PLAN-waiting.md): the name of the person waited on. */
+  who?: string
 }
 
 export interface NeedsYouUpdate {
@@ -49,7 +51,14 @@ function zone(): string {
 }
 
 export const needsYouApi = {
-  list: () => request<NeedsYouView>(`${BASE}?date=${localDay().date}`),
+  list: () =>
+    request<NeedsYouView>(`${BASE}?date=${localDay().date}&zone=${encodeURIComponent(zone())}`),
+  /** Adds the polite reminder comment on a wait (docs/PLAN-waiting.md R5). */
+  nudge: (key: string) =>
+    request<NeedsYouView>(`${BASE}/${encodeURIComponent(key)}/nudge`, {
+      method: 'POST',
+      json: { zone: zone(), date: localDay().date },
+    }),
   mark: (key: string, mark: NeedsYouMark) =>
     request<NeedsYouView>(`${BASE}/${encodeURIComponent(key)}`, {
       method: 'POST',

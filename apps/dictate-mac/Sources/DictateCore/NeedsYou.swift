@@ -37,11 +37,13 @@ public enum NeedsYou {
     /// Settings key for the count's switch in This Mac; on unless turned off.
     public static let countKey = "needsYouCount"
 
-    /// The member's own calendar date decides what is due today.
+    /// The member's own calendar date decides what is due today; their zone, how many workdays a
+    /// wait has run (docs/PLAN-waiting.md).
     public static func path(now: Date = Date(), calendar: Calendar = .current) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: now)
         let date = String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
-        return "/api/needs-you?date=\(date)"
+        let zone = calendar.timeZone.identifier.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "_-/"))) ?? "UTC"
+        return "/api/needs-you?date=\(date)&zone=\(zone)"
     }
 
     public static func decode(_ data: Data) -> NeedsYouReply? {
@@ -80,6 +82,7 @@ public enum NeedsYou {
         case "due": return "Task"
         case "form": return "Answers"
         case "mention": return "Mention"
+        case "waiting": return "Waiting"
         default: return "Item"
         }
     }

@@ -105,6 +105,14 @@ export const STARTER_RECIPES: readonly RecipeFile[] = [
     hidden: false,
   },
   {
+    id: 'whos-waiting-on-me',
+    name: 'Who’s waiting on me?',
+    prompt:
+      'Use list_waiting to show who is waiting on me: first what teammates are waiting on me for, oldest first, with who and for how many workdays; then what I am waiting on others for. Point out anything ready to nudge and say I can nudge it from Needs you on Today. Keep it short.',
+    meeting: false,
+    hidden: false,
+  },
+  {
     id: 'draft-follow-up-email',
     name: 'Draft a follow-up email',
     prompt:

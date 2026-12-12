@@ -41,6 +41,7 @@ import type { Themes } from '../themes/index.js'
 import type { TokenStore } from '../tokens/index.js'
 import type { Updater } from '../updates/index.js'
 import type { Usage } from '../usage/index.js'
+import type { Waiting } from '../waiting/index.js'
 
 /** Everything the API is built from; tests pass a temp data dir, LocalHost and DevAuth. */
 export interface AppDeps {
@@ -96,6 +97,7 @@ export interface AppDeps {
   forYou: ForYou
   /** What waits on each member to act, at the top of Today (docs/PLAN-needs-you.md). */
   needsYou: NeedsYou
+  waiting: Waiting
   org: OrgStore
   brand: BrandStore
   /** The brand's fonts as TTF files, for downloaded documents. */

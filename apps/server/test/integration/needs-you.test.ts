@@ -1,4 +1,7 @@
 import { join } from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
@@ -160,6 +163,114 @@ describe('Needs you through the API', () => {
       json: { date: DATE },
     })
     expect(cleared.updates.docs).toEqual([])
+  })
+
+  it('brings back a mention with no reply after 3 workdays, with a nudge (docs/PLAN-waiting.md)', async () => {
+    // Ten days on, the wait is well past 3 workdays.
+    const later = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)
+    const waits = (as = ALICE, date = later) =>
+      api('GET', `/api/needs-you?date=${date}&zone=UTC`, { as }).then((v) =>
+        v.items.filter((i: { kind: string }) => i.kind === 'waiting'),
+      )
+    const made = await comment(DOC, '@Bob can you check the numbers?')
+    // Not today: no workdays have passed.
+    expect(await waits(ALICE, DATE)).toEqual([])
+    const [wait] = await waits()
+    expect(wait).toMatchObject({
+      key: `wait:${made.item}:${BOB}`,
+      title: 'Pilot plan',
+      who: 'Bob',
+      url: `/docs/team/${DOC}`,
+    })
+    expect(wait.why).toMatch(/^Waiting on Bob for \d+ workdays: @Bob can you check the numbers\?$/)
+    // Bob sees nothing to nudge: he is the one waited on.
+    expect(await waits(BOB)).toEqual([])
+
+    // Nudge adds the reminder as Alice, naming Bob, so it reaches his For you.
+    await api('POST', `/api/needs-you/${encodeURIComponent(wait.key)}/nudge`, {
+      as: ALICE,
+      json: { date: later, zone: 'UTC' },
+    })
+    const thread = await api('GET', `/api/comments?space=team&path=${encodeURIComponent(DOC)}`, {
+      as: ALICE,
+    })
+    expect(thread.comments.at(-1)).toMatchObject({
+      author: ALICE,
+      text: '@Bob, a gentle nudge on this one when you get a moment.',
+      mentions: [{ email: BOB, name: 'Bob' }],
+    })
+    expect((await forYou()).items[0].comment.text).toBe(
+      '@Bob, a gentle nudge on this one when you get a moment.',
+    )
+
+    // Bob's reply ends the wait; nudging it now is not found.
+    await comment(DOC, 'Checked, all fine.', BOB)
+    expect(await waits()).toEqual([])
+    await api('POST', `/api/needs-you/${encodeURIComponent(wait.key)}/nudge`, {
+      as: ALICE,
+      json: { date: later, zone: 'UTC' },
+      status: 404,
+    })
+  })
+
+  it('brings back a task assigned to a teammate, after its due date when it has one', async () => {
+    const later = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)
+    const farther = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10)
+    const plain = await api('POST', '/api/tasks', {
+      json: { title: 'Read the contract', space: 'team', assignee: BOB },
+      status: 201,
+    })
+    await api('POST', '/api/tasks', {
+      json: { title: 'Due later', space: 'team', assignee: BOB, due: farther },
+      status: 201,
+    })
+    const view = await api('GET', `/api/needs-you?date=${later}&zone=UTC`, { as: ALICE })
+    const waits = view.items.filter((i: { kind: string }) => i.kind === 'waiting')
+    expect(waits.map((w: { key: string; title: string }) => [w.key, w.title])).toEqual([
+      [`wait:${plain.id}:${BOB}`, 'Read the contract'],
+    ])
+    // Both directions, for Ask and AI tools.
+    const all = await services.waiting.list({ email: BOB, name: 'Bob' } as never, {
+      date: later,
+    })
+    expect(all.map((w) => [w.direction, w.title, w.who.email, w.why])).toEqual([
+      ['on_me', 'Read the contract', ALICE, 'task'],
+      ['on_me', 'Due later', ALICE, 'task'],
+    ])
+  })
+
+  it('MCP list_waiting gives both directions, or one', async () => {
+    const later = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)
+    await comment(DOC, '@Bob can you check the numbers?')
+    await comment(OTHER, '@Alice what about travel?', BOB)
+    const transport = new StreamableHTTPClientTransport(new URL('http://hotsauce.test/mcp'), {
+      requestInit: { headers: { 'x-hearth-dev-user': ALICE } },
+      fetch: async (input, init) => app.request(new Request(input, init)),
+    })
+    const client = new Client({ name: 'test', version: '1.0.0' })
+    await client.connect(transport)
+    const call = async (args: Record<string, unknown>) => {
+      const result = (await client.callTool({
+        name: 'list_waiting',
+        arguments: args,
+      })) as CallToolResult
+      const first = result.content[0]
+      return JSON.parse(first?.type === 'text' ? first.text : 'null')
+    }
+    const both = await call({ today: later, zone: 'UTC' })
+    expect(both.map((w: { direction: string; title: string }) => [w.direction, w.title])).toEqual([
+      ['on_others', 'Pilot plan'],
+      ['on_me', 'Budget'],
+    ])
+    expect(both[0]).toMatchObject({
+      who: { email: BOB, name: 'Bob' },
+      readyToNudge: true,
+      appUrl: `https://hotsauce.example.test/docs/team/${DOC}`,
+    })
+    expect((await call({ direction: 'on_me' })).map((w: { title: string }) => w.title)).toEqual([
+      'Budget',
+    ])
+    await client.close()
   })
 
   it('refuses a key that could be a path', async () => {

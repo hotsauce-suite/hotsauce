@@ -6,7 +6,7 @@
 import { isCommentableId } from './comments.js'
 
 /** The kinds of things Needs you lists besides mentions. */
-export type NeedsYouKind = 'due' | 'sign' | 'checkin' | 'form'
+export type NeedsYouKind = 'due' | 'sign' | 'checkin' | 'form' | 'wait'
 
 /**
  * The small-updates line's key: its Done is the member's last Clear all. It holds a colon, so no
@@ -14,12 +14,14 @@ export type NeedsYouKind = 'due' | 'sign' | 'checkin' | 'form'
  */
 export const NEEDS_YOU_UPDATES_KEY = 'updates:all'
 
-const PART = /^[A-Za-z0-9][A-Za-z0-9_.@-]{0,79}$/
-const KINDS: readonly NeedsYouKind[] = ['due', 'sign', 'checkin', 'form']
+// `+` lets an email like sam+work@… be a part; no part holds `/` or `:`, so a key is never a path.
+const PART = /^[A-Za-z0-9][A-Za-z0-9_.@+-]{0,79}$/
+const KINDS: readonly NeedsYouKind[] = ['due', 'sign', 'checkin', 'form', 'wait']
 
 /**
  * The key a mark is kept under: `due:<task id>`, `sign:<space>:<envelope id>`,
- * `checkin:<check-in id>:<round date>`, `form:<space>:<form id>`. Throws on a part that isn't a
+ * `checkin:<check-in id>:<round date>`, `form:<space>:<form id>`, `wait:<item id>:<email>`
+ * (docs/PLAN-waiting.md). Throws on a part that isn't a
  * plain name, so a key is never a path.
  */
 export function needsYouKey(kind: NeedsYouKind, ...parts: string[]): string {

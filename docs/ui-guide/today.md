@@ -17,6 +17,15 @@ Click Today at the top of the left bar, or press {key:go.today}. It opens [Today
 3. Press Later → **Tomorrow at 9 AM** or **Next Monday at 9 AM** to hide it until then.
 4. Clear all clears the line about what teammates did this week.
 
+## Nudge someone who hasn’t replied
+
+When you @mention a teammate, or assign them a task, and they haven’t replied in 3 workdays, it comes back in Needs you as “Waiting on …”. A task with a due date comes back once the date has passed.
+
+1. Press **Nudge** on that line. It adds a polite comment that mentions them, so they get a notification.
+2. Or press Done to stop waiting on it, or Later to hide it until 9 AM tomorrow or next Monday.
+
+To see everything waiting both ways, ask Ask “Who’s waiting on me?” (it’s a built-in recipe).
+
 ## Add a task for today
 
 Use the box in the tasks tile (Add a task for today), or press {key:tasks.quickAdd}.
