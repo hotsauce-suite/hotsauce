@@ -57,6 +57,9 @@ const MONTHS = [
   'December',
 ]
 
+/** Git history reads a team recap runs at once. */
+const ACTIVITY_READS = 8
+
 export const recapPath = (year: number) => `.hearth/recap/${year}.yaml`
 export const teamRecapPath = (year: number) => `.hearth/recap/team-${year}.yaml`
 
@@ -245,6 +248,8 @@ export class Recaps {
     const team = (await this.#d.spaces.ensureTeamSpace()).name
     // Every space on the server: personal notes count, but only as numbers (R7).
     const spaces = await this.#d.git.listClones()
+    // Every space's history, read a few at a time: one by one is slow with many spaces.
+    await this.#readActivity(spaces, year)
     const all: RecapMeeting[] = []
     for (const space of spaces) all.push(...this.#meetingRows(space))
     const meetings = meetingsInYear(all, year, tz)
@@ -380,6 +385,15 @@ export class Recaps {
       .filter((w) => who(w.email))
       .reduce((n, w) => n + w.words, 0)
     return { docs, tasks, clips, words }
+  }
+
+  /** Warms the history cache for these spaces, at most `ACTIVITY_READS` git reads at once. */
+  async #readActivity(spaces: string[], year: number): Promise<void> {
+    let next = 0
+    const worker = async () => {
+      while (next < spaces.length) await this.#activityFor(spaces[next++] as string, year)
+    }
+    await Promise.all(Array.from({ length: Math.min(ACTIVITY_READS, spaces.length) }, worker))
   }
 
   /** A space's history for the year, kept ten minutes and shared by every recap. */
