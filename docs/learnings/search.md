@@ -24,3 +24,7 @@ Learnings from search by meaning (`apps/server/src/embed/`, `apps/server/src/sea
   large space fills in.
 - **Integration tests need `-c vitest.integration.config.ts`** when run one file at a time; plain
   `vitest run` ignores `test/integration`.
+- **Adding a server dependency can split vitest in two.** `pnpm install` rewrote the root's vitest
+  entry in `pnpm-lock.yaml` without its `msw` peer, so the root and `apps/web` resolved two vitest
+  copies and every web test using `rejects.toThrow(...)` failed with an empty message. Check
+  `git diff pnpm-lock.yaml` for lines you didn't mean to change, and keep main's vitest entries.
