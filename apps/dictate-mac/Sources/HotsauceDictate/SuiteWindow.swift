@@ -565,6 +565,16 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         return isOnSuitePage
     }
 
+    var canChangeTaskLayout: Bool {
+        isKey && isOnSuitePage && failedURL == nil && !webView.isLoading && TaskLayout.supports(webView.url)
+    }
+
+    func changeTaskLayout(_ layout: TaskLayout) {
+        guard canChangeTaskLayout else { return }
+        let script = "window.dispatchEvent(new CustomEvent('hotsauce:task-layout',{detail:'\(layout.rawValue)'}))"
+        webView.evaluateJavaScript(script, in: nil, in: .page) { _ in }
+    }
+
     private var isOnSuitePage: Bool {
         guard let current = webView.url else { return false }
         return isSuite(current)

@@ -131,7 +131,7 @@ export function mapTodoistApi(
   })
   const titles = new Map(tasks.map((t) => [t.id, t.content.trim()]))
   return tasks.map((t) => {
-    const labels = [...(t.section_id ? [sections.get(t.section_id)] : []), ...(t.labels ?? [])]
+    const labels = (t.labels ?? [])
       .filter((l): l is string => Boolean(l?.trim()))
       .map((l) => l.trim())
     const due = t.due ? mapTodoistDue(t.due, opts.tz) : null
@@ -151,6 +151,7 @@ export function mapTodoistApi(
       tz: due?.tz,
       recur,
       project: project ?? undefined,
+      section: t.section_id ? sections.get(t.section_id) : undefined,
       labels: [...new Set(labels)],
       source: { kind: 'import' as const, from: FROM, ref: t.id },
     }
@@ -198,7 +199,7 @@ const LABEL_IN_CONTENT = /(^|\s)@([\p{L}\p{N}_\-/]+)/gu
 
 /**
  * A Todoist CSV export (`TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,…,DATE,DATE_LANG,TIMEZONE,…`)
- * as Hotsauce tasks. `section` rows label the tasks after them; `INDENT` 2+ makes a sub-task of
+ * as Hotsauce tasks. `section` rows group the tasks after them; `INDENT` 2+ makes a sub-task of
  * the last task one level up; `@labels` in CONTENT become labels. CSV rows have no id, so the
  * ref is a hash of the project, section, parent and content, numbered when the same row repeats.
  */
@@ -232,7 +233,7 @@ export function parseTodoistCsv(
       continue
     }
     if (type !== 'task') continue
-    const labels: string[] = section ? [section] : []
+    const labels: string[] = []
     const title = get(r, 'CONTENT')
       .replace(LABEL_IN_CONTENT, (_, lead: string, label: string) => {
         labels.push(label)
@@ -263,6 +264,7 @@ export function parseTodoistCsv(
       tz: due?.includes('T') ? (validZone(get(r, 'TIMEZONE')) ?? opts.tz) : undefined,
       recur: parsed?.recur,
       project,
+      section,
       labels: [...new Set(labels)],
       source: { kind: 'import', from: FROM, ref: `csv:${hash}${n > 1 ? `:${n}` : ''}` },
     })

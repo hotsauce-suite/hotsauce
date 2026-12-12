@@ -43,6 +43,13 @@ Docs are documents written in Markdown, in the team space or your own.
 
 There is no Trash screen for docs yet. Press {key:global.assistant} and ask “bring back the doc I deleted called …”. Ask restores it to the folder it was in, and Undo appears under the answer.
 
+## See what changed since you last looked
+
+1. Open the doc. If teammates (or an AI tool working for you) changed it since you last opened it, a strip at the top says who, when and how many edits, with a two-line summary when AI is set up.
+2. **See changes** shows the lines they added and removed. × hides the strip until the next change.
+3. Your own edits never show here, and the first time you open a doc there is nothing to compare yet.
+4. Under a team doc, a conversation with more than 8 comments starts with a short summary, and a "New since your last visit" line marks where the comments you haven't seen begin.
+
 ## Get back an older version
 
 1. Open the doc → **History** at the top (on a phone, **More** → **History**).

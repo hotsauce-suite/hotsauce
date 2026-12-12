@@ -54,3 +54,8 @@ File → Export… saves the open doc or meeting note as Word or PDF. View → P
 ## Update the Mac app
 
 It updates itself: press Restart to update when it offers. Hotsauce → Check for Updates… checks now.
+
+## Switch task layouts
+
+Open Tasks → Inbox or a project. Choose **View → As List** (⌘⇧1) or **View → As Board** (⌘⇧2).
+This changes the same preference as the List and Board buttons in Tasks.

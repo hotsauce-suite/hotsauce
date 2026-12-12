@@ -50,3 +50,5 @@
   an async function returning a reply shaped like `test/fakeMac.ts`. The page then renders "On this
   Mac" as the Mac app would. In a fresh container, `pnpm --filter @hotsauce/format build` first, or
   web vitest fails to resolve `@hotsauce/format`.
+
+- A plan on the draft branch can coexist with implementation commits only in a local checkout. Compare the draft’s changed paths with the implementation before reporting a release.

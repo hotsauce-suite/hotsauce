@@ -3,6 +3,7 @@
 
 import {
   COMMENTS_FOLDER,
+  catchUpSince,
   dueDayStart,
   emptyForYouState,
   extractTitle,
@@ -14,8 +15,10 @@ import {
   markForYou,
   mentionedEmails,
   NEEDS_YOU_UPDATES_KEY,
+  type Visit,
 } from '@hotsauce/format'
 import { type AnyHandler, delay, HttpResponse, http } from 'msw'
+import type { CatchUpChanges, CatchUpView } from '../api/catchUp'
 import type { Comment, CommentMember } from '../api/comments'
 import type { ForYouItem, ForYouView } from '../api/forYou'
 import type { NeedsYouItem, NeedsYouView } from '../api/needsYou'
@@ -57,7 +60,58 @@ const DOC_SAMPLES: Record<string, Sample[]> = {
       quote: 'revisit on Nov 15',
     },
   ],
+  // A long conversation, so the demo shows its summary and "New since your last visit".
+  'docs/eng/architecture-notes.md': [
+    {
+      author: BASE[1] as CommentMember,
+      text: 'Should the index live next to the repos or in its own folder?',
+      hoursAgo: 140,
+    },
+    {
+      author: BASE[2] as CommentMember,
+      text: 'Next to the repos. One volume to back up.',
+      hoursAgo: 138,
+    },
+    {
+      author: BASE[1] as CommentMember,
+      text: 'Fair. What about rebuild time on a big space?',
+      hoursAgo: 130,
+    },
+    {
+      author: BASE[2] as CommentMember,
+      text: 'About forty seconds for ten thousand files. Fine for now.',
+      hoursAgo: 120,
+    },
+    {
+      author: BASE[1] as CommentMember,
+      text: 'Then we keep SQLite as a cache and never as the truth.',
+      hoursAgo: 110,
+    },
+    {
+      author: BASE[2] as CommentMember,
+      text: 'Agreed. I’ll add a line about backups.',
+      hoursAgo: 100,
+    },
+    {
+      author: BASE[1] as CommentMember,
+      text: 'Added the deploy section. Backups still need an owner.',
+      hoursAgo: 3,
+    },
+    {
+      author: BASE[2] as CommentMember,
+      text: 'I can own backups if nobody else wants them.',
+      hoursAgo: 2,
+    },
+    {
+      author: BASE[1] as CommentMember,
+      text: 'Yes please. Nightly to R2 like the other spaces?',
+      hoursAgo: 1,
+    },
+  ],
 }
+/** The sample doc that shows Catch me up (docs/PLAN-catch-up.md R9). */
+export const SAMPLE_CATCH_UP = 'docs/eng/architecture-notes.md'
+
 const TASK_SAMPLES: Record<string, Sample[]> = {
   'Ship the pilot report': [
     {
@@ -356,7 +410,132 @@ export function commentHandlers(deps: CommentHandlerDeps): AnyHandler[] {
       return fn({ request, user, params, url: new URL(request.url) })
     }
 
+  // Catch me up (docs/PLAN-catch-up.md): visits per member in memory. In the sample data Ada last
+  // opened the architecture notes four days ago, so the strip and the "New" line show there.
+  const visits = new Map<string, Map<string, Visit>>()
+  const visitsOf = (user: FakeUser) => {
+    let mine = visits.get(user.email)
+    if (!mine) {
+      mine = new Map()
+      visits.set(user.email, mine)
+      const history = deps.repo.history('team', SAMPLE_CATCH_UP, 200)
+      const seenAt = history.at(-1)
+      if (deps.seeded && seenAt && user.email === ADA.email) {
+        mine.set(`team:${SAMPLE_CATCH_UP}`, {
+          commit: seenAt.oid,
+          at: new Date(Date.now() - 96 * 3_600_000).toISOString(),
+        })
+      }
+    }
+    return mine
+  }
+  const catchUpOf = (user: FakeUser, space: string, path: string): CatchUpView => {
+    const history = deps.repo.history(space, path, 200)
+    const head = history[0]?.oid ?? null
+    const visit = visitsOf(user).get(`${space}:${path}`)
+    const range = catchUpSince(
+      history.map((c) => ({ oid: c.oid, email: c.author.email, date: c.date, via: !!c.via })),
+      visit,
+      user.email,
+    )
+    if (!head || !visit || !range) return { head, visitedAt: visit?.at ?? null, changes: null }
+    const diff = range.base ? deps.repo.diff(space, range.base, range.head, path) : ''
+    const lines = diff.split('\n')
+    const people: CatchUpChanges['people'] = []
+    for (const c of range.commits) {
+      const full = history.find((h) => h.oid === c.oid)
+      if (!full || people.some((p) => p.email === full.author.email && p.via === full.via)) continue
+      people.push(full.via ? { ...full.author, via: full.via } : { ...full.author })
+    }
+    return {
+      head,
+      visitedAt: visit.at,
+      changes: {
+        since: visit.at,
+        base: range.base,
+        head: range.head,
+        edits: range.commits.length,
+        added: lines.filter((l) => l.startsWith('+') && !l.startsWith('+++')).length,
+        removed: lines.filter((l) => l.startsWith('-') && !l.startsWith('---')).length,
+        people,
+      },
+    }
+  }
+
   return [
+    http.get(
+      '/api/catch-up',
+      authed(({ user, url }) =>
+        HttpResponse.json(
+          catchUpOf(user, url.searchParams.get('space') ?? '', url.searchParams.get('path') ?? ''),
+        ),
+      ),
+    ),
+    http.get(
+      '/api/catch-up/gist',
+      authed(({ url }) => {
+        const q = (k: string) => url.searchParams.get(k) ?? ''
+        const diff = deps.repo.diff(q('space'), q('base'), q('head'), q('path'))
+        // The demo has no AI: a plain stand-in that names the first added line.
+        const added = diff
+          .split('\n')
+          .filter((l) => l.startsWith('+') && !l.startsWith('+++') && l.slice(1).trim())
+          .map((l) =>
+            l
+              .slice(1)
+              .replace(/^#+\s*/, '')
+              .trim(),
+          )
+        if (added.length === 0) return HttpResponse.json({ gist: null })
+        const first = added[0] ?? ''
+        return HttpResponse.json({
+          gist: `Added “${first.length > 60 ? `${first.slice(0, 59)}…` : first}”${added.length > 2 ? ` and ${added.length - 1} more lines` : added.length === 2 ? ' and 1 more line' : ''}.\nThe rest reads as before.`,
+        })
+      }),
+    ),
+    http.get(
+      '/api/catch-up/diff',
+      authed(({ url }) => {
+        const q = (k: string) => url.searchParams.get(k) ?? ''
+        return HttpResponse.json({
+          diff: deps.repo.diff(q('space'), q('base'), q('head'), q('path')),
+        })
+      }),
+    ),
+    http.post(
+      '/api/catch-up/seen',
+      authed(async ({ request, user }) => {
+        const body = (await request.json()) as { space: string; path: string; head: string }
+        const head = deps.repo.history(body.space, body.path, 1)[0]?.oid
+        const key = `${body.space}:${body.path}`
+        const mine = visitsOf(user)
+        if (!head || head !== body.head || mine.get(key)?.commit === head) {
+          return HttpResponse.json({ recorded: false })
+        }
+        mine.set(key, { commit: head, at: new Date().toISOString() })
+        return HttpResponse.json({ recorded: true })
+      }),
+    ),
+    http.get(
+      '/api/catch-up/thread',
+      authed(({ url }) => {
+        const path = url.searchParams.get('path') ?? ''
+        if (url.searchParams.get('space') !== 'team' || !exists(path)) {
+          return HttpResponse.json({ summary: null, count: 0 })
+        }
+        const { list } = threadOf(path)
+        if (list.length <= 8) return HttpResponse.json({ summary: null, count: list.length })
+        const names = [...new Set(list.map((c) => c.name.split(' ')[0]))].join(' and ')
+        const last = list.at(-1)?.text ?? ''
+        return HttpResponse.json({
+          summary:
+            path === SAMPLE_CATCH_UP
+              ? 'Priya and Sam agreed the index stays next to the repos, as a cache only.\nStill open: Sam offered to own backups; Priya asked about nightly copies to R2.'
+              : `${list.length} comments from ${names}.\nThe newest: “${last.slice(0, 80)}”`,
+          count: list.length,
+        })
+      }),
+    ),
     http.get(
       '/api/for-you',
       authed(({ user }) => HttpResponse.json(forYou(user))),

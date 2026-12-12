@@ -87,9 +87,8 @@ export default function ImportTodoist() {
             Import from Todoist
           </h1>
           <p className="mt-2 text-[0.95rem] text-ink-soft">
-            Brings your Todoist tasks into your personal space once: projects, sections (as labels),
-            labels, priorities, dates and repeats. Importing again only adds tasks that are new
-            since.
+            Brings your Todoist tasks into your personal space once: projects, sections, labels,
+            priorities, dates and repeats. Importing again only adds tasks that are new since.
           </p>
 
           <section className="mt-8 rounded-xl border border-ash bg-paper-raised/50 p-5">

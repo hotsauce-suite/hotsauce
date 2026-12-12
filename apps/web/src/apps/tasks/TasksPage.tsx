@@ -36,12 +36,13 @@ import { useNow } from '../meetings/components/RecordingIndicator'
 import { FromMeetings } from './FromMeetings'
 import {
   completedCopy,
-  dayDetail,
+  effectiveOrder,
   groupTasks,
   homeViewOf,
   isReorderable,
   itemUrl,
   orderForMove,
+  sectionGroups,
   type TaskViewSpec,
   todayIn,
   viewUrl,
@@ -49,6 +50,7 @@ import {
 } from './logic'
 import { QuickAdd } from './QuickAdd'
 import type { TasksRouteKind } from './routes'
+import { SectionHeading, SectionToolbar, useSections } from './Sections'
 import { TaskDetail } from './TaskDetail'
 import { TaskList } from './TaskList'
 import { TaskRow } from './TaskRow'
@@ -183,7 +185,34 @@ export default function TasksPage() {
     () => (q.trim() ? (list.tasks?.filter((t) => matchesName(t.title, q)) ?? null) : list.tasks),
     [list.tasks, q],
   )
-  const groups = useMemo(() => (tasks ? groupTasks(view, tasks, today) : []), [tasks, view, today])
+  const space =
+    view.id === 'project' ? view.space : view.id === 'inbox' ? (spaces.personal ?? '') : ''
+  const sections = useSections(space, view.id === 'project' ? view.project : '', notify)
+  const board = !!space && sections.layout === 'board'
+  const [target, setTarget] = useState('')
+  useEffect(() => {
+    if (listUrl) setTarget('')
+  }, [listUrl])
+  const groups = useMemo(
+    () =>
+      !tasks
+        ? []
+        : space
+          ? sectionGroups(tasks, sections.sections, space)
+          : groupTasks(view, tasks, today),
+    [space, tasks, sections.sections, view, today],
+  )
+  const names = space
+    ? groups
+        .filter((g) => !g.shared)
+        .map((g) => g.key)
+        .filter(Boolean)
+    : []
+  const saveSections = async (change: Parameters<typeof sections.save>[0]) => {
+    const saved = await sections.save(change)
+    if (saved && change.from) tasksBus.emit({ type: 'changed' })
+    return saved
+  }
   const flat = useMemo(() => groups.flatMap((g) => g.tasks), [groups])
 
   const detail = itemKey ? (list.find(itemKey) ?? fetched) : null
@@ -328,9 +357,9 @@ export default function TasksPage() {
       .catch(() => {})
   }
 
-  const reorder = (from: number, to: number) => {
-    const task = flat[from]
-    const order = orderForMove(flat, from, to)
+  const reorder = (rows: TaskView[], from: number, to: number) => {
+    const task = rows[from]
+    const order = orderForMove(rows, from, to)
     if (!task || order === null) return
     patch(task, { order })
   }
@@ -466,7 +495,7 @@ export default function TasksPage() {
                 icon: 'today',
                 keywords: ['schedule', 'date'],
                 shortcut: 'tasks.dueToday',
-                run: onChosen((t) => due(0)({ spec: 't' })),
+                run: onChosen((_t) => due(0)({ spec: 't' })),
               },
               {
                 id: 'tasks-due-tomorrow',
@@ -536,7 +565,7 @@ export default function TasksPage() {
           data-view={view.id}
           className="min-h-0 flex-1 overflow-y-auto"
         >
-          <ListColumn width="reading" className="pb-28">
+          <ListColumn width={board ? 'gallery' : 'reading'} className="pb-28">
             <ListBar
               tabs={TABS}
               tab={view.id === 'project' ? null : view.id}
@@ -560,10 +589,15 @@ export default function TasksPage() {
                 </div>
               ) : null}
 
+              {space && !q.trim() && (
+                <SectionToolbar key={listUrl} board={board} save={saveSections} names={names} />
+              )}
               {view.id !== 'done' ? (
                 <div className="mb-5">
                   <QuickAdd
                     key={viewUrl(view)}
+                    defaultSection={target}
+                    sectionNames={names}
                     today={today}
                     tz={tz}
                     me={me}
@@ -573,7 +607,10 @@ export default function TasksPage() {
                     defaultProject={view.id === 'project' ? view.project : undefined}
                     dueTodayByDefault={view.id === 'today'}
                     open={quickOpen}
-                    onOpenChange={setQuickOpen}
+                    onOpenChange={(open) => {
+                      setQuickOpen(open)
+                      if (!open) setTarget('')
+                    }}
                     onAdded={added}
                     onError={notify}
                     startRambling={startRambling}
@@ -590,7 +627,8 @@ export default function TasksPage() {
                     <div key={n} className="h-12 rounded-xl bg-paper-sunk/60" />
                   ))}
                 </div>
-              ) : tasks.length === 0 ? (
+              ) : tasks.length === 0 &&
+                (!space || !!q.trim() || missing || (!board && !names.length)) ? (
                 missing ? (
                   <EmptyState
                     icon="tasks"
@@ -607,16 +645,69 @@ export default function TasksPage() {
                   </EmptyState>
                 )
               ) : (
-                <div className="space-y-6">
+                <div
+                  data-testid={board ? 'task-board' : 'task-groups'}
+                  className={
+                    board
+                      ? 'flex snap-x snap-mandatory items-start gap-4 overflow-x-auto pb-24'
+                      : 'space-y-6'
+                  }
+                >
                   {groups.map((group) =>
-                    group.tasks.length === 0 && group.key === 'today' ? null : (
+                    !space && group.tasks.length === 0 && group.key === 'today' ? null : (
                       <section
-                        key={group.key}
+                        key={group.shared ? 'shared' : `section:${group.key}`}
                         aria-label={group.title || title}
                         data-testid="task-group"
                         data-group={group.key}
+                        className={
+                          board
+                            ? 'min-h-52 w-[min(82vw,20rem)] shrink-0 snap-start rounded-xl bg-paper-sunk p-3'
+                            : ''
+                        }
+                        onDragOver={(e) => {
+                          if (board && reorderable) e.preventDefault()
+                        }}
+                        onDrop={(e) => {
+                          if (!board || !reorderable || group.shared) return
+                          e.preventDefault()
+                          const column = e.dataTransfer.getData('text/x-task-column')
+                          if (column) {
+                            if (!names.includes(column) || !group.key || column === group.key)
+                              return
+                            const next = names.filter((n) => n !== column)
+                            next.splice(names.indexOf(group.key), 0, column)
+                            void saveSections({ sections: next })
+                            return
+                          }
+                          const key = e.dataTransfer.getData('text/x-task-card')
+                          const task = flat.find((t) => taskKey(t) === key)
+                          if (!task || task.space !== space) return
+                          const rows = group.tasks.filter((t) => taskKey(t) !== key)
+                          const nodes = [
+                            ...e.currentTarget.querySelectorAll<HTMLElement>('[data-key]'),
+                          ].filter((n) => n.dataset.key !== key)
+                          const at = nodes.filter((n) => {
+                            const rect = n.getBoundingClientRect()
+                            return rect.top + rect.height / 2 < e.clientY
+                          }).length
+                          const order =
+                            orderForMove([...rows, task], rows.length, at) ??
+                            (rows.length
+                              ? effectiveOrder(rows[rows.length - 1] as TaskView) + 1024
+                              : 1024)
+                          patch(task, { section: group.key || null, order })
+                        }}
                       >
-                        {group.title ? (
+                        {space && !q.trim() && !group.shared ? (
+                          <SectionHeading
+                            name={group.key}
+                            board={board}
+                            names={names}
+                            count={group.tasks.length}
+                            save={saveSections}
+                          />
+                        ) : group.title ? (
                           <h2
                             className={`mb-1.5 flex items-baseline gap-2 px-1 text-xs font-semibold tracking-wide uppercase ${group.overdue ? 'text-ember-strong' : 'text-ink-faint'}`}
                           >
@@ -643,8 +734,26 @@ export default function TasksPage() {
                           onToggle={toggle}
                           onOpen={openTask}
                           onSelect={(t) => setSelectedKey(taskKey(t))}
-                          onReorder={reorderable ? reorder : undefined}
+                          board={board && reorderable && !group.shared}
+                          onReorder={
+                            reorderable && !board
+                              ? (from, to) => reorder(group.tasks, from, to)
+                              : undefined
+                          }
                         />
+                        {board && !group.shared && (
+                          <button
+                            type="button"
+                            className="mt-2 w-full rounded-lg p-2 text-left text-sm text-ink-soft hover:bg-paper-raised"
+                            onClick={() => {
+                              setTarget(group.key)
+                              setQuickOpen(true)
+                              document.querySelector('[data-testid="tasks-page"]')?.scrollTo?.(0, 0)
+                            }}
+                          >
+                            + Add task
+                          </button>
+                        )}
                       </section>
                     ),
                   )}
@@ -683,6 +792,7 @@ export default function TasksPage() {
             me={me}
             people={people}
             projectNames={projectNames}
+            sectionNames={detail.space === space ? names : []}
             spaces={spaces}
             compact={compact}
             focusTitle={focusTitle && focusTitle.key === detailKey ? focusTitle.n : 0}

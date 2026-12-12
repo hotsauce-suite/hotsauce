@@ -66,6 +66,13 @@ extension AppDelegate: NSMenuItemValidation {
         let present = entry("Present", #selector(presentDoc), "p")
         present.keyEquivalentModifierMask = [.command, .option]
         view.addItem(present)
+        view.addItem(.separator())
+        for layout in TaskLayout.allCases {
+            let item = entry(layout.title, #selector(changeTaskLayout(_:)), layout.key)
+            item.keyEquivalentModifierMask = [.command, .shift]
+            item.representedObject = layout.rawValue
+            view.addItem(item)
+        }
         // A recording meeting's Notes | Transcript switch (docs/PLAN-live-transcript.md R9): ⌥⌘T.
         let transcript = entry(LiveTranscriptBridge.menuTitle, #selector(toggleLiveTranscript), LiveTranscriptBridge.keyEquivalent)
         transcript.keyEquivalentModifierMask = [.command, .option]
@@ -162,6 +169,7 @@ extension AppDelegate: NSMenuItemValidation {
     /// Back, Forward, Reload and zoom act on the suite's window, so only while it's in front.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
+        case #selector(changeTaskLayout(_:)): return suite.canChangeTaskLayout
         case #selector(goBack): return suite.isKey && suite.canGoBack
         case #selector(goForward): return suite.isKey && suite.canGoForward
         case #selector(reloadSuite), #selector(actualSize), #selector(zoomIn), #selector(zoomOut): return suite.isKey
@@ -272,6 +280,11 @@ extension AppDelegate: NSMenuItemValidation {
         guard Brand.railShortcuts.indices.contains(sender.tag) else { return }
         suite.show()
         suite.open(path: Brand.railShortcuts[sender.tag].path)
+    }
+
+    @objc func changeTaskLayout(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let layout = TaskLayout(rawValue: raw) else { return }
+        suite.changeTaskLayout(layout)
     }
 
     @objc func actualSize() { suite.webView.pageZoom = 1 }

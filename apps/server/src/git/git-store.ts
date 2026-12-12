@@ -330,6 +330,61 @@ export class GitStore {
     }
   }
 
+  /**
+   * Where a file that is at `path` now was at commit `oid`, following renames back through its
+   * history (`git log --follow`). Null when the file's history doesn't reach that commit.
+   */
+  async pathAt(space: string, oid: string, rawPath: string): Promise<string | null> {
+    assertRev(oid)
+    const path = normalizeRepoPath(rawPath)
+    const dir = this.requireClone(space)
+    if ((await this.revParse(dir, 'HEAD')) === null) return null
+    const out = await this.git(dir, [
+      'log',
+      '--follow',
+      '--name-only',
+      '-z',
+      '--format=%x1e%H',
+      'HEAD',
+      '--',
+      path,
+    ])
+    for (const record of out.split('\x1e')) {
+      const [commit = '', ...names] = record.split(/[\n\0]/).filter(Boolean)
+      if (commit === oid || (oid.length < 40 && commit.startsWith(oid))) return names[0] ?? null
+    }
+    return null
+  }
+
+  /** The changes to one file between two commits, when it was at `fromPath` then and `toPath` now. */
+  async diffMoved(
+    space: string,
+    from: string,
+    fromPath: string,
+    to: string,
+    toPath: string,
+  ): Promise<string> {
+    assertRev(from)
+    assertRev(to)
+    const a = normalizeRepoPath(fromPath)
+    const b = normalizeRepoPath(toPath)
+    const dir = this.requireClone(space)
+    try {
+      return await this.git(dir, [
+        'diff',
+        '--no-color',
+        '--no-ext-diff',
+        `${from}:${a}`,
+        `${to}:${b}`,
+      ])
+    } catch (err) {
+      if (err instanceof GitError && err.exitCode === 128) {
+        throw new HotsauceError('not_found', `Cannot diff ${from}:${a} and ${to}:${b}`)
+      }
+      throw err
+    }
+  }
+
   /** Paths that differ between two commits (a rename is its old and its new path). */
   async changedPaths(space: string, from: string, to: string): Promise<string[]> {
     assertRev(from)
@@ -380,6 +435,8 @@ export class GitStore {
        * blob means the file must not exist yet (create only), checked under the space lock.
        */
       unchanged?: { path: string; blobOid: string | null }
+      /** Check all related paths before applying a multi-file edit. */
+      guards?: Array<{ path: string; blobOid: string | null }>
       /** Skip `guardMarkdown`: the one writer allowed to make what it refuses (Share). */
       trusted?: boolean
     },
@@ -392,8 +449,10 @@ export class GitStore {
     }))
     const { author, message } = args
     const trusted = args.trusted === true
+    if (args.base && args.guards?.length)
+      throw new HotsauceError('bad_request', 'Cannot combine merge and guards')
     if (args.base === undefined) {
-      // "Must not exist": no blob can equal '', and a missing file is fine.
+      // "Must not exist" : no blob can equal '', and a missing file is fine.
       const unchanged = args.unchanged && {
         path: normalizeRepoPath(args.unchanged.path),
         blobOid: args.unchanged.blobOid ?? '',
@@ -406,6 +465,7 @@ export class GitStore {
           message,
           trusted,
           ...(unchanged ? { unchanged } : {}),
+          guards: (args.guards ?? []).map((g) => ({ ...g, path: normalizeRepoPath(g.path) })),
         }),
       )
     }
@@ -593,6 +653,7 @@ export class GitStore {
        * (unless `missingOk`: a move's removal of a source someone else already removed).
        */
       unchanged?: { path: string; blobOid: string; missingOk?: boolean }
+      guards?: Array<{ path: string; blobOid: string | null }>
       /** Write `base.path` even if HEAD no longer has it (resolving a conflict). */
       allowRecreate?: boolean
       trusted?: boolean
@@ -606,6 +667,11 @@ export class GitStore {
       // 1. Catch up with origin.
       await this.catchUp(space, dir)
       const before = await this.revParse(dir, 'HEAD')
+      for (const g of args.guards ?? []) {
+        const actual = await this.treeEntry(dir, 'HEAD', g.path)
+        if ((actual?.oid ?? null) !== g.blobOid)
+          throw new HotsauceError('conflict', 'A related file changed. Reload and try again.')
+      }
       if (args.unchanged) {
         const head = await this.treeEntry(dir, 'HEAD', args.unchanged.path)
         const gone = head === null && !args.unchanged.missingOk

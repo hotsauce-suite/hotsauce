@@ -4,6 +4,7 @@ import { Icon } from '../../components/Icon'
 import { dueWords, isOverdue, personInitials } from './logic'
 
 export interface TaskRowProps {
+  board?: boolean | undefined
   task: TaskView
   today: string
   now: Date
@@ -38,6 +39,7 @@ export function TaskRow({
   onDragStart,
   dragging = false,
   offsetY = 0,
+  board,
 }: TaskRowProps) {
   const done = task.status === 'done'
   const overdue = isOverdue(task, today, now)
@@ -48,6 +50,10 @@ export function TaskRow({
   const assignee = task.assignee ? people.find((p) => p.email === task.assignee) : undefined
   return (
     <li
+      draggable={!!board}
+      onDragStart={(e) => {
+        if (board) e.dataTransfer.setData('text/x-task-card', `${task.space}/${task.id}`)
+      }}
       data-testid="task-row"
       data-key={`${task.space}/${task.id}`}
       data-id={task.id}

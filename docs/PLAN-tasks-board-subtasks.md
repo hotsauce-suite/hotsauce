@@ -1,6 +1,6 @@
 # Tasks • Sections, Board, subtasks and quick add
 
-> Status • A in development. B waits for A live. C waits for B live.
+> Status • A implemented. Release verification pending. B waits for A live. C waits for B live.
 > Release each separately after test, review and desktop, phone and Mac checks.
 
 ## A • Sections and Board

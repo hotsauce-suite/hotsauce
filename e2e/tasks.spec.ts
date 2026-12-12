@@ -327,3 +327,18 @@ test('All tasks lists every open task, including a teammate’s in Team', async 
   }
   await expect(page.getByText('Rest of the team')).toBeVisible()
 })
+
+test('Board moves a task to another column and remembers the layout', async ({ page, member }) => {
+  const card = `Review ${uid()}`
+  await quick(member, `${card} /Draft`)
+  await quick(member, 'Publish /Ready')
+  await page.goto('/tasks')
+  await page.getByRole('button', { name: 'Board', exact: true }).click()
+  const ready = page.getByTestId('task-board').getByRole('region', { name: 'Ready' })
+  await row(page, card).dragTo(ready)
+  await expect
+    .poll(() => findTask(member, card))
+    .toMatchObject({ section: 'Ready', order: expect.any(Number) })
+  await page.reload()
+  await expect(ready.getByText(card, { exact: true })).toBeVisible()
+})

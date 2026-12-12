@@ -124,6 +124,15 @@ select path, title from files where space = 'team' order by mtime desc limit 20;
 See the [onboarding guide](onboarding.md) for local setup.
 `
 
+const ARCHITECTURE_V2 = ARCHITECTURE.replace(
+  'See the [onboarding guide]',
+  `## Deploys
+
+One container and one volume. A deploy keeps the volume; the index rebuilds from Git if it's lost.
+
+See the [onboarding guide]`,
+)
+
 const ONBOARDING = `# Onboarding
 
 - [ ] Get a example.test Google account
@@ -226,6 +235,14 @@ function seedTeam(repo: FakeRepo): void {
     label: 'Board draft',
     date: daysAgo(1),
   })
+
+  // Priya added to the architecture notes after Ada last read them (docs/PLAN-catch-up.md R9).
+  team.commit(
+    new Map([['docs/eng/architecture-notes.md', ARCHITECTURE_V2]]),
+    PRIYA,
+    'docs: edit "Architecture notes"',
+    { date: new Date(Date.now() - 3 * 3_600_000) },
+  )
 
   seedTeamMeetings(repo, ADA)
 
