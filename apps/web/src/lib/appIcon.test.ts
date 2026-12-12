@@ -123,6 +123,24 @@ describe('app icon', () => {
     expect(href('link[rel="icon"][sizes="any"]')).toBe('/favicon.ico')
   })
 
+  it('I4: Standard keeps an organization’s brand mark in the tab, and gets it back after a pick', () => {
+    // applyBrand points every icon link at the mark and drops their type.
+    document.head.innerHTML = `
+      <link rel="icon" href="/brand/mark.png" sizes="any" />
+      <link rel="icon" href="/brand/mark.png" />`
+    const hrefs = () =>
+      Array.from(document.head.querySelectorAll('link[rel="icon"]')).map((l) =>
+        l.getAttribute('href'),
+      )
+    applyAppIcon('standard')
+    expect(hrefs()).toEqual(['/brand/mark.png', '/brand/mark.png'])
+    applyAppIcon('warm')
+    expect(hrefs()).toEqual(['/icons/warm/favicon-64.png', '/icons/warm/tile.svg'])
+    applyAppIcon('dark')
+    applyAppIcon('standard')
+    expect(hrefs()).toEqual(['/brand/mark.png', '/brand/mark.png'])
+  })
+
   it('I5: a page with no install manifest (the demo) gets none added', () => {
     applyAppIcon('spruce')
     expect(document.head.querySelector('link[rel="manifest"]')).toBeNull()
@@ -130,5 +148,8 @@ describe('app icon', () => {
     expect(
       document.head.querySelector('link[rel="icon"][type="image/svg+xml"]')?.getAttribute('href'),
     ).toBe('/icons/spruce/tile.svg')
+    // An icon link a pick added goes again with Standard.
+    applyAppIcon('standard')
+    expect(document.head.querySelector('link[rel="icon"]')).toBeNull()
   })
 })
