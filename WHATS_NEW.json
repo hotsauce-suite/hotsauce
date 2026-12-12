@@ -1,6 +1,31 @@
 {
   "releases": [
     {
+      "version": "0.98.1",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "In-app confirmation dialogs replace browser pop-ups across Settings, Pages, Links, Booking links, Meeting folders, Voice notes, Check-ins, Boards, and File attachments, with keyboard focus trapping across modals, drawers, and mobile sheets."
+        },
+        {
+          "text": "Improved dark-mode readability in Sign, stronger text contrast across themes, non-color priority badges and overdue announcements in Tasks, and keyboard shortcuts on Forms and Tables."
+        },
+        {
+          "text": "Faster Files page loading (PDF tools load on demand), faster workspace indexing, safer reconnects while listening to background music, and cleaner sign-out on shared computers."
+        },
+        {
+          "text": "Smoother call detection without freezing the UI, safer screenshot redaction on the clipboard, and stricter self-update signature verification.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Phone apps: fixed Bluetooth audio route crashes and cleaner disconnect on iPhone; fixed Keystore recovery, reconnect handling, and midnight widget refresh on Android."
+        },
+        {
+          "text": "Security and reliability hardening across Sign, Links, Files, Chat, Cloudflare deploys, and cookie-authenticated API routes."
+        }
+      ]
+    },
+    {
       "version": "0.98.0",
       "date": "2026-12-12",
       "notes": [
