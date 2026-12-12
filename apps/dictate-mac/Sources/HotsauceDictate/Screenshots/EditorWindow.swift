@@ -25,6 +25,8 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
     var createsFiles: () -> Bool = { true }
     /// Closed with changes but no file made: the flattened picture, so the clipboard can follow.
     var onFlattened: (Screenshot, Data) -> Void = { _, _ in }
+    /// Picture copied from the editor: the new pasteboard change count so later redactions can replace it.
+    var onCopied: (Screenshot, Int) -> Void = { _, _ in }
 
     /// What the file on disk holds, so closing knows whether there is anything to save.
     private var savedDocument: ShotDocument
@@ -307,6 +309,7 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
         pasteboard.declareTypes([.png, .tiff], owner: nil)
         pasteboard.setData(png, forType: .png)
         if let tiff = image.tiffRepresentation { pasteboard.setData(tiff, forType: .tiff) }
+        onCopied(shot, pasteboard.changeCount)
         flash("Copied")
     }
 

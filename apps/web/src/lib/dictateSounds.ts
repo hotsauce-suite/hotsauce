@@ -112,6 +112,8 @@ export function renderSound(tones: Tone[], sampleRate: number): Float32Array<Arr
 }
 
 let context: AudioContext | null = null
+let suspendTimer: ReturnType<typeof setTimeout> | null = null
+const IDLE_SUSPEND_MS = 5_000
 
 /** Plays a moment's sound in the member's theme; `off`, or a browser without sound, is silent. */
 export function playDictateSound(theme: SoundTheme, event: SoundEvent): void {
@@ -128,6 +130,11 @@ export function playDictateSound(theme: SoundTheme, event: SoundEvent): void {
     source.buffer = buffer
     source.connect(context.destination)
     source.start()
+    if (suspendTimer) clearTimeout(suspendTimer)
+    suspendTimer = setTimeout(() => {
+      suspendTimer = null
+      if (context && context.state === 'running') void context.suspend().catch(() => {})
+    }, IDLE_SUSPEND_MS)
   } catch {
     // A sound is a nicety: never let it stop a dictation.
   }

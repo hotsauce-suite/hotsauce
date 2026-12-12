@@ -67,6 +67,7 @@ export class CalendarCache {
     if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true })
     this.#db = new Database(file)
     this.#db.pragma('journal_mode = WAL')
+    this.#db.pragma('synchronous = NORMAL')
     this.#db.pragma('busy_timeout = 5000')
     this.#db.exec(SCHEMA)
   }

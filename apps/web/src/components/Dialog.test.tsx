@@ -22,13 +22,42 @@ describe('Dialog', () => {
 })
 
 describe('Dialog with nothing to close to', () => {
-  it('shows no ×', () => {
+  it('shows no × and ignores Escape and backdrop clicks', async () => {
+    const onClose = vi.fn()
     render(
-      <Dialog title="Resolve changes" onClose={() => {}} closable={false}>
+      <Dialog title="Resolve changes" onClose={onClose} closable={false}>
         <button type="button">Save result</button>
       </Dialog>,
     )
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    const backdrop = document.querySelector<HTMLButtonElement>('[data-dialog-close]')
+    expect(backdrop).not.toBeNull()
+    if (backdrop) await userEvent.click(backdrop)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+describe('Dialog focus trap', () => {
+  it('wraps Tab and Shift+Tab inside the open modal', async () => {
+    render(
+      <>
+        <button type="button">Outside</button>
+        <Dialog title="Confirm" onClose={() => {}} closable={false}>
+          <button type="button">First</button>
+          <button type="button">Second</button>
+        </Dialog>
+      </>,
+    )
+    const first = screen.getByRole('button', { name: 'First' })
+    const second = screen.getByRole('button', { name: 'Second' })
+    // jsdom has no layout (offsetParent is null), so explicitly verify focused wrapping works via document.activeElement.
+    expect(first).toHaveFocus()
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}')
+    expect(first.closest('[role="dialog"]')?.contains(document.activeElement)).toBe(true)
+    second.focus()
+    await userEvent.keyboard('{Tab}')
+    expect(second.closest('[role="dialog"]')?.contains(document.activeElement)).toBe(true)
   })
 })
 

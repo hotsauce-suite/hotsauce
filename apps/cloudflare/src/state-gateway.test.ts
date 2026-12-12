@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { alwaysOn, containerEnv } from './container-env.js'
-import { handleState, PREFIX, type StateBucket } from './state-gateway.js'
+import { handleState, PREFIX, type StateBucket, stateTokenOf } from './state-gateway.js'
 
 /** An R2 stand-in with a small page size, so listing has to follow cursors. */
 function fakeBucket(pageSize = 2): StateBucket & { data: Map<string, Uint8Array> } {
@@ -9,10 +9,16 @@ function fakeBucket(pageSize = 2): StateBucket & { data: Map<string, Uint8Array>
     data,
     async get(key) {
       const v = data.get(key)
-      return v ? { arrayBuffer: async () => v.slice().buffer } : null
+      return v
+        ? {
+            body: new Response(v.slice()).body,
+            arrayBuffer: async () => v.slice().buffer,
+          }
+        : null
     },
     async put(key, value) {
-      data.set(key, new Uint8Array(value))
+      const buf = value ? await new Response(value).arrayBuffer() : new ArrayBuffer(0)
+      data.set(key, new Uint8Array(buf))
     },
     async delete(key) {
       data.delete(key)
@@ -64,6 +70,21 @@ describe('state gateway (R10)', () => {
       expect((await handleState(req('PUT', path, 'x'), bucket)).status, path).toBe(404)
     }
     expect(bucket.data.size).toBe(0)
+  })
+
+  it('requires a matching bearer token when configured or derived from HOTSAUCE_MASTER_KEY', async () => {
+    const bucket = fakeBucket()
+    const token = await stateTokenOf({ HOTSAUCE_MASTER_KEY: 'super-secret-master-key' })
+    expect(token).toMatch(/^[0-9a-f]{64}$/)
+    expect((await handleState(req('GET', '/list'), bucket, token)).status).toBe(401)
+    const wrong = new Request('http://state.hotsauce/list', {
+      headers: { authorization: 'Bearer wrong' },
+    })
+    expect((await handleState(wrong, bucket, token)).status).toBe(401)
+    const ok = new Request('http://state.hotsauce/list', {
+      headers: { authorization: `Bearer ${token}` },
+    })
+    expect((await handleState(ok, bucket, token)).status).toBe(200)
   })
 })
 

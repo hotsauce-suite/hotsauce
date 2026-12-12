@@ -89,6 +89,10 @@ jobs:
             echo "::notice::apps/ios is unchanged since TestFlight build $LAST; nothing new to send."
             echo "build=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Test HotsauceKit
+        if: steps.changed.outputs.build == 'true'
+        working-directory: apps/ios/HotsauceKit
+        run: swift test
       - name: Archive, sign and upload to TestFlight
         if: steps.changed.outputs.build == 'true'
         working-directory: apps/ios
@@ -111,8 +115,10 @@ jobs:
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
             "${AUTH[@]}" | tail -n 40
           test "${PIPESTATUS[0]}" -eq 0
-          rm -f "$KEY_PATH"
           echo "::notice::Sent Hotsauce $VERSION ($BUILD) to TestFlight."
+      - name: Clean up App Store Connect key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
       - name: Tag the build
         if: steps.changed.outputs.build == 'true'
         env:

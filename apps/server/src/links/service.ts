@@ -184,7 +184,7 @@ export interface LinksDeps {
   syncer: Pick<Syncer, 'afterHeadChanged'>
   fetchPage: PageFetcher
   /** Members' places in links (docs/PLAN-links-reading-position.md). */
-  reading: Pick<ReadingStore, 'get' | 'set' | 'allFor' | 'forget'>
+  reading: Pick<ReadingStore, 'get' | 'set' | 'allFor' | 'forget'> & { close?: () => void }
   /** Where links' PDFs are kept; null (or Files not set up) reads PDFs without keeping them. */
   files?: Pick<
     Files,
@@ -252,6 +252,11 @@ export class Links {
     this.#d = deps
     this.#now = deps.now ?? (() => new Date())
     this.#log = deps.log ?? console.warn
+  }
+
+  /** Closes the reading-position database on shutdown. */
+  close(): void {
+    this.#d.reading.close?.()
   }
 
   // ── reads ────────────────────────────────────────────────────────────────

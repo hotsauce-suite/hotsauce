@@ -139,7 +139,7 @@ export default function FeedbackRoute() {
 
   return (
     <>
-      <MeetingsPageHeader title="Send feedback" />
+      <MeetingsPageHeader title="Send feedback" menu={false} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-2xl px-4 pt-6 pb-24 md:px-6 md:pt-10">
           <h2 className="font-display text-[1.6rem] font-semibold tracking-tight">

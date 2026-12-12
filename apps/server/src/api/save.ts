@@ -7,8 +7,11 @@ import {
   FILES_FOLDERS_PATH,
   FORMS_FOLDER,
   FrontmatterError,
+  LINKS_FOLDER,
   parseFrontmatter,
   patchFrontmatter,
+  SAVED_SIGNATURE_PATH,
+  SIGN_FOLDER,
   SPACE_LAYOUT,
   TABLES_FOLDER,
 } from '@hotsauce/format'
@@ -181,6 +184,20 @@ export function isAtOrUnder(path: string, folder: string): boolean {
   return path === folder || path.startsWith(`${folder}/`)
 }
 
+const SIGN_SAVED_FOLDER = SAVED_SIGNATURE_PATH.slice(0, SAVED_SIGNATURE_PATH.lastIndexOf('/'))
+
+/**
+ * Normalizes a path a member wants to read through the raw file/asset APIs or MCP `read_file`.
+ * Saved signature images live under `.hearth/sign/` and are read only through the Sign API.
+ */
+export function readablePath(rawPath: string): string {
+  const path = normalizeRepoPath(rawPath)
+  if (isAtOrUnder(path, SIGN_SAVED_FOLDER)) {
+    throw new HotsauceError('forbidden', 'Saved signatures are read only in the Sign app')
+  }
+  return path
+}
+
 /**
  * Normalizes a path a member wants to write, move, or delete. `.hearth/space.yaml` records who
  * owns the space, so it can't be changed through the API.
@@ -201,6 +218,22 @@ export function writablePath(rawPath: string): string {
   // Forms and their answers change only in the Forms app (ARCHITECTURE §21.1).
   if (isAtOrUnder(path, FORMS_FOLDER) || isAtOrUnder(FORMS_FOLDER, path)) {
     throw new HotsauceError('forbidden', 'Forms and their answers change only in the Forms app')
+  }
+  // Sign envelopes and saved signatures carry link hashes, audit chains and ink images: only Sign writes them.
+  if (
+    isAtOrUnder(path, SIGN_FOLDER) ||
+    isAtOrUnder(SIGN_FOLDER, path) ||
+    isAtOrUnder(path, SIGN_SAVED_FOLDER) ||
+    isAtOrUnder(SIGN_SAVED_FOLDER, path)
+  ) {
+    throw new HotsauceError(
+      'forbidden',
+      'Sign envelopes and saved signatures change only in the Sign app',
+    )
+  }
+  // Saved links and their highlights change only through the Links app or its MCP tools (PLAN-links-ai-saves R8).
+  if (isAtOrUnder(path, LINKS_FOLDER) || isAtOrUnder(LINKS_FOLDER, path)) {
+    throw new HotsauceError('forbidden', 'Saved links change only in the Links app')
   }
   // Check-ins, their answers and replies change only in the Check-ins app (ARCHITECTURE §24.1).
   if (isAtOrUnder(path, CHECKINS_FOLDER) || isAtOrUnder(CHECKINS_FOLDER, path)) {

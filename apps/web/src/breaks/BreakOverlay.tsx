@@ -51,6 +51,7 @@ export function BreakOverlay() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
+        e.stopPropagation()
         breaks().skip()
         return
       }
@@ -75,7 +76,7 @@ export function BreakOverlay() {
       <div
         role="status"
         data-testid="break-warning"
-        className="break-fade-in fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-ash bg-paper-raised px-4 py-3 shadow-lg"
+        className="break-fade-in fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-1/2 z-[60] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-3 rounded-2xl border border-ash bg-paper-raised px-4 py-3 shadow-lg md:bottom-5"
       >
         <BreakScene animation={view.settings.animation} className="size-8 shrink-0" />
         <span className="text-sm text-ink">
@@ -85,7 +86,7 @@ export function BreakOverlay() {
           type="button"
           data-testid="break-start-now"
           onClick={() => breaks().startNow()}
-          className="rounded-full bg-ember px-3 py-1 text-xs font-medium text-paper hover:bg-ember-strong"
+          className="rounded-full bg-ember px-3 py-1 text-xs font-medium text-paper-raised hover:bg-ember-strong"
         >
           Start now
         </button>

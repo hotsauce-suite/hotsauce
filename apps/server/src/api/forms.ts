@@ -137,7 +137,9 @@ export function formRoutes(deps: Pick<AppDeps, 'forms' | 'chatRooms' | 'chatRead
         valid('param', z.object({ id: z.string().min(1).max(40) })),
         (c) => {
           adminOnly(c.get('principal'))
-          chatRooms.remove(c.req.valid('param').id)
+          const { id } = c.req.valid('param')
+          chatRooms.remove(id)
+          chatReader.store.drop(id)
           return c.body(null, 204)
         },
       )

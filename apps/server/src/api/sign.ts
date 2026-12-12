@@ -198,7 +198,16 @@ export function signLinkRoutes(deps: Pick<AppDeps, 'sign'>) {
       const now = Date.now()
       const hit = seen.get(ip)
       if (!hit || hit.until < now) {
-        if (seen.size > 10_000) seen.clear()
+        if (seen.size >= 10_000) {
+          for (const [k, v] of seen) {
+            if (v.until < now) seen.delete(k)
+          }
+          while (seen.size >= 10_000) {
+            const oldest = seen.keys().next().value
+            if (oldest === undefined) break
+            seen.delete(oldest)
+          }
+        }
         seen.set(ip, { count: 1, until: now + LINK_WINDOW_MS })
       } else if (++hit.count > LINK_REQUESTS) {
         throw new HotsauceError(

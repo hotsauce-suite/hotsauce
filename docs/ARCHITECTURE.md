@@ -808,7 +808,7 @@ The main window (`MainWindow.swift`, SwiftUI `NavigationSplitView` in Hotsauce's
 
 Opening the app while it runs (`applicationShouldHandleReopen`) shows the suite window. The setup window opens at launch until it has been closed once; it says what's missing in one line (microphone, Accessibility, the key tap, the connection) and names the connected account. The menu bar icon has a fixed autosave name (`HearthDictate`), starts near the right edge beside Control Center (`NSStatusItem Preferred Position HearthDictate` = 120 when unset) instead of the left end where a MacBook's notch hides new icons, can't be dragged out, and follows a Show in menu bar setting; when it is on but not on screen (occluded, off-screen, or not allowed in System Settings → Menu Bar) Settings and the setup window say so and link to the Menu Bar settings. Every 2 s the app re-checks the permissions, restarts or re-enables the key tap, updates the menu bar icon, and writes what it sees to `status.*` in its defaults (including `status.menuBarIconShown`) (`defaults read dev.hotsauce.dictate`) for diagnosis. If Accessibility is on but the tap still can't start, the window offers Quit and reopen. `Hearth.app/Contents/MacOS/Hotsauce --transcribe-file <path> [--literal] [--app-name N] [--app-bundle B] [--server URL]` runs the same upload with `HEARTH_DICTATE_TOKEN` (never the saved connection) and prints the JSON, for end-to-end tests.
 
-### 9.4.1 The suite window (0.2.0, plan `docs/plans/2026-11-11-mac-app.md`)
+### 9.4.1 The suite window (0.2.0)
 
 The app is a Dock app (`.regular`, no LSUIElement) whose main window (`SuiteWindow.swift`) is the whole web suite in a `WKWebView`: the default persistent `WKWebsiteDataStore`, so the Clerk session survives relaunch; `applicationNameForUserAgent` Safari's version string, so the user agent is exactly Safari's and Google's sign-in page accepts it. Closing the window hides it: the page keeps its session, a recording, and the reminders' calls. `SuiteRouter` (`DictateCore`, tested) decides each navigation: the server's origin stays in the window; a page elsewhere, clicked or not, goes to the default browser (iframes load where they are); mailto/tel go to their apps on a click; the app's own schemes (`hearth-dictate://connect` from the Dictate page, `hearth://`) come back to the app; every other scheme (`file:`, other apps') is refused. Sign-in hosts (`accounts.google.com`, `clerk.`/`accounts.` + the server's host, `*.clerk.accounts.dev`, `clerk.com`) never load in the window: they start the browser sign-in below. A new window on the suite loads in the main window. Downloads: a response WebKit can't show or marked `attachment` becomes a `WKDownload` to `~/Downloads` (`DownloadName.unique`, `name 2.ext`, never outside the folder); a click on `a[download]` with an http(s) href is caught by a user script and downloaded natively, because WebKit ignores the attribute on another origin's link (a clip's presigned storage URL). Uploads use the open panel; `alert`/`confirm`/`prompt` are sheets; camera and microphone requests from the server's origin are granted (macOS asks once per app; the camera entitlement and usage string are in the bundle), others are prompted. Menus: App (Settings… ⌘,, Dictate…), File (Close ⌘W), Edit, View (Reload ⌘R, zoom, full screen), Go (Back ⌘[, Forward ⌘], Home ⇧⌘H, the rail's apps on ⌘1–⌘5 from `Brand.railShortcuts`), Window. Opening a path while the page is on the suite uses `history.pushState` + `popstate`, so React Router changes route without reloading (an open recording survives); otherwise it loads the URL. A failed load shows a small page with Try again.
 
@@ -830,7 +830,7 @@ Server unit: WAV reading, Deepgram response mapping from `test/fixtures/deepgram
 
 ## 10. Hotsauce Clips
 
-An internal async screen recorder: record the screen with the camera in a bubble (or either alone), send the link, and whoever watches gets a transcript and speed control. Plan and the decisions behind it: `docs/plans/2026-11-10-clips.md`. Clips are not in Git: video and thumbnail go to the kept-audio store, metadata to its own SQLite file.
+An internal async screen recorder: record the screen with the camera in a bubble (or either alone), send the link, and whoever watches gets a transcript and speed control. Clips are not in Git: video and thumbnail go to the kept-audio store, metadata to its own SQLite file.
 
 ### 10.1 Server (`apps/server/src/clips/`)
 
@@ -1154,7 +1154,7 @@ Only the member's own brief exists on these routes; tokens work (writes carry `H
 
 ## 14. Hotsauce Notes
 
-A Google Keep-style board of quick notes and checklists (Nov 2026; plan `docs/plans/2026-11-12-notes.md`). Like Tasks (§12), git is the record: one note is one Markdown file, listed from the index. Format in `packages/format/src/notes.ts`, server in `apps/server/src/notes/`, routes in `api/notes.ts`, web in `apps/web/src/apps/notes/`.
+A Google Keep-style board of quick notes and checklists (Nov 2026). Like Tasks (§12), git is the record: one note is one Markdown file, listed from the index. Format in `packages/format/src/notes.ts`, server in `apps/server/src/notes/`, routes in `api/notes.ts`, web in `apps/web/src/apps/notes/`.
 
 ### 14.1 The file
 
@@ -1197,7 +1197,7 @@ Format (`notes.test.ts`): file round trip, checklist helpers, Keep mapping. Serv
 
 ## 15. Hotsauce Whiteboard
 
-An Excalidraw whiteboard inside Hotsauce (plan `docs/plans/2026-11-12-next-tools.md` §1; one person drawing at a time first, live drawing together second). Git is truth: **one board is one Markdown file**. The pure parts (file format, merge) are in `@hotsauce/format` (`packages/format/src/boards.ts`), shared by server and web; read that file, it is part of this contract.
+An Excalidraw whiteboard inside Hotsauce (one person drawing at a time first, live drawing together second). Git is truth: **one board is one Markdown file**. The pure parts (file format, merge) are in `@hotsauce/format` (`packages/format/src/boards.ts`), shared by server and web; read that file, it is part of this contract.
 
 ### 15.1 The file
 
@@ -1301,7 +1301,7 @@ When location is refused, the header offers **Allow location** and **Use a city*
 
 ## 17. People
 
-A light CRM nobody types into (plan `docs/plans/2026-11-12-next-tools.md` §3). Rail item "People", `/people`, no sidebar, not on the default phone bar.
+A light CRM nobody types into. Rail item "People", `/people`, no sidebar, not on the default phone bar.
 
 ### 17.1 Who is a person
 
@@ -1339,7 +1339,7 @@ Live drawing together (W8: one WebSocket room per board relaying scene updates, 
 
 ## 18. Hotsauce Files
 
-Team files and attachments, beside Google Drive rather than in place of it (plan `docs/plans/2026-11-12-files.md`). Bytes live in the object store; Git keeps one small pointer per file, so "delete the SQLite file and reindex" rebuilds the whole listing. The pure parts are in `@hotsauce/format` (`packages/format/src/files.ts`); the server is `apps/server/src/files/` and `api/drive.ts`; the web app is `apps/web/src/apps/files/` and `components/FilePicker.tsx`.
+Team files and attachments, beside Google Drive rather than in place of it. Bytes live in the object store; Git keeps one small pointer per file, so "delete the SQLite file and reindex" rebuilds the whole listing. The pure parts are in `@hotsauce/format` (`packages/format/src/files.ts`); the server is `apps/server/src/files/` and `api/drive.ts`; the web app is `apps/web/src/apps/files/` and `components/FilePicker.tsx`.
 
 ### 18.1 The pointer
 
@@ -1412,7 +1412,7 @@ For things that are shared for a while and then only take up room, such as a scr
 
 ## 19. Booking links (Scheduling)
 
-Personal booking links inside Meetings (plan `docs/plans/2026-11-12-next-tools.md` §4). Not its own rail icon: Meetings → "Booking links". The pure slot math and file schema are in `@hotsauce/format` (`packages/format/src/booking.ts`); the server is `apps/server/src/scheduling/` and `api/booking.ts`; the web app is `apps/web/src/apps/meetings/booking/` and the public page `/book/<handle>/<slug>`.
+Personal booking links inside Meetings. Not its own rail icon: Meetings → "Booking links". The pure slot math and file schema are in `@hotsauce/format` (`packages/format/src/booking.ts`); the server is `apps/server/src/scheduling/` and `api/booking.ts`; the web app is `apps/web/src/apps/meetings/booking/` and the public page `/book/<handle>/<slug>`.
 
 ### 19.1 A link is a file
 
@@ -1450,7 +1450,7 @@ Public (`/api/book/`, no session):
 `packages/format/src/booking.test.ts` (S1), `test/integration/booking.test.ts` (S2–S8), `e2e/booking.spec.ts` (S9).
 ## 20. Share pages: read-only links and published pages
 
-Pick 2 of the directory picks (plan `docs/plans/2026-11-12-share-pages.md`). Server `apps/server/src/shares/` and `pages/`, routes `api/shares.ts` and `api/pages.ts`, MCP `mcp/tools/pages.ts`; web `routes/SharedLinkRoute.tsx`, `components/ReadOnlyLink.tsx`, `components/PageFrame.tsx`, `apps/pages/`, `routes/org/LinkSharingSection.tsx`.
+Pick 2 of the directory picks. Server `apps/server/src/shares/` and `pages/`, routes `api/shares.ts` and `api/pages.ts`, MCP `mcp/tools/pages.ts`; web `routes/SharedLinkRoute.tsx`, `components/ReadOnlyLink.tsx`, `components/PageFrame.tsx`, `apps/pages/`, `routes/org/LinkSharingSection.tsx`.
 
 ### 20.1 Read-only links
 
@@ -1485,7 +1485,7 @@ Plan and decisions: `docs/PLAN-outside-links.md`. Code: `shares/links.ts` (`Link
 
 ## 21. Hotsauce Forms
 
-Pick 3 of the directory picks (plan `docs/plans/2026-11-12-forms.md`). Written fresh: the good open-source form builders are AGPL and were looked at only. The pure parts are in `@hotsauce/format` (`packages/format/src/forms.ts`); the server is `apps/server/src/forms/` and `api/forms.ts`; the web app is `apps/web/src/apps/forms/` (rail app, no sidebar, not on the default phone bar) and the fill page `/f/<link>`.
+Pick 3 of the directory picks. Written fresh: the good open-source form builders are AGPL and were looked at only. The pure parts are in `@hotsauce/format` (`packages/format/src/forms.ts`); the server is `apps/server/src/forms/` and `api/forms.ts`; the web app is `apps/web/src/apps/forms/` (rail app, no sidebar, not on the default phone bar) and the fill page `/f/<link>`.
 
 ### 21.1 Files
 

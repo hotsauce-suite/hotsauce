@@ -24,7 +24,19 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     /// The level (0…1) of each block as it arrives, on the main thread.
     var onLevel: ((Float) -> Void)?
     /// Each block of converted 16 kHz samples as it is ready, on the capture queue (for streaming).
-    var onSamples: (([Int16]) -> Void)?
+    private var _onSamples: (([Int16]) -> Void)?
+    var onSamples: (([Int16]) -> Void)? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _onSamples
+        }
+        set {
+            lock.lock()
+            _onSamples = newValue
+            lock.unlock()
+        }
+    }
     /// The mic is on: the recording's first block arrived (it may still be quiet), with the name
     /// of the mic that sent it. On the main thread, once per recording.
     var onFirstAudio: ((String) -> Void)?
@@ -112,7 +124,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
             heardFirst = true
             toldNoAudio = false
             // The half second before the press goes to the stream first, ahead of any live block.
-            if !samples.isEmpty { onSamples?(samples) }
+            if !samples.isEmpty { _onSamples?(samples) }
             let name = deviceName
             let output = activeOutput
             lock.unlock()
@@ -203,7 +215,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         activeOutput = nil
         let tail = resampler?.finish() ?? []
         resampler = nil
-        onSamples?(tail)
+        _onSamples?(tail)
         samples.append(contentsOf: tail)
         let out = samples
         samples = []
@@ -285,7 +297,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         samples.append(contentsOf: converted)
         peak = max(peak, level)
         // Under the lock, so the stream gets blocks in order and none after `stop`'s tail.
-        onSamples?(converted)
+        _onSamples?(converted)
         let first = !heardFirst
         heardFirst = true
         let name = deviceName

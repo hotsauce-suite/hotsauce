@@ -93,6 +93,28 @@ function rejected(name: string, status: number): string {
   return `${name} answered ${status}; try again`
 }
 
+function blockedInternalHost(rawUrl: string): string | null {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    return 'That isn’t a valid web address'
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return 'The address must start with https:// or http://'
+  }
+  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  if (
+    host === 'state.hotsauce' ||
+    host.endsWith('.state.hotsauce') ||
+    host === '169.254.169.254' ||
+    host === 'metadata.google.internal'
+  ) {
+    return 'That address is reserved for the server itself'
+  }
+  return null
+}
+
 /** Forgejo: the token can see the organization (GET /api/v1/orgs/:org). */
 export async function testForgejo(
   url: string,
@@ -104,6 +126,8 @@ export async function testForgejo(
   if (!org.trim()) return { ok: false, message: 'Enter the Forgejo organization first' }
   if (!token) return { ok: false, message: 'Paste a token first' }
   const base = url.trim().replace(/\/+$/, '')
+  const blocked = blockedInternalHost(base)
+  if (blocked) return { ok: false, message: blocked }
   try {
     const res = await fetchImpl(`${base}/api/v1/orgs/${encodeURIComponent(org.trim())}`, {
       headers: { Authorization: `token ${token}`, Accept: 'application/json' },
@@ -139,6 +163,8 @@ export async function testStorage(
   const endpoint =
     opts.endpoint.trim() || (opts.accountId.trim() ? r2Endpoint(opts.accountId.trim()) : '')
   if (!endpoint) return { ok: false, message: 'Enter the account ID (R2) or endpoint first' }
+  const blocked = blockedInternalHost(endpoint)
+  if (blocked) return { ok: false, message: blocked }
   if (!opts.accessKeyId.trim() || !opts.bucket.trim()) {
     return { ok: false, message: 'Enter the access key ID and bucket first' }
   }

@@ -84,7 +84,7 @@ export function FieldBox({
     if (field.type === 'text') {
       return (
         <input
-          className="absolute rounded-sm bg-ember-wash/70 px-1 text-[clamp(8px,1.4vw,14px)] text-ink outline-none ring-2 ring-ember focus:bg-white"
+          className="absolute rounded-sm bg-ember-wash/70 px-1 text-[clamp(8px,1.4vw,14px)] text-[#2a221d] placeholder:text-[#786a5e] outline-none ring-2 ring-ember focus:bg-white"
           style={style}
           value={value?.value ?? ''}
           maxLength={5000}
@@ -98,7 +98,7 @@ export function FieldBox({
     if (field.type === 'date') {
       return (
         <span
-          className="absolute flex items-center justify-center overflow-hidden rounded-sm bg-paper-sunk/80 text-ink-soft ring-1 ring-ash-strong"
+          className="absolute flex items-center justify-center overflow-hidden rounded-sm bg-[#e8ddcf]/90 text-[#5b4e44] ring-1 ring-ash-strong"
           style={style}
           data-testid={`sign-field-${field.id}`}
         >
@@ -112,7 +112,7 @@ export function FieldBox({
     return (
       <button
         type="button"
-        className={`absolute flex items-center justify-center overflow-hidden rounded-sm text-[clamp(8px,1.4vw,14px)] ring-2 ${filled ? 'bg-white/80 ring-ash-strong' : 'animate-pulse bg-ember-wash/80 ring-ember'}`}
+        className={`absolute flex items-center justify-center overflow-hidden rounded-sm text-[clamp(8px,1.4vw,14px)] text-[#2a221d] ring-2 ${filled ? 'bg-white/80 ring-ash-strong' : 'motion-safe:animate-pulse bg-ember-wash/80 ring-ember'}`}
         style={style}
         onClick={onFill}
         aria-label={`${FIELD_LABEL[field.type]}${filled ? ', filled' : ''}`}
@@ -127,7 +127,7 @@ export function FieldBox({
         ) : value?.value ? (
           <FitLine text={value.value} script />
         ) : (
-          <span className="font-medium text-ink">{FIELD_LABEL[field.type]}</span>
+          <span className="font-medium text-[#2a221d]">{FIELD_LABEL[field.type]}</span>
         )}
       </button>
     )
@@ -135,7 +135,7 @@ export function FieldBox({
 
   return (
     <div
-      className={`absolute flex select-none items-center justify-center rounded-sm border text-[clamp(7px,1.2vw,12px)] ${editable ? 'cursor-move touch-none' : ''} ${selected ? 'border-ember bg-ember-wash/80 text-ink' : 'border-ember/60 bg-ember-wash/50 text-ink-soft'}`}
+      className={`absolute flex select-none items-center justify-center rounded-sm border text-[clamp(7px,1.2vw,12px)] ${editable ? 'cursor-move touch-none' : ''} ${selected ? 'border-ember bg-ember-wash/80 text-[#2a221d]' : 'border-ember/60 bg-ember-wash/50 text-[#5b4e44]'}`}
       style={style}
       onPointerDown={drag('move')}
       data-testid={`sign-field-${field.id}`}

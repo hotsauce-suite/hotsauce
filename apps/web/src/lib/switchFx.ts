@@ -133,6 +133,17 @@ export function drawRipple(x: number, y: number, doc: Document = document): HTML
 }
 
 let context: AudioContext | null = null
+let audioUnlocked = false
+let suspendTimer: ReturnType<typeof setTimeout> | null = null
+const IDLE_SUSPEND_MS = 5_000
+
+function scheduleSuspend(): void {
+  if (suspendTimer) clearTimeout(suspendTimer)
+  suspendTimer = setTimeout(() => {
+    suspendTimer = null
+    if (context && context.state === 'running') void context.suspend().catch(() => {})
+  }, IDLE_SUSPEND_MS)
+}
 
 /** The page's one audio context, shared by the tick and the Easter eggs' sizzle. */
 export function audioContext(): AudioContext | null {
@@ -152,7 +163,10 @@ export function audioContext(): AudioContext | null {
 export function unlockAudio(): void {
   try {
     const ctx = audioContext()
-    if (!ctx || ctx.state === 'running') return
+    if (!ctx) return
+    audioUnlocked = true
+    scheduleSuspend()
+    if (ctx.state === 'running') return
     void ctx.resume()
     const buffer = ctx.createBuffer(1, 1, 22050)
     const source = ctx.createBufferSource()
@@ -169,7 +183,11 @@ export function unlockAudio(): void {
 export function playTick(): void {
   try {
     const ctx = audioContext()
-    if (!ctx || ctx.state !== 'running') return
+    if (!ctx) return
+    if (ctx.state !== 'running') {
+      if (!audioUnlocked) return
+      void ctx.resume()
+    }
     const now = ctx.currentTime
     const osc = ctx.createOscillator()
     const gain = ctx.createGain()
@@ -182,6 +200,7 @@ export function playTick(): void {
     osc.connect(gain).connect(ctx.destination)
     osc.start(now)
     osc.stop(now + 0.1)
+    scheduleSuspend()
   } catch {
     // No audio here: the switch is silent.
   }

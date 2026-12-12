@@ -62,6 +62,7 @@ export function dialogOpen(doc: Document = document): boolean {
 /** Why the page can't reload now, or null when it can. */
 export function reloadBlocker(opts: {
   recordingMeeting: boolean
+  playingMusic?: boolean
   win?: Window
   doc?: Document
 }): 'meeting' | 'busy' | 'typing' | 'dialog' | 'watching' | 'guarded' | null {
@@ -69,7 +70,7 @@ export function reloadBlocker(opts: {
   if (leaveGuarded()) return 'busy'
   if (holdsTyping(opts.doc)) return 'typing'
   if (dialogOpen(opts.doc)) return 'dialog'
-  if (watching(opts.doc)) return 'watching'
+  if (opts.playingMusic || watching(opts.doc)) return 'watching'
   // Last: the page's own leave handlers, asked the way the browser asks them. Some have side
   // effects (a dirty doc writes its draft; a board closes an open text edit), so only once
   // nothing cheaper has already said no.

@@ -139,6 +139,10 @@ jobs:
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           security find-identity -p codesigning | grep -q '"Hotsauce Release Signing"' \
             || { echo "::error::The secret doesn't hold \"Hotsauce Release Signing\""; exit 1; }
+      - name: Test
+        if: steps.plan.outputs.build_it == 'true'
+        working-directory: apps/dictate-mac
+        run: swift test
       - name: Install dmgbuild's runner
         if: steps.plan.outputs.build_it == 'true'
         run: brew install uv

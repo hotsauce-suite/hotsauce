@@ -23,7 +23,7 @@ struct HomeView: View {
         .onAppear {
             listener.onKeyRefused = {
                 account.forget()
-                listener.stop(reason: "This iPhone was disconnected. Connect again to dictate.")
+                listener.forgetAccount(reason: "This iPhone was disconnected. Connect again to dictate.")
             }
         }
     }
@@ -197,7 +197,7 @@ struct ConnectedView: View {
             Section {
                 LabeledContent("Server", value: account.server?.host ?? "")
                 Button("Disconnect", role: .destructive) {
-                    listener.stop()
+                    listener.forgetAccount()
                     Task { await account.disconnect() }
                 }
             } footer: {

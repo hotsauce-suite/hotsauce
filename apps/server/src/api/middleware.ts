@@ -96,6 +96,49 @@ function isPublic(path: string): boolean {
 // or the Git host is down. Neither should cost them the team space.
 const TEAM_ONLY: ReadonlySet<ErrorCode> = new Set(['forbidden', 'host_error', 'push_failed'])
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+/**
+ * Blocks cross-site state-changing browser requests carrying ambient cookies (CSRF defense in
+ * depth alongside SameSite). Requests authenticated with an explicit bearer/dev header or hitting
+ * public/webhook/form-fill routes are exempt.
+ */
+export function guardOrigin(deps: Pick<AppDeps, 'config'>) {
+  let publicOrigin: string | null = null
+  try {
+    publicOrigin = new URL(deps.config.PUBLIC_URL).origin
+  } catch {
+    publicOrigin = null
+  }
+  return createMiddleware<AppEnv>(async (c, next) => {
+    if (SAFE_METHODS.has(c.req.method)) return next()
+    if (isPublic(c.req.path) || c.req.path.startsWith(FORM_FILL_PREFIX)) return next()
+    if (c.req.header('authorization') || c.req.header('x-hearth-dev-user')) return next()
+    const fetchSite = c.req.header('sec-fetch-site')?.toLowerCase()
+    if (fetchSite === 'cross-site') {
+      throw new HotsauceError('forbidden', 'Cross-site requests are not allowed')
+    }
+    const origin = c.req.header('origin')
+    if (origin) {
+      let reqOrigin: string | null = null
+      try {
+        reqOrigin = new URL(c.req.url).origin
+      } catch {
+        reqOrigin = null
+      }
+      const host = c.req.header('host')?.trim()
+      const allowed =
+        origin === publicOrigin ||
+        origin === reqOrigin ||
+        (host !== undefined && (origin === `https://${host}` || origin === `http://${host}`))
+      if (!allowed) {
+        throw new HotsauceError('forbidden', 'Cross-site requests are not allowed')
+      }
+    }
+    return next()
+  })
+}
+
 /**
  * Authenticates every other `/api` request and provisions the member's personal space on their
  * first one (a no-op afterwards). If that fails, the member carries on with the team space alone.

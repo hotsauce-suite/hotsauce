@@ -1,6 +1,8 @@
 // The first-run tour's stops (docs/PLAN-tour-and-101.md T2, T4): one list, in order, each pointing
 // at a control by its test id. The welcome card (stop 1) is the tour's own pop-up, not in here.
 
+import { product } from '../brand/product'
+
 export interface TourContext {
   /** The workspace's name ("Acme"), or the product's when it has none. */
   name: string
@@ -90,7 +92,7 @@ export function tourStops({ name, mac }: TourContext): TourStop[] {
       id: 'menu',
       target: 'account-menu',
       title: 'Your menu',
-      body: `Light or dark, music and Settings live here; Help and feedback opens shortcuts, What’s new and this tour again. Settings → Hotsauce 101 shows what every app is for.${
+      body: `Light or dark, music and Settings live here; Help and feedback opens shortcuts, What’s new and this tour again. Settings → ${product()} 101 shows what every app is for.${
         mac ? ' This Mac has its own page in Settings.' : ''
       }`,
     },

@@ -19,6 +19,9 @@ final class CallDetector {
     private var callApp: String?
     private var timer: Timer?
     private let offer = CallOffer()
+    /// Serial background queue for Core Audio and Accessibility IPC so slow browsers never stall UI.
+    private let probeQueue = DispatchQueue(label: "dev.hotsauce.dictate.calls", qos: .utility)
+    private var probing = false
     /// Every second, so a call is offered about as soon as it takes the mic.
     private static let tick: TimeInterval = 1
 
@@ -41,9 +44,27 @@ final class CallDetector {
             offer.hide()
             return
         }
+        guard !probing else { return }
+        probing = true
         // Until a call has started, a browser's window titles are read fresh, so a Meet tab
         // that just opened is recognised on the tick its mic starts.
-        let call = Self.callUsingMic(Self.micUsers(), fresh: !watch.isInCall)
+        let fresh = !watch.isInCall
+        probeQueue.async { [weak self] in
+            let call = Self.callUsingMic(Self.micUsers(), fresh: fresh)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.probing = false
+                self.apply(call)
+            }
+        }
+    }
+
+    private func apply(_ call: (name: String, sure: Bool)?) {
+        guard isEnabled() else {
+            watch = CallWatch()
+            offer.hide()
+            return
+        }
         let action = watch.update(micApp: call?.name, recording: suite.recordingMeetingSession, now: Date(), sure: call?.sure ?? false)
         switch action {
         case .offerNotes(let name):
@@ -126,13 +147,13 @@ final class CallDetector {
     // MARK: Core Audio
 
     /// A process using the microphone, as Core Audio reports it.
-    struct MicUser {
+    struct MicUser: Sendable {
         let pid: pid_t
         let bundleID: String?
     }
 
     /// Every process with its input running.
-    static func micUsers() -> [MicUser] {
+    nonisolated static func micUsers() -> [MicUser] {
         processObjects().compactMap { process in
             guard (uint32(process, kAudioProcessPropertyIsRunningInput) ?? 0) != 0 else { return nil }
             let pid = pid_t(bitPattern: uint32(process, kAudioProcessPropertyPID) ?? 0)
@@ -141,14 +162,14 @@ final class CallDetector {
     }
 
     /// The name of another app in `users` (one Core Audio snapshot) that could be on a call, or nil.
-    static func callAppUsingMic(_ users: [MicUser]) -> String? {
+    nonisolated static func callAppUsingMic(_ users: [MicUser]) -> String? {
         callUsingMic(users, fresh: false)?.name
     }
 
     /// The call in `users`, and whether it surely is one: a call app, or a browser whose window
     /// shows a call service. A browser on some other site is a call only once it has held the mic
     /// for a few seconds. A sure call comes first when several apps hold the mic.
-    static func callUsingMic(_ users: [MicUser], fresh: Bool) -> (name: String, sure: Bool)? {
+    nonisolated static func callUsingMic(_ users: [MicUser], fresh: Bool) -> (name: String, sure: Bool)? {
         let own = Bundle.main.bundleIdentifier
         let ownPID = ProcessInfo.processInfo.processIdentifier
         var unsure: String?
@@ -166,11 +187,11 @@ final class CallDetector {
 
     /// The app with a Dock icon behind a process (itself, or the app a helper belongs to). Drivers,
     /// agents and background services have none and never count as a call.
-    static func appName(of user: MicUser) -> String? {
+    nonisolated static func appName(of user: MicUser) -> String? {
         call(of: user, fresh: false)?.name
     }
 
-    private static func call(of user: MicUser, fresh: Bool) -> (name: String, sure: Bool)? {
+    nonisolated private static func call(of user: MicUser, fresh: Bool) -> (name: String, sure: Bool)? {
         // FaceTime and iPhone calls: the audio runs in a background service, not the FaceTime app.
         if user.bundleID == "com.apple.avconferenced" { return ("FaceTime", true) }
         var candidates: [NSRunningApplication] = []
@@ -188,18 +209,26 @@ final class CallDetector {
 
     /// The titles of an app's windows (each browser window shows its front tab's title), read
     /// through Accessibility, which Dictate already has. Without it: none, and the browser's name.
-    static func windowTitles(of pid: pid_t, fresh: Bool = false) -> [String] {
-        // During a call, read at most every 30 s per app: detection runs every second on the main
-        // thread, and a busy browser can be slow to answer. Before one, `fresh` reads every time.
-        if !fresh, let cached = titleCache, cached.pid == pid, Date().timeIntervalSince(cached.at) < 30 { return cached.titles }
+    nonisolated static func windowTitles(of pid: pid_t, fresh: Bool = false) -> [String] {
+        // During a call, read at most every 30 s per app: a busy browser can be slow to answer.
+        // Before one, `fresh` reads every time (on probeQueue, off the main thread).
+        titleCacheLock.lock()
+        if !fresh, let cached = titleCache, cached.pid == pid, Date().timeIntervalSince(cached.at) < 30 {
+            titleCacheLock.unlock()
+            return cached.titles
+        }
+        titleCacheLock.unlock()
         let titles = readWindowTitles(of: pid)
+        titleCacheLock.lock()
         titleCache = (pid, Date(), titles)
+        titleCacheLock.unlock()
         return titles
     }
 
-    private static var titleCache: (pid: pid_t, at: Date, titles: [String])?
+    nonisolated(unsafe) private static var titleCache: (pid: pid_t, at: Date, titles: [String])?
+    private static let titleCacheLock = NSLock()
 
-    private static func readWindowTitles(of pid: pid_t) -> [String] {
+    nonisolated private static func readWindowTitles(of pid: pid_t) -> [String] {
         guard AXIsProcessTrusted() else { return [] }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
@@ -214,11 +243,11 @@ final class CallDetector {
         }
     }
 
-    private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+    nonisolated private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     }
 
-    private static func processObjects() -> [AudioObjectID] {
+    nonisolated private static func processObjects() -> [AudioObjectID] {
         var address = address(kAudioHardwarePropertyProcessObjectList)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr, size > 0 else { return [] }
@@ -227,14 +256,14 @@ final class CallDetector {
         return ids
     }
 
-    private static func uint32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32? {
+    nonisolated private static func uint32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32? {
         var address = address(selector)
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
         return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : nil
     }
 
-    private static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+    nonisolated private static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
         var address = address(selector)
         var value: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)

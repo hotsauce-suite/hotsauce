@@ -379,7 +379,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   const chatRooms = new ChatRooms({
     dataDir: config.DATA_DIR,
     ...(overrides.chatFetch
-      ? { fetch: overrides.chatFetch, resolve: async () => ['203.0.113.10'] }
+      ? { fetch: overrides.chatFetch, resolve: async () => ['93.184.216.34'] }
       : {}),
   })
   // Chat as context (docs/PLAN-chat-context.md): a copy of the rooms an admin lets Hotsauce read.
@@ -387,7 +387,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     rooms: chatRooms,
     store: new ChatStore(path.join(config.DATA_DIR, 'chat.sqlite')),
     ...(overrides.chatFetch
-      ? { fetch: overrides.chatFetch, resolve: async () => ['203.0.113.10'] }
+      ? { fetch: overrides.chatFetch, resolve: async () => ['93.184.216.34'] }
       : {}),
     intervalMs: config.CHAT_READ_INTERVAL_MS,
     threadDays: config.CHAT_THREAD_DAYS,

@@ -30,6 +30,9 @@ const SKIP_DIRS = new Set([
   'lost+found',
   'clips/uploads',
   'clips/work',
+  'clips/compose',
+  'clips/edit',
+  'downloads',
   'file-uploads',
 ])
 const ASIDE = '.before-restore-'
@@ -152,6 +155,7 @@ export async function createSnapshot(
       if (await isSqlite(rel, from)) {
         const db = new Database(from, { readonly: true, fileMustExist: true })
         try {
+          db.pragma('busy_timeout = 5000')
           await db.backup(to)
         } finally {
           db.close()

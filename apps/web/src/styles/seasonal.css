@@ -7,7 +7,7 @@
   --frost: rgb(96 140 186 / 0.75);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme="light"]):not([data-scheme="light"]) {
     --frost: rgb(214 232 255 / 0.7);
   }
 }
@@ -56,7 +56,7 @@
   position: fixed;
   inset: 0 0 auto;
   height: 22px;
-  z-index: 60;
+  z-index: 35;
   pointer-events: none;
   color: var(--ash-strong);
 }

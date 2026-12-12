@@ -87,12 +87,12 @@ describe('Meetings sidebar folders (R8)', () => {
       expect(router.state.location.pathname).toBe('/meetings/folder/ada/Acme%20Corp'),
     )
 
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     await user.click(within(section).getAllByTestId('meeting-folder-menu')[0] as HTMLElement)
     await user.click(await screen.findByTestId('remove-folder'))
-    expect(window.confirm).toHaveBeenCalledWith(
+    expect(await screen.findByTestId('confirm-dialog-message')).toHaveTextContent(
       'Remove the folder Acme Corp? Its 2 meetings go back to All meetings.',
     )
+    await user.click(screen.getByTestId('confirm-dialog-confirm'))
     await waitFor(() =>
       expect(
         within(section)

@@ -1,5 +1,6 @@
-import { type ReactNode, useEffect, useId, useRef } from 'react'
+import { type ReactNode, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { useFocusTrap } from './focusTrap'
 import { Icon } from './Icon'
 
 interface DialogProps {
@@ -26,32 +27,8 @@ export function Dialog({
 }: DialogProps) {
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
 
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    // Not the buttons at the top right (×, a file's ⋯ More): focus starts on what the pop-up is for.
-    const first = [
-      ...(panel.current?.querySelectorAll<HTMLElement>(
-        'input, textarea, button:not([data-dialog-close]), [href], [tabindex]:not([tabindex="-1"])',
-      ) ?? []),
-    ].find((el) => !el.closest('[data-dialog-actions]'))
-    // Nothing to focus (a sheet of text): focus the panel, so keys and Tab stay inside it.
-    ;(first ?? panel.current)?.focus()
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      // Only the top pop-up closes (a Rename opened from a file's pop-up), not the one under it.
-      const open = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
-      if (open[open.length - 1] !== panel.current) return
-      onCloseRef.current()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      previous?.focus?.()
-    }
-  }, [])
+  useFocusTrap(panel, { onEscape: closable ? onClose : undefined })
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 pt-[8vh]">
@@ -61,7 +38,7 @@ export function Dialog({
         tabIndex={-1}
         data-dialog-close
         className="fixed inset-0 cursor-default bg-paper-sunk/60 backdrop-blur-[2px]"
-        onClick={onClose}
+        onClick={closable ? onClose : undefined}
       />
       <div
         ref={panel}

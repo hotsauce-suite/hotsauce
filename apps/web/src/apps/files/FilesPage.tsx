@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMatches, useNavigate, useParams, useSearchParams } from 'react-router'
 import { type DriveFile, type FolderListing, filesApi, formatBytes } from '../../api/files'
 import { signApi } from '../../api/sign'
@@ -21,10 +21,12 @@ import { useOnline } from '../../lib/connection'
 import { useSession } from '../../state/session'
 import { MeetingsPageHeader, primaryButton, secondaryButton } from '../meetings/components/common'
 import { filesBus } from './bus'
-import { isPdfFile, type PdfTab, PdfTools } from './PdfTools'
 import { FilePreview } from './Preview'
+import { isPdfFile, type PdfTab } from './pdfTypes'
 import type { FilesRouteKind } from './routes'
 import { clearFinishedUploads, startUploads, useUploads } from './uploads'
+
+const PdfTools = lazy(() => import('./PdfTools').then((m) => ({ default: m.PdfTools })))
 
 function useKind(): FilesRouteKind {
   const matches = useMatches()
@@ -558,18 +560,20 @@ export default function FilesPage() {
       ) : null}
 
       {dialog?.kind === 'pdf-tools' ? (
-        <PdfTools
-          key={dialog.file.id}
-          file={dialog.file}
-          initialTab={dialog.tab}
-          withFiles={dialog.with}
-          onClose={() => setDialog(null)}
-          onOpen={(f) => {
-            setDialog(null)
-            setTick((n) => n + 1)
-            openFile(f)
-          }}
-        />
+        <Suspense fallback={null}>
+          <PdfTools
+            key={dialog.file.id}
+            file={dialog.file}
+            initialTab={dialog.tab}
+            withFiles={dialog.with}
+            onClose={() => setDialog(null)}
+            onOpen={(f) => {
+              setDialog(null)
+              setTick((n) => n + 1)
+              openFile(f)
+            }}
+          />
+        </Suspense>
       ) : null}
       {dialog?.kind === 'new-folder' ? (
         <NameDialog

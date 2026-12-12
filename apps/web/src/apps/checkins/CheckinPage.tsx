@@ -10,6 +10,7 @@ import { HotsauceApiError } from '../../api/client'
 import { hotsauceSocket } from '../../api/ws'
 import { product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
+import { useConfirm } from '../../components/ConfirmDialog'
 import { Dialog } from '../../components/Dialog'
 import { DictateButton } from '../../components/DictateButton'
 import { Icon } from '../../components/Icon'
@@ -36,6 +37,7 @@ export default function CheckinPage() {
   const [settings, setSettings] = useState(false)
   const [busy, setBusy] = useState(false)
   const { compact } = useShell()
+  const { confirm, dialog: confirmDialog } = useConfirm()
 
   const asked = useRef(0)
   const load = useCallback(async () => {
@@ -84,7 +86,14 @@ export default function CheckinPage() {
   }
 
   const remove = async () => {
-    if (!view || !window.confirm('Delete this check-in and all its answers?')) return
+    if (!view) return
+    const ok = await confirm({
+      title: 'Delete this check-in?',
+      message: 'All of its answers will be deleted.',
+      confirmLabel: 'Delete',
+      danger: true,
+    })
+    if (!ok) return
     try {
       await checkinsApi.remove(view.id)
       navigate('/checkins')
@@ -245,6 +254,7 @@ export default function CheckinPage() {
           />
         </Dialog>
       ) : null}
+      {confirmDialog}
     </>
   )
 }

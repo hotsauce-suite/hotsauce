@@ -895,7 +895,7 @@ function FaceButton({ name, email }: { name: string | undefined; email: string |
       <MemberFace name={name} email={email} photo={session.me?.photo} className="size-9 text-xs" />
       <span
         aria-hidden="true"
-        className="absolute inset-0 grid place-items-center rounded-full bg-ink/55 text-paper-raised opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+        className="absolute inset-0 grid place-items-center rounded-full bg-ink/55 text-paper-raised opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
       >
         <Icon name="image" className="size-4" />
       </span>

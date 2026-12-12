@@ -13,6 +13,16 @@ import work.hotsauce.app.widget.RefreshWorker
 class ConnectActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
         val store = ServerStore(this)
         val state = intent?.getStringExtra("state")
         val token = intent?.getStringExtra("token")

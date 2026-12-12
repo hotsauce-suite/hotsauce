@@ -74,6 +74,39 @@ export function forgetMember(): void {
   }
 }
 
+const SESSION_DATA_PREFIXES = [
+  'hotsauce.draft:',
+  'hearth.draft:',
+  'hotsauce.comment-draft:',
+  'hearth.meeting-notes:',
+]
+const SESSION_DATA_KEYS = ['hotsauce.space', 'hotsauce.weather.place']
+
+/**
+ * Removes member-private browser drafts, preferences and offline audio buffers on explicit
+ * sign-out so another person using the same browser cannot read them.
+ */
+export function clearBrowserSessionData(): void {
+  try {
+    const keys: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (!k) continue
+      if (SESSION_DATA_KEYS.includes(k) || SESSION_DATA_PREFIXES.some((p) => k.startsWith(p))) {
+        keys.push(k)
+      }
+    }
+    for (const k of keys) localStorage.removeItem(k)
+  } catch {
+    // Storage unavailable.
+  }
+  try {
+    if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('hearth-meetings-audio')
+  } catch {
+    // IndexedDB unavailable.
+  }
+}
+
 /** What the app knows about the member while it can't ask the server: the Team space only. */
 export function offlineMe(member: RememberedMember): Me {
   return {

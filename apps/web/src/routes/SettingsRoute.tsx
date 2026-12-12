@@ -14,6 +14,7 @@ import { AndroidAppCard } from '../components/AndroidApp'
 import { AppearanceSettings } from '../components/AppearanceSettings'
 import { useSignOut } from '../components/AppRail'
 import type { ShellContext } from '../components/AppShell'
+import { useConfirm } from '../components/ConfirmDialog'
 import { ConnectedApps } from '../components/ConnectedApps'
 import { Icon } from '../components/Icon'
 import { InstallButton, InstallSheet } from '../components/InstallBar'
@@ -112,6 +113,7 @@ function AiToolsSection() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<(AccessToken & { token: string }) | null>(null)
+  const { confirm, dialog: confirmDialog } = useConfirm()
 
   const load = useCallback(() => {
     tokensApi.list().then(setTokens, (err: unknown) => setError(messageOf(err)))
@@ -136,7 +138,13 @@ function AiToolsSection() {
   }
 
   const revoke = async (token: AccessToken) => {
-    if (!window.confirm(`Revoke “${token.name}”? Anything using it stops working at once.`)) return
+    const ok = await confirm({
+      title: `Revoke “${token.name}”?`,
+      message: 'Anything using this token stops working at once.',
+      confirmLabel: 'Revoke',
+      danger: true,
+    })
+    if (!ok) return
     setError(null)
     try {
       await tokensApi.revoke(token.id)
@@ -258,6 +266,7 @@ function AiToolsSection() {
           )}
         </SettingsBlock>
       </SettingsCard>
+      {confirmDialog}
     </section>
   )
 }

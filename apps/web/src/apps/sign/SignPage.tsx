@@ -71,12 +71,12 @@ export default function SignPage() {
             ]}
             tab={tab}
             onTab={(t) => setTab(t as Tab)}
-            tabsLabel="Which envelopes"
-            search={{ value: q, onChange: setQ, label: 'Search envelopes', testId: 'sign-search' }}
+            tabsLabel="Which documents"
+            search={{ value: q, onChange: setQ, label: 'Search documents', testId: 'sign-search' }}
           />
           <ListPanel tab={tab}>
             {list.failed ? (
-              <LoadError things="envelopes" onRetry={list.reload} className="mb-4" />
+              <LoadError things="documents" onRetry={list.reload} className="mb-4" />
             ) : null}
             {!list.failed && envelopes && envelopes.length === 0 ? (
               <EmptyState icon="sign" title="Nothing sent for signature yet" testId="sign-empty">
@@ -86,7 +86,7 @@ export default function SignPage() {
             ) : null}
             {!list.failed && envelopes && envelopes.length > 0 && shown?.length === 0 ? (
               <EmptyState icon="sign" title="None match that" testId="sign-no-match">
-                Search looks at envelope and PDF names.
+                Search looks at document and PDF names.
               </EmptyState>
             ) : null}
             <ListCard data-testid="sign-list">

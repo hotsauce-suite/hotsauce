@@ -8,6 +8,7 @@ export const STATE_HOST = 'state.hotsauce'
 export function containerEnv(
   env: Record<string, unknown>,
   publicUrl: string | null,
+  stateToken?: string | null,
 ): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [k, v] of Object.entries(env)) {
@@ -15,6 +16,7 @@ export function containerEnv(
   }
   out.HOTSAUCE_PLATFORM = 'cloudflare'
   out.STATE_URL = `http://${STATE_HOST}`
+  if (stateToken) out.STATE_TOKEN = stateToken
   // The server's own address, for links and the setup link: the variable when an admin set one
   // (a custom domain), else the address the first visitor used.
   if (!out.PUBLIC_URL && publicUrl) out.PUBLIC_URL = publicUrl

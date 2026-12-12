@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { HotsauceApiError } from '../../../api/client'
 import { meetingsApi } from '../../../api/meetings'
 import type { FolderSuggestion, MeetingFolder } from '../../../api/types'
+import { useConfirm } from '../../../components/ConfirmDialog'
 import { Icon } from '../../../components/Icon'
 import { below, Menu, type MenuAnchor, MenuItem } from '../../../components/Menu'
 import { meetingUrl } from '../../../lib/paths'
@@ -331,6 +332,7 @@ export function SidebarFolders() {
   const [naming, setNaming] = useState(false)
   const [renaming, setRenaming] = useState<MeetingFolder | null>(null)
   const [menu, setMenu] = useState<{ folder: MeetingFolder; anchor: MenuAnchor } | null>(null)
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const personal = session.spaces.find((s) => s.kind === 'personal')?.name ?? 'team'
   const many = new Set(folders.map((f) => f.space)).size > 1
 
@@ -361,7 +363,13 @@ export function SidebarFolders() {
       folder.count === 0
         ? `Remove the folder ${folder.name}?`
         : `Remove the folder ${folder.name}? Its ${folder.count === 1 ? 'meeting goes' : `${folder.count} meetings go`} back to All meetings.`
-    if (!window.confirm(what)) return
+    const ok = await confirm({
+      title: `Remove ${folder.name}?`,
+      message: what,
+      confirmLabel: 'Remove',
+      danger: true,
+    })
+    if (!ok) return
     try {
       await meetingsApi.removeFolder(folder.space, folder.name)
       follow(folder, null)
@@ -438,7 +446,7 @@ export function SidebarFolders() {
                 data-testid="meeting-folder-menu"
                 aria-label={`${f.name} folder actions`}
                 onClick={(e) => setMenu({ folder: f, anchor: below(e.currentTarget) })}
-                className="absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-md text-ink-faint opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-paper hover:text-ink focus-visible:opacity-100"
+                className="absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-md text-ink-faint opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-paper hover:text-ink focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
               >
                 <Icon name="more" className="size-3.5" />
               </button>
@@ -484,6 +492,7 @@ export function SidebarFolders() {
           </MenuItem>
         </Menu>
       ) : null}
+      {confirmDialog}
     </section>
   )
 }

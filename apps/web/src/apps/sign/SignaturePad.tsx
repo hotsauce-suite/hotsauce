@@ -321,9 +321,11 @@ export function SignatureDialog({
                   data-testid="signature-upload-preview"
                 />
               ) : reading ? (
-                <span className="text-ink-soft">Reading the picture…</span>
+                <span className={dragOver ? 'text-ink-soft' : 'text-[#5b4e44]'}>
+                  Reading the picture…
+                </span>
               ) : !picture ? (
-                <span className="text-ink-soft">
+                <span className={dragOver ? 'text-ink-soft' : 'text-[#5b4e44]'}>
                   Sign a sheet of white paper in dark ink and take a photo, or use a scan.
                 </span>
               ) : null}
@@ -335,7 +337,9 @@ export function SignatureDialog({
               >
                 {picture ? 'Choose another picture' : 'Choose a picture'}
               </button>
-              <span className="text-xs text-ink-faint">or drag one here, or paste it</span>
+              <span className={`text-xs ${dragOver ? 'text-ink-faint' : 'text-[#6f6155]'}`}>
+                or drag one here, or paste it
+              </span>
             </div>
             {picture ? (
               <label className="flex items-center gap-3 text-sm text-ink-soft">

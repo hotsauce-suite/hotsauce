@@ -32,7 +32,7 @@ export default function DocsIndex() {
           </h2>
           <p className="mt-3 text-ink-soft">
             Open a doc from {session.spaceLabel(session.space)}, search everything, or press New
-            doc. Every doc is a markdown file in Git.
+            doc. Every doc is saved as plain text with full history.
           </p>
           <div className="mt-6 flex flex-wrap gap-2">
             <button

@@ -92,17 +92,24 @@ export class LinkStore {
     if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true })
     this.#db = new Database(file)
     this.#db.pragma('journal_mode = WAL')
+    this.#db.pragma('synchronous = NORMAL')
     this.#db.pragma('busy_timeout = 5000')
     this.#now = opts.now ?? (() => new Date(Date.now()))
-    this.#db.transaction(() => {
-      this.#db.exec('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
-      const row = this.#db.prepare('SELECT version FROM schema_version').get() as
-        | { version: number }
-        | undefined
-      if (!row) this.#db.prepare('INSERT INTO schema_version (version) VALUES (0)').run()
-      for (const sql of MIGRATIONS.slice(row?.version ?? 0)) this.#db.exec(sql)
-      this.#db.prepare('UPDATE schema_version SET version = ?').run(MIGRATIONS.length)
-    })()
+    this.#db
+      .transaction(() => {
+        this.#db.exec('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
+        const row = this.#db.prepare('SELECT version FROM schema_version').get() as
+          | { version: number }
+          | undefined
+        const current = row?.version ?? 0
+        if (!row) this.#db.prepare('INSERT INTO schema_version (version) VALUES (0)').run()
+        for (const sql of MIGRATIONS.slice(current)) this.#db.exec(sql)
+        // Never lowered: a newer release may have migrated this file before a rollback.
+        this.#db
+          .prepare('UPDATE schema_version SET version = ?')
+          .run(Math.max(current, MIGRATIONS.length))
+      })
+      .immediate()
   }
 
   close(): void {

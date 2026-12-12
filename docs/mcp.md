@@ -224,7 +224,34 @@ calendar, and the team's finished clips. A tool given anyone else's personal spa
 | `read_chat` | One read chat room's messages in order (newest, before a date or from a date), thread replies included; without a room, the room names |
 | `reply_in_chat` | Post an answer in the team chat thread where someone mentioned @Claude, with the `reply_id` that mention gave the session (3 posts within 6 hours). Only listed when Claude in chat is set up |
 
-**Clips**
+**Whiteboards and people**
+
+| Tool | What it does |
+| --- | --- |
+| `list_boards` | Whiteboards (Excalidraw drawings) in the spaces you can see, newest first; filter by words on the board or its title |
+| `read_board` | A whiteboard's title, the text written on it and a count of its shapes (never the drawing bytes) |
+| `find_person` | People from meetings, calendar and tasks you can read: name, email, company, meeting count and last/next meeting |
+| `get_person` | One person by email: their meetings you can read, open tasks assigned to them, next calendar event and the team's About note |
+
+**Tables**
+
+| Tool | What it does |
+| --- | --- |
+| `list_tables` | Spreadsheets in the spaces you can see, most recently changed first; filter by space or title |
+| `read_table` | A table's evaluated rows, column metadata, A1 formulas and `blobOid` |
+| `create_table` | Create a new table (header row plus data/formula rows), returning its id and link |
+| `update_table` | Set cells by A1 address (including Excel-style formulas) or append rows, checked against `blobOid` |
+
+**Pages and read-only links**
+
+| Tool | What it does |
+| --- | --- |
+| `publish_page` | Publish a self-contained HTML page (up to 2 MB, sandboxed) to the workspace, or publish a new version of an existing page |
+| `list_pages` | Published pages you can open, newest first |
+| `get_page` | One published page's HTML (latest or a chosen version commit), its version history and its read-only link |
+| `share_link` | Turn a read-only link on or off for a doc, meeting note, note or page, with optional expiry (7, 30 or 0 days) and public access when allowed by the organization |
+
+**Clips, Files and Links**
 
 | Tool | What it does |
 | --- | --- |

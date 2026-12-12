@@ -57,7 +57,7 @@ import {
 } from '../git/index.js'
 import type { Index } from '../index/index.js'
 import type { Mailer } from '../mail/index.js'
-import type { SpaceService } from '../spaces/index.js'
+import { type SpaceService, TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
 import { completedEmail, declinedEmail, signingLinkEmail } from './emails.js'
 
@@ -778,9 +778,15 @@ export class Sign {
 
   /** The PDF, for the link's signer to read while it's theirs to sign. */
   async publicSource(token: string): Promise<Uint8Array> {
-    const { fm, signer } = await this.#byToken(token)
+    const { space, fm, signer } = await this.#byToken(token)
     if (fm.status !== 'sent' || signer.status !== 'pending') {
       throw new HotsauceError('conflict', 'This document isn’t waiting for your signature')
+    }
+    if (fm.source.space !== space && fm.source.space !== TEAM_SPACE) {
+      throw new HotsauceError(
+        'forbidden',
+        'This envelope cannot read a PDF from another personal space',
+      )
     }
     return this.#sourceBytes(fm.source.space, fm.source.file, fm.source.sha256)
   }
@@ -1066,7 +1072,7 @@ export class Sign {
     let sealed: { signed: Uint8Array; certificate: Uint8Array } | null = null
     try {
       if (next.status === 'completed') {
-        const made = await this.#finish(author, next, stored)
+        const made = await this.#finish(space, author, next, stored)
         next = { ...next, result: made.result }
         sealed = made
       }
@@ -1183,16 +1189,20 @@ export class Sign {
   /** Everyone on it, and the sender, get the sealed PDF and certificate (R16). */
   async #emailCopies(
     fm: EnvelopeFrontmatter,
-    sealed: { signed: Uint8Array; certificate: Uint8Array },
+    sealed: { signed: Uint8Array; certificate: Uint8Array; recipientCertificate?: Uint8Array },
   ): Promise<void> {
     if (!this.#deps.mailer.available) return
     const stem = fm.source.name.replace(/\.pdf$/i, '')
     const to = new Map<string, string>()
     for (const s of fm.signers) to.set(s.email, s.name)
     if (!to.has(fm.created_by)) to.set(fm.created_by, this.#senderName(fm))
-    // Resend takes about 40 MB a message, base64 included: above this, say so instead of failing.
-    const attach = sealed.signed.byteLength + sealed.certificate.byteLength <= MAX_ATTACH_BYTES
     for (const [email, name] of to) {
+      const cert =
+        email === fm.created_by
+          ? sealed.certificate
+          : (sealed.recipientCertificate ?? sealed.certificate)
+      // Resend takes about 40 MB a message, base64 included: above this, say so instead of failing.
+      const attach = sealed.signed.byteLength + cert.byteLength <= MAX_ATTACH_BYTES
       const mail = completedEmail({
         to: name,
         title: fm.title,
@@ -1209,7 +1219,7 @@ export class Sign {
           ? {
               attachments: [
                 { filename: `${stem} (signed).pdf`, content: sealed.signed },
-                { filename: `${stem} (certificate).pdf`, content: sealed.certificate },
+                { filename: `${stem} (certificate).pdf`, content: cert },
               ],
             }
           : {}),
@@ -1313,6 +1323,7 @@ export class Sign {
 
   /** Seals the signed PDF and the certificate and saves both into Files beside the original. */
   async #finish(
+    space: string,
     author: Pick<Principal, 'name' | 'email'>,
     fm: EnvelopeFrontmatter,
     stored: string[],
@@ -1320,7 +1331,14 @@ export class Sign {
     result: NonNullable<EnvelopeFrontmatter['result']>
     signed: Uint8Array
     certificate: Uint8Array
+    recipientCertificate?: Uint8Array
   }> {
+    if (fm.source.space !== space && fm.source.space !== TEAM_SPACE) {
+      throw new HotsauceError(
+        'forbidden',
+        'This envelope cannot read a PDF from another personal space',
+      )
+    }
     const original = await this.#deps.files.peek(fm.source.space, fm.source.file)
     if (!original) {
       throw new HotsauceError('conflict', 'The PDF this was made from is gone from Files')
@@ -1344,16 +1362,17 @@ export class Sign {
       throw err
     })
     const signedSha256 = pdfFingerprint(signed)
-    const certificate = await renderCertificate(
-      {
-        envelope: { ...records.envelope, signedPdfSha256: signedSha256 },
-        signers: records.signers,
-        auditEvents: records.audit,
-        signedPdfSha256: signedSha256,
-        productName: this.#deps.productName,
-      },
-      seal,
-    )
+    const certInput = {
+      envelope: { ...records.envelope, signedPdfSha256: signedSha256 },
+      signers: records.signers,
+      auditEvents: records.audit,
+      signedPdfSha256: signedSha256,
+      productName: this.#deps.productName,
+    }
+    const certificate = await renderCertificate(certInput, seal)
+    const recipientCertificate = fm.signers.some((s) => s.email !== fm.created_by)
+      ? await renderCertificate({ ...certInput, forRecipients: true }, seal)
+      : undefined
     const stem = fm.source.name.replace(/\.pdf$/i, '')
     const store = (name: string, bytes: Uint8Array) =>
       this.#deps.files.storeFormFile(
@@ -1373,6 +1392,7 @@ export class Sign {
       },
       signed,
       certificate,
+      ...(recipientCertificate ? { recipientCertificate } : {}),
     }
   }
 

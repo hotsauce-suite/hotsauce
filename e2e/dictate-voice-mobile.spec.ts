@@ -81,8 +81,8 @@ test('a phone records a voice note: named, summarised, sent to Tasks, deleted', 
   await page.getByTestId('voice-notes').getByRole('link').first().click()
   await expect(page.getByTestId('voice-note-actions')).toBeVisible()
 
-  page.once('dialog', (dialog) => void dialog.accept())
   await page.getByTestId('voice-delete').click()
+  await page.getByTestId('confirm-dialog-confirm').click()
   await page.waitForURL(/\/dictate\/voice$/)
   await expect(page.getByTestId('voice-none')).toBeVisible()
   expect(await member.api.readFile(space, path)).toBeNull()

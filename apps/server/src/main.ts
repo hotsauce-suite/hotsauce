@@ -132,6 +132,30 @@ async function main(): Promise<void> {
     await next()
   })
   app.use('*', legacyHostRedirect(config.PUBLIC_URL, config.LEGACY_HOSTS))
+  // The app may not be framed (clickjacking on Stop, delete, share), and never loads plugins
+  // or rebases its URLs. Registered before app.route() so API, MCP and OAuth routes get these
+  // headers too; a route that sets its own policy keeps it (Files' inline PDF previews).
+  app.use('*', async (c, next) => {
+    await next()
+    // Mutate c.res.headers directly rather than calling c.header(): @hono/node-server's patched
+    // Response drops headers added via c.res.headers.set (such as MCP's WWW-Authenticate) when
+    // c.header() clones a finalized response.
+    if (!c.res.headers.has('Content-Security-Policy')) {
+      c.res.headers.set(
+        'Content-Security-Policy',
+        "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+      )
+    }
+    if (!c.res.headers.has('X-Frame-Options')) c.res.headers.set('X-Frame-Options', 'DENY')
+    c.res.headers.set('X-Content-Type-Options', 'nosniff')
+    // A signing link's page holds its secret in the URL, so it sends no referrer at all.
+    if (!c.res.headers.has('Referrer-Policy')) {
+      c.res.headers.set(
+        'Referrer-Policy',
+        c.req.path.startsWith('/signing/') ? 'no-referrer' : 'strict-origin-when-cross-origin',
+      )
+    }
+  })
   const injectWebSocket = attachWebSocket(
     app,
     broadcaster,
@@ -222,6 +246,8 @@ async function main(): Promise<void> {
     await services.chatReader.close()
     services.chatReader.store.close()
     await services.files.close()
+    services.updates.stopTimer()
+    await services.sign.settled()
     await services.backups?.close()
     await meetings.calendarSync?.close()
     // Requests that were mid-flight when shutdown began may queue a write after the first
@@ -234,6 +260,9 @@ async function main(): Promise<void> {
     services.dictation.store.close()
     services.clips.close()
     services.clips.store.close()
+    services.shareLinks.close()
+    services.links.close()
+    services.assistant.store.close()
     meetings.calendarSync?.cache.close()
     // Last, once every store is closed: push what changed since the mirror's last pass (R5).
     await mirror?.close()
@@ -258,27 +287,6 @@ function serveWebApp(
   if (!built) console.warn(`No web app build at ${dir}; serving a placeholder page.`)
   // serveStatic resolves its root against the working directory.
   const root = path.relative(process.cwd(), dir) || '.'
-
-  // The web app may not be framed (clickjacking on Stop, delete, share), and never loads plugins
-  // or rebases its URLs. Scripts aren't restricted here: Clerk loads its own from its domain.
-  app.use('*', async (c, next) => {
-    await next()
-    // A route that set its own policy keeps it (Hotsauce Files' previews frame a PDF); every other
-    // response gets this one. Framing is denied unless the route said otherwise.
-    if (!c.res.headers.has('Content-Security-Policy')) {
-      c.header(
-        'Content-Security-Policy',
-        "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
-      )
-    }
-    if (!c.res.headers.has('X-Frame-Options')) c.header('X-Frame-Options', 'DENY')
-    c.header('X-Content-Type-Options', 'nosniff')
-    // A signing link's page holds its secret in the URL, so it sends no referrer at all.
-    c.header(
-      'Referrer-Policy',
-      c.req.path.startsWith('/signing/') ? 'no-referrer' : 'strict-origin-when-cross-origin',
-    )
-  })
 
   app.get('*', (c, next) => {
     const p = c.req.path

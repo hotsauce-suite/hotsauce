@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { type PageSummary, type PageView, pagesApi } from '../../api/shares'
 import { product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
+import { useConfirm } from '../../components/ConfirmDialog'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon } from '../../components/Icon'
 import { ItemStatus } from '../../components/ItemStatus'
@@ -49,7 +50,7 @@ export function PagesList() {
   }, [])
   return (
     <>
-      <MeetingsPageHeader title="Pages" />
+      <MeetingsPageHeader title="Pages" menu={false} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <ListColumn width="reading">
           <ListBar
@@ -120,6 +121,7 @@ export function PageRoute() {
   const [error, setError] = useState<string | null>(null)
   const link = useReadOnlyLink(space, `pages/${id}.md`)
   const { compact } = useShell()
+  const { confirm, dialog: confirmDialog } = useConfirm()
 
   useEffect(() => {
     let live = true
@@ -146,7 +148,13 @@ export function PageRoute() {
   }
 
   const remove = async () => {
-    if (!window.confirm('Delete this page? It moves to the trash with all its versions.')) return
+    const ok = await confirm({
+      title: 'Delete this page?',
+      message: 'It moves to the trash with all its versions.',
+      confirmLabel: 'Delete',
+      danger: true,
+    })
+    if (!ok) return
     try {
       await pagesApi.remove(space, id)
       notify('Page deleted.')
@@ -236,6 +244,7 @@ export function PageRoute() {
           </>
         ) : null}
       </div>
+      {confirmDialog}
     </>
   )
 }

@@ -1443,6 +1443,12 @@ details[data-testid="voice-words"] > summary::-webkit-details-marker {
   opacity: 1;
 }
 
+@media (hover: none) {
+  .cm-lp-task-list-edit {
+    opacity: 1;
+  }
+}
+
 .cm-lp-task-list-edit:hover {
   color: var(--ember-strong);
 }

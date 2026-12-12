@@ -76,8 +76,8 @@ describe('Settings: access tokens', () => {
     await user.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByTestId('token-secret')).not.toBeInTheDocument()
 
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     await user.click(within(item).getByTestId('token-revoke'))
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'))
     await waitFor(() => expect(screen.queryByTestId('token-item')).not.toBeInTheDocument())
     expect(await tokensApi.list()).toEqual([])
   })
@@ -682,9 +682,9 @@ describe('Settings: apps connected by signing in', () => {
     expect(within(claude).queryByTestId('connection-team-only')).not.toBeInTheDocument()
     // A connection a group shares is marked, so nobody mistakes it for a personal one.
     expect(within(chat).getByTestId('connection-team-only')).toHaveTextContent('Team only')
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     for (const item of [claude, chat]) {
       await user.click(within(item).getByTestId('connection-disconnect'))
+      await user.click(await screen.findByTestId('confirm-dialog-confirm'))
     }
     expect(await screen.findByText(/Nothing connected yet/)).toBeInTheDocument()
   })

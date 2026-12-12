@@ -4,6 +4,7 @@ import { type BoardView, boardsApi } from '../../api/boards'
 import { HotsauceApiError } from '../../api/client'
 import { product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
+import { useConfirm } from '../../components/ConfirmDialog'
 import { ItemStatus } from '../../components/ItemStatus'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
@@ -27,6 +28,7 @@ export default function BoardRoute() {
   const [title, setTitle] = useState('')
   const { notify } = useSession()
   const { compact } = useShell()
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const canvas = useRef<BoardCanvasHandle | null>(null)
   const [peers, setPeers] = useState<Peer[]>([])
@@ -68,14 +70,21 @@ export default function BoardRoute() {
     const h = canvas.current
     void (h ? h.flush() : Promise.resolve()).then(
       () => blocker.proceed(),
-      (err: unknown) => {
+      async (err: unknown) => {
         // A save that keeps failing (the board was deleted, access lost) must not trap anyone.
         const why = err instanceof Error ? err.message : 'The board couldn’t be saved'
-        if (window.confirm(`${why}. Leave without saving the last changes?`)) blocker.proceed()
+        const ok = await confirm({
+          title: 'Leave without saving?',
+          message: `${why}. Leave without saving the last changes?`,
+          confirmLabel: 'Leave anyway',
+          cancelLabel: 'Stay',
+          danger: true,
+        })
+        if (ok) blocker.proceed()
         else blocker.reset()
       },
     )
-  }, [blocker])
+  }, [blocker, confirm])
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       if (canvas.current?.dirty()) e.preventDefault()
@@ -293,6 +302,7 @@ export default function BoardRoute() {
           Opening board…
         </div>
       )}
+      {confirmDialog}
     </>
   )
 }

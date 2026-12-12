@@ -2,6 +2,7 @@
 // waiting update may reload (docs/PLAN-reload-after-updates.md R2, R3).
 
 import { getLive } from '../apps/meetings/live/liveState'
+import { music } from '../music/player'
 import {
   AFTER_NAVIGATE_MS,
   BUILD_VERSION,
@@ -41,7 +42,11 @@ export function startAppUpdates(subscribe: Subscribe, initialPath: string): Upda
   const watch = new UpdateWatch({
     buildVersion: BUILD_VERSION,
     serverVersion: askServer,
-    blocker: () => reloadBlocker({ recordingMeeting: getLive() !== null }),
+    blocker: () =>
+      reloadBlocker({
+        recordingMeeting: getLive() !== null,
+        playingMusic: music().getState().playing,
+      }),
     prepare: () => fetchNewWorker(navigator.serviceWorker),
     reload: () => window.location.reload(),
     storage: sessionStore(),

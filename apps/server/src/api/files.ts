@@ -14,7 +14,7 @@ import { type Index, isIndexable } from '../index/index.js'
 import { TEAM_SPACE } from '../spaces/index.js'
 import { type AppDeps, type AppEnv, authorOf } from './env.js'
 import { rewriteLinksToMoved } from './links.js'
-import { afterCommit, isAtOrUnder, saveFile, writablePath } from './save.js'
+import { afterCommit, isAtOrUnder, readablePath, saveFile, writablePath } from './save.js'
 import { viaFor } from './tokens.js'
 import { PathParam, valid } from './validate.js'
 
@@ -33,7 +33,8 @@ export function fileRoutes(deps: AppDeps) {
       valid('query', z.object({ path: PathParam, ref: z.string().min(1).optional() })),
       async (c) => {
         const space = c.req.param('space')
-        const { path, ref } = c.req.valid('query')
+        const { path: rawPath, ref } = c.req.valid('query')
+        const path = readablePath(rawPath)
         const [file, headOid] = await Promise.all([
           git.readFile(space, path, ref),
           git.headOid(space),

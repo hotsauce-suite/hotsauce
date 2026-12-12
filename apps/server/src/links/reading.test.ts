@@ -1,3 +1,7 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import Database from 'better-sqlite3'
 import { describe, expect, it } from 'vitest'
 import { MAX_ANCHOR, ReadingStore } from './reading.js'
 
@@ -50,5 +54,29 @@ describe('ReadingStore', () => {
     expect(store.get('u2', 'L1')).toBeNull()
     expect(store.get('u1', 'L2')).not.toBeNull()
     store.close()
+  })
+
+  it('never lowers a newer release’s schema_version on rollback (CONTRIBUTING rule 7)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hotsauce-reading-'))
+    const file = path.join(dir, 'reading.sqlite')
+    try {
+      const first = new ReadingStore(file)
+      first.set('u1', 'L1', { anchor: 5, percent: 40 }, at)
+      first.close()
+
+      const raw = new Database(file)
+      raw.prepare('UPDATE schema_version SET version = 99').run()
+      raw.close()
+
+      const reopened = new ReadingStore(file)
+      expect(reopened.get('u1', 'L1')?.anchor).toBe(5)
+      reopened.close()
+
+      const check = new Database(file, { readonly: true })
+      expect(check.prepare('SELECT version FROM schema_version').get()).toEqual({ version: 99 })
+      check.close()
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

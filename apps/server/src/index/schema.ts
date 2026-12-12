@@ -128,6 +128,14 @@ export const MIGRATIONS: readonly string[] = [
     apps TEXT NOT NULL
   );
   `,
+  `
+  -- Secondary indexes for space/kind listings, id lookups and read-only share-token lookups.
+  CREATE INDEX IF NOT EXISTS files_space_kind_path ON files (space, kind, path);
+  CREATE INDEX IF NOT EXISTS files_space_id ON files (space, id) WHERE id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS files_share_token
+    ON files (json_extract(frontmatter, '$.share'))
+    WHERE json_extract(frontmatter, '$.share') IS NOT NULL;
+  `,
 ]
 
 /** Applies pending migrations in one IMMEDIATE transaction, so a second process waits instead of racing. */

@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { type AppDeps, authorOf } from '../api/env.js'
-import { saveFile } from '../api/save.js'
+import { readablePath, saveFile } from '../api/save.js'
 import { isTeamOnly, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { normalizeRepoPath } from '../git/validate.js'
@@ -220,9 +220,10 @@ export function registerTools(
       },
       annotations: readOnly,
     },
-    ({ space, path, ref }) =>
+    ({ space, path: rawPath, ref }) =>
       run(async () => {
         assertAccess(space)
+        const path = readablePath(rawPath)
         const blob = await git.readBlob(space, path, ref)
         const text = textOf(blob.content)
         if (text === null) {

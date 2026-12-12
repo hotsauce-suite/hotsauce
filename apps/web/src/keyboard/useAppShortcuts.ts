@@ -9,10 +9,10 @@ import { GO_KEYS, type GoTarget } from './catalog'
 import { allCommands } from './commands'
 import { bindShortcut, useShortcut } from './shortcuts'
 
-/** The field `c` puts the cursor in, on pages that create from a title box. */
-const CREATE_FIELDS: Partial<Record<AppId, string>> = {
-  forms: 'input[aria-label="New form\'s title"]',
-  tables: 'input[aria-label="New table\'s name"]',
+/** The create button `c` presses on list pages whose creation lives in the page header. */
+const CREATE_BUTTONS: Partial<Record<AppId, string>> = {
+  forms: '[data-testid="new-form"]',
+  tables: '[data-testid="new-table"]',
 }
 
 /** Where `c` goes in an app whose page doesn't bind it: the app's own "new" page. */
@@ -58,10 +58,10 @@ export function useAppShortcuts({ app, openSearch }: { app: AppId; openSearch: (
   useShortcut(
     'global.create',
     () => {
-      const field = CREATE_FIELDS[app]
-      const input = field ? document.querySelector<HTMLInputElement>(field) : null
-      if (input) {
-        input.focus()
+      const selector = CREATE_BUTTONS[app]
+      const button = selector ? document.querySelector<HTMLButtonElement>(selector) : null
+      if (button && !button.disabled) {
+        button.click()
         return true
       }
       const command = allCommands().find((c) => c.id === CREATE_COMMANDS[app])

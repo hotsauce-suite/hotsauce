@@ -32,6 +32,7 @@ final class KeyboardModel {
     /// The dictation this keyboard started and is waiting on.
     private var pending: String?
     private var pendingSince = Date()
+    private var openingSince: Date?
 
     func appear() {
         message = fullAccess ? nil : "Turn on Allow Full Access for Hotsauce Dictate in Settings → General → Keyboard → Keyboards."
@@ -54,6 +55,7 @@ final class KeyboardModel {
         // Text still being written up must not land in whatever field comes next; it is kept in
         // the app's Recent dictations.
         pending = nil
+        openingSince = nil
         bell = nil
         poll?.invalidate()
         poll = nil
@@ -68,6 +70,7 @@ final class KeyboardModel {
         switch phase {
         case .closed:
             message = "Opening Hotsauce to listen…"
+            openingSince = Date()
             openApp()
         case .ready:
             pending = channel.send(.start)
@@ -114,14 +117,21 @@ final class KeyboardModel {
         guard channel.appIsListening() else {
             phase = .closed
             pending = nil
+            if let started = openingSince, Date().timeIntervalSince(started) > 3 {
+                openingSince = nil
+                message = "Open Hotsauce to start listening."
+            }
             return
         }
+        openingSince = nil
         // While this keyboard waits on its own dictation, it keeps its own phase.
         if pending == nil {
             phase = state.phase == .ready ? .ready : .working
         } else if state.phase == .working {
             phase = .working
         }
-        if message == "Opening Hotsauce to listen…" { message = nil }
+        if message == "Opening Hotsauce to listen…" || message == "Open Hotsauce to start listening." {
+            message = nil
+        }
     }
 }

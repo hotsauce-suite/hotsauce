@@ -116,6 +116,20 @@ export function TaskRow({
           <span className="mt-0.5 block truncate text-[0.82rem] text-ink-faint">{firstLine}</span>
         ) : null}
         <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.78rem] empty:hidden">
+          {!done && task.priority < 4 ? (
+            <span
+              data-testid="task-priority"
+              title={`Priority ${task.priority}`}
+              className={`inline-flex items-center rounded px-1 py-px text-[0.68rem] font-semibold tracking-tight ${
+                task.priority === 1
+                  ? 'bg-ember-wash text-ember-strong'
+                  : 'bg-paper-sunk text-ink-soft'
+              }`}
+            >
+              <span className="sr-only">Priority {task.priority}</span>
+              <span aria-hidden="true">P{task.priority}</span>
+            </span>
+          ) : null}
           {task.due ? (
             <span
               data-testid="task-due"
@@ -123,6 +137,7 @@ export function TaskRow({
               className={`inline-flex items-center gap-1 ${overdue ? 'text-ember-strong' : done ? 'text-ink-faint' : 'text-moss'}`}
             >
               <Icon name="calendar" className="size-3" />
+              {overdue ? <span className="sr-only">Overdue, </span> : null}
               {dueWords(task.due, today)}
               {task.recur ? (
                 <span title={task.recur} className="inline-flex">

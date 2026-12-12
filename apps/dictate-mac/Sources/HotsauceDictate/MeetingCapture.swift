@@ -77,8 +77,9 @@ final class MeetingCapture {
             _ = me.takeFrames()
             _ = them.takeFrames()
         } else {
-            if useMic { do { try startMicrophone() } catch { onEnded(.me) } }
+            // Tap first, same as start(): its private device resets a mic engine that just started.
             if useTap { do { try startTap() } catch { onEnded(.them) } }
+            if useMic { do { try startMicrophone() } catch { onEnded(.me) } }
         }
     }
 

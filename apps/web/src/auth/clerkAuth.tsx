@@ -13,7 +13,12 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useRouteLoaderData } from 'react-router'
 import { setAuthHeaders, setUnauthorizedHandler } from '../api/client'
 import type { Health } from '../api/types'
-import { forgetMember, setSignOutPending, signOutPending } from '../lib/offlineStart'
+import {
+  clearBrowserSessionData,
+  forgetMember,
+  setSignOutPending,
+  signOutPending,
+} from '../lib/offlineStart'
 import { AuthContext, type AuthState } from './AuthContext'
 
 // The server says which Clerk instance to use (its environment, the setup wizard, or a move to a
@@ -98,6 +103,7 @@ function ClerkBridge({ children }: { children: ReactNode }) {
             : 'signed-out',
       signOut: () => {
         forgetMember()
+        clearBrowserSessionData()
         void signOut()
       },
       signInWithTicket: async (ticket: string) => {

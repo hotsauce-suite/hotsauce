@@ -30,7 +30,9 @@ export function SidePanel({
           <Icon name="close" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)] md:pb-0">
+        {children}
+      </div>
     </aside>
   )
 }

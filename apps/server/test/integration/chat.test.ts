@@ -328,7 +328,7 @@ describe('the reader on its own', () => {
 
   beforeEach(() => {
     store = new ChatStore(':memory:')
-    addresses = ['203.0.113.10']
+    addresses = ['93.184.216.34']
     reader = new ChatReader({
       rooms: { readTargets: () => [target] },
       store,

@@ -6,7 +6,7 @@ import { ulid } from 'ulid'
 import { type ErrorCode, HotsauceError } from '../errors.js'
 import { parseCommitMessage, withVia } from './message.js'
 import { KeyedMutex } from './mutex.js'
-import { GitError, runGit, runGitBuffer } from './run-git.js'
+import { GitError, runGit, runGitBatch, runGitBuffer } from './run-git.js'
 import type {
   ActivityCommit,
   Author,
@@ -160,6 +160,42 @@ export class GitStore {
   async readBlobText(space: string, oid: string): Promise<string> {
     if (!BLOB_OID.test(oid)) throw new HotsauceError('bad_request', `Invalid blob: ${oid}`)
     return this.blobContent(this.requireClone(space), oid)
+  }
+
+  /**
+   * Reads many text blobs by oid in a single `git cat-file --batch` invocation (used by full
+   * reindexing instead of spawning `2 * N` git processes).
+   */
+  async readBlobsBatch(space: string, oids: readonly string[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>()
+    if (oids.length === 0) return out
+    const unique: string[] = []
+    const seen = new Set<string>()
+    for (const oid of oids) {
+      if (!BLOB_OID.test(oid) || seen.has(oid)) continue
+      seen.add(oid)
+      unique.push(oid)
+    }
+    if (unique.length === 0) return out
+    const dir = this.requireClone(space)
+    const buf = await runGitBatch(dir, ['cat-file', '--batch'], `${unique.join('\n')}\n`)
+    let pos = 0
+    while (pos < buf.length) {
+      const nl = buf.indexOf(0x0a, pos)
+      if (nl === -1) break
+      const header = buf.subarray(pos, nl).toString('utf8')
+      pos = nl + 1
+      const parts = header.split(' ')
+      const oid = parts[0]
+      const type = parts[1]
+      if (!oid || type === 'missing') continue
+      const size = Number(parts[2])
+      if (!Number.isFinite(size) || size < 0 || pos + size > buf.length) break
+      if (type === 'blob') out.set(oid, buf.subarray(pos, pos + size).toString('utf8'))
+      // Each object payload is followed by a trailing LF.
+      pos += size + 1
+    }
+    return out
   }
 
   /** `readFile` for binary files: the blob's bytes, undecoded. */
