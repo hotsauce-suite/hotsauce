@@ -90,6 +90,20 @@ const APPS: AppList[] = [
     says: 'your docs',
     empty: null,
   },
+  {
+    name: 'For you',
+    url: '/for-you',
+    api: '/api/for-you',
+    says: 'your list',
+    empty: none('items'),
+  },
+  {
+    name: 'Sign',
+    url: '/sign',
+    api: '/api/sign',
+    says: 'your documents',
+    empty: none('envelopes'),
+  },
 ]
 
 /** Answers the app's list request with `answer` until the returned switch is turned off. */

@@ -5,6 +5,7 @@
 
 import { api, HotsauceApiError } from '../api/client'
 import { markDraft, otherTabOpen, removeDraft, waitingDrafts } from './drafts'
+import { withDraftLock } from './draftsIdb'
 import { inOfflineSession } from './offlineStart'
 import { isOpenDoc } from './openDoc'
 import { docUrl } from './paths'
@@ -25,7 +26,7 @@ let running: Promise<SendResult> | null = null
 /** Sends what `owner` (the signed-in member's user id) left waiting. */
 export function sendWaitingDrafts(owner: string): Promise<SendResult> {
   if (inOfflineSession()) return Promise.resolve(none())
-  running ??= send(owner).finally(() => {
+  running ??= withDraftLock('hotsauce-send-waiting', () => send(owner)).finally(() => {
     running = null
   })
   return running

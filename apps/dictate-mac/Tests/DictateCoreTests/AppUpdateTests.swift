@@ -116,6 +116,8 @@ import Testing
         #expect(await AppUpdate.prepare(dmg: missing, into: staging, installed: newer, requirement: byID) == .failure(.download))
         let other = AppUpdate.BundleInfo(id: "dev.other.app", version: "0.1.0", build: "1")
         #expect(await AppUpdate.prepare(dmg: image, into: staging, installed: other, requirement: byID) == .failure(.noApp))
+        let plainHttp = try #require(URL(string: "http://example.com/Hotsauce.dmg"))
+        #expect(await AppUpdate.prepare(dmg: plainHttp, into: staging, installed: newer, requirement: byID) == .failure(.download))
     }
 
     // MARK: U5

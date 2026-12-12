@@ -286,8 +286,9 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
 
     /// Hands the pending ticket to the suite's own finish page, once, while it's fresh.
     fileprivate func takeTicket(from message: WKScriptMessage) -> String? {
-        guard message.frameInfo.isMainFrame, let page = message.frameInfo.request.url ?? webView.url,
-              isSuite(page), page.path == "/desktop/finish",
+        guard message.frameInfo.isMainFrame, isSuiteFrame(message.frameInfo),
+              let page = message.frameInfo.request.url ?? webView.url,
+              page.path == "/desktop/finish",
               let pending = pendingTicket
         else { return nil }
         pendingTicket = nil
@@ -415,15 +416,15 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     /// Files dropped on the app's icon (docs/PLAN-pdf-tools.md R10): shows the window and hands
     /// them to the signed-in page, which uploads them to Personal files and opens PDFs in PDF
     /// tools. A window still loading gets them once the page is there (about 20 seconds).
-    func openDroppedFiles(_ files: [[String: String]], tries: Int = 40) {
-        show()
+    func openDroppedFiles(_ files: [[String: String]], tries: Int = 40, present: Bool = true) {
+        if present { show() }
         let retry = { [weak self] in
             guard tries > 0 else {
                 self?.showMessage("Open Hotsauce and sign in, then drop the files again.")
                 return
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                MainActor.assumeIsolated { self?.openDroppedFiles(files, tries: tries - 1) }
+                MainActor.assumeIsolated { self?.openDroppedFiles(files, tries: tries - 1, present: false) }
             }
         }
         guard !webView.isLoading, isOnSuitePage, failedURL == nil else { return retry() }
@@ -1042,9 +1043,7 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         // Only the suite's own page, not an iframe or a page elsewhere.
-        guard message.frameInfo.isMainFrame, let page = message.frameInfo.request.url ?? webView.url,
-              isSuite(page)
-        else { return }
+        guard message.frameInfo.isMainFrame, isSuiteFrame(message.frameInfo) else { return }
         if message.name == "hearthSignIn" { return signInWithBrowser() }
         if message.name == DocExport.saveHandlerName { return savePosted(message.body) }
         if message.name == MusicBridge.handlerName { return musicPosted(message.body) }

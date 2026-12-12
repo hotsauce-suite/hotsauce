@@ -20,7 +20,7 @@ class LauncherActivity : Activity() {
         super.onCreate(savedInstanceState)
         val store = ServerStore(this)
         val origin = store.origin
-        if (origin == null) {
+        if (origin == null || intent?.action == ACTION_SETUP) {
             startActivity(Intent(this, SetupActivity::class.java))
             finish()
             return
@@ -50,6 +50,8 @@ class LauncherActivity : Activity() {
     }
 
     companion object {
+        /** Reopens SetupActivity so a user can switch workspaces or fix a mistyped address. */
+        const val ACTION_SETUP = "work.hotsauce.app.ACTION_SETUP"
         /** A path on the server to open instead of the start page, such as /tasks. */
         const val EXTRA_PATH = "path"
         /** A quick action's id (QuickActions), such as voice-note, to open straight into it. */
