@@ -103,7 +103,7 @@ export function Mascot({ name, wide = false }: { name: string | undefined; wide?
           tip.handlers.onPointerDown()
           if (!reducedMotion() && !asleep) setHop((n) => n + 1)
         }}
-        className={`rail-mascot grid shrink-0 place-items-center ${wide ? 'mb-2 size-20' : 'mb-1 size-9'}`}
+        className={`rail-mascot grid shrink-0 place-items-center ${wide ? 'mt-1 mb-2 size-20' : 'mb-1 size-9'}`}
       >
         <svg
           key={hop}
