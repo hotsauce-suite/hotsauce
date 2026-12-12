@@ -101,6 +101,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: 'In a team doc, meeting note or task, write a comment, type @ and a name, pick the person and press Comment.',
       },
       {
+        heading: 'Write a reply in your own voice',
+        body: '1. In any comment box, jot a few points, like “thurs works, bring the deck”.\n2. Press **Write it out**. The points become a full reply written the way you write, from your agent brief and your own recent comments. It only says what your points say.\n3. Read it and change anything, then press Comment. Nothing is sent until you do. **Undo** puts your points back.',
+      },
+      {
         heading: "What you can't do here",
         body: 'You can’t rename, move, delete or restore a mention from For you: Done takes it off the list and Undo puts it back. Edit or delete a comment where it was written.',
       },
@@ -546,7 +550,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Answer a check-in',
-        body: 'Open it, type your answer and press Post answer (or {key:checkins.post}). The Dictate button lets you say it instead.',
+        body: 'Open it, type your answer and press Post answer (or {key:checkins.post}). The Dictate button lets you say it instead.\n\nTo write it from a few points, jot them in the box and press **Write it out**: they become a full answer in your own voice, with **Undo** to get your points back. Nothing is posted until you press Post answer.',
       },
       {
         heading: 'Make a check-in',
@@ -870,11 +874,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'The menu bar bottle and the Dock menu',
-        body: '1. Click the bottle in the menu bar, or right-click the Hotsauce icon in the Dock.\n2. Pick New Task, Save Link (it offers the link you copied), Ask or Ramble Tasks. Recipes runs a saved Ask question.\n3. The bottle’s menu also has Needs you, Mode (Clean up or Literal), Hotkey (which key you hold to dictate), Music and Dictate….',
+        body: '1. Click the bottle in the menu bar, or right-click the Hotsauce icon in the Dock.\n2. Pick New Task, Save Link (it offers the link you copied), Ask or Ramble Tasks. Recipes runs a saved Ask question.\n3. The bottle’s menu also has Needs you, Mode (Clean up, Literal or Write it out), Hotkey (which key you hold to dictate), Music and Dictate….',
       },
       {
         heading: 'Dictate in any app',
-        body: 'Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → [This Mac](/settings/mac).',
+        body: 'Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → [This Mac](/settings/mac).\n\nTo say a few points and get a finished message in your own voice, pick Mode → Write it out in the bottle’s menu (or Mode in Settings → [This Mac](/settings/mac)). It shapes the message for the app you’re in (a chat, an email) and pastes it at your cursor without sending it. Pick Clean up to go back.',
       },
       {
         heading: 'Take notes on any call',
