@@ -1020,6 +1020,9 @@ export class Tasks {
     try {
       await this.#trash(principal, space, id, 'move', via, async (current) => {
         if (destination(current) === content) return
+        const target = await this.#familySnapshot(toSpace)
+        if (target.tasks.some((t) => t.record.fm.parent === id))
+          throw new HotsauceError('conflict', 'The destination gained subtasks')
         content = destination(current)
         added = await this.#commit(principal, toSpace, {
           changes: [{ path, content }],
@@ -1027,6 +1030,7 @@ export class Tasks {
           title: parseTask(parseFrontmatter(content).data)?.title ?? id,
           via,
           unchanged: { path, blobOid: copyOid },
+          guards: [{ path: 'tasks', blobOid: target.treeOid }],
         })
         if (added.status === 'conflict')
           throw new HotsauceError('conflict', 'The destination changed')

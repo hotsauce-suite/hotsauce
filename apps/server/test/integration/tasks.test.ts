@@ -888,6 +888,34 @@ describe('one level of subtasks', () => {
     },
   )
 
+  it('keeps a destination family consistent when the source project changes during a move', async () => {
+    const parent = await quick('Moving parent #Original')
+    const commit = services.git.commit.bind(services.git)
+    let injected = false
+    vi.spyOn(services.git, 'commit').mockImplementation(async (space, args) => {
+      const result = await commit(space, args)
+      if (
+        !injected &&
+        space === 'team' &&
+        args.changes.some((c) => c.path === parent.path && c.content)
+      ) {
+        injected = true
+        await api('PATCH', `/api/tasks/alice/${parent.id}`, { json: { project: 'Revised' } })
+        await child({ ...parent, space: 'team' }, 'Destination child')
+      }
+      return result
+    })
+    await api('POST', `/api/tasks/alice/${parent.id}/move`, {
+      status: 409,
+      json: { toSpace: 'team' },
+    })
+    expect(await api('GET', `/api/tasks/alice/${parent.id}`)).toMatchObject({ project: 'Revised' })
+    expect(await api('GET', `/api/tasks/team/${parent.id}`)).toMatchObject({
+      project: 'Original',
+      subtasks: [{ project: 'Original' }],
+    })
+  })
+
   it('completes the family atomically and Undo reopens only the children it completed', async () => {
     const parent = await quick('Prepare the launch')
     const open = await child(parent, 'Open child')
