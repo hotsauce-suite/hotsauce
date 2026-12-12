@@ -99,9 +99,11 @@ jobs:
           printf '%s\n' "$KEY_P8" > "$KEY_PATH"
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
           brew install xcodegen && xcodegen generate
+          # Signed for distribution straight away: a development signature would need a
+          # registered iPhone, and this build only ever goes to TestFlight.
           xcodebuild -project Hotsauce.xcodeproj -scheme Hotsauce -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Hotsauce.xcarchive" \
-            "${AUTH[@]}" DEVELOPMENT_TEAM="$TEAM_ID" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            "${AUTH[@]}" DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_IDENTITY="Apple Distribution" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
             archive | tail -n 40
           test "${PIPESTATUS[0]}" -eq 0
           sed "s/TEAM_ID/$TEAM_ID/" scripts/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"

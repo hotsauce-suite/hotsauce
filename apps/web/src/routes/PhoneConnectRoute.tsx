@@ -101,7 +101,6 @@ export default function PhoneConnectRoute() {
             your word lists
             {email ? (
               <>
-                {' '}
                 , as <span className="font-medium text-ink">{email}</span>
               </>
             ) : null}

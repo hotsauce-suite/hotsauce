@@ -108,5 +108,10 @@ I10. After a release, GitHub sends a signed build to TestFlight when the key exi
      cleanly when it doesn't. (CI job)
 I11. The help center, the UI guide and `docs/STATUS.md` describe the app.
 
+Known limit: any iPhone app can claim the `hotsauce://` scheme, so a page approved in Safari could
+hand the key to an impostor app on the same phone. The key can only dictate, and it takes both such
+an app and the member tapping Allow; a code-exchange step (the page returns a one-time code, the
+app trades it with a secret it kept) would close it if the key ever grows.
+
 Real-phone checks (Rajiv's or Morgan's): the keyboard appears in Settings, the mic key opens the
 app the first time, later dictations type at the cursor without leaving the app being typed in.

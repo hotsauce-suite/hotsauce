@@ -31,9 +31,11 @@ final class KeyboardModel {
     private var poll: Timer?
     /// The dictation this keyboard started and is waiting on.
     private var pending: String?
+    private var pendingSince = Date()
 
     func appear() {
         message = fullAccess ? nil : "Turn on Allow Full Access for Hotsauce Dictate in Settings → General → Keyboard → Keyboards."
+        poll?.invalidate()
         bell = ChannelBell(listening: ChannelBell.state) { [weak self] in
             MainActor.assumeIsolated { self?.refresh() }
         }
@@ -49,6 +51,9 @@ final class KeyboardModel {
             channel?.send(.cancel, id: pending)
             ChannelBell.ring(ChannelBell.command)
         }
+        // Text still being written up must not land in whatever field comes next; it is kept in
+        // the app's Recent dictations.
+        pending = nil
         bell = nil
         poll?.invalidate()
         poll = nil
@@ -66,11 +71,13 @@ final class KeyboardModel {
             openApp()
         case .ready:
             pending = channel.send(.start)
+            pendingSince = Date()
             ChannelBell.ring(ChannelBell.command)
             phase = .recording
             message = nil
         case .recording:
             if let pending { channel.send(.stop, id: pending) }
+            pendingSince = Date()
             ChannelBell.ring(ChannelBell.command)
             phase = .working
         case .working:
@@ -99,6 +106,11 @@ final class KeyboardModel {
                 message = nil
             }
         }
+        // Longer than the app's own 90-second wait for the server: give up on it.
+        if pending != nil, phase == .working, Date().timeIntervalSince(pendingSince) > 100 {
+            pending = nil
+            message = "That took too long. Try again."
+        }
         guard channel.appIsListening() else {
             phase = .closed
             pending = nil
@@ -106,7 +118,7 @@ final class KeyboardModel {
         }
         // While this keyboard waits on its own dictation, it keeps its own phase.
         if pending == nil {
-            phase = .ready
+            phase = state.phase == .ready ? .ready : .working
         } else if state.phase == .working {
             phase = .working
         }

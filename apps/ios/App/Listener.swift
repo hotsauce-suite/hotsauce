@@ -33,6 +33,8 @@ final class Listener {
     /// The newest dictations, newest first.
     private(set) var recent: [History.Entry] = []
     private var ticks = 0
+    private var starting = false
+    private var recordingSince = Date()
     private let engine = AVAudioEngine()
     private let recorder = Recorder()
     private var client: TranscribeClient?
@@ -53,6 +55,36 @@ final class Listener {
             guard type == .began else { return }
             MainActor.assumeIsolated { self?.stop(reason: "A call or another app took the microphone. Open Hotsauce to listen again.") }
         }
+        // Headphones plugged in or the audio system reset: the engine has stopped, and the
+        // microphone's rate may have changed, so listening ends cleanly rather than recording nothing.
+        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.restartAfterChange() }
+        }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stop(reason: "The iPhone’s audio restarted. Open Hotsauce to listen again.") }
+        }
+    }
+
+    /// The tap's block, made outside the main actor: it runs on the audio thread.
+    private nonisolated static func tap(_ recorder: Recorder) -> AVAudioNodeTapBlock {
+        { buffer, _ in recorder.take(buffer) }
+    }
+
+    private func restartAfterChange() {
+        guard status != .off else { return }
+        let wasRecording = status == .recording
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        input.removeTap(onBus: 0)
+        recorder.prepare(rate: format.sampleRate)
+        input.installTap(onBus: 0, bufferSize: 2048, format: format, block: Self.tap(recorder))
+        do {
+            engine.prepare()
+            try engine.start()
+            if wasRecording { recorder.begin() }
+        } catch {
+            stop(reason: "The microphone changed. Open Hotsauce to listen again.")
+        }
     }
 
     func clearHistory() {
@@ -63,7 +95,10 @@ final class Listener {
     /// Starts listening for the keyboard. Must run while the app is in front.
     func start(server: URL, key: String) async {
         client = TranscribeClient(server: server, key: key)
-        guard status == .off else { publish(); return }
+        // The keyboard's link and the screen appearing can both start it at once.
+        guard status == .off, !starting else { publish(); return }
+        starting = true
+        defer { starting = false }
         problem = nil
         guard await AVAudioApplication.requestRecordPermission() else {
             problem = "Hotsauce can’t use the microphone. Turn it on in Settings → Hotsauce → Microphone."
@@ -77,9 +112,7 @@ final class Listener {
             let format = input.outputFormat(forBus: 0)
             recorder.prepare(rate: format.sampleRate)
             input.removeTap(onBus: 0)
-            input.installTap(onBus: 0, bufferSize: 2048, format: format) { [recorder] buffer, _ in
-                recorder.take(buffer)
-            }
+            input.installTap(onBus: 0, bufferSize: 2048, format: format, block: Self.tap(recorder))
             engine.prepare()
             try engine.start()
         } catch {
@@ -91,6 +124,7 @@ final class Listener {
         bell = ChannelBell(listening: ChannelBell.command) { [weak self] in
             MainActor.assumeIsolated { self?.checkCommand() }
         }
+        heartbeat?.invalidate()
         heartbeat = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -130,17 +164,29 @@ final class Listener {
         handled = command
         switch command.action {
         case .start:
-            guard status == .ready else { return }
+            guard status == .ready else {
+                outcome = Channel.Outcome(id: command.id, error: "Still writing up the last one. Try again in a moment.")
+                publish()
+                return
+            }
             current = command.id
             recorder.begin()
+            recordingSince = Date()
             status = .recording
             lastUsed = Date()
         case .stop:
-            guard status == .recording, current == command.id else { return }
+            guard status == .recording, current == command.id else {
+                if current != command.id {
+                    outcome = Channel.Outcome(id: command.id, error: "That didn’t record. Tap the mic and try again.")
+                    publish()
+                }
+                return
+            }
             let samples = recorder.finish()
+            let seconds = Date().timeIntervalSince(recordingSince)
             status = .working
             publish()
-            Task { await send(samples, id: command.id) }
+            Task { await send(samples, id: command.id, seconds: seconds) }
         case .cancel:
             guard current == command.id else { return }
             _ = recorder.finish()
@@ -150,7 +196,7 @@ final class Listener {
         publish()
     }
 
-    private func send(_ samples: [Int16], id: String) async {
+    private func send(_ samples: [Int16], id: String, seconds: TimeInterval) async {
         defer {
             if status == .working { status = .ready }
             lastUsed = Date()
@@ -158,7 +204,10 @@ final class Listener {
         }
         // Under a third of a second is a tap, not a dictation.
         guard samples.count > 16_000 / 3, let client else {
-            outcome = Channel.Outcome(id: id, text: "")
+            // A long press that heard nothing means the microphone isn't reaching the app.
+            outcome = seconds > 1.5
+                ? Channel.Outcome(id: id, error: "Hotsauce didn’t hear anything. Open it and try again.")
+                : Channel.Outcome(id: id, text: "")
             return
         }
         let wav = WAV.encode(samples: samples)
@@ -229,7 +278,8 @@ private final class Recorder: @unchecked Sendable {
     var level: Float { lock.withLock { recording ? lastLevel : 0 } }
 
     func take(_ buffer: AVAudioPCMBuffer) {
-        guard let data = buffer.floatChannelData else { return }
+        // Idle listening costs nothing but this check.
+        guard lock.withLock({ recording }), let data = buffer.floatChannelData else { return }
         let frames = Int(buffer.frameLength)
         let channels = (0..<Int(buffer.format.channelCount)).map { Array(UnsafeBufferPointer(start: data[$0], count: frames)) }
         let mono = StreamingResampler.downmix(channels)

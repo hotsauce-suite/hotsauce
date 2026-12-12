@@ -20,7 +20,12 @@ struct HomeView: View {
             .navigationTitle(account.isConnected ? account.product : "Hotsauce")
         }
         .tint(Color(red: 0.66, green: 0.31, blue: 0.15))
-        .onAppear { listener.onKeyRefused = { account.forget() } }
+        .onAppear {
+            listener.onKeyRefused = {
+                account.forget()
+                listener.stop(reason: "This iPhone was disconnected. Connect again to dictate.")
+            }
+        }
     }
 }
 
