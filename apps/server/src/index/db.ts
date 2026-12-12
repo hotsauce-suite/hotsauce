@@ -107,8 +107,8 @@ const MAX_LIMIT = 100
 // Passages written since the worker last looked, kept so it embeds fresh edits first without
 // scanning every passage. Past this many it scans instead.
 const MAX_FRESH = 512
-// Passages close enough to a query that are looked up in SQLite, at most.
-const MAX_CANDIDATES = 2000
+// Passages close enough to a query are looked up in SQLite this many at a time.
+const CANDIDATE_CHUNK = 2000
 
 export class Index {
   readonly #db: Database.Database
@@ -137,6 +137,19 @@ export class Index {
     sqliteVec.load(this.#db)
     migrate(this.#db)
     this.#q = prepareStatements(this.#db)
+    this.#rememberPassages()
+  }
+
+  /**
+   * Turning search by meaning on over an index built with it off: files indexed meanwhile have no
+   * passages, and a restart skips spaces whose head hasn't moved, so every space is read again.
+   */
+  #rememberPassages(): void {
+    const now = this.#passages ? 'on' : 'off'
+    const was = this.#q.getMeta.get('passages')?.value
+    if (was === now) return
+    if (this.#passages) this.#db.exec('DELETE FROM sync_state')
+    this.#q.setMeta.run('passages', now)
   }
 
   close(): void {
@@ -299,26 +312,30 @@ export class Index {
     if (opts.spaces.length === 0) return []
     const limit = Math.min(Math.max(Math.trunc(opts.limit ?? DEFAULT_LIMIT), 1), MAX_LIMIT)
     const store = this.#vectorStore(opts.model, vector.length)
-    const near = store.nearest(unit(vector), opts.minSimilarity, MAX_CANDIDATES)
-    if (near.length === 0) return []
+    const near = store.nearest(unit(vector), opts.minSimilarity, Number.POSITIVE_INFINITY)
     const similarity = new Map(near.map((n) => [n.hash, n.similarity]))
     const best = new Map<number, MeaningHit>()
-    for (const row of this.#q.passagesOfHashes.iterate({
-      hashes: JSON.stringify(near.map((n) => n.hash)),
-      spaces: JSON.stringify(opts.spaces),
-      kinds: opts.kinds ? JSON.stringify(opts.kinds) : null,
-      prefix: opts.prefix ?? null,
-    })) {
-      const sim = similarity.get(row.hash) ?? 0
-      const had = best.get(row.fileRowid)
-      if (!had || sim > had.similarity) {
-        best.set(row.fileRowid, {
-          space: row.space,
-          path: row.path,
-          title: row.title,
-          snippet: row.snippet,
-          similarity: sim,
-        })
+    // Closest first, a chunk at a time, scoped in SQL: texts in spaces, kinds or folders not asked
+    // for never crowd out ones that are. Each chunk is less similar than the last, so once `limit`
+    // files are found the rest can't beat them.
+    for (let at = 0; at < near.length && best.size < limit; at += CANDIDATE_CHUNK) {
+      for (const row of this.#q.passagesOfHashes.iterate({
+        hashes: JSON.stringify(near.slice(at, at + CANDIDATE_CHUNK).map((n) => n.hash)),
+        spaces: JSON.stringify(opts.spaces),
+        kinds: opts.kinds ? JSON.stringify(opts.kinds) : null,
+        prefix: opts.prefix ?? null,
+      })) {
+        const sim = similarity.get(row.hash) ?? 0
+        const had = best.get(row.fileRowid)
+        if (!had || sim > had.similarity) {
+          best.set(row.fileRowid, {
+            space: row.space,
+            path: row.path,
+            title: row.title,
+            snippet: row.snippet,
+            similarity: sim,
+          })
+        }
       }
     }
     return [...best.values()]
@@ -599,6 +616,10 @@ function prepareStatements(db: Database.Database) {
         AND NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.hash = p.hash AND e.model = @model)
       ORDER BY p.file_rowid, p.seq
       LIMIT @limit`),
+    getMeta: db.prepare<[string], { value: string }>('SELECT value FROM index_meta WHERE key = ?'),
+    setMeta: db.prepare<[string, string]>(
+      'INSERT INTO index_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+    ),
     hasEmbedding: db.prepare<[string, string], { one: number }>(
       'SELECT 1 AS one FROM embeddings WHERE hash = ? AND model = ?',
     ),
