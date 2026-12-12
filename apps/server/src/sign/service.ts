@@ -1118,7 +1118,7 @@ export class Sign {
     const now = this.#now().getTime()
     let signers = fm.signers
     for (const s of signersUpNext(fm.signers, fm.signing_order)) {
-      if (skip && s.email === skip.toLowerCase()) continue
+      if (skip && sameMemberEmail(s.email, skip)) continue
       if (s.token_hash && s.token_expires && Date.parse(s.token_expires) > now) continue
       const made = this.#makeLink(fm, s)
       signers = signers.map((x) => (x.id === s.id ? made.signer : x))

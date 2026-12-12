@@ -255,18 +255,54 @@ describe('a member with more than one address', () => {
     expect(sameMemberEmail('', '')).toBe(false)
   })
 
-  it('A9: an address one member left and another now lists belongs to the one who lists it; a home always stays', () => {
+  it('A9: an address belongs to the newest member to list it, even if the last one never signs in again', () => {
     const ledger = new IdentityLedger({ log: () => {} })
     ledger.resolve('user_a', { email: 'a@old.test', verified: true, instance: 'i' })
     ledger.resolve('user_b', { email: 'b@old.test', verified: true, instance: 'i' })
     ledger.noteAddresses('user_a', ['a@old.test', 'shared@new.test'])
     expect(ledger.homeOfEmail('shared@new.test')).toBe('a@old.test')
-    ledger.noteAddresses('user_a', ['a@old.test'])
+    // A leaves it without signing in again; B lists it.
     ledger.noteAddresses('user_b', ['b@old.test', 'shared@new.test'])
     expect(ledger.homeOfEmail('shared@new.test')).toBe('b@old.test')
     // Someone else listing a member's home doesn't take it.
     ledger.noteAddresses('user_b', ['b@old.test', 'a@old.test'])
     expect(ledger.homeOfEmail('a@old.test')).toBe('a@old.test')
+  })
+
+  it('A9: a reused address never hands a newcomer the home of the member who moved off it', async () => {
+    const identities = new IdentityLedger({ log: () => {} })
+    await signIn({ user_ada: account([{ email: 'ada@old.test' }]) }, identities)
+    // Ada moves to her new address and drops the old one.
+    await signIn(
+      { user_ada: account([{ email: 'ada@new.test' }], { google: 'ada@new.test' }) },
+      identities,
+    )
+    // Later someone else is given ada@old.test.
+    const fake = fakeClerk({ user_new: account([{ email: 'ada@old.test' }]) })
+    fake.state.signedInAs = 'user_new'
+    await expect(
+      authFor(fake, identities).authenticate(new Request('http://x/api/me')),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    expect(identities.homeOf('user_new')).toBeNull()
+  })
+
+  it('A9: an account that verifies another member’s home address doesn’t become them', async () => {
+    const identities = new IdentityLedger({ log: () => {} })
+    useAddressBook((e) => identities.homeOfEmail(e))
+    const bo = fakeClerk({ user_bo: account([{ email: 'bo@old.test' }]) })
+    bo.state.signedInAs = 'user_bo'
+    await authFor(bo, identities).authenticate(new Request('http://x/api/me'))
+    const ada = await signIn(
+      {
+        user_ada: account([{ email: 'ada@old.test' }, { email: 'bo@old.test' }], {
+          google: 'bo@old.test',
+        }),
+      },
+      identities,
+    )
+    expect(isMemberEmail(ada, 'bo@old.test')).toBe(false)
+    expect(shownEmailOf(ada)).toBe('ada@old.test')
+    expect(sameMemberEmail('bo@old.test', 'ada@old.test')).toBe(false)
   })
 
   it('A7: sameMemberEmail is an equivalence whatever the addresses (every combination)', () => {

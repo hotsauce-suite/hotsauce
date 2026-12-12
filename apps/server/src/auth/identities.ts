@@ -124,6 +124,18 @@ export class IdentityLedger {
         `${email} isn't verified yet. Sign in with Google, or with the code emailed to you.`,
       )
     }
+    // A new member never gets the home of a member who has moved off that address (a reused
+    // address, say): everything of the first member's is filed under it. An account made again
+    // by the same person, whose member still carries the address, starts fresh as before.
+    if (member === null) {
+      const holder = this.memberWithHome(email)
+      if (holder !== null && this.emailOf(holder) !== email) {
+        throw new HotsauceError(
+          'forbidden',
+          `${email} belonged to another member here. Ask an admin to sort out your account.`,
+        )
+      }
+    }
     const link: Link = {
       member: member ?? authId,
       instance: who.instance,
@@ -177,20 +189,35 @@ export class IdentityLedger {
   noteAddresses(member: string, emails: readonly string[]): void {
     const entry = this.#state.addresses[member]
     if (!entry) return
+    // Another member's home is never someone else's (see `memberWithHome`).
     const also = [...new Set(emails.map((e) => e.toLowerCase()))]
       .filter((e) => e !== entry.home && matchable(e))
+      .filter((e) => (this.memberWithHome(e) ?? member) === member)
       .sort()
-    if (also.join('\n') === [...entry.also].sort().join('\n')) return
-    this.#write({
-      ...this.#state,
-      addresses: { ...this.#state.addresses, [member]: { ...entry, also } },
-    })
+    const addresses = { ...this.#state.addresses, [member]: { ...entry, also } }
+    let changed = also.join('\n') !== [...entry.also].sort().join('\n')
+    // The newest member to list an address has it: it leaves anyone who listed it before.
+    for (const [other, e] of Object.entries(addresses)) {
+      if (other === member || !e.also.some((x) => also.includes(x))) continue
+      addresses[other] = { ...e, also: e.also.filter((x) => !also.includes(x)) }
+      changed = true
+    }
+    if (changed) this.#write({ ...this.#state, addresses })
+  }
+
+  /** The member whose home this address is, or null. */
+  memberWithHome(email: string): string | null {
+    const needle = email.trim().toLowerCase()
+    for (const [member, entry] of Object.entries(this.#state.addresses)) {
+      if (entry.home === needle) return member
+    }
+    return null
   }
 
   /**
    * The home address of the member this address belongs to (their home or one of their other
-   * addresses), or null when it is nobody's. An address on two members (one left it, the other
-   * took it) belongs to the one who listed it as theirs; a home always wins.
+   * addresses), or null when it is nobody's. Only one member lists an address at a time (the
+   * newest to list it), and a home is never anyone else's.
    */
   homeOfEmail(email: string): string | null {
     const needle = email.trim().toLowerCase()

@@ -255,13 +255,17 @@ export class ClerkAuth implements Authenticator {
     // Refuses a new account whose unverified email is already a member's.
     const member = this.#identities.resolve(userId, { email, verified, instance: this.#instance })
     this.#absent.delete(member)
-    const addresses = this.#addresses(user, email)
-    this.#identities.noteAddresses(member, addresses.all)
     const home = this.#identities.homeOf(member) ?? email.toLowerCase()
+    // Another member's home stays theirs, even if this account has verified it since.
+    const addresses = this.#addresses(user, email, (e) => {
+      const holder = this.#identities.memberWithHome(e)
+      return holder === null || holder === member
+    })
+    this.#identities.noteAddresses(member, addresses.all)
     const entry = {
       member,
       email: home,
-      shownEmail: addresses.shown,
+      shownEmail: addresses.shown || home,
       emails: [...new Set([home, ...addresses.all])],
       name,
       invited: allowance === 'invited',
@@ -281,16 +285,22 @@ export class ClerkAuth implements Authenticator {
    * the service they sign in with (Google) gives them now, else the main one. When a Workspace is
    * renamed, Google has the new address before anyone changes the main one by hand.
    */
-  #addresses(user: ClerkUserLike, primary: string): { all: string[]; shown: string } {
+  #addresses(
+    user: ClerkUserLike,
+    primary: string,
+    mayHave: (email: string) => boolean,
+  ): { all: string[]; shown: string } {
     const all = user.emailAddresses
       .filter((e) => e.verification?.status === 'verified')
       .map((e) => e.emailAddress.trim().toLowerCase())
       .filter((e) => signInAllowance(e, this.#allowedDomains, this.#allowedEmails) !== null)
+      .filter(mayHave)
     const fromService = (user.externalAccounts ?? [])
       .filter((a) => !a.verification || a.verification.status === 'verified')
       .map((a) => a.emailAddress.trim().toLowerCase())
       .find((e) => all.includes(e))
-    return { all, shown: fromService ?? primary.toLowerCase() }
+    const main = primary.toLowerCase()
+    return { all, shown: fromService ?? (mayHave(main) ? main : (all[0] ?? '')) }
   }
 }
 

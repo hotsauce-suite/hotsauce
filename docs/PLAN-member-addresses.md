@@ -27,8 +27,10 @@ A Google Workspace can be renamed (`old.test` to `new.test`). Everyone's address
 - A6: Every feature counts any of their addresses as them: e-sign (waiting on them, signing, sending what they made), booking links (refusing their own address), For you and @mentions, Needs you, Who's waiting, tasks (assigning, mine), meetings and calendars (attended, focus blocks, shared calendars, prep), briefings, year in review, and the "mine" checks in Links, Notes, Files, Check-ins and Today.
 - A7: Any of a member's addresses is the same member to everyone else (mentions, assignments, pushes), and to nobody else.
 - A8: The web app and the Mac app (its sign-in page, account menu, Settings, phone and AI-tool connect pages) show the new address, and treat any of the member's addresses as them.
-- A9: An address a member left and another member now lists belongs to the one who lists it. A home address is never taken.
+- A9: An address belongs to the newest member to list it, even when the one before never signs in again. A home address is never taken: an account that verifies another member's home doesn't get it, and a new account whose address is the home of a member who has moved off it is refused ("ask an admin") rather than handed that member's things. This replaces the old rule that a left address was free for someone new.
 
 ## After it ships
 
-Each member's main address in Clerk can be switched to the new one. Nothing in Hotsauce moves when it is. Keep the old address on the account while mail to it still arrives.
+Each member's main address in Clerk can be switched to the new one, once each member has signed in on this version at least once or the server has started on it (that records their home). Nothing in Hotsauce moves when it is. Keep the old address on the account while mail to it still arrives.
+
+Keep the old domain in `ALLOWED_EMAIL_DOMAINS` until every member's main address is on the new one: who may sign in still goes by the main address, and an account whose main address isn't allowed is removed.
