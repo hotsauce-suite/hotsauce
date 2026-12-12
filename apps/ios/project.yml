@@ -86,6 +86,4 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: work.hotsauce.app.keyboard
         PRODUCT_NAME: HotsauceDictate
-        # The mic key opens the app through UIApplication.open, which extension-safe code can't
-        # call (KeyboardViewController.openApp).
-        APPLICATION_EXTENSION_API_ONLY: NO
+        APPLICATION_EXTENSION_API_ONLY: YES

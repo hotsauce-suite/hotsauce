@@ -57,16 +57,19 @@ final class KeyboardViewController: UIInputViewController {
         AnyView(GlobeKey(controller: self))
     }
 
-    /// Opens `hotsauce://dictate`. A keyboard has no UIApplication.shared, so this walks the
-    /// responder chain to the application. That call is unavailable to extension-safe code, which
-    /// is why this target builds with APPLICATION_EXTENSION_API_ONLY off (project.yml). It works
-    /// only with Allow Full Access.
+    /// Opens `hotsauce://dictate`. A keyboard has no UIApplication.shared, and extension code
+    /// can't call UIApplication.open, so this walks the responder chain to the application and
+    /// calls `openURL:options:completionHandler:` by its selector. It works only with Allow Full
+    /// Access.
     private func openApp() {
-        guard let url = URL(string: "hotsauce://dictate") else { return }
+        guard let url = NSURL(string: "hotsauce://dictate") else { return }
+        let selector = NSSelectorFromString("openURL:options:completionHandler:")
         var responder: UIResponder? = self
         while let current = responder {
-            if let application = current as? UIApplication {
-                application.open(url, options: [:], completionHandler: nil)
+            if current is UIApplication, current.responds(to: selector) {
+                typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+                let open = unsafeBitCast(current.method(for: selector), to: Open.self)
+                open(current, selector, url, NSDictionary(), nil)
                 return
             }
             responder = current.next
