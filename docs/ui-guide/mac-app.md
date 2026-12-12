@@ -21,7 +21,7 @@ The Mac app puts Hotsauce in its own window and menu bar, dictates into any app,
 - **Go**: Back, Forward, Home, Year in Review, then every app; ⌘ 1 to ⌘ 9 open the first nine.
 - **Music**: play, pause and pick the background music.
 - **Window**: Minimize, Zoom, Hotsauce and Bring All to Front.
-- **Help**: Hotsauce Help, Keyboard Shortcuts, Chrome Extension…, Send Feedback…, Dictate…, Check Permissions…, Run Setup Again… and Hotsauce on GitHub.
+- **Help**: Hotsauce Help, Why Hotsauce and Hotsauce FAQ (open those pages on hotsauce.work), Keyboard Shortcuts, Chrome Extension…, Send Feedback…, Dictate…, Check Permissions…, Run Setup Again… and Hotsauce on GitHub.
 
 ## The menu bar bottle and the Dock menu
 
