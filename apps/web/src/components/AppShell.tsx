@@ -51,6 +51,7 @@ import { OfflineBar, OfflineEmpty } from './Offline'
 import { Sidebar, SidebarFrame } from './Sidebar'
 import { SeasonalTouches } from './seasonal/SeasonalTouches'
 import { useSwitchFx } from './useSwitchFx'
+import { useWinSounds } from './useWinSounds'
 
 const CommandK = lazy(() => import('./CommandK'))
 
@@ -198,6 +199,7 @@ function ShellLayout() {
 
   // A ripple from the click when the open tool changes (docs/PLAN-switch-ripple.md).
   useSwitchFx(ownerOfPath(location.pathname)?.id ?? null)
+  useWinSounds()
 
   const openSearch = useCallback(() => {
     setSearchLoaded(true)

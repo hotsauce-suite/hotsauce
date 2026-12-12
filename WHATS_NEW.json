@@ -1,6 +1,50 @@
 {
   "releases": [
     {
+      "version": "0.100.0",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Hotsauce.work/why: why Hotsauce is made the way it is, and what it asks of you"
+        },
+        {
+          "text": "The FAQ answers \"Does it do X?\" plainly, and lists what Hotsauce deliberately won't do"
+        },
+        {
+          "text": "Help → Why Hotsauce and Help → Hotsauce FAQ",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.99.2",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "After your email address changes (for example, your Google Workspace is renamed), Hotsauce shows your new address and still knows everything filed under your old one."
+        },
+        {
+          "text": "Signing requests, tasks, mentions and calendar invites sent to any of your addresses reach you."
+        },
+        {
+          "text": "The sign-in page and account menu show your newest address.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.99.1",
+      "date": "2026-12-12",
+      "notes": [
+        {
+          "text": "Empty section changes appear in other open sessions without reloading."
+        },
+        {
+          "text": "Renaming or deleting a section stops safely if another task changes during the edit, so no tasks are left behind."
+        }
+      ]
+    },
+    {
       "version": "0.99.0",
       "date": "2026-12-12",
       "notes": [

@@ -9,6 +9,7 @@ import type { TodayMeeting, TodayView } from '../../../api/today'
 import { Icon } from '../../../components/Icon'
 import { isSpicy } from '../../../eggs/logic'
 import { burstFromLastClick } from '../../../eggs/peppers'
+import { isMyEmail } from '../../../lib/myEmails'
 import { docUrl, fileUrl, meetingUrl, noteUrl } from '../../../lib/paths'
 import { useSession } from '../../../state/session'
 import { formatWhen } from '../../clips/format'
@@ -84,11 +85,11 @@ export function MeetingsCard({ meetings, now }: { meetings: TodayView['meetings'
 
 function MeetingRow({ event, now }: { event: TodayMeeting; now: Date }) {
   const session = useSession()
-  const me = session.me?.principal.email.toLowerCase()
+  const principal = session.me?.principal
   const start = Date.parse(event.start)
   const minutes = Math.ceil((start - now.getTime()) / 60_000)
   const soon = minutes <= 15
-  const others = event.attendees.filter((a) => a.email.toLowerCase() !== me)
+  const others = event.attendees.filter((a) => !isMyEmail(principal, a.email))
   return (
     <li
       data-testid="today-meeting"

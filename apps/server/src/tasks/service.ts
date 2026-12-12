@@ -19,7 +19,7 @@ import {
   taskIdOf,
   taskPath,
 } from '@hotsauce/format'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, type Principal, sameMemberEmail } from '../auth/index.js'
 import { nameFromEmail } from '../auth/principal.js'
 import { commentRemovals } from '../comments/index.js'
 import { HotsauceError } from '../errors.js'
@@ -122,7 +122,7 @@ interface TaskRecord {
   fm: TaskFrontmatter
 }
 
-type TasksGit = Pick<GitStore, 'readFile' | 'commit' | 'readBlobText'>
+type TasksGit = Pick<GitStore, 'readFile' | 'commit' | 'readBlobText' | 'readDirectorySnapshot'>
 type TasksIndex = Pick<
   Index,
   'listFiles' | 'search' | 'listSpaces' | 'bodies' | 'bodyAt' | 'getFile' | 'filesById'
@@ -140,13 +140,12 @@ export interface TasksDeps {
 /** The member's own tasks: their personal space, and team tasks assigned to them or theirs unassigned. */
 export function isMine(
   task: { space: string; assignee: string | null; createdBy: string },
-  principal: Pick<Principal, 'email'>,
+  principal: Pick<Principal, 'email' | 'emails'>,
   personalSpaces: ReadonlySet<string>,
 ): boolean {
   if (personalSpaces.has(task.space)) return true
   if (task.space !== TEAM_SPACE) return false
-  const me = principal.email.toLowerCase()
-  return task.assignee === null ? task.createdBy === me : task.assignee === me
+  return isMemberEmail(principal, task.assignee ?? task.createdBy)
 }
 
 /**
@@ -183,7 +182,7 @@ export function resolveAssignee(value: string, people: readonly Person[]): strin
   // and a member jo@ourdomain.com both have "jo", so "+jo" must not pick one by name order).
   const byLocal = people.filter((p) => p.email.split('@')[0] === v)
   const person = v.includes('@')
-    ? people.find((p) => p.email === v)
+    ? (people.find((p) => p.email === v) ?? people.find((p) => sameMemberEmail(p.email, v)))
     : (people.find((p) => p.handle === v) ?? (byLocal.length === 1 ? byLocal[0] : undefined))
   if (!person) throw new HotsauceError('bad_request', `No member called "${value.trim()}"`)
   return person.email
@@ -359,9 +358,9 @@ export class Tasks {
     return toView(file.record, file.notes, principal, await this.#personal(principal))
   }
 
-  async #sectionFile(space: string, path: string) {
+  async #sectionFile(space: string, path: string, ref = 'HEAD') {
     try {
-      return await this.#git.readFile(space, path)
+      return await this.#git.readFile(space, path, ref)
     } catch (err) {
       if (err instanceof HotsauceError && err.code === 'not_found') return null
       throw err
@@ -390,13 +389,32 @@ export class Tasks {
     const key = sectionKey(space, project)
     const path = `.hearth/tasks/sections/${key}.json`
     const pref = `.hearth/tasks/layout/${key}.json`
-    const file = await this.#sectionFile(space, path)
+    // Read membership from one Git snapshot, including writes not yet indexed. Guard
+    // the whole tasks tree at commit time: guarding only existing members misses a
+    // concurrent create or move into an already-catalogued section.
+    const snapshot = write && from ? await this.#git.readDirectorySnapshot(space, 'tasks') : null
+    const file = await this.#sectionFile(space, path, snapshot?.head)
     const preference = own ? await this.#sectionFile(own, pref) : null
     const revision = file?.blobOid ?? null
     const saved: unknown = file ? JSON.parse(file.content) : []
     if (!Array.isArray(saved) || !saved.every((n) => typeof n === 'string'))
       throw new HotsauceError('conflict', 'Invalid section list')
-    const records = this.#records(scope).filter((r) => (r.fm.project ?? '') === project)
+    const records: TaskRecord[] = snapshot
+      ? snapshot.files.flatMap((entry) => {
+          const id = taskIdOf(entry.path)
+          if (!id) return []
+          let fm: TaskFrontmatter | null
+          try {
+            fm = parseTask(parseFrontmatter(entry.content).data)
+          } catch (err) {
+            if (err instanceof FrontmatterError) return []
+            throw err
+          }
+          return fm && (fm.project ?? '') === project
+            ? [{ space, path: entry.path, id, blobOid: entry.blobOid, fm }]
+            : []
+        })
+      : this.#records(scope).filter((r) => (r.fm.project ?? '') === project)
     const names = new Set<string>(saved)
     for (const r of records) if (r.fm.section) names.add(r.fm.section)
     const current = preference?.content.trim() === '"board"' ? 'board' : 'list'
@@ -419,14 +437,15 @@ export class Tasks {
       }
       const changes = [{ path, content: `${JSON.stringify(sections)}\n` }]
       const guards = []
+      if (snapshot) guards.push({ path: 'tasks', blobOid: snapshot.treeOid })
       // All task versions and the section catalog must match under the same Git lock.
       if (from)
         for (const r of records) {
           if (r.fm.section !== from) continue
-          const { content, record } = await this.#read(space, r.id)
-          if (record.fm.section !== from || (record.fm.project ?? '') !== project)
+          const content = snapshot?.files.find((file) => file.path === r.path)?.content
+          if (content === undefined)
             throw new HotsauceError('conflict', 'The list changed. Reload and try again.')
-          guards.push({ path: r.path, blobOid: record.blobOid })
+          guards.push({ path: r.path, blobOid: r.blobOid })
           changes.push({
             path: r.path,
             content: patchFrontmatter(content, { section: to ?? undefined }),
@@ -549,11 +568,10 @@ export class Tasks {
   async importedRefs(principal: Principal, from: string): Promise<Set<string>> {
     const visible = await this.#spaces.visibleSpaces(principal)
     const personal = personalOf(visible)
-    const me = principal.email.toLowerCase()
     const refs = new Set<string>()
     for (const r of this.#records(visible)) {
       const s = r.fm.source
-      if (!personal.has(r.space) && r.fm.created_by.toLowerCase() !== me) continue
+      if (!personal.has(r.space) && !isMemberEmail(principal, r.fm.created_by)) continue
       if (s?.kind === 'import' && s.from === from && s.ref) refs.add(s.ref)
     }
     return refs
@@ -590,9 +608,10 @@ export class Tasks {
       : undefined
     const personal = await this.personalSpace(principal)
     const space =
-      input.space ?? (assignee && assignee !== me ? TEAM_SPACE : (personal ?? TEAM_SPACE))
+      input.space ??
+      (assignee && !isMemberEmail(principal, assignee) ? TEAM_SPACE : (personal ?? TEAM_SPACE))
     this.#assertAccess(principal, space)
-    this.#assertAssignable(space, assignee, me)
+    this.#assertAssignable(space, assignee, principal)
     const today = localNow(this.#now(), input.tz ?? 'UTC').date
     const fields = this.#fields(principal, input, null, today)
     const file = newTaskFile({
@@ -663,7 +682,6 @@ export class Tasks {
     opts: { tz?: string | undefined; baseBlobOid?: string | undefined } = {},
   ): Promise<TaskView> {
     this.#assertAccess(principal, space)
-    const me = principal.email.toLowerCase()
     const tz = opts.tz ?? patch.tz
     if (tz) assertTimeZone(tz)
     const today = localNow(this.#now(), tz ?? 'UTC').date
@@ -689,7 +707,7 @@ export class Tasks {
       }
       const assignee =
         'assignee' in fields ? (fields.assignee as string | undefined) : cur.fm.assignee
-      this.#assertAssignable(space, assignee, me)
+      this.#assertAssignable(space, assignee, principal)
       let text = patchFrontmatter(cur.content, fields)
       if (patch.notes !== undefined && notesOf(patch.notes) !== cur.notes) {
         const { body } = parseFrontmatter(text)
@@ -766,7 +784,7 @@ export class Tasks {
     if (toSpace === space) return this.get(principal, space, id)
     const path = taskPath(id)
     const file = await this.#read(space, id)
-    this.#assertAssignable(toSpace, file.record.fm.assignee, principal.email.toLowerCase())
+    this.#assertAssignable(toSpace, file.record.fm.assignee, principal)
     if (await this.#exists(toSpace, path)) {
       throw new HotsauceError('conflict', `A task with id ${id} is already in ${toSpace}`)
     }
@@ -819,8 +837,8 @@ export class Tasks {
     }
   }
 
-  #assertAssignable(space: string, assignee: string | undefined, me: string): void {
-    if (space !== TEAM_SPACE && assignee && assignee !== me) {
+  #assertAssignable(space: string, assignee: string | undefined, principal: Principal): void {
+    if (space !== TEAM_SPACE && assignee && !isMemberEmail(principal, assignee)) {
       throw new HotsauceError(
         'bad_request',
         'A personal task can’t be assigned to someone else; move it to Team first',

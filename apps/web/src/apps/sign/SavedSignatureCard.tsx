@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { MarkKind } from '../../api/sign'
+import { shownEmail } from '../../lib/myEmails'
 import { useSession } from '../../state/session'
 import { MarkPreview, SignatureDialog } from './SignaturePad'
 import { useSavedSignatures } from './savedSignatures'
@@ -14,7 +15,7 @@ export function SavedSignatureCard() {
   const { me, notify } = useSession()
   const { saved, failed, keep, forget } = useSavedSignatures()
   const [editing, setEditing] = useState<MarkKind | null>(null)
-  const name = me?.principal.name || me?.principal.email || ''
+  const name = me?.principal.name || shownEmail(me?.principal) || ''
 
   return (
     <section

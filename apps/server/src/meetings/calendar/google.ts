@@ -156,14 +156,20 @@ const GoogleCalendarList = z.looseObject({
  * names the member: an event counts only when they organize it or are invited and haven't
  * declined.
  */
-export function classifyGoogleEvent(item: GoogleEvent, forMember?: string): CalendarEvent | null {
+export function classifyGoogleEvent(
+  item: GoogleEvent,
+  /** The member's addresses (docs/PLAN-member-addresses.md). */
+  forMember?: string | readonly string[],
+): CalendarEvent | null {
   const start = item.start?.dateTime
   const end = item.end?.dateTime
   if (item.status === 'cancelled' || !start || !end) return null
-  if (forMember) {
-    const me = forMember.toLowerCase()
-    const mine = item.attendees?.find((a) => a.email?.toLowerCase() === me)
-    const organizes = item.organizer?.email?.toLowerCase() === me
+  if (forMember && forMember.length > 0) {
+    const me = new Set(
+      (typeof forMember === 'string' ? [forMember] : forMember).map((e) => e.toLowerCase()),
+    )
+    const mine = item.attendees?.find((a) => me.has(a.email?.toLowerCase() ?? ''))
+    const organizes = me.has(item.organizer?.email?.toLowerCase() ?? '')
     if (mine ? mine.responseStatus === 'declined' : !organizes) return null
   } else if (item.attendees?.some((a) => a.self && a.responseStatus === 'declined')) {
     return null

@@ -1,5 +1,6 @@
 // Client for `/api/comments` (ARCHITECTURE §27.3): the conversation under a team item.
 
+import { win } from '../lib/winSounds'
 import { request } from './client'
 
 export interface CommentMention {
@@ -48,6 +49,10 @@ export const commentsApi = {
     request<Comment>(BASE, {
       method: 'POST',
       json: quote ? { space, path, text, quote } : { space, path, text },
+    }).then((made) => {
+      // A calm sound, if the member turned them on (docs/PLAN-win-sounds.md).
+      win('comment')
+      return made
     }),
   edit: (comment: Pick<Comment, 'item' | 'id'>, text: string) =>
     request<Comment>(`${BASE}/${enc(comment.item)}/${enc(comment.id)}`, {

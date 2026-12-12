@@ -7,7 +7,7 @@
 
 import { PERSONAL_MAIL_DOMAINS } from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
-import { isTeamOnly, type Principal } from '../auth/index.js'
+import { isMemberEmail, isTeamOnly, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import type { Index } from '../index/index.js'
@@ -262,10 +262,13 @@ export class People {
    */
   async prep(principal: Principal, event: CalendarEvent): Promise<MeetingPrep> {
     const { index } = this.#deps
-    const me = principal.email.toLowerCase()
     const g = await this.#gather(principal)
     const others = [
-      ...new Set(event.attendees.map((a) => a.email.trim().toLowerCase()).filter((e) => e !== me)),
+      ...new Set(
+        event.attendees
+          .map((a) => a.email.trim().toLowerCase())
+          .filter((e) => !isMemberEmail(principal, e)),
+      ),
     ]
     const people = new Set(others)
     const start = Date.parse(event.start)
@@ -507,12 +510,11 @@ export class People {
 
   async #gather(principal: Principal): Promise<Gathered> {
     const { index, tasks, calendar } = this.#deps
-    const me = principal.email.toLowerCase()
     const spaces = await this.#deps.spaces.visibleSpaces(principal)
     const byEmail = new Map<string, Acc>()
     const acc = (email: string): Acc | null => {
       const e = email.trim().toLowerCase()
-      if (e === me || !EMAIL.test(e)) return null
+      if (isMemberEmail(principal, e) || !EMAIL.test(e)) return null
       let a = byEmail.get(e)
       if (!a) {
         a = {

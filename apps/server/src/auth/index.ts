@@ -5,6 +5,7 @@ import { DevAuth } from './dev.js'
 import { IdentityLedger, instanceOf } from './identities.js'
 import type { Authenticator } from './principal.js'
 
+export { homeEmail, sameMemberEmail, useAddressBook } from './addresses.js'
 export { ClerkAuth, type ClerkClientLike, type ClerkUserLike } from './clerk.js'
 export { DEV_USER_HEADER, DevAuth } from './dev.js'
 export { IdentityLedger, instanceOf } from './identities.js'
@@ -12,8 +13,11 @@ export {
   type Authenticator,
   deriveHandle,
   isAllowedEmailDomain,
+  isMemberEmail,
   isTeamOnly,
+  memberEmails,
   type Principal,
+  shownEmailOf,
   signInAllowance,
 } from './principal.js'
 

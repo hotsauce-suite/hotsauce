@@ -1,12 +1,12 @@
 import { parseTranscript, transcriptPathFor } from '@hotsauce/format'
 import { parse as fromYaml, stringify as toYaml } from 'yaml'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, memberEmails, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { ActivityCommit, GitStore } from '../git/index.js'
 import { formatCommitMessage } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import type { Index } from '../index/index.js'
-import { matchesPerson } from '../meetings/list.js'
+import { matchesAnyPerson } from '../meetings/list.js'
 import type { LLM } from '../meetings/llm/types.js'
 import type { SpaceService } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
@@ -156,8 +156,10 @@ export class Recaps {
     const { personal, visible } = await this.#spaces(principal)
     const all = this.#meetingsFor(principal, personal, visible)
     const meetings = meetingsInYear(all, year, tz, personal)
-    const stats = personalMeetingStats(meetings, tz, principal.email)
-    const apps = await this.#appCounts(year, tz, visible, (email) => same(email, principal.email))
+    const stats = personalMeetingStats(meetings, tz, memberEmails(principal))
+    const apps = await this.#appCounts(year, tz, visible, (email) =>
+      isMemberEmail(principal, email),
+    )
     const years = withYear(meetingYears(all, tz), year)
 
     return this.#lock.run(principal.email, async () => {
@@ -209,7 +211,7 @@ export class Recaps {
           tz,
           personal,
         )
-        const stats = personalMeetingStats(meetings, tz, principal.email)
+        const stats = personalMeetingStats(meetings, tz, memberEmails(principal))
         const fresh = await this.#writePicks(
           principal,
           personal,
@@ -307,7 +309,10 @@ export class Recaps {
     const out: RecapMeeting[] = []
     for (const space of visible) {
       for (const m of this.#meetingRows(space)) {
-        if (space === personal || matchesPerson({ attendees: m.attendees }, principal.email)) {
+        if (
+          space === personal ||
+          matchesAnyPerson({ attendees: m.attendees }, memberEmails(principal))
+        ) {
           out.push(m)
         }
       }

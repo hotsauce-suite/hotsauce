@@ -22,6 +22,7 @@ import {
   IdentityLedger,
   instanceOf,
   type Principal,
+  useAddressBook,
 } from './auth/index.js'
 import { createBackups } from './backup/index.js'
 import { BoardRooms, Boards } from './boards/index.js'
@@ -271,6 +272,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   const allowAnyone = () => org.settings().publicShareLinks
   // Who each member is, whatever id the sign-in provider gives them (auth/identities.ts).
   const identities = new IdentityLedger({ dataDir: config.DATA_DIR })
+  // Any of a member's addresses finds them (docs/PLAN-member-addresses.md).
+  useAddressBook((email) => identities.homeOfEmail(email))
   // A member's sign-in picture is their profile photo until they upload one.
   const signInPhotos = new SignInPhotos(account, overrides.photoFetch)
   const auth = new TokenAuth(

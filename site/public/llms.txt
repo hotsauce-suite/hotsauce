@@ -17,6 +17,8 @@ To install Hotsauce for someone, follow the install guide step by step. It cover
 
 ## Optional
 
+- [Why Hotsauce](https://hotsauce.work/why): the principles behind it
+- [FAQ](https://hotsauce.work/faq): what it does and deliberately doesn’t do
 - [Source code](https://github.com/hotsauce-suite/hotsauce)
 - [Live demo](https://demo.hotsauce.work): the real app with sample data, nothing saved
 - [Privacy](https://hotsauce.work/privacy)

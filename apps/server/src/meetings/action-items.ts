@@ -1,8 +1,8 @@
-import type { Principal } from '../auth/index.js'
+import { memberEmails, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { type CommitResult, formatCommitMessage, type GitStore } from '../git/index.js'
 import type { Index } from '../index/index.js'
-import { listMeetings, matchesPerson } from './list.js'
+import { listMeetings, matchesAnyPerson } from './list.js'
 
 /** An unticked `- [ ] …` line in a meeting note, with the 1-based line it sits on in the file. */
 export interface ActionItem {
@@ -61,7 +61,9 @@ export async function listActionItems(
     {},
   )
     .filter(
-      (m) => personal.has(m.space) || matchesPerson({ attendees: m.attendees }, principal.email),
+      (m) =>
+        personal.has(m.space) ||
+        matchesAnyPerson({ attendees: m.attendees }, memberEmails(principal)),
     )
     .slice(0, ACTION_ITEM_MEETINGS)
   const read = await Promise.all(
