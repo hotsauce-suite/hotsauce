@@ -12,6 +12,8 @@
 // device" until the member copies or discards it). Storage can be unavailable or full, so writes
 // say whether they worked and every read is best-effort.
 
+import { mirrorDraftDelete, mirrorDraftPut } from './draftsIdb'
+
 const PREFIX = 'hotsauce.draft:'
 const LEGACY_PREFIX = 'hearth.draft:'
 
@@ -153,11 +155,13 @@ export function saveDraft(
   state: DraftState = 'editing',
 ): boolean {
   const key = draftKey(owner, space, path, blobOid)
+  const savedAt = Date.now()
   try {
-    localStorage.setItem(key, JSON.stringify({ content, savedAt: Date.now(), state }))
+    localStorage.setItem(key, JSON.stringify({ content, savedAt, state }))
   } catch {
     return false
   }
+  void mirrorDraftPut({ key, content, savedAt, state })
   const tab = tabId()
   for (const draft of forDoc(space, path)) {
     if (
@@ -177,13 +181,17 @@ export function removeDraft(key: string): void {
   } catch {
     // Best-effort.
   }
+  void mirrorDraftDelete(key)
 }
 
 /** Changes a stored draft's state in place (a waiting save refused by the server is stranded). */
 export function markDraft(key: string, state: DraftState): void {
   try {
     const body = parseBody(localStorage.getItem(key))
-    if (body) localStorage.setItem(key, JSON.stringify({ ...body, state }))
+    if (body) {
+      localStorage.setItem(key, JSON.stringify({ ...body, state }))
+      void mirrorDraftPut({ key, content: body.content, savedAt: body.savedAt, state })
+    }
   } catch {
     // Best-effort: it stays as it was.
   }
