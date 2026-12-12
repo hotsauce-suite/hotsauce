@@ -6,6 +6,7 @@ import { OrgStartHereSection } from '../apps/today/StartHereSettings'
 import { OrgWeatherSection } from '../apps/today/WeatherSettings'
 import { product } from '../brand/product'
 import { useSession } from '../state/session'
+import { AddressSection } from './org/AddressSection'
 import { AssistantSection } from './org/AssistantSection'
 import { BackupsSection } from './org/BackupsSection'
 import { ChatRoomsSection } from './org/ChatRoomsSection'
@@ -166,6 +167,7 @@ function OrgPage({
         <>
           <Summary state={state} />
           <OrgSection {...restart} part="names" />
+          <AddressSection state={state} onState={live.onState} />
           <OrgWeatherSection />
           <OrgStartHereSection />
           <OrgSection {...restart} part="chat" />

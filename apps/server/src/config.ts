@@ -197,6 +197,12 @@ export const ConfigSchema = z
     BACKUP: z.enum(['on', 'off']).default('on'),
     BACKUP_HOUR: z.coerce.number().int().min(0).max(23).default(3),
     BACKUP_PREFIX: z.string().default('backups/'),
+    // The instance's folder under BACKUP_PREFIX. Unset: the address's host the first time a backup
+    // runs, then kept on the volume so a move to a new address keeps the same folder.
+    BACKUP_FOLDER: z
+      .string()
+      .regex(/^[A-Za-z0-9._-]+$/, 'BACKUP_FOLDER is one folder name: letters, digits, . _ -')
+      .optional(),
     // Web push for meeting reminders (PRD §6.1); reminders are off without both keys.
     // Generate a pair with `npx web-push generate-vapid-keys`.
     VAPID_PUBLIC_KEY: z.string().optional(),

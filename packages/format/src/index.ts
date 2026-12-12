@@ -470,6 +470,20 @@ export {
   updateTile,
 } from './today.js'
 export {
+  type CatchUpRange,
+  catchUpSince,
+  type DocCommit,
+  emptyVisits,
+  MAX_VISITS,
+  parseVisits,
+  recordVisit,
+  serializeVisits,
+  VISITS_PATH,
+  type Visit,
+  type VisitsState,
+  visitKey,
+} from './visits.js'
+export {
   NUDGE_AFTER_WORKDAYS,
   nudgeText,
   readyToNudge,

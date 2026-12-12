@@ -142,6 +142,17 @@ export function scriptedResponse(req: LLMRequest): string {
       )
       .join('\n\n')
   }
+  // Catch me up (docs/PLAN-catch-up.md): a gist that counts the lines, a summary that counts comments.
+  const docChanges = tagged(prompt, 'doc_changes')
+  if (docChanges !== null) {
+    const added = docChanges.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).length
+    return `Fake gist: ${added} lines added.\nThe rest reads as before.`
+  }
+  const thread = tagged(prompt, 'comment_thread')
+  if (thread !== null) {
+    const count = (thread.match(/<comment /g) ?? []).length
+    return `Fake summary of ${count} comments.\nNothing is decided yet.`
+  }
   // Send feedback's clarify step: a short report with no answers yet gets one question; anything
   // else is ready, titled with its first line.
   const feedback = tagged(prompt, 'feedback')

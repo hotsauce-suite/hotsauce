@@ -6,8 +6,16 @@ import { createMiddleware } from 'hono/factory'
 import { z } from 'zod'
 import { CLOUDFLARE_MEDIA, CLOUDFLARE_REPOS, loadConfig } from '../config.js'
 import { HotsauceError } from '../errors.js'
+import {
+  type AddressCheckResult,
+  checkAddress,
+  clerkFrontendHost,
+  clerkKeyKind,
+  emailDomainOf,
+} from '../org/address.js'
 import { ASSET_TYPES, BrandPatchSchema, FONT_CHOICES, MAX_ASSET_BYTES } from '../org/brand.js'
 import { type FontWeight, isBrandFamily } from '../org/brandFonts.js'
+import { clerkHasMoved, type PendingWatch, saveMove, watchPendingMove } from '../org/move.js'
 import { type OrgSettings, SECRET_NAMES, type SecretName } from '../org/store.js'
 import { testForgejo, testProvider, testStorage } from '../org/test-keys.js'
 import type { AppDeps, AppEnv } from './env.js'
@@ -159,6 +167,7 @@ function stateOf(deps: AppDeps) {
       transcription: config.ASR_PROVIDER !== 'none',
       publicUrl: config.PUBLIC_URL,
     },
+    address: addressState(deps),
     brand: brand.get(),
     fontChoices: FONT_CHOICES,
     setupMode: config.AUTH_MODE === 'setup',
@@ -235,10 +244,130 @@ export function missingForFinish(deps: AppDeps): string[] {
 }
 
 /**
- * The configuration the server would start with after a restart, checked before restarting: a
- * restart into a config that doesn't load would leave the instance down until someone edits the
- * volume by hand. Returns the problems, empty when it would start.
+ * Settings → Organization → Address (docs/PLAN-change-address.md R7): where the instance lives,
+ * the addresses that forward to it, and a move waiting on Clerk.
  */
+function addressState(deps: AppDeps) {
+  const { config, org } = deps
+  const s = org.settings()
+  const envOld = (org.env.LEGACY_HOSTS ?? '')
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean)
+  return {
+    url: new URL(config.PUBLIC_URL).origin,
+    oldHosts: config.LEGACY_HOSTS.map((host) => ({
+      host,
+      setBy: envOld.includes(host.toLowerCase()) ? ('host' as const) : ('settings' as const),
+    })),
+    /** The address in use came from a move made here, over the environment's PUBLIC_URL. */
+    movedHere: Boolean(s.addressMove),
+    envUrl: org.env.PUBLIC_URL ?? null,
+    clerkKey: config.AUTH_MODE === 'clerk' ? clerkKeyKind(config.CLERK_PUBLISHABLE_KEY) : 'none',
+    pending: s.addressPending
+      ? {
+          url: s.addressPending.url,
+          clerkHost: s.addressPending.clerkHost,
+          since: s.addressPending.since,
+          error: s.addressPending.error ?? null,
+        }
+      : null,
+  }
+}
+
+const AddressBody = z.object({
+  url: z.string().max(300),
+  clerkPublishableKey: z
+    .string()
+    .trim()
+    .max(300)
+    .refine((k) => k === '' || /^pk_(test|live)_[A-Za-z0-9+/=_-]+$/.test(k), {
+      message: 'A Clerk publishable key starts with pk_test_ or pk_live_',
+    })
+    .optional(),
+})
+const MoveBody = AddressBody.extend({
+  allowEmailDomain: z.boolean().default(false),
+  /** 'now', or arm the move and switch when Clerk answers at the new address. */
+  when: z.enum(['now', 'when-clerk-moves']).default('now'),
+})
+
+async function runAddressCheck(
+  deps: AppDeps,
+  body: z.infer<typeof AddressBody>,
+): Promise<AddressCheckResult> {
+  const { config, org } = deps
+  const pasted = body.clerkPublishableKey?.trim() || ''
+  const result = await checkAddress({
+    input: body.url,
+    currentUrl: config.PUBLIC_URL,
+    currentClerkKey: config.CLERK_PUBLISHABLE_KEY,
+    clerk: config.AUTH_MODE === 'clerk',
+    instanceId: org.instanceId(),
+    allowedDomains: config.ALLOWED_EMAIL_DOMAINS,
+    turnstile: Boolean(config.TURNSTILE_SITE_KEY),
+    fetch: deps.addressFetch,
+  })
+  if (pasted && result.url && config.AUTH_MODE === 'clerk') {
+    // A pasted key wins; it says where Clerk will answer, so sign-in is checked there.
+    const url = result.url
+    const live = pasted.startsWith('pk_live_')
+    const host = live ? clerkFrontendHost(pasted) : null
+    if (live && !host) {
+      throw new HotsauceError('bad_request', 'That doesn’t look like a whole Clerk publishable key')
+    }
+    const moved = host ? await clerkHasMoved(deps.addressFetch, host, url) : true
+    const checks = result.checks.map((c) =>
+      c.id !== 'clerk'
+        ? c
+        : moved
+          ? {
+              ...c,
+              state: 'ok' as const,
+              title: 'Sign-in (Clerk) is ready',
+              detail: host
+                ? `Clerk answers at ${host} and knows the new address as its home.`
+                : 'A development key works at any address.',
+            }
+          : {
+              ...c,
+              state: 'todo' as const,
+              detail: `Clerk doesn’t answer at ${host} for the new address yet. Change the domain in Clerk after pressing “Switch when Clerk moves”.`,
+            },
+    )
+    return {
+      ...result,
+      checks,
+      clerkPublishableKey: pasted,
+      needsClerkKey: false,
+      signInReady: moved,
+      clerkHost: host,
+    }
+  }
+  return result
+}
+
+const watches = new WeakMap<object, PendingWatch>()
+
+/**
+ * The one watcher per server for a move waiting on Clerk (main.ts starts it at startup; arming
+ * nudges it). It idles while nothing is pending.
+ */
+export function startPendingMoveWatch(deps: AppDeps): PendingWatch {
+  const known = watches.get(deps.org)
+  if (known) return known
+  const watch = watchPendingMove({
+    org: deps.org,
+    currentUrl: deps.config.PUBLIC_URL,
+    fetch: deps.addressFetch,
+    problems: () => nextConfigProblems(deps),
+    restart: () => deps.restart?.(),
+    emailDomain: emailDomainOf,
+  })
+  watches.set(deps.org, watch)
+  return watch
+}
+
 /** Some R2 values but not all four: without the rest, video would quietly go to the disk. */
 function partialR2(deps: AppDeps): string | null {
   const s = deps.org.settings()
@@ -250,6 +379,11 @@ function partialR2(deps: AppDeps): string | null {
   return null
 }
 
+/**
+ * The configuration the server would start with after a restart, checked before restarting: a
+ * restart into a config that doesn't load would leave the instance down until someone edits the
+ * volume by hand. Returns the problems, empty when it would start.
+ */
 export function nextConfigProblems(deps: AppDeps): string[] {
   const r2 = partialR2(deps)
   if (r2) return [r2]
@@ -258,6 +392,8 @@ export function nextConfigProblems(deps: AppDeps): string[] {
       ...deps.org.toEnv({ asIfComplete: true }),
       HOTSAUCE_SETUP_PENDING: 'false',
       ...deps.org.env,
+      // A move made in Settings wins over the environment for the address (PLAN-change-address R5).
+      ...deps.org.addressEnv(),
     })
     return []
   } catch (err) {
@@ -418,6 +554,11 @@ function requireAdmin() {
 export function orgPublicRoutes(deps: AppDeps) {
   return (
     new Hono<AppEnv>()
+      // Lets the address checks tell whether a new address reaches this same server (R2).
+      .get('/org/address-probe', (c) => {
+        c.header('Cache-Control', 'no-store')
+        return c.json({ id: deps.org.instanceId() })
+      })
       .get('/org/brand', (c) => {
         c.header('Cache-Control', 'no-cache')
         return c.json(deps.brand.publicView(deps.config.PRODUCT_NAME, deps.config.ORG_NAME))
@@ -562,6 +703,111 @@ export function adminOrgRoutes(deps: AppDeps) {
         } catch (err) {
           throw new HotsauceError('conflict', err instanceof Error ? err.message : String(err))
         }
+      })
+      // Moving to a new address (docs/PLAN-change-address.md).
+      .post('/admin/org/address/check', async (c) => {
+        const body = AddressBody.parse(await c.req.json().catch(() => ({})))
+        return c.json(await runAddressCheck(deps, body))
+      })
+      .post('/admin/org/address/move', async (c) => {
+        const parsed = MoveBody.safeParse(await c.req.json().catch(() => ({})))
+        if (!parsed.success) {
+          throw new HotsauceError('bad_request', parsed.error.issues[0]?.message ?? 'Invalid move')
+        }
+        const body = parsed.data
+        if (deps.org.env.ALLOWED_EMAIL_DOMAINS && body.allowEmailDomain) {
+          throw new HotsauceError(
+            'bad_request',
+            'Who can sign in is set by the server’s environment (ALLOWED_EMAIL_DOMAINS): add the new domain there instead, and leave the box unticked.',
+          )
+        }
+        const check = await runAddressCheck(deps, body)
+        if (!check.url || !check.ready) {
+          const why = check.checks.find((x) => x.state !== 'ok' && x.state !== 'manual')
+          throw new HotsauceError(
+            'bad_request',
+            `Not switched yet: ${why?.detail ?? 'the new address isn’t ready'}`,
+            { details: check },
+          )
+        }
+        if (check.needsClerkKey) {
+          throw new HotsauceError(
+            'bad_request',
+            'Paste the new Clerk publishable key first: it couldn’t be worked out from the address.',
+          )
+        }
+        const key = check.clerkPublishableKey ?? ''
+        const request = {
+          url: check.url,
+          clerkPublishableKey: key === (deps.config.CLERK_PUBLISHABLE_KEY ?? '') ? '' : key,
+          allowEmailDomain: body.allowEmailDomain,
+          emailDomain: check.emailDomain,
+        }
+        // Whether the server could start with the move, checked before anything is armed or
+        // switched: after Clerk moves, nobody could sign in to fix a problem.
+        const undoTry = saveMove(deps.org, deps.config.PUBLIC_URL, request)
+        const problems = nextConfigProblems(deps)
+        undoTry()
+        if (problems.length > 0) {
+          throw new HotsauceError(
+            'bad_request',
+            `Not switched: the server wouldn’t start with this: ${problems.join('; ')}`,
+            { details: { problems } },
+          )
+        }
+        if (body.when === 'now' && !check.signInReady) {
+          throw new HotsauceError(
+            'bad_request',
+            'Sign-in (Clerk) doesn’t answer at the new address yet, so switching now would lock everyone out. Use “Switch when Clerk moves”.',
+          )
+        }
+        if (body.when === 'when-clerk-moves' && !check.signInReady) {
+          if (!check.clerkHost) {
+            throw new HotsauceError(
+              'bad_request',
+              'There’s no Clerk address to wait for: switch now.',
+            )
+          }
+          deps.org.saveSettings({
+            addressPending: {
+              url: check.url,
+              clerkPublishableKey: key,
+              clerkHost: check.clerkHost,
+              allowEmailDomain: body.allowEmailDomain,
+              since: new Date().toISOString(),
+            },
+          })
+          void startPendingMoveWatch(deps).tick()
+          return c.json({ ok: true as const, pending: true as const, url: check.url })
+        }
+        saveMove(deps.org, deps.config.PUBLIC_URL, request)
+        setTimeout(() => deps.restart?.(), 400)
+        return c.json({ ok: true as const, restarting: true as const, url: check.url })
+      })
+      .delete('/admin/org/address/pending', (c) => {
+        deps.org.saveSettings({ addressPending: null })
+        return c.json(stateOf(deps))
+      })
+      .delete('/admin/org/address/old/:host', (c) => {
+        const host = c.req.param('host').toLowerCase()
+        const move = deps.org.settings().addressMove
+        if (!move?.oldHosts.includes(host)) {
+          throw new HotsauceError(
+            'bad_request',
+            'That old address is set by the server’s environment (LEGACY_HOSTS): remove it there.',
+          )
+        }
+        const before = deps.org.snapshot()
+        deps.org.saveSettings({
+          addressMove: { ...move, oldHosts: move.oldHosts.filter((h) => h !== host) },
+        })
+        const problems = nextConfigProblems(deps)
+        if (problems.length > 0) {
+          deps.org.restore(before)
+          throw new HotsauceError('bad_request', `Not changed: ${problems.join('; ')}`)
+        }
+        setTimeout(() => deps.restart?.(), 400)
+        return c.json({ ok: true as const, restarting: true as const })
       })
       .post('/admin/org/apply', (c) => {
         ensureWebhookSecret(deps)

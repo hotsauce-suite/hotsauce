@@ -48,6 +48,10 @@ Open the note → Share at the top → **Share to team…** → pick a team fold
 2. **Copy link** for people in your organization, or **Share read-only link** for a link that can reach people outside.
 3. **Download as Word** or **Download as PDF** from the same menu.
 
+## See what changed since you last looked
+
+Open the note. If someone else changed it since you last opened it, a strip at the top says who and when; **See changes** shows the lines added and removed, and × hides it. Long comment threads under a team note start with a summary.
+
 ## Get back an older version
 
 Open the note → **History** → pick a version → Restore.

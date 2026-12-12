@@ -5,6 +5,7 @@ import type { BackupService } from '../backup/index.js'
 import type { Boards } from '../boards/index.js'
 import type { AgentBriefs } from '../brief/index.js'
 import type { Briefcasts } from '../briefcast/index.js'
+import type { CatchUp } from '../catchup/index.js'
 import type { ChatClaude, ChatReader } from '../chat/index.js'
 import type { CheckinScheduler, Checkins } from '../checkins/index.js'
 import type { Clips } from '../clips/index.js'
@@ -98,6 +99,8 @@ export interface AppDeps {
   /** What waits on each member to act, at the top of Today (docs/PLAN-needs-you.md). */
   needsYou: NeedsYou
   waiting: Waiting
+  /** What changed in a doc since the member last opened it (docs/PLAN-catch-up.md). */
+  catchUp: CatchUp
   org: OrgStore
   brand: BrandStore
   /** The brand's fonts as TTF files, for downloaded documents. */
@@ -111,6 +114,8 @@ export interface AppDeps {
   backups: BackupService | null
   /** Stops gracefully and exits so the process manager starts us with the new settings. */
   restart?: () => void
+  /** The network, for the address checks (docs/PLAN-change-address.md). */
+  addressFetch: typeof fetch
 }
 
 export type AppEnv = {

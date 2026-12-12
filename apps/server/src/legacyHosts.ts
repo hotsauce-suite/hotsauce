@@ -49,6 +49,9 @@ export function legacyHostRedirect(publicUrl: string, hosts: readonly string[]):
       return next()
     }
     const url = new URL(c.req.url)
-    return c.redirect(`${base}${url.pathname}${url.search}`, 301)
+    // Not a cached 301: an address can move back (docs/PLAN-change-address.md), and a browser
+    // holding old→new and new→old would loop.
+    c.header('Cache-Control', 'no-store')
+    return c.redirect(`${base}${url.pathname}${url.search}`, 302)
   }
 }

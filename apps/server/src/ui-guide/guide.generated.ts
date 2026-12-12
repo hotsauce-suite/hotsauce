@@ -142,6 +142,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: 'There is no Trash screen for docs yet. Press {key:global.assistant} and ask “bring back the doc I deleted called …”. Ask restores it to the folder it was in, and Undo appears under the answer.',
       },
       {
+        heading: 'See what changed since you last looked',
+        body: '1. Open the doc. If teammates (or an AI tool working for you) changed it since you last opened it, a strip at the top says who, when and how many edits, with a two-line summary when AI is set up.\n2. **See changes** shows the lines they added and removed. × hides the strip until the next change.\n3. Your own edits never show here, and the first time you open a doc there is nothing to compare yet.\n4. Under a team doc, a conversation with more than 8 comments starts with a short summary, and a "New since your last visit" line marks where the comments you haven\'t seen begin.',
+      },
+      {
         heading: 'Get back an older version',
         body: '1. Open the doc → **History** at the top (on a phone, **More** → **History**).\n2. Pick a version, then Restore. This adds a new version, so nothing is lost.\n3. **Save version** at the top names the current version so it is easy to find later.',
       },
@@ -205,6 +209,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Share a meeting note',
         body: '1. Open the note → Share.\n2. **Copy link** for people in your organization, or **Share read-only link** for a link that can reach people outside.\n3. **Download as Word** or **Download as PDF** from the same menu.',
+      },
+      {
+        heading: 'See what changed since you last looked',
+        body: 'Open the note. If someone else changed it since you last opened it, a strip at the top says who and when; **See changes** shows the lines added and removed, and × hides it. Long comment threads under a team note start with a summary.',
       },
       {
         heading: 'Get back an older version',
@@ -824,6 +832,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'The pages',
         body: '- [General](/settings): Account and Sign out, Breaks, Notifications, Keyboard (single-key shortcuts on or off) and Weather.\n- [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; Today’s sky; seasonal touches.\n- [This Mac](/settings/mac): only in the Mac app. The dictation shortcut, microphone, meeting reminders, permissions, dictation history and screenshots.\n- [Connections](/settings/connections): which calendars Meetings reads, and personal tokens to connect an AI tool.\n- [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.\n- [Hotsauce 101](/settings/101): a card and short video for every app.\n- [What’s new](/settings/whats-new): the changes in each release.\n- Organization (admins): people and access, AI, updates, brand and the workspace’s other settings.',
+      },
+      {
+        heading: 'Move to a new address (admins)',
+        body: '1. Open [Settings → Organization → Workspace](/settings/organization) and find Address.\n2. Type the new address and press Check. Each step shows a tick when it’s done, or what to do, with a copy button for values to paste elsewhere (DNS, Google, Turnstile).\n3. Press Check again after each step. When the new address reaches the server, press Switch to the new address, or, with a Clerk production instance, Switch when Clerk moves and then change the domain in Clerk.\n4. Open the new address and sign in again. Old addresses keep forwarding; Stop forwarding under Address ends that.',
       },
       {
         heading: 'Sign out',

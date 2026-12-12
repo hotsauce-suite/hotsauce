@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
+import { startPendingMoveWatch } from './api/org.js'
 import { createApp } from './app.js'
 import { loadConfig } from './config.js'
 import {
@@ -70,6 +71,9 @@ async function main(): Promise<void> {
       : {}),
     HOTSAUCE_SETUP_PENDING: org.settings().setupComplete ? 'false' : 'true',
     ...process.env,
+    // A move to a new address made in Settings wins over the environment's address, old
+    // addresses and Clerk key, and nothing else (docs/PLAN-change-address.md R5).
+    ...org.addressEnv(process.env),
   })
   const services = createServices(config, { org })
   const { git, index, spaces, syncer, broadcaster, meetings } = services
@@ -142,6 +146,8 @@ async function main(): Promise<void> {
     void shutdown(75)
   }
   app.route('/', createApp({ ...services, restart }))
+  // A move waiting for Clerk to answer at the new address carries on across restarts.
+  startPendingMoveWatch({ ...services, restart })
   const zipFile = extensionZip(EXTENSION_DIST, {
     url: config.PUBLIC_URL,
     name: config.PRODUCT_NAME,

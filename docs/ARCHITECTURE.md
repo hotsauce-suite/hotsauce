@@ -911,7 +911,7 @@ Non-destructive: the original recording (and composite) is never changed. UX ide
 
 ## 11. Organizations: setup, brand kit, bring-your-own keys (Hotsauce)
 
-One instance serves one organization. Everything an organization chooses lives under `<DATA_DIR>/org/` on the volume, and the real environment always wins over it, so an instance configured entirely by env behaves exactly as before.
+One instance serves one organization. Everything an organization chooses lives under `<DATA_DIR>/org/` on the volume, and the real environment always wins over it, so an instance configured entirely by env behaves exactly as before. One exception: a move to a new address made in Settings (`addressMove`, `org/address.ts`, docs/PLAN-change-address.md) overrides `PUBLIC_URL`, `LEGACY_HOSTS` and `CLERK_PUBLISHABLE_KEY`, because a move otherwise needs the host's environment edited and the app rebuilt.
 
 | File | What |
 |---|---|
@@ -920,7 +920,7 @@ One instance serves one organization. Everything an organization chooses lives u
 | `brand.json`, `assets/` | The brand kit (`org/brand.ts`) and its logo and icon. |
 | `setup-token` | The one-time setup token. |
 
-`main.ts` builds the `OrgStore` first and calls `loadConfig({...org.toEnv(), HOTSAUCE_SETUP_PENDING, ...process.env})`. `toEnv()` is empty until the wizard finishes, so a half-entered key can't end setup mode early.
+`main.ts` builds the `OrgStore` first and calls `loadConfig({...org.toEnv(), HOTSAUCE_SETUP_PENDING, ...process.env, ...org.addressEnv()})`. `toEnv()` is empty until the wizard finishes, so a half-entered key can't end setup mode early.
 
 ### 11.1 Setup mode and the wizard
 

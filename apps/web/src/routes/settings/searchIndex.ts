@@ -423,6 +423,13 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['organization name', 'workspace name', 'rename', 'company', 'product name'],
   },
   {
+    id: 'org-address',
+    title: 'Address',
+    ...org('Workspace'),
+    summary: 'Where everyone opens this workspace, and moving it to a new address.',
+    words: ['address', 'domain', 'url', 'web address', 'move', 'change domain', 'hostname', 'dns'],
+  },
+  {
     id: 'org-weather',
     title: 'Default weather city',
     ...org('Workspace'),

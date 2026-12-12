@@ -330,6 +330,61 @@ export class GitStore {
     }
   }
 
+  /**
+   * Where a file that is at `path` now was at commit `oid`, following renames back through its
+   * history (`git log --follow`). Null when the file's history doesn't reach that commit.
+   */
+  async pathAt(space: string, oid: string, rawPath: string): Promise<string | null> {
+    assertRev(oid)
+    const path = normalizeRepoPath(rawPath)
+    const dir = this.requireClone(space)
+    if ((await this.revParse(dir, 'HEAD')) === null) return null
+    const out = await this.git(dir, [
+      'log',
+      '--follow',
+      '--name-only',
+      '-z',
+      '--format=%x1e%H',
+      'HEAD',
+      '--',
+      path,
+    ])
+    for (const record of out.split('\x1e')) {
+      const [commit = '', ...names] = record.split(/[\n\0]/).filter(Boolean)
+      if (commit === oid || (oid.length < 40 && commit.startsWith(oid))) return names[0] ?? null
+    }
+    return null
+  }
+
+  /** The changes to one file between two commits, when it was at `fromPath` then and `toPath` now. */
+  async diffMoved(
+    space: string,
+    from: string,
+    fromPath: string,
+    to: string,
+    toPath: string,
+  ): Promise<string> {
+    assertRev(from)
+    assertRev(to)
+    const a = normalizeRepoPath(fromPath)
+    const b = normalizeRepoPath(toPath)
+    const dir = this.requireClone(space)
+    try {
+      return await this.git(dir, [
+        'diff',
+        '--no-color',
+        '--no-ext-diff',
+        `${from}:${a}`,
+        `${to}:${b}`,
+      ])
+    } catch (err) {
+      if (err instanceof GitError && err.exitCode === 128) {
+        throw new HotsauceError('not_found', `Cannot diff ${from}:${a} and ${to}:${b}`)
+      }
+      throw err
+    }
+  }
+
   /** Paths that differ between two commits (a rename is its old and its new path). */
   async changedPaths(space: string, from: string, to: string): Promise<string[]> {
     assertRev(from)
