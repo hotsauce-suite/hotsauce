@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.106.3",
+      "date": "2026-12-13",
+      "notes": [
+        {
+          "text": "Fixed potential audio-tap teardown deadlocks, clipboard OCR retention, and background timeout leaks in the Mac app."
+        },
+        {
+          "text": "Cleaned up internal Clips, Links, and Sign modules without changing behavior."
+        }
+      ]
+    },
+    {
       "version": "0.106.2",
       "date": "2026-12-13",
       "notes": [
