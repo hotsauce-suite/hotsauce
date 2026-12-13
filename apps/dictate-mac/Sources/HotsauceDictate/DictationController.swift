@@ -560,7 +560,7 @@ final class DictationController {
                     cleanUp.mode = .clean
                     if let result = try? await client.transcribe(cleanUp) {
                         let timings = self?.record(result, sentAt: sentAt, answeredAt: Date()) ?? [:]
-                        self?.deliver(result, request: request, timings: timings, to: target)
+                        self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation)
                         return
                     }
                 }
