@@ -65,6 +65,10 @@ export function WriteItOut({ text, onText, place, context, disabled }: WriteItOu
   if (!points && !error) return null
 
   const write = async () => {
+    if (points.length > 2_000) {
+      setError('Points are limited to 2,000 characters.')
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -82,6 +86,7 @@ export function WriteItOut({ text, onText, place, context, disabled }: WriteItOu
       setUndo({ points: asked, written })
       onText(written)
     } catch (err) {
+      if (!mounted.current) return
       setError(
         err instanceof HotsauceApiError && err.code === 'not_configured'
           ? 'Writing it out needs AI, which is off on this server.'
@@ -90,7 +95,7 @@ export function WriteItOut({ text, onText, place, context, disabled }: WriteItOu
             : 'Couldn’t write it out. Try again.',
       )
     } finally {
-      setBusy(false)
+      if (mounted.current) setBusy(false)
     }
   }
 

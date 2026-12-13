@@ -91,10 +91,34 @@ export class OnnxEmbedder implements Embedder {
     return this.#embed(texts)
   }
 
+  #inFlight: Promise<unknown> = Promise.resolve()
+  #queued = 0
+  static readonly #MAX_QUEUED = 16
+  static readonly #MAX_INPUT_CHARS = 4_000
+
   async #embed(texts: string[]): Promise<Float32Array[]> {
     if (texts.length === 0) return []
+    if (this.#queued >= OnnxEmbedder.#MAX_QUEUED) {
+      throw new Error('Embedding queue is full')
+    }
+    this.#queued++
+    const run = this.#inFlight.then(
+      () => this.#runBatch(texts),
+      () => this.#runBatch(texts),
+    )
+    this.#inFlight = run.catch(() => {})
+    try {
+      return await run
+    } finally {
+      this.#queued--
+    }
+  }
+
+  async #runBatch(texts: string[]): Promise<Float32Array[]> {
     const { session, tokenizer, ort } = await this.#loaded()
-    const ids = texts.map((t) => truncate(tokenizer.encode(t).ids, MODEL.maxTokens))
+    const ids = texts.map((t) =>
+      truncate(tokenizer.encode(t.slice(0, OnnxEmbedder.#MAX_INPUT_CHARS)).ids, MODEL.maxTokens),
+    )
     const width = Math.max(...ids.map((x) => x.length))
     const n = texts.length
     const inputIds = new BigInt64Array(n * width)

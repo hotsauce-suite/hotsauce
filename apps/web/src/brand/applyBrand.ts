@@ -147,8 +147,16 @@ export function applyBrand(brand: PublicBrand | null | undefined): void {
   }
   if (brand.markUrl) {
     for (const link of document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')) {
-      link.href = brand.markUrl
-      link.removeAttribute('type')
+      if (link.hasAttribute('data-standard-href')) {
+        // Keep the member's picked icon active, but remember the org mark for when they return to Standard.
+        if (link.getAttribute('data-standard-href') !== '') {
+          link.setAttribute('data-standard-href', brand.markUrl)
+        }
+        link.removeAttribute('data-standard-type')
+      } else {
+        link.href = brand.markUrl
+        link.removeAttribute('type')
+      }
     }
   }
   // The organization's default, unless this browser already chose a theme.

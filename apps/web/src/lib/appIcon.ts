@@ -127,6 +127,7 @@ export function useAppIconChoice(): AppIconChoice {
 
 /** Where a link pointed before any pick changed it: the page's own icon, or the organization's. */
 const ORIGINAL = 'data-standard-href'
+const ORIGINAL_TYPE = 'data-standard-type'
 
 /**
  * Points the page's `<link rel=…>`s that `match` at `href`, remembering where each pointed first.
@@ -153,7 +154,12 @@ function pointLink(
     return
   }
   for (const link of found) {
-    if (!link.hasAttribute(ORIGINAL)) link.setAttribute(ORIGINAL, link.getAttribute('href') ?? '')
+    if (!link.hasAttribute(ORIGINAL)) {
+      link.setAttribute(ORIGINAL, link.getAttribute('href') ?? '')
+      const origType = link.getAttribute('type')
+      if (origType !== null) link.setAttribute(ORIGINAL_TYPE, origType)
+    }
+    if (href.endsWith('.svg')) link.setAttribute('type', 'image/svg+xml')
     if (link.getAttribute('href') !== href) link.setAttribute('href', href)
   }
 }
@@ -168,6 +174,13 @@ function restoreLinks(): void {
     else {
       link.setAttribute('href', original)
       link.removeAttribute(ORIGINAL)
+      const origType = link.getAttribute(ORIGINAL_TYPE)
+      if (origType !== null) {
+        link.setAttribute('type', origType)
+        link.removeAttribute(ORIGINAL_TYPE)
+      } else {
+        link.removeAttribute('type')
+      }
     }
   }
 }

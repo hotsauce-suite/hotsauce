@@ -10,7 +10,7 @@ export function searchRoutes(deps: AppDeps) {
     valid(
       'query',
       z.object({
-        q: z.string(),
+        q: z.string().max(500),
         /** Comma-separated space names; defaults to every space the member can see. */
         spaces: z.string().optional(),
         limit: z.coerce.number().int().min(1).max(100).optional(),

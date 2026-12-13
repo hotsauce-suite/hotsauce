@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
@@ -312,12 +312,28 @@ function serveWebApp(
   })
   if (!built) return
   // The install name is the organization's ("Hotsauce", "Acme"), not the build's.
+  // Parse the built manifest and discover available icon looks once at startup.
+  const manifestFile = path.join(dir, 'manifest.webmanifest')
+  const builtManifest = existsSync(manifestFile)
+    ? (JSON.parse(readFileSync(manifestFile, 'utf8')) as Record<string, unknown>)
+    : null
+  const iconLooks = new Set<string>()
+  const iconsDir = path.join(dir, 'icons')
+  if (existsSync(iconsDir)) {
+    for (const entry of readdirSync(iconsDir, { withFileTypes: true })) {
+      if (
+        entry.isDirectory() &&
+        /^[a-z]+$/.test(entry.name) &&
+        existsSync(path.join(iconsDir, entry.name, 'icon-192.png'))
+      ) {
+        iconLooks.add(entry.name)
+      }
+    }
+  }
   app.get('/manifest.webmanifest', (c) => {
-    const file = path.join(dir, 'manifest.webmanifest')
-    if (!existsSync(file)) return c.notFound()
-    const built = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
-    const manifest = manifestFor(built, productName, c.req.query('icon'), (look) =>
-      existsSync(path.join(dir, 'icons', look, 'icon-192.png')),
+    if (!builtManifest) return c.notFound()
+    const manifest = manifestFor(builtManifest, productName, c.req.query('icon'), (look) =>
+      iconLooks.has(look),
     )
     c.header('Content-Type', 'application/manifest+json')
     c.header('Cache-Control', 'no-cache')

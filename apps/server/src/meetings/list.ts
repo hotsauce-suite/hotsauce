@@ -1,4 +1,5 @@
 import { folderOf, SPACE_LAYOUT, transcriptPathFor } from '@hotsauce/format'
+import { sameMemberEmail } from '../auth/index.js'
 import type { Index } from '../index/index.js'
 
 export interface MeetingListItem {
@@ -75,14 +76,17 @@ export function listMeetings(
   )
 }
 
-/** `person` is an email: an attendee matches when theirs is the same, ignoring case. */
+/** `person` is an email: an attendee matches when theirs belongs to the same person. */
 export function matchesPerson(
   fm: Record<string, unknown> | null,
   person: string | undefined,
 ): boolean {
   if (!person?.trim()) return true
   const needle = person.trim().toLowerCase()
-  return strings(fm?.attendees).some((a) => attendeeEmail(a) === needle)
+  return strings(fm?.attendees).some((a) => {
+    const email = attendeeEmail(a)
+    return email === needle || sameMemberEmail(email, needle)
+  })
 }
 
 /** Whether any of these addresses (one person's, docs/PLAN-member-addresses.md) attended. */

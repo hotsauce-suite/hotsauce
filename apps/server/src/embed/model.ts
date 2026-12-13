@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import spec from './model.json' with { type: 'json' }
@@ -56,8 +56,17 @@ export async function ensureModel(dir: string, fetchImpl: typeof fetch = fetch):
     const got = createHash('sha256').update(bytes).digest('hex')
     if (got !== file.sha256)
       throw new Error(`${file.remote} is not the expected file (sha256 ${got})`)
-    const partial = `${target}.partial`
-    fs.writeFileSync(partial, bytes)
-    fs.renameSync(partial, target)
+    const partial = `${target}.${process.pid}.${randomBytes(4).toString('hex')}.partial`
+    try {
+      fs.writeFileSync(partial, bytes)
+      fs.renameSync(partial, target)
+    } catch (err) {
+      try {
+        fs.rmSync(partial, { force: true })
+      } catch {
+        // Ignore cleanup failure
+      }
+      throw err
+    }
   }
 }
