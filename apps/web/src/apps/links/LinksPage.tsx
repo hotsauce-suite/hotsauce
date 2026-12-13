@@ -17,7 +17,8 @@ import { Icon } from '../../components/Icon'
 import { ListBar, ListColumn, ListPanel } from '../../components/ListBar'
 import { ListCard, listRowPad } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
-import { MainButton, PageHeader } from '../../components/PageHeader'
+import { MainButton, MoreMenu, PageHeader } from '../../components/PageHeader'
+import { useTidy } from '../../components/tidy/useTidy'
 import { focusedRow, holdListPlace, useListKeys } from '../../keyboard/listKeys'
 import { useShortcut } from '../../keyboard/shortcuts'
 import { inputClass } from '../../routes/org/fields'
@@ -200,9 +201,12 @@ export default function LinksPage() {
     }
   }
 
+  const tidy = useTidy('links', load)
+
   return (
     <>
       <PageHeader title="Links" menu={false}>
+        <MoreMenu>{(close) => tidy.menuItems(close)}</MoreMenu>
         <MainButton
           icon="plus"
           testId="links-save-main"
@@ -252,6 +256,7 @@ export default function LinksPage() {
             className="mb-4"
           />
           <ListPanel tab={view}>
+            {view === 'unread' ? tidy.line : null}
             {view === 'edition' ? (
               <EditionView />
             ) : (
@@ -351,6 +356,7 @@ export default function LinksPage() {
           </ListPanel>
         </ListColumn>
       </div>
+      {tidy.overlays}
     </>
   )
 }
