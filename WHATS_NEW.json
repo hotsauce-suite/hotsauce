@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.106.4",
+      "date": "2026-12-13",
+      "notes": [
+        {
+          "text": "Added automated Safari/WebKit smoke testing in CI along with end-to-end tests for phone pairing, screen breaks, backups, usage reports, and search isolation."
+        }
+      ]
+    },
+    {
       "version": "0.106.3",
       "date": "2026-12-13",
       "notes": [
