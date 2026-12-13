@@ -1,7 +1,7 @@
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { defineConfig, devices } from '@playwright/test'
+import { defineConfig, devices, webkit } from '@playwright/test'
 
 // E2E_PORT and E2E_SETUP_PORT let two checkouts run their e2e at once on one machine: with the
 // default ports, the second run reuses the first's server (and its older build).
@@ -72,6 +72,19 @@ export default defineConfig({
       use: { ...devices['Pixel 7'], launchOptions: fakeMedia },
       testMatch: /mobile\.spec\.ts$/,
     },
+    ...(process.env.CI || process.env.PLAYWRIGHT_WEBKIT || existsSync(webkit.executablePath())
+      ? [
+          {
+            name: 'desktop-webkit',
+            use: {
+              ...devices['Desktop Safari'],
+              viewport: { width: 1280, height: 800 },
+              serviceWorkers: 'block' as const,
+            },
+            testMatch: /webkit-smoke\.spec\.ts$/,
+          },
+        ]
+      : []),
   ],
   webServer: [
     {
