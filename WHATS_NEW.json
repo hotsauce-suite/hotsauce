@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.106.1",
+      "date": "2026-12-13",
+      "notes": [
+        {
+          "text": "Fixed edge cases in multi-address sign-in so unverified logins cannot attach to another member's address and secondary emails match across meetings and Write it out."
+        },
+        {
+          "text": "Hardened Search by meaning against temporary model glitches, long search queries, and full cache resets during pruning."
+        },
+        {
+          "text": "Fixed custom app icons staying put when workspace branding refreshes and stopped snoozing a task from playing the completion chime."
+        }
+      ]
+    },
+    {
       "version": "0.106.0",
       "date": "2026-12-13",
       "notes": [
