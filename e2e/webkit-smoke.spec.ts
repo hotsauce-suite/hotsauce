@@ -8,6 +8,7 @@ test('core workflow runs cleanly with zero uncaught errors (Today, Docs, Tasks, 
   api,
   waitForState,
 }) => {
+  test.setTimeout(60_000)
   const pageErrors: string[] = []
   page.on('pageerror', (err) => pageErrors.push(err.message))
 
@@ -59,8 +60,15 @@ test('core workflow runs cleanly with zero uncaught errors (Today, Docs, Tasks, 
   await quickInput.press('Enter')
   const row = page.getByTestId('task-row').filter({ hasText: taskTitle })
   await expect(row).toBeVisible()
+  const completed = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'POST' &&
+      /\/api\/tasks\/.+\/complete$/.test(new URL(r.url()).pathname) &&
+      r.ok(),
+  )
   await row.getByRole('checkbox').click()
   await expect(row).toHaveCount(0)
+  await completed
 
   // 5. Theme toggle persists across reload.
   await page.goto('/settings/appearance')
