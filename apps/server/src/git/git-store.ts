@@ -215,14 +215,15 @@ export class GitStore {
     return { content, blobOid: entry.oid }
   }
 
-  /** One level of the tree at HEAD, directories first. */
-  async listTree(space: string, rawDir?: string): Promise<Entry[]> {
+  /** One level of a tree, directories first. A fixed ref gives a consistent snapshot. */
+  async listTree(space: string, rawDir?: string, ref = 'HEAD'): Promise<Entry[]> {
+    assertRev(ref)
     const dir = rawDir ? normalizeRepoPath(rawDir) : ''
     const repo = this.requireClone(space)
     if ((await this.revParse(repo, 'HEAD')) === null) return []
     let out: string
     try {
-      out = await this.git(repo, ['ls-tree', '-z', '--long', dir ? `HEAD:${dir}` : 'HEAD'])
+      out = await this.git(repo, ['ls-tree', '-z', '--long', dir ? `${ref}:${dir}` : ref])
     } catch (err) {
       // Missing directory, or a file rather than a directory.
       if (err instanceof GitError && err.exitCode === 128) return []
@@ -237,6 +238,28 @@ export class GitStore {
     return entries.sort((a, b) =>
       a.type === b.type ? a.path.localeCompare(b.path) : a.type === 'dir' ? -1 : 1,
     )
+  }
+
+  /** Text files directly in a directory at one immutable commit, plus its tree guard. */
+  async readDirectorySnapshot(space: string, rawDir: string) {
+    const path = normalizeRepoPath(rawDir)
+    const head = await this.headOid(space)
+    const tree = await this.treeEntry(this.requireClone(space), head, path)
+    const entries = (await this.listTree(space, path, head)).filter((e) => e.type === 'file')
+    const blobs = await this.readBlobsBatch(
+      space,
+      entries.flatMap((e) => (e.oid ? [e.oid] : [])),
+    )
+    return {
+      head,
+      treeOid: tree?.oid ?? null,
+      files: entries.flatMap((entry) => {
+        const content = entry.oid ? blobs.get(entry.oid) : undefined
+        return entry.oid && content !== undefined
+          ? [{ path: entry.path, blobOid: entry.oid, content }]
+          : []
+      }),
+    }
   }
 
   /** Every file at HEAD, for indexing. Empty for a space with no commits. */

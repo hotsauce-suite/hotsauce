@@ -101,6 +101,10 @@ into tasks. Import from Todoist.
   <img src="docs/screenshots/tasks-light.webp" alt="Hotsauce Tasks: an inbox with due dates and a recurring task">
 </picture>
 
+![A task family expanded in Board, with one of two children completed.](docs/screenshots/tasks-subtasks.png)
+
+Subtasks stay under their parent in List or Board, with progress and inline completion. Completing a parent completes its open children; Undo restores that completion. Repeating parents reopen their children for the next date.
+
 ### Notes
 
 Quick notes and checklists on colored cards, with labels, pins and an archive. Import from Google Keep.
@@ -122,7 +126,9 @@ imported PowerPoint file becomes one, speaker notes and all).
 Every team doc, meeting note and task has a conversation under it: comment where the work is, quote
 a passage, and @mention a teammate to send them a notification that opens on your comment. Every
 mention also waits in the teammate's For you list (on the rail and on Today) until they mark it Done
-or put it off until tomorrow or next Monday.
+or put it off until tomorrow or next Monday. Jot a few points in a comment or check-in answer and
+**Write it out** turns them into a full reply in your own voice, from your agent brief and your
+own recent writing; it only says what your points say, and nothing is sent until you press Send.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/default-docs-dark.webp">
@@ -204,7 +210,8 @@ Anything that needs the server says so instead of failing quietly.
 ### Keyboard first
 
 Press ⌘K (Ctrl+K) to search everything, jump anywhere, add a task (`task: call Sam tomorrow`) or hand a
-question to the assistant. `g` and a letter goes to any app (`g d` Docs, `g t` Tasks), `c` creates the main thing in the
+question to the assistant. Search finds things by meaning as well as by words ("hiring" finds a doc about
+recruiting), with a small model that runs on your own server, so nothing leaves it. `g` and a letter goes to any app (`g d` Docs, `g t` Tasks), `c` creates the main thing in the
 app you’re in, and `?` shows every shortcut for the page you’re on. The full list is in the
 [help center](https://hotsauce.work/help/shortcuts).
 

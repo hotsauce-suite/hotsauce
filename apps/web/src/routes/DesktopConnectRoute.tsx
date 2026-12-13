@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import { useAuthState } from '../auth/AuthContext'
 import { product } from '../brand/product'
 import { desktopCallback, isDesktopState } from '../lib/desktop'
+import { shownEmail } from '../lib/myEmails'
 import { DesktopPage } from './DesktopPage'
 
 /**
@@ -23,7 +24,7 @@ export default function DesktopConnectRoute() {
     if (auth.status !== 'signed-in') return
     api
       .me()
-      .then((me) => setEmail(me.principal.email))
+      .then((me) => setEmail(shownEmail(me.principal) ?? me.principal.email))
       .catch(() => {})
   }, [auth.status])
 

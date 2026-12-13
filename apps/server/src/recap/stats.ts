@@ -195,16 +195,17 @@ function busiest<T>(counts: number[], label: (i: number) => T): (T & { meetings:
 export function personalMeetingStats(
   meetings: RecapMeeting[],
   tz: string,
-  me: string,
+  /** The member's addresses (all of them: docs/PLAN-member-addresses.md). */
+  me: string | readonly string[],
 ): PersonalMeetingStats {
-  const mine = me.toLowerCase()
-  const totals = meetingTotals(meetings, tz, { exclude: (e) => e === mine })
+  const mine = new Set((typeof me === 'string' ? [me] : me).map((e) => e.trim().toLowerCase()))
+  const totals = meetingTotals(meetings, tz, { exclude: (e) => mine.has(e) })
   const people = new Map<string, PersonCount>()
   for (const m of meetings) {
     const once = new Map<string, string>()
     for (const a of m.attendees) {
       const parsed = parseAttendee(a)
-      if (!parsed || parsed.email === mine) continue
+      if (!parsed || mine.has(parsed.email)) continue
       // A real name beats a bare address for the same person.
       if (!once.has(parsed.email) || once.get(parsed.email) === parsed.email) {
         once.set(parsed.email, parsed.name)

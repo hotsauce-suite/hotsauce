@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { Worker } from 'node:worker_threads'
 import { fileExtension, MAX_FILE_TEXT_CHARS } from '@hotsauce/format'
 import { strFromU8, unzipSync } from 'fflate'
 
@@ -6,46 +9,26 @@ import { strFromU8, unzipSync } from 'fflate'
 export const MAX_EXTRACT_BYTES = 100 * 1024 * 1024
 /** An Office file's XML parts, unzipped, may not exceed this (a zip bomb stops here). */
 const MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
-/** pdf.js runs on the server's main thread; bigger PDFs are stored without their text. */
+/** Bigger PDFs are stored without their text so extraction stays bounded in memory. */
 const MAX_PDF_BYTES = 50 * 1024 * 1024
-/** Reading stops here and the file is stored with `text: failed`. */
+/** Reading stops here (and its worker thread is terminated) with `text: failed`. */
 const EXTRACT_TIMEOUT_MS = 60_000
 
 export type Extracted = { status: 'extracted'; text: string } | { status: 'none' | 'failed' }
 
+export interface ExtractJob {
+  file: string
+  name: string
+  mime: string
+  size: number
+}
+
 const TEXT_TYPES = new Set(['text/plain', 'text/markdown', 'text/csv', 'application/json'])
 
-/**
- * The searchable text of a stored file (ARCHITECTURE §18.3): PDF through pdf.js (unpdf), Word,
- * PowerPoint and Excel by reading their XML, text files as they are. Never throws.
- */
-export function extractText(
-  file: string,
-  name: string,
-  mime: string,
-  size: number,
-): Promise<Extracted> {
-  // One file at a time, so several big uploads finishing together don't stack up memory.
-  const run = queue.then(() => withTimeout(read(file, name, mime, size), EXTRACT_TIMEOUT_MS))
-  queue = run.then(
-    () => {},
-    () => {},
-  )
-  return run
-}
+const WORKER_URL = new URL('./extract-worker.js', import.meta.url)
 
-let queue: Promise<void> = Promise.resolve()
-
-function withTimeout(work: Promise<Extracted>, ms: number): Promise<Extracted> {
-  let timer: NodeJS.Timeout | undefined
-  const late = new Promise<Extracted>((resolve) => {
-    timer = setTimeout(() => resolve({ status: 'failed' }), ms)
-  })
-  return Promise.race([work, late]).finally(() => clearTimeout(timer))
-}
-
-async function read(file: string, name: string, mime: string, size: number): Promise<Extracted> {
-  if (size > MAX_EXTRACT_BYTES) return { status: 'none' }
+function classify(name: string, mime: string, size: number) {
+  if (size > MAX_EXTRACT_BYTES) return null
   const ext = fileExtension(name)
   const kind =
     mime === 'application/pdf'
@@ -55,8 +38,79 @@ async function read(file: string, name: string, mime: string, size: number): Pro
         : TEXT_TYPES.has(mime)
           ? 'text'
           : null
+  if (kind === null) return null
+  if (kind === 'pdf' && size > MAX_PDF_BYTES) return null
+  return kind
+}
+
+/**
+ * The searchable text of a stored file (ARCHITECTURE §18.3): PDF through pdf.js (unpdf), Word,
+ * PowerPoint and Excel by reading their XML, text files as they are. Heavy PDF/Office parses run
+ * in a `worker_threads` worker when compiled so they cannot stall the HTTP event loop and can be
+ * terminated cleanly on timeout. Never throws.
+ */
+export function extractText(
+  file: string,
+  name: string,
+  mime: string,
+  size: number,
+): Promise<Extracted> {
+  // One file at a time, so several big uploads finishing together don't stack up memory.
+  const run = queue.then(() => runExtraction({ file, name, mime, size }))
+  queue = run.then(
+    () => {},
+    () => {},
+  )
+  return run
+}
+
+let queue: Promise<void> = Promise.resolve()
+
+function runExtraction(job: ExtractJob): Promise<Extracted> {
+  const kind = classify(job.name, job.mime, job.size)
+  if (kind === null) return Promise.resolve({ status: 'none' })
+  // Plain text decoding is cheap; offload PDF and Office parsing when the compiled worker exists.
+  if (kind !== 'text' && existsSync(fileURLToPath(WORKER_URL))) {
+    return runInWorker(job, EXTRACT_TIMEOUT_MS)
+  }
+  return withTimeout(readInProcess(job.file, job.name, job.mime, job.size), EXTRACT_TIMEOUT_MS)
+}
+
+function runInWorker(job: ExtractJob, ms: number): Promise<Extracted> {
+  return new Promise<Extracted>((resolve) => {
+    let settled = false
+    const worker = new Worker(WORKER_URL, { workerData: job })
+    const finish = (result: Extracted) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      void worker.terminate().catch(() => {})
+      resolve(result)
+    }
+    const timer = setTimeout(() => finish({ status: 'failed' }), ms)
+    worker.once('message', (msg: Extracted) => finish(msg))
+    worker.once('error', () => finish({ status: 'failed' }))
+    worker.once('exit', () => finish({ status: 'failed' }))
+  })
+}
+
+function withTimeout(work: Promise<Extracted>, ms: number): Promise<Extracted> {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<Extracted>((resolve) => {
+    timer = setTimeout(() => resolve({ status: 'failed' }), ms)
+  })
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
+}
+
+/** Runs extraction in the current thread (used directly for plain text, tests, and inside the worker). */
+export async function readInProcess(
+  file: string,
+  name: string,
+  mime: string,
+  size: number,
+): Promise<Extracted> {
+  const kind = classify(name, mime, size)
   if (kind === null) return { status: 'none' }
-  if (kind === 'pdf' && size > MAX_PDF_BYTES) return { status: 'none' }
   try {
     const bytes = new Uint8Array(await readFile(file))
     const text =

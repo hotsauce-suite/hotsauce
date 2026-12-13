@@ -67,3 +67,20 @@
 - **Seeding a commit into the mocks moves other things.** Today's updates line and Recent read the
   same fake history; pick a sample doc no other test asserts on (the architecture notes) and check
   with the whole web suite.
+
+## Write it out in my voice (docs/PLAN-write-it-out.md, Dec 2026)
+
+- **The member's own words are already indexed.** `index.commentsAround(team, email)` (built for
+  Who's waiting) returns every comment on items they wrote in; filter on `author` and you have
+  writing samples with no new query. Read only `author` and `created` loosely: parsing the whole
+  `CommentFrontmatter` dropped rows a test (or an old file) wrote with fewer fields.
+- **A new dictation mode is three enums and a Mac fallback.** Server zod (`api/dictation.ts` twice,
+  `dictation/socket.ts`), `DictationMode` in Swift and `lib/macSettings.ts` on the web, whose
+  parser returns null for an unknown mode (so the This Mac page goes blank if the web is older
+  than the Mac). The Mac's offline path only asked the server to tidy when the mode was `.clean`;
+  `!= .literal` keeps voice working offline.
+- **Inject late-built services into Dictation with a setter.** Dictation is built before the agent
+  briefs in `services.ts`; `setVoiceWriter` avoided reordering a 700-line wiring file.
+- **The landing page's app windows come from `site/public/apps.json`.** Edit it and run
+  `node site/sync-apps.mjs`; editing `index.html` directly fails `site/apps.test.js`. Python's
+  `json.dumps` reflows the short `requires` arrays, so restore them or the diff balloons.

@@ -5,16 +5,21 @@ import { personUrl } from '../../../api/people'
 import type { CalendarEvent, MeetingPrep } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
 import { runRecipe } from '../../../components/recipes/store'
+import { amongEmails } from '../../../lib/myEmails'
 import { docUrl, meetingUrl, taskUrl } from '../../../lib/paths'
 import { attendeeName, dayLabel, timeLabel } from '../format'
 
 const link = 'text-ink underline decoration-ash-strong underline-offset-2 hover:decoration-ember'
 
 /** The question "Ask for a fuller brief" puts to Ask, with the meeting spelled out. */
-export function briefPrompt(event: CalendarEvent, me: string | undefined): string {
+export function briefPrompt(
+  event: CalendarEvent,
+  /** The member's addresses (docs/PLAN-member-addresses.md). */
+  me: string | readonly string[] | undefined,
+): string {
   const start = new Date(event.start)
   const who = event.attendees
-    .filter((a) => a.email.toLowerCase() !== me?.toLowerCase())
+    .filter((a) => !amongEmails(me, a.email))
     .map((a) => (a.name ? `${a.name} <${a.email}>` : a.email))
     .join(', ')
   return (
@@ -43,7 +48,13 @@ function shortDate(iso: string): string {
  * these people and what was decided, what's open with them, docs that name them and a line on each
  * outside guest. Every line links to where it came from.
  */
-export function PrepCard({ event, me }: { event: CalendarEvent; me: string | undefined }) {
+export function PrepCard({
+  event,
+  me,
+}: {
+  event: CalendarEvent
+  me: string | readonly string[] | undefined
+}) {
   const [prep, setPrep] = useState<MeetingPrep | null>(null)
   const [failed, setFailed] = useState(false)
   // The calendar reloads every minute with new objects: refetch only for another event.

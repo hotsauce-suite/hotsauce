@@ -22,6 +22,12 @@ Press Done. Undo puts it back. Later hides it until 9 AM tomorrow or next Monday
 
 In a team doc, meeting note or task, write a comment, type @ and a name, pick the person and press Comment.
 
+## Write a reply in your own voice
+
+1. In any comment box, jot a few points, like “thurs works, bring the deck”.
+2. Press **Write it out**. The points become a full reply written the way you write, from your agent brief and your own recent comments. It only says what your points say.
+3. Read it and change anything, then press Comment. Nothing is sent until you do. **Undo** puts your points back.
+
 ## What you can't do here
 
 You can’t rename, move, delete or restore a mention from For you: Done takes it off the list and Undo puts it back. Edit or delete a comment where it was written.

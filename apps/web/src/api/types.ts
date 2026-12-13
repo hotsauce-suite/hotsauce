@@ -43,7 +43,12 @@ export interface PublicBrand {
 
 export interface Principal {
   userId: string
+  /** The address their things are filed under; for showing, use `shownEmail` (lib/myEmails). */
   email: string
+  /** The newest address their sign-in confirms; absent means `email`. */
+  shownEmail?: string
+  /** Every address that is them; absent means `email` alone. */
+  emails?: readonly string[]
   name: string
   handle: string
   isAdmin: boolean
@@ -133,6 +138,11 @@ export interface SearchResult {
   /** Matched terms are wrapped in \u0002 … \u0003. */
   snippet: string
   score: number
+  /**
+   * `words`: it has the words searched for. `meaning`: it is about the same thing in other words
+   * (docs/PLAN-search-by-meaning.md); these come after the word matches and mark no terms.
+   */
+  match?: 'words' | 'meaning'
 }
 
 /** A chat message from a room read for context (docs/PLAN-chat-context.md). */

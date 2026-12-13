@@ -100,20 +100,20 @@ const ONE_PAGER_LINES = [
   '- 40 active people by the end of week 8.',
   '',
   'Timeline',
-  '- Week 0: SAML sign-in through Okta, admin walkthrough.',
+  '- Week 0: Google sign-in for all three sites, admin walkthrough.',
   '- Weeks 1-2: North site goes live.',
   '- Weeks 3-4: Harbor and Valley sites go live.',
   '- Week 8: pilot review and rollout decision.',
   '',
   'Success looks like',
   '- Sign-ups growing every week, and fewer status meetings.',
-  '- A yes from Dana on the annual plan.',
+  '- A yes from Dana on rolling it out to every site.',
 ]
 
 const CHECKLIST = `# Pilot launch checklist
 
 ## Before day one
-- [x] Okta SAML app set up and tested with Dana
+- [x] Google sign-in set up and tested with Dana
 - [x] Team space created with the pilot folders
 - [ ] Welcome email drafted (Priya)
 - [ ] Office hours booked for weeks 1 and 2 (Sam)
@@ -137,7 +137,7 @@ North site (ops lead)
 - Wants a shared view of open tasks per site.
 
 Harbor site (team lead)
-- Onboarding took ten minutes once SAML was in place.
+- Onboarding took ten minutes once sign-in was in place.
 - Asked whether old docs can be imported from their shared drive.
 - Mobile use is higher than we expected: mostly reading on the floor.
 

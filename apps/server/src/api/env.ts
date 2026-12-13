@@ -12,6 +12,7 @@ import type { Clips } from '../clips/index.js'
 import type { Comments } from '../comments/index.js'
 import type { Config } from '../config.js'
 import type { DeviceKind, Dictation } from '../dictation/index.js'
+import type { EmbedWorker } from '../embed/index.js'
 import type { Feedback } from '../feedback/index.js'
 import type { Files } from '../files/index.js'
 import type { ChatRooms, Forms } from '../forms/index.js'
@@ -31,6 +32,7 @@ import type { Pages } from '../pages/index.js'
 import type { People } from '../people/index.js'
 import type { Recaps } from '../recap/index.js'
 import type { Bookings } from '../scheduling/index.js'
+import type { Search } from '../search/index.js'
 import type { LinkStore, Shares } from '../shares/index.js'
 import type { Sign } from '../sign/index.js'
 import type { SlideDrafter } from '../slides/index.js'
@@ -43,6 +45,7 @@ import type { TokenStore } from '../tokens/index.js'
 import type { Updater } from '../updates/index.js'
 import type { Usage } from '../usage/index.js'
 import type { Waiting } from '../waiting/index.js'
+import type { WriteOut } from '../writeout/index.js'
 
 /** Everything the API is built from; tests pass a temp data dir, LocalHost and DevAuth. */
 export interface AppDeps {
@@ -50,6 +53,10 @@ export interface AppDeps {
   git: GitStore
   host: HostAdapter
   index: Index
+  /** Search by words and by meaning (docs/PLAN-search-by-meaning.md). */
+  search: Search
+  /** Embeds passages for search by meaning; null when it is off. */
+  embedWorker: EmbedWorker | null
   account: AccountStore
   /** Members' sign-in pictures as default profile photos; absent where sign-in has none. */
   signInPhotos?: SignInPhotos
@@ -101,6 +108,8 @@ export interface AppDeps {
   /** What waits on each member to act, at the top of Today (docs/PLAN-needs-you.md). */
   needsYou: NeedsYou
   waiting: Waiting
+  /** Jotted points written out in the member's voice (docs/PLAN-write-it-out.md). */
+  writeOut: WriteOut
   /** What changed in a doc since the member last opened it (docs/PLAN-catch-up.md). */
   catchUp: CatchUp
   org: OrgStore

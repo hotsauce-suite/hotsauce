@@ -13,7 +13,7 @@ import {
   type Slot,
 } from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, type Principal } from '../auth/index.js'
 import { RateLimiter } from '../dictation/rate-limit.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore } from '../git/index.js'
@@ -303,7 +303,7 @@ export class Bookings {
     if (!(await robot.verify(req.token, req.ip))) {
       throw new HotsauceError('forbidden', "Couldn't confirm you're a person; try the check again")
     }
-    if (email === owner.principal.email.toLowerCase()) {
+    if (isMemberEmail(owner.principal, email)) {
       throw new HotsauceError('bad_request', 'That’s the address of the person you’re booking with')
     }
 

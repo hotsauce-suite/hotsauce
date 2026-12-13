@@ -14,6 +14,7 @@ import {
   THEME_CHOSEN,
   type ThemeChoice,
 } from '../lib/theme'
+import { AppIconSettings } from './AppIconSettings'
 import { SettingsBlock, SettingsCard, settingsRowPad } from './SettingsCard'
 import { SwitchFxSettings } from './SwitchFxSettings'
 
@@ -194,6 +195,7 @@ export function AppearanceSettings() {
           ) : null}
         </SettingsCard>
       </fieldset>
+      <AppIconSettings />
       <SwitchFxSettings />
     </>
   )

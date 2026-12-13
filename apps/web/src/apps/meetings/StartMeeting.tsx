@@ -6,6 +6,7 @@ import { meetingsApi } from '../../api/meetings'
 import type { CalendarEvent, Track } from '../../api/types'
 import { product } from '../../brand/product'
 import { Icon, type IconName } from '../../components/Icon'
+import { isMyEmail } from '../../lib/myEmails'
 import { useSession } from '../../state/session'
 import {
   audioArrived,
@@ -332,7 +333,7 @@ function StartForm() {
               {timeLabel(new Date(event.start))}–{timeLabel(new Date(event.end))}
               {event.attendees.length > 0
                 ? ` · with ${event.attendees
-                    .filter((a) => a.email !== session.me?.principal.email)
+                    .filter((a) => !isMyEmail(session.me?.principal, a.email))
                     .map((a) => a.name ?? attendeeName(a.email))
                     .join(', ')}`
                 : null}

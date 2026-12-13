@@ -4,7 +4,7 @@ import type { AppDeps, AppEnv } from './env.js'
 import { valid } from './validate.js'
 
 export function searchRoutes(deps: AppDeps) {
-  const { index, spaces } = deps
+  const { search, spaces } = deps
   return new Hono<AppEnv>().get(
     '/search',
     valid(
@@ -24,8 +24,9 @@ export function searchRoutes(deps: AppDeps) {
         : (await spaces.visibleSpaces(principal)).map((s) => s.name)
       // A space the member can't open is dropped silently, never searched.
       const allowed = requested.filter((s) => s !== '' && spaces.canAccess(principal, s))
-      // Snippets mark matches with SNIPPET_OPEN / SNIPPET_CLOSE; the client renders them.
-      const hits = index.search(query.q, {
+      // Snippets mark matches with SNIPPET_OPEN / SNIPPET_CLOSE; the client renders them. Word
+      // matches come first, then matches by meaning (docs/PLAN-search-by-meaning.md).
+      const hits = await search.find(query.q, {
         spaces: allowed,
         ...(query.limit ? { limit: query.limit } : {}),
       })

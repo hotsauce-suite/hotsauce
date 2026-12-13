@@ -21,7 +21,7 @@ import {
 } from '@hotsauce/format'
 import { ulid } from 'ulid'
 import { stringify as toYaml } from 'yaml'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, type Principal, sameMemberEmail } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { type Change, formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import { type FileKind, type FileRow, type Index, kindOf } from '../index/index.js'
@@ -223,7 +223,7 @@ export class Comments {
     const members = await this.members(principal)
     for (let attempt = 1; ; attempt++) {
       const prior = await this.#read(itemId, commentId)
-      if (!sameMember(prior.fm.author, principal.email)) {
+      if (!isMemberEmail(principal, prior.fm.author)) {
         throw new HotsauceError('forbidden', 'Only its author can edit a comment')
       }
       const edited = this.#iso()
@@ -280,7 +280,7 @@ export class Comments {
   ): Promise<void> {
     this.#assertMember(principal)
     const prior = await this.#read(itemId, commentId)
-    if (!sameMember(prior.fm.author, principal.email) && !(principal.isAdmin && !principal.via)) {
+    if (!isMemberEmail(principal, prior.fm.author) && !(principal.isAdmin && !principal.via)) {
       throw new HotsauceError('forbidden', 'Only its author or an admin can delete a comment')
     }
     const result = await this.#commit({
@@ -362,7 +362,7 @@ export class Comments {
 
   #view(row: Row, principal: Principal, members: readonly MentionMember[]): CommentView {
     const nameOf = new Map(members.map((m) => [m.email.toLowerCase(), m.name]))
-    const mine = sameMember(row.fm.author, principal.email)
+    const mine = isMemberEmail(principal, row.fm.author)
     return {
       id: row.fm.id,
       item: row.fm.item,
@@ -393,7 +393,7 @@ export class Comments {
   ): void {
     const push = this.#d.push
     const to = [...new Set(emails.map((e) => e.toLowerCase()))].filter(
-      (e) => !sameMember(e, author.email),
+      (e) => !sameMemberEmail(e, author.email),
     )
     if (!push || to.length === 0) return
     const payload = {
@@ -405,7 +405,7 @@ export class Comments {
     const send = async () => {
       const subscribers = await push.store.subscribers()
       for (const email of to) {
-        const subs = subscribers.filter((s) => sameMember(s.principal.email, email))
+        const subs = subscribers.filter((s) => sameMemberEmail(s.principal.email, email))
         if (subs.length === 0) continue
         if (
           !(await push.store.markSent(`mention ${email} ${comment.fm.id}`, this.#now().getTime()))
@@ -535,10 +535,6 @@ function cleanQuote(quote: string | undefined): string | null {
 function oneLine(text: string, max: number): string {
   const line = text.replace(/\s+/g, ' ').replace(/"/g, "'").trim()
   return line.length > max ? `${line.slice(0, max - 1)}…` : line
-}
-
-function sameMember(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase()
 }
 
 function isNotFound(err: unknown): boolean {

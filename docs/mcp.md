@@ -170,7 +170,7 @@ calendar, and the team's finished clips. A tool given anyone else's personal spa
 | --- | --- |
 | `get_agent_brief` | Your nightly brief: who you are, priorities, projects, people, jargon. Your AI tool reads it first |
 | `list_spaces` | The spaces you can see |
-| `search` | Full-text search over Docs, meeting notes, transcripts, tasks, notes and the text inside uploaded files; filter by kind, space or path prefix |
+| `search` | Search over Docs, meeting notes, transcripts, tasks, notes, saved links and the text inside uploaded files: results with all the words first, then ones about the same thing in other words (`match: "meaning"`); filter by kind, space or path prefix |
 | `get_brand` | The brand kit: names, colours, fonts, logos and voice |
 | `how_to` | Step-by-step instructions for doing something yourself in the app (where it is, which button or menu, the keyboard shortcut), from the UI guide in `docs/ui-guide/` |
 
@@ -200,10 +200,11 @@ calendar, and the team's finished clips. A tool given anyone else's personal spa
 
 | Tool | What it does |
 | --- | --- |
-| `list_tasks` | Your tasks: open by due date, or done; by project, section (empty string for No section), space, due date or words |
-| `add_task` | Pass `section` or type it in quick add ("Send deck fri p2 #Board /Review") |
-| `update_task` | Change a task's title, notes, due date, repeat, priority, project, section (null clears it), labels or assignee |
-| `complete_task` | Tick a task off (a repeating one moves to its next date) |
+| `list_tasks` | Your tasks: open by due date, or done; by project, section (empty string for No section), parent (empty string for roots), space, due date or words; roots include subtasks |
+| `add_task` | Pass `parent` for a same-space top-level parent, or `section` (also available in quick add) ("Send deck fri p2 #Board /Review") |
+| `update_task` | Set or clear `parent`; children inherit project and section. Change a task's title, notes, due date, repeat, priority, project, section (null clears it), labels or assignee |
+| `complete_task` | Complete a task and its open children; a repeating parent advances its date and reopens children |
+| `write_in_my_voice` | Turns a few points into a full reply in the member's own voice (comment, chat, check-in answer or email); says only what the points say, and sends or saves nothing |
 | `list_waiting` | Who's waiting on you and whom you're waiting on: @mentions with no reply and assigned tasks still open, with workdays and which are ready to nudge |
 
 **Notes**

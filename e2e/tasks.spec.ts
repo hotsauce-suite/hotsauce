@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
-import { uid } from './fixtures'
+import { signIn, uid } from './fixtures'
 import { expect, type Member, test } from './meetings-fixtures'
 
 // Hotsauce Tasks (ARCHITECTURE §12), against the built server with fake transcriber and model.
@@ -359,4 +359,169 @@ test('Board moves a task to another column and remembers the layout', async ({ p
     .toMatchObject({ section: 'Ready', order: expect.any(Number) })
   await page.reload()
   await expect(ready.getByText(card, { exact: true })).toBeVisible()
+})
+
+test('empty section changes reach another signed-in session without reloading', async ({
+  page,
+  browser,
+  baseURL,
+  member,
+  newMember,
+}) => {
+  test.setTimeout(60_000)
+  if (!baseURL) throw new Error('Missing browser test base URL')
+  const project = `Sections${uid()}`
+  await quick(member, `Shared task #${project}`, { space: member.team })
+  const other = await newMember()
+  const context = await browser.newContext({ baseURL, reducedMotion: 'reduce' })
+  try {
+    const second = await context.newPage()
+    const connected = new Promise<void>((resolve) => {
+      second.on('websocket', (socket) => {
+        if (!socket.url().endsWith('/ws')) return
+        socket.on('framereceived', ({ payload }) => {
+          if (JSON.parse(String(payload)).type === 'ready') resolve()
+        })
+      })
+    })
+    await signIn(second, other.email)
+    await connected
+    const route = `/tasks/project/${member.team}/${project}`
+    for (const client of [page, second]) {
+      await client.goto(route)
+      await client.getByRole('button', { name: 'Board', exact: true }).click()
+      await expect(client.getByTestId('task-board')).toBeVisible()
+    }
+    const add = async (client: Page, name: string) => {
+      await client.getByRole('button', { name: 'Add section', exact: true }).click()
+      await client.getByRole('textbox', { name: 'Section name', exact: true }).fill(name)
+      await client.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(client.getByRole('region', { name, exact: true })).toBeVisible()
+    }
+    await add(page, 'Ready')
+    await expect(second.getByRole('region', { name: 'Ready', exact: true })).toBeVisible()
+    await page.getByLabel('Manage Ready', { exact: true }).click()
+    await page.getByRole('button', { name: 'Rename', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Section name', exact: true }).fill('Review')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(second.getByRole('region', { name: 'Review', exact: true })).toBeVisible()
+    await expect(second.getByRole('region', { name: 'Ready', exact: true })).toHaveCount(0)
+    await add(second, 'Later')
+    await expect(page.getByRole('region', { name: 'Later', exact: true })).toBeVisible()
+    await page.getByLabel('Manage Review', { exact: true }).click()
+    await page.getByRole('button', { name: 'Move right', exact: true }).click()
+    await expect
+      .poll(() => second.getByTestId('task-board').getByRole('heading').allTextContents())
+      .toEqual(['No section', 'Later', 'Review'])
+    // Re-open after the menu's re-render, then remove an empty column.
+    const menu = page.getByLabel('Manage Review', { exact: true })
+    if (!(await page.getByRole('button', { name: 'Delete section', exact: true }).isVisible()))
+      await menu.click()
+    page.once('dialog', (dialog) => void dialog.accept())
+    await page.getByRole('button', { name: 'Delete section', exact: true }).click()
+    await expect(second.getByRole('region', { name: 'Review', exact: true })).toHaveCount(0)
+    await expect(second.getByRole('region', { name: 'Later', exact: true })).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
+
+test('subtasks stay one family across detail, List, Board, completion and Undo', async ({
+  page,
+  member,
+}, testInfo) => {
+  test.setTimeout(60_000)
+  const title = `Subtasks ${uid()}`
+  const parent = await quick(member, title)
+  await page.goto(`/tasks/item/${parent.space}/${parent.id}`)
+  await page.getByRole('textbox', { name: 'New subtask' }).fill('Review the plan')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.getByText('Review the plan', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('button', { name: `Expand subtasks: ${title}` }).click()
+  await expect(page.locator('[data-task-nested]').getByTestId('task-title')).toHaveText(
+    'Review the plan',
+  )
+  await page.reload()
+  await expect(page.getByRole('button', { name: `Collapse subtasks: ${title}` })).toBeVisible()
+  await page.getByRole('button', { name: 'Board', exact: true }).click()
+  await expect(page.getByTestId('subtask-progress')).toHaveText('0/1')
+  await page.screenshot({ path: testInfo.outputPath('subtasks-board-desktop.png') })
+  await page.getByRole('checkbox', { name: 'Complete: Review the plan', exact: true }).click()
+  await expect(page.getByTestId('subtask-progress')).toHaveText('1/1')
+  await page.getByRole('checkbox', { name: 'Reopen: Review the plan', exact: true }).click()
+  await expect(page.getByTestId('subtask-progress')).toHaveText('0/1')
+  await expect
+    .poll(async () =>
+      (await listTasks(member.request, { space: parent.space })).map((t) => t.status),
+    )
+    .toEqual(['open', 'open'])
+  await page.getByRole('checkbox', { name: `Complete: ${title}`, exact: true }).click()
+  await expect
+    .poll(async () =>
+      (await listTasks(member.request, { space: parent.space })).map((t) => t.status),
+    )
+    .toEqual(['done', 'done'])
+  let releaseUndo: () => void = () => {}
+  const undoGate = new Promise<void>((resolve) => {
+    releaseUndo = resolve
+  })
+  await page.route('**/undo-completion', async (route) => {
+    await undoGate
+    await route.continue()
+  })
+  await page.getByTestId('task-undo').click()
+  try {
+    await expect(
+      page.getByRole('checkbox', { name: `Complete: ${title}`, exact: true }),
+    ).toBeDisabled()
+    await expect(
+      page.getByRole('checkbox', { name: 'Complete: Review the plan', exact: true }),
+    ).toBeDisabled()
+  } finally {
+    releaseUndo()
+  }
+  await expect
+    .poll(async () =>
+      (await listTasks(member.request, { space: parent.space })).map((t) => t.status),
+    )
+    .toEqual(['open', 'open'])
+  await expect(page.getByRole('button', { name: `Collapse subtasks: ${title}` })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.screenshot({ path: testInfo.outputPath('subtasks-board-phone.png') })
+  await page.locator('[data-task-nested]').getByTestId('task-open').click()
+  await expect(page.getByRole('combobox', { name: 'Parent task' })).toHaveValue(parent.id)
+  await expect(page.getByRole('textbox', { name: 'New subtask' })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('subtask-detail-phone.png') })
+})
+
+test('Tab and Shift-Tab change only a keyboard-selected task in a hand-ordered list', async ({
+  page,
+  member,
+}) => {
+  const parent = await quick(member, 'Keyboard parent')
+  const child = await quick(member, 'Keyboard child')
+  await page.goto('/tasks')
+  await expect(page.getByTestId('task-title')).toHaveCount(2)
+  await page.keyboard.press('j')
+  await page.keyboard.press('j')
+  await page.keyboard.press('Tab')
+  await expect
+    .poll(
+      async () =>
+        (await member.request.get(`/api/tasks/${child.space}/${child.id}`).then((r) => r.json()))
+          .parent,
+    )
+    .toBe(parent.id)
+  await expect(page.locator('[data-task-nested]').getByTestId('task-title')).toHaveText(
+    'Keyboard child',
+  )
+  await page.keyboard.press('Shift+Tab')
+  await expect
+    .poll(
+      async () =>
+        (await member.request.get(`/api/tasks/${child.space}/${child.id}`).then((r) => r.json()))
+          .parent,
+    )
+    .toBeNull()
 })

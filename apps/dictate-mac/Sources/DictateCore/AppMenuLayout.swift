@@ -10,7 +10,7 @@ public enum AppMenuLayout {
         case services
         case hide, hideOthers, showAll
         case quitCompletely, quit
-        case help, keyboardShortcuts, chromeExtension, sendFeedback
+        case help, why, faq, keyboardShortcuts, chromeExtension, sendFeedback
         case dictate, checkPermissions, runSetupAgain
         case github
     }
@@ -59,10 +59,13 @@ public enum AppMenuLayout {
         ]
     }
 
-    /// Help: where to learn and get help, and the setup tools.
+    /// Help: where to learn and get help (the help center, Why Hotsauce and the FAQ on hotsauce.work,
+    /// docs/PLAN-why-and-faq.md), and the setup tools.
     public static func help(name: String = Brand.name) -> [Item] {
         [
             .entry(title: "\(name) Help", command: .help),
+            .entry(title: "Why \(name)", command: .why),
+            .entry(title: "\(name) FAQ", command: .faq),
             .entry(title: "Keyboard Shortcuts", command: .keyboardShortcuts),
             .entry(title: "Chrome Extension…", command: .chromeExtension),
             .entry(title: "Send Feedback…", command: .sendFeedback),

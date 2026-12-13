@@ -27,11 +27,13 @@ describe('demo.hotsauce.work', () => {
     await get('https://demo.hotsauce.work/people/dana@acme.com', e)
     await get('https://demo.hotsauce.work/assets/index-abc.js', e)
     await get('https://demo.hotsauce.work/mockServiceWorker.js', e)
+    await get('https://demo.hotsauce.work/icons/dark/tile.svg', e)
     expect(e.asked).toEqual([
       '/demo/',
       '/demo/',
       '/demo/assets/index-abc.js',
       '/demo/mockServiceWorker.js',
+      '/demo/icons/dark/tile.svg',
     ])
   })
 

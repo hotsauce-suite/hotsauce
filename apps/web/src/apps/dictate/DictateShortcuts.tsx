@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HotsauceApiError } from '../../api/client'
 import { type DictationSettings, dictationApi, type SendKey } from '../../api/dictation'
-import { forgetDictateChoices } from '../../components/DictateButton'
 import { settingsRowPad } from '../../components/SettingsCard'
+import { forgetDictateChoices } from '../../lib/dictateChoices'
 import {
   playDictateSound,
   SOUND_THEME_LABELS,

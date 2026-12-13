@@ -80,3 +80,14 @@
 - **Sample clips borrow the site's loops.** The demo has no clip storage, so its clips play
   `hotsauce.work/video/apps/*.mp4`; give each clip the loop's real length, or the trim editor's
   timeline and the player disagree.
+
+## Honest "Does it do X?" answers (Why Hotsauce, Dec 2026)
+
+- Check every claim against the code, not STATUS.md alone: "sounds are off by default" was true for
+  music and the switch tick but not for Dictate's sound theme (`soft`), which only the code showed.
+- "Not yet" reads as a promise. Use it only when STATUS.md or a plan doc lists the thing as planned;
+  otherwise say "No" and "isn't planned yet".
+- A new FAQ answer can contradict the live demo's sample data (the demo's pilot one-pager claimed
+  SAML and an annual plan). Grep `apps/web/src/mocks/` for the topic of every new answer.
+- The FAQ's JSON-LD is generated from the `<details>`; a badge inside the answer must end with a
+  full stop or search engines read "Partly Tables has…". The test now compares text, not counts.

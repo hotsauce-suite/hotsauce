@@ -192,3 +192,17 @@ describe('Appearance: switching tools (PLAN-switch-ripple R6)', () => {
     })
   })
 })
+
+describe('Appearance: small-win sounds (PLAN-win-sounds R5)', () => {
+  it('is off by default and remembers a change on this device', async () => {
+    const user = userEvent.setup()
+    renderApp('/settings/appearance')
+    const wins = await screen.findByTestId('win-sounds')
+    expect(wins).not.toBeChecked()
+    await user.click(wins)
+    expect(wins).toBeChecked()
+    expect(localStorage.getItem('hotsauce:win-sounds')).toBe('on')
+    await user.click(wins)
+    expect(localStorage.getItem('hotsauce:win-sounds')).toBe('off')
+  })
+})

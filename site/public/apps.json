@@ -43,7 +43,8 @@
       "Opening one marks it read",
       "Done clears it until you are mentioned there again",
       "Later hides it until 9 AM tomorrow or next Monday",
-      "Mentions also wait in Needs you at the top of Today"
+      "Mentions also wait in Needs you at the top of Today",
+      "Reply fast: jot a few points and Write it out turns them into a reply in your voice"
     ],
     "needs": "Nothing extra.",
     "video": "for-you",
@@ -71,7 +72,7 @@
       "Draft a slide deck from a doc with AI, and download it as a PDF",
       "Live task lists dropped into a page",
       "Comments under every team doc, with @mentions that notify a teammate and wait in their For you list; long threads start with a summary",
-      "Instant search across every space you can see"
+      "Instant search across every space you can see, by your words and by what you mean"
     ],
     "needs": "Nothing extra. Docs works the moment the server is up.",
     "video": "docs",
@@ -118,6 +119,7 @@
       "Recurring tasks that move to the next date when done",
       "Inbox, Today, Upcoming, All and Done tabs, with your projects in the sidebar",
       "Group tasks in sections and drag cards between Board columns",
+      "Subtasks with progress, inline completion and family Undo",
       "Assign team tasks and attach files",
       "Comments and @mentions on team tasks",
       "Ramble: talk for up to five minutes and get a list of tasks",
@@ -145,6 +147,7 @@
       "A warm glow around your window while it listens, with flames that follow your voice",
       "Drops the “ums” and fixes “no wait, Wednesday”",
       "Press Space as you finish to send it in Slack or Messages",
+      "Write it out: say a few points and get a finished message in your own voice",
       "Sound themes, and music turned down while you talk",
       "Your word counts, time saved and recent dictations, kept on your Mac",
       "A shared team word list keeps names spelled right, even when they’re misheard, and imports your Wispr Flow or Aqua Voice words",
@@ -420,7 +423,7 @@
     "feats": [
       "Questions on any days and time, starting with the two Basecamp classics",
       "A push reminder and a card on Today when it's time to answer",
-      "Answer by typing or by voice",
+      "Answer by typing or by voice, or jot points and press Write it out for a full answer in your own voice",
       "Replies under each answer",
       "One summary to your chat room when everyone has answered, or at 5 PM",
       "Answers are files your team can search, and your daily briefing and agents read them",

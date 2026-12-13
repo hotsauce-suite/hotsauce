@@ -20,6 +20,8 @@ const INVOKED_KEY = 'invoked'
 const SAVE_TABS_KEY = 'save-tabs'
 /** A save tab that hasn't said it saved by then probably needs a sign-in: it comes forward. */
 const SAVE_WAIT_MS = 12_000
+const SAVE_WAIT_ALARM_PREFIX = 'save-wait:'
+const saveWaitAlarm = (saveTabId: number): string => `${SAVE_WAIT_ALARM_PREFIX}${saveTabId}`
 
 async function invokedTabs(): Promise<Invoked[]> {
   const stored = await chrome.storage.session.get(INVOKED_KEY)
@@ -151,18 +153,25 @@ async function saveToHotsauce(
     html ? { saveTabId, html } : undefined,
   )
   // Signed out, or slow: show the tab so the person can sign in or see what went wrong.
-  setTimeout(() => {
-    void saveTabs().then((now) => {
-      if (now.some((s) => s.saveTabId === saveTabId)) {
-        void chrome.tabs.update(saveTabId, { active: true }).catch(() => {})
-      }
-    })
-  }, SAVE_WAIT_MS)
+  // chrome.alarms survives MV3 service-worker suspension between opening the tab and the timeout.
+  void chrome.alarms.create(saveWaitAlarm(saveTabId), { when: Date.now() + SAVE_WAIT_MS })
   return true
 }
 
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (!alarm.name.startsWith(SAVE_WAIT_ALARM_PREFIX)) return
+  const saveTabId = Number(alarm.name.slice(SAVE_WAIT_ALARM_PREFIX.length))
+  if (!Number.isInteger(saveTabId)) return
+  void saveTabs().then((now) => {
+    if (now.some((s) => s.saveTabId === saveTabId)) {
+      void chrome.tabs.update(saveTabId, { active: true }).catch(() => {})
+    }
+  })
+})
+
 /** The save page said how it went: on success its tab closes and the icon shows a tick. */
 async function linkSaved(saveTabId: number, ok: boolean): Promise<void> {
+  void chrome.alarms.clear(saveWaitAlarm(saveTabId)).catch(() => {})
   const entry = await changeSaveTabs((list) => {
     const { entry, rest } = takeSaveTab(list, saveTabId)
     return { list: rest, result: entry }
@@ -199,6 +208,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 })
 // A save tab closed before it saved (signed out, given up) drops its page copy.
 chrome.tabs.onRemoved.addListener((tabId) => {
+  void chrome.alarms.clear(saveWaitAlarm(tabId)).catch(() => {})
   void changeSaveTabs((list) => ({
     list: list.filter((s) => s.saveTabId !== tabId),
     result: null,

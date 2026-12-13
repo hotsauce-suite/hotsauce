@@ -16,6 +16,7 @@ import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
 import { LoadError } from '../../components/LoadError'
 import { PageHeader } from '../../components/PageHeader'
+import { isMyEmail, shownEmail } from '../../lib/myEmails'
 import { inputClass } from '../../routes/org/fields'
 import { useSession } from '../../state/session'
 import { primaryButton, secondaryButton } from '../meetings/components/common'
@@ -121,13 +122,15 @@ export default function EnvelopePage() {
     return <PageHeader title="Sign" menu={false} back={{ to: '/sign', label: 'Sign' }} />
   }
 
-  const myEmail = me?.principal.email.toLowerCase()
-  const meSigner = env.signerList.find((s) => s.email === myEmail && s.role !== 'copy')
+  // The address to add them by, and any of theirs counts as them (docs/PLAN-member-addresses.md).
+  const myEmail = shownEmail(me?.principal)?.toLowerCase()
+  const isMine = (email: string | undefined) => isMyEmail(me?.principal, email)
+  const meSigner = env.signerList.find((s) => isMine(s.email) && s.role !== 'copy')
   // Anyone who can open a draft can set it up; once sent, only its signers sign, in the app.
   const draft = env.status === 'draft' && !signing
   const signingPeople = people.filter((p) => p.role !== 'copy')
   // A draft only the member signs is signed straight away; anyone else on it needs it sent.
-  const onlyMe = signingPeople.length === 1 && signingPeople[0]?.email.toLowerCase() === myEmail
+  const onlyMe = signingPeople.length === 1 && isMine(signingPeople[0]?.email)
   const named = (signerId: string) =>
     signingPeople.length > 1
       ? shortName(people.find((p) => p.id === signerId)?.name ?? '')
@@ -521,6 +524,7 @@ export default function EnvelopePage() {
                       people={people}
                       order={order}
                       myEmail={myEmail}
+                      mine={isMine}
                       myName={me?.principal.name ?? ''}
                       onChange={changePeople}
                       onOrder={(o) => {
@@ -531,7 +535,7 @@ export default function EnvelopePage() {
                   ) : !signing ? (
                     <Progress
                       env={env}
-                      myEmail={myEmail}
+                      mine={isMine}
                       busy={busy}
                       onLink={(signer, email) => setReplace({ signer, email })}
                       onFix={(signer) => setFix({ signer, name: signer.name, email: signer.email })}
@@ -631,7 +635,7 @@ export default function EnvelopePage() {
 
       {confirmSend ? (
         <Dialog title="Send for signature?" onClose={() => setConfirmSend(false)}>
-          <SendSummary env={env} myEmail={myEmail} />
+          <SendSummary env={env} mine={isMine} />
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" className={secondaryButton} onClick={() => setConfirmSend(false)}>
               Cancel
@@ -784,6 +788,7 @@ function People({
   people,
   order,
   myEmail,
+  mine,
   myName,
   onChange,
   onOrder,
@@ -791,6 +796,7 @@ function People({
   people: DraftPerson[]
   order: SigningOrder
   myEmail: string | undefined
+  mine: (email: string | undefined) => boolean
   myName: string
   onChange: (people: DraftPerson[]) => void
   onOrder: (order: SigningOrder) => void
@@ -803,7 +809,7 @@ function People({
       { id: nextPersonId(people), name, email, order: people.length + 1, role: 'signer' },
     ])
   const signers = people.filter((p) => p.role !== 'copy').length
-  const hasMe = people.some((p) => p.email.trim().toLowerCase() === myEmail)
+  const hasMe = people.some((p) => mine(p.email))
   return (
     <section
       className="flex flex-col gap-3 rounded-xl bg-paper-raised p-4 ring-1 ring-ash"
@@ -916,9 +922,15 @@ function People({
 }
 
 /** Before sending: who gets a link now, and how. */
-function SendSummary({ env, myEmail }: { env: EnvelopeView; myEmail: string | undefined }) {
+function SendSummary({
+  env,
+  mine,
+}: {
+  env: EnvelopeView
+  mine: (email: string | undefined) => boolean
+}) {
   const signers = env.signerList.filter((s) => s.role !== 'copy')
-  const others = signers.filter((s) => s.email !== myEmail)
+  const others = signers.filter((s) => !mine(s.email))
   const first =
     env.signingOrder === 'sequential' ? others.filter((s) => s.order === signers[0]?.order) : others
   const copies = env.signerList.filter((s) => s.role === 'copy')
@@ -934,7 +946,7 @@ function SendSummary({ env, myEmail }: { env: EnvelopeView; myEmail: string | un
       {env.signingOrder === 'sequential' && signers.length > 1 ? (
         <p>They sign one after another; each person gets their link when the one before signs.</p>
       ) : null}
-      {signers.some((s) => s.email === myEmail) ? (
+      {signers.some((s) => mine(s.email)) ? (
         <p>You sign here in {product()}, when it’s your turn.</p>
       ) : null}
       {copies.length > 0 ? (
@@ -1000,19 +1012,19 @@ function LinksDialog({ links, onClose }: { links: SigningLink[]; onClose: () => 
 /** Where a sent or declined envelope stands, person by person, with new links for the sender. */
 function Progress({
   env,
-  myEmail,
+  mine,
   busy,
   onLink,
   onFix,
 }: {
   env: EnvelopeView
-  myEmail: string | undefined
+  mine: (email: string | undefined) => boolean
   busy: boolean
   onLink: (signer: SignerView, email: boolean) => void
   onFix: (signer: SignerView) => void
 }) {
   const decliner = env.signerList.find((s) => s.status === 'declined')
-  const isSender = env.createdBy.toLowerCase() === myEmail
+  const isSender = mine(env.createdBy)
   return (
     <section
       className="flex flex-col gap-3 rounded-xl bg-paper-raised p-4 ring-1 ring-ash"
@@ -1039,7 +1051,7 @@ function Progress({
       <ul className="flex flex-col divide-y divide-ash">
         {env.signerList.map((s) => {
           const turn = env.upNext.includes(s.id)
-          const isMe = s.email === myEmail
+          const isMe = mine(s.email)
           return (
             <li
               key={s.id}
