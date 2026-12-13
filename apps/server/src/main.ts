@@ -159,6 +159,12 @@ async function main(): Promise<void> {
         c.req.path.startsWith('/signing/') ? 'no-referrer' : 'strict-origin-when-cross-origin',
       )
     }
+    if (
+      config.PUBLIC_URL.startsWith('https://') &&
+      !c.res.headers.has('Strict-Transport-Security')
+    ) {
+      c.res.headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains')
+    }
   })
   const injectWebSocket = attachWebSocket(
     app,
