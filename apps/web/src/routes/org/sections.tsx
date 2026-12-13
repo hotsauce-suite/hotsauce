@@ -228,17 +228,14 @@ export function OrgSection(props: SectionProps & { part?: OrgPart }) {
   const copy = ORG_PARTS[part ?? 'all']
   const s = state.settings
   const locked = state.lockedByEnv
-  const [orgName, setOrgName] = useState(s.orgName || state.effective.orgName)
-  const [productName, setProductName] = useState(s.productName)
-  const [domains, setDomains] = useState(
-    (s.allowedDomains.length ? s.allowedDomains : state.effective.allowedDomains).join(', '),
+  const shown = orgShown(state)
+  const [orgName, setOrgName] = useState(shown.orgName)
+  const [productName, setProductName] = useState(
+    locked.productName ? state.effective.productName : s.productName,
   )
-  const [admins, setAdmins] = useState(
-    (s.adminEmails.length ? s.adminEmails : state.effective.adminEmails).join(', '),
-  )
-  const [invited, setInvited] = useState(
-    (s.allowedEmails.length ? s.allowedEmails : (state.effective.allowedEmails ?? [])).join(', '),
-  )
+  const [domains, setDomains] = useState(shown.allowedDomains.join(', '))
+  const [admins, setAdmins] = useState(shown.adminEmails.join(', '))
+  const [invited, setInvited] = useState(shown.allowedEmails.join(', '))
   const [chatUrl, setChatUrl] = useState(s.chatUrl)
   const { busy, error, run } = useSave(props)
 
@@ -1287,26 +1284,38 @@ export function StorageSection(props: SectionProps) {
   )
 }
 
+/**
+ * The names and sign-in lists as the server uses them. A value the server's environment sets wins
+ * over one saved in the wizard (the saved one may be stale), so show the environment's then.
+ */
+export function orgShown(state: OrgState) {
+  const s = state.settings
+  const e = state.effective
+  const L = state.lockedByEnv
+  const pick = <T,>(locked: boolean | undefined, saved: T[], effective: T[] | undefined): T[] =>
+    locked ? (effective ?? []) : saved.length ? saved : (effective ?? [])
+  return {
+    orgName: L.orgName ? e.orgName : s.orgName || e.orgName,
+    productName: L.productName ? e.productName : s.productName || e.productName,
+    allowedDomains: pick(L.allowedDomains, s.allowedDomains, e.allowedDomains),
+    allowedEmails: pick(L.allowedEmails, s.allowedEmails, e.allowedEmails),
+    adminEmails: pick(L.adminEmails, s.adminEmails, e.adminEmails),
+  }
+}
+
 /** What's set, in one glance: the wizard's last step and the top of Settings → Workspace. */
 export function Summary({ state }: { state: OrgState }) {
   const s = state.settings
-  const e = state.effective
+  const shown = orgShown(state)
   const rows: [string, string, boolean][] = [
-    ['Organization', s.orgName || e.orgName || 'Not set', Boolean(s.orgName || e.orgName)],
-    ['Workspace name', s.productName || e.productName || 'Hotsauce', true],
+    ['Organization', shown.orgName || 'Not set', Boolean(shown.orgName)],
+    ['Workspace name', shown.productName || 'Hotsauce', true],
     [
       'Who can sign in',
-      [
-        ...(s.allowedDomains.length ? s.allowedDomains : e.allowedDomains).map((d) => `@${d}`),
-        ...(s.allowedEmails.length ? s.allowedEmails : (e.allowedEmails ?? [])),
-      ].join(', ') || 'Not set',
-      Boolean(s.allowedDomains.length || e.allowedDomains.length),
+      [...shown.allowedDomains.map((d) => `@${d}`), ...shown.allowedEmails].join(', ') || 'Not set',
+      shown.allowedDomains.length > 0,
     ],
-    [
-      'Admins',
-      (s.adminEmails.length ? s.adminEmails : e.adminEmails).join(', ') || 'Not set',
-      Boolean(s.adminEmails.length || e.adminEmails.length),
-    ],
+    ['Admins', shown.adminEmails.join(', ') || 'Not set', shown.adminEmails.length > 0],
     [
       'Sign-in (Clerk)',
       state.secrets.CLERK_SECRET_KEY.set &&
