@@ -120,8 +120,9 @@ export function playDictateSound(theme: SoundTheme, event: SoundEvent): void {
   if (theme === 'off' || typeof window === 'undefined' || typeof AudioContext === 'undefined')
     return
   try {
+    if (context && context.state === 'closed') context = null
     context ??= new AudioContext()
-    if (context.state === 'suspended') void context.resume()
+    if (context.state === 'suspended') void context.resume().catch(() => {})
     const samples = renderSound(SOUNDS[theme][event], context.sampleRate)
     if (samples.length === 0) return
     const buffer = context.createBuffer(1, samples.length, context.sampleRate)

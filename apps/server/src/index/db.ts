@@ -186,9 +186,13 @@ export class Index {
   }
 
   removeFiles(space: string, paths: string[]): void {
+    let deleted = false
     this.#db.transaction(() => {
-      for (const p of paths) this.#deleteFile(space, p)
+      for (const p of paths) {
+        if (this.#deleteFile(space, p)) deleted = true
+      }
     })()
+    if (deleted) this.#changed()
   }
 
   /** Called after files change, so search by meaning can embed what's new. Returns an unsubscribe. */
@@ -202,9 +206,13 @@ export class Index {
     for (const listener of this.#changeListeners) listener()
   }
 
-  #deleteFile(space: string, path: string): void {
+  #deleteFile(space: string, path: string): boolean {
     // The files_ad_passages trigger takes its passages with it.
-    if (this.#q.deleteFile.run(space, path).changes > 0) this.#pruneNeeded = true
+    if (this.#q.deleteFile.run(space, path).changes > 0) {
+      this.#pruneNeeded = true
+      return true
+    }
+    return false
   }
 
   /**
@@ -289,9 +297,17 @@ export class Index {
   pruneEmbeddings(model: string): number {
     if (!this.#pruneNeeded) return 0
     this.#pruneNeeded = false
-    const removed = this.#q.pruneEmbeddings.run({ model }).changes
-    if (removed > 0) this.#vectors = null
-    return removed
+    const removed = this.#q.pruneEmbeddings.all({ model })
+    if (removed.length > 0 && this.#vectors) {
+      if (this.#vectors.model !== model) {
+        this.#vectors = null
+      } else {
+        for (const row of removed) {
+          if (row.model === model) this.#vectors.store.delete(row.hash)
+        }
+      }
+    }
+    return removed.length
   }
 
   #vectorStore(model: string, dims: number): VectorStore {
@@ -635,9 +651,10 @@ function prepareStatements(db: Database.Database) {
     insertEmbedding: db.prepare<{ hash: string; model: string; vector: Buffer }>(`
       INSERT INTO embeddings (hash, model, vector) VALUES (@hash, @model, @vector)
       ON CONFLICT (hash, model) DO UPDATE SET vector = excluded.vector`),
-    pruneEmbeddings: db.prepare<{ model: string }>(`
+    pruneEmbeddings: db.prepare<{ model: string }, { hash: string; model: string }>(`
       DELETE FROM embeddings
-      WHERE model != @model OR NOT EXISTS (SELECT 1 FROM file_passages p WHERE p.hash = embeddings.hash)`),
+      WHERE model != @model OR NOT EXISTS (SELECT 1 FROM file_passages p WHERE p.hash = embeddings.hash)
+      RETURNING hash, model`),
     passagesOfHashes: db.prepare<
       { hashes: string; spaces: string; kinds: string | null; prefix: string | null },
       {

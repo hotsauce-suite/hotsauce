@@ -149,7 +149,7 @@ export function registerTools(
       description:
         'Searches Docs, Meetings (notes and transcripts), Tasks, Notes, saved Links and Files (names and the text of PDFs and Office files) in the spaces you can see. Results whose text has all the words come first (match: "words"; quote a phrase to match it exactly; matches in snippets are marked **like this**), then results about the same thing in other words (match: "meaning"), so a plain question works too.',
       inputSchema: {
-        query: z.string().min(1).describe('Words to search for'),
+        query: z.string().min(1).max(500).describe('Words to search for'),
         kind: z
           .union([z.enum(KINDS), z.array(z.enum(KINDS)).min(1)])
           .optional()

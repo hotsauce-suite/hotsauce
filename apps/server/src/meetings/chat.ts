@@ -143,9 +143,13 @@ export class MeetingChat {
     const seen = new Set(byWords.map(key))
     // Meetings about the same thing in other words: their closest passage joins the excerpts.
     const meaning = this.#search
-      ? (await this.#search.closest(question, { spaces, kinds, limit: MAX_FILES, prefix }))
-          .filter((hit) => !seen.has(key(hit)))
-          .slice(0, MAX_MEANING_CHUNKS)
+      ? (
+          await this.#search.closest(
+            question,
+            { spaces, kinds, limit: MAX_FILES + MAX_MEANING_CHUNKS, prefix },
+            seen,
+          )
+        ).slice(0, MAX_MEANING_CHUNKS)
       : []
     return {
       files: [...byWords, ...meaning.map((h) => ({ space: h.space, path: h.path }))],

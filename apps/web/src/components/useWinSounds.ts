@@ -49,7 +49,11 @@ export function useWinSounds(): void {
         if (!gone) setWinTheme(c.sounds)
       })
     learnStyle()
-    const wake = () => unlockAudio()
+    const wake = () => {
+      unlockAudio()
+      document.removeEventListener('pointerdown', wake, { capture: true })
+      document.removeEventListener('keydown', wake, { capture: true })
+    }
     const onWin = (e: Event) => {
       playWin((e as CustomEvent<WinEvent>).detail)
       learnStyle()

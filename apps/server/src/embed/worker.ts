@@ -39,8 +39,10 @@ export class EmbedWorker {
   #stopped = false
   #state: MeaningState = 'loading'
   #timer: NodeJS.Timeout | null = null
+  #restTimer: NodeJS.Timeout | null = null
+  #restResolve: (() => void) | null = null
   #unsubscribe: (() => void) | null = null
-  /** Passages that failed alone once: a second time, they are skipped. */
+  /** Passages that failed alone once while the model was healthy: a second time, they are skipped. */
   readonly #suspect = new Set<string>()
 
   constructor(index: WorkerIndex, embedder: Embedder, opts: EmbedWorkerOptions = {}) {
@@ -69,6 +71,12 @@ export class EmbedWorker {
     this.#unsubscribe = null
     if (this.#timer) clearTimeout(this.#timer)
     this.#timer = null
+    if (this.#restTimer) {
+      clearTimeout(this.#restTimer)
+      this.#restTimer = null
+      this.#restResolve?.()
+      this.#restResolve = null
+    }
     if (!this.#running) return
     let timer: NodeJS.Timeout | undefined
     await Promise.race([
@@ -121,12 +129,14 @@ export class EmbedWorker {
 
   /**
    * Vectors for a batch. When the batch fails, each passage is tried alone. One that fails alone
-   * twice gets an empty vector, which matches nothing, so one bad text can't stop the rest; when
-   * every passage fails the model is what's broken, and the run stops to try again later.
+   * twice while the model can still embed other text gets an empty vector, which matches nothing,
+   * so one bad text can't stop the rest; when every passage fails the model is what's broken, and
+   * the run stops to try again later without poisoning passages.
    */
   async #embed(batch: PendingPassage[]): Promise<Array<{ hash: string; vector: Float32Array }>> {
     try {
       const vectors = await this.#embedder.embedPassages(batch.map(embeddingInput))
+      for (const p of batch) this.#suspect.delete(p.hash)
       return batch.map((p, i) => ({ hash: p.hash, vector: vectors[i] as Float32Array }))
     } catch (err) {
       const rows: Array<{ hash: string; vector: Float32Array }> = []
@@ -134,15 +144,29 @@ export class EmbedWorker {
       for (const p of batch) {
         try {
           const [vector] = await this.#embedder.embedPassages([embeddingInput(p)])
+          this.#suspect.delete(p.hash)
           rows.push({ hash: p.hash, vector: vector as Float32Array })
         } catch {
           failed.push(p.hash)
         }
       }
+      // If nothing in a multi-item batch succeeded, the model itself is unhealthy — never poison
+      // passages with empty vectors or mark them suspect across retries.
+      if (rows.length === 0) {
+        if (batch.length > 1) throw err
+        // Single-item batch: verify the model can still embed a trivial string before blaming it.
+        try {
+          await this.#embedder.embedPassages(['ok'])
+        } catch {
+          throw err
+        }
+      }
       const skip = failed.filter((hash) => this.#suspect.has(hash))
       for (const hash of failed) this.#suspect.add(hash)
-      if (rows.length === 0 && skip.length === 0) throw err
-      for (const hash of skip) rows.push({ hash, vector: new Float32Array(0) })
+      for (const hash of skip) {
+        this.#suspect.delete(hash)
+        rows.push({ hash, vector: new Float32Array(0) })
+      }
       if (skip.length > 0)
         this.#log(`Skipped ${skip.length} passage(s) the search model can't read`)
       return rows
@@ -166,8 +190,19 @@ export class EmbedWorker {
         if (this.#stopped) return
         this.#index.storeEmbeddings(model, rows)
         const rest = (Date.now() - started) * this.#restFactor
-        if (rest > 0) await new Promise((resolve) => setTimeout(resolve, rest))
+        if (rest > 0 && !this.#stopped) {
+          await new Promise<void>((resolve) => {
+            this.#restResolve = resolve
+            this.#restTimer = setTimeout(() => {
+              this.#restTimer = null
+              this.#restResolve = null
+              resolve()
+            }, rest)
+            this.#restTimer.unref()
+          })
+        }
       }
+      if (this.#stopped) return
       this.#index.pruneEmbeddings(model)
       this.#state = 'ready'
     } catch (err) {
