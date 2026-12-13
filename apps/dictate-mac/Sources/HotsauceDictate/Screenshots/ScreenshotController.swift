@@ -34,6 +34,7 @@ final class ScreenshotController {
     var suiteHost: () -> String? = { nil }
     /// Each share's number, so one that answers after giving up can't act.
     private var shareGeneration = 0
+    private var shareTimeoutTask: Task<Void, Never>?
     static let shareTimeout: TimeInterval = 180
     /// One share at a time; a second press while one uploads is ignored.
     private var sharing = false
@@ -233,18 +234,22 @@ final class ScreenshotController {
         let mine = shareGeneration
         progress(true)
         // A page that never answers mustn't leave Share stuck.
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.shareTimeout) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.sharing, self.shareGeneration == mine else { return }
-                self.shareGeneration += 1
-                self.sharing = false
-                progress(false)
-                done("Sharing took too long. Check the connection and press Share again.")
-            }
+        shareTimeoutTask?.cancel()
+        shareTimeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(Self.shareTimeout))
+            guard !Task.isCancelled, let self, self.sharing, self.shareGeneration == mine else { return }
+            self.shareGeneration += 1
+            self.sharing = false
+            self.shareTimeoutTask = nil
+            progress(false)
+            done("Sharing took too long. Check the connection and press Share again.")
         }
-        Task { @MainActor in
+        Task { @MainActor [weak self] in
+            guard let self else { return }
             let answer = await self.sharePage(name, base64)
             guard self.shareGeneration == mine else { return }
+            self.shareTimeoutTask?.cancel()
+            self.shareTimeoutTask = nil
             let outcome = ScreenshotShare.parse(answer, expectedHost: self.suiteHost())
             self.sharing = false
             progress(false)

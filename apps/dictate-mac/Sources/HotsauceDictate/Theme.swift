@@ -34,6 +34,7 @@ enum Hotsauce {
 }
 
 /// App icons by bundle id, cached.
+@MainActor
 enum AppIcons {
     private static var cache: [String: NSImage] = [:]
 

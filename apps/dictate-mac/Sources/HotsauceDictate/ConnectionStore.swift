@@ -10,7 +10,7 @@ import Security
 /// every update asked for the login password. The token is scoped to dictation and word lists and
 /// revocable on your workspace’s /dictate page, so a user-only file is a fair trade for silent updates.
 enum ConnectionStore {
-    struct Connection: Codable, Equatable {
+    struct Connection: Codable, Equatable, Sendable {
         let token: String
         let server: URL
         /// Whose Hotsauce it is, for the windows. Missing in connections saved before 0.1.1.
@@ -22,38 +22,42 @@ enum ConnectionStore {
     }
 
     /// Read once and kept in memory; the app checks it every few seconds.
+    private static let cacheLock = NSLock()
+    private static let keychainLock = NSLock()
     private static var cached: Connection??
 
     static func connection() -> Connection? {
-        if let cached { return cached }
+        if let existing = cacheLock.withLock({ cached }) { return existing }
         let loaded = PrivateFile.read(fileURL).flatMap { try? JSONDecoder().decode(Connection.self, from: $0) }
             ?? migrateFromKeychain()
-        cached = .some(loaded)
+        cacheLock.withLock { cached = .some(loaded) }
         return loaded
     }
 
     @discardableResult
     static func setConnection(_ connection: Connection) -> Bool {
         guard let data = try? JSONEncoder().encode(connection), PrivateFile.write(data, to: fileURL) else { return false }
-        cached = .some(connection)
+        cacheLock.withLock { cached = .some(connection) }
         // An old item a failed migration left behind isn't needed once the file exists.
         deleteLegacyKeychainItem()
         return true
     }
 
     static func delete() {
-        cached = .some(nil)
+        cacheLock.withLock { cached = .some(nil) }
         PrivateFile.delete(fileURL)
         deleteLegacyKeychainItem()
     }
 
     // MARK: The Keychain item 0.1.x used
 
-    private static let legacyQuery: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "dev.hotsauce.dictate",
-        kSecAttrAccount as String: "connection",
-    ]
+    private static var legacyQuery: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "dev.hotsauce.dictate",
+            kSecAttrAccount as String: "connection",
+        ]
+    }
 
     /// Moves a connection saved by an earlier version into the file, without ever showing the
     /// Keychain's password prompt: if macOS would ask, the member connects again instead.
@@ -79,8 +83,10 @@ enum ConnectionStore {
     /// kSecUseAuthenticationUI; turning interaction off (process-wide, so always turned back on)
     /// is what keeps it from appearing or blocking. Nothing else in the app uses the Keychain.
     private static func withoutKeychainPrompts(_ body: () -> OSStatus) -> OSStatus {
-        SecKeychainSetUserInteractionAllowed(false)
-        defer { SecKeychainSetUserInteractionAllowed(true) }
-        return body()
+        keychainLock.withLock {
+            SecKeychainSetUserInteractionAllowed(false)
+            defer { SecKeychainSetUserInteractionAllowed(true) }
+            return body()
+        }
     }
 }
