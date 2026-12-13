@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.106.0",
+      "date": "2026-12-13",
+      "notes": [
+        {
+          "text": "Links, Tasks and Files suggest a tidy-up when clutter builds up (\"14 pages unread for 2 months\", \"6 tasks with no date for 30 days\", duplicate copies of files). Review the list, untick what to keep, confirm once."
+        },
+        {
+          "text": "Undo right after, and \"Recently tidied\" in each app's ⋯ menu brings a batch back for 30 days."
+        },
+        {
+          "text": "The same, from each app's ⋯ menu.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.105.2",
       "date": "2026-12-13",
       "notes": [
