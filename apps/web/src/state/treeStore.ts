@@ -49,13 +49,13 @@ export class TreeStore {
         if (this.dirs.has(key(space, dir))) dirs.add(dir)
       }
     }
-    for (const dir of dirs) void this.fetch(space, dir)
+    for (const dir of dirs) void this.fetch(space, dir).catch(() => {})
   }
 
   refreshAll(): void {
     for (const k of this.dirs.keys()) {
       const [space = '', dir = ''] = k.split('\n')
-      void this.fetch(space, dir)
+      void this.fetch(space, dir).catch(() => {})
     }
   }
 
