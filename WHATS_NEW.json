@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.106.2",
+      "date": "2026-12-13",
+      "notes": [
+        {
+          "text": "**Security and dependency updates:** Patched third-party security vulnerabilities across the server, web app, and PDF signing engine, and added HSTS (`Strict-Transport-Security`) headers for HTTPS servers."
+        }
+      ]
+    },
+    {
       "version": "0.106.1",
       "date": "2026-12-13",
       "notes": [
