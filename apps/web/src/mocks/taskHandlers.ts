@@ -12,6 +12,7 @@ import {
   newId,
   nextDue,
   normalizeRecurrence,
+  parseCsv,
   parseFrontmatter,
   parseQuickAdd,
   type TaskSource,
@@ -48,6 +49,10 @@ function zoneOk(tz: unknown): tz is string {
 
 export class FakeTasks {
   readonly tasks = new Map<string, StoredTask>()
+  readonly completions = new Map<
+    string,
+    Array<{ id: string; before: Partial<StoredTask>; after: Partial<StoredTask> }>
+  >()
   /** Meeting lines ticked through `/api/meetings/action-items/done`. */
   readonly ticked = new Set<string>()
   /** Members whose tasks are seeded (or who asked not to be: tests add themselves first). */
@@ -87,6 +92,16 @@ export class FakeTasks {
       blobOid: oid,
       dueAt: t.due && isTimed(t.due) ? dueInstant(t.due, zone) : null,
       mine,
+      subtasks: t.parent
+        ? []
+        : [...this.tasks.values()]
+            .filter((child) => child.space === t.space && child.parent === t.id)
+            .sort(
+              (a, b) =>
+                (a.order ?? Date.parse(a.created) / 1000) -
+                (b.order ?? Date.parse(b.created) / 1000),
+            )
+            .map((child) => this.view(child, user)),
     }
   }
 
@@ -110,6 +125,8 @@ export class FakeTasks {
       completedBy: task.completedBy ?? null,
       order: task.order ?? null,
       source: task.source ?? null,
+      parent: task.parent ?? null,
+      completionId: task.completionId ?? null,
       space: task.space,
     }
     this.tasks.set(this.key(stored.space, stored.id), stored)
@@ -234,6 +251,31 @@ export function seedTasks(fake: FakeTasks, user: FakeUser, today: string): void 
     due: at(5),
     priority: p(1),
   })
+  if (import.meta.env.MODE === 'demo') {
+    const parent = [...fake.tasks.values()].find(
+      (t) => t.title === 'Ship the pilot report' && t.createdBy === me,
+    )
+    if (parent) {
+      fake.add({
+        title: 'Review the results with Sam',
+        space: 'team',
+        project: 'Launch',
+        parent: parent.id,
+        createdBy: me,
+        assignee: me,
+        status: 'done',
+        completed: new Date().toISOString(),
+      })
+      fake.add({
+        title: 'Check the final figures',
+        space: 'team',
+        project: 'Launch',
+        parent: parent.id,
+        createdBy: me,
+        assignee: me,
+      })
+    }
+  }
   fake.add({
     space: 'team',
     createdBy: me,
@@ -362,6 +404,24 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
     task: StoredTask,
     patch: Partial<TaskInput> & { tz?: string },
   ): Response | null => {
+    const parentId = patch.parent === undefined ? task.parent : patch.parent
+    const parent = parentId ? fake.tasks.get(fake.key(task.space, parentId)) : undefined
+    if (
+      parentId &&
+      (!parent ||
+        parent.id === task.id ||
+        parent.parent ||
+        parent.status === 'done' ||
+        [...fake.tasks.values()].some((t) => t.space === task.space && t.parent === task.id))
+    )
+      return error(400, 'bad_request', 'Choose an open top-level task in this space')
+    if (
+      parent &&
+      ((patch.project !== undefined && patch.project !== parent.project) ||
+        (patch.section !== undefined && patch.section !== parent.section))
+    )
+      return error(400, 'bad_request', 'Project and section follow the parent task')
+    if (patch.parent !== undefined) task.parent = patch.parent ?? null
     if (patch.tz !== undefined && !zoneOk(patch.tz))
       return error(400, 'bad_request', 'Unknown time zone')
     if (patch.title !== undefined)
@@ -399,6 +459,16 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
         return error(400, 'bad_request', 'Only a team task can be assigned to someone else')
       }
       task.assignee = email
+    }
+    if (parent) {
+      task.project = parent.project ?? null
+      task.section = parent.section ?? null
+    } else if (patch.project !== undefined || patch.section !== undefined) {
+      for (const child of fake.tasks.values())
+        if (child.space === task.space && child.parent === task.id) {
+          child.project = task.project ?? null
+          child.section = task.section ?? null
+        }
     }
     return null
   }
@@ -474,6 +544,7 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
           // As the server: mine=false is no filter, and an empty project is the Inbox.
           .filter((t) => (mine !== 'true' && mine !== '1') || t.mine)
           .filter((t) => !q.has('project') || t.project === (q.get('project') || null))
+          .filter((t) => !q.has('parent') || (t.parent ?? '') === q.get('parent'))
           .filter((t) => !q.get('space') || t.space === q.get('space'))
           .filter((t) => {
             const before = q.get('due_before')
@@ -576,6 +647,7 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
           project?: string
           section?: string
           source?: TaskSource
+          parent?: string
         }
         if (!zoneOk(body.tz)) return error(400, 'bad_request', 'Unknown time zone')
         const parsed = parseQuickAdd(body.text ?? '', { today: localNow(new Date(), body.tz).date })
@@ -589,7 +661,8 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
         if (parsed.due) input.due = parsed.due
         if (parsed.recur) input.recur = parsed.recur
         if (parsed.priority) input.priority = parsed.priority as Priority
-        input.section = parsed.section ?? body.section ?? null
+        if (parsed.section ?? body.section) input.section = parsed.section ?? body.section ?? null
+        if (body.parent) input.parent = body.parent
         if (parsed.project ?? body.project) input.project = parsed.project ?? body.project ?? null
         if (parsed.assignee) input.assignee = parsed.assignee
         if (body.space) input.space = body.space
@@ -623,15 +696,18 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
           csv?: string
           projectName?: string
         }
-        const already = new Set(
+        const already = new Map(
           visibleTasks(user)
-            .filter((t) => t.source?.kind === 'import')
-            .map((t) => t.source?.ref),
+            .filter((t) => t.source?.from === 'todoist')
+            .map((t) => [t.source?.ref ?? '', t]),
         )
         const rows: Array<{
           ref: string
           title: string
+          notes?: string
           project: string | null
+          section?: string | null
+          parentRef?: string
           priority: Priority
         }> = []
         if (body.token) {
@@ -642,44 +718,95 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
             { ref: 'td-3', title: 'Finish “The Gene”', project: 'Reading', priority: 4 },
           )
         } else if (body.csv) {
+          const [header, ...sourceRows] = parseCsv(body.csv)
+          const col = new Map((header ?? []).map((name, i) => [name.trim().toUpperCase(), i]))
+          if (!col.has('TYPE') || !col.has('CONTENT'))
+            return error(400, 'bad_request', 'Choose a Todoist CSV export')
+          const field = (r: string[], name: string) => (r[col.get(name) ?? -1] ?? '').trim()
           const project = body.projectName ?? 'Imported'
-          body.csv
-            .split(/\r?\n/)
-            .slice(1)
-            .forEach((line, i) => {
-              const [type, content, , priority] = line.split(',')
-              if (type === 'task' && content) {
-                rows.push({
-                  ref: `csv-${project}-${i}`,
-                  title: content,
-                  project,
-                  // Todoist's CSV writes PRIORITY 1 for p1.
-                  priority: Math.min(4, Math.max(1, Number(priority) || 4)) as Priority,
-                })
-              }
+          const parents: Array<{ ref: string; title: string }> = []
+          const seen = new Map<string, number>()
+          let section: string | null = null
+          for (const r of sourceRows) {
+            if (field(r, 'TYPE') === 'section') {
+              section = field(r, 'CONTENT')
+              parents.length = 0
+              continue
+            }
+            if (field(r, 'TYPE') !== 'task' || !field(r, 'CONTENT')) continue
+            const title = field(r, 'CONTENT')
+            const indent = Math.max(1, Number(field(r, 'INDENT')) || 1)
+            parents.length = Math.min(parents.length, indent - 1)
+            const parent = parents[indent - 2]
+            const key = [project, section ?? '', parent?.title ?? '', title].join('\n')
+            const n = (seen.get(key) ?? 0) + 1
+            seen.set(key, n)
+            const digest = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(key))
+            const hash = [...new Uint8Array(digest)]
+              .map((b) => b.toString(16).padStart(2, '0'))
+              .join('')
+              .slice(0, 16)
+            const ref = field(r, 'ID') || `csv:${hash}${n > 1 ? `:${n}` : ''}`
+            rows.push({
+              ref,
+              title,
+              notes: field(r, 'DESCRIPTION'),
+              project,
+              section,
+              ...(parent ? { parentRef: parents[0]?.ref ?? parent.ref } : {}),
+              priority: Math.min(4, Math.max(1, Number(field(r, 'PRIORITY')) || 4)) as Priority,
             })
+            parents[indent - 1] = { ref, title }
+          }
         } else return error(400, 'bad_request', 'Send a token or a CSV file')
         let imported = 0
+        let updated = 0
         let skipped = 0
         const projects = new Set<string>()
+        const ids = new Map(rows.map((r) => [r.ref, already.get(r.ref)?.id ?? newId()]))
         for (const row of rows) {
-          if (already.has(row.ref)) {
-            skipped += 1
+          const prior = already.get(row.ref)
+          if (prior && prior.space !== user.handle) {
+            skipped++
             continue
           }
-          fake.add({
-            space: user.handle,
-            createdBy: user.email,
+          const fields = {
             title: row.title,
+            notes: row.notes ?? '',
             project: row.project,
+            section: row.section ?? null,
+            parent: row.parentRef ? (ids.get(row.parentRef) ?? null) : null,
             priority: row.priority,
-            source: { kind: 'import', from: 'todoist', ref: row.ref },
-          })
+          }
+          if (
+            prior &&
+            Object.entries(fields).every(([key, value]) => prior[key as keyof StoredTask] === value)
+          ) {
+            skipped++
+            continue
+          }
+          if (prior) {
+            Object.assign(prior, fields)
+            updated++
+          } else {
+            fake.add({
+              ...fields,
+              id: ids.get(row.ref) as string,
+              space: user.handle,
+              createdBy: user.email,
+              source: { kind: 'import', from: 'todoist', ref: row.ref },
+            })
+            imported++
+          }
           if (row.project) projects.add(row.project)
-          imported += 1
         }
-        if (imported > 0) changed(user.handle, 'import')
-        return HttpResponse.json({ imported, skipped, projects: [...projects] })
+        if (imported || updated) changed(user.handle, 'import')
+        return HttpResponse.json({
+          imported,
+          ...(updated ? { updated } : {}),
+          skipped,
+          projects: [...projects],
+        })
       }),
     ),
 
@@ -734,12 +861,51 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
         const { tz } = (await request.json().catch(() => ({}))) as { tz?: string }
         const today = localNow(new Date(), zoneOk(tz) ? tz : 'UTC').date
         const next = task.recur ? nextDue(task.recur, task.due ?? undefined, today) : null
-        if (next) task.due = next
-        else {
-          task.status = 'done'
-          task.completed = new Date().toISOString()
-          task.completedBy = user.email
+        if (task.status === 'done') return HttpResponse.json(fake.view(task, user))
+        const token = newId()
+        const family = [
+          task,
+          ...[...fake.tasks.values()].filter((t) => t.space === task.space && t.parent === task.id),
+        ]
+        const changes: Array<{
+          id: string
+          before: Partial<StoredTask>
+          after: Partial<StoredTask>
+        }> = []
+        for (const member of family) {
+          const before = {
+            status: member.status,
+            due: member.due,
+            completed: member.completed,
+            completedBy: member.completedBy,
+            completionId: member.completionId ?? null,
+          }
+          if (next) {
+            if (member === task) member.due = next
+            else {
+              member.status = 'open'
+              member.completed = null
+              member.completedBy = null
+            }
+          } else if (member.status !== 'done') {
+            member.status = 'done'
+            member.completed = new Date().toISOString()
+            member.completedBy = user.email
+          }
+          const after = {
+            status: member.status,
+            due: member.due,
+            completed: member.completed,
+            completedBy: member.completedBy,
+            completionId: member.completionId ?? null,
+          }
+          if (JSON.stringify(before) !== JSON.stringify(after)) {
+            member.completionId = token
+            after.completionId = token
+            changes.push({ id: member.id, before, after })
+          }
         }
+        fake.completions.set(token, changes)
         if (
           task.source?.kind === 'meeting' &&
           task.source.space &&
@@ -747,6 +913,35 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
           task.source.line
         ) {
           fake.ticked.add(`${task.source.space}:${task.source.path}:${task.source.line}`)
+        }
+        changed(task.space, task.id)
+        return HttpResponse.json(fake.view(task, user))
+      }),
+    ),
+
+    http.post(
+      '/api/tasks/:space/:id/undo-completion',
+      authed(async ({ request, user, params }) => {
+        const task = one(user, params)
+        if (task instanceof Response) return task
+        const { completionId } = (await request.json()) as { completionId: string }
+        const changes = fake.completions.get(completionId)
+        if (!changes || task.completionId !== completionId)
+          return error(409, 'conflict', 'That completion has changed')
+        for (const change of changes) {
+          const member = fake.tasks.get(fake.key(task.space, change.id))
+          if (member && member.completionId === completionId) {
+            for (const field of [
+              'status',
+              'due',
+              'completed',
+              'completedBy',
+              'completionId',
+            ] as const) {
+              if (member[field] === change.after[field])
+                Object.assign(member, { [field]: change.before[field] })
+            }
+          }
         }
         changed(task.space, task.id)
         return HttpResponse.json(fake.view(task, user))
@@ -763,6 +958,16 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
         task.status = 'open'
         task.completed = null
         task.completedBy = null
+        task.completionId = null
+        if (task.parent) {
+          const parent = fake.tasks.get(fake.key(task.space, task.parent))
+          if (parent?.status === 'done') {
+            parent.status = 'open'
+            parent.completed = null
+            parent.completedBy = null
+            parent.completionId = null
+          }
+        }
         changed(task.space, task.id)
         return HttpResponse.json(fake.view(task, user))
       }),
@@ -773,6 +978,11 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
       authed(async ({ request, user, params }) => {
         const task = one(user, params)
         if (task instanceof Response) return task
+        if (
+          task.parent ||
+          [...fake.tasks.values()].some((t) => t.space === task.space && t.parent === task.id)
+        )
+          return error(400, 'bad_request', 'Make the subtasks separate tasks before changing space')
         const { toSpace } = (await request.json()) as { toSpace: string }
         if (!canAccess(user, toSpace)) return error(403, 'forbidden', 'You cannot open this space')
         if (toSpace !== 'team' && task.assignee && task.assignee !== user.email) {
@@ -795,6 +1005,9 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
         const failed = write()
         if (failed) return failed
         fake.tasks.delete(fake.key(task.space, task.id))
+        for (const child of fake.tasks.values())
+          if (child.space === task.space && child.parent === task.id)
+            fake.tasks.delete(fake.key(child.space, child.id))
         changed(task.space, task.id)
         return new HttpResponse(null, { status: 204 })
       }),

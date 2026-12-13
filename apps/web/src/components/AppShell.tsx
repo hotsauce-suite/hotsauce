@@ -41,6 +41,7 @@ import { music } from '../music/player'
 import { NOT_FOUND_ROUTE_ID } from '../routes/notFound'
 import { SessionProvider, useSession } from '../state/session'
 import { forgetDeletedTheme } from './AppearanceSettings'
+import { AppIconSync } from './AppIconSync'
 import { AppRail, rememberAppLocation } from './AppRail'
 import { AssistantHost } from './assistant/AssistantHost'
 import { useFocusTrap } from './focusTrap'
@@ -50,6 +51,7 @@ import { OfflineBar, OfflineEmpty } from './Offline'
 import { Sidebar, SidebarFrame } from './Sidebar'
 import { SeasonalTouches } from './seasonal/SeasonalTouches'
 import { useSwitchFx } from './useSwitchFx'
+import { useWinSounds } from './useWinSounds'
 
 const CommandK = lazy(() => import('./CommandK'))
 
@@ -197,6 +199,7 @@ function ShellLayout() {
 
   // A ripple from the click when the open tool changes (docs/PLAN-switch-ripple.md).
   useSwitchFx(ownerOfPath(location.pathname)?.id ?? null)
+  useWinSounds()
 
   const openSearch = useCallback(() => {
     setSearchLoaded(true)
@@ -292,6 +295,7 @@ function ShellLayout() {
       <OfflineBar />
       <BreakOverlay />
       <SeasonalTouches />
+      <AppIconSync />
       <div className="flex min-h-0 flex-1">
         {compact ? (
           drawerOpen ? (

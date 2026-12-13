@@ -35,6 +35,7 @@ export default function ImportTodoist() {
         const r = await job()
         total.imported += r.imported
         total.skipped += r.skipped
+        total.updated = (total.updated ?? 0) + (r.updated ?? 0)
         for (const p of r.projects) if (!total.projects.includes(p)) total.projects.push(p)
       }
       setOutcome({ kind: 'done', result: total })
@@ -88,7 +89,8 @@ export default function ImportTodoist() {
           </h1>
           <p className="mt-2 text-[0.95rem] text-ink-soft">
             Brings your Todoist tasks into your personal space once: projects, sections, labels,
-            priorities, dates and repeats. Importing again only adds tasks that are new since.
+            priorities, dates, repeats and subtasks. Importing again updates matching tasks and adds
+            new ones; tasks absent from the import stay here.
           </p>
 
           <section className="mt-8 rounded-xl border border-ash bg-paper-raised/50 p-5">
@@ -186,6 +188,7 @@ export default function ImportTodoist() {
               >
                 <p className="font-medium">
                   Imported {plural(outcome.result.imported, 'task')}
+                  {outcome.result.updated ? `; updated ${outcome.result.updated}` : ''}
                   {outcome.result.skipped ? `; skipped ${outcome.result.skipped} already here` : ''}
                   .
                 </p>

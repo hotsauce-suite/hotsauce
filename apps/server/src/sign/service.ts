@@ -4,7 +4,7 @@
 // When the last signer signs, the engine (@hotsauce/sign) stamps the fields, seals the PDF and makes
 // an audit certificate; both are saved into Files beside the original.
 
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import {
   type AuditEntry,
   EnvelopeFrontmatter,
@@ -26,11 +26,6 @@ import {
   signersUpNext,
 } from '@hotsauce/format'
 import {
-  type AuditEventRecord,
-  type ChainedEvent,
-  chainAuditEvents,
-  type EnvelopeRecord,
-  type FieldRecord,
   findAnswerTooLong,
   makeSealer,
   type PdfSealer,
@@ -39,13 +34,11 @@ import {
   renderCertificate,
   renderSignedPdf,
   type SealIdentity,
-  type SignerRecord,
   SourceDocumentChangedError,
   verifyAuditChain,
 } from '@hotsauce/sign'
 import { ulid } from 'ulid'
-import { stringify as toYaml } from 'yaml'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, type Principal, sameMemberEmail, shownEmailOf } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Files } from '../files/index.js'
 import {
@@ -60,6 +53,31 @@ import type { Mailer } from '../mail/index.js'
 import { type SpaceService, TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
 import { completedEmail, declinedEmail, signingLinkEmail } from './emails.js'
+import {
+  adoptionOf,
+  authorOf,
+  badInput,
+  chain,
+  changed,
+  checkMarkImage,
+  envelopeFile,
+  fieldsMatchAudit,
+  fieldsProblem,
+  filledDigest,
+  fillFields,
+  notFound,
+  round,
+  safeEqual,
+  seconds,
+  sha256,
+  stale,
+  stripFilled,
+  summary,
+  toChained,
+  toRecords,
+} from './helpers.js'
+
+export { chain, envelopeFile }
 
 /** The finished PDFs go as attachments up to this size together. */
 const MAX_ATTACH_BYTES = 20 * 1024 * 1024
@@ -172,8 +190,6 @@ export interface SignDeps {
   now?: () => Date
 }
 
-const PNG = [0x89, 0x50, 0x4e, 0x47]
-
 export class Sign {
   readonly #deps: SignDeps
   readonly #now: () => Date
@@ -212,7 +228,6 @@ export class Sign {
     sentAt: string
     canOpen: boolean
   }> {
-    const me = principal.email.toLowerCase()
     const out: ReturnType<Sign['waitingOn']> = []
     for (const { name } of this.#deps.index.listSpaces()) {
       for (const row of this.#deps.index.listFiles({ space: name, kind: 'envelope' })) {
@@ -220,7 +235,9 @@ export class Sign {
         if (!parsed.success || row.path !== envelopePath(parsed.data.id)) continue
         const fm = parsed.data
         if (fm.status !== 'sent') continue
-        const mine = signersUpNext(fm.signers, fm.signing_order).find((s) => s.email === me)
+        const mine = signersUpNext(fm.signers, fm.signing_order).find((s) =>
+          isMemberEmail(principal, s.email),
+        )
         if (!mine) continue
         out.push({
           space: name,
@@ -293,15 +310,15 @@ export class Sign {
       signers: [
         {
           id: 's1',
-          name: (principal.name || principal.email).slice(0, 120),
-          email: principal.email,
+          name: (principal.name || shownEmailOf(principal)).slice(0, 120),
+          email: shownEmailOf(principal),
           order: 1,
           status: 'pending' as const,
         },
       ],
       fields: [],
       created: now,
-      created_by: principal.email,
+      created_by: shownEmailOf(principal),
       updated: now,
     }
     const fm = EnvelopeFrontmatter.parse({
@@ -313,7 +330,7 @@ export class Sign {
           {
             event: 'created',
             actor: 'sender',
-            email: principal.email,
+            email: shownEmailOf(principal),
             meta: { file: file.name, sha256: file.sha256 },
             at: now,
           },
@@ -434,7 +451,7 @@ export class Sign {
           {
             event: 'sent',
             actor: 'sender',
-            email: principal.email,
+            email: shownEmailOf(principal),
             ip: meta.ip,
             agent: meta.agent,
             meta: {
@@ -490,7 +507,7 @@ export class Sign {
           {
             event: 'sent',
             actor: 'sender',
-            email: principal.email,
+            email: shownEmailOf(principal),
             ip: null,
             agent: null,
             meta: { to: [signer.email], newLink: true, emailed: input.email },
@@ -524,9 +541,7 @@ export class Sign {
       if (blobOid !== input.blobOid) {
         throw new HotsauceError('conflict', 'This envelope changed since you opened it; reload it')
       }
-      const signer = fm.signers.find(
-        (s) => s.email === principal.email.toLowerCase() && s.role !== 'copy',
-      )
+      const signer = fm.signers.find((s) => isMemberEmail(principal, s.email) && s.role !== 'copy')
       if (!signer) throw new HotsauceError('forbidden', 'You aren’t a signer of this envelope')
       if (
         fm.status === 'draft' &&
@@ -599,7 +614,7 @@ export class Sign {
       const { token_hash, token_expires, sent_at, viewed_at, ...rest } = signer
       let corrected: Signer = { ...rest, name, email }
       let link: SigningLink | null = null
-      const isSender = email === fm.created_by.toLowerCase()
+      const isSender = sameMemberEmail(email, fm.created_by)
       const turn = signersUpNext(fm.signers, fm.signing_order).some((s) => s.id === signer.id)
       if (signer.role !== 'copy' && turn && !isSender) {
         const made = this.#makeLink(fm, corrected)
@@ -627,7 +642,7 @@ export class Sign {
           {
             event: 'signer_corrected',
             actor: 'sender',
-            email: principal.email,
+            email: shownEmailOf(principal),
             ip: meta.ip,
             agent: meta.agent,
             meta: {
@@ -698,7 +713,7 @@ export class Sign {
       })),
       fields: fm.fields.map(stripFilled),
       created: now,
-      created_by: principal.email,
+      created_by: shownEmailOf(principal),
       updated: now,
       audit: chain(
         newId,
@@ -707,7 +722,7 @@ export class Sign {
           {
             event: 'copied',
             actor: 'sender',
-            email: principal.email,
+            email: shownEmailOf(principal),
             meta: { from: fm.id, file: fm.source.name, sha256: fm.source.sha256 },
             at: now,
           },
@@ -1105,7 +1120,7 @@ export class Sign {
   }
 
   #assertSender(principal: Principal, fm: EnvelopeFrontmatter): void {
-    if (principal.email.toLowerCase() !== fm.created_by.toLowerCase()) {
+    if (!isMemberEmail(principal, fm.created_by)) {
       throw new HotsauceError('forbidden', 'Only the person who made this envelope can send it')
     }
   }
@@ -1119,7 +1134,7 @@ export class Sign {
     const now = this.#now().getTime()
     let signers = fm.signers
     for (const s of signersUpNext(fm.signers, fm.signing_order)) {
-      if (skip && s.email === skip.toLowerCase()) continue
+      if (skip && sameMemberEmail(s.email, skip)) continue
       if (s.token_hash && s.token_expires && Date.parse(s.token_expires) > now) continue
       const made = this.#makeLink(fm, s)
       signers = signers.map((x) => (x.id === s.id ? made.signer : x))
@@ -1440,7 +1455,7 @@ export class Sign {
     fm: EnvelopeFrontmatter,
     blobOid: string,
   ): EnvelopeView {
-    const me = fm.signers.find((s) => s.email === principal.email.toLowerCase())
+    const me = fm.signers.find((s) => isMemberEmail(principal, s.email))
     return {
       ...summary(space, fm),
       source: fm.source,
@@ -1522,378 +1537,4 @@ export class Sign {
       .toISOString()
       .replace(/\.\d+Z$/, 'Z')
   }
-}
-
-// ── helpers ────────────────────────────────────────────────────────────
-
-type NewEvent = Pick<AuditEntry, 'event' | 'actor' | 'at'> & {
-  email: string | null
-  ip?: string | null
-  agent?: string | null
-  meta: Record<string, unknown> | null
-}
-
-const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000)
-const round = (n: number) => Math.round(n * 100) / 100
-
-function toChained(envelopeId: string, a: AuditEntry): ChainedEvent {
-  return {
-    actorEmail: a.email,
-    actorType: a.actor,
-    createdAt: seconds(a.at),
-    envelopeId,
-    event: a.event,
-    id: a.id,
-    ipAddress: a.ip,
-    metadata: a.meta,
-    sequence: a.seq,
-    userAgent: a.agent,
-    prevHash: a.prev,
-    rowHash: a.hash,
-  }
-}
-
-/** Appends events to the trail, each hashed with the one before it (R5). */
-export function chain(
-  envelopeId: string,
-  previous: readonly AuditEntry[],
-  next: readonly NewEvent[],
-): AuditEntry[] {
-  const chained = chainAuditEvents(
-    previous.map((a) => toChained(envelopeId, a)),
-    next.map((e) => ({
-      actorEmail: e.email,
-      actorType: e.actor,
-      createdAt: seconds(e.at),
-      envelopeId,
-      event: e.event,
-      id: ulid(),
-      ipAddress: e.ip ?? null,
-      metadata: e.meta,
-      userAgent: e.agent ?? null,
-    })),
-  )
-  return [
-    ...previous,
-    ...chained.slice(previous.length).map((c, i) => ({
-      seq: c.sequence,
-      id: c.id,
-      at: next[i]?.at ?? '',
-      event: c.event as AuditEntry['event'],
-      actor: c.actorType as AuditEntry['actor'],
-      email: c.actorEmail,
-      ip: c.ipAddress,
-      agent: c.userAgent,
-      meta: c.metadata,
-      prev: c.prevHash,
-      hash: c.rowHash,
-    })),
-  ]
-}
-
-/** Places that can't hold a field: fields must belong to a signer, on a page the PDF has. */
-function fieldsProblem(fm: EnvelopeFrontmatter): string | null {
-  const signers = new Set(fm.signers.map((s) => s.id))
-  const emails = new Set<string>()
-  for (const s of fm.signers) {
-    if (emails.has(s.email)) return `${s.email} is on the list twice`
-    emails.add(s.email)
-  }
-  if (signers.size !== fm.signers.length) return 'Two people have the same id'
-  const ids = new Set<string>()
-  for (const f of fm.fields) {
-    if (ids.has(f.id)) return 'Two fields have the same id'
-    ids.add(f.id)
-    if (!signers.has(f.signer)) return 'A field belongs to nobody on the list'
-    if (fm.signers.find((s) => s.id === f.signer)?.role === 'copy') {
-      return 'Someone who only gets a copy can’t have fields'
-    }
-    if (f.page > fm.source.pages.length) return `A field is on page ${f.page}, which isn't there`
-  }
-  return null
-}
-
-/** The signer's fields filled from what they sent; a required field left empty is refused. */
-function fillFields(
-  fields: readonly SignField[],
-  signerId: string,
-  values: readonly FilledValue[],
-  now: string,
-): SignField[] {
-  const byId = new Map(values.map((v) => [v.field, v]))
-  for (const v of values) {
-    const f = fields.find((x) => x.id === v.field)
-    if (!f || f.signer !== signerId)
-      throw new HotsauceError('bad_request', 'That field isn’t yours to fill')
-  }
-  return fields.map((f) => {
-    if (f.signer !== signerId) return f
-    const v = byId.get(f.id)
-    const label = FIELD_LABEL[f.type]
-    if (f.type === 'checkbox') {
-      if (f.required && v?.checked !== true) {
-        throw new HotsauceError('bad_request', 'Tick every required box')
-      }
-      return { ...f, checked: v?.checked === true, filled_at: now }
-    }
-    if (f.type === 'date') {
-      return { ...f, value: dateSigned(v?.value, now), filled_at: now }
-    }
-    if (f.type === 'signature' || f.type === 'initials') {
-      if (v?.image) {
-        checkMarkImage(v.image, label)
-        const input = v.input === 'uploaded' ? 'uploaded' : 'drawn'
-        return { ...f, input, image: v.image, value: undefined, filled_at: now }
-      }
-      const typed = v?.value?.replace(/\s+/g, ' ').trim().slice(0, 200)
-      if (!typed) throw new HotsauceError('bad_request', `Add your ${label}`)
-      return { ...f, input: 'typed', value: typed, image: undefined, filled_at: now }
-    }
-    const text = v?.value?.trim().slice(0, 5000)
-    if (!text && f.required) throw new HotsauceError('bad_request', 'Fill in every required field')
-    return text ? { ...f, value: text, filled_at: now } : f
-  })
-}
-
-const FIELD_LABEL: Record<SignField['type'], string> = {
-  signature: 'signature',
-  initials: 'initials',
-  date: 'date',
-  text: 'text',
-  checkbox: 'checkbox',
-}
-
-/**
- * The date a date field shows: the signer's own calendar date (their device sends it), so an
- * evening in New York isn't stamped with tomorrow's UTC date; anything else, or a date more than
- * a day from the server's, gets the server's date. A signer can't backdate a signature.
- */
-function dateSigned(sent: string | undefined, now: string): string {
-  const today = now.slice(0, 10)
-  const v = sent?.trim() ?? ''
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return today
-  const day = Date.parse(`${v}T00:00:00Z`)
-  if (Number.isNaN(day)) return today
-  return Math.abs(day - Date.parse(`${today}T00:00:00Z`)) <= 86_400_000 ? v : today
-}
-
-/** A digest of what one signer filled in: the fields' places and values, in id order. */
-function filledDigest(fields: readonly SignField[], signerId: string): string {
-  const mine = fields
-    .filter((f) => f.signer === signerId)
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map((f) => [
-      f.id,
-      f.type,
-      f.page,
-      f.x,
-      f.y,
-      f.width,
-      f.height,
-      f.value ?? null,
-      f.checked ?? null,
-      f.image ?? null,
-    ])
-  return createHash('sha256').update(JSON.stringify(mine)).digest('hex')
-}
-
-/** Whether each signer's fields are still what their signed event recorded. */
-function fieldsMatchAudit(fm: EnvelopeFrontmatter): boolean {
-  for (const a of fm.audit) {
-    if (a.event !== 'signed') continue
-    const m = (a.meta ?? {}) as Record<string, unknown>
-    if (typeof m.fieldsSha256 !== 'string' || typeof m.signerId !== 'string') continue
-    if (filledDigest(fm.fields, m.signerId) !== m.fieldsSha256) return false
-  }
-  return true
-}
-
-/** A drawn or uploaded PNG that is a real PNG and small enough to stamp. */
-function checkMarkImage(image: string, label: string): void {
-  if (!isPng(image)) throw new HotsauceError('bad_request', `Add your ${label} again`)
-  if (!pngFits(image)) {
-    throw new HotsauceError('bad_request', `Your ${label} picture is too big; add it again`)
-  }
-}
-
-/** How one signer made each signature and initials, for the audit trail and certificate. */
-function adoptionOf(
-  fields: readonly SignField[],
-  signerId: string,
-  saved: SavedSignatures | null,
-): Array<{ type: MarkKind; input: string; saved: boolean }> {
-  const out: Array<{ type: MarkKind; input: string; saved: boolean }> = []
-  for (const f of fields) {
-    if (f.signer !== signerId || (f.type !== 'signature' && f.type !== 'initials')) continue
-    const mark = saved?.[f.type] ?? null
-    const reused =
-      mark !== null &&
-      (mark.input === 'typed'
-        ? f.input === 'typed' && f.value === mark.value
-        : f.image === mark.image)
-    const row = { type: f.type, input: f.input ?? 'typed', saved: reused }
-    if (!out.some((o) => o.type === row.type && o.input === row.input && o.saved === row.saved)) {
-      out.push(row)
-    }
-  }
-  return out
-}
-
-/** Drawn signatures are small: a PNG claiming more than 4000 by 2000 pixels is refused. */
-function pngFits(dataUrl: string): boolean {
-  const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1, dataUrl.indexOf(',') + 1 + 32)
-  const head = Buffer.from(b64, 'base64')
-  if (head.length < 24) return false
-  const width = head.readUInt32BE(16)
-  const height = head.readUInt32BE(20)
-  return width > 0 && height > 0 && width <= 4000 && height <= 2000
-}
-
-function isPng(dataUrl: string): boolean {
-  const m = /^data:image\/png;base64,([A-Za-z0-9+/]+=*)$/.exec(dataUrl)
-  if (!m?.[1]) return false
-  const head = Buffer.from(m[1].slice(0, 16), 'base64')
-  return PNG.every((b, i) => head[i] === b)
-}
-
-/** The envelope as the engine's records, with each drawn signature's PNG by its field id. */
-function toRecords(fm: EnvelopeFrontmatter): {
-  envelope: EnvelopeRecord
-  signers: SignerRecord[]
-  fields: FieldRecord[]
-  audit: AuditEventRecord[]
-  images: Map<string, Uint8Array>
-} {
-  const created = seconds(fm.created)
-  const updated = seconds(fm.updated ?? fm.created)
-  const envelope: EnvelopeRecord = {
-    id: fm.id,
-    userId: fm.created_by,
-    title: fm.title,
-    status: fm.status,
-    sourcePdfKey: `files/${fm.source.file}`,
-    sourcePdfFilename: fm.source.name,
-    sourcePdfSizeBytes: fm.source.size,
-    pageCount: fm.source.pages.length,
-    sourcePdfHash: fm.source.sha256,
-    signedPdfKey: null,
-    evidenceKey: null,
-    sentAt: fm.sent ? seconds(fm.sent) : created,
-    completedAt: fm.completed ? seconds(fm.completed) : null,
-    declinedAt: null,
-    voidedAt: null,
-    createdAt: created,
-    updatedAt: updated,
-  }
-  const signers: SignerRecord[] = fm.signers.map((s) => ({
-    id: s.id,
-    envelopeId: fm.id,
-    name: s.name,
-    email: s.email,
-    signOrder: s.order,
-    status: s.status,
-    signedAt: s.signed_at ? seconds(s.signed_at) : null,
-    createdAt: created,
-    updatedAt: s.signed_at ? seconds(s.signed_at) : created,
-  }))
-  const images = new Map<string, Uint8Array>()
-  const fields: FieldRecord[] = fm.fields.map((f) => {
-    if (f.image) {
-      images.set(f.id, Buffer.from(f.image.slice(f.image.indexOf(',') + 1), 'base64'))
-    }
-    return {
-      id: f.id,
-      envelopeId: fm.id,
-      signerId: f.signer,
-      type: f.type,
-      page: f.page,
-      x: f.x,
-      y: f.y,
-      width: f.width,
-      height: f.height,
-      required: f.required,
-      // The engine stamps an uploaded picture the same way as a drawn one.
-      inputMethod: f.input === 'uploaded' ? 'drawn' : (f.input ?? null),
-      value: f.value ?? null,
-      checked: f.checked ?? null,
-      imageKey: f.image ? f.id : null,
-      submittedAt: f.filled_at ? seconds(f.filled_at) : null,
-      createdAt: created,
-      updatedAt: f.filled_at ? seconds(f.filled_at) : created,
-    }
-  })
-  const audit: AuditEventRecord[] = fm.audit.map((a) => ({
-    id: a.id,
-    envelopeId: fm.id,
-    event: a.event,
-    actorType: a.actor,
-    actorEmail: a.email,
-    ipAddress: a.ip,
-    userAgent: a.agent,
-    metadata: a.meta,
-    createdAt: seconds(a.at),
-  }))
-  return { envelope, signers, fields, audit, images }
-}
-
-function summary(space: string, fm: EnvelopeFrontmatter): EnvelopeSummary {
-  return {
-    space,
-    id: fm.id,
-    title: fm.title,
-    status: fm.status,
-    sourceName: fm.source.name,
-    signers: fm.signers.map((s) => ({ name: s.name, email: s.email, status: s.status })),
-    created: fm.created,
-    createdBy: fm.created_by,
-    updated: fm.updated ?? null,
-    completed: fm.completed ?? null,
-  }
-}
-
-/** The file: frontmatter is the truth; the body is a readable copy of who signed and when. */
-export function envelopeFile(fm: EnvelopeFrontmatter): string {
-  const data = JSON.parse(JSON.stringify(fm)) as Record<string, unknown>
-  const lines = [
-    `Sent for signature: ${fm.source.name}`,
-    '',
-    ...fm.signers.map(
-      (s) => `- ${s.name} <${s.email}>: ${s.status}${s.signed_at ? ` ${s.signed_at}` : ''}`,
-    ),
-    '',
-    ...fm.audit.map((a) => `- ${a.at} ${a.event}${a.email ? ` by ${a.email}` : ''}`),
-  ]
-  return `---\n${toYaml(data, { lineWidth: 0 })}---\n${lines.join('\n')}\n`
-}
-
-function badInput(issue: { path: PropertyKey[]; message: string } | undefined) {
-  return new HotsauceError(
-    'bad_request',
-    `${issue?.path.map(String).join('.') || 'envelope'}: ${issue?.message ?? 'not valid'}`,
-  )
-}
-
-const notFound = () => new HotsauceError('not_found', 'No such envelope')
-const changed = () =>
-  new HotsauceError('conflict', 'The PDF in Files changed since this envelope was made from it')
-const stale = () =>
-  new HotsauceError('conflict', 'Someone changed this envelope at the same time; reload to see it')
-
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
-
-function safeEqual(a: string, b: string): boolean {
-  const x = Buffer.from(a)
-  const y = Buffer.from(b)
-  return x.length === y.length && timingSafeEqual(x, y)
-}
-
-/** Commits by a signer with no account carry their name and email. */
-function authorOf(s: Pick<Signer, 'name' | 'email'>): Author {
-  return { name: s.name, email: s.email }
-}
-
-/** A field as placed, before anyone filled it in. */
-function stripFilled(f: SignField): SignField {
-  const { value, checked, input, image, filled_at, ...rest } = f
-  return rest
 }

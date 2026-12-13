@@ -150,6 +150,8 @@ extension AppDelegate: NSMenuItemValidation {
         case .quitCompletely: return #selector(quitCompletely)
         case .quit: return #selector(softQuit)
         case .help: return #selector(openHelp)
+        case .why: return #selector(openWhy)
+        case .faq: return #selector(openFAQ)
         case .keyboardShortcuts: return #selector(showKeyboardShortcuts)
         case .chromeExtension: return #selector(openChromeExtension)
         case .sendFeedback: return #selector(sendFeedback)
@@ -212,6 +214,8 @@ extension AppDelegate: NSMenuItemValidation {
     }
     @objc func showSuiteWindow() { suite.show() }
     @objc func openHelp() { NSWorkspace.shared.open(AboutInfo.helpURL) }
+    @objc func openWhy() { NSWorkspace.shared.open(AboutInfo.whyURL) }
+    @objc func openFAQ() { NSWorkspace.shared.open(AboutInfo.faqURL) }
     @objc func openGitHub() { NSWorkspace.shared.open(AboutInfo.sourceURL) }
     /// The page's keyboard shortcuts sheet (the same as pressing ?).
     @objc func showKeyboardShortcuts() {

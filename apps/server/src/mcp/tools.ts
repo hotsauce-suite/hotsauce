@@ -37,6 +37,7 @@ export type McpDeps = Pick<
   AppDeps,
   | 'git'
   | 'index'
+  | 'search'
   | 'spaces'
   | 'syncer'
   | 'meetings'
@@ -146,7 +147,7 @@ export function registerTools(
     {
       title: 'Search',
       description:
-        'Full-text search over Docs, Meetings (notes and transcripts), Tasks, Notes and Files (names and the text of PDFs and Office files) in the spaces you can see. All words must match; quote a phrase to match it exactly. Matches in snippets are marked **like this**.',
+        'Searches Docs, Meetings (notes and transcripts), Tasks, Notes, saved Links and Files (names and the text of PDFs and Office files) in the spaces you can see. Results whose text has all the words come first (match: "words"; quote a phrase to match it exactly; matches in snippets are marked **like this**), then results about the same thing in other words (match: "meaning"), so a plain question works too.',
       inputSchema: {
         query: z.string().min(1).describe('Words to search for'),
         kind: z
@@ -164,7 +165,7 @@ export function registerTools(
     ({ query, kind, space, prefix, limit }) =>
       run(async () => {
         if (space) assertAccess(space)
-        const hits = index.search(query, {
+        const hits = await deps.search.find(query, {
           spaces: space ? [space] : await visible(),
           limit: limit ?? 20,
           ...(kind ? { kinds: Array.isArray(kind) ? kind : [kind] } : {}),
@@ -483,6 +484,10 @@ function registerTaskTools(
         mine: z.boolean().optional().describe('Only your own tasks; default true'),
         project: z.string().optional().describe('Only tasks in this project'),
         section: z.string().optional().describe('Section name, or empty string for No section'),
+        parent: z
+          .string()
+          .optional()
+          .describe('A parent task id to list its children; empty string for top-level tasks'),
         space: Space.optional(),
         due_before: z
           .string()
@@ -494,7 +499,7 @@ function registerTaskTools(
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ status, mine, project, section, space, due_before, q, limit }) =>
+    ({ status, mine, project, section, parent, space, due_before, q, limit }) =>
       run(() =>
         tasks.list(principal, {
           status,
@@ -502,6 +507,7 @@ function registerTaskTools(
           mine: mine ?? !isTeamOnly(principal),
           project,
           section,
+          parent,
           space,
           dueBefore: due_before,
           q,
@@ -519,17 +525,23 @@ function registerTaskTools(
       inputSchema: {
         text: z.string().trim().min(1).max(2000).describe('The task in quick-add syntax'),
         section: z.string().max(200).optional(),
+        parent: z
+          .string()
+          .optional()
+          .describe(
+            'Same-space top-level parent task id; subtasks inherit its project and section',
+          ),
         notes: z.string().max(100_000).optional().describe('Markdown notes'),
         space: Space.optional(),
         tz: Zone.optional(),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    ({ text, notes, space, tz, section }) =>
+    ({ text, notes, space, tz, section, parent }) =>
       run(() =>
         tasks.quickAdd(
           principal,
-          { text, tz: tz ?? 'UTC', space, notes, section, source: { kind: 'mcp' } },
+          { text, tz: tz ?? 'UTC', space, notes, section, parent, source: { kind: 'mcp' } },
           via,
         ),
       ),
@@ -552,6 +564,11 @@ function registerTaskTools(
         recur: z.string().nullable().optional().describe('e.g. "every week", "every monday"'),
         project: z.string().nullable().optional(),
         section: z.string().max(200).nullable().optional(),
+        parent: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('Parent task id, or null to make this a top-level task'),
         labels: z.array(z.string().min(1)).optional().describe('Replaces the labels'),
         assignee: z.string().nullable().optional().describe('A member email or handle'),
         order: z.number().nullable().optional(),

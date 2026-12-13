@@ -21,6 +21,7 @@ import { rebuildRegistryFromClones, TEAM_SPACE } from './spaces/index.js'
 import { ensurePushKeys, openStateMirror } from './state/index.js'
 import { attachWebSocket, Poller } from './sync/index.js'
 import { writeTeamCopy } from './ui-guide/teamCopy.js'
+import { manifestFor } from './webManifest.js'
 
 // apps/server/{src,dist}/main.{ts,js} → apps/web/dist, whatever the working directory.
 const WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url))
@@ -107,6 +108,8 @@ async function main(): Promise<void> {
   services.checkinScheduler.start()
   services.chatReader.start()
   services.files.start()
+  // Search by meaning embeds what the index holds, in the background (PLAN-search-by-meaning).
+  services.embedWorker?.start()
   // An update this server started either took or was rolled back; then keep checking.
   services.updates.reconcile()
   services.updates.startTimer()
@@ -248,6 +251,7 @@ async function main(): Promise<void> {
     await services.chatReader.close()
     services.chatReader.store.close()
     await services.files.close()
+    await services.embedWorker?.stop()
     services.updates.stopTimer()
     await services.sign.settled()
     await services.backups?.close()
@@ -311,10 +315,10 @@ function serveWebApp(
   app.get('/manifest.webmanifest', (c) => {
     const file = path.join(dir, 'manifest.webmanifest')
     if (!existsSync(file)) return c.notFound()
-    const manifest = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
-    manifest.name = productName
-    manifest.short_name = productName
-    manifest.description = `${productName}: docs, meetings and more for the team.`
+    const built = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+    const manifest = manifestFor(built, productName, c.req.query('icon'), (look) =>
+      existsSync(path.join(dir, 'icons', look, 'icon-192.png')),
+    )
     c.header('Content-Type', 'application/manifest+json')
     c.header('Cache-Control', 'no-cache')
     return c.body(JSON.stringify(manifest))

@@ -44,7 +44,7 @@ async function rangeResponse(request, res, headers) {
 async function serveDemo(request, env, url) {
   // Built files come from /demo/; every other path is an app route and gets the app itself.
   const isFile =
-    /^\/(assets|excalidraw|music)\//.test(url.pathname) ||
+    /^\/(assets|excalidraw|music|icons)\//.test(url.pathname) ||
     /^\/[^/]+\.(js|svg|png|ico|json|txt)$/.test(url.pathname)
   const asset = new URL(isFile ? `/demo${url.pathname}` : '/demo/', url)
   const res = await env.ASSETS.fetch(new Request(asset, request))

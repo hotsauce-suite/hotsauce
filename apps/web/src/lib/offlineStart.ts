@@ -101,7 +101,10 @@ export function clearBrowserSessionData(): void {
     // Storage unavailable.
   }
   try {
-    if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('hearth-meetings-audio')
+    if (typeof indexedDB !== 'undefined') {
+      indexedDB.deleteDatabase('hearth-meetings-audio')
+      indexedDB.deleteDatabase('hotsauce-drafts')
+    }
   } catch {
     // IndexedDB unavailable.
   }

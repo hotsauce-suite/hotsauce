@@ -42,6 +42,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: Dependency audit (advisory)
+        continue-on-error: true
+        run: pnpm audit --audit-level=high
 
   typecheck:
     runs-on: ubuntu-latest
@@ -67,6 +70,11 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Search by meaning's model (about 35 MB), which embed/onnx.test.ts downloads once.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/hotsauce-models
+          key: search-model-${{ hashFiles('apps/server/src/embed/model.json') }}
       # Coverage is reported in the log, not gated.
       - run: pnpm test:unit --coverage
 

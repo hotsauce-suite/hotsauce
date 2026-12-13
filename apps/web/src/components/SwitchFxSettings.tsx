@@ -1,8 +1,10 @@
 import { setDelight, useDelight } from '../lib/delight'
 import { SEASONAL_CHOICES, useSeasonalChoice, writeSeasonal } from '../lib/seasons'
 import { writeSwitchFx } from '../lib/switchFx'
+import { writeWinSounds } from '../lib/winSounds'
 import { SettingsCard, settingsRowPad } from './SettingsCard'
 import { useSwitchFxPrefs } from './useSwitchFx'
+import { useWinSoundsOn } from './useWinSounds'
 
 // Settings → Appearance: the ripple (and optional sound) when switching tools
 // (docs/PLAN-switch-ripple.md R6).
@@ -42,6 +44,7 @@ function Switch({
 export function SwitchFxSettings() {
   const prefs = useSwitchFxPrefs()
   const delight = useDelight()
+  const wins = useWinSoundsOn()
   return (
     <SettingsCard flush testId="switch-fx-settings" className="mt-6">
       <Switch
@@ -57,6 +60,14 @@ export function SwitchFxSettings() {
         checked={prefs.sound}
         testId="switch-fx-sound"
         onChange={(sound) => writeSwitchFx({ sound })}
+      />
+      {/* docs/PLAN-win-sounds.md R5. */}
+      <Switch
+        title="Play a calm sound for small wins"
+        detail="A short, quiet sound when you finish a task, send a comment or clear the last thing in Needs you, in the sound style you chose for Dictate (Soft when Dictate's sounds are off). Only for your own actions, and silent while anything is recording. Kept on this device."
+        checked={wins}
+        testId="win-sounds"
+        onChange={writeWinSounds}
       />
       {/* The pepper and the logo's wobble (docs/PLAN-rail-account-menu.md, requirement 17). */}
       <Switch

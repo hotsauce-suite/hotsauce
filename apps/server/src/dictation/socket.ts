@@ -34,7 +34,7 @@ const MAX_SPECULATIONS = 4
 const Start = z.object({
   type: z.literal('start'),
   token: z.string().min(1),
-  mode: z.enum(['clean', 'literal']).default('clean'),
+  mode: z.enum(['clean', 'literal', 'voice']).default('clean'),
   app_name: z.string().max(200).optional(),
   app_bundle: z.string().max(200).optional(),
   language: z

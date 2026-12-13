@@ -27,7 +27,7 @@ import {
   untrashedPath,
 } from '@hotsauce/format'
 import { ulid } from 'ulid'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { type Change, formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import type { Index } from '../index/index.js'
@@ -737,7 +737,7 @@ export class Files {
     if (
       !opts.withLink &&
       target?.kind === 'personal' &&
-      file.view.createdBy !== principal.email.toLowerCase()
+      !isMemberEmail(principal, file.view.createdBy)
     ) {
       throw new HotsauceError(
         'forbidden',
@@ -1124,7 +1124,7 @@ export class Files {
       () => null,
     )
     const meta = raw ? (JSON.parse(raw) as UploadMeta) : null
-    if (!meta || meta.owner !== principal.email.toLowerCase()) {
+    if (!meta || !isMemberEmail(principal, meta.owner)) {
       throw new HotsauceError('not_found', 'No such upload')
     }
     return meta

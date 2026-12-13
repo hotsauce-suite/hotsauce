@@ -247,6 +247,14 @@ describe('Tidy', () => {
     expect((await suggest('tasks')).items.map((i) => i.title)).toEqual(['Quiet'])
   })
 
+  it('keeps subtasks and tasks with subtasks, since a delete takes the whole family', async () => {
+    const parent = await addTask('Big project')
+    await addTask('A step', { parent: parent.id })
+    await addTask('Loose end')
+    later(31)
+    expect((await suggest('tasks')).items.map((i) => i.title)).toEqual(['Loose end'])
+  })
+
   it('never brings back a pointer that a Files delete by me did not put in the trash', async () => {
     const file = await upload('Plan.pdf', 'some bytes')
     const pointer = await catFile(join(root, 'remotes', 'team.git'), 'HEAD', `files/${file.id}.md`)

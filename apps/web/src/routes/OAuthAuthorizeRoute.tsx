@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import { type AuthorizationCheck, type ConnectionAccess, oauthApi } from '../api/oauth'
 import { useAuthState } from '../auth/AuthContext'
 import { product } from '../brand/product'
+import { shownEmail } from '../lib/myEmails'
 import { DesktopPage } from './DesktopPage'
 
 /**
@@ -33,7 +34,7 @@ export default function OAuthAuthorizeRoute() {
       )
     api
       .me()
-      .then((me) => setEmail(me.principal.email))
+      .then((me) => setEmail(shownEmail(me.principal) ?? me.principal.email))
       .catch(() => {})
   }, [auth.status, search])
 

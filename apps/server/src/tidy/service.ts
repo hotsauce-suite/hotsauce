@@ -222,9 +222,14 @@ export class Tidy {
       }))
     }
     if (app === 'tasks') {
-      const tasks = await this.#d.tasks.list(principal, { status: 'open' })
+      const tasks = await this.#d.tasks.list(principal, { status: 'all' })
+      // Subtasks and tasks with subtasks stay: a delete takes the whole family, and a tidy should
+      // only ever put away one task it can bring back whole.
+      const parents = new Set(tasks.flatMap((t) => (t.parent ? [`${t.space}/${t.parent}`] : [])))
+      const open = tasks.filter((t) => t.status === 'open')
       // A task with a conversation under it stays: deleting it would take the comments along.
-      return staleTasks(tasks, principal.email, now)
+      return staleTasks(open, principal.email, now)
+        .filter((t) => !t.parent && !parents.has(`${t.space}/${t.id}`))
         .filter((t) => !this.#d.tasks.hasComments(t.space, t.id))
         .map((t) => ({
           space: t.space,

@@ -97,7 +97,7 @@ describe('mapTodoistApi', () => {
       },
       {
         title: 'Fix slide 4',
-        notes: 'Sub-task of: Send deck',
+        notes: undefined,
         priority: 2,
         project: 'Board',
         labels: [],
@@ -188,7 +188,7 @@ describe('parseTodoistCsv', () => {
       },
       {
         title: 'Ask about checkout',
-        notes: 'Sub-task of: Book hotel\n\nDue in Todoist: someday maybe',
+        notes: 'Due in Todoist: someday maybe',
         priority: 2,
         due: undefined,
         tz: undefined,
@@ -250,10 +250,14 @@ describe('TodoistImport', () => {
       fetch,
       tasks: {
         personalSpace: async () => 'alice',
-        importedRefs: async () => imported,
-        addMany: async (_p, _space, tasks, message) => {
-          written.push(tasks as ImportedTask[])
-          expect(message).toBe(`tasks: import ${tasks.length} from Todoist`)
+        importTasks: async (_p, _space, tasks) => {
+          const fresh = tasks.filter((t) => !imported.has(t.source.ref ?? ''))
+          written.push(fresh)
+          return {
+            imported: fresh.length,
+            skipped: tasks.length - fresh.length,
+            projects: [...new Set(fresh.flatMap((t) => (t.project ? [t.project] : [])))].sort(),
+          }
         },
       },
     })

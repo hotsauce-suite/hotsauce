@@ -85,6 +85,15 @@ export function matchesPerson(
   return strings(fm?.attendees).some((a) => attendeeEmail(a) === needle)
 }
 
+/** Whether any of these addresses (one person's, docs/PLAN-member-addresses.md) attended. */
+export function matchesAnyPerson(
+  fm: Record<string, unknown> | null,
+  emails: readonly string[],
+): boolean {
+  const needles = new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))
+  return strings(fm?.attendees).some((a) => needles.has(attendeeEmail(a)))
+}
+
 /** `company` is a domain: a note matches when one of its companies is that domain, ignoring case. */
 export function matchesCompany(
   fm: Record<string, unknown> | null,

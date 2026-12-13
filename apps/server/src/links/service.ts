@@ -30,7 +30,7 @@ import {
   siteOf,
   wordCount,
 } from '@hotsauce/format'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Files } from '../files/index.js'
 import { type CommitResult, formatCommitMessage, type GitStore, withVia } from '../git/index.js'
@@ -624,10 +624,7 @@ export class Links {
     const view = await files.get(principal, space, fileId)
     // Only a PDF this member just put in the Links folder: a link moves and deletes its PDF, so
     // it must never take a teammate's file or one another link keeps.
-    if (
-      view.folder !== LINKS_FILES_FOLDER ||
-      view.createdBy.toLowerCase() !== principal.email.toLowerCase()
-    ) {
+    if (view.folder !== LINKS_FILES_FOLDER || !isMemberEmail(principal, view.createdBy)) {
       throw new HotsauceError('forbidden', 'Only a PDF you added to Links can be kept with a link')
     }
     if (view.size > MAX_PDF_BYTES) {
@@ -695,7 +692,7 @@ export class Links {
       if (
         space === TEAM_SPACE &&
         toSpace !== TEAM_SPACE &&
-        file.record.fm.saved_by.toLowerCase() !== principal.email.toLowerCase()
+        !isMemberEmail(principal, file.record.fm.saved_by)
       ) {
         throw new HotsauceError(
           'forbidden',

@@ -31,6 +31,7 @@ import { themeHandlers } from './themeHandlers'
 import { FakeTidy, tidyHandlers } from './tidyHandlers'
 import { todayHandlers } from './todayHandlers'
 import { type FakeTour, type TourMode, tourHandlers } from './tourHandlers'
+import { writeOutHandlers } from './writeOutHandlers'
 
 const ALLOWED_DOMAIN = 'example.test'
 const MAX_ASSET_BYTES = 10 * 1024 * 1024
@@ -701,6 +702,7 @@ function createHandlers(
   handlers.push(...todayHandlers())
   handlers.push(...breakHandlers())
   handlers.push(...recipeHandlers())
+  handlers.push(...writeOutHandlers({ latencyMs }))
   handlers.push(...themeHandlers({ principal, latencyMs }))
   handlers.push(...slideHandlers({ principal, latencyMs }))
   handlers.push(...checkinHandlers({ principal }))

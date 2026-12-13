@@ -1,12 +1,12 @@
 import { parseTranscript, transcriptPathFor } from '@hotsauce/format'
 import { parse as fromYaml, stringify as toYaml } from 'yaml'
-import type { Principal } from '../auth/index.js'
+import { isMemberEmail, memberEmails, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { ActivityCommit, GitStore } from '../git/index.js'
 import { formatCommitMessage } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import type { Index } from '../index/index.js'
-import { matchesPerson } from '../meetings/list.js'
+import { matchesAnyPerson } from '../meetings/list.js'
 import type { LLM } from '../meetings/llm/types.js'
 import type { SpaceService } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
@@ -56,6 +56,9 @@ const MONTHS = [
   'November',
   'December',
 ]
+
+/** Git history reads a team recap runs at once. */
+const ACTIVITY_READS = 8
 
 export const recapPath = (year: number) => `.hearth/recap/${year}.yaml`
 export const teamRecapPath = (year: number) => `.hearth/recap/team-${year}.yaml`
@@ -156,8 +159,10 @@ export class Recaps {
     const { personal, visible } = await this.#spaces(principal)
     const all = this.#meetingsFor(principal, personal, visible)
     const meetings = meetingsInYear(all, year, tz, personal)
-    const stats = personalMeetingStats(meetings, tz, principal.email)
-    const apps = await this.#appCounts(year, tz, visible, (email) => same(email, principal.email))
+    const stats = personalMeetingStats(meetings, tz, memberEmails(principal))
+    const apps = await this.#appCounts(year, tz, visible, (email) =>
+      isMemberEmail(principal, email),
+    )
     const years = withYear(meetingYears(all, tz), year)
 
     return this.#lock.run(principal.email, async () => {
@@ -209,7 +214,7 @@ export class Recaps {
           tz,
           personal,
         )
-        const stats = personalMeetingStats(meetings, tz, principal.email)
+        const stats = personalMeetingStats(meetings, tz, memberEmails(principal))
         const fresh = await this.#writePicks(
           principal,
           personal,
@@ -243,6 +248,8 @@ export class Recaps {
     const team = (await this.#d.spaces.ensureTeamSpace()).name
     // Every space on the server: personal notes count, but only as numbers (R7).
     const spaces = await this.#d.git.listClones()
+    // Every space's history, read a few at a time: one by one is slow with many spaces.
+    await this.#readActivity(spaces, year)
     const all: RecapMeeting[] = []
     for (const space of spaces) all.push(...this.#meetingRows(space))
     const meetings = meetingsInYear(all, year, tz)
@@ -307,7 +314,10 @@ export class Recaps {
     const out: RecapMeeting[] = []
     for (const space of visible) {
       for (const m of this.#meetingRows(space)) {
-        if (space === personal || matchesPerson({ attendees: m.attendees }, principal.email)) {
+        if (
+          space === personal ||
+          matchesAnyPerson({ attendees: m.attendees }, memberEmails(principal))
+        ) {
           out.push(m)
         }
       }
@@ -375,6 +385,15 @@ export class Recaps {
       .filter((w) => who(w.email))
       .reduce((n, w) => n + w.words, 0)
     return { docs, tasks, clips, words }
+  }
+
+  /** Warms the history cache for these spaces, at most `ACTIVITY_READS` git reads at once. */
+  async #readActivity(spaces: string[], year: number): Promise<void> {
+    let next = 0
+    const worker = async () => {
+      while (next < spaces.length) await this.#activityFor(spaces[next++] as string, year)
+    }
+    await Promise.all(Array.from({ length: Math.min(ACTIVITY_READS, spaces.length) }, worker))
   }
 
   /** A space's history for the year, kept ten minutes and shared by every recap. */

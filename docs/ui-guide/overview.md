@@ -17,6 +17,7 @@ Hotsauce is one suite with many apps. This guide says where each thing is and wh
 ## Search and jump anywhere
 
 - {key:global.commandK} opens the command menu: type a doc, meeting, task or setting and press Enter. Type a question and choose Ask the assistant.
+- Search finds things by meaning as well as by words. Results that contain your words come first, then results about the same thing in other words, so “hiring” also finds a doc about recruiting an engineer.
 - {key:global.search} searches the app you are in. {key:global.help} lists every shortcut.
 - {key:global.create} makes something new in the app you are in (a doc in Docs, a task in Tasks).
 - {key:global.sidebar} shows or hides the sidebar. {key:global.close} closes a dialog, menu or panel.

@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import { Link } from 'react-router'
 import { personUrl } from '../../api/people'
+import { isMyEmail } from '../../lib/myEmails'
 import { useSession } from '../../state/session'
 
 /** "Dana Lee <dana@acme.com>" or a bare email → its email, lowercased; null if there is none. */
@@ -18,13 +19,13 @@ export function PersonLinks({
   people: Array<{ email: string | null; name: string }>
   testId?: string
 }) {
-  const me = useSession().me?.principal.email.toLowerCase()
+  const principal = useSession().me?.principal
   return (
     <>
       {people.map((p, i) => (
         <Fragment key={`${p.email ?? ''}|${p.name}`}>
           {i > 0 ? ', ' : null}
-          {p.email && p.email !== me ? (
+          {p.email && !isMyEmail(principal, p.email) ? (
             <Link
               to={personUrl(p.email)}
               className="underline-offset-2 hover:text-ember-strong hover:underline"
