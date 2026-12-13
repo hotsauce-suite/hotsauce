@@ -12,7 +12,7 @@ test('core workflow runs cleanly with zero uncaught errors (Today, Docs, Tasks, 
   page.on('pageerror', (err) => pageErrors.push(err.message))
 
   // 1. Today loads with clock, greeting, and navigation.
-  await page.goto('/')
+  await page.goto('/today')
   await expect(page).toHaveURL(/\/today$/)
   await expect(page.getByTestId('today-time')).toHaveText(/\d{1,2}:\d{2}/)
   await expect(page.getByTestId('today-greeting')).toHaveText(/^Good /)

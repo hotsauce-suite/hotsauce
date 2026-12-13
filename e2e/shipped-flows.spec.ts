@@ -64,18 +64,33 @@ test.describe('Phone connect (/phone/connect)', () => {
 
 test('Screen breaks settings persist and Take a break now opens and dismisses the overlay', async ({
   page,
+  request,
+  user,
 }) => {
+  const waitForBreaksSave = () =>
+    page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === '/api/breaks' && r.request().method() === 'PUT' && r.ok(),
+    )
+
   await page.goto('/settings')
   await expect(page.getByTestId('settings-breaks')).toBeVisible()
 
   const toggle = page.getByTestId('breaks-on')
   if (!(await toggle.isChecked())) {
+    const savedOn = waitForBreaksSave()
     await toggle.click()
+    await savedOn
   }
   await expect(toggle).toBeChecked()
 
+  const savedEvery = waitForBreaksSave()
   await page.getByTestId('breaks-every').selectOption('15')
+  await savedEvery
+
+  const savedLength = waitForBreaksSave()
   await page.getByTestId('breaks-length').selectOption('30')
+  await savedLength
   await expect(page.getByTestId('settings-breaks')).toContainText(
     'Every 15 minutes, for 30 seconds.',
   )
@@ -96,10 +111,16 @@ test('Screen breaks settings persist and Take a break now opens and dismisses th
     await page.keyboard.press('Escape')
     await expect(overlay).toHaveCount(0)
   } finally {
-    // Leave breaks turned off so later specs sharing the browser context don't see break reminders.
-    if (await page.getByTestId('breaks-on').isChecked()) {
-      await page.getByTestId('breaks-on').click()
-      await expect(page.getByTestId('breaks-on')).not.toBeChecked()
+    // Leave breaks turned off via API so cleanup succeeds even if the page already closed.
+    const current = await request.get('/api/breaks', {
+      headers: { 'x-hearth-dev-user': user.email },
+    })
+    if (current.ok()) {
+      const body = (await current.json()) as { settings: Record<string, unknown> }
+      await request.put('/api/breaks', {
+        headers: { 'x-hearth-dev-user': user.email },
+        data: { settings: { ...body.settings, on: false } },
+      })
     }
   }
 })
