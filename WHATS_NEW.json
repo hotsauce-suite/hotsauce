@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.106.5",
+      "date": "2026-12-13",
+      "notes": [
+        {
+          "text": "Settings → Workspace now shows the email domains and admins your server actually uses, even when they were changed on the server after setup."
+        }
+      ]
+    },
+    {
       "version": "0.106.4",
       "date": "2026-12-13",
       "notes": [
