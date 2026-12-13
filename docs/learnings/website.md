@@ -91,3 +91,15 @@
   SAML and an annual plan). Grep `apps/web/src/mocks/` for the topic of every new answer.
 - The FAQ's JSON-LD is generated from the `<details>`; a badge inside the answer must end with a
   full stop or search engines read "Partly Tables has…". The test now compares text, not counts.
+
+## Catch-up sweeps after a burst of releases (Dec 13)
+
+- **Most features already ship with their own help page and landing line; the gaps are the
+  cross-cutting surfaces.** After 35 releases in two days, the per-app windows in `apps.json` were
+  nearly complete. What lagged: README sections written before the feature (Docs, Links, Ask, Make
+  it yours), the landing page's "extras" notes, and the welcome tour (`apps/web/src/tour/stops.ts`),
+  whose For you stop still pointed at the tile Needs you had replaced. Grep each surface for a
+  keyword per feature first; it takes a minute and finds the real gaps.
+- **Editing any help page needs `node scripts/update-help-keywords.mjs`**, or `site/help.test.js`
+  fails on the index's search keywords. Writing `apps.json` from a script re-wraps short arrays;
+  run `pnpm exec biome format --write site/public/apps.json` before `node site/sync-apps.mjs`.
