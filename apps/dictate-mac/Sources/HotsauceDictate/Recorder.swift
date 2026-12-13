@@ -24,8 +24,8 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     /// The level (0…1) of each block as it arrives, on the main thread.
     var onLevel: ((Float) -> Void)?
     /// Each block of converted 16 kHz samples as it is ready, on the capture queue (for streaming).
-    private var _onSamples: (([Int16]) -> Void)?
-    var onSamples: (([Int16]) -> Void)? {
+    private var _onSamples: (@Sendable ([Int16]) -> Void)?
+    var onSamples: (@Sendable ([Int16]) -> Void)? {
         get {
             lock.lock()
             defer { lock.unlock() }
@@ -77,6 +77,12 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private let audio = DispatchQueue(label: "dev.hotsauce.dictate.mic.audio", qos: .userInteractive)
 
     var isRecording: Bool { session != nil }
+
+    deinit {
+        coolTimer?.invalidate()
+        observers.forEach(NotificationCenter.default.removeObserver)
+        keptObservers.forEach(NotificationCenter.default.removeObserver)
+    }
 
     /// The mic is open between dictations (R8).
     var isWarm: Bool { kept != nil }

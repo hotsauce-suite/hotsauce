@@ -103,9 +103,12 @@ enum ProductMark {
     /// looks match `render-app-icons.mjs`. Winter's snow is drawn on top by DockIcon.
     static func appIcon(pixels: Int, look: AppIconBridge.Look = .standard) -> NSBitmapImageRep {
         let palette = look.palette
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
-                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                   bytesPerRow: 0, bitsPerPixel: 0)!
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0)
+        else {
+            return NSBitmapImageRep()
+        }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         let s = CGFloat(pixels) / 1024
@@ -122,7 +125,7 @@ enum ProductMark {
         NSGraphicsContext.restoreGraphicsState()
         if let glow = palette.glow {
             NSGradient(colorsAndLocations: (NSColor(srgbHex: glow.color).withAlphaComponent(glow.alpha), 0),
-                       (NSColor(srgbHex: glow.color).withAlphaComponent(0), 0.8))!
+                       (NSColor(srgbHex: glow.color).withAlphaComponent(0), 0.8))?
                 .draw(in: tile, relativeCenterPosition: NSPoint(x: 0, y: -0.7))
         }
         if let ring = palette.ring {
@@ -173,8 +176,9 @@ enum ProductMark {
         let bar = menuBarImage()
         for (name, scale) in [("menubar.png", 1.0), ("menubar@2x.png", 2.0), ("menubar@4x.png", 4.0)] {
             let px = Int(18 * scale)
-            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
-                                       hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
+                                             hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            else { continue }
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
             bar.draw(in: NSRect(x: 0, y: 0, width: px, height: px))

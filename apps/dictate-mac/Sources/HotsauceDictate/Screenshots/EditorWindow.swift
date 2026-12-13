@@ -38,6 +38,7 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
     private let shareSpinner = NSProgressIndicator()
     private let banner = NSTextField(wrappingLabelWithString: "")
     private var bannerWork: DispatchWorkItem?
+    private var bannerGeneration = 0
     private var statusWork: DispatchWorkItem?
 
     init(shot: Screenshot, document: ShotDocument?) {
@@ -203,15 +204,25 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
     /// What Share did, for a few seconds over the picture.
     func showNote(_ text: String) {
         bannerWork?.cancel()
+        bannerGeneration += 1
+        let generation = bannerGeneration
         banner.stringValue = "  \(text)  "
         banner.isHidden = false
         banner.alphaValue = 1
         let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
+            guard let self, self.bannerGeneration == generation else { return }
             if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                 self.banner.isHidden = true
             } else {
-                NSAnimationContext.runAnimationGroup({ $0.duration = 0.3; self.banner.animator().alphaValue = 0 }) { self.banner.isHidden = true }
+                NSAnimationContext.runAnimationGroup({
+                    $0.duration = 0.3
+                    self.banner.animator().alphaValue = 0
+                }) { [weak self] in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.bannerGeneration == generation else { return }
+                        self.banner.isHidden = true
+                    }
+                }
             }
         }
         bannerWork = work
@@ -402,17 +413,17 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
         canvas.commitText()
         guard let image = ShotRenderer.export(canvas.document.redactionsOnly, source: shot.image) else { return }
         flash("Reading…", hold: true)
-        Task.detached(priority: .userInitiated) {
-            let text = TextRecognition.read(image)
-            await MainActor.run { [weak self] in
-                // Closed while reading: leave the clipboard alone.
-                guard let self, self.window.isVisible else { return }
-                let words = TextReadingOrder.wordCount(text)
-                guard words > 0 else { self.flash("No text found"); return }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
-                self.flash("Copied \(words) \(words == 1 ? "word" : "words")")
-            }
+        Task { @MainActor [weak self] in
+            let text = await Task.detached(priority: .userInitiated) {
+                TextRecognition.read(image)
+            }.value
+            // Closed while reading: leave the clipboard alone.
+            guard let self, self.window.isVisible else { return }
+            let words = TextReadingOrder.wordCount(text)
+            guard words > 0 else { self.flash("No text found"); return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            self.flash("Copied \(words) \(words == 1 ? "word" : "words")")
         }
     }
 
@@ -442,6 +453,10 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        bannerWork?.cancel()
+        bannerWork = nil
+        statusWork?.cancel()
+        statusWork = nil
         canvas.commitText()
         onClose(shot, canvas.document)
     }

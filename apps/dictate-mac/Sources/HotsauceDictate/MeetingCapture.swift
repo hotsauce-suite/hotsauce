@@ -233,20 +233,27 @@ final class SystemAudioTap: @unchecked Sendable {
     struct OSStatusError: Error { let status: OSStatus; let step: String }
 
     /// The device stopped on its own; on the main queue.
-    var onDead: (() -> Void)?
+    private var _onDead: (() -> Void)?
+    var onDead: (() -> Void)? {
+        get { stateLock.withLock { _onDead } }
+        set { stateLock.withLock { _onDead = newValue } }
+    }
 
     private let sink: @Sendable ([Float], Double) -> Void
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
+    private static let queueKey = DispatchSpecificKey<UInt8>()
     private let queue = DispatchQueue(label: "app.hearth.meeting-tap", qos: .userInitiated)
-    private let rateLock = NSLock()
+    private let stateLock = NSLock()
     private var storedRate: Double = 0
+    private var storedSamplesDelivered = 0
     private var formatListener: AudioObjectPropertyListenerBlock?
     private var aliveListener: AudioObjectPropertyListenerBlock?
 
     init(sink: @escaping @Sendable ([Float], Double) -> Void) {
         self.sink = sink
+        queue.setSpecific(key: Self.queueKey, value: 1)
     }
 
     private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
@@ -258,7 +265,9 @@ final class SystemAudioTap: @unchecked Sendable {
         description.uuid = UUID()
         description.isPrivate = true
         description.muteBehavior = .unmuted
-        try check(AudioHardwareCreateProcessTap(description, &tapID), "create the tap")
+        var newTapID = AudioObjectID(kAudioObjectUnknown)
+        try check(AudioHardwareCreateProcessTap(description, &newTapID), "create the tap")
+        stateLock.withLock { tapID = newTapID }
         do { try readRate() } catch {
             stop()
             throw error
@@ -267,7 +276,7 @@ final class SystemAudioTap: @unchecked Sendable {
         var formatAddress = Self.address(kAudioTapPropertyFormat)
         let formatListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in try? self?.readRate() }
         self.formatListener = formatListener
-        AudioObjectAddPropertyListenerBlock(tapID, &formatAddress, queue, formatListener)
+        AudioObjectAddPropertyListenerBlock(newTapID, &formatAddress, queue, formatListener)
 
         let aggregate: [String: Any] = [
             kAudioAggregateDeviceNameKey: "\(Brand.name) meeting audio",
@@ -276,7 +285,9 @@ final class SystemAudioTap: @unchecked Sendable {
             kAudioAggregateDeviceTapAutoStartKey: true,
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: description.uuid.uuidString]],
         ]
-        try check(AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID), "create the device")
+        var newAggregateID = AudioObjectID(kAudioObjectUnknown)
+        try check(AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &newAggregateID), "create the device")
+        stateLock.withLock { aggregateID = newAggregateID }
 
         var aliveAddress = Self.address(kAudioDevicePropertyDeviceIsAlive)
         let aliveListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
@@ -284,78 +295,87 @@ final class SystemAudioTap: @unchecked Sendable {
             DispatchQueue.main.async { self.onDead?() }
         }
         self.aliveListener = aliveListener
-        AudioObjectAddPropertyListenerBlock(aggregateID, &aliveAddress, queue, aliveListener)
+        AudioObjectAddPropertyListenerBlock(newAggregateID, &aliveAddress, queue, aliveListener)
 
         let sink = self.sink
-        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, queue) { [weak self] _, input, _, _, _ in
+        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, newAggregateID, queue) { [weak self] _, input, _, _, _ in
             guard let self else { return }
             let mono = Self.mono(input)
-            let rate = self.currentRate()
-            self.samplesDelivered += mono.count
+            let rate = self.stateLock.withLock { () -> Double in
+                self.storedSamplesDelivered += mono.count
+                return self.storedRate
+            }
             if !mono.isEmpty, rate > 0 { sink(mono, rate) }
         }, "listen to the device")
-        try check(AudioDeviceStart(aggregateID, procID), "start the device")
+        try check(AudioDeviceStart(newAggregateID, procID), "start the device")
     }
 
     func stop() {
-        onDead = nil
-        if aggregateID != kAudioObjectUnknown {
+        let (currentAggregate, currentTap) = stateLock.withLock { () -> (AudioObjectID, AudioObjectID) in
+            let ids = (aggregateID, tapID)
+            _onDead = nil
+            aggregateID = AudioObjectID(kAudioObjectUnknown)
+            tapID = AudioObjectID(kAudioObjectUnknown)
+            return ids
+        }
+        if currentAggregate != kAudioObjectUnknown {
             if let procID {
-                AudioDeviceStop(aggregateID, procID)
-                AudioDeviceDestroyIOProcID(aggregateID, procID)
+                AudioDeviceStop(currentAggregate, procID)
+                AudioDeviceDestroyIOProcID(currentAggregate, procID)
             }
             if let aliveListener {
                 var address = Self.address(kAudioDevicePropertyDeviceIsAlive)
-                AudioObjectRemovePropertyListenerBlock(aggregateID, &address, queue, aliveListener)
+                AudioObjectRemovePropertyListenerBlock(currentAggregate, &address, queue, aliveListener)
             }
-            AudioHardwareDestroyAggregateDevice(aggregateID)
+            AudioHardwareDestroyAggregateDevice(currentAggregate)
         }
-        if tapID != kAudioObjectUnknown {
+        if currentTap != kAudioObjectUnknown {
             if let formatListener {
                 var address = Self.address(kAudioTapPropertyFormat)
-                AudioObjectRemovePropertyListenerBlock(tapID, &address, queue, formatListener)
+                AudioObjectRemovePropertyListenerBlock(currentTap, &address, queue, formatListener)
             }
-            AudioHardwareDestroyProcessTap(tapID)
+            AudioHardwareDestroyProcessTap(currentTap)
         }
         procID = nil
         formatListener = nil
         aliveListener = nil
-        aggregateID = AudioObjectID(kAudioObjectUnknown)
-        tapID = AudioObjectID(kAudioObjectUnknown)
-        // Let a block already queued finish before the caller moves on (never from the queue itself).
-        queue.sync {}
+        // Let a block already queued finish before the caller moves on, avoiding deadlock if
+        // deinit runs from `queue` itself.
+        if DispatchQueue.getSpecific(key: Self.queueKey) == nil {
+            queue.sync {}
+        }
     }
 
     deinit { stop() }
 
     var rate: Double { currentRate() }
-    private(set) var samplesDelivered = 0
+    var samplesDelivered: Int { stateLock.withLock { storedSamplesDelivered } }
 
     private func currentRate() -> Double {
-        rateLock.lock()
-        defer { rateLock.unlock() }
-        return storedRate
+        stateLock.withLock { storedRate }
     }
 
     private func readRate() throws {
+        let currentTap = stateLock.withLock { tapID }
+        guard currentTap != kAudioObjectUnknown else { return }
         var format = AudioStreamBasicDescription()
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
         var address = Self.address(kAudioTapPropertyFormat)
-        let status = AudioObjectGetPropertyData(tapID, &address, 0, nil, &size, &format)
+        let status = AudioObjectGetPropertyData(currentTap, &address, 0, nil, &size, &format)
         let isFloat = format.mFormatFlags & kAudioFormatFlagIsFloat != 0 && format.mBitsPerChannel == 32
         guard status == noErr, isFloat, format.mSampleRate > 0 else {
             throw OSStatusError(status: status == noErr ? -1 : status, step: "read the tap's format")
         }
-        rateLock.lock()
-        storedRate = format.mSampleRate
-        rateLock.unlock()
+        stateLock.withLock { storedRate = format.mSampleRate }
     }
 
     private func isAlive() -> Bool {
+        let currentAggregate = stateLock.withLock { aggregateID }
+        guard currentAggregate != kAudioObjectUnknown else { return false }
         var alive: UInt32 = 1
         var size = UInt32(MemoryLayout<UInt32>.size)
         var address = Self.address(kAudioDevicePropertyDeviceIsAlive)
-        let status = AudioObjectGetPropertyData(aggregateID, &address, 0, nil, &size, &alive)
+        let status = AudioObjectGetPropertyData(currentAggregate, &address, 0, nil, &size, &alive)
         return status != noErr || alive != 0
     }
 

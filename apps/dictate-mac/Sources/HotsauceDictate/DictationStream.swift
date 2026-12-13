@@ -4,7 +4,7 @@ import Foundation
 /// One dictation streamed to `/ws/dictation` while the member speaks. Anything going wrong makes
 /// `finish()` return nil, and the controller uploads the whole recording instead, so streaming
 /// can only make a dictation faster, never lose one.
-final class DictationStream {
+final class DictationStream: @unchecked Sendable {
     private let task: URLSessionWebSocketTask
     private let queue = DispatchQueue(label: "dev.hotsauce.dictate.stream")
     private var failed = false

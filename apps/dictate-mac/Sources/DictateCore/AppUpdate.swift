@@ -9,7 +9,7 @@ public enum AppUpdate {
     /// Upper bound on a downloaded disk image before mounting, preventing unbounded temp growth.
     private static let maxDiskImageBytes: Int64 = 250 * 1024 * 1024
 
-    private final class HTTPSOnlyRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    private final class HTTPSOnlyRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         func urlSession(
             _ session: URLSession,
             task: URLSessionTask,
