@@ -46,5 +46,15 @@
         "description": "The server, running in a Cloudflare Container."
       }
     }
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": ">=7.1.1",
+      "dompurify": ">=3.5.0",
+      "lodash-es": ">=4.18.0",
+      "nanoid@<4": ">=3.3.18",
+      "nanoid@>=4": ">=5.1.16",
+      "undici": ">=8.12.2"
+    }
   }
 }
