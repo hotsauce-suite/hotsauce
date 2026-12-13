@@ -3,7 +3,7 @@
 # Hotsauce: one container serving the API, WebSockets, and the built web app.
 # Stages: base → deps (pnpm fetch + offline install) → build → runtime.
 
-FROM node:22-slim AS base
+FROM node:26-slim AS base
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0
@@ -73,7 +73,7 @@ RUN ort="$(find /prod/server/node_modules -maxdepth 8 -type d -name 'napi-v*' -p
  && find "$ort/linux" -mindepth 1 -maxdepth 1 ! -name "$arch" -exec rm -rf {} +
 
 
-FROM node:22-slim AS runtime
+FROM node:26-slim AS runtime
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates ffmpeg \
  && rm -rf /var/lib/apt/lists/*
