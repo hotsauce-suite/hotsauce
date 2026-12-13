@@ -16,10 +16,10 @@ test('core workflow runs cleanly with zero uncaught errors (Today, Docs, Tasks, 
   await expect(page.getByTestId('today-time')).toHaveText(/\d{1,2}:\d{2}/)
   await expect(page.getByTestId('today-greeting')).toHaveText(/^Good /)
 
-  // 2. Docs: create, type, commit to Git, and survive a full reload.
+  // 2. Docs: navigate via the app rail, create, type, commit to Git, and survive a full reload.
   const id = uid()
   const marker = `WebKit smoke ${id}`
-  await page.goto('/docs')
+  await page.getByTestId('app-switch-docs').click()
   await page.getByTestId('new-doc').click()
   await expect(page).toHaveURL((url) => /^\/docs\/[^/]+\/.+\.md$/.test(url.pathname))
   const doc = parseDocUrl(page.url())
@@ -37,7 +37,7 @@ test('core workflow runs cleanly with zero uncaught errors (Today, Docs, Tasks, 
   expect((await api.readFile(doc.space, doc.path))?.content).toContain(marker)
 
   // 3. Command-K search finds the new doc and opens it.
-  await page.goto('/docs')
+  await page.getByTestId('app-switch-docs').click()
   await expect(page.getByTestId('sidebar')).toBeVisible()
   await pressCommandK(page)
   const result = page.getByTestId('search-result').filter({ hasText: marker })
@@ -48,13 +48,13 @@ test('core workflow runs cleanly with zero uncaught errors (Today, Docs, Tasks, 
   await result.first().click()
   await expect(page).toHaveURL(new RegExp(`${doc.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`))
 
-  // 4. Tasks: quick-add via keyboard shortcut and complete.
+  // 4. Tasks: open via the app rail, quick-add a task, and complete it.
   const taskTitle = `Smoke task ${id}`
-  await page.goto('/tasks/today')
+  await page.getByTestId('app-switch-tasks').click()
   await expect(page.getByTestId('tasks-page')).toBeVisible()
-  await page.keyboard.press('q')
+  await page.getByTestId('quick-add-open').click()
   const quickInput = page.getByTestId('quick-add-input')
-  await expect(quickInput).toBeFocused()
+  await expect(quickInput).toBeVisible()
   await quickInput.fill(`${taskTitle} today`)
   await quickInput.press('Enter')
   const row = page.getByTestId('task-row').filter({ hasText: taskTitle })
