@@ -158,3 +158,9 @@
 - Signing in CI with only an App Store Connect key: archive with `CODE_SIGN_IDENTITY="Apple
   Distribution"`, because automatic development signing wants a registered iPhone. TestFlight needs
   the app record in App Store Connect before the first upload.
+- A sentence pasted twice *with different wording or capitals* is two write-ups, so two
+  recordings, not a repeated ⌘V (that would be identical). On the Mac the cause was two copies of
+  the app running (disk image or Downloads plus Applications), each with its own key tap. The app
+  now keeps one copy (`OneCopyGuard`, run in `main.swift` before the tap starts) and each dictation
+  claims its paste once (`PasteOnce`). Ask "were the two copies identical?" first when a duplicate
+  paste is reported. docs/PLAN-dictate-paste-once.md.

@@ -64,6 +64,11 @@ if CommandLine.arguments.contains("--transcribe-file") {
     exit(CLI.run(arguments: Array(CommandLine.arguments.dropFirst())))
 }
 
+// Another copy is already listening to the dictation key: two copies paste every dictation twice.
+if !MainActor.assumeIsolated({ OneCopyGuard.mayRun() }) {
+    exit(0)
+}
+
 MainActor.assumeIsolated {
     let app = NSApplication.shared
     let delegate = AppDelegate()
