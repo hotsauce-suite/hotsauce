@@ -15,7 +15,7 @@
   en-US, right text in 153 ms), and the owner checked it with Wi-Fi off the same day: "offline
   works".
 - Step B (read recently used things offline): in progress (2026-12-14, thread "Make the phone app work better offline").
-- Step C (edit offline, sync when back): not started.
+- Step C (edit offline, sync when back): planned 2026-12-14, owner approved; see Step C below. Not started.
 - Approved by the owner on 2026-11-15 from the scope page (three steps, A then B then C; skip a
   full local-first rewrite).
 
@@ -199,9 +199,127 @@ the 30-day rule misses things).
 
 ## Step C: edit offline, sync when back
 
-- C1. Server: a change sent twice saves once; new items can arrive with their own id.
-- C2. An outbox on the device and a "changes waiting" chip, with Tasks first.
-- C3. Notes and Links on the outbox (a link saved offline keeps the URL; the page copy is fetched
-  once back).
-- C4. Docs on the outbox, including new docs made offline and the clash picker on reconnect.
-- C5. The clash picker for Notes and Tasks; help docs, landing page FAQ and demo updated.
+Approved by the owner on 2026-12-14 ("yes to all" to the step B/C questions). Written to be picked
+up by an agent with no other context: read this whole file, `docs/learnings/offline.md`, then
+`apps/web/src/api/client.ts`, `apps/web/src/lib/deviceCopy.ts`, `apps/web/src/lib/drafts.ts` and
+`apps/web/src/lib/connection.ts` before starting.
+
+### What the owner decided (2026-12-14)
+
+- In: Tasks (add, quick add, tick, reopen, reschedule, edit title/notes/fields, delete), Notes
+  (add, edit, pin, colour, label, archive, trash), Links (save a URL, tag, mark read, archive,
+  delete), and edits to existing Docs (already kept by step A; step C only closes gaps).
+- Out of step C: new docs made offline, moving or renaming anything offline, uploads, comments,
+  Boards, Tables, Forms, Meetings recording, anything AI. They stay "Needs a connection".
+- Clash rule: changes to different fields merge without asking. Only when the same text (a task's
+  title or notes, a note's title or text, a doc's text) changed on both sides does the member see
+  a picker: keep mine, keep theirs, or keep both.
+- The org switch from B10 ("Keep copies on devices") also covers the outbox: off means no offline
+  edits (actions say "Needs a connection" as today).
+- Every feature covers the Mac app too (same web app in a WKWebView); see C11.
+
+### What already exists (don't rebuild it)
+
+- Step B's device copy answers GETs offline (`request()` in `api/client.ts`, owner + epoch rules
+  in `lib/deviceCopy.ts`). Offline edits must show up in those copies (C4), or screens snap back.
+- Task and note PATCH already take `baseBlobOid` and already merge field changes: the server
+  returns 409 `conflict` only when the title or notes being replaced changed since that version
+  (`tasks/service.ts` `update`, `notes/service.ts` `update`). That is the clash rule; reuse it.
+- `newNoteFile` / `newTaskFile` in `packages/format` already accept an `id`.
+- Saving a link whose URL is already saved returns the existing link (`links/service.ts`), so a
+  repeated link save is already harmless.
+- Docs: step A keeps a failed save as a "waiting" draft and sends it when back; a clash goes to
+  the server's conflict branch and `components/ConflictResolver.tsx` resolves it.
+- Connection state: `lib/connection.ts` (`useOnline`, `onBackOnline`, `reportUnreachable`).
+- Safari and WKWebView have no Background Sync, so the outbox sends when the app is open and the
+  connection is back, at start, and on `visibilitychange` to visible. Don't use Background Sync.
+
+### Requirements
+
+Each maps to a test at a public boundary. Slices land in this order, one PR each, each shippable.
+
+**Slice 1: the server takes a change twice safely (C1, C2).**
+- C1. Create with the client's id. `POST /api/tasks`, `/api/tasks/quick` and `/api/notes` accept
+  an optional `id` (ULID, same pattern as today's ids). A create whose id already exists in that
+  space, made by the same member, returns the existing item with 200 (not a second item); made by
+  someone else, it's a 409. Integration test per endpoint, on both host adapters.
+- C2. Repeat-safe actions. Every change the outbox sends carries an `Idempotency-Key` header (a
+  ULID). The server remembers key → response for 7 days per member in SQLite (it's a cache: losing
+  it on reindex only loses the dedupe, never data, which keeps "git is truth"). A repeat with the
+  same key returns the first response and changes nothing. Required for tick on a recurring task
+  (sending it twice must not skip a due date), reopen, delete, trash and archive. Middleware unit
+  test plus an integration test: tick a weekly task twice with one key, it moves one week.
+- C3. Typed-at time. Quick add and tick accept `at` (ISO time the member did it); "tomorrow" and
+  a recurring task's next date are worked out from `at`, not from when the server got it. Capped
+  to the last 30 days; missing means now. Unit test with a fixed clock.
+
+**Slice 2: the outbox, with Tasks (C4–C7).**
+- C4. Outbox on the device: IndexedDB `hotsauce-outbox`, one row per change
+  `{id, owner, key, method, path, body, at, base, state}`, in order. Lives in a new
+  `lib/outbox.ts`; the API client calls `queue()` when a write on the allow list (C5) fails with a
+  network error or a gateway status (same test as step B's), or when the app already knows it's
+  offline. Same owner and epoch rules as `deviceCopy.ts`: rows belong to one member, sign-out
+  keeps them (they are that member's unsent work, like step A's drafts) but they're never sent or
+  shown as another member, and a new member signing in never sees them.
+- C5. Allow list. Only the endpoints listed in "In" above are queued; anything else fails as
+  today. Unit test on the list (same shape as step B's kept-address test).
+- C6. Optimistic local apply. A queued change is applied at once to the step B copies it affects
+  (the task list views, the single task, Today), so the screen shows it and a reload offline
+  still shows it. Items made offline use their client id (C1). Unit test: queue a tick offline,
+  read the inbox list from the copy, the task is done.
+- C7. Sending. When back (and at start, and when the tab becomes visible), one tab (Web Locks,
+  as the warm-up does) sends rows oldest first, one at a time. 2xx: row removed, real answer kept
+  in the copy. Network error: stop and wait for the next chance. 409 conflict: row becomes a clash
+  (C9). Other 4xx (deleted, no access): row becomes "couldn't send" with the reason, listed for
+  the member to copy or discard, never dropped silently. A 401 stops sending until sign-in.
+- C8. The "changes waiting" chip. While rows are waiting, the Offline bar says "3 changes
+  waiting" (`data-testid="outbox-count"`); online with rows left it says "Sending 3 changes…";
+  with clashes or couldn't-send rows it says "2 need you" and opens a list (in Docs → Kept on
+  this device, renamed "On this device", which already lists stranded doc drafts). Component
+  test for each state.
+
+**Slice 3: the clash picker (C9).**
+- C9. A clash shows the member's text and the current text side by side with Keep mine, Keep
+  theirs, Keep both. Keep mine resends with the server's current `blobOid` as base; Keep theirs
+  drops the row; Keep both makes a copy ("Title (my copy)"). Different-field changes never reach
+  the picker (the server merges them). Reuse `ConflictResolver`'s layout. Component test plus an
+  integration test that edits a task's title on the server, then sends an offline title edit.
+
+**Slice 4: Notes and Links (C10).**
+- C10. Notes: add, edit, pin, colour, label, archive, trash go through the outbox with C6 local
+  apply on the board and label views. Links: saving a URL offline shows it at once with the URL
+  as its title and "Page copy when back online"; once sent, the server fetches the page as it
+  does today. Tag, read, archive, delete through the outbox. Tests as for Tasks.
+
+**Slice 5: Docs gaps, the Mac app, e2e and support materials (C11–C14).**
+- C11. Docs: a doc kept by step B but never opened on this device can be edited offline (its
+  save becomes a waiting draft with the copy's `blobOid` as base). Waiting doc drafts count in the
+  C8 chip. Test it; fix only what fails.
+- C12. Mac app: check in a real WKWebView-like browser run (as step A's A5 did) that IndexedDB
+  survives an app restart and the outbox sends after reconnect. No native change expected;
+  record the result here. If the Mac app needs a native change, it ships via the Mac app
+  workflow (`.github/workflows/mac-app.yml`) and goes on the owner's checks in `todo.md`.
+- C13. e2e (the critical journey, Pixel 7 project `*mobile.spec.ts`): online, open Tasks; go
+  offline; add a task, tick another, edit a note; see "3 changes waiting"; reload offline, all
+  three still show; go online; the chip clears and the server has all three (checked via API).
+  Second e2e: offline title edit on a task whose title changed on the server shows the picker.
+- C14. Support materials (CLAUDE.md rule): `docs/ui-guide/phone.md` and `offline` sections,
+  help page `site/public/help/install-app.html` (replace "Coming next"), FAQ (`site/public/faq.html`
+  HTML and JSON-LD, and the landing page FAQ in `site/public/index.html`), README "Works
+  offline", `docs/STATUS.md`, demo mocks (`apps/web/src/mocks/handlers.ts`: accept `id` and
+  `Idempotency-Key`), regenerate the UI guide (`UPDATE_UI_GUIDE=1`) and help keywords
+  (`node scripts/update-help-keywords.mjs`).
+
+### Traps found in step B (read `docs/learnings/offline.md` for the rest)
+
+- The first request can race `/api/me`: wait for the owner (`copyOwnerSoon()`) before writing.
+- Capture the epoch before sending; drop anything that lands after a sign-out.
+- Tests need `pnpm -F @hotsauce/format build` before vitest; Playwright locally needs
+  `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium`.
+- `apps/server/test/integration/api.test.ts` asserts the exact `/api/me` shape.
+- Changing UI text fails CI until the UI guide and help keywords are regenerated.
+
+### Not in step C
+
+New docs offline, moves and renames, uploads, comments, Boards/Tables/Forms, AI features, and a
+"Keep offline" button for folders (owner, 2026-12-14: wait and see).
