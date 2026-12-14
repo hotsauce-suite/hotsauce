@@ -43,19 +43,19 @@ export function tourStops({ name, mac }: TourContext): TourStop[] {
       id: 'launcher',
       target: 'launcher-button',
       title: 'Every app, and your pins',
-      body: 'See every app here. The pencil lets you pin the ones you use to the rail.',
+      body: 'Every app, grouped by what it’s for, with a search box: type a few letters and press Enter. The pencil pins the ones you use to the rail.',
     },
     {
       id: 'search',
       target: null,
       title: 'Find anything with ⌘K',
-      body: 'Search every doc, meeting and task, or run a command. Press ? for every keyboard shortcut.',
+      body: 'Search every doc, meeting and task, by your words or by what you mean, or run a command. Press ? for every keyboard shortcut.',
     },
     {
       id: 'ask',
       target: 'assistant-open',
       title: `Ask ${name}`,
-      body: 'Ask about anything in your workspace, like “prep me for my next meeting”. ⌘J opens it on any page.',
+      body: 'Ask about anything in your workspace, like “prep me for my next meeting”, or how to do something in the app. ⌘J opens it on any page.',
     },
     {
       id: 'meetings',
@@ -68,7 +68,7 @@ export function tourStops({ name, mac }: TourContext): TourStop[] {
           id: 'dictate',
           target: null,
           title: 'Dictate anywhere',
-          body: 'Hold the right Option key in any app, talk, and let go. Your words land where your cursor is.',
+          body: 'Hold the right Option key in any app, talk, and let go. Your words land where your cursor is. Switch Mode to Write it out to turn a few spoken points into a finished message.',
         }
       : {
           id: 'dictate',
@@ -77,10 +77,10 @@ export function tourStops({ name, mac }: TourContext): TourStop[] {
           body: 'Get the Mac app to dictate into any app: hold a key, talk, let go.',
         },
     {
-      id: 'for-you',
-      target: 'today-for-you',
-      title: 'When someone @mentions you',
-      body: 'Comments that mention you wait here until you mark them Done.',
+      id: 'needs-you',
+      target: 'needs-you',
+      title: 'What needs you',
+      body: 'Mentions, tasks due, things to sign and check-ins wait here with Done and Later. Anyone who hasn’t replied to you in 3 workdays comes back with a Nudge button.',
     },
     {
       id: 'rail-names',

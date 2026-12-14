@@ -69,8 +69,9 @@ with a short Getting started list: connect the calendar, get the Mac app, find t
 AI meeting notes for Google Meet, Zoom, Teams and in-person calls, with no bot in the call. Record in
 the browser, with the Chrome extension, or from the Mac app, which hears any call on the Mac. When a call
 starts, in a call app or a browser other than Safari, the Mac app shows a **Meeting detected** card with one **Take
-notes** button. Watch the transcript arrive live
-with speaker names from the invite, jot your own notes, and Hotsauce writes clean notes from them using
+notes** button. Jot your own notes while it records, and flip
+**Notes | Transcript** (⌥⌘T) to watch the whole transcript arrive live, grouped by who spoke, with
+Find and Copy. Speaker names come from the invite, and Hotsauce writes clean notes from your jottings using
 templates for customer calls, interviews and stand-ups. Also in Meetings:
 
 - **Meeting prep:** click a meeting under Coming up to see what you last decided with those people,
@@ -130,6 +131,10 @@ or put it off until tomorrow or next Monday. Jot a few points in a comment or ch
 **Write it out** turns them into a full reply in your own voice, from your agent brief and your
 own recent writing; it only says what your points say, and nothing is sent until you press Send.
 
+**Catch me up:** when teammates changed a doc or meeting note since you last opened it, a strip at the
+top says who, when and how much, with a two-line summary and **See changes** to highlight them. Long
+comment threads start with a short summary, and a line marks the comments that are new to you.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/default-docs-dark.webp">
   <img src="docs/screenshots/default-docs-light.webp" alt="A doc in Hotsauce Docs, with the file tree and the comments under it">
@@ -142,7 +147,8 @@ Hotsauce keeps a clean copy to read and the page as you saw it. PDFs and papers 
 address or add the file, and arXiv, bioRxiv and medRxiv papers come with their authors, abstract and
 DOI. Hotsauce remembers where you stopped reading and shows how much you've read. Highlight passages,
 add notes, see every highlight on one tab, and copy them into a doc. Search, Ask, Briefcast and your AI
-tools can all read what you saved. [More in the help center](https://hotsauce.work/help/links).
+tools can all read what you saved. Each morning the **Daily Edition** gathers what you saved but haven't
+read into one calm page, a few lines each, grouped by topic, with Archive the rest. [More in the help center](https://hotsauce.work/help/links).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/links-dark.webp">
@@ -162,7 +168,7 @@ tools can all read what you saved. [More in the help center](https://hotsauce.wo
 | **Check-ins** | A question the team answers on a schedule, like "What will you get done this week?". A reminder in each person's time zone, answers by typing or voice, replies, and one summary to your chat room. |
 | **Share pages** | Share a read-only link to a doc, note, meeting, clip or file with your team or someone outside, ending when you choose, or publish a page. |
 | **Clips** | Loom-style screen recordings with your camera in the video, a transcript with speaker names, trimming, one-click Summarize and Action items, speed control and a shared library. |
-| **Dictate** | Hold a key on your Mac (or tap the mic on your iPhone), talk, and clean punctuated text lands wherever your cursor is; a warm glow around the window shows it’s listening. Team word lists keep names spelled right. Teach it how names get misheard ("Rajeev" is written "Rajiv"). With no connection, the Mac still types what you say, on the device (Cohere Transcribe or Apple, without the clean-up). |
+| **Dictate** | Hold a key on your Mac (or tap the mic on your iPhone), talk, and clean punctuated text lands wherever your cursor is; a warm glow around the window shows it’s listening. Team word lists keep names spelled right. Teach it how names get misheard ("Rajeev" is written "Rajiv"). Switch the Mac app's Mode to **Write it out** and a few spoken points paste as a finished message in your own voice. With no connection, the Mac still types what you say, on the device (Cohere Transcribe or Apple, without the clean-up). |
 | **Screenshots** | One shortcut in the Mac app captures an area, a window or the whole screen. Add arrows, numbered steps and redactions, copy the text in the picture, and share a link that deletes itself after 30 days. |
 | **Briefcast** | A five-minute audio briefing each weekday morning: your meetings, what changed and what's due, in your podcast app. |
 
@@ -177,7 +183,8 @@ An AI assistant on every page. Press ⌘J (Ctrl+J), or the round button in the c
 anything in your workspace: “What did we decide about pricing?”, “Prep me for my next meeting”,
 “Turn this meeting’s action items into tasks”. It’s named after your workspace (“Ask Acme”), knows the
 doc or meeting you have open, answers with links to what it used, and makes docs, tasks and notes
-when you ask, each with an Undo. **Recipes** keep the questions you ask often one click away: chips in
+when you ask, each with an Undo. Ask how to do something in the app ("how do I add a subtask?") and it
+answers with the exact buttons and keys for your screen, from a guide kept in step with every release. **Recipes** keep the questions you ask often one click away: chips in
 Ask, on meeting notes and at the foot of Meetings home, or type `/` to pick one; save any question as a
 recipe for yourself or the whole team. Deleting or moving a file, sharing a link or publishing a page waits for your Confirm. It works through
 the same tools as [the MCP server](docs/mcp.md), as you, so it sees only what you can see. An admin
@@ -211,7 +218,8 @@ Anything that needs the server says so instead of failing quietly.
 
 Press ⌘K (Ctrl+K) to search everything, jump anywhere, add a task (`task: call Sam tomorrow`) or hand a
 question to the assistant. Search finds things by meaning as well as by words ("hiring" finds a doc about
-recruiting), with a small model that runs on your own server, so nothing leaves it. `g` and a letter goes to any app (`g d` Docs, `g t` Tasks), `c` creates the main thing in the
+recruiting), with a small model that runs on your own server, so nothing leaves it. **All apps** shows every
+app once, grouped by what it's for, with a search box: type a few letters and press Enter. `g` and a letter goes to any app (`g d` Docs, `g t` Tasks), `c` creates the main thing in the
 app you’re in, and `?` shows every shortcut for the page you’re on. The full list is in the
 [help center](https://hotsauce.work/help/shortcuts).
 
@@ -219,7 +227,10 @@ app you’re in, and `?` shows every shortcut for the page you’re on. The full
 
 Name the workspace after your company, add your logo, and pick colors, fonts and a default light or
 dark look. Every app follows, and agents can read the brand kit too, so what they write sounds like
-you. Invite people from outside your company by email. Admins get a **Usage** page that shows how
+you. Each person can pick their own app icon (for the tab, the Dock and an installed app), turn on a
+calm sound for small wins, and keep or switch off seasonal touches like winter snow and Pepper's hat. Invite people from outside your company by email. People are recognized by every email address
+they sign in with, so a company rename doesn't split anyone's work. Moving to a new domain is one
+checklist and a **Switch** button in Settings (see [Moving to a new address](docs/self-host.md#moving-to-a-new-address)). Admins get a **Usage** page that shows how
 much each app is used week by week, counted from history: nothing is tracked.
 
 <picture>
