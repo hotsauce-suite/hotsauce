@@ -1,7 +1,7 @@
 // Client for Hotsauce Forms (ARCHITECTURE §21): building forms and reading answers at
 // `/api/forms`, chat rooms at `/api/chat-rooms`, and the fill page at `/api/form/<link>`.
 
-import type { Answers, FormAccess, Question } from '@hotsauce/format'
+import type { Answers, FormAccess, Invitation, Question } from '@hotsauce/format'
 import type { RobotCheckWidget } from './booking'
 import { request, requestBlob } from './client'
 
@@ -15,6 +15,7 @@ export type {
 } from '@hotsauce/format'
 
 export interface FormSummary {
+  invitation?: Invitation
   space: string
   id: string
   title: string
@@ -27,6 +28,7 @@ export interface FormSummary {
 }
 
 export interface FormView extends FormSummary {
+  publicRepliesConfigured?: boolean
   description: string
   questions: Question[]
   room: string | null
@@ -37,6 +39,7 @@ export interface FormView extends FormSummary {
 }
 
 export interface FormInput {
+  invitation?: Invitation
   title: string
   description: string
   questions: Question[]
@@ -68,6 +71,7 @@ export interface Summary {
 }
 
 export interface FillPage {
+  invitation?: Invitation
   title: string
   description: string
   questions: Question[]
@@ -99,6 +103,11 @@ export const formsApi = {
   list: () => request<{ forms: FormSummary[]; canSummarize: boolean }>('/api/forms'),
   create: (space: string, title: string) =>
     request<FormView>('/api/forms', { method: 'POST', json: { space, title } }),
+  invite: (space: string, title: string, invitation: Invitation, description: string) =>
+    request<FormView>('/api/forms', {
+      method: 'POST',
+      json: { space, title, event: { invitation, description } },
+    }),
   get: (space: string, id: string) => request<FormView>(at(space, id)),
   save: (space: string, id: string, input: FormInput) =>
     request<FormView>(at(space, id), { method: 'PUT', json: input }),

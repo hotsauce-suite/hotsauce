@@ -82,8 +82,11 @@ const guide = loadGuide()
 const text = guide
   .map((f) => [f.intro, ...f.sections.map((s) => `${s.heading}\n${s.body}`)].join('\n'))
   .join('\n')
-const notCovered: { menuItems: Record<string, string>; macMenus?: Record<string, string> } =
-  JSON.parse(read(`${GUIDE_DIR}/not-covered.json`))
+const notCovered: {
+  screens?: Record<string, string>
+  menuItems: Record<string, string>
+  macMenus?: Record<string, string>
+} = JSON.parse(read(`${GUIDE_DIR}/not-covered.json`))
 
 describe('the UI guide', () => {
   it('has a file for every app and area (G1)', () => {
@@ -160,7 +163,9 @@ describe('the UI guide', () => {
       screens.add(`/settings/${m[1]}`)
     }
     const linked = new Set([...text.matchAll(/\]\((\/[a-z0-9/-]*)\)/g)].map((m) => m[1]))
-    const missing = [...screens].filter((s) => !linked.has(s)).sort()
+    const missing = [...screens]
+      .filter((s) => !linked.has(s) && !(s in (notCovered.screens ?? {})))
+      .sort()
     expect(missing).toEqual([])
   })
 

@@ -176,6 +176,7 @@ export {
   FormFrontmatter,
   formPath,
   formPathParts,
+  Invitation,
   isFormId,
   MAX_ANSWER_FILE_BYTES,
   MAX_ANSWER_FILES,

@@ -615,3 +615,40 @@ describe('chat rooms (R13)', () => {
     expect((await api('GET', `/api/forms/team/${form.id}/answers`)).answers).toHaveLength(1)
   })
 })
+
+it('keeps a public invitation and its private replies through edits', async () => {
+  const invitation = {
+    theme: 'garden',
+    date: '2031-06-01',
+    time: '18:30',
+    zone: 'America/New_York',
+    venue: 'Orchard',
+    host: 'Lee',
+  }
+  const input = {
+    space: 'team',
+    title: 'Supper',
+    event: { invitation, description: 'Bring a blanket' },
+  }
+  await api('POST', '/api/forms', {
+    json: {
+      ...input,
+      event: { ...input.event, invitation: { ...invitation, date: '2031-02-30' } },
+    },
+    status: 400,
+  })
+  const form = await api('POST', '/api/forms', { json: input })
+  expect(form).toMatchObject({ invitation, publicRepliesConfigured: true, access: 'public' })
+  const path = `/api${new URL(form.url).pathname.replace('/f/', '/form/')}`
+  const answers = { name: 'Sam', reply: 'Yes', party: '3', note: 'Private message' }
+  await api('POST', path, { as: null, json: { token: DEV_TURNSTILE_TOKEN, answers } })
+  const editor = `/api/forms/team/${form.id}`
+  const saved = await api('PUT', editor, {
+    json: { ...form, invitation: { ...invitation, theme: 'midnight' } },
+  })
+  expect(saved.url).toBe(form.url)
+  const page = await api('GET', path, { as: null })
+  expect(page.invitation.theme).toBe('midnight')
+  expect(JSON.stringify(page)).not.toContain('Private message')
+  expect((await api('GET', `${editor}/answers`)).answers[0].answers).toMatchObject(answers)
+})

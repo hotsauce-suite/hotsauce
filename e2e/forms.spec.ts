@@ -129,3 +129,34 @@ test('a team form asks people who are signed out to sign in', async ({ page, bro
   await expect(mate.getByTestId('form-sent')).toBeVisible()
   await other.close()
 })
+
+test('an unlisted invitation collects a party RSVP from a signed-out phone', async ({
+  page,
+  browser,
+}) => {
+  const title = `Garden supper ${uid()}`
+  await page.goto('/forms/invites')
+  await page.getByLabel('Event name').fill(title)
+  await page.getByLabel('Hosted by').fill('Lee')
+  await page.getByLabel('Date', { exact: true }).fill('2031-06-01')
+  await page.getByLabel('Location', { exact: true }).fill('The orchard')
+  await page.getByRole('button', { name: 'Midnight' }).click()
+  await page.getByRole('button', { name: 'Create invitation' }).click()
+  const url = await page.getByRole('link', { name: 'Guest view' }).getAttribute('href')
+  const outside = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const guest = await outside.newPage()
+  await guest.goto(new URL(url ?? '').pathname)
+  await expect(guest.getByTestId('invitation')).toContainText(title)
+  await guest.getByLabel('Your name').fill('Sam')
+  await guest.getByLabel('Yes').check()
+  await guest.getByLabel('How many, including you?').selectOption('3')
+  await guest.getByTestId('form-submit').click()
+  await expect(guest.getByTestId('form-sent')).toContainText('RSVP')
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(page.getByText('3 attending · 1 reply')).toBeVisible()
+  await page.getByRole('button', { name: 'Close RSVPs' }).click()
+  await expect(page.getByRole('button', { name: 'Reopen RSVPs' })).toBeVisible()
+  await guest.reload()
+  await expect(guest.getByTestId('form-blocked')).toBeVisible()
+  await outside.close()
+})
