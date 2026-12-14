@@ -42,6 +42,10 @@ describe('meeting prep on Coming up', () => {
     ])
     // Dana is from outside: her company, how often you've met, and a link to her in People.
     const guest = within(card).getByTestId('prep-guest')
+    expect(within(guest).getByRole('link', { name: 'Search LinkedIn' })).toHaveAttribute(
+      'href',
+      'https://www.linkedin.com/search/results/people/?keywords=Dana%20Lee',
+    )
     expect(guest).toHaveTextContent('Dana Lee, acme.com · met once')
     expect(within(guest).getByRole('link', { name: 'Dana Lee' })).toHaveAttribute(
       'href',

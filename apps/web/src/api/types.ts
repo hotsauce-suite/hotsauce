@@ -294,6 +294,7 @@ export interface MeetingPrep {
   actionItems: Array<{ space: string; path: string; title: string; text: string }>
   docs: Array<{ space: string; path: string; title: string }>
   guests: Array<{
+    linkedIn?: { profile: string } | { search: string } | null
     email: string
     name: string | null
     company: string | null

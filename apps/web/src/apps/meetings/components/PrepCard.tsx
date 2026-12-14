@@ -201,6 +201,20 @@ export function PrepCard({
                         g.last ? `, last ${shortDate(g.last.date)}` : ''
                       }`}
                 </span>
+                {g.linkedIn ? (
+                  <>
+                    {' '}
+                    ·{' '}
+                    <a
+                      className={link}
+                      href={'profile' in g.linkedIn ? g.linkedIn.profile : g.linkedIn.search}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {'profile' in g.linkedIn ? 'LinkedIn' : 'Search LinkedIn'}
+                    </a>
+                  </>
+                ) : null}
                 {g.about ? <p className="text-ink-soft">{g.about}</p> : null}
               </li>
             ))}

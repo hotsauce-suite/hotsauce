@@ -19,7 +19,7 @@ import { TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
 import type { Tasks, TaskView } from '../tasks/index.js'
 import { prepLine } from '../today/service.js'
-import { decisionsOf, prepSummary } from './prep.js'
+import { decisionsOf, linkedInFor, prepSummary } from './prep.js'
 
 const DAY_MS = 86_400_000
 /** How far ahead the calendar is read for a person's next meeting. */
@@ -110,6 +110,7 @@ export interface MeetingPrep {
     email: string
     name: string | null
     company: string | null
+    linkedIn: ReturnType<typeof linkedInFor>
     meetings: number
     last: MeetingRef | null
     /** The first line of their About note in People. */
@@ -400,13 +401,16 @@ export class People {
       const domain = domainOf(email)
       if (summary?.team || this.#ours.has(domain) || g.members.has(email)) continue
       const named = event.attendees.find((x) => x.email.toLowerCase() === email)?.name?.trim()
+      const name = summary?.name ?? named ?? null
+      const about = this.#about(email, g.spaces).text
       guests.push({
         email,
-        name: summary?.name ?? named ?? null,
+        name,
+        linkedIn: linkedInFor(name, about),
         company: PERSONAL_MAIL_DOMAINS.has(domain) ? null : domain,
         meetings: summary?.meetings ?? 0,
         last: summary?.last ?? null,
-        about: prepLine(this.#about(email, g.spaces).text),
+        about: prepLine(about),
       })
     }
 

@@ -241,6 +241,9 @@ describe('GET /api/calendar/prep', () => {
         email: DANA,
         name: 'Dana Reyes',
         company: 'acme.com',
+        linkedIn: {
+          search: 'https://www.linkedin.com/search/results/people/?keywords=Dana%20Reyes',
+        },
         meetings: 1,
         last: expect.objectContaining({ title: 'Acme kickoff' }),
         about: 'Head of ops at Acme. Prefers email.',
@@ -261,6 +264,7 @@ describe('GET /api/calendar/prep', () => {
         email: 'pat@gmail.com',
         name: 'Pat Lee',
         company: null,
+        linkedIn: { search: 'https://www.linkedin.com/search/results/people/?keywords=Pat%20Lee' },
         meetings: 0,
         last: null,
         about: '',

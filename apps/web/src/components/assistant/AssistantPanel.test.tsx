@@ -49,6 +49,37 @@ describe('the assistant panel', () => {
     expect(screen.queryByText('Stopped.')).not.toBeInTheDocument()
   })
 
+  it('folds completed lookups and keeps guest links visible', async () => {
+    const events = ['list_events', 'get_event'].flatMap((name) => [
+      { type: 'tool', name, id: name, kind: 'read', input: {} },
+      { type: 'tool_result', id: name, isError: false },
+    ])
+    const stream = [
+      ...events,
+      { type: 'text', delta: '[LinkedIn](https://www.linkedin.com/in/pat)' },
+      { type: 'done' },
+    ]
+      .map((e) => `data: ${JSON.stringify(e)}\n\n`)
+      .join('')
+    server.use(
+      http.get('*/api/assistant', () => HttpResponse.json({ name: 'Ask Acme', configured: true })),
+      http.post(
+        '*/api/assistant/conversations/:id/messages',
+        () => new HttpResponse(stream, { headers: { 'content-type': 'text/event-stream' } }),
+      ),
+    )
+    renderPanel()
+    await userEvent.type(screen.getByTestId('assistant-input'), 'prep me{Enter}')
+    expect(await screen.findByRole('link', { name: 'LinkedIn' })).toHaveAttribute(
+      'href',
+      'https://www.linkedin.com/in/pat',
+    )
+    const toggle = screen.getByText('2 lookups')
+    expect(toggle.closest('details')).not.toHaveAttribute('open')
+    await userEvent.click(toggle)
+    expect(toggle.closest('details')).toHaveAttribute('open')
+  })
+
   it('says so when the answer is cut off', async () => {
     server.use(
       http.get('*/api/assistant', () => HttpResponse.json({ name: 'Ask Acme', configured: true })),

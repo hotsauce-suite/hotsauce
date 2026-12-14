@@ -69,3 +69,19 @@ export function prepSummary(input: {
   if (input.open > 0) parts.push(`${input.open} open ${input.open === 1 ? 'task' : 'tasks'}`)
   return parts.join(' · ')
 }
+
+/** Only trust a single profile saved on this person's About note. Never search by email. */
+export function linkedInFor(name: string | null, about: string) {
+  const profiles = new Set<string>()
+  for (const match of about.matchAll(
+    /(?:^|[\s(<])https:\/\/(?:www\.)?linkedin\.com\/in\/([\p{L}\p{N}_-]+)(?=[/?#\s)>.,]|$)/giu,
+  )) {
+    profiles.add(`https://www.linkedin.com/in/${encodeURIComponent(match[1] ?? '')}`)
+  }
+  if (profiles.size === 1) return { profile: [...profiles][0] }
+  const query = name?.trim().replace(/\s+/g, ' ')
+  if (!query || query.includes('@') || !/\p{L}/u.test(query)) return null
+  return {
+    search: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(query)}`,
+  }
+}
