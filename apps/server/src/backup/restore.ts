@@ -6,6 +6,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import type { ObjectStore } from '../storage/s3.js'
+import { createBackupKeyRing, decryptBackupFile, isEncryptedBackupFile } from './crypto.js'
 import { BACKUP_TMP, MANIFEST, type Manifest } from './snapshot.js'
 
 const run = promisify(execFile)
@@ -14,9 +15,10 @@ const run = promisify(execFile)
 export const ASIDE = '.before-restore-'
 
 /**
- * Puts a backup back (docs/PLAN-backups-storage.md R7, R8): downloads `key`, checks it's one of
- * ours, and unpacks it into `target`, which must be empty or missing. With `force`, what's in
- * `target` is moved aside to `<target>/.before-restore-<time>/` first, never deleted. All work
+ * Puts a backup back (docs/PLAN-backups-storage.md R7, R8): downloads `key`, decrypts it if it's
+ * an encrypted backup (HSBK v1) or reads legacy unencrypted `.tar.gz` archives as-is, checks it's
+ * one of ours, and unpacks it into `target`, which must be empty or missing. With `force`, what's
+ * in `target` is moved aside to `<target>/.before-restore-<time>/` first, never deleted. All work
  * happens inside `target` so every move stays on one disk (a Fly volume is its own filesystem).
  */
 export async function restoreBackup(opts: {
@@ -25,7 +27,11 @@ export async function restoreBackup(opts: {
   target: string
   force?: boolean
   now?: Date
-}): Promise<{ manifest: Manifest; movedAside?: string }> {
+  /** HOTSAUCE_BACKUP_KEY used to decrypt encrypted backups. */
+  backupKey?: string
+  /** Retired backup keys accepted when restoring backups encrypted before a key rotation. */
+  previousBackupKeys?: readonly string[]
+}): Promise<{ manifest: Manifest; movedAside?: string; encrypted: boolean }> {
   const target = path.resolve(opts.target)
   const existing = await readdir(target).catch(() => [] as string[])
   const busy = existing.filter(
@@ -38,7 +44,8 @@ export async function restoreBackup(opts: {
     )
   }
   const work = path.join(target, BACKUP_TMP)
-  const download = path.join(work, 'restore.tar.gz')
+  const download = path.join(work, 'restore.download')
+  const archive = path.join(work, 'restore.tar.gz')
   const unpack = path.join(work, 'restore')
   await rm(work, { recursive: true, force: true })
   await mkdir(work, { recursive: true })
@@ -46,8 +53,25 @@ export async function restoreBackup(opts: {
     const obj = await opts.s3.get(opts.key)
     if (!obj) throw new Error(`no backup at ${opts.key}`)
     await pipeline(Readable.fromWeb(obj.body as never), createWriteStream(download))
+    const encrypted = await isEncryptedBackupFile(download)
+    let tarSource = download
+    if (encrypted) {
+      const primaryKey = opts.backupKey ?? opts.previousBackupKeys?.[0]
+      if (!primaryKey) {
+        throw new Error(
+          `backup ${opts.key} is encrypted: set HOTSAUCE_BACKUP_KEY (or pass --key) to restore it`,
+        )
+      }
+      const restKeys = opts.backupKey
+        ? (opts.previousBackupKeys ?? [])
+        : (opts.previousBackupKeys?.slice(1) ?? [])
+      const keyring = createBackupKeyRing(primaryKey, restKeys)
+      await decryptBackupFile(download, archive, keyring)
+      await rm(download, { force: true })
+      tarSource = archive
+    }
     await mkdir(unpack, { recursive: true })
-    await run('tar', ['-xzf', download, '-C', unpack], { maxBuffer: 16 * 1024 * 1024 })
+    await run('tar', ['-xzf', tarSource, '-C', unpack], { maxBuffer: 16 * 1024 * 1024 })
     const manifest = JSON.parse(await readFile(path.join(unpack, MANIFEST), 'utf8')) as Manifest
     if (manifest.format !== 1) throw new Error(`unknown backup format ${String(manifest.format)}`)
     await rm(path.join(unpack, MANIFEST))
@@ -61,7 +85,7 @@ export async function restoreBackup(opts: {
     for (const name of await readdir(unpack)) {
       await rename(path.join(unpack, name), path.join(target, name))
     }
-    return { manifest, ...(movedAside ? { movedAside } : {}) }
+    return { manifest, ...(movedAside ? { movedAside } : {}), encrypted }
   } finally {
     await rm(work, { recursive: true, force: true })
   }
