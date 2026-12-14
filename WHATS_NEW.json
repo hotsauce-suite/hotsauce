@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.107.5",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Hotsauce no longer signs you out after one refused request, so the Mac app and browser tabs stay signed in after the computer sleeps."
+        }
+      ]
+    },
+    {
       "version": "0.107.4",
       "date": "2026-12-14",
       "notes": [
