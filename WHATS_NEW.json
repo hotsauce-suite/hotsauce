@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.108.4",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Ask for meeting prep to get a short brief with guest links, relevant decisions, questions and a suggested next step."
+        },
+        {
+          "text": "Open an upcoming meeting to see a guest’s LinkedIn profile saved in People or search LinkedIn by name."
+        },
+        {
+          "text": "Expand completed lookups in Ask to see what it checked."
+        }
+      ]
+    },
+    {
       "version": "0.108.3",
       "date": "2026-12-14",
       "notes": [
