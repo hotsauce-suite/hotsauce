@@ -73,7 +73,12 @@ describe('grouping the live transcript (R1)', () => {
     expect(groups).toMatchObject([
       { label: 'Speaker 2', at: 1_000, text: phrase, pending: '' },
       { label: 'Speaker 2', at: 2_000, text: phrase, pending: '' },
-      { label: 'Speaker 2', at: 22_000, text: 'This is a later thought.', pending: 'Still talking' },
+      {
+        label: 'Speaker 2',
+        at: 22_000,
+        text: 'This is a later thought.',
+        pending: 'Still talking',
+      },
     ])
     expect(new Set(groups.map((group) => group.key)).size).toBe(3)
   })
