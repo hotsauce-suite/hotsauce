@@ -9,7 +9,7 @@ The Mac app puts Hotsauce in its own window and menu bar, dictates into any app,
 ## Get the Mac app
 
 1. Click your initials or photo at the bottom of the left bar → **Get the Mac app**, or open Settings → [Apps](/settings/apps).
-2. Open the download and drag Hotsauce into Applications. Sign in with Google when it asks.
+2. Open the download and drag Hotsauce into Applications. Sign in with Google when it asks: a small sign-in window opens over Hotsauce and closes itself once you press **Sign in to the Mac app**.
 3. Allow what the setup window lists: microphone, Accessibility, Location and Notifications. Help → Check Permissions… opens it again; Help → Run Setup Again… starts over without signing you out.
 
 ## The menu bar menus

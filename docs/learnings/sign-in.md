@@ -38,3 +38,18 @@
   tab: after sleep every poller fires at once with whatever token is cached.
 - "They have to sign in every time" reads like lost cookies. Check what calls `signOut()` before
   the web view's data store: the store was persistent all along.
+
+## Mac app: Apple's sign-in window instead of the browser (2026-12-14)
+
+- **Google blocks OAuth in an app's web view, not in `ASWebAuthenticationSession`.** The Safari
+  user agent trick in the suite window isn't enough on its own; the allowed way to keep sign-in
+  inside the app is Apple's sign-in window. The existing `/desktop/connect` → `hearth://` ticket
+  flow works in it unchanged: only how the app opens the URL and receives the callback changed.
+- **The callback no longer goes through macOS.** The session hands `hearth://auth/callback` straight
+  back, so the old residual risk (another app registering `hearth://`) is gone for this path. Still
+  check the state and time on it: the page in the window can be any page.
+- **Tell the page what the app can do with a bridge's presence.** A new script handler name
+  (`hotsauceSignInSheet`) lets the web page show the new wording only to apps that have the window,
+  while older apps keep "Sign in with your browser". Cheaper than comparing versions.
+- **No Swift toolchain in the cloud container.** Swift tests run only on the PR's `Mac app` check
+  (macos-latest); write the logic in `DictateCore` so it is tested there.
