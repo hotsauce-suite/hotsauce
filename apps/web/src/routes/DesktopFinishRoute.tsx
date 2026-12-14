@@ -21,8 +21,7 @@ export default function DesktopFinishRoute() {
     const signIn = auth.signInWithTicket
     takeDesktopTicket()
       .then((ticket) => {
-        if (!ticket)
-          throw new Error('This page only works right after signing in from your browser.')
+        if (!ticket) throw new Error('This page only works right after signing in.')
         return signIn(ticket)
       })
       // Signing in also connects this Mac's Dictate; if that fails, the Dictate page still can.
@@ -43,7 +42,7 @@ export default function DesktopFinishRoute() {
   }
   return (
     <DesktopPage title="Couldn’t sign in">
-      <p className="text-ink-soft">{error} Press Sign in with your browser to try again.</p>
+      <p className="text-ink-soft">{error} Go back and sign in again.</p>
       <a href="/sign-in" className="mt-6 inline-flex text-ember underline">
         Back to sign-in
       </a>

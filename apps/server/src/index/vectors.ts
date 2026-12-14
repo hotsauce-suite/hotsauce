@@ -44,6 +44,24 @@ export class VectorStore {
     for (let i = 0; i < this.dims; i++) this.#data[at + i] = (vector[i] ?? 0) * scale
   }
 
+  /** Removes `hash` in O(1) by swapping the last slot into its place. */
+  delete(hash: string): boolean {
+    const slot = this.#slots.get(hash)
+    if (slot === undefined) return false
+    const last = this.#hashes.length - 1
+    this.#slots.delete(hash)
+    if (slot !== last) {
+      const movedHash = this.#hashes[last] as string
+      this.#hashes[slot] = movedHash
+      this.#slots.set(movedHash, slot)
+      const dst = slot * this.dims
+      const src = last * this.dims
+      this.#data.copyWithin(dst, src, src + this.dims)
+    }
+    this.#hashes.pop()
+    return true
+  }
+
   /**
    * Hashes whose vector is at least `minSimilarity` to `query` (unit length), best first, at most
    * `max`.

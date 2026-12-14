@@ -28,6 +28,7 @@ import { slideHandlers } from './slideHandlers'
 import { FakeTables, seedTables, tableHandlers } from './tableHandlers'
 import { FakeTasks, seedTasksOnce, taskHandlers } from './taskHandlers'
 import { themeHandlers } from './themeHandlers'
+import { FakeTidy, tidyHandlers } from './tidyHandlers'
 import { todayHandlers } from './todayHandlers'
 import { type FakeTour, type TourMode, tourHandlers } from './tourHandlers'
 import { writeOutHandlers } from './writeOutHandlers'
@@ -104,6 +105,7 @@ function createHandlers(
     clips: FakeClips
     tables: FakeTables
     pages: FakePages
+    tidy: FakeTidy
   },
   latencyMs: number,
   seeded: boolean,
@@ -677,6 +679,17 @@ function createHandlers(
   )
   handlers.push(...clipHandlers({ clips: work.clips, latencyMs, principal }))
   handlers.push(
+    ...tidyHandlers({
+      tidy: work.tidy,
+      links: work.links,
+      tasks,
+      files: work.files,
+      latencyMs,
+      seeded,
+      principal,
+    }),
+  )
+  handlers.push(
     ...tableHandlers({
       tables: work.tables,
       latencyMs,
@@ -832,6 +845,7 @@ export function createMockApi(
     clips: new FakeClips(),
     tables: new FakeTables(),
     pages: new FakePages(),
+    tidy: new FakeTidy(),
   }
   if (seeded) {
     seedClips(work.clips)

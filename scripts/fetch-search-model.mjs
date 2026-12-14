@@ -26,7 +26,9 @@ for (const file of spec.files) {
   let bytes
   for (let attempt = 1; ; attempt++) {
     try {
-      const res = await fetch(`${spec.base}/${file.remote}`)
+      const res = await fetch(`${spec.base}/${file.remote}`, {
+        signal: AbortSignal.timeout(5 * 60_000),
+      })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       bytes = Buffer.from(await res.arrayBuffer())
       break

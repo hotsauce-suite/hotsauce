@@ -83,3 +83,14 @@ export function desktopSignInBridge(): DesktopBridge | null {
     .webkit?.messageHandlers
   return handlers?.hearthSignIn ?? null
 }
+
+/**
+ * The Mac app's own sign-in window (docs/PLAN-mac-sign-in-window.md): builds that have it add this
+ * bridge, and open /desktop/connect in a window that belongs to the app instead of the browser.
+ * Older builds only have `hearthSignIn`, which opens the browser.
+ */
+export function desktopSignInSheet(): DesktopBridge | null {
+  const handlers = (window as { webkit?: { messageHandlers?: Record<string, DesktopBridge> } })
+    .webkit?.messageHandlers
+  return handlers?.hotsauceSignInSheet ?? null
+}

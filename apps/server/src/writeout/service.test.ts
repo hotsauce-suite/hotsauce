@@ -163,4 +163,21 @@ describe('WriteOut text the member wrote', () => {
     expect(user).toContain('<3 thanks; a < b; deploy -> staging')
     expect(user).toContain('<spellings>Rajiv (also heard as Rajeev)</spellings>')
   })
+
+  it('bounds oversized spellings and preserves inner </reply> tags in extractReply', () => {
+    const huge = Array.from({ length: 40 }, (_, i) => `Term${i}_${'x'.repeat(200)}`)
+    const { user } = buildWriteOutPrompt({
+      points: 'quick note',
+      place: 'chat',
+      style: '',
+      samples: [],
+      spellings: huge,
+    })
+    const m = /<spellings>([\s\S]*?)<\/spellings>/.exec(user)
+    expect(m?.[1]?.length ?? 0).toBeGreaterThan(0)
+    expect(m?.[1]?.length ?? 0).toBeLessThanOrEqual(2_000)
+    expect(extractReply('<reply>Keep literal </reply> in the middle</reply>')).toBe(
+      'Keep literal </reply> in the middle',
+    )
+  })
 })

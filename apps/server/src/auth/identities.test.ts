@@ -90,10 +90,15 @@ describe('IdentityLedger (I1, I2, I3)', () => {
     expect(ledger.resolve('user_new', seen('ada.l@example.test', PROD))).toBe('user_old')
   })
 
-  it('I11: an account made again in the same instance starts fresh, as before', () => {
+  it('I11: an account made again in the same instance starts fresh, as before, and transfers home uniquely', () => {
     const ledger = new IdentityLedger({ log: () => {} })
     ledger.resolve('user_old', seen('ada@example.test'))
+    // An unverified same-instance account cannot take over an existing member's address.
+    expect(() => ledger.resolve('user_spoof', seen('ada@example.test', DEV, false))).toThrow(
+      expect.objectContaining({ code: 'unauthorized' }),
+    )
     expect(ledger.resolve('user_again', seen('ada@example.test'))).toBe('user_again')
+    expect(ledger.memberWithHome('ada@example.test')).toBe('user_again')
     // A later move follows the account she has now.
     expect(ledger.resolve('user_new', seen('ada@example.test', PROD))).toBe('user_again')
   })

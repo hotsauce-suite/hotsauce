@@ -122,22 +122,24 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
     // Only as the member the server says is signed in: not the offline stand-in.
     if (!userId || !meFromServer.current) return
     const send = () =>
-      void sendWaitingDrafts(userId).then(({ sent, conflicts, failed }) => {
-        if (sent > 0)
-          notify(
-            sent === 1
-              ? 'A doc you edited offline is saved.'
-              : `${sent} docs you edited offline are saved.`,
-          )
-        for (const path of conflicts)
-          notify(
-            `${displayName(path)} changed elsewhere while you were offline. Open it to choose what to keep.`,
-          )
-        for (const { path, reason } of failed)
-          notify(
-            `Your offline edits to ${displayName(path)} couldn’t be saved: ${reason}. They’re kept on this device in Docs → Kept on this device.`,
-          )
-      })
+      void sendWaitingDrafts(userId)
+        .then(({ sent, conflicts, failed }) => {
+          if (sent > 0)
+            notify(
+              sent === 1
+                ? 'A doc you edited offline is saved.'
+                : `${sent} docs you edited offline are saved.`,
+            )
+          for (const path of conflicts)
+            notify(
+              `${displayName(path)} changed elsewhere while you were offline. Open it to choose what to keep.`,
+            )
+          for (const { path, reason } of failed)
+            notify(
+              `Your offline edits to ${displayName(path)} couldn’t be saved: ${reason}. They’re kept on this device in Docs → Kept on this device.`,
+            )
+        })
+        .catch(() => {})
     if (isOnline()) send()
     return onBackOnline(send)
   }, [notify, userId])

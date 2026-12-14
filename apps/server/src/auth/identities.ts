@@ -92,7 +92,7 @@ export class IdentityLedger {
     who: { email: string; verified: boolean; instance: string },
     now: Date = new Date(),
   ): string {
-    const email = who.email.toLowerCase()
+    const email = who.email.trim().toLowerCase()
     const known = this.#state.ids[authId]
     if (known) {
       // The address their things were filed under before any change below.
@@ -115,10 +115,15 @@ export class IdentityLedger {
       if (changed) this.#write({ ...this.#state, ids })
       return known.member
     }
-    const candidate = matchable(who.email) ? this.#memberWithEmail(email) : null
+    const isMatchable = matchable(who.email.trim())
+    const candidate = isMatchable ? this.#memberWithEmail(email) : null
+    const holder = isMatchable ? this.memberWithHome(email) : null
+    const existingOwner = candidate ?? holder ?? (isMatchable ? this.homeOfEmail(email) : null)
     const member =
       candidate !== null && this.authIdFor(candidate, who.instance) === null ? candidate : null
-    if (member !== null && !who.verified) {
+    // Never let an unverified new account claim an address already belonging to a member
+    // (whether in another instance or the same one).
+    if (!who.verified && existingOwner !== null) {
       throw new HotsauceError(
         'unauthorized',
         `${email} isn't verified yet. Sign in with Google, or with the code emailed to you.`,
@@ -127,14 +132,11 @@ export class IdentityLedger {
     // A new member never gets the home of a member who has moved off that address (a reused
     // address, say): everything of the first member's is filed under it. An account made again
     // by the same person, whose member still carries the address, starts fresh as before.
-    if (member === null) {
-      const holder = this.memberWithHome(email)
-      if (holder !== null && this.emailOf(holder) !== email) {
-        throw new HotsauceError(
-          'forbidden',
-          `${email} belonged to another member here. Ask an admin to sort out your account.`,
-        )
-      }
+    if (member === null && holder !== null && this.emailOf(holder) !== email) {
+      throw new HotsauceError(
+        'forbidden',
+        `${email} belonged to another member here. Ask an admin to sort out your account.`,
+      )
     }
     const link: Link = {
       member: member ?? authId,
@@ -144,7 +146,11 @@ export class IdentityLedger {
       linkedAt: now.toISOString(),
     }
     this.#write({ ...this.#state, ids: { ...this.#state.ids, [authId]: link } })
-    if (!this.#state.addresses[link.member]) this.#setHome(link.member, email)
+    if (!this.#state.addresses[link.member]) {
+      // On a verified same-instance recreation (I11), transfer `home` off the superseded
+      // member record so `memberWithHome(email)` remains unique.
+      this.#setHome(link.member, email, member === null ? holder : null)
+    }
     if (member !== null) {
       this.#log(`sign-in: ${email} has a new account id; kept as the same member`)
     } else if (Object.values(this.#state.listed).length > 0 && !this.wasListed(who.instance)) {
@@ -190,7 +196,7 @@ export class IdentityLedger {
     const entry = this.#state.addresses[member]
     if (!entry) return
     // Another member's home is never someone else's (see `memberWithHome`).
-    const also = [...new Set(emails.map((e) => e.toLowerCase()))]
+    const also = [...new Set(emails.map((e) => e.trim().toLowerCase()))]
       .filter((e) => e !== entry.home && matchable(e))
       .filter((e) => (this.memberWithHome(e) ?? member) === member)
       .sort()
@@ -254,11 +260,19 @@ export class IdentityLedger {
     })
   }
 
-  #setHome(member: string, email: string): void {
-    this.#write({
-      ...this.#state,
-      addresses: { ...this.#state.addresses, [member]: { home: email.toLowerCase(), also: [] } },
-    })
+  #setHome(member: string, email: string, superseding: string | null = null): void {
+    const normalized = email.trim().toLowerCase()
+    const addresses = { ...this.#state.addresses }
+    if (superseding && superseding !== member) {
+      delete addresses[superseding]
+    }
+    for (const [other, entry] of Object.entries(addresses)) {
+      if (other !== member && entry.also.includes(normalized)) {
+        addresses[other] = { ...entry, also: entry.also.filter((x) => x !== normalized) }
+      }
+    }
+    addresses[member] = { home: normalized, also: [] }
+    this.#write({ ...this.#state, addresses })
   }
 
   /**

@@ -141,7 +141,7 @@ enum SelfTest {
         return code
     }
 
-    /// Signs the window out, presses "Sign in with your browser" on its sign-in page, confirms in
+    /// Signs the window out, presses "Sign in with Google" (or, in an older page, "Sign in with your browser") on its sign-in page, confirms in
     /// a separate "browser" web view, and checks the window ends up signed in.
     private static func browserSignIn(suite: SuiteWindow, email: String, folder: URL) async -> [String: Any] {
         var out: [String: Any] = [:]
@@ -170,10 +170,10 @@ enum SelfTest {
             started = signIn
             openedURL = signIn.connectURL(server: server)
         }
-        _ = try? await suite.webView.evaluateJavaScript("[...document.querySelectorAll('button')].find((b) => /browser/i.test(b.textContent))?.click()")
+        _ = try? await suite.webView.evaluateJavaScript("[...document.querySelectorAll('button')].find((b) => /Google|browser/i.test(b.textContent))?.click()")
         try? await Task.sleep(for: .seconds(1))
         guard let signIn = started, let connect = openedURL else {
-            out["error"] = "the sign-in page didn't ask the app to sign in with the browser"
+            out["error"] = "the sign-in page didn't ask the app to sign in"
             return out
         }
         out["connectURL"] = connect.absoluteString

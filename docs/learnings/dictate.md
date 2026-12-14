@@ -158,3 +158,22 @@
 - Signing in CI with only an App Store Connect key: archive with `CODE_SIGN_IDENTITY="Apple
   Distribution"`, because automatic development signing wants a registered iPhone. TestFlight needs
   the app record in App Store Connect before the first upload.
+- A sentence pasted twice *with different wording or capitals* is two write-ups, so two
+  recordings, not a repeated ⌘V (that would be identical). On the Mac the cause was two copies of
+  the app running (disk image or Downloads plus Applications), each with its own key tap. The app
+  now keeps one copy (`OneCopyGuard`, run in `main.swift` before the tap starts) and each dictation
+  claims its paste once (`PasteOnce`). Ask "were the two copies identical?" first when a duplicate
+  paste is reported. docs/PLAN-dictate-paste-once.md.
+
+- **The web Dictate button's lag is the mic opening, not the server** (Dec 14). In the Mac app's
+  WKWebView, `getUserMedia` takes 1–2 s, and the button showed nothing until it resolved. Answer
+  the press at once with an "opening" state, but keep the full glow, the "Stop" label and the start
+  sound for when `MediaRecorder` is really running, or people talk into a mic that isn't open yet.
+  Warming the mic on hover is only worth it in the Mac app (no prompt, slow open); in a browser it
+  lights the mic dot and drops AirPods into call mode for a passing pointer.
+- **Number each start when a press can be cancelled while something async opens.** A single
+  "cancelled" flag lets press → cancel → press start two recordings and strand one mic. Give each
+  start an id and let a mic that opens for an old id go.
+- **React's development double mount** runs effect cleanups once: a `gone` ref set in a cleanup
+  must be set back in the effect, or the dev server (not tests, not production) silently stops
+  after the mic opens. The real-browser check against `VITE_MOCK_API=1 vite` caught it.

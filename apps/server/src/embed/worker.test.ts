@@ -86,6 +86,24 @@ describe('EmbedWorker (R2)', () => {
     expect(Date.now() - started).toBeLessThan(1000)
   })
 
+  it('does not poison passages with empty vectors when the model fails twice in a row', async () => {
+    index.upsertFiles('team', [
+      file('docs/a.md', '# A\n\nOne.\n'),
+      file('docs/b.md', '# B\n\nTwo.\n'),
+    ])
+    fake.failing = true
+    await worker.kick()
+    await worker.kick()
+    expect(worker.state).toBe('failed')
+    expect(worker.pending()).toBe(2)
+
+    fake.failing = false
+    await worker.kick()
+    expect(worker.state).toBe('ready')
+    expect(worker.pending()).toBe(0)
+    expect(fake.seen.sort()).toEqual(['A\n\nOne.', 'B\n\nTwo.'])
+  })
+
   it('does nothing once stopped', async () => {
     index.upsertFiles('team', [file('docs/a.md', '# A\n\nOne.\n')])
     await worker.stop()

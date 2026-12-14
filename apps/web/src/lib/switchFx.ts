@@ -147,13 +147,18 @@ function scheduleSuspend(): void {
 
 /** The page's one audio context, shared by the tick and the Easter eggs' sizzle. */
 export function audioContext(): AudioContext | null {
-  if (context) return context
+  if (context && context.state !== 'closed') return context
+  context = null
   const Ctor =
     window.AudioContext ??
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
   if (!Ctor) return null
   context = new Ctor()
   return context
+}
+
+export function isAudioUnlocked(): boolean {
+  return audioUnlocked
 }
 
 /**
@@ -167,7 +172,7 @@ export function unlockAudio(): void {
     audioUnlocked = true
     scheduleSuspend()
     if (ctx.state === 'running') return
-    void ctx.resume()
+    void ctx.resume().catch(() => {})
     const buffer = ctx.createBuffer(1, 1, 22050)
     const source = ctx.createBufferSource()
     source.buffer = buffer
@@ -186,7 +191,7 @@ export function playTick(): void {
     if (!ctx) return
     if (ctx.state !== 'running') {
       if (!audioUnlocked) return
-      void ctx.resume()
+      void ctx.resume().catch(() => {})
     }
     const now = ctx.currentTime
     const osc = ctx.createOscillator()
@@ -217,7 +222,7 @@ export function playSamples(make: (sampleRate: number) => Float32Array<ArrayBuff
     if (!ctx) return false
     if (ctx.state !== 'running') {
       if (!audioUnlocked) return false
-      void ctx.resume()
+      void ctx.resume().catch(() => {})
     }
     const samples = make(ctx.sampleRate)
     if (samples.length === 0) return false

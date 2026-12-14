@@ -28,6 +28,13 @@ Click Links in the left bar, or press {key:go.links}. It opens [Links](/links).
 3. **Archive the rest** marks done every page you haven't opened; **Undo** brings them back.
 4. **Arrives at** picks the hour it's made (7 AM unless you change it). **Notify me** sends one notification then, only when there's something to read. **Make it again** adds what you saved since it was made.
 
+## Tidy up old saves
+
+1. When you have five or more pages you saved over two months ago and never opened, a line at the top of Unread says so. Click **Review**, or open **More** (⋯, top right) → **Tidy up…** at any time.
+2. Every page in the list is ticked. Untick any you want to keep, then click **Archive**. They move to the Archive tab.
+3. **Undo** on the message at the bottom brings them back. Later, **More** → **Recently tidied** → **Bring back** does it for 30 days.
+4. **Not now** hides the line for 30 days.
+
 ## Share a link with the team
 
 Open the link → Share (on a phone, **More**) → Share with team. Your highlights go with it. **Copy link** copies the Hotsauce link; **Copy the page’s web address** copies the original.
