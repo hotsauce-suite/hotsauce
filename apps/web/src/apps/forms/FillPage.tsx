@@ -10,6 +10,7 @@ import { DatePicker } from '../../components/DatePicker'
 import { Icon } from '../../components/Icon'
 import { DEV_TURNSTILE_TOKEN, TurnstileWidget } from '../../components/TurnstileWidget'
 import { primaryButton, secondaryButton } from '../meetings/components/common'
+import { InvitationCard } from './InvitationCard'
 
 // `/f/:link`: a form's fill page (ARCHITECTURE §21.3), outside the app shell. A team form needs a
 // member signed in; a public one opens for anyone, with Cloudflare Turnstile.
@@ -67,7 +68,11 @@ export default function FillPage() {
                 Sent
               </p>
               <h1 className="mt-2 font-display text-2xl font-semibold text-ink">{page.title}</h1>
-              <p className="mt-2 text-ink-soft">Thanks, your answer was sent.</p>
+              <p className="mt-2 text-ink-soft">
+                {page.invitation
+                  ? 'Thank you! Your RSVP was sent.'
+                  : 'Thanks, your answer was sent.'}
+              </p>
               <button
                 type="button"
                 className={`${secondaryButton} mt-5`}
@@ -116,7 +121,7 @@ export default function FillPage() {
         )}
         <p className="mt-5 flex items-center justify-center gap-1.5 text-xs text-ink-faint">
           <BrandMark className="size-3.5" />
-          Forms by {product()}
+          {page?.invitation ? 'Invitations' : 'Forms'} by {product()}
         </p>
       </main>
     </div>
@@ -218,11 +223,14 @@ function FillForm({ link, page, onSent }: { link: string; page: Page; onSent: ()
         void submit()
       }}
     >
+      {page.invitation && (
+        <InvitationCard event={page.invitation} title={page.title} description={page.description} />
+      )}
       <Card>
         <h1 className="font-display text-[1.75rem] leading-tight font-semibold tracking-tight text-ink">
-          {page.title}
+          {page.invitation ? 'RSVP' : page.title}
         </h1>
-        {page.description ? (
+        {!page.invitation && page.description ? (
           <p className="mt-3 whitespace-pre-line text-ink-soft">{page.description}</p>
         ) : null}
         {blocked ? (
@@ -274,7 +282,7 @@ function FillForm({ link, page, onSent }: { link: string; page: Page; onSent: ()
             disabled={busy}
             data-testid="form-submit"
           >
-            {busy ? 'Sending…' : 'Send'}
+            {busy ? 'Sending…' : page.invitation ? 'Send RSVP' : 'Send'}
           </button>
         </div>
       )}

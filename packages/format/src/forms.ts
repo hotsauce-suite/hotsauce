@@ -79,11 +79,22 @@ export type Question = z.infer<typeof Question>
 export const FORM_ACCESS = ['team', 'public'] as const
 export type FormAccess = (typeof FORM_ACCESS)[number]
 
+export const Invitation = z.object({
+  theme: z.enum(['garden', 'midnight', 'citrus', 'ribbon']),
+  host: z.string().trim().min(1).max(100),
+  venue: z.string().trim().min(1).max(240),
+  date: z.iso.date(),
+  time: z.iso.time({ precision: -1 }),
+  zone: z.string().trim().min(1).max(50),
+})
+export type Invitation = z.infer<typeof Invitation>
+
 /** A form's frontmatter. Unknown keys pass through. */
 export const FormFrontmatter = z.looseObject({
   id: z.string().regex(ULID),
   type: z.literal('form'),
   title: z.string().trim().min(1).max(200),
+  invitation: Invitation.optional(),
   description: z.string().max(5000).default(''),
   questions: z.array(Question).max(MAX_QUESTIONS).default([]),
   /** Who may answer: signed-in members, or anyone with the link. */

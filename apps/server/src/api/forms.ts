@@ -1,4 +1,4 @@
-import { FORM_ACCESS, MAX_ANSWER_FILE_BYTES, MAX_ANSWER_FILES } from '@hotsauce/format'
+import { FORM_ACCESS, Invitation, MAX_ANSWER_FILE_BYTES, MAX_ANSWER_FILES } from '@hotsauce/format'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { createMiddleware } from 'hono/factory'
@@ -19,6 +19,7 @@ const Params = z.object({ space: Space, id: z.string().min(1).max(40) })
 
 const FormInput = z.object({
   title: z.string().max(200),
+  invitation: Invitation.optional(),
   description: z.string().max(5000),
   // Checked in full by the format's schema in the service.
   questions: z.array(z.unknown()).max(100),
@@ -43,11 +44,20 @@ export function formRoutes(deps: Pick<AppDeps, 'forms' | 'chatRooms' | 'chatRead
       )
       .post(
         '/forms',
-        valid('json', z.object({ space: Space, title: z.string().max(200) })),
+        valid(
+          'json',
+          z.object({
+            space: Space,
+            title: z.string().max(200),
+            event: z
+              .object({ invitation: Invitation, description: z.string().max(5000) })
+              .optional(),
+          }),
+        ),
         async (c) => {
-          const { space, title } = c.req.valid('json')
+          const { space, title, event } = c.req.valid('json')
           const p = c.get('principal')
-          return c.json(await forms.create(p, space, title, viaFor(p)))
+          return c.json(await forms.create(p, space, title, viaFor(p), event))
         },
       )
       .get('/forms/:space/:id', valid('param', Params), async (c) => {

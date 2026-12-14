@@ -59,6 +59,8 @@ Upload and share files and folders with previews and search inside them; Git kee
 Needs nothing extra on the server's volume; R2/S3 when configured. PDF tools need nothing extra.
 
 ### Forms
+
+The unlisted invitation editor at `/forms/invites` creates public RSVP forms. Each invitation and its replies use the selected space’s permissions. Guests see the card at the regular fill link.
 Surveys, sign-ups and requests for the team or anyone with the link; answers land in Git.
 Needs nothing extra for members; forms open to outside people need Turnstile.
 
