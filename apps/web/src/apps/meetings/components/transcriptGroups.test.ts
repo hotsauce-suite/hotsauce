@@ -22,9 +22,11 @@ describe('speaker labels (docs/PLAN-live-transcript.md R2)', () => {
     expect(speakerLabel({ track: 'me', speaker: 'Me' })).toBe('Your mic')
   })
 
-  it('keeps told-apart voices on the call and calls the rest Call audio', () => {
+  it('keeps supplied speaker labels and does not invent names for call audio', () => {
     expect(speakerLabel({ track: 'them', speaker: 'Speaker 2' })).toBe('Speaker 2')
+    expect(speakerLabel({ track: 'them', speaker: ' Dana Lee ' })).toBe('Dana Lee')
     expect(speakerLabel({ track: 'them', speaker: 'Them' })).toBe('Call audio')
+    expect(speakerLabel({ track: 'them', speaker: ' ' })).toBe('Call audio')
   })
 })
 
@@ -60,6 +62,27 @@ describe('grouping the live transcript (R1)', () => {
     expect(group).toMatchObject({ label: 'Speaker 1', text: '', pending: 'Hi' })
   })
 
+  it('breaks up a long same-speaker run and repeats the label and time', () => {
+    const phrase = 'A shorter portion of the transcript is easier to scan. '.repeat(4).trim()
+    const groups = groupSegments([
+      seg('them', 'Speaker 2', 1_000, phrase),
+      seg('them', 'Speaker 2', 2_000, phrase),
+      seg('them', 'Speaker 2', 22_000, 'This is a later thought.'),
+      seg('them', 'Speaker 2', 23_000, 'Still talking', false),
+    ])
+    expect(groups).toMatchObject([
+      { label: 'Speaker 2', at: 1_000, text: phrase, pending: '' },
+      { label: 'Speaker 2', at: 2_000, text: phrase, pending: '' },
+      {
+        label: 'Speaker 2',
+        at: 22_000,
+        text: 'This is a later thought.',
+        pending: 'Still talking',
+      },
+    ])
+    expect(new Set(groups.map((group) => group.key)).size).toBe(3)
+  })
+
   const segment = fc.record({
     track: fc.constantFrom<'me' | 'them'>('me', 'them'),
     speaker: fc.constantFrom('Me', 'Them', 'Speaker 1', 'Speaker 2'),
@@ -69,7 +92,7 @@ describe('grouping the live transcript (R1)', () => {
     final: fc.boolean(),
   })
 
-  it('keeps every word, in order, and never splits one speaker’s finished lines', () => {
+  it('keeps every word in order across speaker rows', () => {
     fc.assert(
       fc.property(fc.array(segment, { maxLength: 40 }), (segments) => {
         const groups = groupSegments(segments, 'Me Person')
@@ -77,10 +100,7 @@ describe('grouping the live transcript (R1)', () => {
         expect(groups.flatMap((g) => [...words(g.text), ...words(g.pending)])).toEqual(
           segments.flatMap((s) => words(s.text)),
         )
-        for (let i = 1; i < groups.length; i++) {
-          const prev = groups[i - 1]
-          if (prev && !prev.pending) expect(groups[i]?.label).not.toBe(prev.label)
-        }
+        expect(new Set(groups.map((g) => g.key)).size).toBe(groups.length)
       }),
     )
   })
