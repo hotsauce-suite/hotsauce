@@ -30,6 +30,7 @@ import type { BrandFonts } from '../org/brandFonts.js'
 import type { OrgStore } from '../org/store.js'
 import type { Pages } from '../pages/index.js'
 import type { People } from '../people/index.js'
+import type { MeetingResearch } from '../people/research.js'
 import type { Recaps } from '../recap/index.js'
 import type { Bookings } from '../scheduling/index.js'
 import type { Search } from '../search/index.js'
@@ -81,6 +82,7 @@ export interface AppDeps {
   /** Draft slides from a doc (docs/PLAN-slides.md). */
   slides: SlideDrafter
   boards: Boards
+  research?: MeetingResearch | null
   people: People
   bookings: Bookings
   briefcasts: Briefcasts

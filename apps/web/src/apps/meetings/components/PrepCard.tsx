@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { calendarApi } from '../../../api/calendar'
 import { personUrl } from '../../../api/people'
-import type { CalendarEvent, MeetingPrep } from '../../../api/types'
+import type { CalendarEvent, GuestBrief, MeetingPrep } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
 import { runRecipe } from '../../../components/recipes/store'
 import { amongEmails } from '../../../lib/myEmails'
@@ -61,6 +61,7 @@ export function PrepCard({
   const { id, start } = event
   useEffect(() => {
     let cancelled = false
+    setPrep(null)
     setFailed(false)
     calendarApi.prep({ id, start }).then(
       (p) => {
@@ -109,6 +110,16 @@ export function PrepCard({
 
   return (
     <div data-testid="prep-card" className="mt-1 space-y-4 text-sm">
+      {prep.automatic !== undefined && (prep.guests.length > 0 || prep.automatic) ? (
+        <Research
+          key={id + start}
+          id={id}
+          start={start}
+          enabled={prep.automatic}
+          external={prep.guests.length > 0}
+          missing={prep.guests.slice(0, 3).find((g) => !g.name?.trim().includes(' '))?.email}
+        />
+      ) : null}
       {empty ? <p className="text-ink-soft">Nothing on file with these people yet.</p> : null}
 
       {prep.meetings.length > 0 ? (
@@ -241,5 +252,176 @@ export function PrepCard({
 
       {ask}
     </div>
+  )
+}
+
+function Research({
+  id,
+  start,
+  enabled,
+  external,
+  missing,
+}: {
+  id: string
+  start: string
+  enabled: boolean
+  external: boolean
+  missing: string | undefined
+}) {
+  const [automatic, setAutomatic] = useState(enabled)
+  const [once, setOnce] = useState(false)
+  const [name, setName] = useState('')
+  const [guest, setGuest] = useState<{ email: string; name: string }>()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [brief, setBrief] = useState<GuestBrief | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!external || (!automatic && !once && !attempt)) return
+    let live = true
+    setBusy(true)
+    setError('')
+    calendarApi
+      .research(id, start, once, guest)
+      .then(({ brief }) => {
+        if (live) setBrief(brief)
+        if (!brief?.strategy && !brief?.facts.length) throw new Error()
+      })
+      .catch(() => {
+        if (live) setError('Research unavailable. Your meeting notes are still below.')
+      })
+      .finally(() => {
+        if (live) setBusy(false)
+      })
+    return () => {
+      live = false
+    }
+  }, [automatic, once, external, id, start, guest, attempt])
+
+  async function toggle() {
+    setSaving(true)
+    try {
+      const result = await calendarApi.setResearch(!automatic)
+      setAutomatic(result.automatic)
+      setOnce(false)
+      setAttempt(0)
+      setGuest(undefined)
+      setBusy(false)
+      setError('')
+    } catch {
+      setError('Couldn’t save your research preference.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <section aria-label="Meeting research" className="space-y-3">
+      {brief?.strategy ? (
+        <div className="space-y-2">
+          <p>
+            <strong>Suggested goal</strong> · {brief.strategy.goal}
+          </p>
+          <h4 className="font-semibold">Questions to ask</h4>
+          <ol className="list-decimal space-y-1 pl-5">
+            {brief.strategy.questions.map((q) => (
+              <li key={q}>{q}</li>
+            ))}
+          </ol>
+          <p>
+            <strong>Close with</strong> · {brief.strategy.close}
+          </p>
+        </div>
+      ) : null}
+      {brief?.facts.length ? (
+        <div className="space-y-1">
+          <h4 className="font-semibold">Public background</h4>
+          <p className="text-xs text-ink-soft">
+            Possible matches · Check each source before relying on a name match.
+          </p>
+          {brief.facts.map((f) => (
+            <p key={f.text}>
+              {f.text}{' '}
+              {f.sources.map((s) => (
+                <a
+                  key={s.url}
+                  className={`${link} mr-2`}
+                  href={s.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {s.title}
+                </a>
+              ))}
+            </p>
+          ))}
+        </div>
+      ) : brief?.strategy ? (
+        <p className="text-ink-soft">
+          No public sources found. Suggestions use your meeting context.
+        </p>
+      ) : null}
+      <div className="space-y-2 rounded-lg border border-ash p-3">
+        <p className="text-xs text-ink-soft">
+          Claude can search the web using up to three guests’ full names and work domains. Private
+          notes stay out of web searches. Uses your Ask allowance.
+        </p>
+        {missing ? (
+          <label className="block text-xs text-ink-soft">
+            Full name for {missing} (optional, this meeting only)
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={80}
+              className="block w-full rounded border border-ash bg-transparent px-2 py-1 text-sm text-ink"
+              placeholder="First and last name"
+            />
+          </label>
+        ) : null}
+        {((!automatic && !once) ||
+          (missing && name.trim() && name.trim() !== guest?.name) ||
+          error) &&
+        external ? (
+          <button
+            className={link}
+            type="button"
+            disabled={saving || busy}
+            onClick={() => {
+              if (
+                name.trim() &&
+                (!/^[\p{L}\p{M}.'’ -]+$/u.test(name.trim()) || !/\p{L} +\p{L}/u.test(name.trim()))
+              ) {
+                setError('Enter a full name or leave it blank.')
+                return
+              }
+              setBrief(null)
+              setGuest(missing && name.trim() ? { email: missing, name: name.trim() } : undefined)
+              setOnce(true)
+              setAttempt((n) => n + 1)
+            }}
+          >
+            Research this meeting
+          </button>
+        ) : null}
+        <label className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            className="mt-1 accent-ember"
+            checked={automatic}
+            disabled={saving}
+            onChange={() => void toggle()}
+          />
+          <span>
+            Research external meetings automatically
+            <span className="block text-xs text-ink-soft">
+              Applies to Ask and meeting cards. With browser notifications on, get a brief about 15
+              minutes before each meeting.
+            </span>
+          </span>
+        </label>
+        {busy ? <p role="status">Checking public sources and preparing questions…</p> : null}
+        {error ? <p role="alert">{error}</p> : null}
+      </div>
+    </section>
   )
 }

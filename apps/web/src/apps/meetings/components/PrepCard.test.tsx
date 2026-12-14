@@ -129,3 +129,48 @@ describe('meeting prep on Coming up', () => {
     expect(q).toContain('Cite each')
   })
 })
+
+it('requires a click for one-off research and shows linked evidence and questions', async () => {
+  let calls = 0
+  server.use(
+    http.get('/api/calendar/prep', () =>
+      HttpResponse.json({
+        automatic: false,
+        meetings: [],
+        tasks: [],
+        actionItems: [],
+        docs: [],
+        guests: [{ name: 'Dana Lee', email: 'dana@acme.com', meetings: 0 }],
+      }),
+    ),
+    http.post('/api/calendar/prep/research', async ({ request }) => {
+      calls++
+      expect(await request.json()).toMatchObject({ event: 'evt-acme-sync', once: true })
+      return HttpResponse.json({
+        brief: {
+          strategy: {
+            goal: 'Plan a pilot',
+            questions: ['Who owns it?', 'What changes?', 'When?'],
+            close: 'Agree on a date',
+          },
+          facts: [
+            {
+              text: 'A possible match',
+              sources: [{ title: 'acme.com', url: 'https://acme.com/team' }],
+            },
+          ],
+        },
+      })
+    }),
+  )
+  renderApp('/meetings?prep=evt-acme-sync')
+  const button = await screen.findByRole('button', { name: 'Research this meeting' })
+  expect(calls).toBe(0)
+  await userEvent.click(button)
+  expect(await screen.findByText('Who owns it?')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'acme.com' })).toHaveAttribute(
+    'href',
+    'https://acme.com/team',
+  )
+  expect(calls).toBe(1)
+})
