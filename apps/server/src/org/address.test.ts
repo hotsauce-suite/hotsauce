@@ -181,6 +181,10 @@ describe('checkAddress (R1)', () => {
     })
     expect(after.signInReady).toBe(true)
     expect(after.checks.find((c) => c.id === 'clerk')?.state).toBe('ok')
+    // AI tools that signed in at the old address can't refresh there: say to add them again.
+    expect(after.checks.find((c) => c.id === 'after')?.detail).toContain(
+      'https://hotsauce.acme.org/mcp',
+    )
   })
 
   it('asks for a pasted key when it can’t work one out, and offers the new email domain', async () => {
