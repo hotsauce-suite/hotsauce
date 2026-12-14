@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto'
 import type Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { estimateCostUsd } from '../assistant/pricing.js'
 import type { AssistantStore } from '../assistant/store.js'
 import type { Principal } from '../auth/index.js'
+import { hash } from '../crypto/index.js'
 import type { CalendarEvent } from '../meetings/calendar/types.js'
 import type { MeetingPrep } from './service.js'
 
@@ -100,9 +100,7 @@ export class MeetingResearch {
     guest?: { email: string; name: string },
   ) {
     if (!prep.guests.length) return null
-    const key = createHash('sha256')
-      .update(JSON.stringify([member.userId, event, prep]))
-      .digest('hex')
+    const key = hash(JSON.stringify([member.userId, event, prep]))
     const now = Date.now()
     for (const [k, v] of this.#cache) if (v.expires <= now) this.#cache.delete(k)
     const cached = this.#cache.get(key)
