@@ -16,6 +16,7 @@ import { resetBreaksForTests } from '../breaks/breaks'
 import { resetBreakSettingsForTests } from '../breaks/settings'
 import { resetRecipes } from '../components/recipes/store'
 import { resetConnectionForTests } from '../lib/connection'
+import { resetDeviceCopyForTests } from '../lib/deviceCopy'
 import { resetMusicForTests } from '../music/player'
 import { resetMockApi, server, TEST_USER } from './mockServer'
 
@@ -52,8 +53,9 @@ beforeEach(() => {
   setAuthHeaders(() => ({ 'x-hearth-dev-user': TEST_USER }))
 })
 
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  await resetDeviceCopyForTests()
   hotsauceSocket.stop()
   setUnauthorizedHandler(null)
   localStorage.clear()

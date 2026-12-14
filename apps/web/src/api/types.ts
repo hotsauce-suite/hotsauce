@@ -65,7 +65,8 @@ export interface Me {
   /** Where their profile photo is served, or null without one (absent when started offline). */
   photo?: string | null
   spaces: Space[]
-  settings: { idleCommitMs: number }
+  /** deviceCopies: whether this device may keep a copy for offline (docs/PLAN-offline.md, B10). */
+  settings: { idleCommitMs: number; deviceCopies?: boolean }
 }
 
 export interface Entry {

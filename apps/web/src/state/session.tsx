@@ -13,11 +13,19 @@ import type { Me, RecentItem, Space, StarItem } from '../api/types'
 import { hotsauceSocket } from '../api/ws'
 import { org } from '../brand/product'
 import { isOnline, onBackOnline } from '../lib/connection'
+import {
+  askToKeepStorage,
+  isFromDevice,
+  keepOnly,
+  setCopiesAllowed,
+  setCopyOwner,
+} from '../lib/deviceCopy'
 import { keepTabAlive } from '../lib/drafts'
 import { checkMacUpdate, hasMacUpdate } from '../lib/macUpdate'
 import { offlineMe, rememberedMember, rememberMember } from '../lib/offlineStart'
 import { displayName } from '../lib/paths'
 import { sendWaitingDrafts } from '../lib/sendWaiting'
+import { startWarmingCopy } from '../lib/warmCopy'
 import { setMemberPhoto } from '../profile/memberPhotos'
 import { TreeStore } from './treeStore'
 
@@ -93,27 +101,49 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
   }, [])
 
   useEffect(() => {
-    api.me().then(
-      (next) => {
-        meFromServer.current = true
-        setMe(next)
-        // What an offline start opens as (lib/offlineStart): id, name, email, workspace only.
-        rememberMember(next.principal, org() || null)
-      },
-      (err: unknown) => {
-        // Offline: who this device last saw signed in, so the shell still says who you are.
-        // Not for an error answer: that member would show without their spaces or admin items.
-        if (!(err instanceof HotsauceApiError && err.code === 'network')) return
-        const member = rememberedMember()
-        if (member) setMe((current) => current ?? offlineMe(member))
-      },
-    )
+    const loadMe = () =>
+      api.me().then(
+        (next) => {
+          if (isFromDevice(next)) {
+            // Offline, with the member's own answer kept on the device: their spaces too (B8).
+            setMe((current) => current ?? next)
+            return
+          }
+          meFromServer.current = true
+          setCopiesAllowed(next.settings.deviceCopies !== false)
+          setCopyOwner(next.principal.userId)
+          void keepOnly(next.principal.userId)
+          askToKeepStorage()
+          setMe(next)
+          // What an offline start opens as (lib/offlineStart): id, name, email, workspace only.
+          rememberMember(next.principal, org() || null)
+        },
+        (err: unknown) => {
+          // Offline: who this device last saw signed in, so the shell still says who you are.
+          // Not for an error answer: that member would show without their spaces or admin items.
+          if (!(err instanceof HotsauceApiError && err.code === 'network')) return
+          const member = rememberedMember()
+          if (member) setMe((current) => current ?? offlineMe(member))
+        },
+      )
+    loadMe()
+    // Started offline in a normal sign-in: ask again once the server answers, so the real member
+    // (and their waiting saves, and the device copy) takes over from the kept one.
+    const offBack = onBackOnline(() => {
+      if (!meFromServer.current) loadMe()
+    })
     refreshRecents()
     api.stars().then(setStars, () => {})
+    return offBack
   }, [refreshRecents])
 
   // Other tabs leave this tab's waiting saves for it to send (lib/drafts).
   useEffect(() => keepTabAlive(), [])
+
+  // Keep a copy of what the member is likely to want offline (docs/PLAN-offline.md, B4): only
+  // once the server has said who's signed in.
+  const warmFor = me && meFromServer.current ? me.principal.userId : null
+  useEffect(() => (warmFor ? startWarmingCopy() : undefined), [warmFor])
 
   // Doc saves that waited on this device for the connection (docs/PLAN-offline.md, A4.4): sent
   // at start and whenever the connection comes back. An open doc sends its own.

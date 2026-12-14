@@ -293,7 +293,7 @@ function createHandlers(
           { name: 'team', kind: 'team', label: 'Team' },
           { name: user.handle, kind: 'personal', label: 'Personal' },
         ],
-        settings: { idleCommitMs: repo.idleCommitMs },
+        settings: { idleCommitMs: repo.idleCommitMs, deviceCopies },
         photo: mockPhotoUrl(user.email),
       }
       return HttpResponse.json(me)
@@ -768,6 +768,7 @@ function createHandlers(
   )
 
   let publicShareLinks = false
+  let deviceCopies = true
   const shareStates = new Map<
     string,
     {
@@ -788,6 +789,13 @@ function createHandlers(
       const body = (await request.json().catch(() => ({}))) as { publicShareLinks?: boolean }
       if (typeof body.publicShareLinks === 'boolean') publicShareLinks = body.publicShareLinks
       return HttpResponse.json({ publicShareLinks })
+    }),
+    http.put('/api/device-copies', async ({ request }) => {
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const body = (await request.json().catch(() => ({}))) as { deviceCopies?: boolean }
+      if (typeof body.deviceCopies === 'boolean') deviceCopies = body.deviceCopies
+      return HttpResponse.json({ deviceCopies })
     }),
     http.get('/api/shares', ({ request }) => {
       const user = principal(request)

@@ -1,4 +1,13 @@
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import {
   Navigate,
   Outlet,
@@ -34,7 +43,8 @@ import { useKeyListener, useShortcut } from '../keyboard/shortcuts'
 import { useAppShortcuts } from '../keyboard/useAppShortcuts'
 import { useBuiltInCommands } from '../keyboard/useBuiltInCommands'
 import { BUILD_VERSION, takeUpdatedVersion } from '../lib/appUpdate'
-import { isOnline, useOnline } from '../lib/connection'
+import { isOnline, onBackOnline, useOnline } from '../lib/connection'
+import { clearServed, useScreenCopies } from '../lib/deviceCopy'
 import { displayName } from '../lib/paths'
 import { connectMacMusic } from '../music/macBridge'
 import { music } from '../music/player'
@@ -105,6 +115,18 @@ function opensOffline(pathname: string): boolean {
   )
 }
 
+/**
+ * Screens that open offline from the device's copy of what was read (step B7). One that finds
+ * nothing kept says "Not available offline yet".
+ */
+export function opensFromCopy(pathname: string): boolean {
+  return (
+    /^\/(today|tasks|notes|links)(\/|$)/.test(pathname) ||
+    pathname === '/docs' ||
+    (/^\/meetings(\/|$)/.test(pathname) && !pathname.startsWith('/meetings/live'))
+  )
+}
+
 /** Whether this screen was opened while offline (and the app is still offline). */
 function useOpenedOffline(): boolean {
   const location = useLocation()
@@ -143,7 +165,23 @@ function ShellLayout() {
   const app = owner ?? appForPath(location.pathname)
   const hasSidebar = owner !== undefined && owner.sidebar !== false
   const live = useLive()
-  const openedOffline = useOpenedOffline() && !opensOffline(location.pathname)
+  // What a screen showed from the device belongs to that screen (B3): a new one starts afresh,
+  // before its own reads begin (layout effects run before the screen's data effects).
+  useLayoutEffect(() => {
+    if (location.key) clearServed()
+  }, [location.key])
+  useEffect(() => onBackOnline(clearServed), [])
+  const offlineHere = useOpenedOffline()
+  const copies = useScreenCopies()
+  const nothingHere =
+    offlineHere &&
+    !opensOffline(location.pathname) &&
+    (!opensFromCopy(location.pathname) || (copies.since === null && copies.missed > 0))
+  // Once a screen says "Not available offline yet" it stays so until you move on or the
+  // connection is back, so it isn't swapped in and out as its other reads finish.
+  const [emptyKey, setEmptyKey] = useState<string | null>(null)
+  if (nothingHere && emptyKey !== location.key) setEmptyKey(location.key)
+  const openedOffline = nothingHere || (offlineHere && emptyKey === location.key)
   // The voice notes page shows its own recording, and what any other meeting is doing.
   const onLivePage =
     live !== null &&

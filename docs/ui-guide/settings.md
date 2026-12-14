@@ -35,7 +35,7 @@ Type in Search settings at the top of the menu (or press {key:global.search}). E
 - [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.
 - [Hotsauce 101](/settings/101): a card and short video for every app.
 - [What’s new](/settings/whats-new): the changes in each release.
-- Organization (admins): people and access, AI, updates, brand and the workspace’s other settings.
+- Organization (admins): people and access, AI, updates, brand and the workspace’s other settings. People and access has **Offline copies**: untick **Keep copies on devices for reading offline** to stop phones and computers keeping a copy of what members read.
 
 ## Move to a new address (admins)
 
