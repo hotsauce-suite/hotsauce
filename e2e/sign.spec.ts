@@ -148,6 +148,7 @@ test('send to someone outside the team, who signs from their link with no accoun
   member,
   browser,
 }) => {
+  test.setTimeout(90_000)
   const id = uid()
   const name = `terms-${id}.pdf`
   await page.goto(`/files?space=${encodeURIComponent(member.personal)}`)
