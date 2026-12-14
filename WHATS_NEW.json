@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.107.6",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "The welcome tour points at Needs you on Today, and its notes mention grouped All apps, search by meaning, Ask's how-to answers and (on the Mac) Write it out."
+        },
+        {
+          "text": "Hotsauce 101 says Ask answers \"how do I…?\" questions."
+        }
+      ]
+    },
+    {
       "version": "0.107.5",
       "date": "2026-12-14",
       "notes": [
