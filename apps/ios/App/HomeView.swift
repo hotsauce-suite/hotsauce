@@ -147,6 +147,32 @@ struct ConnectedView: View {
                 Text("While Hotsauce is listening, the keyboard’s mic key dictates straight away. It stops after five minutes without dictating; tapping the mic key opens Hotsauce again.")
             }
 
+            if let server = account.server {
+                Section {
+                    Button {
+                        // Give the browser the microphone without interrupting an active dictation.
+                        if listener.status == .ready { listener.stop() }
+                        openURL(WorkspaceAction.voiceNote.url(on: server))
+                    } label: {
+                        Label("Voice note", systemImage: "waveform")
+                    }
+                    .disabled(listener.starting || listener.status == .recording || listener.status == .working)
+                    Link(destination: WorkspaceAction.newTask.url(on: server)) {
+                        Label("New task", systemImage: "checkmark.circle")
+                    }
+                    Link(destination: WorkspaceAction.saveLink.url(on: server)) {
+                        Label("Save link", systemImage: "link")
+                    }
+                    Link(destination: WorkspaceAction.today.url(on: server)) {
+                        Label("Today", systemImage: "calendar")
+                    }
+                } header: {
+                    Text("Workspace")
+                } footer: {
+                    Text("Opens in your browser. Voice note stops keyboard listening. Tap Start here to listen again.")
+                }
+            }
+
             Section {
                 Picker("Writing", selection: $listener.choice) {
                     ForEach(CleanupChoice.allCases, id: \.self) { Text($0.title).tag($0) }

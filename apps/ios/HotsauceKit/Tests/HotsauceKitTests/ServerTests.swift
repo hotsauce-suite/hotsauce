@@ -4,6 +4,17 @@ import Testing
 
 // PLAN-iphone-dictation I3.
 @Suite struct ServerTests {
+    @Test func workspaceActionsUseTheConnectedOrigin() throws {
+        let server = try #require(Server.origin("team.example.com:8443"))
+        let addresses = WorkspaceAction.allCases.map { $0.url(on: server).absoluteString }
+        #expect(addresses == [
+            "https://team.example.com:8443/dictate/voice?start=1",
+            "https://team.example.com:8443/tasks?new=1",
+            "https://team.example.com:8443/links/save?paste=1",
+            "https://team.example.com:8443/today",
+        ])
+    }
+
     @Test(arguments: [
         ("hotsauce.example.com", "https://hotsauce.example.com"),
         (" https://Hotsauce.Example.com/today?x=1 ", "https://hotsauce.example.com"),
