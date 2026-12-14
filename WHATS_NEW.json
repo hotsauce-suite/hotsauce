@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.107.0",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Sign in with Google happens in a small sign-in window over Hotsauce, not in your browser.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.106.6",
       "date": "2026-12-14",
       "notes": [
