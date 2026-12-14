@@ -1,6 +1,28 @@
 {
   "releases": [
     {
+      "version": "0.108.0",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "With no connection, your tasks, notes, Today, and the docs, links and meeting notes you opened in the last 30 days still open on your phone or computer. The Offline bar shows when that copy was kept."
+        },
+        {
+          "text": "Search works offline too: it looks through what's on the device."
+        },
+        {
+          "text": "Docs → Kept on this device shows how much is kept for reading offline and can remove it."
+        },
+        {
+          "text": "Admins can turn offline copies off in Settings → Organization → People and access."
+        },
+        {
+          "text": "The same, with no update needed.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.107.9",
       "date": "2026-12-14",
       "notes": [
