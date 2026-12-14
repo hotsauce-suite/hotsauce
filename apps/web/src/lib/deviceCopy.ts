@@ -119,18 +119,25 @@ export function copyAddress(
 // ---- Whose copy ----
 
 let owner: string | null = null
-/** Moves on at every sign-out and wipe: an answer asked for before it is never kept after. */
+/** Moves on at every sign-out, account switch, and wipe: earlier requests are never kept after. */
 let epoch = 0
 let waiting: Array<(who: string | null) => void> = []
+
+function resolveWaiting(who: string | null): void {
+  const resolve = waiting
+  waiting = []
+  for (const r of resolve) r(who)
+}
 
 /** The member the server says is signed in (set when /api/me answers from the server). Copies
  * are stored only for them; cleared at sign-out. */
 export function setCopyOwner(userId: string | null): void {
-  if (userId === null) epoch += 1
+  if (userId === null || (owner !== null && owner !== userId)) {
+    epoch += 1
+    corpus = null
+  }
   owner = userId
-  const resolve = waiting
-  waiting = []
-  for (const r of resolve) r(userId)
+  resolveWaiting(userId)
 }
 
 export function copyOwner(): string | null {
@@ -163,7 +170,11 @@ export function copyOwnerSoon(ms = 30_000): Promise<string | null> {
 
 // ---- The admin switch (B10) ----
 
+/** In-memory mirror so `deviceCopies: false` still takes effect when localStorage is unavailable. */
+let allowed: boolean | null = null
+
 export function copiesAllowed(): boolean {
+  if (allowed === false) return false
   try {
     return localStorage.getItem(OFF_KEY) !== '1'
   } catch {
@@ -173,14 +184,29 @@ export function copiesAllowed(): boolean {
 
 /** The organization's "Keep copies on devices" switch, as the server last said. Off wipes. */
 export function setCopiesAllowed(on: boolean): void {
-  const was = copiesAllowed()
+  allowed = on
   try {
     if (on) localStorage.removeItem(OFF_KEY)
     else localStorage.setItem(OFF_KEY, '1')
   } catch {
-    // No storage: the copy follows the server's answer on this page only.
+    // No storage: the in-memory flag keeps the copy following the server's answer on this page.
   }
-  if (!on && was) void wipeCopies()
+  if (!on) void wipeCopies()
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === OFF_KEY) {
+      if (e.newValue === '1') {
+        allowed = false
+        epoch += 1
+        corpus = null
+        clearServed()
+      } else if (e.newValue === null) {
+        allowed = null
+      }
+    }
+  })
 }
 
 // ---- Storage ----
@@ -202,9 +228,18 @@ function openDb(): Promise<IDBDatabase | null> {
         const db = req.result
         // Another tab wiping the copy (sign-out) asks this one to let go; Safari and WKWebView
         // also close connections after the app sits in the background.
-        db.onversionchange = () => {
+        db.onversionchange = (event) => {
           db.close()
           dbPromise = null
+          // `newVersion === null` means another tab called deleteDatabase (sign-out): bump epoch
+          // and clear owner/corpus immediately so in-flight writes cannot recreate the DB.
+          if (event.newVersion === null) {
+            epoch += 1
+            owner = null
+            corpus = null
+            resolveWaiting(null)
+            clearServed()
+          }
         }
         db.onclose = () => {
           dbPromise = null
@@ -229,34 +264,73 @@ function openDb(): Promise<IDBDatabase | null> {
 
 type Stores = { meta: IDBObjectStore; bodies: IDBObjectStore }
 
-function run<T>(
+function runWithOutcome<T>(
   mode: IDBTransactionMode,
   fn: (stores: Stores) => IDBRequest<T> | undefined,
-): Promise<T | undefined> {
+): Promise<{ ok: boolean; value: T | undefined; quotaExceeded: boolean }> {
   return openDb().then(
     (db) =>
-      new Promise<T | undefined>((resolve) => {
-        if (!db) return resolve(undefined)
+      new Promise<{ ok: boolean; value: T | undefined; quotaExceeded: boolean }>((resolve) => {
+        if (!db) return resolve({ ok: false, value: undefined, quotaExceeded: false })
         try {
           const tx = db.transaction([META, BODIES], mode)
           const req = fn({ meta: tx.objectStore(META), bodies: tx.objectStore(BODIES) })
-          tx.oncomplete = () => resolve(req ? req.result : undefined)
-          tx.onerror = () => resolve(undefined)
-          tx.onabort = () => resolve(undefined)
-        } catch {
+          tx.oncomplete = () =>
+            resolve({ ok: true, value: req ? req.result : undefined, quotaExceeded: false })
+          tx.onerror = () =>
+            resolve({
+              ok: false,
+              value: undefined,
+              quotaExceeded: tx.error?.name === 'QuotaExceededError',
+            })
+          tx.onabort = () =>
+            resolve({
+              ok: false,
+              value: undefined,
+              quotaExceeded: tx.error?.name === 'QuotaExceededError',
+            })
+        } catch (err) {
           // A closed connection: open a fresh one next time.
           dbPromise = null
-          resolve(undefined)
+          const quotaExceeded = err instanceof Error && err.name === 'QuotaExceededError'
+          resolve({ ok: false, value: undefined, quotaExceeded })
         }
       }),
   )
 }
 
+function run<T>(
+  mode: IDBTransactionMode,
+  fn: (stores: Stores) => IDBRequest<T> | undefined,
+): Promise<T | undefined> {
+  return runWithOutcome(mode, fn).then((r) => r.value)
+}
+
 function ownerRange(who: string): IDBKeyRange {
-  return IDBKeyRange.bound(`${who} `, `${who} ￿`)
+  return IDBKeyRange.bound(`${who} `, `${who} \uffff`)
 }
 
 let writes = 0
+
+function writeCopyTx(
+  key: string,
+  meta: MetaRow,
+  text: string,
+  since: number,
+): Promise<{ ok: boolean; quotaExceeded: boolean }> {
+  return runWithOutcome('readwrite', (s) => {
+    // Re-checked synchronously inside the transaction so a wipe/sign-out before it opens cannot be undone.
+    if (!copiesAllowed() || since !== epoch) return undefined
+    const existing = s.bodies.get(key)
+    existing.onsuccess = () => {
+      if (!copiesAllowed() || since !== epoch) return
+      s.meta.put(meta)
+      const prev = existing.result as BodyRow | undefined
+      if (prev?.text !== text) s.bodies.put({ key, text } satisfies BodyRow)
+    }
+    return undefined
+  })
+}
 
 /**
  * Keeps a server answer (its JSON text) for `who` at `address`. `since` is copyEpoch() from when
@@ -273,17 +347,18 @@ export async function keepCopy(
   const bytes = text.length
   if (bytes === 0 || bytes > COPY_CAP_BYTES / 4) return
   const key = `${who} ${address}`
-  // Checked again where the write happens: a wipe meanwhile must not be undone.
-  const db = await openDb()
-  if (!db || since !== epoch) return
-  const old = await run<BodyRow>('readonly', (s) => s.bodies.get(key))
-  if (since !== epoch) return
   const meta: MetaRow = { key, owner: who, address, savedAt: now, usedAt: now, bytes }
-  await run('readwrite', (s) => {
-    s.meta.put(meta)
-    // An unchanged answer (a list refetched after every change) only moves its time.
-    return old?.text === text ? undefined : s.bodies.put({ key, text } satisfies BodyRow)
-  })
+  let res = await writeCopyTx(key, meta, text, since)
+  if (res.quotaExceeded && copiesAllowed() && since === epoch) {
+    // Low-quota devices (<50 MB): evict the oldest 25% (plus room for this entry) and retry once.
+    const { bytes: total } = await copySize()
+    const target = Math.max(0, Math.min(Math.floor(total * 0.75), total - bytes))
+    await pruneCopies(now, target)
+    if (!copiesAllowed() || since !== epoch) return
+    res = await writeCopyTx(key, meta, text, since)
+  }
+  if (!res.ok) return
+  corpus = null
   writes += 1
   if (writes % PRUNE_EVERY === 0) void pruneCopies(now)
 }
@@ -295,18 +370,42 @@ export async function readCopy(
   now = Date.now(),
 ): Promise<CopyRecord | null> {
   if (!copiesAllowed()) return null
+  const since = epoch
   const key = `${who} ${address}`
-  const meta = await run<MetaRow>('readonly', (s) => s.meta.get(key))
-  if (!meta || meta.owner !== who) return null
-  const row = await run<BodyRow>('readonly', (s) => s.bodies.get(key))
-  if (!row) return null
+  const pair = await openDb().then(
+    (db) =>
+      new Promise<{ meta: MetaRow | undefined; body: BodyRow | undefined } | null>((resolve) => {
+        if (!db) return resolve(null)
+        try {
+          const tx = db.transaction([META, BODIES], 'readonly')
+          const metaReq = tx.objectStore(META).get(key)
+          const bodyReq = tx.objectStore(BODIES).get(key)
+          tx.oncomplete = () =>
+            resolve({
+              meta: metaReq.result as MetaRow | undefined,
+              body: bodyReq.result as BodyRow | undefined,
+            })
+          tx.onerror = () => resolve(null)
+          tx.onabort = () => resolve(null)
+        } catch {
+          dbPromise = null
+          resolve(null)
+        }
+      }),
+  )
+  if (!pair || !copiesAllowed() || since !== epoch) return null
+  const { meta, body: row } = pair
+  if (!meta || meta.owner !== who || !row) return null
   let body: unknown
   try {
     body = JSON.parse(row.text)
   } catch {
     return null
   }
-  void run('readwrite', (s) => s.meta.put({ ...meta, usedAt: now }))
+  void run('readwrite', (s) => {
+    if (!copiesAllowed() || since !== epoch) return undefined
+    return s.meta.put({ ...meta, usedAt: now })
+  })
   return { ...meta, body }
 }
 
@@ -316,9 +415,11 @@ let corpus: { who: string; at: number; records: CopyRecord[] } | null = null
  * typing in the search box doesn't load the whole copy on each key. */
 export async function copiesFor(who: string, now = Date.now()): Promise<CopyRecord[]> {
   if (!copiesAllowed()) return []
+  const since = epoch
   if (corpus && corpus.who === who && now - corpus.at < 30_000) return corpus.records
   const metas = (await run<MetaRow[]>('readonly', (s) => s.meta.getAll(ownerRange(who)))) ?? []
   const bodies = (await run<BodyRow[]>('readonly', (s) => s.bodies.getAll(ownerRange(who)))) ?? []
+  if (!copiesAllowed() || since !== epoch) return []
   const text = new Map(bodies.map((b) => [b.key, b.text]))
   const records: CopyRecord[] = []
   for (const m of metas) {
@@ -345,6 +446,36 @@ function drop(keys: Iterable<string>): Promise<unknown> {
     }
     return undefined
   })
+}
+
+/** Removes one kept copy (e.g. after a 403/404 from the server). */
+export async function forgetCopy(who: string, address: string): Promise<void> {
+  await drop([`${who} ${address}`])
+}
+
+const SPACE_IN_ADDRESS = /^\/api\/(?:spaces|tasks|notes|links)\/([^/?]+)\//
+
+/**
+ * Drops kept copies belonging to spaces the member can no longer access (e.g. removed from a
+ * restricted space), so revoked content never stays readable offline.
+ */
+export async function pruneSpaces(who: string, allowedSpaces: readonly string[]): Promise<void> {
+  const allowedSet = new Set(allowedSpaces)
+  const metas = (await run<MetaRow[]>('readonly', (s) => s.meta.getAll(ownerRange(who)))) ?? []
+  const revoked: string[] = []
+  for (const m of metas) {
+    if (m.owner !== who) continue
+    const match = SPACE_IN_ADDRESS.exec(m.address)
+    if (!match?.[1]) continue
+    let space: string
+    try {
+      space = decodeURIComponent(match[1])
+    } catch {
+      space = match[1]
+    }
+    if (!allowedSet.has(space)) revoked.push(m.key)
+  }
+  await drop(revoked)
 }
 
 /** Drops copies unused for 30 days, then the least recently used until under the cap (B5). */
@@ -405,21 +536,23 @@ export function askToKeepStorage(): void {
 const fromDevice = new WeakSet<object>()
 const served = new Map<string, number>()
 let missed = 0
+let inFlight = 0
 /** Moves on with each screen; a read started on an earlier screen doesn't count on this one. */
 let screen = 0
 const listeners = new Set<() => void>()
 
-/** What this screen read from the device: the oldest copy's time, and how many of its kept
- * reads had no copy at all. Reads the shell makes on every screen don't count. */
+/** What this screen read from the device: the oldest copy's time, how many of its kept reads
+ * had no copy at all, and how many kept fallback reads are still in flight. */
 export interface ScreenCopies {
   since: number | null
   missed: number
+  inFlight: number
 }
 
-let snapshot: ScreenCopies = { since: null, missed: 0 }
+let snapshot: ScreenCopies = { since: null, missed: 0, inFlight: 0 }
 
 function emit(): void {
-  snapshot = { since: served.size ? Math.min(...served.values()) : null, missed }
+  snapshot = { since: served.size ? Math.min(...served.values()) : null, missed, inFlight }
   for (const l of listeners) l()
 }
 
@@ -430,6 +563,20 @@ function screenRead(address: string): boolean {
 /** Taken when a request starts. */
 export function screenGeneration(): number {
   return screen
+}
+
+/** Called before checking IndexedDB for a kept screen read so misses don't outrace hits. */
+export function beginScreenRead(address: string, generation = screen): void {
+  if (generation !== screen || !screenRead(address)) return
+  inFlight += 1
+  emit()
+}
+
+/** Called after checking IndexedDB for a kept screen read. */
+export function endScreenRead(address: string, generation = screen): void {
+  if (generation !== screen || !screenRead(address)) return
+  inFlight = Math.max(0, inFlight - 1)
+  emit()
 }
 
 /** Called by the API client when it answers from the copy. */
@@ -455,9 +602,10 @@ export function isFromDevice(body: unknown): boolean {
 /** Forget what was shown from the device: on a new screen and when the connection is back. */
 export function clearServed(): void {
   screen += 1
-  if (served.size === 0 && missed === 0) return
+  if (served.size === 0 && missed === 0 && inFlight === 0) return
   served.clear()
   missed = 0
+  inFlight = 0
   emit()
 }
 
@@ -481,12 +629,14 @@ export async function resetDeviceCopyForTests(): Promise<void> {
   db?.close()
   dbPromise = null
   owner = null
+  allowed = null
   waiting = []
   writes = 0
   corpus = null
   served.clear()
   missed = 0
-  snapshot = { since: null, missed: 0 }
+  inFlight = 0
+  snapshot = { since: null, missed: 0, inFlight: 0 }
   try {
     localStorage.removeItem(OFF_KEY)
   } catch {

@@ -1,15 +1,19 @@
 import { product } from '../brand/product'
 import { reportReachable, reportUnreachable } from '../lib/connection'
 import {
+  beginScreenRead,
   copyAddress,
   copyEpoch,
   copyOwner,
   copyOwnerSoon,
+  endScreenRead,
+  forgetCopy,
   keepCopy,
   noteMissed,
   noteServed,
   readCopy,
   screenGeneration,
+  setCopiesAllowed,
 } from '../lib/deviceCopy'
 import { trackWrite } from '../lib/leaveGuards'
 import { rememberedMember } from '../lib/offlineStart'
@@ -218,18 +222,28 @@ function copyReader(): string | null {
 async function fromCopy(address: string | null, screen: number): Promise<unknown> {
   const who = copyReader()
   if (!address || !who) return null
-  const record = await readCopy(who, address).catch(() => null)
-  if (!record) {
-    noteMissed(address, screen)
-    return null
+  beginScreenRead(address, screen)
+  try {
+    const record = await readCopy(who, address).catch(() => null)
+    if (!record) {
+      noteMissed(address, screen)
+      return null
+    }
+    noteServed(record, screen)
+    return record.body
+  } finally {
+    endScreenRead(address, screen)
   }
-  noteServed(record, screen)
-  return record.body
 }
 
 function principalOf(body: unknown): string | null {
   const id = (body as { principal?: { userId?: unknown } } | null)?.principal?.userId
   return typeof id === 'string' ? id : null
+}
+
+function deviceCopiesOf(body: unknown): boolean {
+  const flag = (body as { settings?: { deviceCopies?: unknown } } | null)?.settings?.deviceCopies
+  return flag !== false
 }
 
 /** One authenticated JSON call; the per-app clients (meetings.ts, calendar.ts) build on it. */
@@ -255,10 +269,17 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     if (!address) return (await res.json()) as T
     const text = await res.text()
     const body = JSON.parse(text) as T
+    if (path === '/api/me') {
+      setCopiesAllowed(deviceCopiesOf(body))
+    }
     // Kept for the member the server says asked (the /api/me answer names them itself).
     const who = path === '/api/me' ? Promise.resolve(principalOf(body)) : copyOwnerSoon()
     void who.then((w) => (w ? keepCopy(w, address, text, epoch) : undefined)).catch(() => {})
     return body
+  }
+  if (address && (res.status === 403 || res.status === 404)) {
+    const who = copyOwner()
+    if (who) void forgetCopy(who, address).catch(() => {})
   }
   if (address && GATEWAY_STATUSES.has(res.status) && !isJson(res)) {
     // The server itself didn't answer (a proxy did): as good as offline.

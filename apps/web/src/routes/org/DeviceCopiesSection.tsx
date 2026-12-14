@@ -11,7 +11,7 @@ import { useSession } from '../../state/session'
  * each device's copy the next time the app starts there. Saved on its own and live at once.
  */
 export function DeviceCopiesSection() {
-  const { me } = useSession()
+  const { me, setDeviceCopies } = useSession()
   const [on, setOn] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -22,6 +22,7 @@ export function DeviceCopiesSection() {
     try {
       const saved = (await sharesApi.setDeviceCopies(next)).deviceCopies
       setOn(saved)
+      setDeviceCopies(saved)
       setCopiesAllowed(saved)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Couldn’t save')

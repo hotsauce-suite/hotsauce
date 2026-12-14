@@ -51,8 +51,10 @@ export async function warmReads(now = new Date()): Promise<Read[]> {
     () => linksApi.tags(),
     () => todayApi.get(now),
     () => todayApi.layout(),
+    () => meetingsApi.folders(),
   ]
   const me = await api.me()
+  if (me.settings.deviceCopies === false) return []
   for (const space of me.spaces) reads.push(() => api.tree(space.name, DOCS_ROOT))
 
   const at = now.getTime()
@@ -107,9 +109,10 @@ export async function warmDeviceCopy(opts: { pauseMs?: number } = {}): Promise<n
 async function warmAll(pause: number): Promise<number> {
   let made = 0
   for (const read of await warmReads()) {
-    if (made >= WARM_MAX_READS || !isOnline() || !copyOwner()) break
+    if (made >= WARM_MAX_READS || !isOnline() || !copyOwner() || !copiesAllowed()) break
     // Never alongside a save: wait for it to be answered.
     while (writesInFlight()) await new Promise((r) => setTimeout(r, 250))
+    if (!copiesAllowed() || !copyOwner()) break
     made += 1
     await read().catch(() => {})
     if (pause > 0) await new Promise((r) => setTimeout(r, pause))

@@ -17,6 +17,7 @@ import {
   askToKeepStorage,
   isFromDevice,
   keepOnly,
+  pruneSpaces,
   setCopiesAllowed,
   setCopyOwner,
 } from '../lib/deviceCopy'
@@ -41,6 +42,8 @@ export interface Session {
   me: Me | null
   /** Their profile photo changed here: show it at once, without asking the server again. */
   setPhoto: (photo: string | null) => void
+  /** Keeps `me.settings.deviceCopies` in sync across settings tabs after an admin toggles it. */
+  setDeviceCopies: (on: boolean) => void
   spaces: Space[]
   /** The space shown in the sidebar. */
   space: string
@@ -113,6 +116,10 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
           setCopiesAllowed(next.settings.deviceCopies !== false)
           setCopyOwner(next.principal.userId)
           void keepOnly(next.principal.userId)
+          void pruneSpaces(
+            next.principal.userId,
+            next.spaces.map((s) => s.name),
+          )
           askToKeepStorage()
           setMe(next)
           // What an offline start opens as (lib/offlineStart): id, name, email, workspace only.
@@ -240,6 +247,11 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
   const setPhoto = useCallback((photo: string | null) => {
     setMe((current) => (current ? { ...current, photo } : current))
   }, [])
+  const setDeviceCopies = useCallback((deviceCopies: boolean) => {
+    setMe((current) =>
+      current ? { ...current, settings: { ...current.settings, deviceCopies } } : current,
+    )
+  }, [])
   // Wherever this member is shown among others (comments, People), their own change shows at once.
   const myEmail = me?.principal.email
   const myPhoto = me?.photo
@@ -252,6 +264,7 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
     () => ({
       me,
       setPhoto,
+      setDeviceCopies,
       spaces,
       space: visibleSpace,
       setSpace,
@@ -270,6 +283,7 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
     [
       me,
       setPhoto,
+      setDeviceCopies,
       spaces,
       visibleSpace,
       setSpace,
