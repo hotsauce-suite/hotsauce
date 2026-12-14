@@ -1,7 +1,7 @@
 # Stay signed in
 
 ## Status
-Done (2026-12-14). A member of Haven had to sign in again through the browser nearly every time
+Built (2026-12-14, PR #339); done once released and the Mac app is seen staying signed in. A member of Haven had to sign in again through the browser nearly every time
 they opened the Mac app.
 
 ## Why it happened
@@ -25,3 +25,5 @@ until the next sign-in.
   token is refused too".
 - **R4** The live-sync socket, refused, reconnects once with a fresh token before it gives up.
   Test: `api/client.test.ts` "reconnects once with a fresh token when its token is refused".
+- **R5** Calls refused at the same moment share one fresh token. Test: "shares one fresh token
+  between calls refused together".

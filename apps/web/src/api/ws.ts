@@ -64,6 +64,7 @@ export class HotsauceSocket {
 
   stop(): void {
     this.stopped = true
+    this.freshAuth = false
     if (typeof window !== 'undefined') window.removeEventListener('online', this.onWake)
     if (typeof document !== 'undefined')
       document.removeEventListener('visibilitychange', this.onWake)
@@ -109,7 +110,6 @@ export class HotsauceSocket {
       // fresh one. Refused again, it won't succeed on retry; wait until sign-in restarts it.
       if (event.code === AUTH_FAILED_CLOSE_CODE) {
         if (this.freshAuth) {
-          this.freshAuth = false
           this.stop()
           return
         }

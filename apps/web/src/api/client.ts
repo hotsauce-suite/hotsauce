@@ -127,10 +127,22 @@ interface RequestOptions {
 /** What a proxy in front of the server answers while it's down or restarting. */
 const GATEWAY_STATUSES = new Set([502, 503, 504, 530])
 
+/**
+ * One fresh token for every call refused at the same time: after a Mac wakes, each poller is
+ * refused at once, and one new token serves them all instead of a burst of requests to Clerk.
+ */
+let freshPending: Promise<Record<string, string>> | null = null
+function freshHeaders(): Promise<Record<string, string>> {
+  freshPending ??= Promise.resolve(authHeaders({ fresh: true })).finally(() => {
+    freshPending = null
+  })
+  return freshPending
+}
+
 async function send(path: string, opts: RequestOptions, fresh = false): Promise<Response> {
   let signed: Record<string, string>
   try {
-    signed = await authHeaders(fresh ? { fresh } : undefined)
+    signed = await (fresh ? freshHeaders() : authHeaders())
   } catch (err) {
     // The sign-in service couldn't give a token (it can't be reached): as good as offline.
     reportUnreachable()

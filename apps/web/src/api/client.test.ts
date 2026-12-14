@@ -72,6 +72,19 @@ describe('api client', () => {
     expect(headers).toHaveBeenCalledTimes(2)
   })
 
+  it('shares one fresh token between calls refused together', async () => {
+    const onUnauthorized = vi.fn()
+    setUnauthorizedHandler(onUnauthorized)
+    const headers = vi.fn(async (opts?: { fresh?: boolean }) => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      return opts?.fresh ? { 'x-hearth-dev-user': 'ada@example.test' } : {}
+    })
+    setAuthHeaders(headers)
+    await Promise.all([api.me(), api.me(), api.me()])
+    expect(headers.mock.calls.filter(([opts]) => opts?.fresh).length).toBe(1)
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
   it('sends a refused write again with its body', async () => {
     const onUnauthorized = vi.fn()
     setUnauthorizedHandler(onUnauthorized)
