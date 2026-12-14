@@ -53,13 +53,16 @@ export function ClerkAuthProvider({ children }: { children: ReactNode }) {
 function ClerkBridge({ children }: { children: ReactNode }) {
   const { isLoaded, isSignedIn, getToken, signOut } = useAuth()
   const { signIn, setActive } = useSignIn()
-  // getToken refreshes the short-lived session token as needed; ask on every request.
-  setAuthHeaders(async (): Promise<Record<string, string>> => {
-    const token = await getToken()
+  // getToken refreshes the short-lived session token as needed; ask on every request. `fresh`:
+  // the server refused the last one, so mint a new one rather than trust the cache.
+  setAuthHeaders(async (opts): Promise<Record<string, string>> => {
+    const token = await getToken(opts?.fresh ? { skipCache: true } : undefined)
     return token ? { Authorization: `Bearer ${token}` } : {}
   })
-  // Clerk says signed in but the server refuses the session (it expired, or it belongs to another
-  // address of this site): sign out, which lands on the sign-in page, instead of showing errors.
+  // Clerk says signed in but the server refuses even a freshly minted token (the session ended, or
+  // it belongs to another address of this site): sign out, which lands on the sign-in page,
+  // instead of showing errors. A single stale token is retried first (api/client sendSigned), so
+  // a Mac waking from sleep never loses its sign-in over one refused request.
   // Sign out was pressed while offline: end the session before anything opens as them.
   const [owedSignOut, setOwedSignOut] = useState(signOutPending)
   useEffect(() => {

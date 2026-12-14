@@ -398,7 +398,7 @@ export async function checkAddress(o: CheckInputs): Promise<AddressCheckResult> 
     id: 'after',
     state: 'manual',
     title: 'After switching',
-    detail: `The old address keeps forwarding, and the Mac app, browser extensions and AI tools carry on. Everyone signs in once more. Point any uptime monitors at ${url}/api/health and ${url}/api/health/backup.`,
+    detail: `The old address keeps forwarding, and the Mac app, browser extensions and tools using a Hotsauce token carry on. AI tools connected by signing in (Claude, ChatGPT, chat apps and the like) must be added again with ${url}/mcp: they won't sign in at the old address. Everyone signs in once more. Point any uptime monitors at ${url}/api/health and ${url}/api/health/backup.`,
   })
 
   const must = checks.filter((c) => c.id === 'address' || c.id === 'reaches')

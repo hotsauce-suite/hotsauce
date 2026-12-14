@@ -1,6 +1,54 @@
 {
   "releases": [
     {
+      "version": "0.107.7",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Added a centralized server cryptography module with versioned AES-256-GCM envelopes, key rotation support, and a lint rule preventing direct `node:crypto` imports in new server code."
+        }
+      ]
+    },
+    {
+      "version": "0.107.6",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "The welcome tour points at Needs you on Today, and its notes mention grouped All apps, search by meaning, Ask's how-to answers and (on the Mac) Write it out."
+        },
+        {
+          "text": "Hotsauce 101 says Ask answers \"how do I…?\" questions."
+        }
+      ]
+    },
+    {
+      "version": "0.107.5",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Hotsauce no longer signs you out after one refused request, so the Mac app and browser tabs stay signed in after the computer sleeps."
+        }
+      ]
+    },
+    {
+      "version": "0.107.4",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "After moving to a new address, Settings and the help page tell you to add AI tools that sign in (Claude, ChatGPT, chat apps) again with the new address followed by /mcp."
+        }
+      ]
+    },
+    {
+      "version": "0.107.3",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "The live transcript shows readable rows with a speaker and timestamp, even through a long stretch from one person."
+        }
+      ]
+    },
+    {
       "version": "0.107.0",
       "date": "2026-12-14",
       "notes": [
