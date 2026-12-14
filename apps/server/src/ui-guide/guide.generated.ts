@@ -890,7 +890,7 @@ export const GUIDE_FILES: GuideFileData[] = [
     sections: [
       {
         heading: 'Get the Mac app',
-        body: '1. Click your initials or photo at the bottom of the left bar → **Get the Mac app**, or open Settings → [Apps](/settings/apps).\n2. Open the download and drag Hotsauce into Applications. Sign in with Google when it asks.\n3. Allow what the setup window lists: microphone, Accessibility, Location and Notifications. Help → Check Permissions… opens it again; Help → Run Setup Again… starts over without signing you out.',
+        body: '1. Click your initials or photo at the bottom of the left bar → **Get the Mac app**, or open Settings → [Apps](/settings/apps).\n2. Open the download and drag Hotsauce into Applications. Sign in with Google when it asks: a small sign-in window opens over Hotsauce and closes itself once you press **Sign in to the Mac app**.\n3. Allow what the setup window lists: microphone, Accessibility, Location and Notifications. Help → Check Permissions… opens it again; Help → Run Setup Again… starts over without signing you out.',
       },
       {
         heading: 'The menu bar menus',

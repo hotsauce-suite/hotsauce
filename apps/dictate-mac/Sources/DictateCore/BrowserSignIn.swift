@@ -69,4 +69,27 @@ public struct BrowserSignIn: Sendable {
 
     /// How long a received ticket waits for the finish page to take it (Clerk's lasts 60 s).
     public static let ticketHandoff: TimeInterval = 60
+
+    /// The app's own sign-in window (docs/PLAN-mac-sign-in-window.md): the script bridge whose
+    /// presence tells the sign-in page this app opens one, so it offers "Sign in with Google".
+    public static let sheetHandlerName = "hotsauceSignInSheet"
+
+    /// How the app's sign-in window ended.
+    public enum SheetOutcome: Equatable, Sendable {
+        /// This sign-in's callback, in time: finish in the main window.
+        case ticket(String)
+        /// The member closed the window: nothing to say.
+        case closed
+        /// Anything else (another sign-in's callback, too late, an error): say it didn't finish.
+        case failed
+    }
+
+    /// What the sign-in window's ending means. The callback is checked exactly like one from the
+    /// browser (state and time), since the page in the window could be any page.
+    public func sheetOutcome(callback: URL?, closedByMember: Bool, now: Date = Date(), scheme: String = Brand.urlScheme) -> SheetOutcome {
+        if let callback {
+            return ticket(from: callback, now: now, scheme: scheme).map(SheetOutcome.ticket) ?? .failed
+        }
+        return closedByMember ? .closed : .failed
+    }
 }

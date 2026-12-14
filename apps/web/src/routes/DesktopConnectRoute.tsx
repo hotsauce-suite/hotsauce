@@ -33,8 +33,7 @@ export default function DesktopConnectRoute() {
     return (
       <DesktopPage title="Sign in to the Mac app">
         <p className="text-ink-soft">
-          This link didn’t come from the app. Open {product()} on your Mac and press Sign in with
-          your browser.
+          This link didn’t come from the app. Open {product()} on your Mac and press Sign in there.
         </p>
       </DesktopPage>
     )

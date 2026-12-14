@@ -27,3 +27,18 @@
 - Grep for `principal.email` compared with `===`, `!==` or `toLowerCase()`, and for `const me = principal.email`: those are the "is this them?" checks. Assignment and storage uses can stay.
 - Calendar attendees come from Google, so after a rename they carry the new address while everything Hotsauce wrote carries the old one. Meetings, briefings and prep all needed the list of addresses.
 - Integration tests can swap the authenticator: `createApp({ ...services, auth })` with a small fake that returns principals with several addresses.
+
+## Mac app: Apple's sign-in window instead of the browser (2026-12-14)
+
+- **Google blocks OAuth in an app's web view, not in `ASWebAuthenticationSession`.** The Safari
+  user agent trick in the suite window isn't enough on its own; the allowed way to keep sign-in
+  inside the app is Apple's sign-in window. The existing `/desktop/connect` → `hearth://` ticket
+  flow works in it unchanged: only how the app opens the URL and receives the callback changed.
+- **The callback no longer goes through macOS.** The session hands `hearth://auth/callback` straight
+  back, so the old residual risk (another app registering `hearth://`) is gone for this path. Still
+  check the state and time on it: the page in the window can be any page.
+- **Tell the page what the app can do with a bridge's presence.** A new script handler name
+  (`hotsauceSignInSheet`) lets the web page show the new wording only to apps that have the window,
+  while older apps keep "Sign in with your browser". Cheaper than comparing versions.
+- **No Swift toolchain in the cloud container.** Swift tests run only on the PR's `Mac app` check
+  (macos-latest); write the logic in `DictateCore` so it is tested there.
