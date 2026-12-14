@@ -18,20 +18,34 @@ final class SignInSheet: NSObject, ASWebAuthenticationPresentationContextProvidi
         super.init()
     }
 
-    /// Opens `url` in the sign-in window; `done` gets the callback, or nil and whether the member
-    /// closed the window. False when macOS wouldn't open it (the caller uses the browser).
-    func start(url: URL, callbackScheme: String, done: @escaping (_ callback: URL?, _ closedByMember: Bool) -> Void) -> Bool {
+    /// How the window ended, for `done`.
+    struct Ending {
+        var callback: URL?
+        /// The member closed the window.
+        var closedByMember = false
+        /// macOS had no window to attach it to: use the browser instead.
+        var couldNotShow = false
+    }
+
+    /// Opens `url` in the sign-in window; `done` gets how it ended. False when macOS wouldn't open
+    /// it (the caller uses the browser).
+    func start(url: URL, callbackScheme: String, done: @escaping (Ending) -> Void) -> Bool {
         session?.cancel()
         generation += 1
         let mine = generation
         let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { [weak self] callback, error in
-            let closed = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
+            let code = (error as? ASWebAuthenticationSessionError)?.code
+            let ending = Ending(
+                callback: callback,
+                closedByMember: code == .canceledLogin,
+                couldNotShow: code == .presentationContextInvalid || code == .presentationContextNotProvided
+            )
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     // An earlier window cancelled by a newer start: the newer one decides.
                     guard let self, self.generation == mine else { return }
                     self.session = nil
-                    done(callback, closed)
+                    done(ending)
                 }
             }
         }

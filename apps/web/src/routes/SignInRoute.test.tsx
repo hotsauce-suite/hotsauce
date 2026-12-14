@@ -42,10 +42,12 @@ describe('sign-in in the Mac app', () => {
       hearthSignIn: { postMessage: browser },
     })
     renderSignIn()
-    await userEvent.click(await screen.findByRole('button', { name: 'Sign in with Google' }))
+    const button = await screen.findByRole('button', { name: 'Sign in with Google' })
+    expect(screen.getByText(/small sign-in window/i)).toBeInTheDocument()
+    expect(screen.queryByText(/browser/i)).not.toBeInTheDocument()
+    await userEvent.click(button)
     expect(sheet).toHaveBeenCalledWith('start')
     expect(browser).not.toHaveBeenCalled()
-    expect(screen.getByText(/sign-in window/i)).toBeInTheDocument()
     expect(screen.queryByText(/browser/i)).not.toBeInTheDocument()
   })
 

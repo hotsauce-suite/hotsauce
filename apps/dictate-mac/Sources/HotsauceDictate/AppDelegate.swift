@@ -1288,8 +1288,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ?? BrowserSignIn()
         guard let url = signIn.connectURL(server: server) else { return }
         browserSignIn = signIn
-        let opened = signInSheet.start(url: url, callbackScheme: Brand.urlScheme) { [weak self] callback, closed in
-            self?.finishSheetSignIn(signIn, callback: callback, closedByMember: closed)
+        // The window attaches to the front window: with none on screen (started from a menu, the
+        // app in the background), show the suite window first.
+        if NSApp.keyWindow?.isVisible != true { suite.show() }
+        let opened = signInSheet.start(url: url, callbackScheme: Brand.urlScheme) { [weak self] ending in
+            // Nowhere to show it after all: the browser, with the same sign-in (its callback
+            // comes back through the URL scheme and openAppLink).
+            if ending.couldNotShow { NSWorkspace.shared.open(url); return }
+            self?.finishSheetSignIn(signIn, callback: ending.callback, closedByMember: ending.closedByMember)
         }
         if !opened { NSWorkspace.shared.open(url) }
     }

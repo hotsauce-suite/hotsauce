@@ -142,7 +142,7 @@ function DesktopSignIn({ start, sheet }: { start: () => void; sheet: boolean }) 
   const [started, setStarted] = useState(false)
   const hint = sheet
     ? started
-      ? 'Finish in the sign-in window.'
+      ? 'Finish signing in in the window that opened.'
       : 'Opens a small sign-in window. If you’re already signed in, it’s one click.'
     : started
       ? 'Finish in your browser, then come back here.'

@@ -278,10 +278,10 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     /// The ticket from the browser, waiting for /desktop/finish to take it.
     private var pendingTicket: (ticket: String, received: Date)?
 
-    /// Finishes a browser sign-in: the suite's page that asks for the ticket and redeems it.
     /// The window the sign-in window attaches to.
     var signInAnchor: NSWindow { window }
 
+    /// Finishes a sign-in: the suite's page that asks for the ticket and redeems it.
     func finishSignIn(ticket: String) {
         guard let server = router?.server, let url = BrowserSignIn.finishURL(server: server) else { return }
         pendingTicket = (ticket, Date())

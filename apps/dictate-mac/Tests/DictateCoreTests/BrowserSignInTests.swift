@@ -38,10 +38,6 @@ import Testing
     @Test func theFinishPageCarriesNoTicket() {
         #expect(BrowserSignIn.finishURL(server: server)?.absoluteString == "https://office.example.com/desktop/finish")
     }
-}
-
-private extension String {
-    func repeated(_ n: Int) -> String { String(repeating: self, count: n) }
 
     // The app's own sign-in window (docs/PLAN-mac-sign-in-window.md, M2 and M3).
     @Test func theSignInWindowFinishesOnlyWithItsOwnCallback() {
@@ -63,4 +59,9 @@ private extension String {
     @Test func theSignInWindowsBridgeHasItsOwnName() {
         #expect(BrowserSignIn.sheetHandlerName == "hotsauceSignInSheet")
     }
+}
+
+private extension String {
+    func repeated(_ n: Int) -> String { String(repeating: self, count: n) }
+
 }
