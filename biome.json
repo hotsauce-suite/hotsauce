@@ -18,5 +18,58 @@
   "linter": { "enabled": true, "rules": { "recommended": true } },
   "javascript": {
     "formatter": { "quoteStyle": "single", "semicolons": "asNeeded", "trailingCommas": "all" }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "apps/server/src/**/*.ts",
+        "!apps/server/src/crypto/**",
+        "!apps/server/src/**/*.test.ts",
+        "!apps/server/src/account/store.ts",
+        "!apps/server/src/api/org.ts",
+        "!apps/server/src/auth/identities.ts",
+        "!apps/server/src/brief/service.ts",
+        "!apps/server/src/briefcast/service.ts",
+        "!apps/server/src/briefcast/store.ts",
+        "!apps/server/src/chat/claude.ts",
+        "!apps/server/src/clips/service.ts",
+        "!apps/server/src/dictation/store.ts",
+        "!apps/server/src/embed/model.ts",
+        "!apps/server/src/feedback/screenshots.ts",
+        "!apps/server/src/feedback/service.ts",
+        "!apps/server/src/files/service.ts",
+        "!apps/server/src/forms/rooms.ts",
+        "!apps/server/src/forms/service.ts",
+        "!apps/server/src/hosts/shared.ts",
+        "!apps/server/src/index/passages.ts",
+        "!apps/server/src/meetings/enhance/note.ts",
+        "!apps/server/src/oauth/store.ts",
+        "!apps/server/src/org/store.ts",
+        "!apps/server/src/scheduling/service.ts",
+        "!apps/server/src/shares/service.ts",
+        "!apps/server/src/sign/helpers.ts",
+        "!apps/server/src/sign/service.ts",
+        "!apps/server/src/state/mirror.ts",
+        "!apps/server/src/tasks/service.ts",
+        "!apps/server/src/tasks/todoist.ts",
+        "!apps/server/src/tokens/store.ts",
+        "!apps/server/src/ui-guide/teamCopy.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:crypto": "Import cryptographic primitives from apps/server/src/crypto instead of node:crypto directly.",
+                  "crypto": "Import cryptographic primitives from apps/server/src/crypto instead of crypto directly."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
