@@ -12,7 +12,7 @@ Click Check-ins in the left bar, or press {key:go.checkins}. It opens [Check-ins
 
 ## Answer a check-in
 
-Open it, type your answer and press Post answer (or {key:checkins.post}). The Dictate button lets you say it instead.
+Open it, type your answer and press Post answer (or {key:checkins.post}). The Dictate button lets you say it instead: the box glows orange while it listens, press Dictate again (or Space) to add the words.
 
 To write it from a few points, jot them in the box and press **Write it out**: they become a full answer in your own voice, with **Undo** to get your points back. Nothing is posted until you press Post answer.
 
