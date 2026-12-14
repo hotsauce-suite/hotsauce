@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.107.3",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "The live transcript shows readable rows with a speaker and timestamp, even through a long stretch from one person."
+        }
+      ]
+    },
+    {
       "version": "0.107.0",
       "date": "2026-12-14",
       "notes": [
