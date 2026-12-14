@@ -186,6 +186,61 @@ describe('Meeting note page', () => {
     expect(within(panel).queryByRole('button', { name: 'Me' })).toBeNull()
   })
 
+  it('refreshes a stale transcript and keeps the typed name for an explicit retry', async () => {
+    const path = await acmeKickoff()
+    const space = mockApi().repo.space('ada')
+    const note = space.files.get(path) ?? ''
+    const transcriptPath = path.replace(/[^/]+$/, /^transcript: (.*)$/m.exec(note)?.[1] ?? '')
+    const original = (space.files.get(transcriptPath) ?? '').replaceAll(
+      '**Them:**',
+      '**Speaker 1:**',
+    )
+    space.commit(new Map([[transcriptPath, original]]), PRIYA, 'diarized')
+    const sent: string[] = []
+    server.use(
+      http.post('/api/meetings/speakers', async ({ request }) => {
+        const body = (await request.json()) as { transcriptBlobOid: string }
+        sent.push(body.transcriptBlobOid)
+        if (sent.length === 1) {
+          space.commit(
+            new Map([[transcriptPath, original.replace('Sure.', 'Updated words.')]]),
+            PRIYA,
+            'cleanup',
+          )
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'conflict',
+                message: 'The transcript changed since you looked; try again',
+              },
+            },
+            { status: 409 },
+          )
+        }
+        space.commit(
+          new Map([[transcriptPath, original.replaceAll('**Speaker 1:**', '**Sam:**')]]),
+          PRIYA,
+          'named',
+        )
+        return HttpResponse.json({ transcriptPath, renamed: { 'Speaker 1': 'Sam' } })
+      }),
+    )
+    renderApp(`/meetings/ada/${path}`)
+    const panel = within(await screen.findByTestId('transcript-panel'))
+    await userEvent.click(
+      (await panel.findAllByRole('button', { name: 'Speaker 1' }))[0] as HTMLElement,
+    )
+    await userEvent.type(panel.getByLabelText('Name'), 'Sam')
+    await userEvent.click(panel.getByRole('button', { name: 'Save' }))
+    expect(await panel.findByText(/Updated words/)).toBeInTheDocument()
+    expect(panel.getByLabelText('Name')).toHaveValue('Sam')
+    expect(sent).toHaveLength(1)
+    await userEvent.click(panel.getByRole('button', { name: 'Save' }))
+    expect((await panel.findAllByRole('button', { name: 'Sam' })).length).toBeGreaterThan(0)
+    expect(sent[1]).toMatch(/^[0-9a-f]{40}$/)
+    expect(sent[1]).not.toEqual(sent[0])
+  })
+
   it('says there is no transcript when the frontmatter names none', async () => {
     const path = await acmeKickoff()
     const space = mockApi().repo.space('ada')
