@@ -339,6 +339,36 @@ export function rotate(
 }
 
 /**
+ * Decrypt legacy unversioned AES-256-GCM records (pre-Slice-2 `org/secrets.json` format, no AAD).
+ * Do not use for new data; migrate callers via `encrypt()` / `decrypt()`.
+ */
+export function decryptLegacyAes256Gcm(
+  key: Uint8Array,
+  iv: Uint8Array,
+  tag: Uint8Array,
+  ciphertext: Uint8Array,
+): Buffer {
+  if (key.byteLength !== AEAD_KEY_BYTES) {
+    throw new CryptoError('INVALID_ARGUMENT', `Legacy key must be ${AEAD_KEY_BYTES} bytes`)
+  }
+  if (iv.byteLength !== AEAD_IV_BYTES) {
+    throw new CryptoError('INVALID_ENVELOPE', 'Invalid legacy IV length')
+  }
+  if (tag.byteLength !== AEAD_TAG_BYTES) {
+    throw new CryptoError('INVALID_ENVELOPE', 'Invalid legacy auth tag length')
+  }
+  try {
+    const decipher = createDecipheriv(AEAD_ALGORITHM, Buffer.from(key), Buffer.from(iv), {
+      authTagLength: AEAD_TAG_BYTES,
+    })
+    decipher.setAuthTag(Buffer.from(tag))
+    return Buffer.concat([decipher.update(Buffer.from(ciphertext)), decipher.final()])
+  } catch (err) {
+    throw new CryptoError('DECRYPT_FAILED', 'Legacy AES-256-GCM decryption failed', { cause: err })
+  }
+}
+
+/**
  * Create a compact versioned, key-ID-tagged HMAC-SHA256 token:
  * `v1.hs256.<kid>.<payload_b64url>.<mac_b64url>`
  */
