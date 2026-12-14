@@ -21,29 +21,25 @@ function pickMimeType(): string | undefined {
  */
 type Phase = 'idle' | 'starting' | 'recording' | 'thinking'
 
-/** How long a microphone opened ahead of a press (pointer on the button) stays open unused (R3). */
-export const WARM_MIC_MS = 8000
+/** How long a microphone opened ahead of a press stays open after the pointer or focus leaves (R3). */
+export const WARM_MIC_MS = 1500
 
 /** What the box being dictated into shows for each phase (R2): the same warm glow as the Mac app. */
-export function glowFor(phase: Phase): 'listening' | 'thinking' | null {
-  if (phase === 'starting' || phase === 'recording') return 'listening'
+export function glowFor(phase: Phase): 'opening' | 'listening' | 'thinking' | null {
+  if (phase === 'starting') return 'opening'
+  if (phase === 'recording') return 'listening'
   if (phase === 'thinking') return 'thinking'
   return null
 }
 
 /**
- * Whether the microphone may be opened before the press, without a prompt (R3): in the Mac app,
- * which grants its own pages the mic, or in a browser where this site already has it. Never asks.
+ * Whether the microphone may be opened before the press (R3): only in the Mac app, where opening
+ * it is slow and the app grants its own pages the mic, so no prompt can appear. Browsers open it
+ * quickly on the press, and never light their mic for a pointer passing by.
  */
-async function mayWarmMic(): Promise<boolean> {
+function mayWarmMic(): boolean {
   const w = window as unknown as { webkit?: { messageHandlers?: Record<string, unknown> } }
-  if (w.webkit?.messageHandlers?.hotsauceMacSettings) return true
-  try {
-    const status = await navigator.permissions?.query({ name: 'microphone' as PermissionName })
-    return status?.state === 'granted'
-  } catch {
-    return false
-  }
+  return Boolean(w.webkit?.messageHandlers?.hotsauceMacSettings)
 }
 
 /** Lets go of a microphone opened ahead of a press that never came. */
@@ -60,7 +56,13 @@ function releaseWarm(
   })
 }
 
-const live = (media: MediaStream) => media.getTracks().every((t) => t.readyState !== 'ended')
+const live = (media: MediaStream) => {
+  const tracks = media.getTracks()
+  return tracks.length > 0 && tracks.every((t) => t.readyState !== 'ended')
+}
+const letGo = (media: MediaStream | null | undefined) => {
+  for (const t of media?.getTracks() ?? []) t.stop()
+}
 
 /** How long the mic may hear nothing before the page says so (docs/PLAN-dictate-send-and-sounds.md, R7). */
 export const SILENT_MIC_MS = 2500
@@ -124,6 +126,8 @@ export function DictateButton({
     sendKey: 'space',
     sounds: 'soft',
   })
+  // Redraws the label once the member's choices arrive (the send key's name is on it).
+  const [, choicesArrived] = useState(0)
   const sent = useRef(false)
   const meter = useRef<{ close: () => void } | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
@@ -134,8 +138,9 @@ export function DictateButton({
   // A microphone opened ahead of the press, and when it's let go if no press comes (R3).
   const warm = useRef<Promise<MediaStream | null> | null>(null)
   const warmTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // A second press while the microphone is still opening: it closes as soon as it opens.
-  const cancelled = useRef(false)
+  // Each press that starts a dictation gets a number; a cancel or a newer press moves it on, and a
+  // microphone that opens for an older number is let go untouched.
+  const attempt = useRef(0)
   // A reload or closing the tab would cut the recording, or the upload of it.
   useLeaveGuard(phase !== 'idle')
 
@@ -149,8 +154,12 @@ export function DictateButton({
     }
   }, [glow, phase])
 
+  // Asked for when the button appears, so the press never waits on them (R4).
   useEffect(() => {
-    void memberChoices()
+    void memberChoices().then((p) => {
+      prefs.current = p
+      if (!gone.current) choicesArrived((n) => n + 1)
+    })
   }, [])
 
   useEffect(() => {
@@ -167,34 +176,47 @@ export function DictateButton({
     }
   }, [])
 
-  const letWarmGo = () => releaseWarm(warm, warmTimer)
-
-  /** Opens the microphone as the pointer reaches the button, so the press starts at once (R3). */
-  const warmUp = () => {
-    if (phase !== 'idle' || !navigator.mediaDevices?.getUserMedia) return
-    if (warm.current) {
-      // Still on the button: keep it open a while longer.
-      if (warmTimer.current) clearTimeout(warmTimer.current)
-      warmTimer.current = setTimeout(letWarmGo, WARM_MIC_MS)
-      return
+  // A hidden page lets a warm microphone go at once.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') releaseWarm(warm, warmTimer)
     }
-    warm.current = mayWarmMic().then((ok) =>
-      ok
-        ? navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null)
-        : Promise.resolve(null),
-    )
-    warmTimer.current = setTimeout(letWarmGo, WARM_MIC_MS)
-  }
+    document.addEventListener('visibilitychange', onHide)
+    return () => document.removeEventListener('visibilitychange', onHide)
+  }, [])
 
-  /** The warm microphone if there is a live one, handed over (no longer let go on a timer). */
-  async function takeWarm(): Promise<MediaStream | null> {
-    const opened = warm.current
-    if (!opened) return null
-    warm.current = null
+  /** Opens the microphone as the pointer or focus reaches the button, so the press starts at once (R3). */
+  const warmUp = (e?: { pointerType?: string }) => {
+    if (e?.pointerType === 'touch') return
+    if (phase !== 'idle' || !navigator.mediaDevices?.getUserMedia || !mayWarmMic()) return
+    // Back on the button before it was let go: keep it.
     if (warmTimer.current) clearTimeout(warmTimer.current)
     warmTimer.current = null
-    const media = await opened
-    return media && live(media) ? media : null
+    warm.current ??= navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null)
+  }
+
+  /** The pointer or focus left without a press: let the warm microphone go shortly. */
+  const coolDown = () => {
+    if (!warm.current) return
+    if (warmTimer.current) clearTimeout(warmTimer.current)
+    warmTimer.current = setTimeout(() => releaseWarm(warm, warmTimer), WARM_MIC_MS)
+  }
+
+  /**
+   * The microphone for a press: the warm one if it is live, otherwise opened now, inside the
+   * press, so a browser ties it to the click.
+   */
+  function openMic(): Promise<MediaStream> {
+    const opened = warm.current
+    if (warmTimer.current) clearTimeout(warmTimer.current)
+    warmTimer.current = null
+    warm.current = null
+    if (!opened) return navigator.mediaDevices.getUserMedia({ audio: true })
+    return opened.then((media) => {
+      if (media && live(media)) return media
+      letGo(media)
+      return navigator.mediaDevices.getUserMedia({ audio: true })
+    })
   }
 
   const start = async () => {
@@ -202,32 +224,30 @@ export function DictateButton({
       onError('This browser can’t record. Type your answer instead.')
       return
     }
-    // Answered at once: the button and the box show listening while the mic opens (R1).
+    // Answered at once: the button and the box show the mic opening (R1).
+    const id = ++attempt.current
+    const current = () => !gone.current && id === attempt.current
     setPhase('starting')
     setNotice(null)
     sent.current = false
-    cancelled.current = false
-    // Never waited on: the member's choices were asked for when the button appeared (R4).
-    void memberChoices().then((p) => {
-      prefs.current = p
-    })
+    let media: MediaStream | null = null
     try {
-      const media =
-        (await takeWarm()) ?? (await navigator.mediaDevices.getUserMedia({ audio: true }))
-      stream.current = media
-      if (gone.current || cancelled.current) {
-        for (const t of media.getTracks()) t.stop()
-        if (!gone.current) setPhase('idle')
+      media = await openMic()
+      if (!current()) {
+        // Cancelled, or the button went away, while it opened.
+        letGo(media)
         return
       }
+      stream.current = media
       const mimeType = pickMimeType()
       const rec = new MediaRecorder(media, mimeType ? { mimeType } : undefined)
       const chunks: Blob[] = []
       rec.ondataavailable = (e) => {
         if (e.data.size > 0) chunks.push(e.data)
       }
+      const opened = media
       rec.onstop = async () => {
-        for (const t of media.getTracks()) t.stop()
+        letGo(opened)
         meter.current?.close()
         meter.current = null
         if (timer.current) clearTimeout(timer.current)
@@ -265,8 +285,8 @@ export function DictateButton({
     } catch {
       // A microphone that opened before the recorder failed is let go, so nothing (the background
       // music, the browser's mic light) thinks it's still recording.
-      if (recorder.current?.state !== 'recording')
-        for (const t of stream.current?.getTracks() ?? []) t.stop()
+      if (recorder.current?.state !== 'recording' || stream.current !== media) letGo(media)
+      if (!current()) return
       onError('Couldn’t use the microphone. Allow it in the browser and try again.')
       setPhase('idle')
     }
@@ -279,19 +299,20 @@ export function DictateButton({
   const press = () => {
     if (phase === 'recording') stop()
     else if (phase === 'starting') {
-      cancelled.current = true
+      attempt.current++
       setPhase('idle')
     } else if (phase === 'idle') void start()
   }
 
   // The send key ends the dictation and adds the words, never submitting anything (R5).
+  // While the mic opens the key does nothing, rather than pressing the focused button (a cancel).
   useEffect(() => {
-    if (phase !== 'recording') return
+    if (phase !== 'recording' && phase !== 'starting') return
     const onKey = (e: KeyboardEvent) => {
       if (!isSendKey(prefs.current.sendKey, e)) return
       e.preventDefault()
       e.stopPropagation()
-      if (sent.current) return
+      if (phase === 'starting' || sent.current) return
       sent.current = true
       // Keep listening a moment: the key is usually pressed on the last word.
       sendTail.current = setTimeout(() => {
@@ -304,7 +325,7 @@ export function DictateButton({
 
   const label =
     phase === 'starting'
-      ? 'Listening…'
+      ? 'Opening the mic…'
       : phase === 'recording'
         ? prefs.current.sendKey === 'off'
           ? 'Stop and add the words'
@@ -318,7 +339,9 @@ export function DictateButton({
         type="button"
         onClick={press}
         onPointerEnter={warmUp}
-        onFocus={warmUp}
+        onPointerLeave={coolDown}
+        onFocus={() => warmUp()}
+        onBlur={coolDown}
         disabled={phase === 'thinking'}
         aria-pressed={phase === 'starting' || phase === 'recording'}
         data-testid={testId}

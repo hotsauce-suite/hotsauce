@@ -53,7 +53,7 @@ describe('the box’s glow (docs/PLAN-dictate-web-start.md, R2)', () => {
   it('listens from the press, pulses while writing up, and goes when done', async () => {
     const { glowFor } = await import('./DictateButton')
     expect(glowFor('idle')).toBeNull()
-    expect(glowFor('starting')).toBe('listening')
+    expect(glowFor('starting')).toBe('opening')
     expect(glowFor('recording')).toBe('listening')
     expect(glowFor('thinking')).toBe('thinking')
   })
