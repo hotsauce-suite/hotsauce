@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { api } from '../api/client'
+import { notesApi } from '../api/notes'
 import { tasksApi } from '../api/tasks'
 import { server } from '../test/mockServer'
 import {
@@ -10,6 +11,7 @@ import {
   clearServed,
   copiesAllowed,
   copyAddress,
+  copyEpoch,
   copySize,
   isFromDevice,
   isKept,
@@ -76,13 +78,25 @@ describe('what is kept (B1)', () => {
     expect(copyAddress('/api/today', { date: '2026-12-14', from: 'a', to: 'b' })).toBe(
       copyAddress('/api/today', { date: '2026-12-15', from: 'c', to: 'd' }),
     )
-    expect(copyAddress('/api/tasks', { status: 'open', due_before: 'x', mine: 'true' })).toBe(
-      copyAddress('/api/tasks', { status: 'open', due_before: 'y', mine: 'true' }),
+    // A date is kept as days from today: today's view matches tomorrow, other ranges stay apart.
+    const mon = new Date(2026, 11, 14)
+    const tue = new Date(2026, 11, 15)
+    expect(copyAddress('/api/tasks', { due_before: '2026-12-14', mine: 'true' }, mon)).toBe(
+      copyAddress('/api/tasks', { due_before: '2026-12-15', mine: 'true' }, tue),
     )
+    expect(copyAddress('/api/tasks', { due_before: '2026-12-14' }, mon)).not.toBe(
+      copyAddress('/api/tasks', { due_before: '2026-12-21' }, mon),
+    )
+    // Meetings' own from/to stay as they are; only Today's day window is collapsed.
+    expect(copyAddress('/api/meetings', { from: 'a' })).not.toBe(
+      copyAddress('/api/meetings', { from: 'b' }),
+    )
+    // A typed search is never kept.
+    expect(copyAddress('/api/tasks', { q: 'milk' })).toBeNull()
     // Different views stay apart: due before, due after, no project, everything open.
     const views = [
-      { mine: 'true', status: 'open', due_before: 'x' },
-      { mine: 'true', status: 'open', due_after: 'x' },
+      { mine: 'true', status: 'open', due_before: '2026-12-14' },
+      { mine: 'true', status: 'open', due_after: '2026-12-14' },
       { mine: 'true', status: 'open', project: '' },
       { mine: 'true', status: 'open' },
     ].map((q) => copyAddress('/api/tasks', q))
@@ -94,16 +108,16 @@ describe('what is kept (B1)', () => {
 
 describe('the store', () => {
   it('answers only the member it was kept for (B2)', async () => {
-    await keepCopy(ADA, '/api/notes', { notes: [1] })
+    await keepCopy(ADA, '/api/notes', JSON.stringify({ notes: [1] }))
     expect((await readCopy(ADA, '/api/notes'))?.body).toEqual({ notes: [1] })
     expect(await readCopy('user_bob', '/api/notes')).toBeNull()
   })
 
   it('drops the least recently used past the cap, and anything unused for 30 days (B5)', async () => {
     const t0 = 1_000_000
-    await keepCopy(ADA, '/api/notes', { a: 'x'.repeat(100) }, t0)
-    await keepCopy(ADA, '/api/tasks', { a: 'x'.repeat(100) }, t0 + 1)
-    await keepCopy(ADA, '/api/links', { a: 'x'.repeat(100) }, t0 + 2)
+    await keepCopy(ADA, '/api/notes', JSON.stringify({ a: 'x'.repeat(100) }), undefined, t0)
+    await keepCopy(ADA, '/api/tasks', JSON.stringify({ a: 'x'.repeat(100) }), undefined, t0 + 1)
+    await keepCopy(ADA, '/api/links', JSON.stringify({ a: 'x'.repeat(100) }), undefined, t0 + 2)
     await readCopy(ADA, '/api/notes', t0 + 3)
     await pruneCopies(t0 + 4, 250)
     expect(await readCopy(ADA, '/api/tasks', t0 + 5)).toBeNull()
@@ -113,8 +127,8 @@ describe('the store', () => {
   })
 
   it('wipes everything, and keeps only the member who signed in (B6)', async () => {
-    await keepCopy(ADA, '/api/notes', { n: 1 })
-    await keepCopy('user_bob', '/api/notes', { n: 2 })
+    await keepCopy(ADA, '/api/notes', JSON.stringify({ n: 1 }))
+    await keepCopy('user_bob', '/api/notes', JSON.stringify({ n: 2 }))
     await keepOnly(ADA)
     expect(await readCopy('user_bob', '/api/notes')).toBeNull()
     expect(await readCopy(ADA, '/api/notes')).not.toBeNull()
@@ -123,15 +137,15 @@ describe('the store', () => {
   })
 
   it('the organization switch stops keeping and wipes (B10)', async () => {
-    await keepCopy(ADA, '/api/notes', { n: 1 })
+    await keepCopy(ADA, '/api/notes', JSON.stringify({ n: 1 }))
     setCopiesAllowed(false)
     expect(copiesAllowed()).toBe(false)
     await settle()
     expect((await copySize()).items).toBe(0)
-    await keepCopy(ADA, '/api/notes', { n: 1 })
+    await keepCopy(ADA, '/api/notes', JSON.stringify({ n: 1 }))
     expect((await copySize()).items).toBe(0)
     setCopiesAllowed(true)
-    await keepCopy(ADA, '/api/notes', { n: 1 })
+    await keepCopy(ADA, '/api/notes', JSON.stringify({ n: 1 }))
     expect((await copySize()).items).toBe(1)
   })
 })
@@ -178,6 +192,35 @@ describe('the API client answers offline from the copy (B2)', () => {
     expect(offline.spaces).toEqual(me.spaces)
     expect(isFromDevice(offline)).toBe(true)
     expect(isFromDevice(me)).toBe(false)
+  })
+
+  it('never keeps an answer that arrives after a sign-out, even for the next member (B6)', async () => {
+    setCopyOwner(ADA)
+    let answer: (() => void) | null = null
+    server.use(
+      http.get(
+        '/api/notes',
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = () => resolve(HttpResponse.json({ notes: [{ title: 'Ada’s' }] }))
+          }),
+      ),
+    )
+    const pending = notesApi.list({ view: 'board' })
+    await settle()
+    setCopyOwner(null)
+    setCopyOwner('user_bob')
+    answer?.()
+    await pending
+    await settle()
+    expect((await copySize()).items).toBe(0)
+  })
+
+  it('a wipe while a keep is on its way isn’t undone by it', async () => {
+    const since = copyEpoch()
+    await wipeCopies()
+    await keepCopy(ADA, '/api/notes', JSON.stringify({ n: 1 }), since)
+    expect((await copySize()).items).toBe(0)
   })
 
   it('never answers another member’s copy', async () => {

@@ -173,10 +173,15 @@ function ShellLayout() {
   useEffect(() => onBackOnline(clearServed), [])
   const offlineHere = useOpenedOffline()
   const copies = useScreenCopies()
-  const openedOffline =
+  const nothingHere =
     offlineHere &&
     !opensOffline(location.pathname) &&
     (!opensFromCopy(location.pathname) || (copies.since === null && copies.missed > 0))
+  // Once a screen says "Not available offline yet" it stays so until you move on or the
+  // connection is back, so it isn't swapped in and out as its other reads finish.
+  const [emptyKey, setEmptyKey] = useState<string | null>(null)
+  if (nothingHere && emptyKey !== location.key) setEmptyKey(location.key)
+  const openedOffline = nothingHere || (offlineHere && emptyKey === location.key)
   // The voice notes page shows its own recording, and what any other meeting is doing.
   const onLivePage =
     live !== null &&

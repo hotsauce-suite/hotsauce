@@ -45,6 +45,14 @@ export function accountRoutes(deps: AppDeps) {
       throw new HotsauceError('forbidden', `You don't have access to the space "${space}"`)
     }
   }
+  // A settings file that doesn't read must not stop every member's app from starting.
+  const deviceCopiesAllowed = (): boolean => {
+    try {
+      return org.settings().deviceCopies
+    } catch {
+      return true
+    }
+  }
   return new Hono<AppEnv>()
     .get('/me', async (c) => {
       const principal = c.get('principal')
@@ -56,7 +64,7 @@ export function accountRoutes(deps: AppDeps) {
         settings: {
           idleCommitMs: config.IDLE_COMMIT_MS,
           // Whether this device may keep a copy for offline (docs/PLAN-offline.md, B10).
-          deviceCopies: org.settings().deviceCopies,
+          deviceCopies: deviceCopiesAllowed(),
         },
       })
     })

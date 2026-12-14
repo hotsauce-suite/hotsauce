@@ -30,6 +30,11 @@ export function trackWrite<T>(pending: Promise<T>): Promise<T> {
   })
 }
 
+/** Whether a save is on its way to the server right now. */
+export function writesInFlight(): boolean {
+  return writes > 0
+}
+
 export function leaveGuarded(): boolean {
   if (writes > 0) return true
   for (const check of guards) if (check()) return true

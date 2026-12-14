@@ -33,7 +33,7 @@ describe('warming the device copy (B4)', () => {
     expect(addresses).toEqual(
       expect.arrayContaining([
         '/api/tasks?mine=true&project=&status=open',
-        '/api/tasks?due_before=*&mine=true&status=open',
+        '/api/tasks?due_before=d%2B0&mine=true&status=open',
         '/api/notes?view=board',
         '/api/links?view=unread',
         '/api/today?date=*&from=*&to=*',

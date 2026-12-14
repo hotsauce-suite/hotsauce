@@ -2,12 +2,14 @@ import { product } from '../brand/product'
 import { reportReachable, reportUnreachable } from '../lib/connection'
 import {
   copyAddress,
+  copyEpoch,
   copyOwner,
   copyOwnerSoon,
   keepCopy,
   noteMissed,
   noteServed,
   readCopy,
+  screenGeneration,
 } from '../lib/deviceCopy'
 import { trackWrite } from '../lib/leaveGuards'
 import { rememberedMember } from '../lib/offlineStart'
@@ -185,15 +187,15 @@ function copyReader(): string | null {
 }
 
 /** A kept read the server couldn't answer: the device's copy, or null (docs/PLAN-offline.md, B2). */
-async function fromCopy(address: string | null): Promise<unknown> {
+async function fromCopy(address: string | null, screen: number): Promise<unknown> {
   const who = copyReader()
   if (!address || !who) return null
   const record = await readCopy(who, address).catch(() => null)
   if (!record) {
-    noteMissed()
+    noteMissed(address, screen)
     return null
   }
-  noteServed(record)
+  noteServed(record, screen)
   return record.body
 }
 
@@ -206,34 +208,33 @@ function principalOf(body: unknown): string | null {
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const isRead = (opts.method ?? 'GET') === 'GET'
   const address = isRead ? copyAddress(path, opts.query) : null
+  // Who and which screen the read belongs to, fixed now: a sign-out or a new screen meanwhile
+  // means its answer is neither kept nor counted for what comes after.
+  const epoch = copyEpoch()
+  const screen = screenGeneration()
   let res: Response
   try {
     res = await send(path, opts)
   } catch (err) {
     if (err instanceof HotsauceApiError && err.code === 'network') {
-      const kept = await fromCopy(address)
+      const kept = await fromCopy(address, screen)
       if (kept !== null) return kept as T
     }
     throw err
   }
   if (res.ok) {
     if (res.status === 204) return undefined as T
-    const body = (await res.json()) as T
-    if (address) {
-      // Kept for the member the server says asked (the /api/me answer names them itself).
-      try {
-        const copy = structuredClone(body)
-        const who = path === '/api/me' ? Promise.resolve(principalOf(body)) : copyOwnerSoon()
-        void who.then((w) => (w ? keepCopy(w, address, copy) : undefined)).catch(() => {})
-      } catch {
-        // Not cloneable: not kept.
-      }
-    }
+    if (!address) return (await res.json()) as T
+    const text = await res.text()
+    const body = JSON.parse(text) as T
+    // Kept for the member the server says asked (the /api/me answer names them itself).
+    const who = path === '/api/me' ? Promise.resolve(principalOf(body)) : copyOwnerSoon()
+    void who.then((w) => (w ? keepCopy(w, address, text, epoch) : undefined)).catch(() => {})
     return body
   }
   if (address && GATEWAY_STATUSES.has(res.status) && !isJson(res)) {
     // The server itself didn't answer (a proxy did): as good as offline.
-    const kept = await fromCopy(address)
+    const kept = await fromCopy(address, screen)
     if (kept !== null) return kept as T
   }
   if (res.status === 409 && opts.conflictIsResult) {
@@ -328,7 +329,10 @@ export const api = {
   search: (q: string, spaces: string[]) =>
     request<SearchResult[]>('/api/search', { query: { q, spaces: spaces.join(',') } }).catch(
       async (err: unknown) => {
-        if (!(err instanceof HotsauceApiError && err.code === 'network')) throw err
+        const unreachable =
+          err instanceof HotsauceApiError &&
+          (err.code === 'network' || GATEWAY_STATUSES.has(err.status))
+        if (!unreachable) throw err
         const { searchOnDevice } = await import('../lib/offlineSearch')
         return searchOnDevice(copyReader(), q, spaces)
       },
