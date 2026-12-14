@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.107.9",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Snow that has settled on panels now stays put while you scroll, instead of shaking up and down."
+        },
+        {
+          "text": "Hardened the in-app Google sign-in window against double-clicks, workspace switches, and stale external callbacks, and ensured the warmed Check-ins microphone always releases on window blur or timeout.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Fixed Settings → Workspace so clearing unlocked invited emails or workspace names doesn't restore pre-restart values on the next save."
+        }
+      ]
+    },
+    {
       "version": "0.107.7",
       "date": "2026-12-14",
       "notes": [
