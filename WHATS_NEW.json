@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.108.7",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "**Briefcast token & crypto hardening:** Briefcast podcast feed tokens are now verified against SHA-256 hashes and sealed at rest with AES-256-GCM (with seamless backward compatibility), and all server cryptography is centralized through `apps/server/src/crypto` with lint enforcement."
+        }
+      ]
+    },
+    {
       "version": "0.108.6",
       "date": "2026-12-14",
       "notes": [
