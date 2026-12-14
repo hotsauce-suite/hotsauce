@@ -21,7 +21,7 @@ import {
 import { showingDark, THEME_CHOSEN } from '../../lib/theme'
 import { softwareGraphics } from './gpu'
 import { flakeBudget } from './snowDrift'
-import { IDLE_MS, LEDGES, uncovered } from './snowLedges'
+import { followScroll, IDLE_MS, LEDGES, uncovered } from './snowLedges'
 import {
   brushOff,
   deposit,
@@ -280,6 +280,7 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
     let lastInput = performance.now()
     let broken = false
     let pointer: { x: number; t: number } | null = null
+    let scrolled = false
 
     const moving = () => {
       const p = props.current
@@ -622,6 +623,7 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       if (pending || frame) return
       pending = requestAnimationFrame(() => {
         pending = 0
+        scrolled = false
         try {
           measure()
           draw()
@@ -636,13 +638,35 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       if (!moving()) {
         lumps.length = 0
         puffs.length = 0
-        redraw()
+        // Coming to rest mid-scroll: draw the drifts where the panels are now, not a frame late.
+        if (scrolled) {
+          scrolled = false
+          try {
+            measure()
+            draw()
+          } catch {
+            stop()
+          }
+        } else redraw()
         return
       }
       frame = requestAnimationFrame(tick)
       const dt = (t - last) / 1000
-      if (dt < FRAME_S) return
+      if (dt < FRAME_S) {
+        // Between snow steps the flakes hold still, but the drifts follow the page every frame.
+        if (scrolled) {
+          scrolled = false
+          try {
+            measure()
+            draw()
+          } catch {
+            stop()
+          }
+        }
+        return
+      }
       last = t
+      scrolled = false
       try {
         measure()
         step(Math.min(dt, 2 * FRAME_S))
@@ -680,14 +704,10 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       start()
     }
 
-    let scrolling = 0
-    const scrolled = () => {
-      if (scrolling) return
-      scrolling = window.setTimeout(() => {
-        scrolling = 0
-        findLedges()
-        redraw()
-      }, 120)
+    // S16: a scroll moves the panels under the drifts, so the very next frame redraws them.
+    const onScroll = () => {
+      scrolled = true
+      redraw()
     }
     const resize = () => {
       size()
@@ -730,13 +750,12 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       update.current = () => {}
       cancelAnimationFrame(frame)
       cancelAnimationFrame(pending)
-      window.clearTimeout(scrolling)
+      unfollow()
       window.clearInterval(refind)
       window.removeEventListener('resize', resize)
       window.removeEventListener(THEME_CHOSEN, restyle)
       scheme?.removeEventListener('change', restyle)
       looks.disconnect()
-      window.removeEventListener('scroll', scrolled, { capture: true })
       for (const type of ['pointermove', 'keydown', 'wheel', 'touchstart'])
         window.removeEventListener(type, input)
       document.removeEventListener('visibilitychange', visible)
@@ -754,6 +773,7 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       fail.current()
     }
     let refind = 0
+    let unfollow = () => {}
     try {
       applyLook()
       size()
@@ -777,7 +797,10 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
       attributes: true,
       attributeFilter: ['data-theme', 'data-scheme'],
     })
-    window.addEventListener('scroll', scrolled, { capture: true, passive: true })
+    unfollow = followScroll(onScroll, () => {
+      findLedges()
+      redraw()
+    })
     for (const type of ['pointermove', 'keydown', 'wheel', 'touchstart'])
       window.addEventListener(type, input, { passive: true })
     document.addEventListener('visibilitychange', visible)
