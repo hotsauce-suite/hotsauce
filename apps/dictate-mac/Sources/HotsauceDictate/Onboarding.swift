@@ -451,7 +451,7 @@ private struct Header: View {
     private var lede: String {
         switch step {
         case .workspace: return "First, your team’s workspace."
-        case .signIn: return "Sign in with your Google account. Your browser opens to confirm it’s you, then brings you back here."
+        case .signIn: return "Sign in with your Google account. A small sign-in window opens over this one and closes itself when you’re done."
         case .dictate: return "Hold a key, speak, and the text lands wherever your cursor is."
         case .permissions: return "\(Brand.name) needs these on this Mac. This window opens each time the app starts until every one is on."
         case .done: return "\(Brand.name) is ready on this Mac. Go through these steps again any time from Settings → Run setup again, or check permissions from \(Brand.name) → Check Permissions…"
@@ -459,7 +459,7 @@ private struct Header: View {
     }
 }
 
-/// Sign in with Google, through the browser (R7).
+/// Sign in with Google, in the app's own sign-in window (R7, docs/PLAN-mac-sign-in-window.md).
 private struct SignInStep: View {
     @ObservedObject var model: OnboardingModel
 

@@ -5,7 +5,7 @@ import type { Health } from '../api/types'
 import { useAuthState } from '../auth/AuthContext'
 import { product } from '../brand/product'
 import { BrandMark } from '../components/BrandMark'
-import { desktopSignInBridge, safeReturnPath } from '../lib/desktop'
+import { desktopSignInBridge, desktopSignInSheet, safeReturnPath } from '../lib/desktop'
 
 const ClerkSignInButton = lazy(() =>
   import('../auth/clerkAuth').then((m) => ({ default: m.ClerkSignInButton })),
@@ -18,7 +18,8 @@ export default function SignInRoute() {
   const auth = useAuthState()
   const location = useLocation()
   const from = safeReturnPath((location.state as { from?: string } | null)?.from)
-  const desktop = desktopSignInBridge()
+  const sheet = desktopSignInSheet()
+  const desktop = sheet ?? desktopSignInBridge()
   const health = useRouteLoaderData('root') as Health | undefined
   const domain = health?.signInDomain
   if (auth.status === 'signed-in') return <Navigate to={from} replace />
@@ -53,7 +54,7 @@ export default function SignInRoute() {
             online.
           </p>
         ) : desktop ? (
-          <DesktopSignIn start={() => desktop.postMessage('start')} />
+          <DesktopSignIn start={() => desktop.postMessage('start')} sheet={sheet !== null} />
         ) : auth.mode === 'dev' ? (
           <DevSignInForm from={from} domain={domain} />
         ) : (
@@ -133,11 +134,19 @@ function DevSignInForm({ from, domain }: { from: string; domain: string | null |
 }
 
 /**
- * In the Mac app's window: Google won't sign in inside an app, so the app opens the member's
- * browser, where they're usually signed in already, and is handed a one-time ticket back.
+ * In the Mac app's window: Google won't sign in inside an app's web view. Newer apps open a small
+ * sign-in window of their own (docs/PLAN-mac-sign-in-window.md); older ones open the member's
+ * browser. Either way the app is handed a one-time ticket back.
  */
-function DesktopSignIn({ start }: { start: () => void }) {
+function DesktopSignIn({ start, sheet }: { start: () => void; sheet: boolean }) {
   const [started, setStarted] = useState(false)
+  const hint = sheet
+    ? started
+      ? 'Finish in the sign-in window.'
+      : 'Opens a small sign-in window. If you’re already signed in, it’s one click.'
+    : started
+      ? 'Finish in your browser, then come back here.'
+      : `Opens your browser. If you’re signed in to ${product()} there, it’s one click.`
   return (
     <div className="flex flex-col gap-3">
       <button
@@ -148,13 +157,9 @@ function DesktopSignIn({ start }: { start: () => void }) {
         }}
         className="rounded-lg bg-ember px-4 py-3 font-medium text-paper-raised shadow-sm hover:bg-ember-strong"
       >
-        Sign in with your browser
+        {sheet ? 'Sign in with Google' : 'Sign in with your browser'}
       </button>
-      <p className="text-sm text-ink-faint">
-        {started
-          ? 'Finish in your browser, then come back here.'
-          : `Opens your browser. If you’re signed in to ${product()} there, it’s one click.`}
-      </p>
+      <p className="text-sm text-ink-faint">{hint}</p>
     </div>
   )
 }

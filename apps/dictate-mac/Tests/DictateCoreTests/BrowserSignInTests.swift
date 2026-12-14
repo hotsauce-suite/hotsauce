@@ -42,4 +42,25 @@ import Testing
 
 private extension String {
     func repeated(_ n: Int) -> String { String(repeating: self, count: n) }
+
+    // The app's own sign-in window (docs/PLAN-mac-sign-in-window.md, M2 and M3).
+    @Test func theSignInWindowFinishesOnlyWithItsOwnCallback() {
+        let signIn = BrowserSignIn(state: "abc", started: started)
+        let good = URL(string: "hearth://auth/callback?state=abc&ticket=tkt_1.x")!
+        #expect(signIn.sheetOutcome(callback: good, closedByMember: false, now: started.addingTimeInterval(20)) == .ticket("tkt_1.x"))
+        // Another sign-in's state, or too late: not signed in, and the member is told.
+        let other = URL(string: "hearth://auth/callback?state=evil&ticket=tkt_1")!
+        #expect(signIn.sheetOutcome(callback: other, closedByMember: false, now: started) == .failed)
+        #expect(signIn.sheetOutcome(callback: good, closedByMember: false, now: started.addingTimeInterval(11 * 60)) == .failed)
+    }
+
+    @Test func closingTheSignInWindowSaysNothing() {
+        let signIn = BrowserSignIn(state: "abc", started: started)
+        #expect(signIn.sheetOutcome(callback: nil, closedByMember: true, now: started) == .closed)
+        #expect(signIn.sheetOutcome(callback: nil, closedByMember: false, now: started) == .failed)
+    }
+
+    @Test func theSignInWindowsBridgeHasItsOwnName() {
+        #expect(BrowserSignIn.sheetHandlerName == "hotsauceSignInSheet")
+    }
 }
