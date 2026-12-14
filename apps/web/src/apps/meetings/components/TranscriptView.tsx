@@ -205,7 +205,11 @@ export function TranscriptView({
       }}
       className="min-h-0 flex-1 overflow-y-auto px-3 pb-8 focus:outline-none md:px-6"
     >
-      <ol aria-live="polite" aria-label="Live transcript" className="mx-auto max-w-3xl divide-y divide-ash/50">
+      <ol
+        aria-live="polite"
+        aria-label="Live transcript"
+        className="mx-auto max-w-3xl divide-y divide-ash/50"
+      >
         {groups.length === 0 ? (
           <li className="py-6 text-sm text-ink-faint">
             The transcript appears here as people talk.
