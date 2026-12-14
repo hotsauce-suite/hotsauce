@@ -1,6 +1,8 @@
 # Seasonal touches
 
 ## Status
+Dec 14: Morgan reported the snow on panels jittering up and down while scrolling (thread "Fix snow
+jittering while scrolling"); fixed by S16.
 Winter set shipped in 0.84.0 (hotsauce #276, 2026-12-10); the Mac Dock snow cap (S9) in 0.84.1
 (#277). Realistic snow on three.js (S10 to S14) in progress, same thread ("Suggest seasonal design
 touches"): Morgan asked for snow that piles up on the curved edges, builds up and falls off, said
@@ -69,6 +71,13 @@ Small, quiet touches that make Hotsauce feel like it knows the time of year. Web
   eight shows in front of a panel, and a flake shows again just above a panel's top edge as it
   lands. Checked in a real browser (`Snow3D.tsx`; jsdom has no 3D).
 - **S15** On a light page the snow shows: flakes take a slate tint and are a little bigger, and drifts get a firm outline and a darker shadow; dark pages keep white snow. It follows a change of look while it snows. Needs you on Today is a ledge too. Test: `Snowfall.test.tsx` (S15).
+- **S16** Drifts stay on their panels while the page scrolls: the frame after any scroll draws
+  them where the panels are now, on Still and between snow steps too, in the flat and the 3D snow.
+  Before, they caught up only on the 30-a-second snow steps (every other frame at 60 Hz, every
+  fourth at 120 Hz) or, on Still, 120 ms after the scroll, so they shook. Tests:
+  `Snowfall.test.tsx` (S16), `snowLedges.test.ts` (followScroll); checked per frame in a real
+  browser during a smooth scroll (flat on Auto and Still, 3D on Still; 3D on Auto checked to keep
+  drawing in 3D through scrolling). Threaded scrolling can still put a busy page a frame ahead.
 
 ## Pieces
 - `apps/web/src/lib/seasons.ts`: dates, hemisphere, the stored choice and the look in effect.
