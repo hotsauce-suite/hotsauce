@@ -70,7 +70,7 @@ describe('grouping the live transcript (R1)', () => {
       seg('them', 'Speaker 2', 22_000, 'This is a later thought.'),
       seg('them', 'Speaker 2', 23_000, 'Still talking', false),
     ])
-    expect(groups.map(({ label, at, text, pending }) => ({ label, at, text, pending }))).toEqual([
+    expect(groups).toMatchObject([
       { label: 'Speaker 2', at: 1_000, text: phrase, pending: '' },
       { label: 'Speaker 2', at: 2_000, text: phrase, pending: '' },
       { label: 'Speaker 2', at: 22_000, text: 'This is a later thought.', pending: 'Still talking' },
