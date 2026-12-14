@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.108.6",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "**Private key sealing at rest:** Sign's PDF sealing private key and generated Web Push VAPID private keys are now encrypted at rest with AES-256-GCM using `HOTSAUCE_MASTER_KEY`, with automatic backward-compatible upgrade from existing files."
+        }
+      ]
+    },
+    {
       "version": "0.108.5",
       "date": "2026-12-14",
       "notes": [
