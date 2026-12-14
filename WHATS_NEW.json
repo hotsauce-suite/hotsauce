@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.108.5",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "**Backup encryption:** Nightly and manual backups can now be encrypted at the application level with authenticated chunked AES-256-GCM by setting `HOTSAUCE_BACKUP_KEY` (with `HOTSAUCE_BACKUP_PREVIOUS_KEYS` supported for key rotation), while restore continues to read legacy unencrypted archives."
+        }
+      ]
+    },
+    {
       "version": "0.108.4",
       "date": "2026-12-14",
       "notes": [
