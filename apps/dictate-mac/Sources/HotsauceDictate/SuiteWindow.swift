@@ -22,7 +22,7 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     var showMessage: (String) -> Void = { _ in }
     /// The app's own links (`hearth-dictate://connect`, `hearth://<path>`) found in the page.
     var handleAppLink: (URL) -> Void = { _ in }
-    /// The page wants to sign in: the app does it through the member's browser.
+    /// The page wants to sign in: the app does it in its own sign-in window, else the browser.
     var signInWithBrowser: () -> Void = {}
     /// The server answered from a new address (it moved): the app remembers the new one.
     var serverMoved: (_ from: URL, _ to: URL) -> Void = { _, _ in }
@@ -123,6 +123,9 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         configuration.userContentController.add(WeakScriptHandler(self), name: "hearthDownload")
         // The sign-in page's "Sign in with your browser" (apps/web/src/lib/desktop.ts).
         configuration.userContentController.add(WeakScriptHandler(self), name: "hearthSignIn")
+        // Its presence tells the page this app signs in in a window of its own ("Sign in with
+        // Google"); both start the same sign-in (docs/PLAN-mac-sign-in-window.md).
+        configuration.userContentController.add(WeakScriptHandler(self), name: BrowserSignIn.sheetHandlerName)
         // A Doc's Download as Word / PDF: the page hands over the file for the save window.
         configuration.userContentController.add(WeakScriptHandler(self), name: DocExport.saveHandlerName)
         // The background music's player tells the app what it's doing, for the menus (M9).
@@ -275,7 +278,10 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     /// The ticket from the browser, waiting for /desktop/finish to take it.
     private var pendingTicket: (ticket: String, received: Date)?
 
-    /// Finishes a browser sign-in: the suite's page that asks for the ticket and redeems it.
+    /// The window the sign-in window attaches to.
+    var signInAnchor: NSWindow { window }
+
+    /// Finishes a sign-in: the suite's page that asks for the ticket and redeems it.
     func finishSignIn(ticket: String) {
         guard let server = router?.server, let url = BrowserSignIn.finishURL(server: server) else { return }
         pendingTicket = (ticket, Date())
@@ -1044,7 +1050,7 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         // Only the suite's own page, not an iframe or a page elsewhere.
         guard message.frameInfo.isMainFrame, isSuiteFrame(message.frameInfo) else { return }
-        if message.name == "hearthSignIn" { return signInWithBrowser() }
+        if message.name == "hearthSignIn" || message.name == BrowserSignIn.sheetHandlerName { return signInWithBrowser() }
         if message.name == DocExport.saveHandlerName { return savePosted(message.body) }
         if message.name == MusicBridge.handlerName { return musicPosted(message.body) }
         if message.name == RecipesBridge.handlerName {

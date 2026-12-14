@@ -17,11 +17,13 @@ View → Show Transcript.
 
 - **Layout**: the switch replaces the side panel (one way to see the transcript). Notes stays the
   default view. The notepad keeps its text and cursor while hidden (it stays mounted).
-- **Labels**: the member's own track reads "<their name>'s mic" ("Your mic" without a name). The
-  call's side reads "Speaker 1", "Speaker 2"… when diarized, otherwise "Call audio".
-- **Groups**: consecutive segments from the same label form one group: label above, the group's
-  first time (m:ss, h:mm:ss past an hour) beside it, the text in one soft bubble. A partial
-  (words still arriving) shows faint, with animated dots.
+- **Labels**: the member's own track reads "<their name>'s mic" ("Your mic" without a name).
+  The call's side keeps the supplied speaker label (usually "Speaker 1", "Speaker 2"…) and shows
+  "Call audio" if no speaker was identified. Names added in the saved note aren't known live.
+- **Groups**: short consecutive lines from the same speaker share a row; long runs start another
+  timestamped row rather than becoming a wall of text. Like the saved transcript pane, the label
+  and time sit beside the words (above them on narrow screens). A partial (words still arriving)
+  shows faint, with animated dots.
 - **Copy** copies the transcript so far as plain text, one "label (m:ss): text" line per group.
 - **Find** filters to groups containing the words and highlights them; Esc in the Find box closes it.
 - **Focus** follows the view: Notes puts the cursor back in the notepad, Transcript focuses the transcript.
@@ -34,10 +36,10 @@ View → Show Transcript.
 
 ## Requirements
 
-1. R1 `groupSegments` merges consecutive same-label segments, keeps order, and a trailing partial
-   joins its speaker's group as the live tail. (unit, fast-check)
-2. R2 `speakerLabel`: me → "<name>'s mic"/"Your mic"; them "Speaker N" kept; anything else on
-   them → "Call audio". (unit)
+1. R1 `groupSegments` merges short consecutive same-speaker segments in order, breaks up long
+   runs, and shows a partial as the live tail. (unit, fast-check)
+2. R2 `speakerLabel`: the mic has its own label; the call keeps supplied speaker labels and uses
+   "Call audio" for the unnamed track. (unit)
 3. R3 The live page shows a Notes | Transcript switch; Transcript shows groups with labels and
    times; Notes shows the notepad again with its text intact. (component)
 4. R4 The strip's latest line opens Transcript when clicked. (component)

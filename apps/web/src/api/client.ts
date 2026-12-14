@@ -45,7 +45,10 @@ export class HotsauceApiError extends Error {
   }
 }
 
-type HeaderProvider = () => Promise<Record<string, string>> | Record<string, string>
+/** `fresh`: the server refused the last token, so skip any cached one and get a new one. */
+type HeaderProvider = (opts?: {
+  fresh?: boolean
+}) => Promise<Record<string, string>> | Record<string, string>
 
 let authHeaders: HeaderProvider = () => ({})
 let onUnauthorized: (() => void) | null = null
@@ -55,8 +58,8 @@ export function setAuthHeaders(provider: HeaderProvider): void {
   authHeaders = provider
 }
 
-export function getAuthHeaders(): Promise<Record<string, string>> {
-  return Promise.resolve(authHeaders())
+export function getAuthHeaders(opts?: { fresh?: boolean }): Promise<Record<string, string>> {
+  return Promise.resolve(authHeaders(opts))
 }
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
@@ -136,10 +139,22 @@ interface RequestOptions {
 /** What a proxy in front of the server answers while it's down or restarting. */
 const GATEWAY_STATUSES = new Set([502, 503, 504, 530])
 
-async function send(path: string, opts: RequestOptions): Promise<Response> {
+/**
+ * One fresh token for every call refused at the same time: after a Mac wakes, each poller is
+ * refused at once, and one new token serves them all instead of a burst of requests to Clerk.
+ */
+let freshPending: Promise<Record<string, string>> | null = null
+function freshHeaders(): Promise<Record<string, string>> {
+  freshPending ??= Promise.resolve(authHeaders({ fresh: true })).finally(() => {
+    freshPending = null
+  })
+  return freshPending
+}
+
+async function send(path: string, opts: RequestOptions, fresh = false): Promise<Response> {
   let signed: Record<string, string>
   try {
-    signed = await authHeaders()
+    signed = await (fresh ? freshHeaders() : authHeaders())
   } catch (err) {
     // The sign-in service couldn't give a token (it can't be reached): as good as offline.
     reportUnreachable()
@@ -173,11 +188,24 @@ async function send(path: string, opts: RequestOptions): Promise<Response> {
   return res
 }
 
+/**
+ * Sends, and when the server refuses the token, once more with a fresh one. A token can go stale
+ * in flight (it expired on the way, the Mac just woke, the clocks disagree by a few seconds), and
+ * that alone must never end the member's session: only a fresh token refused counts (the session
+ * really ended, or it belongs to another address), and only then does the sign-in layer sign out.
+ */
+async function sendSigned(path: string, opts: RequestOptions): Promise<Response> {
+  const res = await send(path, opts)
+  if (res.status !== 401) return res
+  const again = await send(path, opts, true)
+  if (again.status === 401) onUnauthorized?.()
+  return again
+}
+
 /** One authenticated call whose answer is a file, not JSON. */
 export async function requestBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
-  const res = await send(path, opts)
+  const res = await sendSigned(path, opts)
   if (res.ok) return res.blob()
-  if (res.status === 401) onUnauthorized?.()
   throw await toApiError(res)
 }
 
@@ -214,7 +242,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const screen = screenGeneration()
   let res: Response
   try {
-    res = await send(path, opts)
+    res = await sendSigned(path, opts)
   } catch (err) {
     if (err instanceof HotsauceApiError && err.code === 'network') {
       const kept = await fromCopy(address, screen)
@@ -244,7 +272,6 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       .catch(() => null)
     if (isConflictResult(body)) return body as T
   }
-  if (res.status === 401) onUnauthorized?.()
   throw await toApiError(res)
 }
 

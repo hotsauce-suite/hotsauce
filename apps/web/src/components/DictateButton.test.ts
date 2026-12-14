@@ -48,3 +48,24 @@ describe('the send key keeps listening a moment', () => {
     expect(mac * 1000).toBe(SEND_TAIL_MS)
   })
 })
+
+describe('the box’s glow (docs/PLAN-dictate-web-start.md, R2)', () => {
+  it('listens from the press, pulses while writing up, and goes when done', async () => {
+    const { glowFor } = await import('./DictateButton')
+    expect(glowFor('idle')).toBeNull()
+    expect(glowFor('starting')).toBe('opening')
+    expect(glowFor('recording')).toBe('listening')
+    expect(glowFor('thinking')).toBe('thinking')
+  })
+
+  it('uses the Mac app’s edge-glow line colour', () => {
+    const css = readFileSync(path.resolve(__dirname, '../styles/app.css'), 'utf8')
+    const swift = readFileSync(
+      path.resolve(__dirname, '../../../dictate-mac/Sources/DictateCore/EdgeGlow.swift'),
+      'utf8',
+    )
+    const m = /static let line = RGB\(red: ([\d.]+), green: ([\d.]+), blue: ([\d.]+)\)/.exec(swift)
+    const rgb = m?.slice(1).map((v) => Math.round(Number(v) * 255))
+    expect(css).toContain(`--dictate-line: rgb(${rgb?.join(' ')})`)
+  })
+})

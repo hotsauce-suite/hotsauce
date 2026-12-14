@@ -1271,18 +1271,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainWindow.model.reload()
     }
 
-    /// Opens the member's browser at the suite's confirm page; it hands back a one-time ticket.
+    /// Apple's sign-in window, attached to the app (docs/PLAN-mac-sign-in-window.md).
+    private lazy var signInSheet = SignInSheet(anchor: { [weak self] in
+        NSApp.keyWindow ?? self?.suite.signInAnchor
+    })
+
+    /// Opens the suite's confirm page in the app's own sign-in window, which hands back a one-time
+    /// ticket and closes itself; the member's browser only if that window won't open (M4).
     private func startBrowserSignIn() {
         guard let server = suite.server else {
             onboarding.showWorkspace()
             return
         }
-        // Pressed again while one is under way: the same sign-in, so either tab still works.
+        // Pressed again while one is under way: the same sign-in, so either window still works.
         let signIn = browserSignIn.flatMap { Date().timeIntervalSince($0.started) < BrowserSignIn.timeout / 2 ? $0 : nil }
             ?? BrowserSignIn()
         guard let url = signIn.connectURL(server: server) else { return }
         browserSignIn = signIn
-        NSWorkspace.shared.open(url)
+        // The window attaches to the front window: with none on screen (started from a menu, the
+        // app in the background), show the suite window first.
+        if NSApp.keyWindow?.isVisible != true { suite.show() }
+        let opened = signInSheet.start(url: url, callbackScheme: Brand.urlScheme) { [weak self] ending in
+            // Nowhere to show it after all: the browser, with the same sign-in (its callback
+            // comes back through the URL scheme and openAppLink).
+            if ending.couldNotShow { NSWorkspace.shared.open(url); return }
+            self?.finishSheetSignIn(signIn, callback: ending.callback, closedByMember: ending.closedByMember)
+        }
+        if !opened { NSWorkspace.shared.open(url) }
+    }
+
+    /// The sign-in window ended: sign the main window in with its ticket, or say it didn't finish.
+    private func finishSheetSignIn(_ signIn: BrowserSignIn, callback: URL?, closedByMember: Bool) {
+        switch signIn.sheetOutcome(callback: callback, closedByMember: closedByMember) {
+        case let .ticket(ticket):
+            if browserSignIn?.state == signIn.state { browserSignIn = nil }
+            suite.finishSignIn(ticket: ticket)
+        case .closed:
+            break
+        case .failed:
+            controller.showMessage("That sign-in didn’t finish — press Sign in again")
+        }
     }
 
     /// A deep link opens its path in the window; a connect link connects, asking first; a
@@ -1299,7 +1327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let text = URL(string: text).map { DictateLink.normalized($0).absoluteString } ?? text
         if let url = URL(string: text), BrowserSignIn.callback(url) != nil {
             guard let ticket = browserSignIn?.ticket(from: url) else {
-                controller.showMessage("That sign-in expired — press Sign in with your browser again")
+                controller.showMessage("That sign-in expired — press Sign in again")
                 return
             }
             browserSignIn = nil
