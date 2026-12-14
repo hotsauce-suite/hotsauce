@@ -126,7 +126,7 @@ describe('Meeting note page', () => {
     )
   })
 
-  it('names speakers: confirms Claude’s guess, or picks an attendee for a label', async () => {
+  it('names two speakers in one panel without waiting for a socket notification', async () => {
     const path = await acmeKickoff()
     const space = mockApi().repo.space('ada')
     const note = space.files.get(path) ?? ''
@@ -153,6 +153,13 @@ describe('Meeting note page', () => {
     server.use(
       http.post('/api/meetings/speakers', async ({ request }) => {
         sent.push(await request.json())
+        if (sent.length === 1) {
+          space.commit(
+            new Map([[transcriptPath, transcript.replace('**Speaker 1:**', '**Dana Lee:**')]]),
+            PRIYA,
+            'first rename',
+          )
+        }
         return HttpResponse.json({ transcriptPath, renamed: {} })
       }),
     )
@@ -173,6 +180,7 @@ describe('Meeting note page', () => {
     )
 
     const panel = screen.getByTestId('transcript-panel')
+    expect(await within(panel).findByRole('button', { name: 'Dana Lee' })).toBeInTheDocument()
     await userEvent.click(
       within(panel).getAllByRole('button', { name: 'Speaker 2' })[0] as HTMLElement,
     )
@@ -182,6 +190,9 @@ describe('Meeting note page', () => {
     await waitFor(() =>
       expect(sent[1]).toMatchObject({ space: 'ada', path, names: { 'Speaker 2': 'Sam Ortiz' } }),
     )
+    const versions = sent.map((body) => (body as { transcriptBlobOid: string }).transcriptBlobOid)
+    expect(versions[1]).toMatch(/^[0-9a-f]{40}$/)
+    expect(versions[1]).not.toEqual(versions[0])
     // "Me" is never offered for renaming.
     expect(within(panel).queryByRole('button', { name: 'Me' })).toBeNull()
   })
