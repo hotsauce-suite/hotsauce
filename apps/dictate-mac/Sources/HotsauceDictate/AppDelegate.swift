@@ -569,7 +569,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let server = Workspace.origin(fromInput: text) else {
                 return "Enter your workspace’s address, like team.example.com (http only for localhost)."
             }
-            if self.settings.suiteServer != server { self.settings.appSignedIn = false }
+            if self.settings.suiteServer != server {
+                self.settings.appSignedIn = false
+                self.browserSignIn = nil
+                self.signInSheet.cancel()
+            }
             self.settings.suiteServer = server
             self.suite.setServer(server)
             self.updater.offer(nil, server: nil)
@@ -1262,7 +1266,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The Workspace step found a Hotsauce server: the window opens it from now on (R3).
     private func saveWorkspace(_ server: URL) {
         // Another workspace: this Mac hasn't signed in there yet.
-        if settings.suiteServer != server { settings.appSignedIn = false }
+        if settings.suiteServer != server {
+            settings.appSignedIn = false
+            browserSignIn = nil
+            signInSheet.cancel()
+        }
         settings.suiteServer = server
         if suite.recordingMeetingSession == nil { suite.setServer(server) }
         // A different workspace may offer a different Mac app (M7).
@@ -1273,7 +1281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Apple's sign-in window, attached to the app (docs/PLAN-mac-sign-in-window.md).
     private lazy var signInSheet = SignInSheet(anchor: { [weak self] in
-        NSApp.keyWindow ?? self?.suite.signInAnchor
+        (NSApp.keyWindow?.isVisible == true ? NSApp.keyWindow : nil) ?? self?.suite.signInAnchor
     })
 
     /// Opens the suite's confirm page in the app's own sign-in window, which hands back a one-time
@@ -1283,25 +1291,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onboarding.showWorkspace()
             return
         }
-        // Pressed again while one is under way: the same sign-in, so either window still works.
-        let signIn = browserSignIn.flatMap { Date().timeIntervalSince($0.started) < BrowserSignIn.timeout / 2 ? $0 : nil }
-            ?? BrowserSignIn()
+        // Double-click while the sign-in sheet is already open for this workspace: bring it forward
+        // instead of cancelling mid-presentation and falling back to the browser.
+        if signInSheet.focusIfOpen(for: server) { return }
+        let signIn = BrowserSignIn(server: server)
         guard let url = signIn.connectURL(server: server) else { return }
-        browserSignIn = signIn
         // The window attaches to the front window: with none on screen (started from a menu, the
         // app in the background), show the suite window first.
         if NSApp.keyWindow?.isVisible != true { suite.show() }
-        let opened = signInSheet.start(url: url, callbackScheme: Brand.urlScheme) { [weak self] ending in
-            // Nowhere to show it after all: the browser, with the same sign-in (its callback
-            // comes back through the URL scheme and openAppLink).
-            if ending.couldNotShow { NSWorkspace.shared.open(url); return }
-            self?.finishSheetSignIn(signIn, callback: ending.callback, closedByMember: ending.closedByMember)
+        let opened = signInSheet.start(url: url, server: server, callbackScheme: Brand.urlScheme) { [weak self] ending in
+            guard let self else { return }
+            // Nowhere to show it after all: fall back to the browser and accept its URL callback.
+            if ending.couldNotShow {
+                guard signIn.matches(server: self.suite.server) else { return }
+                self.browserSignIn = signIn
+                NSWorkspace.shared.open(url)
+                return
+            }
+            self.finishSheetSignIn(signIn, callback: ending.callback, closedByMember: ending.closedByMember)
         }
-        if !opened { NSWorkspace.shared.open(url) }
+        if !opened {
+            // Only arm the external URL-scheme callback handler when falling back to the browser,
+            // so an active or cancelled sheet sign-in can never be hijacked via openAppLink.
+            browserSignIn = signIn
+            NSWorkspace.shared.open(url)
+        }
     }
 
     /// The sign-in window ended: sign the main window in with its ticket, or say it didn't finish.
     private func finishSheetSignIn(_ signIn: BrowserSignIn, callback: URL?, closedByMember: Bool) {
+        guard signIn.matches(server: suite.server) else { return }
         switch signIn.sheetOutcome(callback: callback, closedByMember: closedByMember) {
         case let .ticket(ticket):
             if browserSignIn?.state == signIn.state { browserSignIn = nil }
@@ -1326,7 +1345,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // hotsauce:// is read like the app's older scheme.
         let text = URL(string: text).map { DictateLink.normalized($0).absoluteString } ?? text
         if let url = URL(string: text), BrowserSignIn.callback(url) != nil {
-            guard let ticket = browserSignIn?.ticket(from: url) else {
+            guard let pending = browserSignIn,
+                  pending.matches(server: suite.server),
+                  let ticket = pending.ticket(from: url) else {
                 controller.showMessage("That sign-in expired — press Sign in again")
                 return
             }

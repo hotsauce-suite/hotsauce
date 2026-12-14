@@ -13,10 +13,18 @@ public struct BrowserSignIn: Sendable {
 
     public let state: String
     public let started: Date
+    public let server: URL?
 
-    public init(state: String = BrowserSignIn.randomState(), started: Date = Date()) {
+    public init(state: String = BrowserSignIn.randomState(), started: Date = Date(), server: URL? = nil) {
         self.state = state
         self.started = started
+        self.server = server
+    }
+
+    /// True when this sign-in belongs to `current` (or wasn't bound to a specific server).
+    public func matches(server current: URL?) -> Bool {
+        guard let bound = server else { return true }
+        return bound == current
     }
 
     /// 32 random bytes, base64url: what /desktop/connect accepts (32–128 URL-safe characters).

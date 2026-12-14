@@ -23,6 +23,8 @@ type Phase = 'idle' | 'starting' | 'recording' | 'thinking'
 
 /** How long a microphone opened ahead of a press stays open after the pointer or focus leaves (R3). */
 export const WARM_MIC_MS = 1500
+/** Hard cap on how long a warm microphone stays open if pointer/focus never leaves (e.g. Mac app blur/hover). */
+export const WARM_MIC_MAX_MS = 12_000
 
 /** What the box being dictated into shows for each phase (R2): the same warm glow as the Mac app. */
 export function glowFor(phase: Phase): 'opening' | 'listening' | 'thinking' | null {
@@ -46,9 +48,12 @@ function mayWarmMic(): boolean {
 function releaseWarm(
   warm: { current: Promise<MediaStream | null> | null },
   timer: { current: ReturnType<typeof setTimeout> | null },
+  maxTimer: { current: ReturnType<typeof setTimeout> | null },
 ) {
   if (timer.current) clearTimeout(timer.current)
   timer.current = null
+  if (maxTimer.current) clearTimeout(maxTimer.current)
+  maxTimer.current = null
   const opened = warm.current
   warm.current = null
   void opened?.then((media) => {
@@ -138,6 +143,7 @@ export function DictateButton({
   // A microphone opened ahead of the press, and when it's let go if no press comes (R3).
   const warm = useRef<Promise<MediaStream | null> | null>(null)
   const warmTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const warmMaxTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Each press that starts a dictation gets a number; a cancel or a newer press moves it on, and a
   // microphone that opens for an older number is let go untouched.
   const attempt = useRef(0)
@@ -172,17 +178,23 @@ export function DictateButton({
       meter.current?.close()
       recorder.current?.state === 'recording' && recorder.current.stop()
       for (const t of stream.current?.getTracks() ?? []) t.stop()
-      releaseWarm(warm, warmTimer)
+      releaseWarm(warm, warmTimer, warmMaxTimer)
     }
   }, [])
 
-  // A hidden page lets a warm microphone go at once.
+  // A hidden or blurred window lets a warm microphone go at once (so macOS doesn't keep the mic
+  // active when switching apps while the Hotsauce window remains visible behind another window).
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === 'hidden') releaseWarm(warm, warmTimer)
+      if (document.visibilityState === 'hidden') releaseWarm(warm, warmTimer, warmMaxTimer)
     }
+    const onBlur = () => releaseWarm(warm, warmTimer, warmMaxTimer)
     document.addEventListener('visibilitychange', onHide)
-    return () => document.removeEventListener('visibilitychange', onHide)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('blur', onBlur)
+    }
   }, [])
 
   /** Opens the microphone as the pointer or focus reaches the button, so the press starts at once (R3). */
@@ -192,27 +204,40 @@ export function DictateButton({
     // Back on the button before it was let go: keep it.
     if (warmTimer.current) clearTimeout(warmTimer.current)
     warmTimer.current = null
-    warm.current ??= navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null)
+    if (!warm.current) {
+      warm.current = navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null)
+      if (warmMaxTimer.current) clearTimeout(warmMaxTimer.current)
+      warmMaxTimer.current = setTimeout(
+        () => releaseWarm(warm, warmTimer, warmMaxTimer),
+        WARM_MIC_MAX_MS,
+      )
+    }
   }
 
   /** The pointer or focus left without a press: let the warm microphone go shortly. */
   const coolDown = () => {
     if (!warm.current) return
     if (warmTimer.current) clearTimeout(warmTimer.current)
-    warmTimer.current = setTimeout(() => releaseWarm(warm, warmTimer), WARM_MIC_MS)
+    warmTimer.current = setTimeout(() => releaseWarm(warm, warmTimer, warmMaxTimer), WARM_MIC_MS)
   }
 
   /**
    * The microphone for a press: the warm one if it is live, otherwise opened now, inside the
    * press, so a browser ties it to the click.
    */
-  function openMic(): Promise<MediaStream> {
+  function openMic(isCurrent: () => boolean): Promise<MediaStream | null> {
     const opened = warm.current
     if (warmTimer.current) clearTimeout(warmTimer.current)
     warmTimer.current = null
+    if (warmMaxTimer.current) clearTimeout(warmMaxTimer.current)
+    warmMaxTimer.current = null
     warm.current = null
     if (!opened) return navigator.mediaDevices.getUserMedia({ audio: true })
     return opened.then((media) => {
+      if (!isCurrent()) {
+        letGo(media)
+        return null
+      }
       if (media && live(media)) return media
       letGo(media)
       return navigator.mediaDevices.getUserMedia({ audio: true })
@@ -224,6 +249,10 @@ export function DictateButton({
       onError('This browser can’t record. Type your answer instead.')
       return
     }
+    if (sendTail.current) {
+      clearTimeout(sendTail.current)
+      sendTail.current = null
+    }
     // Answered at once: the button and the box show the mic opening (R1).
     const id = ++attempt.current
     const current = () => !gone.current && id === attempt.current
@@ -232,8 +261,8 @@ export function DictateButton({
     sent.current = false
     let media: MediaStream | null = null
     try {
-      media = await openMic()
-      if (!current()) {
+      media = await openMic(current)
+      if (!media || !current()) {
         // Cancelled, or the button went away, while it opened.
         letGo(media)
         return
@@ -246,11 +275,38 @@ export function DictateButton({
         if (e.data.size > 0) chunks.push(e.data)
       }
       const opened = media
+      rec.onerror = () => {
+        letGo(opened)
+        meter.current?.close()
+        meter.current = null
+        if (timer.current) {
+          clearTimeout(timer.current)
+          timer.current = null
+        }
+        if (sendTail.current) {
+          clearTimeout(sendTail.current)
+          sendTail.current = null
+        }
+        if (recorder.current === rec) recorder.current = null
+        if (stream.current === opened) stream.current = null
+        if (!gone.current) {
+          setPhase('idle')
+          setNotice(null)
+          onError('Recording stopped unexpectedly. Check your microphone and try again.')
+        }
+      }
       rec.onstop = async () => {
         letGo(opened)
         meter.current?.close()
         meter.current = null
-        if (timer.current) clearTimeout(timer.current)
+        if (timer.current) {
+          clearTimeout(timer.current)
+          timer.current = null
+        }
+        if (sendTail.current) {
+          clearTimeout(sendTail.current)
+          sendTail.current = null
+        }
         if (gone.current) return
         playDictateSound(prefs.current.sounds, sent.current ? 'send' : 'stop')
         setPhase('thinking')
@@ -293,6 +349,10 @@ export function DictateButton({
   }
 
   const stop = () => {
+    if (sendTail.current) {
+      clearTimeout(sendTail.current)
+      sendTail.current = null
+    }
     if (recorder.current?.state === 'recording') recorder.current.stop()
   }
 
@@ -316,6 +376,7 @@ export function DictateButton({
       sent.current = true
       // Keep listening a moment: the key is usually pressed on the last word.
       sendTail.current = setTimeout(() => {
+        sendTail.current = null
         if (recorder.current?.state === 'recording') recorder.current.stop()
       }, SEND_TAIL_MS)
     }
@@ -387,19 +448,27 @@ function watchForSilence(media: MediaStream, onSilent: () => void): { close: () 
   context.createMediaStreamSource(media).connect(analyser)
   const samples = new Float32Array(analyser.fftSize)
   let loudest = 0
+  let closed = false
+  const closeContext = () => {
+    if (closed) return
+    closed = true
+    void context.close().catch(() => undefined)
+  }
   const poll = setInterval(() => {
     analyser.getFloatTimeDomainData(samples)
     for (const v of samples) loudest = Math.max(loudest, Math.abs(v))
   }, 100)
   const check = setTimeout(() => {
     clearInterval(poll)
-    if (context.state === 'running' && loudest < SILENT_LEVEL) onSilent()
+    const silent = context.state === 'running' && loudest < SILENT_LEVEL
+    closeContext()
+    if (silent) onSilent()
   }, SILENT_MIC_MS)
   return {
     close: () => {
       clearInterval(poll)
       clearTimeout(check)
-      void context.close().catch(() => undefined)
+      closeContext()
     },
   }
 }
