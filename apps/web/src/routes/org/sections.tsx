@@ -250,11 +250,21 @@ export function OrgSection(props: SectionProps & { part?: OrgPart }) {
       actions={props.actions}
       onSubmit={() =>
         run(() =>
-          // Only the fields on show, so a page never saves another page's stale copy.
+          // Only the fields on show and not locked by env, so a page never saves another page's
+          // stale copy or overwrites settings.json with env-locked values.
           props.editor.saveSettings({
-            ...(show('names') ? { orgName, productName } : {}),
+            ...(show('names')
+              ? {
+                  ...(!locked.orgName ? { orgName } : {}),
+                  ...(!locked.productName ? { productName } : {}),
+                }
+              : {}),
             ...(show('people')
-              ? { allowedDomains: domains, allowedEmails: invited, adminEmails: admins }
+              ? {
+                  ...(!locked.allowedDomains ? { allowedDomains: domains } : {}),
+                  ...(!locked.allowedEmails ? { allowedEmails: invited } : {}),
+                  ...(!locked.adminEmails ? { adminEmails: admins } : {}),
+                }
               : {}),
             ...(show('chat') ? { chatUrl } : {}),
           }),
@@ -468,7 +478,7 @@ export function BrandSection(props: SectionProps) {
   const v = b.updatedAt ? encodeURIComponent(b.updatedAt) : '0'
   const assetUrl = (kind: 'logo' | 'mark') => (b[kind] ? `/api/org/assets/${kind}?v=${v}` : null)
   const markUrl = assetUrl('mark') ?? assetUrl('logo')
-  const productName = state.settings.productName || state.effective.productName || 'Hotsauce'
+  const productName = orgShown(state).productName || 'Hotsauce'
 
   return (
     <SectionForm
@@ -1296,9 +1306,9 @@ export function orgShown(state: OrgState) {
     locked ? (effective ?? []) : saved.length ? saved : (effective ?? [])
   return {
     orgName: L.orgName ? e.orgName : s.orgName || e.orgName,
-    productName: L.productName ? e.productName : s.productName || e.productName,
+    productName: L.productName ? e.productName : s.productName,
     allowedDomains: pick(L.allowedDomains, s.allowedDomains, e.allowedDomains),
-    allowedEmails: pick(L.allowedEmails, s.allowedEmails, e.allowedEmails),
+    allowedEmails: L.allowedEmails ? (e.allowedEmails ?? []) : s.allowedEmails,
     adminEmails: pick(L.adminEmails, s.adminEmails, e.adminEmails),
   }
 }
