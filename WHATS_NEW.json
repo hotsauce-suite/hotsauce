@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.108.9",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Meetings now refreshes the transcript if it changes while you’re naming a speaker. If the label is still there, your name stays in the form so you can check the speaker and save again."
+        }
+      ]
+    },
+    {
       "version": "0.108.8",
       "date": "2026-12-14",
       "notes": [
