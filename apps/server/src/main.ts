@@ -63,7 +63,12 @@ async function main(): Promise<void> {
     !process.env.VAPID_PUBLIC_KEY &&
     !process.env.VAPID_PRIVATE_KEY &&
     !saved.VAPID_PUBLIC_KEY
-      ? ensurePushKeys(dataDir)
+      ? ensurePushKeys(
+          dataDir,
+          process.env.HOTSAUCE_MASTER_KEY
+            ? { masterKey: process.env.HOTSAUCE_MASTER_KEY }
+            : undefined,
+        )
       : null
   const config = loadConfig({
     ...saved,
