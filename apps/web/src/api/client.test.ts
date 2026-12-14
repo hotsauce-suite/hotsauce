@@ -81,7 +81,10 @@ describe('api client', () => {
         const form = await request.formData()
         if (!refused) {
           refused = true
-          return HttpResponse.json({ error: { code: 'unauthorized', message: 'Sign in first' } }, { status: 401 })
+          return HttpResponse.json(
+            { error: { code: 'unauthorized', message: 'Sign in first' } },
+            { status: 401 },
+          )
         }
         return HttpResponse.json({ path: form.has('file') ? 'assets/pic.png' : 'no file' })
       }),
@@ -165,7 +168,9 @@ describe('socket', () => {
 
   it('reconnects once with a fresh token when its token is refused', async () => {
     const headers = vi.fn((opts?: { fresh?: boolean }) =>
-      opts?.fresh ? { 'x-hearth-dev-user': 'ada@example.test' } : { 'x-hearth-dev-user': 'x@gmail.com' },
+      opts?.fresh
+        ? { 'x-hearth-dev-user': 'ada@example.test' }
+        : { 'x-hearth-dev-user': 'x@gmail.com' },
     )
     setAuthHeaders(headers)
     const socket = new HotsauceSocket()
