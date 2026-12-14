@@ -203,9 +203,11 @@ person’s use this month, and can set a monthly limit, in Settings → AI.
 
 ### Works offline
 
-Once you've opened Hotsauce on a device, it opens there without a connection too. Edits you make to
-docs while offline are kept on the device, even through a reload, and sent when you're back online.
-Anything that needs the server says so instead of failing quietly.
+Once you've opened Hotsauce on a device, it opens there without a connection too. Your tasks, notes,
+Today, and the docs, links and meeting notes you opened in the last 30 days open from a copy kept on
+the device, and search looks through it. Edits you make to docs while offline are kept on the
+device, even through a reload, and sent when you're back online. Anything that needs the server
+says so instead of failing quietly.
 
 ### Keyboard first
 

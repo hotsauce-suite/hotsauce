@@ -14,7 +14,7 @@
   immutable).** On-device speech checked on the owner's Mac on 2026-11-16 (a recorded sentence,
   en-US, right text in 153 ms), and the owner checked it with Wi-Fi off the same day: "offline
   works".
-- Step B (read recently used things offline): not started.
+- Step B (read recently used things offline): in progress (2026-12-14, thread "Make the phone app work better offline").
 - Step C (edit offline, sync when back): not started.
 - Approved by the owner on 2026-11-15 from the scope page (three steps, A then B then C; skip a
   full local-first rewrite).
@@ -155,12 +155,47 @@ app supports, so there is one path, not two). When the server is reachable, noth
 
 ## Step B: read anything you've used recently
 
-- B1. A device copy for Tasks and Notes, refreshed in the background while online.
-- B2. A device copy for Docs, Links and meeting notes opened in the last 30 days, plus pinned and
-  starred.
-- B3. Search over the device copy, labelled "Searching what's on this device".
-- B4. "Keep offline" for a folder or space, with the space it uses shown in Settings.
-- B5. Sign-out wipes the device copy; an organization switch turns offline copies off.
+Asked for again by the owner on 2026-12-14 ("On mobile, make the pwa work better offline"). The
+device keeps a copy of what the member reads, so with no signal the phone (and the Mac app, which
+runs the same web app) opens Tasks, Notes, Today and recently used docs, links and meeting notes.
+Read-only: changes still need step C (docs already keep offline edits from step A).
+
+How: one read-through copy at the API client. Every successful GET to a kept address is stored
+on the device for the member who asked (IndexedDB `hotsauce-device-copy`); a GET that can't reach
+the server answers from that copy instead of failing. No app keeps its own cache.
+
+- B1. Kept addresses: the member (`/api/me`), Tasks (list, projects, people, sections, one task),
+  Notes (list, labels, one note), Links (list, tags, one link with its saved page), Docs (tree,
+  file, recents, stars), meeting notes (list and one), Today. Nothing else is stored (unit test on
+  the address list); AI, chat, search, shares, history and settings answers never are.
+- B2. A kept GET that can't reach the server answers from the copy for the same member and
+  address; with no copy it fails as before (`network`). A copy is never served to another
+  member, and never while the server answers (an error answer is the server's answer).
+- B3. While offline, a screen that shows a copy says so: the Offline bar reads "Showing what's on
+  this device, as of 2:14 PM" with the oldest copy's time on this screen.
+- B4. Warm-up: while online and idle (at start and every 15 minutes), the app fetches the Tasks
+  and Notes lists, recents and stars, then every doc, link and meeting note opened in the last
+  30 days and every starred doc, so they're kept without being opened on this device. One at a
+  time, skipped on a metered or "save data" connection, never during a save.
+- B5. The copy is capped at 50 MB per device; the least recently used goes first. Copies older
+  than 30 days that weren't used are dropped. The browser is asked to keep the storage
+  (`navigator.storage.persist`).
+- B6. Sign-out wipes the copy (both sign-in modes, offline too); a different member signing in on
+  the device never sees the last one's copy.
+- B7. Screens that open offline from the copy: Today, Tasks, Notes, Links, Meetings, Docs and a
+  doc. With nothing kept they show "Not available offline yet", never a raw error.
+- B8. An offline start uses the kept `/api/me`, so personal spaces (not only Team) open.
+- B9. Search offline looks through what's on the device (doc text, notes, tasks, links),
+  labelled "Searching what's on this device".
+- B10. An admin switch, Settings → Organization → "Keep copies on devices" (on by default), turns
+  the copy off for everyone: the app stops storing and wipes what it kept at its next start.
+- B11. e2e (the critical journey): sign in on a phone-sized window, open Tasks and Notes, go
+  offline, reload: both open with their items and the "as of" line; a doc opened earlier opens.
+- B12. The Mac app: same web app in its window, so nothing to build; checked in a real
+  browser with the same service worker, recorded here.
+
+Not in step B (owner, 2026-12-14): a "Keep offline" button for whole folders (wait and see if
+the 30-day rule misses things).
 
 ## Step C: edit offline, sync when back
 

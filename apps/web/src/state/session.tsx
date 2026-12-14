@@ -13,11 +13,19 @@ import type { Me, RecentItem, Space, StarItem } from '../api/types'
 import { hotsauceSocket } from '../api/ws'
 import { org } from '../brand/product'
 import { isOnline, onBackOnline } from '../lib/connection'
+import {
+  askToKeepStorage,
+  isFromDevice,
+  keepOnly,
+  setCopiesAllowed,
+  setCopyOwner,
+} from '../lib/deviceCopy'
 import { keepTabAlive } from '../lib/drafts'
 import { checkMacUpdate, hasMacUpdate } from '../lib/macUpdate'
 import { offlineMe, rememberedMember, rememberMember } from '../lib/offlineStart'
 import { displayName } from '../lib/paths'
 import { sendWaitingDrafts } from '../lib/sendWaiting'
+import { startWarmingCopy } from '../lib/warmCopy'
 import { setMemberPhoto } from '../profile/memberPhotos'
 import { TreeStore } from './treeStore'
 
@@ -95,7 +103,16 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
   useEffect(() => {
     api.me().then(
       (next) => {
+        if (isFromDevice(next)) {
+          // Offline, with the member's own answer kept on the device: their spaces too (B8).
+          setMe((current) => current ?? next)
+          return
+        }
         meFromServer.current = true
+        setCopiesAllowed(next.settings.deviceCopies !== false)
+        setCopyOwner(next.principal.userId)
+        void keepOnly(next.principal.userId)
+        askToKeepStorage()
         setMe(next)
         // What an offline start opens as (lib/offlineStart): id, name, email, workspace only.
         rememberMember(next.principal, org() || null)
@@ -114,6 +131,11 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
 
   // Other tabs leave this tab's waiting saves for it to send (lib/drafts).
   useEffect(() => keepTabAlive(), [])
+
+  // Keep a copy of what the member is likely to want offline (docs/PLAN-offline.md, B4): only
+  // once the server has said who's signed in.
+  const warmFor = me && meFromServer.current ? me.principal.userId : null
+  useEffect(() => (warmFor ? startWarmingCopy() : undefined), [warmFor])
 
   // Doc saves that waited on this device for the connection (docs/PLAN-offline.md, A4.4): sent
   // at start and whenever the connection comes back. An open doc sends its own.

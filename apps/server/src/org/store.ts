@@ -73,6 +73,8 @@ export const OrgSettingsSchema = z.object({
   chatClaudeRoutineId: z.string().trim().max(100).default(''),
   /** Read-only links open for anyone with the link, signed out too (ARCHITECTURE §20). */
   publicShareLinks: z.boolean().default(false),
+  /** Members' devices keep a copy of what they read, for opening offline (docs/PLAN-offline.md, B10). */
+  deviceCopies: z.boolean().default(true),
   /** The built-in assistant's model ('' = the default) and monthly limit per member in USD (0 = none). */
   assistantModel: z.string().trim().max(100).default(''),
   assistantMonthlyLimitUsd: z.number().min(0).max(100_000).default(0),

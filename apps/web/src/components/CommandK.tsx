@@ -18,6 +18,7 @@ import {
   useCommandList,
 } from '../keyboard/commands'
 import { Keys } from '../keyboard/KeyCaps'
+import { useOnline } from '../lib/connection'
 import {
   displayName,
   fileUrl,
@@ -195,6 +196,7 @@ export default function CommandK({
   // Chat rooms read for context come back on their own; a failure just shows none.
   const [chatHits, setChatHits] = useState<{ query: string; hits: ChatSearchHit[] } | null>(null)
   const spaces = useMemo(() => session.spaces.map((s) => s.name), [session.spaces])
+  const online = useOnline()
 
   useEffect(() => {
     const q = query.trim()
@@ -540,6 +542,11 @@ export default function CommandK({
             ) : null}
             {searching ? (
               <p className="px-3 py-2 text-xs text-ink-faint">Searching the text…</p>
+            ) : null}
+            {query.trim() && !online ? (
+              <p data-testid="search-on-device" className="px-3 py-2 text-xs text-ink-faint">
+                Searching what’s on this device
+              </p>
             ) : null}
           </>
         )}

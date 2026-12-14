@@ -1,6 +1,16 @@
 import { product } from '../brand/product'
 import { reportReachable, reportUnreachable } from '../lib/connection'
+import {
+  copyAddress,
+  copyOwner,
+  copyOwnerSoon,
+  keepCopy,
+  noteMissed,
+  noteServed,
+  readCopy,
+} from '../lib/deviceCopy'
 import { trackWrite } from '../lib/leaveGuards'
+import { rememberedMember } from '../lib/offlineStart'
 import type {
   ApiErrorBody,
   ChatSearchHit,
@@ -169,12 +179,62 @@ export async function requestBlob(path: string, opts: RequestOptions = {}): Prom
   throw await toApiError(res)
 }
 
+/** Who a device copy is read for: the member signed in, or offline the one last seen. */
+function copyReader(): string | null {
+  return copyOwner() ?? rememberedMember()?.userId ?? null
+}
+
+/** A kept read the server couldn't answer: the device's copy, or null (docs/PLAN-offline.md, B2). */
+async function fromCopy(address: string | null): Promise<unknown> {
+  const who = copyReader()
+  if (!address || !who) return null
+  const record = await readCopy(who, address).catch(() => null)
+  if (!record) {
+    noteMissed()
+    return null
+  }
+  noteServed(record)
+  return record.body
+}
+
+function principalOf(body: unknown): string | null {
+  const id = (body as { principal?: { userId?: unknown } } | null)?.principal?.userId
+  return typeof id === 'string' ? id : null
+}
+
 /** One authenticated JSON call; the per-app clients (meetings.ts, calendar.ts) build on it. */
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const res = await send(path, opts)
+  const isRead = (opts.method ?? 'GET') === 'GET'
+  const address = isRead ? copyAddress(path, opts.query) : null
+  let res: Response
+  try {
+    res = await send(path, opts)
+  } catch (err) {
+    if (err instanceof HotsauceApiError && err.code === 'network') {
+      const kept = await fromCopy(address)
+      if (kept !== null) return kept as T
+    }
+    throw err
+  }
   if (res.ok) {
     if (res.status === 204) return undefined as T
-    return (await res.json()) as T
+    const body = (await res.json()) as T
+    if (address) {
+      // Kept for the member the server says asked (the /api/me answer names them itself).
+      try {
+        const copy = structuredClone(body)
+        const who = path === '/api/me' ? Promise.resolve(principalOf(body)) : copyOwnerSoon()
+        void who.then((w) => (w ? keepCopy(w, address, copy) : undefined)).catch(() => {})
+      } catch {
+        // Not cloneable: not kept.
+      }
+    }
+    return body
+  }
+  if (address && GATEWAY_STATUSES.has(res.status) && !isJson(res)) {
+    // The server itself didn't answer (a proxy did): as good as offline.
+    const kept = await fromCopy(address)
+    if (kept !== null) return kept as T
   }
   if (res.status === 409 && opts.conflictIsResult) {
     const body: unknown = await res
@@ -264,8 +324,15 @@ export const api = {
     return res.blob()
   },
 
+  /** Offline, it looks through what the device kept instead (docs/PLAN-offline.md, B9). */
   search: (q: string, spaces: string[]) =>
-    request<SearchResult[]>('/api/search', { query: { q, spaces: spaces.join(',') } }),
+    request<SearchResult[]>('/api/search', { query: { q, spaces: spaces.join(',') } }).catch(
+      async (err: unknown) => {
+        if (!(err instanceof HotsauceApiError && err.code === 'network')) throw err
+        const { searchOnDevice } = await import('../lib/offlineSearch')
+        return searchOnDevice(copyReader(), q, spaces)
+      },
+    ),
 
   chatSearch: (q: string) => request<ChatSearchHit[]>('/api/chat/search', { query: { q } }),
 

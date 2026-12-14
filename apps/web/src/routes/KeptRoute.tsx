@@ -2,9 +2,10 @@
 // are still only on this device. Waiting ones go up by themselves when the connection is back;
 // ones the server refused (the doc was moved, renamed or deleted meanwhile) stay here to copy.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { product } from '../brand/product'
+import { copiesAllowed, copySize, wipeCopies } from '../lib/deviceCopy'
 import { removeDraft, type StoredDraft, strandedDrafts, waitingDrafts } from '../lib/drafts'
 import { rememberedMember } from '../lib/offlineStart'
 import { displayName, docUrl } from '../lib/paths'
@@ -70,8 +71,63 @@ export default function KeptRoute() {
           </ul>
         </section>
       ) : null}
+      <ReadingCopy />
     </div>
   )
+}
+
+/** The copy of what the member read, for opening offline (docs/PLAN-offline.md, step B). */
+function ReadingCopy() {
+  const [size, setSize] = useState<{ items: number; bytes: number } | null>(null)
+  useEffect(() => {
+    let live = true
+    void copySize().then((next) => live && setSize(next))
+    return () => {
+      live = false
+    }
+  }, [])
+  if (!copiesAllowed()) {
+    return (
+      <section data-testid="reading-copy" className="mt-10 border-t border-ash pt-6">
+        <h2 className="font-medium text-ink">For reading offline</h2>
+        <p className="mt-1 text-sm text-ink-soft">
+          Your organization has turned off keeping copies on devices, so only what you edit offline
+          is kept here.
+        </p>
+      </section>
+    )
+  }
+  return (
+    <section data-testid="reading-copy" className="mt-10 border-t border-ash pt-6">
+      <h2 className="font-medium text-ink">For reading offline</h2>
+      <p className="mt-1 text-sm text-ink-soft">
+        This device keeps a copy of your tasks, notes, Today, and the docs, links and meeting notes
+        you opened in the last 30 days, so they open without a connection.{' '}
+        {size ? (
+          <span data-testid="reading-copy-size">
+            Now: {size.items} {size.items === 1 ? 'item' : 'items'}, {megabytes(size.bytes)} of 50
+            MB.
+          </span>
+        ) : null}{' '}
+        Signing out removes it.
+      </p>
+      {size && size.items > 0 ? (
+        <button
+          type="button"
+          data-testid="reading-copy-remove"
+          className="mt-3 rounded-md border border-ash px-2.5 py-1 text-xs font-medium text-ink hover:bg-paper-sunk"
+          onClick={() => void wipeCopies().then(() => setSize({ items: 0, bytes: 0 }))}
+        >
+          Remove the copy from this device
+        </button>
+      ) : null}
+    </section>
+  )
+}
+
+function megabytes(bytes: number): string {
+  const mb = bytes / (1024 * 1024)
+  return mb < 0.1 ? 'under 0.1 MB' : `${mb.toFixed(1)} MB`
 }
 
 function KeptItem({ draft, onGone }: { draft: StoredDraft; onGone: () => void }) {

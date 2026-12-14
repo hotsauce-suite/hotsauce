@@ -6,6 +6,7 @@
 // Signing out forgets the member. Storage can be unavailable, so every access is best-effort.
 
 import type { Health, Me, Principal, PublicBrand } from '../api/types'
+import { DEVICE_COPY_DB, setCopyOwner } from './deviceCopy'
 
 const START_KEY = 'hotsauce.offline.start'
 const MEMBER_KEY = 'hotsauce.offline.member'
@@ -67,6 +68,7 @@ export function rememberedMember(): RememberedMember | null {
 }
 
 export function forgetMember(): void {
+  setCopyOwner(null)
   try {
     localStorage.removeItem(MEMBER_KEY)
   } catch {
@@ -104,6 +106,8 @@ export function clearBrowserSessionData(): void {
     if (typeof indexedDB !== 'undefined') {
       indexedDB.deleteDatabase('hearth-meetings-audio')
       indexedDB.deleteDatabase('hotsauce-drafts')
+      // The copy of what the member read (docs/PLAN-offline.md, B6).
+      indexedDB.deleteDatabase(DEVICE_COPY_DB)
     }
   } catch {
     // IndexedDB unavailable.
