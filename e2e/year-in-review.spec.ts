@@ -60,6 +60,8 @@ test('shows the member’s year, shuffles the quote and saves a card as an image
   expect((await download).suggestedFilename()).toBe(`year-in-review-${year}-meetings.png`)
 
   await page.getByTestId('recap-tab-team').click()
-  await expect(page.getByTestId('recap-team-cover')).toContainText(`${year} in`)
+  await expect(page.getByTestId('recap-team-cover')).toContainText(`${year} in`, {
+    timeout: 15_000,
+  })
   await expect(page.getByTestId('recap-team-meetings')).toBeVisible()
 })

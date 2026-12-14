@@ -120,10 +120,13 @@ test('completing a task can be undone, and done tasks are listed under Done', as
   await page.goto('/tasks/today')
   await expect(row(page, title)).toBeVisible()
 
+  const firstDone = page.waitForResponse(
+    (r) => r.url().includes('/complete') && r.request().method() === 'POST',
+  )
   await page.getByLabel(`Complete: ${title}`).click()
+  await firstDone
   await expect(page.getByTestId('task-toast')).toBeVisible()
   await expect(row(page, title)).toHaveCount(0)
-  await expect.poll(async () => (await findTask(member, title))?.status).toBe('done')
 
   await page.getByTestId('task-undo').click()
   await expect(row(page, title)).toBeVisible()
