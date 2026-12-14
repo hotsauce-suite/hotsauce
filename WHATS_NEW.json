@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.107.4",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "After moving to a new address, Settings and the help page tell you to add AI tools that sign in (Claude, ChatGPT, chat apps) again with the new address followed by /mcp."
+        }
+      ]
+    },
+    {
       "version": "0.107.3",
       "date": "2026-12-14",
       "notes": [
