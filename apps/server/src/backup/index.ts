@@ -4,6 +4,14 @@ import type { Config } from '../config.js'
 import { type ObjectStore, S3Client } from '../storage/s3.js'
 import { BackupService } from './service.js'
 
+export {
+  BACKUP_MAGIC,
+  type BackupEncryptionHeader,
+  createBackupKeyRing,
+  decryptBackupFile,
+  encryptBackupFile,
+  isEncryptedBackupFile,
+} from './crypto.js'
 export { restoreBackup } from './restore.js'
 export type { BackupHealth, BackupInfo, BackupStatus } from './service.js'
 export { BackupService, backupHealth } from './service.js'
@@ -54,6 +62,7 @@ export function createBackups(
     prefix: config.BACKUP_PREFIX,
     instance: backupInstance(config, { remember: true }),
     hour: config.BACKUP_HOUR,
+    ...(config.HOTSAUCE_BACKUP_KEY ? { backupKey: config.HOTSAUCE_BACKUP_KEY } : {}),
     ...(lockSpace ? { lockSpace } : {}),
   })
 }

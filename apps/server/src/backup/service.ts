@@ -1,12 +1,14 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ObjectStore } from '../storage/s3.js'
+import { createBackupKeyRing, encryptBackupFile } from './crypto.js'
 import { backupsToDelete, dateOfKey, stampOf } from './retention.js'
 import { BACKUP_TMP, createSnapshot } from './snapshot.js'
 
 /**
  * Daily backups of DATA_DIR to the organization's bucket (docs/PLAN-backups-storage.md R4–R6).
- * Each backup is `<prefix><instance>/<stamp>.tar.gz`, then `<prefix><instance>/latest.json`.
+ * Each backup is `<prefix><instance>/<stamp>.tar.gz` (or `.tar.gz.enc` when `backupKey` is set),
+ * then `<prefix><instance>/latest.json`.
  * After a good backup, old ones are pruned (14 daily, 8 weekly); after a failed one, nothing is.
  */
 export interface BackupStatus {
@@ -15,6 +17,7 @@ export interface BackupStatus {
   lastKey?: string
   lastBytes?: number
   lastFiles?: number
+  lastEncrypted?: boolean
   lastError?: string
   running?: boolean
 }
@@ -34,6 +37,8 @@ export interface BackupServiceOptions {
   instance: string
   /** UTC hour after which the day's backup runs. */
   hour: number
+  /** Optional key (HOTSAUCE_BACKUP_KEY) to encrypt backups with chunked AES-256-GCM before upload. */
+  backupKey?: string
   /** Holds a space's git writes while its repository is copied (GitStore.withSpaceLocked). */
   lockSpace?: <T>(space: string, fn: () => Promise<T>) => Promise<T>
   now?: () => Date
@@ -179,6 +184,7 @@ export class BackupService {
     const status: BackupStatus = { ...prev, lastAttemptAt: now.toISOString() }
     delete status.running
     let archive: string | null = null
+    let uploadFile: string | null = null
     const abort = new AbortController()
     this.#abort = abort
     const { signal } = abort
@@ -191,10 +197,32 @@ export class BackupService {
         ...(this.#o.lockSpace ? { lockSpace: this.#o.lockSpace } : {}),
       })
       archive = snap.archive
-      const size = (await stat(archive)).size
-      const key = `${this.folder}${stamp}.tar.gz`
-      await this.#o.s3.putFile(key, archive, size, 'application/gzip', signal)
-      const latest = { key, at: now.toISOString(), size, files: snap.files }
+      uploadFile = archive
+      let key = `${this.folder}${stamp}.tar.gz`
+      let contentType = 'application/gzip'
+      let encrypted = false
+      let kid: string | undefined
+      if (this.#o.backupKey) {
+        const encPath = `${archive}.enc`
+        const keyring = createBackupKeyRing(this.#o.backupKey)
+        const header = await encryptBackupFile(archive, encPath, keyring, { signal })
+        await rm(archive, { force: true })
+        archive = null
+        uploadFile = encPath
+        key = `${this.folder}${stamp}.tar.gz.enc`
+        contentType = 'application/octet-stream'
+        encrypted = true
+        kid = header.kid
+      }
+      const size = (await stat(uploadFile)).size
+      await this.#o.s3.putFile(key, uploadFile, size, contentType, signal)
+      const latest = {
+        key,
+        at: now.toISOString(),
+        size,
+        files: snap.files,
+        ...(encrypted ? { encrypted: true, kid } : {}),
+      }
       const body = new TextEncoder().encode(`${JSON.stringify(latest)}\n`)
       await this.#o.s3.put(`${this.folder}latest.json`, body, body.length, 'application/json')
       Object.assign(status, {
@@ -202,9 +230,12 @@ export class BackupService {
         lastKey: key,
         lastBytes: size,
         lastFiles: snap.files,
+        lastEncrypted: encrypted,
       })
       delete status.lastError
-      this.#log(`backup: ${key} (${snap.files} files, ${size} bytes)`)
+      this.#log(
+        `backup: ${key} (${snap.files} files, ${size} bytes${encrypted ? `, encrypted ${kid}` : ''})`,
+      )
       await this.#prune(now)
     } catch (err) {
       if (signal.aborted) {
@@ -218,6 +249,7 @@ export class BackupService {
     } finally {
       this.#abort = null
       if (archive) await rm(archive, { force: true })
+      if (uploadFile && uploadFile !== archive) await rm(uploadFile, { force: true })
       await rm(path.join(this.#o.dataDir, BACKUP_TMP), { recursive: true, force: true })
       if (!signal.aborted) await writeJson(this.#statusFile, status)
     }

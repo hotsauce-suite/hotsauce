@@ -5,8 +5,16 @@ import path from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AccountStore } from '../account/index.js'
+import { CryptoError } from '../crypto/index.js'
 import { Index } from '../index/index.js'
 import { MemoryObjectStore } from '../storage/s3.js'
+import {
+  BACKUP_MAGIC,
+  createBackupKeyRing,
+  decryptBackupFile,
+  encryptBackupFile,
+  isEncryptedBackupFile,
+} from './crypto.js'
 import { restoreBackup } from './restore.js'
 import { backupsToDelete, dateOfKey, stampOf } from './retention.js'
 import { BackupService, backupHealth } from './service.js'
@@ -533,5 +541,223 @@ describe('backup health, for an outside monitor (R14)', () => {
   it('is pending before the first backup, and off without a bucket', () => {
     expect(backupHealth({}, now)).toEqual({ ok: true, state: 'pending' })
     expect(backupHealth(null, now)).toEqual({ ok: true, state: 'off' })
+  })
+})
+
+describe('encrypted backups (docs/PLAN-crypto-hardening.md F1)', () => {
+  it('dateOfKey parses both .tar.gz and .tar.gz.enc keys', () => {
+    const d = new Date('2026-11-13T03:04:05.000Z')
+    expect(dateOfKey(`backups/h/${stampOf(d)}.tar.gz.enc`)?.toISOString()).toBe(d.toISOString())
+    expect(dateOfKey(`backups/h/${stampOf(d)}.tar.gz`)?.toISOString()).toBe(d.toISOString())
+  })
+
+  it('encrypts, uploads as .tar.gz.enc, and restores with the same key', async () => {
+    const db = await seed()
+    const s3 = new MemoryObjectStore()
+    const backupKey = 'super-secret-backup-key-32-bytes-minimum'
+    try {
+      const status = await new BackupService({
+        dataDir,
+        s3,
+        prefix: 'backups/',
+        instance: 'h',
+        hour: 3,
+        backupKey,
+        now: () => new Date('2026-11-13T03:10:00Z'),
+        log: () => {},
+      }).run()
+      expect(status.lastError).toBeUndefined()
+      expect(status.lastEncrypted).toBe(true)
+      expect(status.lastKey).toBe('backups/h/2026-11-13T031000Z.tar.gz.enc')
+
+      const stored = s3.objects.get(status.lastKey as string)
+      expect(stored).toBeDefined()
+      const raw = Buffer.from(stored?.body ?? new Uint8Array())
+      // Starts with HSBK v1 magic, not gzip magic (0x1f 0x8b).
+      expect(raw.subarray(0, BACKUP_MAGIC.byteLength).equals(BACKUP_MAGIC)).toBe(true)
+      expect(raw.toString('utf8')).not.toContain('Quarterly review')
+      expect(raw.toString('utf8')).not.toContain('Acme')
+
+      const latest = JSON.parse(
+        Buffer.from(s3.objects.get('backups/h/latest.json')?.body ?? new Uint8Array()).toString(
+          'utf8',
+        ),
+      ) as { encrypted?: boolean; kid?: string }
+      expect(latest.encrypted).toBe(true)
+      expect(latest.kid).toMatch(/^bk-[0-9a-f]{16}$/)
+
+      // Missing key fails with an actionable message.
+      await expect(
+        restoreBackup({
+          s3,
+          key: status.lastKey as string,
+          target: path.join(root, 'restored-no-key'),
+        }),
+      ).rejects.toThrow(/HOTSAUCE_BACKUP_KEY/)
+
+      // Wrong key fails authentication.
+      await expect(
+        restoreBackup({
+          s3,
+          key: status.lastKey as string,
+          target: path.join(root, 'restored-wrong-key'),
+          backupKey: 'completely-different-key',
+        }),
+      ).rejects.toThrow(CryptoError)
+
+      // Correct key restores everything cleanly.
+      const target = path.join(root, 'restored')
+      const { manifest, encrypted } = await restoreBackup({
+        s3,
+        key: status.lastKey as string,
+        target,
+        backupKey,
+      })
+      expect(encrypted).toBe(true)
+      expect(manifest.format).toBe(1)
+      expect(await readFile(path.join(target, 'org/settings.json'), 'utf8')).toBe(
+        '{"orgName":"Acme"}',
+      )
+      const copy = new Database(path.join(target, 'clips.sqlite'), { readonly: true })
+      expect(copy.prepare('select id, title from clips').all()).toEqual([
+        { id: 'c1', title: 'Quarterly review' },
+      ])
+      copy.close()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('restores rotated backups via previousBackupKeys and still reads legacy unencrypted backups', async () => {
+    await put('org/settings.json', '{"orgName":"Legacy"}')
+    const s3 = new MemoryObjectStore()
+    const legacy = await new BackupService({
+      dataDir,
+      s3,
+      prefix: 'backups/',
+      instance: 'h',
+      hour: 3,
+      now: () => new Date('2026-11-12T03:00:00Z'),
+      log: () => {},
+    }).run()
+    expect(legacy.lastKey).toMatch(/\.tar\.gz$/)
+    expect(legacy.lastEncrypted).toBe(false)
+
+    await put('org/settings.json', '{"orgName":"Key1"}')
+    const oldKey = 'backup-key-generation-1'
+    const newKey = 'backup-key-generation-2'
+    const rotated = await new BackupService({
+      dataDir,
+      s3,
+      prefix: 'backups/',
+      instance: 'h',
+      hour: 3,
+      backupKey: oldKey,
+      now: () => new Date('2026-11-13T03:00:00Z'),
+      log: () => {},
+    }).run()
+    expect(rotated.lastKey).toMatch(/\.tar\.gz\.enc$/)
+
+    // Restore old encrypted backup with newKey + previousBackupKeys=[oldKey].
+    const target1 = path.join(root, 'restored-rotated')
+    const res1 = await restoreBackup({
+      s3,
+      key: rotated.lastKey as string,
+      target: target1,
+      backupKey: newKey,
+      previousBackupKeys: [oldKey],
+    })
+    expect(res1.encrypted).toBe(true)
+    expect(await readFile(path.join(target1, 'org/settings.json'), 'utf8')).toBe(
+      '{"orgName":"Key1"}',
+    )
+
+    // Restore legacy unencrypted backup even when backupKey is set.
+    const target2 = path.join(root, 'restored-legacy')
+    const res2 = await restoreBackup({
+      s3,
+      key: legacy.lastKey as string,
+      target: target2,
+      backupKey: newKey,
+    })
+    expect(res2.encrypted).toBe(false)
+    expect(await readFile(path.join(target2, 'org/settings.json'), 'utf8')).toBe(
+      '{"orgName":"Legacy"}',
+    )
+  })
+
+  it('rejects tampered headers, bit-flipped chunks, reordered chunks, truncation, and trailing bytes', async () => {
+    const keyring = createBackupKeyRing('chunk-test-backup-key')
+    const plainPath = path.join(root, 'plain.bin')
+    const encPath = path.join(root, 'plain.bin.enc')
+    const decPath = path.join(root, 'plain.bin.dec')
+    // 250 bytes with 64-byte chunks => 4 chunks (64, 64, 64, 58).
+    const payload = Buffer.alloc(250)
+    for (let i = 0; i < payload.length; i++) payload[i] = (i * 31) & 0xff
+    await writeFile(plainPath, payload)
+
+    await encryptBackupFile(plainPath, encPath, keyring, { chunkSize: 64 })
+    expect(await isEncryptedBackupFile(encPath)).toBe(true)
+    expect(await isEncryptedBackupFile(plainPath)).toBe(false)
+
+    // Clean round-trip succeeds.
+    await decryptBackupFile(encPath, decPath, keyring)
+    expect(await readFile(decPath)).toEqual(payload)
+
+    const encBytes = await readFile(encPath)
+    const headerLen = encBytes.readUInt32BE(BACKUP_MAGIC.byteLength)
+    const framesOffset = BACKUP_MAGIC.byteLength + 4 + headerLen
+
+    // 1) Flip a bit in the header JSON (e.g., change a streamId char).
+    const badHeader = Buffer.from(encBytes)
+    const headerPos = BACKUP_MAGIC.byteLength + 4 + headerLen - 3
+    badHeader[headerPos] = (badHeader[headerPos] as number) ^ 0x01
+    const badHeaderPath = path.join(root, 'bad-header.enc')
+    await writeFile(badHeaderPath, badHeader)
+    await expect(decryptBackupFile(badHeaderPath, decPath, keyring)).rejects.toThrow(CryptoError)
+
+    // 2) Flip a bit in ciphertext of chunk 0.
+    const badCt = Buffer.from(encBytes)
+    const ctPos = framesOffset + 4 + 1 + 12 + 16 + 5
+    badCt[ctPos] = (badCt[ctPos] as number) ^ 0x80
+    const badCtPath = path.join(root, 'bad-ct.enc')
+    await writeFile(badCtPath, badCt)
+    await expect(decryptBackupFile(badCtPath, decPath, keyring)).rejects.toThrow(CryptoError)
+
+    // 3) Swap chunk 0 and chunk 1 (both 64-byte intermediate chunks).
+    const f0Len = encBytes.readUInt32BE(framesOffset)
+    const f0End = framesOffset + 4 + f0Len
+    const f1Len = encBytes.readUInt32BE(f0End)
+    const f1End = f0End + 4 + f1Len
+    const reordered = Buffer.concat([
+      encBytes.subarray(0, framesOffset),
+      encBytes.subarray(f0End, f1End),
+      encBytes.subarray(framesOffset, f0End),
+      encBytes.subarray(f1End),
+    ])
+    const reorderedPath = path.join(root, 'reordered.enc')
+    await writeFile(reorderedPath, reordered)
+    await expect(decryptBackupFile(reorderedPath, decPath, keyring)).rejects.toThrow(CryptoError)
+
+    // 4) Truncate after chunk 1 (missing final chunk).
+    const truncatedPath = path.join(root, 'truncated.enc')
+    await writeFile(truncatedPath, encBytes.subarray(0, f1End))
+    await expect(decryptBackupFile(truncatedPath, decPath, keyring)).rejects.toThrow(/truncated/)
+
+    // 5) Append trailing bytes after the final chunk.
+    const extendedPath = path.join(root, 'extended.enc')
+    await writeFile(extendedPath, Buffer.concat([encBytes, Buffer.from([0, 0, 0, 1, 0])]))
+    await expect(decryptBackupFile(extendedPath, decPath, keyring)).rejects.toThrow(/trailing/)
+  })
+
+  it('encrypts and decrypts empty (0-byte) files cleanly', async () => {
+    const keyring = createBackupKeyRing('empty-file-key')
+    const emptyPath = path.join(root, 'empty.bin')
+    const encPath = path.join(root, 'empty.bin.enc')
+    const decPath = path.join(root, 'empty.bin.dec')
+    await writeFile(emptyPath, Buffer.alloc(0))
+    await encryptBackupFile(emptyPath, encPath, keyring)
+    await decryptBackupFile(encPath, decPath, keyring)
+    expect((await readFile(decPath)).byteLength).toBe(0)
   })
 })

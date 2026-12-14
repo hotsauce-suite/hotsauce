@@ -209,6 +209,19 @@ export const ConfigSchema = z
       .string()
       .regex(/^[A-Za-z0-9._-]+$/, 'BACKUP_FOLDER is one folder name: letters, digits, . _ -')
       .optional(),
+    // App-level AES-256-GCM encryption for uploaded backups (docs/PLAN-crypto-hardening.md F1).
+    // Never stored in the bucket; when set, backups upload as `.tar.gz.enc`.
+    HOTSAUCE_BACKUP_KEY: z.string().min(1).optional(),
+    // Comma-separated retired backup keys accepted when restoring older encrypted backups.
+    HOTSAUCE_BACKUP_PREVIOUS_KEYS: z
+      .string()
+      .default('')
+      .transform((s) =>
+        s
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean),
+      ),
     // Web push for meeting reminders (PRD §6.1); reminders are off without both keys.
     // Generate a pair with `npx web-push generate-vapid-keys`.
     VAPID_PUBLIC_KEY: z.string().optional(),
