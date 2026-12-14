@@ -44,7 +44,6 @@
         "!apps/server/src/index/passages.ts",
         "!apps/server/src/meetings/enhance/note.ts",
         "!apps/server/src/oauth/store.ts",
-        "!apps/server/src/org/store.ts",
         "!apps/server/src/scheduling/service.ts",
         "!apps/server/src/shares/service.ts",
         "!apps/server/src/sign/helpers.ts",

@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.108.2",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Upgraded saved workspace secrets to versioned AES-256-GCM envelopes with HKDF key derivation, secret-name authentication, and key-rotation support while remaining backward-compatible with existing secrets."
+        }
+      ]
+    },
+    {
       "version": "0.108.1",
       "date": "2026-12-14",
       "notes": [
