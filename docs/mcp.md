@@ -194,7 +194,7 @@ calendar, and the team's finished clips. A tool given anyone else's personal spa
 | `get_meeting` | A meeting note and its transcript |
 | `ask_meetings` | A question answered from your meetings, with citations |
 | `list_events` | Your own calendar: the next 24 hours, or any range from 30 days ago to 15 days ahead; each event links the meeting note taken for it |
-| `get_event` | One event with its description, attendees, Meet link and linked note |
+| `get_event` | One event with its description, attendees, Meet link and linked note. Set `prep: true` to include outside guests, LinkedIn profiles or name searches, prior decisions, related documents and open work |
 
 **Tasks**
 

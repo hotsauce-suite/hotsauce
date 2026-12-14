@@ -481,7 +481,7 @@ export default function AssistantPanel({
               ) : (
                 <div key={`${m.role}-${m.at}`} className="mb-4" data-testid="assistant-answer">
                   {m.tools && m.tools.length > 0 ? (
-                    <ul className="mb-2 space-y-1">
+                    <ToolActivity tools={m.tools}>
                       {m.tools.map((t) => (
                         <ToolRow
                           key={t.id}
@@ -491,7 +491,7 @@ export default function AssistantPanel({
                           onUndo={undo}
                         />
                       ))}
-                    </ul>
+                    </ToolActivity>
                   ) : null}
                   {m.text ? (
                     <div className="assistant-answer text-sm leading-relaxed text-ink">
@@ -607,6 +607,23 @@ function Empty({ name, configured }: { name: string; configured: boolean }) {
         confirm. {formatSpec('mod+j').join('')} opens and closes this panel.
       </p>
     </div>
+  )
+}
+
+function ToolActivity({ tools, children }: { tools: ToolView[]; children: React.ReactNode }) {
+  const rows = <ul className="mb-2 space-y-1">{children}</ul>
+  if (
+    tools.length < 2 ||
+    !tools.every(
+      (t) => t.status === 'done' && !t.undo && (t.kind === 'read' || t.name === 'get_agent_brief'),
+    )
+  )
+    return rows
+  return (
+    <details className="mb-2 text-xs text-ink-soft">
+      <summary className="cursor-pointer hover:text-ink">{tools.length} lookups</summary>
+      {rows}
+    </details>
   )
 }
 

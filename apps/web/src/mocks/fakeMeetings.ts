@@ -483,9 +483,18 @@ export class FakeMeetings {
           .filter((m) => m.attendees.includes(email))
           .sort((a, b) => b.time - a.time)
         const last = mine[0]
+        const name = event.attendees.find((a) => a.email === email)?.name ?? null
         return {
           email,
-          name: event.attendees.find((a) => a.email === email)?.name ?? null,
+          name,
+          linkedIn:
+            name && !name.includes('@')
+              ? {
+                  search:
+                    'https://www.linkedin.com/search/results/people/?keywords=' +
+                    encodeURIComponent(name),
+                }
+              : null,
           company: email.split('@')[1] ?? null,
           meetings: mine.length,
           last: last
