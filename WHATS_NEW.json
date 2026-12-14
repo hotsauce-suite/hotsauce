@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.108.3",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Hardened offline copies so signing out in another tab, losing access to a restricted space, or turning off device copies wipes stale offline data immediately, and fixed a race where cached screens could show \"Not available offline yet\"."
+        },
+        {
+          "text": "Fixed Forms invitation form validation and guest list formatting when RSVP questions are customized."
+        }
+      ]
+    },
+    {
       "version": "0.108.2",
       "date": "2026-12-14",
       "notes": [
