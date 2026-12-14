@@ -1,11 +1,4 @@
 import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  randomBytes,
-  timingSafeEqual,
-} from 'node:crypto'
-import {
   chmodSync,
   existsSync,
   mkdirSync,
@@ -16,6 +9,23 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
+import {
+  AEAD_ALGORITHM,
+  createKeyRing,
+  decryptLegacyAes256Gcm,
+  decryptUtf8,
+  deriveKey,
+  ENVELOPE_VERSION,
+  type EncryptedEnvelope,
+  encrypt,
+  hash,
+  hashBytes,
+  type KeyMaterial,
+  type KeyRing,
+  randomBytes,
+  randomToken,
+  safeEqual,
+} from '../crypto/index.js'
 import { AddressMoveSchema, addressEnv, PendingMoveSchema } from './address.js'
 
 /**
@@ -23,7 +33,7 @@ import { AddressMoveSchema, addressEnv, PendingMoveSchema } from './address.js'
  * than in the environment (ARCHITECTURE §11). Kept on the volume beside the SQLite files:
  *
  *   <DATA_DIR>/org/settings.json   name, product name, sign-in domains, admins, storage choices
- *   <DATA_DIR>/org/secrets.json    provider keys, each sealed with AES-256-GCM
+ *   <DATA_DIR>/org/secrets.json    provider keys, each sealed with AES-256-GCM (versioned envelope)
  *   <DATA_DIR>/org/brand.json      the brand kit (see brand.ts)
  *   <DATA_DIR>/org/assets/         logo and mark files
  *   <DATA_DIR>/org/setup-token     the one-time token that claims a fresh instance
@@ -107,8 +117,32 @@ export const OrgSettingsSchema = z.object({
 })
 export type OrgSettings = z.infer<typeof OrgSettingsSchema>
 
-const SealedSchema = z.object({ iv: z.string(), tag: z.string(), data: z.string() })
+const LegacySealedSchema = z.object({ iv: z.string(), tag: z.string(), data: z.string() })
+const VersionedSealedSchema = z.object({
+  v: z.literal(ENVELOPE_VERSION),
+  alg: z.literal(AEAD_ALGORITHM),
+  kid: z.string().min(1),
+  iv: z.string(),
+  tag: z.string(),
+  ct: z.string(),
+})
+const SealedSchema = z.union([VersionedSealedSchema, LegacySealedSchema])
+type SealedEntry = z.infer<typeof SealedSchema>
 const SecretsFileSchema = z.record(z.string(), SealedSchema)
+
+function isVersionedEnvelope(entry: SealedEntry): entry is EncryptedEnvelope {
+  return 'v' in entry
+}
+
+function deriveSecretKeyMaterial(rawMasterKey: string): KeyMaterial {
+  const key = deriveKey(rawMasterKey, 'hotsauce:org-secrets:v1')
+  const kid = `hkdf-${deriveKey(rawMasterKey, 'hotsauce:org-secrets:kid:v1', 8).toString('hex')}`
+  return { id: kid, key }
+}
+
+function secretAad(name: SecretName): string {
+  return `hotsauce:org-secret:${name}`
+}
 
 /** What the browser may see of a secret: whether it's set, and its last four characters. */
 export interface SecretStatus {
@@ -120,31 +154,55 @@ export interface SecretStatus {
 
 export class OrgStore {
   readonly dir: string
-  readonly #key: Buffer
-  /** Keys tried after #key when opening a secret: the volume's master.key, if any. */
-  readonly #fallbackKeys: Buffer[] = []
+  readonly #keyring: KeyRing
+  /** Primary SHA-256 key kept for legacy secret decryption and backward-compatible `instanceId()`. */
+  readonly #legacyKey: Buffer
+  /** Legacy SHA-256 keys (primary + generated `master.key` + previous keys) for pre-Slice-2 records. */
+  readonly #legacyKeys: Buffer[] = []
   readonly #env: Record<string, string | undefined>
 
   constructor(opts: {
     dataDir: string
-    /** HOTSAUCE_MASTER_KEY: any string; hashed to a 256-bit key. Generated on the volume if unset. */
+    /** HOTSAUCE_MASTER_KEY: derived via HKDF-SHA256. Generated on the volume if unset. */
     masterKey?: string
+    /** Retired master keys accepted when opening or rotating previously sealed secrets. */
+    previousMasterKeys?: readonly string[]
     env?: Record<string, string | undefined>
   }) {
     this.dir = path.join(opts.dataDir, 'org')
     this.#env = opts.env ?? process.env
     mkdirSync(path.join(this.dir, 'assets'), { recursive: true })
-    this.#key = createHash('sha256')
-      .update(opts.masterKey || this.#generatedKey())
-      .digest()
+
+    const activeRaw = opts.masterKey || this.#generatedKey()
+    const current = deriveSecretKeyMaterial(activeRaw)
+    this.#legacyKey = hashBytes(activeRaw)
+    this.#legacyKeys.push(this.#legacyKey)
+
+    const previousMaterials: KeyMaterial[] = []
+    const seenIds = new Set<string>([current.id])
+    const addPreviousRaw = (raw: string) => {
+      if (!raw) return
+      const legacy = hashBytes(raw)
+      if (!this.#legacyKeys.some((k) => k.equals(legacy))) {
+        this.#legacyKeys.push(legacy)
+      }
+      const material = deriveSecretKeyMaterial(raw)
+      if (!seenIds.has(material.id)) {
+        seenIds.add(material.id)
+        previousMaterials.push(material)
+      }
+    }
+
     // Secrets saved before HOTSAUCE_MASTER_KEY was set were sealed with the generated key; keep
     // opening them (new saves use the new key).
     const generated = path.join(this.dir, 'master.key')
     if (opts.masterKey && existsSync(generated)) {
-      this.#fallbackKeys.push(
-        createHash('sha256').update(readFileSync(generated, 'utf8').trim()).digest(),
-      )
+      addPreviousRaw(readFileSync(generated, 'utf8').trim())
     }
+    for (const prev of opts.previousMasterKeys ?? []) {
+      addPreviousRaw(prev)
+    }
+    this.#keyring = createKeyRing(current, previousMaterials)
   }
 
   // Without HOTSAUCE_MASTER_KEY the key lives on the volume next to what it seals. That still keeps
@@ -163,7 +221,7 @@ export class OrgStore {
    * whether a new address reaches this same server (/api/org/address-probe).
    */
   instanceId(): string {
-    return createHash('sha256').update(this.#key).update('address-probe').digest('hex').slice(0, 24)
+    return hash(Buffer.concat([this.#legacyKey, Buffer.from('address-probe')])).slice(0, 24)
   }
 
   /** The environment values a move made in Settings overrides (see `addressEnv`). */
@@ -189,7 +247,7 @@ export class OrgStore {
     return next
   }
 
-  #secrets(): Record<string, z.infer<typeof SealedSchema>> {
+  #secrets(): Record<string, SealedEntry> {
     const file = path.join(this.dir, 'secrets.json')
     if (!existsSync(file)) return {}
     return SecretsFileSchema.parse(JSON.parse(readFileSync(file, 'utf8')))
@@ -199,16 +257,22 @@ export class OrgStore {
   savedSecret(name: SecretName): string | null {
     const sealed = this.#secrets()[name]
     if (!sealed) return null
-    for (const key of [this.#key, ...this.#fallbackKeys]) {
+    if (isVersionedEnvelope(sealed)) {
       try {
-        const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(sealed.iv, 'base64'))
-        decipher.setAuthTag(Buffer.from(sealed.tag, 'base64'))
-        return Buffer.concat([
-          decipher.update(Buffer.from(sealed.data, 'base64')),
-          decipher.final(),
-        ]).toString('utf8')
+        return decryptUtf8(sealed, this.#keyring, { aad: secretAad(name) })
       } catch {
-        // Try the next key.
+        console.error(`org secret ${name} can't be decrypted with the current HOTSAUCE_MASTER_KEY`)
+        return null
+      }
+    }
+    const iv = Buffer.from(sealed.iv, 'base64')
+    const tag = Buffer.from(sealed.tag, 'base64')
+    const data = Buffer.from(sealed.data, 'base64')
+    for (const key of this.#legacyKeys) {
+      try {
+        return decryptLegacyAes256Gcm(key, iv, tag, data).toString('utf8')
+      } catch {
+        // Try the next legacy key.
       }
     }
     // The master key changed since it was saved; the admin has to enter it again.
@@ -226,22 +290,37 @@ export class OrgStore {
     return this.#env[name] || this.savedSecret(name)
   }
 
-  /** Saves (or, with an empty value, deletes) a secret. */
+  /** Saves (or, with an empty value, deletes) a secret using a versioned AES-256-GCM envelope. */
   saveSecret(name: SecretName, value: string): void {
     const all = this.#secrets()
     const trimmed = value.trim()
     if (trimmed === '') delete all[name]
     else {
-      const iv = randomBytes(12)
-      const cipher = createCipheriv('aes-256-gcm', this.#key, iv)
-      const data = Buffer.concat([cipher.update(trimmed, 'utf8'), cipher.final()])
-      all[name] = {
-        iv: iv.toString('base64'),
-        tag: cipher.getAuthTag().toString('base64'),
-        data: data.toString('base64'),
-      }
+      all[name] = encrypt(trimmed, this.#keyring, { aad: secretAad(name) })
     }
     writeAtomic(path.join(this.dir, 'secrets.json'), `${JSON.stringify(all, null, 2)}\n`)
+  }
+
+  /**
+   * Re-seals any legacy unversioned secrets or secrets encrypted under a retired key ID using the
+   * current HKDF key. Returns the number of secrets re-sealed.
+   */
+  reSealSecrets(): number {
+    const all = this.#secrets()
+    let rotated = 0
+    for (const name of SECRET_NAMES) {
+      const entry = all[name]
+      if (!entry) continue
+      if (isVersionedEnvelope(entry) && entry.kid === this.#keyring.current.id) continue
+      const plaintext = this.savedSecret(name)
+      if (plaintext === null) continue
+      all[name] = encrypt(plaintext, this.#keyring, { aad: secretAad(name) })
+      rotated++
+    }
+    if (rotated > 0) {
+      writeAtomic(path.join(this.dir, 'secrets.json'), `${JSON.stringify(all, null, 2)}\n`)
+    }
+    return rotated
   }
 
   secretStatus(name: SecretName): SecretStatus {
@@ -308,7 +387,7 @@ export class OrgStore {
     const fromEnv = this.#env.HOTSAUCE_SETUP_TOKEN?.trim()
     if (fromEnv) return fromEnv
     const file = path.join(this.dir, 'setup-token')
-    if (!existsSync(file)) writeAtomic(file, randomBytes(24).toString('base64url'))
+    if (!existsSync(file)) writeAtomic(file, randomToken(24))
     return readFileSync(file, 'utf8').trim()
   }
 
@@ -341,9 +420,7 @@ export class OrgStore {
 
   checkSetupToken(candidate: string | undefined | null): boolean {
     if (!candidate) return false
-    const a = Buffer.from(this.setupToken())
-    const b = Buffer.from(candidate.trim())
-    return a.length === b.length && timingSafeEqual(a, b)
+    return safeEqual(this.setupToken(), candidate.trim())
   }
 
   // --- Assets ----------------------------------------------------------------------------------
