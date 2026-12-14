@@ -36,6 +36,10 @@ export class MeetingReminders {
   prepLine: ((principal: Subscriber['principal'], event: CalendarEvent) => Promise<string>) | null =
     null
 
+  prepare: ((principal: Subscriber['principal'], event: CalendarEvent) => Promise<boolean>) | null =
+    null
+  readonly #preparing = new Map<string, Promise<void>>()
+
   constructor(opts: {
     store: ReminderStore
     calendar: CalendarSource
@@ -60,6 +64,7 @@ export class MeetingReminders {
     if (this.#timer) clearInterval(this.#timer)
     this.#timer = null
     await this.#running
+    await Promise.all(this.#preparing.values())
   }
 
   /** One pass; a pass still running is joined rather than doubled. */
@@ -71,16 +76,54 @@ export class MeetingReminders {
   }
 
   /** Events with attendees or a meeting link starting in the next LEAD_MS, from the calendar. */
-  async #due(principal: Subscriber['principal'], now: Date): Promise<CalendarEvent[]> {
+  async #due(
+    principal: Subscriber['principal'],
+    now: Date,
+    lead: number,
+  ): Promise<CalendarEvent[]> {
     const events = await this.#calendar.upcoming(principal, {
       from: now.toISOString(),
-      to: new Date(now.getTime() + LEAD_MS).toISOString(),
+      to: new Date(now.getTime() + lead).toISOString(),
     })
     return events.filter((event) => {
       const start = Date.parse(event.start)
       const meeting = event.attendees.length > 0 || Boolean(event.meetLink)
-      return meeting && start > now.getTime() && start <= now.getTime() + LEAD_MS
+      return meeting && start > now.getTime() && start <= now.getTime() + lead
     })
+  }
+
+  // Keep slow searches off the one-minute reminder path for every subscriber.
+  async #early(event: CalendarEvent, subs: Subscriber[], key: string, now: Date) {
+    const member = subs[0]?.principal
+    if (!member || !this.prepare || (await this.#store.wasSent(key))) return
+    if (!(await this.prepare(member, event))) {
+      await this.#store.markSent(key, now.getTime())
+      return
+    }
+    if (!(await this.#store.researchEnabled(member.userId))) return
+    const current = await this.#store.subscribers()
+    let sent = false
+    for (const sub of subs) {
+      if (
+        !current.some(
+          (s) =>
+            s.principal.userId === member.userId &&
+            s.subscription.endpoint === sub.subscription.endpoint,
+        )
+      )
+        continue
+      const result = await this.#sender
+        .send(sub.subscription, {
+          title: 'Meeting prep ready',
+          body: 'Open your brief before your next meeting.',
+          url: `/meetings?prep=${encodeURIComponent(event.id)}`,
+          tag: `prep-${event.id}`,
+        })
+        .catch(() => null)
+      if (result === 'gone') await this.#store.unsubscribe(sub.subscription.endpoint, member.email)
+      else if (result) sent = true
+    }
+    if (sent) await this.#store.markSent(key, now.getTime())
   }
 
   async #tick(): Promise<void> {
@@ -96,8 +139,24 @@ export class MeetingReminders {
         // Catch a meeting moved, cancelled or added in the last minute or so. A refresh that
         // fails leaves the cache as it was, so a cached reminder still goes out (§7.8).
         await this.#calendar.refresh?.(principal, { maxAgeMs: REFRESH_MAX_AGE_MS })
-        const events = await this.#due(principal, now)
+        const early = this.prepare && (await this.#store.researchEnabled(principal.userId))
+        const events = await this.#due(principal, now, early ? 16 * 60000 : LEAD_MS)
         for (const event of events) {
+          const until = Date.parse(event.start) - now.getTime()
+          if (until > LEAD_MS) {
+            if (early && until >= 13 * 60000 && event.attendees.length) {
+              const key = `prep ${reminderKey(email, event)}`
+              if (!this.#preparing.has(key)) {
+                this.#preparing.set(
+                  key,
+                  this.#early(event, subs, key, now)
+                    .catch(() => this.#log('Early meeting prep unavailable'))
+                    .finally(() => this.#preparing.delete(key)),
+                )
+              }
+            }
+            continue
+          }
           const key = reminderKey(email, event)
           if (await this.#store.wasSent(key)) continue
           const prep = this.prepLine ? await this.prepLine(principal, event).catch(() => '') : ''

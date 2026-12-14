@@ -53,6 +53,7 @@ const Entry = z.object({
 export type Subscriber = z.infer<typeof Entry>
 
 const State = z.object({
+  research: z.array(z.string()).default([]),
   subscribers: z.array(Entry).default([]),
   /** `<email> <event id> <start>` → when its reminder went out (ms); pruned after a day. */
   sent: z.record(z.string(), z.number()).default({}),
@@ -109,6 +110,17 @@ export class ReminderStore {
     return (await this.#load()).subscribers
   }
 
+  async researchEnabled(userId: string) {
+    return (await this.#load()).research.includes(userId)
+  }
+
+  async setResearch(userId: string, enabled: boolean) {
+    await this.#update((s) => {
+      s.research = s.research.filter((id) => id !== userId)
+      if (enabled) s.research.push(userId)
+    })
+  }
+
   async wasSent(key: string): Promise<boolean> {
     return key in (await this.#load()).sent
   }
@@ -133,7 +145,7 @@ export class ReminderStore {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
         console.error(`push: ${this.#file} is unreadable, starting empty: ${err}`)
       }
-      this.#state = { subscribers: [], sent: {} }
+      this.#state = { subscribers: [], sent: {}, research: [] }
     }
     return this.#state
   }

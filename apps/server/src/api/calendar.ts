@@ -113,7 +113,58 @@ export function calendarRoutes(deps: AppDeps) {
           const { event: id, at } = c.req.valid('query')
           const event = await findEvent(calendar, principal, id, new Date(at))
           if (!event) throw new HotsauceError('not_found', 'That meeting isn’t on your calendar')
-          return c.json(await deps.people.prep(principal, event))
+          const prep = await deps.people.prep(principal, event)
+          const automatic = deps.research
+            ? await deps.meetings.reminderStore.researchEnabled(principal.userId)
+            : undefined
+          return c.json({ ...prep, automatic })
+        },
+      )
+      .put(
+        '/calendar/prep/settings',
+        valid('json', z.object({ automatic: z.boolean() })),
+        async (c) => {
+          const member = c.get('principal')
+          const { automatic } = c.req.valid('json')
+          await deps.meetings.reminderStore.setResearch(member.userId, automatic)
+          return c.json({ automatic })
+        },
+      )
+      .post(
+        '/calendar/prep/research',
+        valid(
+          'json',
+          z.object({
+            event: z.string().min(1).max(1024),
+            at: Instant,
+            once: z.boolean(),
+            guest: z
+              .object({
+                email: z.string(),
+                name: z
+                  .string()
+                  .trim()
+                  .max(80)
+                  .regex(/^[\p{L}\p{M}.'’ -]+$/u)
+                  .regex(/\p{L} +\p{L}/u),
+              })
+              .optional(),
+          }),
+        ),
+        async (c) => {
+          const member = c.get('principal')
+          const { event: id, at } = c.req.valid('json')
+          const event = await findEvent(calendar, member, id, new Date(at))
+          if (!event || !deps.research)
+            throw new HotsauceError('not_found', 'Meeting research unavailable')
+          const prep = await deps.people.prep(member, event)
+          const { guest, once } = c.req.valid('json')
+          if (guest && (!once || !prep.guests.some((g) => g.email === guest.email)))
+            throw new HotsauceError('bad_request', 'Choose a guest on this invite')
+          const allowed =
+            c.req.valid('json').once ||
+            (await deps.meetings.reminderStore.researchEnabled(member.userId))
+          return c.json({ brief: await deps.research.run(member, event, prep, allowed, guest) })
         },
       )
       .get('/calendar/calendars', async (c) =>

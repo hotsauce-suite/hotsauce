@@ -280,7 +280,13 @@ export interface MeetingRef {
 }
 
 /** Prep for one upcoming event (docs/PLAN-meeting-prep.md), from what the member can read. */
+export interface GuestBrief {
+  facts: Array<{ text: string; sources: Array<{ title: string; url: string }> }>
+  strategy: { goal: string; questions: string[]; close: string } | null
+  checkedAt: string
+}
 export interface MeetingPrep {
+  automatic?: boolean
   event: { id: string; title: string; start: string }
   meetings: Array<MeetingRef & { decisions: string[]; line: string; sameSeries: boolean }>
   tasks: Array<{
