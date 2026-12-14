@@ -176,7 +176,8 @@ function ShellLayout() {
   const nothingHere =
     offlineHere &&
     !opensOffline(location.pathname) &&
-    (!opensFromCopy(location.pathname) || (copies.since === null && copies.missed > 0))
+    (!opensFromCopy(location.pathname) ||
+      (copies.inFlight === 0 && copies.since === null && copies.missed > 0))
   // Once a screen says "Not available offline yet" it stays so until you move on or the
   // connection is back, so it isn't swapped in and out as its other reads finish.
   const [emptyKey, setEmptyKey] = useState<string | null>(null)

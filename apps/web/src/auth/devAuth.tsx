@@ -59,6 +59,7 @@ export function DevAuthProvider({ children }: { children: ReactNode }) {
   /** Checks the address with the server (domain lock) before keeping it. */
   const signInWithEmail = useCallback(async (raw: string) => {
     const candidate = raw.trim().toLowerCase()
+    forgetMember()
     setAuthHeaders(() => ({ 'x-hearth-dev-user': candidate }))
     try {
       await api.me()
@@ -80,7 +81,14 @@ export function DevAuthProvider({ children }: { children: ReactNode }) {
   )
 
   useEffect(() => {
-    const onStorage = () => setEmail(readDevUser())
+    const onStorage = () => {
+      const next = readDevUser()
+      if (!next) forgetMember()
+      setEmail((prev) => {
+        if (prev && next && prev !== next) forgetMember()
+        return next
+      })
+    }
     window.addEventListener('storage', onStorage)
     setUnauthorizedHandler(signOut)
     return () => {

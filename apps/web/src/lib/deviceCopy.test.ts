@@ -18,6 +18,7 @@ import {
   keepCopy,
   keepOnly,
   pruneCopies,
+  pruneSpaces,
   readCopy,
   setCopiesAllowed,
   setCopyOwner,
@@ -242,6 +243,36 @@ describe('the API client answers offline from the copy (B2)', () => {
       ),
     )
     await expect(tasksApi.list({ status: 'open' })).rejects.toMatchObject({ code: 'forbidden' })
+    // A 403 evicts the kept copy so it cannot be read offline afterwards.
+    await settle()
+    cutNetwork()
+    await expect(tasksApi.list({ status: 'open' })).rejects.toMatchObject({ code: 'network' })
     clearServed()
+  })
+
+  it('prunes kept copies belonging to revoked spaces while keeping allowed spaces', async () => {
+    await keepCopy(ADA, '/api/spaces/exec/file?path=secret.md', JSON.stringify({ content: 's' }))
+    await keepCopy(ADA, '/api/spaces/team/file?path=public.md', JSON.stringify({ content: 'p' }))
+    await keepCopy(ADA, '/api/notes/exec/note1', JSON.stringify({ title: 'exec note' }))
+    await pruneSpaces(ADA, ['team', 'personal-ada'])
+    expect(await readCopy(ADA, '/api/spaces/exec/file?path=secret.md')).toBeNull()
+    expect(await readCopy(ADA, '/api/notes/exec/note1')).toBeNull()
+    expect(await readCopy(ADA, '/api/spaces/team/file?path=public.md')).not.toBeNull()
+  })
+
+  it('bumps epoch on direct account switch so in-flight writes from the prior user are dropped', async () => {
+    setCopyOwner(ADA)
+    const since = copyEpoch()
+    setCopyOwner('user_bob')
+    await keepCopy('user_bob', '/api/notes', JSON.stringify({ n: 1 }), since)
+    expect((await copySize()).items).toBe(0)
+  })
+
+  it('wipes stale copies on setCopiesAllowed(false) even if OFF_KEY was already stored', async () => {
+    await keepCopy(ADA, '/api/notes', JSON.stringify({ n: 1 }))
+    localStorage.setItem('hotsauce.device-copy.off', '1')
+    setCopiesAllowed(false)
+    await settle()
+    expect((await copySize()).items).toBe(0)
   })
 })

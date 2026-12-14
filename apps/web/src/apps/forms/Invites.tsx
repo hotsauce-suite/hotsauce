@@ -13,7 +13,7 @@ const fresh: Invitation = {
   venue: '',
   date: '',
   time: '18:00',
-  zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
 }
 const field =
   'block w-full rounded-lg border border-ash-strong bg-paper px-3 py-2 text-base font-normal text-ink mt-1'
@@ -211,6 +211,7 @@ export default function Invites() {
                 Hosted by
                 <input
                   required
+                  pattern=".*\S.*"
                   className={field}
                   maxLength={100}
                   value={event.host}
@@ -243,6 +244,7 @@ export default function Invites() {
                 Time zone
                 <input
                   required
+                  pattern=".*\S.*"
                   className={field}
                   maxLength={50}
                   value={event.zone}
@@ -253,6 +255,7 @@ export default function Invites() {
                 Location
                 <input
                   required
+                  pattern=".*\S.*"
                   className={field}
                   maxLength={240}
                   value={event.venue}
@@ -290,7 +293,11 @@ export default function Invites() {
                 Anyone with access to {spaceLabel(form?.space ?? destination)} can see the guest
                 list in Forms. {!form && 'Anyone with the link can see the invitation and RSVP.'}
               </p>
-              <button type="submit" disabled={!!form && !dirty} className={primaryButton}>
+              <button
+                type="submit"
+                disabled={form ? !dirty : !destination}
+                className={primaryButton}
+              >
                 {busy ? 'Working…' : form ? 'Save changes' : 'Create invitation'}
               </button>
             </fieldset>
@@ -336,12 +343,18 @@ function Replies({ form }: { form: FormView }) {
       {rows.length > 0 && (
         <details className="mt-3">
           <summary className="cursor-pointer">Guest list</summary>
-          {rows.map(({ id, answers: a }) => (
-            <p key={id} className="mt-2 break-words">
-              {String(a.name)} · {String(a.reply)} {a.party && `(${a.party})`}{' '}
-              {a.note && `— ${a.note}`}
-            </p>
-          ))}
+          {rows.map(({ id, answers: a }) => {
+            const guest = a.name !== undefined && a.name !== '' ? String(a.name) : 'Guest'
+            const reply = a.reply !== undefined && a.reply !== '' ? String(a.reply) : null
+            return (
+              <p key={id} className="mt-2 break-words">
+                {guest}
+                {reply ? ` · ${reply}` : ''}
+                {a.party ? ` (${a.party})` : ''}
+                {a.note ? ` — ${a.note}` : ''}
+              </p>
+            )
+          })}
         </details>
       )}
     </div>

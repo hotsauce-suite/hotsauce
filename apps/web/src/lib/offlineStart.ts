@@ -79,6 +79,14 @@ export function forgetMember(): void {
   }
 }
 
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === MEMBER_KEY && e.newValue === null) {
+      setCopyOwner(null)
+    }
+  })
+}
+
 const SESSION_DATA_PREFIXES = [
   'hotsauce.draft:',
   'hearth.draft:',
