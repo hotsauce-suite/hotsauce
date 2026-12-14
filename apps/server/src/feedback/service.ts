@@ -1,5 +1,5 @@
-import { createHmac } from 'node:crypto'
 import type { Principal } from '../auth/index.js'
+import { hmac } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import {
   type Clarified,
@@ -321,10 +321,7 @@ export class Feedback {
   }
 
   #tag(p: Principal): string {
-    return createHmac('sha256', this.#secret)
-      .update(`feedback-submitter:${p.email.toLowerCase()}`)
-      .digest('hex')
-      .slice(0, 24)
+    return hmac(this.#secret, `feedback-submitter:${p.email.toLowerCase()}`).slice(0, 24)
   }
 
   /**

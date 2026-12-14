@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   closeSync,
   fsyncSync,
@@ -10,6 +9,7 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
+import { hash } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 
 // Who each member is, whatever id the sign-in provider gives them (docs/PLAN-sign-in-identity.md).
@@ -58,7 +58,7 @@ type State = z.infer<typeof State>
  * the secret key, which is long and random.
  */
 export function instanceOf(secretKey: string): string {
-  return createHash('sha256').update(`hotsauce-sign-in:${secretKey}`).digest('hex').slice(0, 12)
+  return hash(`hotsauce-sign-in:${secretKey}`).slice(0, 12)
 }
 
 /**

@@ -1,7 +1,7 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
+import { randomToken, safeEqual } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import type { OrgStore } from '../org/store.js'
 import { parseMessages } from './reader.js'
@@ -138,7 +138,7 @@ export class ChatClaude {
   #secret(): string {
     const saved = this.#org.effectiveSecret('CHAT_CLAUDE_WEBHOOK_SECRET')
     if (saved) return saved
-    const made = randomBytes(24).toString('base64url')
+    const made = randomToken(24)
     this.#org.saveSecret('CHAT_CLAUDE_WEBHOOK_SECRET', made)
     return made
   }
@@ -193,7 +193,7 @@ export class ChatClaude {
         'The webhook address is set on the server (CHAT_CLAUDE_WEBHOOK_SECRET), so change it there.',
       )
     }
-    this.#org.saveSecret('CHAT_CLAUDE_WEBHOOK_SECRET', randomBytes(24).toString('base64url'))
+    this.#org.saveSecret('CHAT_CLAUDE_WEBHOOK_SECRET', randomToken(24))
   }
 
   /** Turns Claude in chat off: forgets the routine and its token, and any open wakes. */
@@ -206,9 +206,7 @@ export class ChatClaude {
   /** Whether `secret` is this webhook's, in constant time; false whenever it isn't set up (R1). */
   accepts(secret: string): boolean {
     if (!this.ready()) return false
-    const mine = Buffer.from(this.#secret())
-    const theirs = Buffer.from(secret)
-    return mine.length === theirs.length && timingSafeEqual(mine, theirs)
+    return safeEqual(this.#secret(), secret)
   }
 
   /**
@@ -236,7 +234,7 @@ export class ChatClaude {
       return BUSY
     }
     const wake: Wake = {
-      id: `wake_${randomBytes(16).toString('base64url')}`,
+      id: `wake_${randomToken(16)}`,
       target,
       room: roomName,
       createdAt: this.#now().toISOString(),
@@ -421,7 +419,7 @@ export class ChatClaude {
 
   #write(file: z.infer<typeof WakesFile>): void {
     mkdirSync(path.dirname(this.#file), { recursive: true })
-    const tmp = `${this.#file}.${randomBytes(4).toString('hex')}.tmp`
+    const tmp = `${this.#file}.${randomToken(4, 'hex')}.tmp`
     writeFileSync(tmp, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 })
     chmodSync(tmp, 0o600)
     renameSync(tmp, this.#file)

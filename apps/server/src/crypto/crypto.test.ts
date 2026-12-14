@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CryptoError,
+  createHasher,
   createKeyRing,
   decrypt,
   decryptUtf8,
@@ -10,6 +11,7 @@ import {
   hash,
   hmac,
   type KeyMaterial,
+  legacySha1,
   randomBytes,
   randomId,
   randomToken,
@@ -253,6 +255,19 @@ describe('crypto module (Slice 1)', () => {
         CryptoError,
       )
       expect(() => verifyToken('not.a.valid.token', k1)).toThrow(CryptoError)
+    })
+  })
+
+  describe('createHasher and legacySha1', () => {
+    it('createHasher matches one-shot hash across arbitrary chunk splits', () => {
+      const hasher = createHasher('sha256')
+      hasher.update('hello ').update(Buffer.from('world', 'utf8'))
+      expect(hasher.digestHex()).toBe(hash('hello world'))
+    })
+
+    it('legacySha1 computes standard Git blob SHA-1 digests', () => {
+      // git hash-object of "hello\n" => "blob 6\0hello\n"
+      expect(legacySha1('blob 6\0hello\n')).toBe('ce013625030ba8dba906f756967f9e9ca394464a')
     })
   })
 })

@@ -1,6 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { hash, randomToken } from '../crypto/index.js'
 import spec from './model.json' with { type: 'json' }
 
 /**
@@ -28,7 +28,7 @@ export function modelDir(modelsDir: string): string {
 
 function sha256Of(file: string): string | null {
   try {
-    return createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+    return hash(fs.readFileSync(file))
   } catch {
     return null
   }
@@ -53,10 +53,10 @@ export async function ensureModel(dir: string, fetchImpl: typeof fetch = fetch):
     })
     if (!res.ok) throw new Error(`Downloading ${file.remote} failed: HTTP ${res.status}`)
     const bytes = Buffer.from(await res.arrayBuffer())
-    const got = createHash('sha256').update(bytes).digest('hex')
+    const got = hash(bytes)
     if (got !== file.sha256)
       throw new Error(`${file.remote} is not the expected file (sha256 ${got})`)
-    const partial = `${target}.${process.pid}.${randomBytes(4).toString('hex')}.partial`
+    const partial = `${target}.${process.pid}.${randomToken(4, 'hex')}.partial`
     try {
       fs.writeFileSync(partial, bytes)
       fs.renameSync(partial, target)

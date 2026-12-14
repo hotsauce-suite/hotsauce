@@ -4,7 +4,6 @@
 // When the last signer signs, the engine (@hotsauce/sign) stamps the fields, seals the PDF and makes
 // an audit certificate; both are saved into Files beside the original.
 
-import { randomBytes } from 'node:crypto'
 import {
   EnvelopeFrontmatter,
   envelopePath,
@@ -37,6 +36,7 @@ import {
 } from '@hotsauce/sign'
 import { ulid } from 'ulid'
 import { isMemberEmail, type Principal, sameMemberEmail, shownEmailOf } from '../auth/index.js'
+import { randomToken } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { type Author, type Change, formatCommitMessage, withVia } from '../git/index.js'
 import type { Mailer } from '../mail/index.js'
@@ -1052,7 +1052,7 @@ export class Sign {
   }
 
   #makeLink(fm: EnvelopeFrontmatter, s: Signer): { signer: Signer; link: SigningLink } {
-    const secret = randomBytes(32).toString('base64url')
+    const secret = randomToken(32)
     const expires = new Date(this.#now().getTime() + SIGNING_LINK_DAYS * 86_400_000)
     return {
       signer: {

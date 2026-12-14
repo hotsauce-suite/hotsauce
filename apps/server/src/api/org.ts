@@ -1,10 +1,10 @@
-import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { createMiddleware } from 'hono/factory'
 import { z } from 'zod'
 import { CLOUDFLARE_MEDIA, CLOUDFLARE_REPOS, loadConfig } from '../config.js'
+import { randomToken } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import {
   type AddressCheckResult,
@@ -409,7 +409,7 @@ export function nextConfigProblems(deps: AppDeps): string[] {
 function ensureWebhookSecret(deps: AppDeps): void {
   const s = deps.org.settings()
   if (s.hostKind === 'github' && !deps.org.effectiveSecret('WEBHOOK_SECRET')) {
-    deps.org.saveSecret('WEBHOOK_SECRET', randomBytes(32).toString('base64url'))
+    deps.org.saveSecret('WEBHOOK_SECRET', randomToken(32))
   }
 }
 

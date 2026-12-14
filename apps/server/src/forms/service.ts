@@ -3,7 +3,6 @@
 // `/f/<link>` takes answers from members (team forms) or anyone with the link (public forms,
 // behind Turnstile and rate limits). Written fresh for Hotsauce; no form builder's code was copied.
 
-import { randomBytes } from 'node:crypto'
 import {
   AnswerFrontmatter,
   type Answers,
@@ -29,6 +28,7 @@ import {
 import { ulid } from 'ulid'
 import { stringify as toYaml } from 'yaml'
 import type { Principal } from '../auth/index.js'
+import { randomToken } from '../crypto/index.js'
 import { RateLimiter } from '../dictation/rate-limit.js'
 import { HotsauceError } from '../errors.js'
 import type { Files } from '../files/index.js'
@@ -223,7 +223,7 @@ export class Forms {
       access: event ? 'public' : 'team',
       open: true,
       room: null,
-      link: randomBytes(18).toString('base64url'),
+      link: randomToken(18),
       created: now,
       created_by: principal.email,
       updated: now,
