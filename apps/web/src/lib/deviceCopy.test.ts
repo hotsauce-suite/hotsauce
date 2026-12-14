@@ -196,13 +196,13 @@ describe('the API client answers offline from the copy (B2)', () => {
 
   it('never keeps an answer that arrives after a sign-out, even for the next member (B6)', async () => {
     setCopyOwner(ADA)
-    let answer: (() => void) | null = null
+    const answer: { send?: () => void } = {}
     server.use(
       http.get(
         '/api/notes',
         () =>
           new Promise<Response>((resolve) => {
-            answer = () => resolve(HttpResponse.json({ notes: [{ title: 'Ada’s' }] }))
+            answer.send = () => resolve(HttpResponse.json({ notes: [{ title: 'Ada’s' }] }))
           }),
       ),
     )
@@ -210,7 +210,7 @@ describe('the API client answers offline from the copy (B2)', () => {
     await settle()
     setCopyOwner(null)
     setCopyOwner('user_bob')
-    answer?.()
+    answer.send?.()
     await pending
     await settle()
     expect((await copySize()).items).toBe(0)
