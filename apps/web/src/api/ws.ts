@@ -35,6 +35,8 @@ export class HotsauceSocket {
   private stopped = true
   private attempts = 0
   private everReady = false
+  /** The last auth was refused: the next connect asks for a fresh token, once. */
+  private freshAuth = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private readonly changed = new Set<(event: ChangedEvent) => void>()
   private readonly conflict = new Set<(event: ConflictEvent) => void>()
@@ -103,9 +105,16 @@ export class HotsauceSocket {
     socket.addEventListener('close', (event) => {
       if (this.socket !== socket) return
       this.socket = null
-      // Rejected credentials won't succeed on retry; wait until sign-in restarts the socket.
+      // A refused token may only have gone stale (a Mac waking from sleep): try once more with a
+      // fresh one. Refused again, it won't succeed on retry; wait until sign-in restarts it.
       if (event.code === AUTH_FAILED_CLOSE_CODE) {
-        this.stop()
+        if (this.freshAuth) {
+          this.freshAuth = false
+          this.stop()
+          return
+        }
+        this.freshAuth = true
+        this.connect()
         return
       }
       this.scheduleReconnect()
@@ -113,7 +122,7 @@ export class HotsauceSocket {
   }
 
   private async authenticate(socket: WebSocket): Promise<void> {
-    const message = authMessage(await getAuthHeaders())
+    const message = authMessage(await getAuthHeaders(this.freshAuth ? { fresh: true } : undefined))
     if (this.socket !== socket || socket.readyState !== WebSocket.OPEN) return
     if (!message) {
       socket.close()
@@ -143,6 +152,7 @@ export class HotsauceSocket {
     }
     if (event.type === 'ready') {
       this.attempts = 0
+      this.freshAuth = false
       if (this.everReady) for (const listener of this.reconnect) listener()
       this.everReady = true
     }

@@ -27,3 +27,14 @@
 - Grep for `principal.email` compared with `===`, `!==` or `toLowerCase()`, and for `const me = principal.email`: those are the "is this them?" checks. Assignment and storage uses can stay.
 - Calendar attendees come from Google, so after a rename they carry the new address while everything Hotsauce wrote carries the old one. Meetings, briefings and prep all needed the list of addresses.
 - Integration tests can swap the authenticator: `createApp({ ...services, auth })` with a small fake that returns principals with several addresses.
+
+## Staying signed in
+
+- "Sign out on any 401" turns every transient token problem into a lost session. Clerk's
+  `signOut()` ends the session server-side, so the cookie is gone too and the next launch shows
+  the sign-in page. Retry once with `getToken({ skipCache: true })` and sign out only when a fresh
+  token is refused.
+- A desktop shell that keeps its web view alive while hidden hits this far more than a browser
+  tab: after sleep every poller fires at once with whatever token is cached.
+- "They have to sign in every time" reads like lost cookies. Check what calls `signOut()` before
+  the web view's data store: the store was persistent all along.

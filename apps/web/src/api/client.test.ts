@@ -46,13 +46,49 @@ describe('api client', () => {
     expect(err).toMatchObject({ code: 'network', status: 0 })
   })
 
-  it('calls the unauthorized handler on 401', async () => {
+  it('calls the unauthorized handler when a fresh token is refused too', async () => {
     const onUnauthorized = vi.fn()
     setUnauthorizedHandler(onUnauthorized)
-    setAuthHeaders(() => ({}))
+    const headers = vi.fn((_opts?: { fresh?: boolean }) => ({}))
+    setAuthHeaders(headers)
     const err = await rejection(api.me())
     expect(err.status).toBe(401)
     expect(onUnauthorized).toHaveBeenCalledOnce()
+    expect(headers.mock.calls.map(([opts]) => opts?.fresh === true)).toEqual([false, true])
+  })
+
+  // A token that went stale (a Mac waking from sleep, clocks a few seconds apart) must not end
+  // the session: the call is sent again with a fresh token and the member stays signed in.
+  it('retries a refused token once with a fresh one and stays signed in', async () => {
+    const onUnauthorized = vi.fn()
+    setUnauthorizedHandler(onUnauthorized)
+    const headers = vi.fn((opts?: { fresh?: boolean }) =>
+      opts?.fresh ? { 'x-hearth-dev-user': 'ada@example.test' } : {},
+    )
+    setAuthHeaders(headers)
+    const me = await api.me()
+    expect(me.principal.email).toBe('ada@example.test')
+    expect(onUnauthorized).not.toHaveBeenCalled()
+    expect(headers).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends a refused write again with its body', async () => {
+    const onUnauthorized = vi.fn()
+    setUnauthorizedHandler(onUnauthorized)
+    let refused = false
+    server.use(
+      http.post('/api/spaces/:space/assets', async ({ request }) => {
+        const form = await request.formData()
+        if (!refused) {
+          refused = true
+          return HttpResponse.json({ error: { code: 'unauthorized', message: 'Sign in first' } }, { status: 401 })
+        }
+        return HttpResponse.json({ path: form.has('file') ? 'assets/pic.png' : 'no file' })
+      }),
+    )
+    const result = await api.uploadAsset('team', new File(['x'], 'pic.png'))
+    expect(result.path).toBe('assets/pic.png')
+    expect(onUnauthorized).not.toHaveBeenCalled()
   })
 
   it('returns a 409 conflict on PUT as a CommitResult, not an error', async () => {
@@ -124,6 +160,23 @@ describe('socket', () => {
       expect(changed).toHaveBeenCalled()
     })
     expect(changed.mock.calls[0]?.[0]).toMatchObject({ type: 'changed', paths: ['docs/a.md'] })
+    socket.stop()
+  })
+
+  it('reconnects once with a fresh token when its token is refused', async () => {
+    const headers = vi.fn((opts?: { fresh?: boolean }) =>
+      opts?.fresh ? { 'x-hearth-dev-user': 'ada@example.test' } : { 'x-hearth-dev-user': 'x@gmail.com' },
+    )
+    setAuthHeaders(headers)
+    const socket = new HotsauceSocket()
+    const changed = vi.fn()
+    socket.onChanged(changed)
+    socket.start()
+    await vi.waitFor(() => {
+      mockApi().broadcast({ type: 'changed', space: 'team', headOid: 'abc', paths: ['docs/b.md'] })
+      expect(changed).toHaveBeenCalled()
+    })
+    expect(headers.mock.calls.map(([opts]) => opts?.fresh === true)).toEqual([false, true])
     socket.stop()
   })
 })
