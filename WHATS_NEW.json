@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.107.7",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Added a centralized server cryptography module with versioned AES-256-GCM envelopes, key rotation support, and a lint rule preventing direct `node:crypto` imports in new server code."
+        }
+      ]
+    },
+    {
       "version": "0.107.6",
       "date": "2026-12-14",
       "notes": [
