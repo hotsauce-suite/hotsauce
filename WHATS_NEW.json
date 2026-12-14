@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.108.8",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Open an upcoming meeting and select Research this meeting for linked public background, three questions and a suggested closing ask."
+        },
+        {
+          "text": "Turn on automatic research for outside meetings to use it in Ask and receive a brief about 15 minutes ahead with browser notifications enabled."
+        }
+      ]
+    },
+    {
       "version": "0.108.7",
       "date": "2026-12-14",
       "notes": [
