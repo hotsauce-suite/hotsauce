@@ -1,5 +1,5 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
+import { verifyHmac } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 
 const REPO_NAME = /^[a-z0-9][a-z0-9._-]{0,99}$/i
@@ -19,9 +19,7 @@ export function assertNotProduction(action: string): void {
 
 /** Constant-time check of a hex HMAC-SHA256 of `body` keyed with `secret`. */
 export function verifyHmacSha256Hex(secret: string, body: string, signatureHex: string): boolean {
-  if (!/^[0-9a-f]{64}$/i.test(signatureHex)) return false
-  const expected = createHmac('sha256', secret).update(body, 'utf8').digest()
-  return timingSafeEqual(expected, Buffer.from(signatureHex, 'hex'))
+  return verifyHmac(secret, body, signatureHex, 'sha256')
 }
 
 /** Header lookup that ignores case, since frameworks differ in how they pass header names. */

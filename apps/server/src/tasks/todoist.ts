@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto'
 import { localNow, type NewTask, normalizeRecurrence, parseQuickAdd } from '@hotsauce/format'
 import { z } from 'zod'
 import type { Principal } from '../auth/index.js'
+import { hash as sha256Hex } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Tasks } from './service.js'
 
@@ -262,7 +262,7 @@ export function parseTodoistCsv(
     const key = [project ?? '', section ?? '', parent ?? '', title].join('\n')
     const n = (seen.get(key) ?? 0) + 1
     seen.set(key, n)
-    const hash = createHash('sha1').update(key).digest('hex').slice(0, 16)
+    const hash = sha256Hex(key).slice(0, 16)
     const ref = get(r, 'ID') || `csv:${hash}${n > 1 ? `:${n}` : ''}`
     parentRefs[indent - 1] = ref
     out.push({

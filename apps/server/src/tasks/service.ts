@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   addDays,
   FrontmatterError,
@@ -24,6 +23,7 @@ import type { z } from 'zod'
 import { isMemberEmail, type Principal } from '../auth/index.js'
 import { nameFromEmail } from '../auth/principal.js'
 import { commentRemovals } from '../comments/index.js'
+import { hash } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { type CommitResult, formatCommitMessage, withVia } from '../git/index.js'
 import {
@@ -86,9 +86,7 @@ export {
  * index, every write a read → patch → commit retried on a concurrent change.
  */
 function sectionKey(space: string, project: string) {
-  return createHash('sha256')
-    .update(JSON.stringify([space, project]))
-    .digest('hex')
+  return hash(JSON.stringify([space, project]))
 }
 
 export class Tasks {

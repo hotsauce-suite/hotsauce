@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto'
 import { chunkMarkdown } from '@hotsauce/format'
+import { legacySha1 } from '../crypto/index.js'
 import type { FileKind } from './extract.js'
 
 /** One piece of a file that search by meaning embeds (docs/PLAN-search-by-meaning.md R1). */
@@ -64,7 +64,7 @@ export function passagesOf(kind: FileKind, title: string, body: string): Passage
 const LEADING_HEADING = /^ {0,3}#{1,6}(?:[ \t][^\n]*)?(?:\n|$)/
 
 function passage(context: string, text: string): Passage {
-  const hash = createHash('sha1').update(context).update('\0').update(text).digest('hex')
+  const hash = legacySha1(`${context}\0${text}`)
   return { context, text, hash }
 }
 

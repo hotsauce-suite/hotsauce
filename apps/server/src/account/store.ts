@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import Database from 'better-sqlite3'
+import { hash } from '../crypto/index.js'
 
 /** What `index.sqlite` held for members before this store existed (docs/PLAN-member-lists.md R4). */
 export interface LegacyMemberLists {
@@ -122,7 +122,7 @@ const INDEX_PRINT = 'index-lists-fingerprint'
 export type SyncResult = 'copied' | 'unchanged' | 'replaced'
 
 function fingerprint(lists: LegacyMemberLists): string {
-  return createHash('sha256').update(JSON.stringify(lists)).digest('hex')
+  return hash(JSON.stringify(lists))
 }
 
 /**
@@ -266,7 +266,7 @@ export class AccountStore {
    * fetched from there; without, their own upload.
    */
   setPhoto(user: string, type: string, bytes: Uint8Array, now: Date, origin?: string): string {
-    const tag = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
+    const tag = hash(bytes).slice(0, 16)
     this.#q.setPhoto.run(
       user,
       type,

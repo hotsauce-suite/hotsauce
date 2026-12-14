@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import Database from 'better-sqlite3'
+import { hash } from '../crypto/index.js'
 import type { StateRemote } from './remote.js'
 
 /**
@@ -48,7 +48,7 @@ export function isDurable(rel: string): boolean {
 }
 
 const isSqlite = (rel: string) => /\.(sqlite|sqlite3|db)$/.test(rel)
-const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
+const sha = (b: Uint8Array) => hash(b)
 
 interface Seen {
   /** mtime and size of the file (and its WAL, for SQLite) when last hashed. */

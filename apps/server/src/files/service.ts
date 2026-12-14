@@ -1,4 +1,3 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises'
@@ -24,6 +23,14 @@ import {
 } from '@hotsauce/format'
 import { ulid } from 'ulid'
 import { isMemberEmail, type Principal } from '../auth/index.js'
+import {
+  createHasher,
+  hmacBytes,
+  randomBytes,
+  randomToken,
+  safeEqual,
+  hash as sha256Hex,
+} from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { type Change, formatCommitMessage, withVia } from '../git/index.js'
 import { type AudioStore, LocalAudioStore, R2AudioStore } from '../meetings/audio/index.js'
@@ -239,9 +246,11 @@ export class Files {
   }
 
   #sign(space: string, id: string, exp: number, download: boolean): string {
-    return createHmac('sha256', this.#mediaKey)
-      .update(`${space}\n${id}\n${exp}\n${download ? 1 : 0}`)
-      .digest('base64url')
+    return hmacBytes(
+      this.#mediaKey,
+      `${space}\n${id}\n${exp}\n${download ? 1 : 0}`,
+      'sha256',
+    ).toString('base64url')
   }
 
   /** The bytes behind a signed URL from `urls`; not_found for a bad or expired signature. */
@@ -255,9 +264,8 @@ export class Files {
     const refused = new HotsauceError('not_found', 'This link has expired; reload the page')
     const store = this.#deps.store
     if (!(store instanceof LocalAudioStore)) throw refused
-    const expected = Buffer.from(this.#sign(req.space, req.id, req.exp, req.download))
-    const given = Buffer.from(req.sig)
-    if (expected.length !== given.length || !timingSafeEqual(expected, given)) throw refused
+    const expected = this.#sign(req.space, req.id, req.exp, req.download)
+    if (!safeEqual(expected, req.sig)) throw refused
     if (req.exp * 1000 < this.#now().getTime()) throw refused
     const view = (await this.#read(req.space, req.id).catch(() => null))?.view
     if (!view) throw refused
@@ -334,7 +342,7 @@ export class Files {
       throw new HotsauceError('bad_request', `Chunk ${seq} should be ${expected} bytes`)
     }
     const file = path.join(this.#uploadDir(id), `${String(seq).padStart(6, '0')}.part`)
-    const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`
+    const tmp = `${file}.${randomToken(4, 'hex')}.tmp`
     await writeFile(tmp, bytes)
     await rename(tmp, file)
   }
@@ -379,7 +387,7 @@ export class Files {
       )
     }
     const whole = path.join(dir, 'whole')
-    const hash = createHash('sha256')
+    const hash = createHasher('sha256')
     const out = createWriteStream(whole)
     try {
       for (let s = 0; s < chunks; s++) {
@@ -394,7 +402,7 @@ export class Files {
       const size = (await stat(whole)).size
       if (size !== meta.size)
         throw new HotsauceError('bad_request', 'The upload’s size doesn’t match')
-      const sha256 = hash.digest('hex')
+      const sha256 = hash.digestHex()
       const extracted: Extracted = await extractText(whole, meta.name, meta.mime, size)
       const pointer = newFilePointer({
         name: meta.name,
@@ -463,7 +471,7 @@ export class Files {
     try {
       await writeFile(whole, input.bytes)
       const size = input.bytes.length
-      const sha256 = createHash('sha256').update(input.bytes).digest('hex')
+      const sha256 = sha256Hex(input.bytes)
       const extracted: Extracted = input.extracted ?? (await extractText(whole, name, mime, size))
       const pointer = newFilePointer({
         name,
@@ -549,7 +557,7 @@ export class Files {
     this.#assertAccess(principal, space)
     return this.#edit(principal, space, id, via, (cur) => {
       if (on === (cur.view.shareToken !== null)) return null
-      const share = on ? randomBytes(18).toString('base64url') : undefined
+      const share = on ? randomToken(18) : undefined
       return {
         text: patchFrontmatter(cur.content, { share }),
         verb: on ? 'share' : 'unshare',

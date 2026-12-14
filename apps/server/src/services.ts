@@ -580,7 +580,10 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     speaker,
     audio: meetings.audioStore,
     members: new BriefMembers(config.DATA_DIR, 'briefcast'),
-    state: new BriefcastState(config.DATA_DIR),
+    state: new BriefcastState(
+      config.DATA_DIR,
+      config.HOTSAUCE_MASTER_KEY ? { masterKey: config.HOTSAUCE_MASTER_KEY } : undefined,
+    ),
     auth,
     push: meetings.pushSender
       ? { store: meetings.reminderStore, sender: meetings.pushSender }

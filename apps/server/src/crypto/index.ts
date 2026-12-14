@@ -153,6 +153,39 @@ export function hash(data: string | Uint8Array, algorithm: HashAlgorithm = 'sha2
   return hashBytes(data, algorithm).toString('hex')
 }
 
+export interface StreamHasher {
+  update(data: string | Uint8Array): StreamHasher
+  digestHex(): string
+  digestBytes(): Buffer
+}
+
+/** Incremental streaming cryptographic hasher (e.g. for large file uploads). */
+export function createHasher(algorithm: HashAlgorithm = 'sha256'): StreamHasher {
+  const h = createHash(algorithm)
+  const wrapper: StreamHasher = {
+    update(data: string | Uint8Array): StreamHasher {
+      h.update(toBuffer(data))
+      return wrapper
+    },
+    digestHex(): string {
+      return h.digest('hex')
+    },
+    digestBytes(): Buffer {
+      return h.digest()
+    },
+  }
+  return wrapper
+}
+
+/**
+ * Non-cryptographic SHA-1 hex digest.
+ * ONLY for interoperability with legacy non-security formats (Git blob OIDs and existing search
+ * passage fingerprints). Never use for tokens, signatures, integrity checks, or secrets.
+ */
+export function legacySha1(data: string | Uint8Array): string {
+  return createHash('sha1').update(toBuffer(data)).digest('hex')
+}
+
 /** Keyed HMAC returning raw bytes. */
 export function hmacBytes(
   key: string | Uint8Array,

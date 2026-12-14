@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomToken } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 
 /** docs/PLAN-feedback-screenshots.md S4: at most three pictures per item, 5 MB each. */
@@ -46,7 +46,7 @@ export function checkScreenshots(
     }
     return {
       bytes,
-      path: `screenshots/${month}/${randomBytes(12).toString('base64url')}.${kind.ext}`,
+      path: `screenshots/${month}/${randomToken(12)}.${kind.ext}`,
     }
   })
 }
