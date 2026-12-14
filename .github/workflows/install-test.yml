@@ -62,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install with install.sh
         run: sudo sh site/public/install.sh
       - name: Check it worked
@@ -76,7 +76,7 @@ jobs:
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Needs ANTHROPIC_API_KEY
         if: env.ANTHROPIC_API_KEY == ''
         run: |
@@ -86,7 +86,7 @@ jobs:
         run: |
           curl -fsS https://hotsauce.work/install.md | cmp -s - site/public/install.md ||
             echo "::warning::hotsauce.work/install.md differs from this release's site/public/install.md: deploy the site, then run this again."
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm install -g @anthropic-ai/claude-code@2
@@ -105,7 +105,7 @@ jobs:
         run: scripts/check-install.sh http://127.0.0.1:3000
       - name: The agent's transcript
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: agent-install-log
           path: ${{ runner.temp }}/agent.log
@@ -127,9 +127,9 @@ jobs:
         run: |
           echo "::warning::The Cloudflare install test needs the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID."
           exit 1
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: pnpm
