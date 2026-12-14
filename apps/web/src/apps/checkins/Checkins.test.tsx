@@ -149,6 +149,131 @@ describe('Check-ins', () => {
     expect(screen.getByTestId('checkin-answer-box')).toBeInTheDocument()
   })
 
+  // docs/PLAN-dictate-web-start.md
+  function fakeRecorder() {
+    vi.stubGlobal(
+      'MediaRecorder',
+      class {
+        state = 'inactive'
+        mimeType = 'audio/webm'
+        ondataavailable: ((e: { data: Blob }) => void) | null = null
+        onstop: (() => void) | null = null
+        static isTypeSupported = () => true
+        start() {
+          this.state = 'recording'
+        }
+        stop() {
+          this.state = 'inactive'
+          this.ondataavailable?.({ data: new Blob(['audio'], { type: 'audio/webm' }) })
+          this.onstop?.()
+        }
+      },
+    )
+  }
+
+  it('web start R1, R2: the press shows listening at once and the box glows, before the mic opens', async () => {
+    fakeRecorder()
+    let open: (m: unknown) => void = () => undefined
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: () =>
+          new Promise((resolve) => {
+            open = resolve
+          }),
+      },
+    })
+    await openCheckin()
+    const dictate = screen.getByTestId('checkin-dictate')
+    const answer = screen.getByTestId('checkin-answer')
+    expect(answer).not.toHaveAttribute('data-dictate-glow')
+    await userEvent.click(dictate)
+    // The microphone hasn't opened yet, and the page already answers the press.
+    expect(dictate).toHaveAttribute('data-phase', 'starting')
+    expect(dictate).toHaveAttribute('aria-pressed', 'true')
+    expect(dictate).toHaveTextContent('Listening…')
+    expect(answer).toHaveAttribute('data-dictate-glow', 'listening')
+    open({ getTracks: () => [{ stop() {} }] })
+    await waitFor(() => expect(dictate).toHaveAttribute('data-phase', 'recording'))
+    expect(answer).toHaveAttribute('data-dictate-glow', 'listening')
+    await userEvent.click(dictate)
+    await waitFor(() => expect(answer).toHaveValue(DICTATED_WORDS))
+    await waitFor(() => expect(answer).not.toHaveAttribute('data-dictate-glow'))
+  })
+
+  it('web start R1: a second press while the mic opens cancels, and the mic is let go', async () => {
+    fakeRecorder()
+    let open: (m: unknown) => void = () => undefined
+    const stopped = vi.fn()
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: () =>
+          new Promise((resolve) => {
+            open = resolve
+          }),
+      },
+    })
+    await openCheckin()
+    const dictate = screen.getByTestId('checkin-dictate')
+    await userEvent.click(dictate)
+    expect(dictate).toHaveAttribute('data-phase', 'starting')
+    await userEvent.click(dictate)
+    expect(dictate).toHaveAttribute('data-phase', 'idle')
+    expect(screen.getByTestId('checkin-answer')).not.toHaveAttribute('data-dictate-glow')
+    open({ getTracks: () => [{ stop: stopped }] })
+    await waitFor(() => expect(stopped).toHaveBeenCalled())
+    expect(dictate).toHaveAttribute('data-phase', 'idle')
+  })
+
+  it('web start R3: with the mic already allowed, pointing at Dictate opens it, so the press starts at once', async () => {
+    fakeRecorder()
+    const getUserMedia = vi.fn(async () => ({
+      getTracks: () => [{ stop() {}, readyState: 'live' }],
+    }))
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia },
+    })
+    Object.defineProperty(navigator, 'permissions', {
+      configurable: true,
+      value: { query: async () => ({ state: 'granted' }) },
+    })
+    try {
+      await openCheckin()
+      const dictate = screen.getByTestId('checkin-dictate')
+      await userEvent.hover(dictate)
+      await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1))
+      await userEvent.click(dictate)
+      await waitFor(() => expect(dictate).toHaveAttribute('data-phase', 'recording'))
+      // The press used the mic opened on hover: it didn't open a second one.
+      expect(getUserMedia).toHaveBeenCalledTimes(1)
+    } finally {
+      Object.defineProperty(navigator, 'permissions', { configurable: true, value: undefined })
+    }
+  })
+
+  it('web start R3: never opens the mic early where the site would have to ask', async () => {
+    fakeRecorder()
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [{ stop() {} }] }))
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia },
+    })
+    Object.defineProperty(navigator, 'permissions', {
+      configurable: true,
+      value: { query: async () => ({ state: 'prompt' }) },
+    })
+    try {
+      await openCheckin()
+      await userEvent.hover(screen.getByTestId('checkin-dictate'))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(getUserMedia).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(navigator, 'permissions', { configurable: true, value: undefined })
+    }
+  })
+
   it('R8: Today shows the check-in until it is answered', async () => {
     renderApp('/today')
     const card = await screen.findByTestId('today-checkins')

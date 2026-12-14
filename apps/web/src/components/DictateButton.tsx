@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { type DictationSettings, dictationApi, type SendKey } from '../api/dictation'
 import { useLeaveGuard } from '../hooks/useLeaveGuard'
 import { memberChoices } from '../lib/dictateChoices'
@@ -15,7 +15,52 @@ function pickMimeType(): string | undefined {
   return AUDIO_TYPES.find((t) => MediaRecorder.isTypeSupported(t))
 }
 
-type Phase = 'idle' | 'recording' | 'thinking'
+/**
+ * `starting` is the moment between the press and the microphone opening: the button and the box
+ * already show listening, so the press is answered at once (docs/PLAN-dictate-web-start.md, R1).
+ */
+type Phase = 'idle' | 'starting' | 'recording' | 'thinking'
+
+/** How long a microphone opened ahead of a press (pointer on the button) stays open unused (R3). */
+export const WARM_MIC_MS = 8000
+
+/** What the box being dictated into shows for each phase (R2): the same warm glow as the Mac app. */
+export function glowFor(phase: Phase): 'listening' | 'thinking' | null {
+  if (phase === 'starting' || phase === 'recording') return 'listening'
+  if (phase === 'thinking') return 'thinking'
+  return null
+}
+
+/**
+ * Whether the microphone may be opened before the press, without a prompt (R3): in the Mac app,
+ * which grants its own pages the mic, or in a browser where this site already has it. Never asks.
+ */
+async function mayWarmMic(): Promise<boolean> {
+  const w = window as unknown as { webkit?: { messageHandlers?: Record<string, unknown> } }
+  if (w.webkit?.messageHandlers?.hotsauceMacSettings) return true
+  try {
+    const status = await navigator.permissions?.query({ name: 'microphone' as PermissionName })
+    return status?.state === 'granted'
+  } catch {
+    return false
+  }
+}
+
+/** Lets go of a microphone opened ahead of a press that never came. */
+function releaseWarm(
+  warm: { current: Promise<MediaStream | null> | null },
+  timer: { current: ReturnType<typeof setTimeout> | null },
+) {
+  if (timer.current) clearTimeout(timer.current)
+  timer.current = null
+  const opened = warm.current
+  warm.current = null
+  void opened?.then((media) => {
+    for (const t of media?.getTracks() ?? []) t.stop()
+  })
+}
+
+const live = (media: MediaStream) => media.getTracks().every((t) => t.readyState !== 'ended')
 
 /** How long the mic may hear nothing before the page says so (docs/PLAN-dictate-send-and-sounds.md, R7). */
 export const SILENT_MIC_MS = 2500
@@ -65,10 +110,13 @@ export function DictateButton({
   onText,
   onError,
   testId = 'dictate',
+  glow,
 }: {
   onText: (text: string) => void
   onError: (message: string) => void
   testId?: string
+  /** The box the words go into: it glows while Dictate listens and pulses while it writes up. */
+  glow?: RefObject<HTMLElement | null>
 }) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [notice, setNotice] = useState<string | null>(null)
@@ -83,38 +131,95 @@ export function DictateButton({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sendTail = useRef<ReturnType<typeof setTimeout> | null>(null)
   const gone = useRef(false)
+  // A microphone opened ahead of the press, and when it's let go if no press comes (R3).
+  const warm = useRef<Promise<MediaStream | null> | null>(null)
+  const warmTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // A second press while the microphone is still opening: it closes as soon as it opens.
+  const cancelled = useRef(false)
   // A reload or closing the tab would cut the recording, or the upload of it.
   useLeaveGuard(phase !== 'idle')
+
+  useEffect(() => {
+    const el = glow?.current
+    if (!el) return
+    const state = glowFor(phase)
+    if (state) el.dataset.dictateGlow = state
+    return () => {
+      delete el.dataset.dictateGlow
+    }
+  }, [glow, phase])
 
   useEffect(() => {
     void memberChoices()
   }, [])
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Set again on every mount: React's development double mount unmounts once first.
+    gone.current = false
+    return () => {
       gone.current = true
       if (timer.current) clearTimeout(timer.current)
       if (sendTail.current) clearTimeout(sendTail.current)
       meter.current?.close()
       recorder.current?.state === 'recording' && recorder.current.stop()
       for (const t of stream.current?.getTracks() ?? []) t.stop()
-    },
-    [],
-  )
+      releaseWarm(warm, warmTimer)
+    }
+  }, [])
+
+  const letWarmGo = () => releaseWarm(warm, warmTimer)
+
+  /** Opens the microphone as the pointer reaches the button, so the press starts at once (R3). */
+  const warmUp = () => {
+    if (phase !== 'idle' || !navigator.mediaDevices?.getUserMedia) return
+    if (warm.current) {
+      // Still on the button: keep it open a while longer.
+      if (warmTimer.current) clearTimeout(warmTimer.current)
+      warmTimer.current = setTimeout(letWarmGo, WARM_MIC_MS)
+      return
+    }
+    warm.current = mayWarmMic().then((ok) =>
+      ok
+        ? navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null)
+        : Promise.resolve(null),
+    )
+    warmTimer.current = setTimeout(letWarmGo, WARM_MIC_MS)
+  }
+
+  /** The warm microphone if there is a live one, handed over (no longer let go on a timer). */
+  async function takeWarm(): Promise<MediaStream | null> {
+    const opened = warm.current
+    if (!opened) return null
+    warm.current = null
+    if (warmTimer.current) clearTimeout(warmTimer.current)
+    warmTimer.current = null
+    const media = await opened
+    return media && live(media) ? media : null
+  }
 
   const start = async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       onError('This browser can’t record. Type your answer instead.')
       return
     }
+    // Answered at once: the button and the box show listening while the mic opens (R1).
+    setPhase('starting')
     setNotice(null)
     sent.current = false
-    // Asked for alongside the mic, so the first dictation never waits on the server.
-    const asked = memberChoices()
+    cancelled.current = false
+    // Never waited on: the member's choices were asked for when the button appeared (R4).
+    void memberChoices().then((p) => {
+      prefs.current = p
+    })
     try {
-      const media = await navigator.mediaDevices.getUserMedia({ audio: true })
-      prefs.current = await asked
+      const media =
+        (await takeWarm()) ?? (await navigator.mediaDevices.getUserMedia({ audio: true }))
       stream.current = media
+      if (gone.current || cancelled.current) {
+        for (const t of media.getTracks()) t.stop()
+        if (!gone.current) setPhase('idle')
+        return
+      }
       const mimeType = pickMimeType()
       const rec = new MediaRecorder(media, mimeType ? { mimeType } : undefined)
       const chunks: Blob[] = []
@@ -171,6 +276,14 @@ export function DictateButton({
     if (recorder.current?.state === 'recording') recorder.current.stop()
   }
 
+  const press = () => {
+    if (phase === 'recording') stop()
+    else if (phase === 'starting') {
+      cancelled.current = true
+      setPhase('idle')
+    } else if (phase === 'idle') void start()
+  }
+
   // The send key ends the dictation and adds the words, never submitting anything (R5).
   useEffect(() => {
     if (phase !== 'recording') return
@@ -190,31 +303,36 @@ export function DictateButton({
   }, [phase])
 
   const label =
-    phase === 'recording'
-      ? prefs.current.sendKey === 'off'
-        ? 'Stop and add the words'
-        : `Stop and add the words (${KEY_LABELS[prefs.current.sendKey]})`
-      : phase === 'thinking'
-        ? 'Writing it down…'
-        : 'Dictate'
+    phase === 'starting'
+      ? 'Listening…'
+      : phase === 'recording'
+        ? prefs.current.sendKey === 'off'
+          ? 'Stop and add the words'
+          : `Stop and add the words (${KEY_LABELS[prefs.current.sendKey]})`
+        : phase === 'thinking'
+          ? 'Writing it down…'
+          : 'Dictate'
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <button
         type="button"
-        onClick={() =>
-          phase === 'recording' ? stop() : phase === 'idle' ? void start() : undefined
-        }
+        onClick={press}
+        onPointerEnter={warmUp}
+        onFocus={warmUp}
         disabled={phase === 'thinking'}
-        aria-pressed={phase === 'recording'}
+        aria-pressed={phase === 'starting' || phase === 'recording'}
         data-testid={testId}
         data-phase={phase}
         className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
-          phase === 'recording'
+          phase === 'starting' || phase === 'recording'
             ? 'border-ember bg-ember-wash text-ink'
             : 'border-ash text-ink-soft hover:bg-paper-sunk hover:text-ink'
         }`}
       >
-        <Icon name={phase === 'recording' ? 'stop' : 'mic'} className="size-3.5" />
+        <Icon
+          name={phase === 'starting' || phase === 'recording' ? 'stop' : 'mic'}
+          className="size-3.5"
+        />
         {label}
       </button>
       {notice ? (

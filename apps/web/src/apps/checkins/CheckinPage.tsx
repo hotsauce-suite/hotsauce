@@ -350,6 +350,7 @@ function AnswerBox({
       <div className="flex flex-wrap items-center gap-2">
         <DictateButton
           testId="checkin-dictate"
+          glow={box}
           onText={(words) => {
             // At the cursor, fitted to the words around it (docs/PLAN-dictate-polish.md, R7).
             // The box as it is now: the member may have typed while the words were on their way.
