@@ -55,7 +55,8 @@
 <h2 id="after">What happens after</h2>
 <ul>
 <li>The old address keeps forwarding to the new one, so bookmarks and shared links keep working. To stop it, press <b>Stop forwarding</b> next to it under Address.</li>
-<li>The Mac app moves to the new address by itself. Chrome extensions, phone shortcuts and connected AI tools keep working through the old address.</li>
+<li>The Mac app moves to the new address by itself. Chrome extensions, phone shortcuts and tools using a token from Settings → Connections keep working through the old address.</li>
+<li><b>AI tools connected by signing in</b> (a Claude or ChatGPT connector, an app in your team chat) need adding again: remove the connection and add it with the new address followed by <code>/mcp</code>, for example <code>https://hotsauce.acme.org/mcp</code>. They won’t sign in at the old address, which tells them its sign-in belongs to the new one.</li>
 <li>Backups stay in the same folder of your storage bucket.</li>
 <li>Point any uptime monitors at the new address’s <code>/api/health</code> and <code>/api/health/backup</code>.</li>
 </ul>
