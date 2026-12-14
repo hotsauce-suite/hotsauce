@@ -715,7 +715,11 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       syncer,
       files,
       sealKey: () =>
-        ensureSealKey(config.DATA_DIR, `${config.ORG_NAME || config.PRODUCT_NAME} documents`),
+        ensureSealKey(
+          config.DATA_DIR,
+          `${config.ORG_NAME || config.PRODUCT_NAME} documents`,
+          config.HOTSAUCE_MASTER_KEY ? { masterKey: config.HOTSAUCE_MASTER_KEY } : undefined,
+        ),
       orgName: config.ORG_NAME || config.PRODUCT_NAME,
       productName: config.PRODUCT_NAME,
       mailer: overrides.mailer ?? mailerFor(config),
