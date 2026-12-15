@@ -234,6 +234,7 @@ function createHandlers(
     },
   ]
 
+  const seasonal = new Map<string, Me['settings']['seasonal']>()
   const handlers: AnyHandler[] = [
     socketHandler,
 
@@ -293,10 +294,22 @@ function createHandlers(
           { name: 'team', kind: 'team', label: 'Team' },
           { name: user.handle, kind: 'personal', label: 'Personal' },
         ],
-        settings: { idleCommitMs: repo.idleCommitMs, deviceCopies },
+        settings: {
+          idleCommitMs: repo.idleCommitMs,
+          deviceCopies,
+          seasonal: seasonal.get(user.email) ?? null,
+        },
         photo: mockPhotoUrl(user.email),
       }
       return HttpResponse.json(me)
+    }),
+
+    http.put('/api/me/seasonal', async ({ request }) => {
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const { choice } = (await request.json()) as { choice: Me['settings']['seasonal'] }
+      seasonal.set(user.email, choice)
+      return HttpResponse.json({ choice })
     }),
 
     // Profile photos, kept in memory per page (the server keeps them in its account store).

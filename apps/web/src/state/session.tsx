@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -25,6 +26,7 @@ import { keepTabAlive } from '../lib/drafts'
 import { checkMacUpdate, hasMacUpdate } from '../lib/macUpdate'
 import { offlineMe, rememberedMember, rememberMember } from '../lib/offlineStart'
 import { displayName } from '../lib/paths'
+import { bindSeasonal } from '../lib/seasons'
 import { sendWaitingDrafts } from '../lib/sendWaiting'
 import { startWarmingCopy } from '../lib/warmCopy'
 import { setMemberPhoto } from '../profile/memberPhotos'
@@ -88,11 +90,24 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
   const [stars, setStars] = useState<StarItem[]>([])
   const [notices, setNotices] = useState<Notice[]>([])
 
+  const noticeTimers = useRef(new Set<number>())
+  useEffect(() => {
+    const timers = noticeTimers.current
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer)
+      timers.clear()
+    }
+  }, [])
+
   const notify = useCallback((message: string) => {
     noticeId += 1
     const id = noticeId
     setNotices((list) => [...list.slice(-2), { id, message }])
-    setTimeout(() => setNotices((list) => list.filter((n) => n.id !== id)), 6000)
+    const timer = window.setTimeout(() => {
+      noticeTimers.current.delete(timer)
+      setNotices((list) => list.filter((n) => n.id !== id))
+    }, 6000)
+    noticeTimers.current.add(timer)
   }, [])
 
   const dismiss = useCallback((id: number) => {
@@ -152,9 +167,14 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
   const warmFor = me && meFromServer.current ? me.principal.userId : null
   useEffect(() => (warmFor ? startWarmingCopy() : undefined), [warmFor])
 
+  const userId = me?.principal.userId
+  const seasonal = meFromServer.current ? me?.settings.seasonal : undefined
+  useLayoutEffect(() => {
+    if (userId) return bindSeasonal(userId, seasonal, api.setSeasonal)
+  }, [userId, seasonal])
+
   // Doc saves that waited on this device for the connection (docs/PLAN-offline.md, A4.4): sent
   // at start and whenever the connection comes back. An open doc sends its own.
-  const userId = me?.principal.userId
   useEffect(() => {
     // Only as the member the server says is signed in: not the offline stand-in.
     if (!userId || !meFromServer.current) return

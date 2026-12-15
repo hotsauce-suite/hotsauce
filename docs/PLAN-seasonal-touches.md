@@ -22,7 +22,7 @@ Small, quiet touches that make Hotsauce feel like it knows the time of year. Web
 (the app shows the same page; its Dock icon gets its own touch, S9).
 
 ## Requirements
-- **S1** One setting, per device: Auto (default), Still, Off, in Settings → Appearance beside
+- **S1** One setting per member, saved across sessions and devices in the account store and cached locally: Auto (default), Still, Off, in Settings → Appearance beside
   Pepper. Auto behaves like Still when the device asks for less motion. Turning Pepper and the
   small touches off (the existing switch) turns the seasons off too. The command menu has
   "Turn off seasonal touches" / "Turn on seasonal touches". Tests: `lib/seasons.test.ts`,

@@ -82,7 +82,7 @@ export function SwitchFxSettings() {
   )
 }
 
-/** docs/PLAN-seasonal-touches.md S1: Auto, Still or Off, kept on this device. */
+/** docs/PLAN-seasonal-touches.md S1: Auto, Still or Off, saved per member. */
 function SeasonalRow({ disabled }: { disabled: boolean }) {
   const choice = useSeasonalChoice()
   return (
@@ -92,7 +92,7 @@ function SeasonalRow({ disabled }: { disabled: boolean }) {
         <span className="block text-sm text-ink-soft">
           In winter, snow falls and settles on panels, empty Ask boxes frost over, Pepper wears a
           hat and string lights hang in December. Still keeps the pictures without movement, and so
-          does your device&rsquo;s reduce motion setting.
+          does your device&rsquo;s reduce motion setting. Your choice follows you across devices.
         </span>
       </span>
       <fieldset

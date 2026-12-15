@@ -66,7 +66,11 @@ export interface Me {
   photo?: string | null
   spaces: Space[]
   /** deviceCopies: whether this device may keep a copy for offline (docs/PLAN-offline.md, B10). */
-  settings: { idleCommitMs: number; deviceCopies?: boolean }
+  settings: {
+    idleCommitMs: number
+    deviceCopies?: boolean
+    seasonal?: 'auto' | 'still' | 'off' | null
+  }
 }
 
 export interface Entry {

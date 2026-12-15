@@ -62,12 +62,22 @@ export function accountRoutes(deps: AppDeps) {
         photo: photoUrl(account, principal.email),
         spaces: await spaces.visibleSpaces(principal),
         settings: {
+          seasonal: account.seasonalChoice(principal.email),
           idleCommitMs: config.IDLE_COMMIT_MS,
           // Whether this device may keep a copy for offline (docs/PLAN-offline.md, B10).
           deviceCopies: deviceCopiesAllowed(),
         },
       })
     })
+    .put(
+      '/me/seasonal',
+      valid('json', z.object({ choice: z.enum(['auto', 'still', 'off']) })),
+      (c) => {
+        const { choice } = c.req.valid('json')
+        account.setSeasonalChoice(c.get('principal').email, choice)
+        return c.json({ choice })
+      },
+    )
     .get('/recents', (c) => {
       const principal = c.get('principal')
       const recents = account
