@@ -72,7 +72,7 @@
 
 <h2 id="backups">Backups</h2>
 <p>With storage set up (Cloudflare R2 or any S3-compatible bucket), the server backs itself up every day to your own bucket. Recent backups are listed in <b>Settings → Data and updates</b>.</p>
-<p>Backups can be encrypted before they leave your server: set <code>HOTSAUCE_BACKUP_KEY</code> on the server and keep a copy of it somewhere safe, because a backup can’t be opened without it. The <a href="https://github.com/hotsauce-suite/hotsauce/blob/main/docs/self-host.md#keys">self-hosting guide</a> explains this key, the master key and how to change either.</p>
+<p>Backups can be encrypted before they leave your server: set <code>HOTSAUCE_BACKUP_KEY</code> on the server and keep a copy of it somewhere safe, because a backup can’t be opened without it. <b>Settings → Data and updates</b> says whether the last backup was encrypted. The <a href="https://github.com/hotsauce-suite/hotsauce/blob/main/docs/self-host.md#keys">self-hosting guide</a> explains this key, the master key and how to change either.</p>
 <p>To be told when a backup fails, point an uptime monitor such as Better Stack or UptimeRobot at <code>/api/health/backup</code> on your server's address. It turns red when the newest backup failed or none has worked for 26 hours.</p>
 
 <h2 id="usage">Which apps get used</h2>

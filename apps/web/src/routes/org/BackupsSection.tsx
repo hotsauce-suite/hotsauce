@@ -68,6 +68,13 @@ export function BackupsSection() {
                   {state.backups.length} kept in {state.folder}
                 </span>
               </p>
+              {s?.lastSuccessAt && s.lastEncrypted !== undefined ? (
+                <p data-testid="backups-encryption" className="text-ink-soft">
+                  {s.lastEncrypted
+                    ? 'Encrypted before it left the server.'
+                    : 'Not encrypted: set HOTSAUCE_BACKUP_KEY on the server to encrypt backups, and keep a copy of it.'}
+                </p>
+              ) : null}
               {s?.lastError && s.lastAttemptAt !== s.lastSuccessAt ? (
                 <p role="alert" className="text-ember-strong" data-testid="backups-error">
                   The last try, {new Date(s.lastAttemptAt ?? '').toLocaleString()}, failed:{' '}

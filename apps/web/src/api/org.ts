@@ -175,6 +175,8 @@ export interface BackupStatus {
   lastKey?: string
   lastBytes?: number
   lastFiles?: number
+  /** Whether the last backup was encrypted with HOTSAUCE_BACKUP_KEY before upload. */
+  lastEncrypted?: boolean
   lastError?: string
   running?: boolean
 }
