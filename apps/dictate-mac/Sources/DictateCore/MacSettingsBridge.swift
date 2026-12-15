@@ -179,7 +179,7 @@ public enum MacSettingsBridge {
         /// Other apps' sound while dictating (docs/PLAN-dictate-send-and-sounds.md, R12).
         public var quietAudio: QuietAudio = .off
         /// Keep a Bluetooth mic ready between dictations (docs/PLAN-dictate-polish.md, R10).
-        public var keepMicReady = true
+        public var keepMicReady = false
         /// A mouse side button as the dictation key (R15).
         public var mouseButton: MouseButton = .off
         /// The Needs you count on the Dock and menu bar icons (docs/PLAN-needs-you.md R8).
