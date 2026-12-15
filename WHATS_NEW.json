@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.108.13",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Invitations now support custom background colors, patterns, photos and animated GIFs. Guests can pause GIFs, and animations start paused for people who prefer reduced motion."
+        }
+      ]
+    },
+    {
       "version": "0.108.12",
       "date": "2026-12-15",
       "notes": [
