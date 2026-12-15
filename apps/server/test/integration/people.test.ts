@@ -628,3 +628,50 @@ it('enriches the directory from About and unambiguous work domains without chang
     403,
   )
 })
+
+it('limits Gmail syncs and People questions per member (docs/PLAN-crypto-review.md R6)', async () => {
+  // Without a Google grant each sync answers at once, so every call counts as a fresh one.
+  for (let i = 0; i < 6; i++) await api('POST', '/api/people/gmail', ALICE, {})
+  await api('POST', '/api/people/gmail', ALICE, {}, 429)
+  // Another member has their own allowance.
+  await api('POST', '/api/people/gmail', BOB, {})
+
+  for (let i = 0; i < 20; i++)
+    await api('POST', '/api/people/question', ALICE, { question: 'Dana' })
+  await api('POST', '/api/people/question', ALICE, { question: 'Dana' }, 429)
+  await api('POST', '/api/people/question', BOB, { question: 'Dana' })
+})
+
+it('keeps hand-written About frontmatter byte for byte (docs/PLAN-crypto-review.md R8)', async () => {
+  const email = 'yaml@pilot.test'
+  const profile = {
+    name: 'Yael',
+    role: 'CEO',
+    location: 'Austin',
+    organization: 'Pilot',
+    owner: 'Alice',
+    introducedBy: '',
+    linkedIn: '',
+    tags: ['vip'],
+  }
+  await api('PUT', `/api/people/${email}/profile`, ALICE, { profile, blobOid: null, create: true })
+  const raw = await catFile(bare('team'), 'main', `people/${email}.md`)
+  const custom = [
+    '# CRM sync, do not edit',
+    "crm_id: '00123' # kept as a string",
+    'aliases: [y, yael]',
+    'summary: >',
+    '  Folded text',
+    '  over two lines',
+  ].join('\n')
+  const handWritten = raw.replace('---\n', `---\n${custom}\n`)
+  const saved = await write('team', `people/${email}.md`, handWritten)
+  await api('PUT', `/api/people/${email}/about`, ALICE, {
+    text: 'Prefers morning calls.',
+    blobOid: saved.blobOid,
+  })
+  const after = await catFile(bare('team'), 'main', `people/${email}.md`)
+  expect(after.startsWith(`---\n${custom}\n`)).toBe(true)
+  expect(after).toContain('Prefers morning calls.')
+  expect((await person(email)).profile).toEqual(profile)
+})

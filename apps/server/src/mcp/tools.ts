@@ -255,7 +255,7 @@ export function registerTools(
         message: z
           .string()
           .optional()
-          .describe('Commit message; default `docs: create|edit "<title>"`'),
+          .describe('Commit message, one line; default `docs: create|edit "<title>"`'),
         base_blob_oid: z
           .string()
           .min(1)

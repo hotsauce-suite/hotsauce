@@ -19,6 +19,7 @@ import { HotsauceError } from '../errors.js'
 import {
   type Author,
   type CommitResult,
+  customMessage,
   formatCommitMessage,
   withLabel,
   withVia,
@@ -94,7 +95,7 @@ export async function saveFile(
     : args.content
   const message = withVia(
     args.message?.trim()
-      ? withLabel(args.message.trim(), args.label)
+      ? withLabel(customMessage(args.message), args.label)
       : formatCommitMessage({
           app: 'docs',
           verb: existing ? 'edit' : 'create',

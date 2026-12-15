@@ -5,7 +5,12 @@
 // personal notes doesn't exist for them. Shared details live with the About note in a
 // team file `people/<email>.md`.
 
-import { PERSONAL_MAIL_DOMAINS, parseFrontmatter } from '@hotsauce/format'
+import {
+  FrontmatterError,
+  PERSONAL_MAIL_DOMAINS,
+  parseFrontmatter,
+  patchFrontmatter,
+} from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
 import { z } from 'zod'
 import { isMemberEmail, isTeamOnly, type Principal } from '../auth/index.js'
@@ -338,7 +343,7 @@ export class People {
   gmail(principal: Principal): Promise<GmailSyncResult> {
     const running = this.#gmailInFlight.get(principal.userId)
     if (running) return running
-    if (!this.#gmailLimiter.allows(principal.userId)) {
+    if (!this.#gmailLimiter.take(principal.userId)) {
       throw new HotsauceError('rate_limited', 'Too many Gmail syncs. Try again in a minute.')
     }
     const work = sentContacts(principal, this.#deps.googleGrant ?? null)
@@ -357,7 +362,7 @@ export class People {
   }
 
   interpret(question: string, principal?: Principal) {
-    if (principal && !this.#interpretLimiter.allows(principal.userId)) {
+    if (principal && !this.#interpretLimiter.take(principal.userId)) {
       throw new HotsauceError('rate_limited', 'Too many searches. Try again in a minute.')
     }
     return interpret(question, this.#deps.networkAI ?? undefined)
@@ -711,7 +716,7 @@ export class People {
     const existing = this.#about(e, g.spaces)
     if (existing.blobOid !== input.blobOid)
       throw new HotsauceError('conflict', 'Contact changed. Open the latest profile and try again.')
-    let existingFm: Record<string, unknown> = {}
+    let existingRaw: string | null = null
     if (input.blobOid !== null) {
       try {
         const raw = await this.#deps.git.readFile(TEAM_SPACE, path)
@@ -721,27 +726,49 @@ export class People {
             'Contact changed. Open the latest profile and try again.',
           )
         }
-        const parsed = parseFrontmatter(raw.content)
-        if (parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data)) {
-          existingFm = { ...parsed.data }
-        }
+        existingRaw = raw.content
       } catch (err) {
-        if (err instanceof HotsauceError && err.code === 'conflict') throw err
+        if (err instanceof HotsauceError && err.code === 'not_found') {
+          throw new HotsauceError(
+            'conflict',
+            'Contact changed. Open the latest profile and try again.',
+          )
+        }
+        throw err
       }
     }
     const text = ('text' in input ? input.text : existing.text)
       .replace(/\r\n?/g, '\n')
       .replace(/\s+$/, '')
-    const fm = toYaml({
-      ...existingFm,
+    const owned = {
       ...(profile ? { profile } : {}),
       email: e,
       updated: this.#now()
         .toISOString()
         .replace(/\.\d{3}Z$/, 'Z'),
       updated_by: principal.email.toLowerCase(),
-    })
-    const content = `---\n${fm}---\n\n${text}\n`
+    }
+    let content: string
+    if (existingRaw !== null && parseFrontmatter(existingRaw).yamlText !== null) {
+      // Only the keys Hotsauce owns change; every other line keeps its exact text (CLAUDE.md:
+      // never reformat what Hotsauce didn't write). Frontmatter that can't be patched is refused.
+      let patched: string
+      try {
+        patched = patchFrontmatter(existingRaw, owned)
+      } catch (err) {
+        if (err instanceof FrontmatterError) {
+          throw new HotsauceError(
+            'bad_request',
+            `The file about ${e} has frontmatter Hotsauce can't change safely (${err.message}). Fix it in Docs and try again.`,
+          )
+        }
+        throw err
+      }
+      const body = parseFrontmatter(patched).body
+      content = `${patched.slice(0, patched.length - body.length)}\n${text}\n`
+    } else {
+      content = `---\n${toYaml(owned)}---\n\n${text}\n`
+    }
     const name =
       profile?.name || (!('profile' in input) && acc ? (acc.noteName ?? acc.memberName) : null) || e
     const message = withVia(
