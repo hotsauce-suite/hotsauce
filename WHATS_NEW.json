@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.109.0",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Add a team contact in People and search profiles by company, role, owner, location or tag."
+        },
+        {
+          "text": "Review recent decisions and turn meeting checklist items into private follow-ups. Find due tasks in Today or open Needs attention in People to reschedule or complete them."
+        }
+      ]
+    },
+    {
       "version": "0.108.13",
       "date": "2026-12-15",
       "notes": [
