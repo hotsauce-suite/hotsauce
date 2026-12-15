@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.113.2",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Fixed iPhone layout and Safari issues: tapping inputs no longer zooms icons off-screen, Edit Today keeps Done on-screen, wide tables in Docs scroll sideways cleanly, the Ask button no longer covers Start recording, and Home Screen web-app safe areas clear the notch and home bar."
+        }
+      ]
+    },
+    {
       "version": "0.113.1",
       "date": "2026-12-15",
       "notes": [
