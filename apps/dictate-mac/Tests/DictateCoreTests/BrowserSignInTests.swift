@@ -59,6 +59,18 @@ import Testing
     @Test func theSignInWindowsBridgeHasItsOwnName() {
         #expect(BrowserSignIn.sheetHandlerName == "hotsauceSignInSheet")
     }
+
+    @Test func bindsSignInToItsWorkspaceServer() {
+        let other = URL(string: "https://other.example.com")!
+        let bound = BrowserSignIn(state: "abc", started: started, server: server)
+        #expect(bound.matches(server: server))
+        #expect(!bound.matches(server: other))
+        #expect(!bound.matches(server: nil))
+
+        let unbound = BrowserSignIn(state: "abc", started: started)
+        #expect(unbound.matches(server: server))
+        #expect(unbound.matches(server: other))
+    }
 }
 
 private extension String {

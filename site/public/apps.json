@@ -201,6 +201,7 @@
       "Reads the team chat rooms an admin picks (Ember, Campfire), never direct messages",
       "Mention @Claude in your team chat and a Claude Code session answers in the thread, using your workspace",
       "Knows the page you're on, shown as a chip you can remove",
+      "Answers “how do I…?” with the exact buttons and keys for your screen, from a guide kept in step with every release",
       "Recipes: saved questions one click away as chips, or type / to pick one; yours or the whole team's",
       "Edits happen at once with Undo; deleting, moving, sharing or publishing waits for your Confirm",
       "Your conversations are private to you and kept out of search",

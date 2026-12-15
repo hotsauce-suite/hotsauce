@@ -867,11 +867,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'The pages',
-        body: '- [General](/settings): Account and Sign out, Breaks, Notifications, Keyboard (single-key shortcuts on or off) and Weather.\n- [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; the app icon; Today’s sky; seasonal touches. To hear a calm sound when you finish a task, send a comment or clear Needs you, turn on Play a calm sound for small wins (off until you do, kept on this device; it uses your Dictate sound style).\n- [This Mac](/settings/mac): only in the Mac app. The dictation shortcut, microphone, meeting reminders, permissions, dictation history and screenshots.\n- [Connections](/settings/connections): which calendars Meetings reads, and personal tokens to connect an AI tool.\n- [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.\n- [Hotsauce 101](/settings/101): a card and short video for every app.\n- [What’s new](/settings/whats-new): the changes in each release.\n- Organization (admins): people and access, AI, updates, brand and the workspace’s other settings.',
+        body: '- [General](/settings): Account and Sign out, Breaks, Notifications, Keyboard (single-key shortcuts on or off) and Weather.\n- [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; the app icon; Today’s sky; seasonal touches. To hear a calm sound when you finish a task, send a comment or clear Needs you, turn on Play a calm sound for small wins (off until you do, kept on this device; it uses your Dictate sound style).\n- [This Mac](/settings/mac): only in the Mac app. The dictation shortcut, microphone, meeting reminders, permissions, dictation history and screenshots.\n- [Connections](/settings/connections): which calendars Meetings reads, and personal tokens to connect an AI tool.\n- [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.\n- [Hotsauce 101](/settings/101): a card and short video for every app.\n- [What’s new](/settings/whats-new): the changes in each release.\n- Organization (admins): people and access, AI, updates, brand and the workspace’s other settings. People and access has **Offline copies**: untick **Keep copies on devices for reading offline** to stop phones and computers keeping a copy of what members read.',
       },
       {
         heading: 'Move to a new address (admins)',
-        body: '1. Open [Settings → Organization → Workspace](/settings/organization) and find Address.\n2. Type the new address and press Check. Each step shows a tick when it’s done, or what to do, with a copy button for values to paste elsewhere (DNS, Google, Turnstile).\n3. Press Check again after each step. When the new address reaches the server, press Switch to the new address, or, with a Clerk production instance, Switch when Clerk moves and then change the domain in Clerk.\n4. Open the new address and sign in again. Old addresses keep forwarding; Stop forwarding under Address ends that.',
+        body: "1. Open [Settings → Organization → Workspace](/settings/organization) and find Address.\n2. Type the new address and press Check. Each step shows a tick when it’s done, or what to do, with a copy button for values to paste elsewhere (DNS, Google, Turnstile).\n3. Press Check again after each step. When the new address reaches the server, press Switch to the new address, or, with a Clerk production instance, Switch when Clerk moves and then change the domain in Clerk.\n4. Open the new address and sign in again. Old addresses keep forwarding; Stop forwarding under Address ends that.\n5. Add AI tools that connect by signing in (Claude or ChatGPT connectors, team chat apps) again with the new address followed by /mcp. They won't sign in at the old one.",
       },
       {
         heading: 'Sign out',
@@ -970,6 +970,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Find things on a phone',
         body: 'The bar at the bottom holds a few apps; Apps opens the rest, and Edit tab bar changes them. At the top of each page, **More** (the three dots) holds Share, Download, History and Delete.',
+      },
+      {
+        heading: 'Use it with no signal',
+        body: 'Once you’ve opened Hotsauce on the phone, it opens with no signal too, as you. Your tasks, notes, Today, and the docs, links and meeting notes you opened in the last 30 days open from a copy kept on the phone; the Offline bar at the top says **Showing what’s on this device, as of** the time it was kept. Search looks through that copy. Doc edits made offline say **Saved on this device** and are sent when you’re back. Docs → [Kept on this device](/docs/kept) shows how much is kept and has **Remove the copy from this device**.',
       },
       {
         heading: 'Home Screen shortcuts',

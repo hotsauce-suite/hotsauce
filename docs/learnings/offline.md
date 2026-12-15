@@ -74,3 +74,24 @@ and Docs keep saves on the device.
   the 16 kHz mono format the app records in.
 - **An optional field is the cheap way to add to a Codable record** that's already saved on
   people's Macs: a new `Bool?` decodes old files as nil; a non-optional with a default doesn't.
+
+Learnings from step B (reading offline, Dec 2026):
+
+- **One read-through copy at the API client beats a cache per app.** Every app already goes
+  through `request()`, so keeping each GET to an allow-listed address and answering from it on a
+  `network` failure made Tasks, Notes, Links, Today, Meetings and Docs read offline without
+  touching their screens. Keep the allow-list explicit (a test pins it) so AI, chat, search and
+  share answers never land on a device.
+- **Strip clock values from the address, don't drop them.** Tasks views differ only by
+  `due_before`/`due_after` and an empty `project`; dropping those made Inbox, Today and Upcoming
+  share one copy. Keep the key and replace its value with `*`, and keep empty strings.
+- **A screen's first reads race `/api/me`.** Storing only when the owner is already known missed
+  the very list the member opened. Hold the answer until the server says who's signed in (or
+  sign-out comes), then keep it for them.
+- **"Is this the server's answer?" matters after a copy exists.** `/api/me` answered from the
+  device must not count as a real sign-in (it would send waiting drafts and warm the copy). A
+  `WeakSet` of objects served from the device answers it without changing any return type.
+- **Clear a screen's "from the device" state in a layout effect.** Layout effects in the shell run
+  before the new screen's data effects, so the clear never wipes the new screen's own copies.
+- **The project's Playwright wants a newer Chromium than the container has.** Set
+  `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium` (the config reads it) instead of installing.

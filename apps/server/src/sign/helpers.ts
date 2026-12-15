@@ -1,7 +1,6 @@
 // Pure helpers for Sign envelopes: audit chaining, field filling/validation, PNG mark checks,
 // engine record conversion, and Markdown frontmatter serialization.
 
-import { createHash, timingSafeEqual } from 'node:crypto'
 import type {
   AuditEntry,
   EnvelopeFrontmatter,
@@ -19,6 +18,7 @@ import {
 } from '@hotsauce/sign'
 import { ulid } from 'ulid'
 import { stringify as toYaml } from 'yaml'
+import { safeEqual as cryptoSafeEqual, hash } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Author } from '../git/index.js'
 import type { EnvelopeSummary, FilledValue, MarkKind } from './service.js'
@@ -193,7 +193,7 @@ export function filledDigest(fields: readonly SignField[], signerId: string): st
       f.checked ?? null,
       f.image ?? null,
     ])
-  return createHash('sha256').update(JSON.stringify(mine)).digest('hex')
+  return hash(JSON.stringify(mine))
 }
 
 /** Whether each signer's fields are still what their signed event recorded. */
@@ -378,12 +378,10 @@ export const changed = () =>
 export const stale = () =>
   new HotsauceError('conflict', 'Someone changed this envelope at the same time; reload to see it')
 
-export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
+export const sha256 = (s: string) => hash(s)
 
 export function safeEqual(a: string, b: string): boolean {
-  const x = Buffer.from(a)
-  const y = Buffer.from(b)
-  return x.length === y.length && timingSafeEqual(x, y)
+  return cryptoSafeEqual(a, b)
 }
 
 /** Commits by a signer with no account carry their name and email. */

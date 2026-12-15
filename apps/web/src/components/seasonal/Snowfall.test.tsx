@@ -6,14 +6,19 @@ import { IDLE_MS, Snowfall } from './Snowfall'
 // counts what is drawn and a frame queue the test runs by hand.
 
 let calls: Record<string, number>
+/** Where each drift outline started: (x, y) of every moveTo. */
+let moves: [number, number][]
 let frames: Map<number, FrameRequestCallback>
 let nextId: number
 let now: number
 
 function fakeContext() {
-  const count = (name: string) => () => {
-    calls[name] = (calls[name] ?? 0) + 1
-  }
+  const count =
+    (name: string) =>
+    (...args: number[]) => {
+      calls[name] = (calls[name] ?? 0) + 1
+      if (name === 'moveTo') moves.push([args[0] ?? 0, args[1] ?? 0])
+    }
   return Object.fromEntries(
     [
       'setTransform',
@@ -45,6 +50,7 @@ let ledge: HTMLDivElement
 
 beforeEach(() => {
   calls = {}
+  moves = []
   frames = new Map()
   nextId = 1
   now = 1000
@@ -148,6 +154,39 @@ describe('the snowfall canvas', () => {
     expect(frames.size).toBe(0)
     view.rerender(<Snowfall still={false} heavy={false} paused={false} />)
     expect(frames.size).toBeGreaterThan(0)
+  })
+
+  /** Moves the panel to `top` and scrolls, as a page scroll does. */
+  function scrollPanelTo(top: number) {
+    ledge.getBoundingClientRect = () => new DOMRect(100, top, 300, 80)
+    moves = []
+    fireEvent.scroll(window)
+  }
+  /** Whether the last picture drew the panel's drift with its foot at `top`. */
+  const driftAt = (top: number) => moves.some(([x, y]) => x === 100 && y === top)
+
+  it('S16: on Still the drift follows a scroll on the very next frame, not after it ends', () => {
+    render(<Snowfall still heavy={false} paused={false} />)
+    expect(driftAt(200)).toBe(true)
+    scrollPanelTo(150)
+    runFrames(1, 16)
+    expect(driftAt(150)).toBe(true)
+    scrollPanelTo(120)
+    runFrames(1, 16)
+    expect(driftAt(120)).toBe(true)
+  })
+
+  it('S16: while it snows the drift follows a scroll every frame, also between snow steps', () => {
+    render(<Snowfall still={false} heavy={false} paused={false} />)
+    runFrames(3)
+    const arcs = calls.arc ?? 0
+    // 16 ms apart: faster than the snow steps (about 30 a second), as a 60 Hz screen draws.
+    for (const top of [190, 180, 170]) {
+      scrollPanelTo(top)
+      runFrames(1, 16)
+      expect(driftAt(top)).toBe(true)
+    }
+    expect(calls.arc ?? 0).toBeGreaterThan(arcs)
   })
 
   /** A stand-in 3D context that names its renderer, for the check before three.js loads. */

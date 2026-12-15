@@ -60,6 +60,11 @@ export class HotsauceApi {
     return (await ok(await this.request.get('/api/me'))).json()
   }
 
+  /** A JSON POST to the API (tasks, notes), answering the server's JSON. */
+  async post<T = unknown>(url: string, data: unknown): Promise<T> {
+    return (await ok(await this.request.post(url, { data }))).json() as Promise<T>
+  }
+
   /** Creates or overwrites a file with one commit, the way a client save does. */
   async writeFile(space: string, file: string, content: string): Promise<void> {
     await ok(await this.request.put(spaceUrl(space, 'file'), { data: { path: file, content } }))

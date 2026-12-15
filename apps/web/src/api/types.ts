@@ -65,7 +65,8 @@ export interface Me {
   /** Where their profile photo is served, or null without one (absent when started offline). */
   photo?: string | null
   spaces: Space[]
-  settings: { idleCommitMs: number }
+  /** deviceCopies: whether this device may keep a copy for offline (docs/PLAN-offline.md, B10). */
+  settings: { idleCommitMs: number; deviceCopies?: boolean }
 }
 
 export interface Entry {
@@ -279,7 +280,13 @@ export interface MeetingRef {
 }
 
 /** Prep for one upcoming event (docs/PLAN-meeting-prep.md), from what the member can read. */
+export interface GuestBrief {
+  facts: Array<{ text: string; sources: Array<{ title: string; url: string }> }>
+  strategy: { goal: string; questions: string[]; close: string } | null
+  checkedAt: string
+}
 export interface MeetingPrep {
+  automatic?: boolean
   event: { id: string; title: string; start: string }
   meetings: Array<MeetingRef & { decisions: string[]; line: string; sameSeries: boolean }>
   tasks: Array<{
@@ -293,6 +300,7 @@ export interface MeetingPrep {
   actionItems: Array<{ space: string; path: string; title: string; text: string }>
   docs: Array<{ space: string; path: string; title: string }>
   guests: Array<{
+    linkedIn?: { profile: string } | { search: string } | null
     email: string
     name: string | null
     company: string | null

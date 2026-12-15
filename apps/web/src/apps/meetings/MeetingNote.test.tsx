@@ -126,7 +126,7 @@ describe('Meeting note page', () => {
     )
   })
 
-  it('names speakers: confirms Claude’s guess, or picks an attendee for a label', async () => {
+  it('names two speakers in one panel without waiting for a socket notification', async () => {
     const path = await acmeKickoff()
     const space = mockApi().repo.space('ada')
     const note = space.files.get(path) ?? ''
@@ -153,6 +153,13 @@ describe('Meeting note page', () => {
     server.use(
       http.post('/api/meetings/speakers', async ({ request }) => {
         sent.push(await request.json())
+        if (sent.length === 1) {
+          space.commit(
+            new Map([[transcriptPath, transcript.replace('**Speaker 1:**', '**Dana Lee:**')]]),
+            PRIYA,
+            'first rename',
+          )
+        }
         return HttpResponse.json({ transcriptPath, renamed: {} })
       }),
     )
@@ -173,6 +180,7 @@ describe('Meeting note page', () => {
     )
 
     const panel = screen.getByTestId('transcript-panel')
+    expect(await within(panel).findByRole('button', { name: 'Dana Lee' })).toBeInTheDocument()
     await userEvent.click(
       within(panel).getAllByRole('button', { name: 'Speaker 2' })[0] as HTMLElement,
     )
@@ -182,8 +190,66 @@ describe('Meeting note page', () => {
     await waitFor(() =>
       expect(sent[1]).toMatchObject({ space: 'ada', path, names: { 'Speaker 2': 'Sam Ortiz' } }),
     )
+    const versions = sent.map((body) => (body as { transcriptBlobOid: string }).transcriptBlobOid)
+    expect(versions[1]).toMatch(/^[0-9a-f]{40}$/)
+    expect(versions[1]).not.toEqual(versions[0])
     // "Me" is never offered for renaming.
     expect(within(panel).queryByRole('button', { name: 'Me' })).toBeNull()
+  })
+
+  it('refreshes a stale transcript and keeps the typed name for an explicit retry', async () => {
+    const path = await acmeKickoff()
+    const space = mockApi().repo.space('ada')
+    const note = space.files.get(path) ?? ''
+    const transcriptPath = path.replace(/[^/]+$/, /^transcript: (.*)$/m.exec(note)?.[1] ?? '')
+    const original = (space.files.get(transcriptPath) ?? '').replaceAll(
+      '**Them:**',
+      '**Speaker 1:**',
+    )
+    space.commit(new Map([[transcriptPath, original]]), PRIYA, 'diarized')
+    const sent: string[] = []
+    server.use(
+      http.post('/api/meetings/speakers', async ({ request }) => {
+        const body = (await request.json()) as { transcriptBlobOid: string }
+        sent.push(body.transcriptBlobOid)
+        if (sent.length === 1) {
+          space.commit(
+            new Map([[transcriptPath, original.replace('Sure.', 'Updated words.')]]),
+            PRIYA,
+            'cleanup',
+          )
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'conflict',
+                message: 'The transcript changed since you looked; try again',
+              },
+            },
+            { status: 409 },
+          )
+        }
+        space.commit(
+          new Map([[transcriptPath, original.replaceAll('**Speaker 1:**', '**Sam:**')]]),
+          PRIYA,
+          'named',
+        )
+        return HttpResponse.json({ transcriptPath, renamed: { 'Speaker 1': 'Sam' } })
+      }),
+    )
+    renderApp(`/meetings/ada/${path}`)
+    const panel = within(await screen.findByTestId('transcript-panel'))
+    await userEvent.click(
+      (await panel.findAllByRole('button', { name: 'Speaker 1' }))[0] as HTMLElement,
+    )
+    await userEvent.type(panel.getByLabelText('Name'), 'Sam')
+    await userEvent.click(panel.getByRole('button', { name: 'Save' }))
+    expect(await panel.findByText(/Updated words/)).toBeInTheDocument()
+    expect(panel.getByLabelText('Name')).toHaveValue('Sam')
+    expect(sent).toHaveLength(1)
+    await userEvent.click(panel.getByRole('button', { name: 'Save' }))
+    expect((await panel.findAllByRole('button', { name: 'Sam' })).length).toBeGreaterThan(0)
+    expect(sent[1]).toMatch(/^[0-9a-f]{40}$/)
+    expect(sent[1]).not.toEqual(sent[0])
   })
 
   it('says there is no transcript when the frontmatter names none', async () => {

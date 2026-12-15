@@ -1,9 +1,9 @@
-import { createHash, randomBytes } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { newId } from '@hotsauce/format'
 import { z } from 'zod'
 import type { Principal } from '../auth/index.js'
+import { hash, randomToken } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { KeyedMutex } from '../git/mutex.js'
 
@@ -47,11 +47,11 @@ export interface TokenOwner {
 }
 
 export function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex')
+  return hash(token)
 }
 
 export function mintToken(): string {
-  return `${TOKEN_PREFIX}${randomBytes(32).toString('base64url')}`
+  return `${TOKEN_PREFIX}${randomToken(32)}`
 }
 
 /**

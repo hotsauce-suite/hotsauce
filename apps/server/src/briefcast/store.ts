@@ -1,40 +1,134 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { existsSync, readFileSync } from 'node:fs'
+import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
+import {
+  AEAD_ALGORITHM,
+  createKeyRing,
+  decryptUtf8,
+  deriveKey,
+  ENVELOPE_VERSION,
+  type EncryptedEnvelope,
+  encrypt,
+  hash,
+  type KeyMaterial,
+  type KeyRing,
+  randomToken,
+  safeEqual,
+} from '../crypto/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 
+const EnvelopeSchema = z.object({
+  v: z.literal(ENVELOPE_VERSION),
+  alg: z.literal(AEAD_ALGORITHM),
+  kid: z.string().min(1),
+  iv: z.string(),
+  tag: z.string(),
+  ct: z.string(),
+})
+
+const FeedEntrySchema = z.union([
+  z.object({
+    tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
+    sealedToken: EnvelopeSchema.optional(),
+    email: z.string(),
+  }),
+  /** Legacy pre-Slice-5 plaintext feed entry; still verified and readable. */
+  z.object({ token: z.string(), email: z.string() }),
+])
+type FeedEntry = z.infer<typeof FeedEntrySchema>
+
 const State = z.object({
-  /** userId → the member's private podcast feed token. */
-  feeds: z.record(z.string(), z.object({ token: z.string(), email: z.string() })).default({}),
+  /** userId → the member's private podcast feed record (SHA-256 token hash + sealed URL token). */
+  feeds: z.record(z.string(), FeedEntrySchema).default({}),
   /** Audio object key → who and which day, so audio older than 30 days can be deleted. */
   audio: z.record(z.string(), z.object({ userId: z.string(), date: z.string() })).default({}),
 })
 type State = z.infer<typeof State>
 
+function deriveBriefcastKey(rawKey: string): KeyMaterial {
+  const key = deriveKey(rawKey, 'hotsauce:briefcast:v1')
+  const kid = `bc-${deriveKey(rawKey, 'hotsauce:briefcast:kid:v1', 8).toString('hex')}`
+  return { id: kid, key }
+}
+
+function resolveBriefcastKeyRing(
+  dataDir: string,
+  opts?: { masterKey?: string; previousMasterKeys?: readonly string[] },
+): KeyRing | null {
+  const masterFile = path.join(dataDir, 'org', 'master.key')
+  const generated = existsSync(masterFile) ? readFileSync(masterFile, 'utf8').trim() || null : null
+  const activeRaw = opts?.masterKey || generated
+  if (!activeRaw) return null
+
+  const current = deriveBriefcastKey(activeRaw)
+  const seen = new Set<string>([current.id])
+  const previous: KeyMaterial[] = []
+  const addPrev = (raw: string | null | undefined) => {
+    if (!raw) return
+    const material = deriveBriefcastKey(raw)
+    if (!seen.has(material.id)) {
+      seen.add(material.id)
+      previous.push(material)
+    }
+  }
+  if (opts?.masterKey && generated) addPrev(generated)
+  for (const prev of opts?.previousMasterKeys ?? []) addPrev(prev)
+  return createKeyRing(current, previous)
+}
+
+function feedAad(userId: string): string {
+  return `hotsauce:briefcast-feed:${userId}`
+}
+
 /**
  * Briefcast's volume state (`DATA_DIR/briefcast/state.json`): feed tokens and which audio objects
  * exist. Not member data: losing it only means feed URLs must be made again and old audio waits
  * for a manual clean-up. The scripts themselves are in Git.
+ *
+ * Feed tokens are verified against their SHA-256 hash (`tokenHash`) in constant time, and when a
+ * master key is present the display copy is sealed with AES-256-GCM (`sealedToken`) rather than
+ * stored in plaintext (docs/PLAN-crypto-hardening.md F14).
  */
 export class BriefcastState {
   readonly #file: string
+  readonly #keyring: KeyRing | null
   readonly #lock = new KeyedMutex()
   #state: State | null = null
 
-  constructor(dataDir: string) {
+  constructor(
+    dataDir: string,
+    opts?: { masterKey?: string; previousMasterKeys?: readonly string[] },
+  ) {
     this.#file = path.join(dataDir, 'briefcast', 'state.json')
+    this.#keyring = resolveBriefcastKeyRing(dataDir, opts)
   }
 
   async feedToken(userId: string): Promise<string | null> {
-    return (await this.#load()).feeds[userId]?.token ?? null
+    const entry = (await this.#load()).feeds[userId]
+    if (!entry) return null
+    if ('token' in entry) return entry.token
+    if (!entry.sealedToken || !this.#keyring) return null
+    try {
+      return decryptUtf8(entry.sealedToken, this.#keyring, { aad: feedAad(userId) })
+    } catch {
+      return null
+    }
   }
 
   /** A new feed token for the member; the old one stops working. */
   async rotateFeed(userId: string, email: string): Promise<string> {
-    const token = randomBytes(24).toString('base64url')
+    const token = randomToken(24)
+    const tokenHash = hash(token)
+    const sealedToken: EncryptedEnvelope | undefined = this.#keyring
+      ? encrypt(token, this.#keyring, { aad: feedAad(userId) })
+      : undefined
     await this.#update((s) => {
-      s.feeds[userId] = { token, email }
+      s.feeds[userId] = {
+        tokenHash,
+        ...(sealedToken ? { sealedToken } : {}),
+        email,
+      }
     })
     return token
   }
@@ -45,12 +139,15 @@ export class BriefcastState {
     })
   }
 
-  /** The member a feed token belongs to, compared in constant time. */
+  /** The member a feed token belongs to, compared in constant time via SHA-256 digest. */
   async userForToken(token: string): Promise<string | null> {
-    const given = Buffer.from(token)
+    const candidateHash = hash(token)
     for (const [userId, feed] of Object.entries((await this.#load()).feeds)) {
-      const want = Buffer.from(feed.token)
-      if (want.length === given.length && timingSafeEqual(want, given)) return userId
+      if ('tokenHash' in feed) {
+        if (safeEqual(candidateHash, feed.tokenHash)) return userId
+      } else if (safeEqual(token, feed.token)) {
+        return userId
+      }
     }
     return null
   }
@@ -90,10 +187,11 @@ export class BriefcastState {
     await this.#lock.run('state', async () => {
       const state = await this.#load()
       change(state)
-      await mkdir(path.dirname(this.#file), { recursive: true })
+      await mkdir(path.dirname(this.#file), { recursive: true, mode: 0o700 })
       const tmp = `${this.#file}.tmp`
-      await writeFile(tmp, JSON.stringify(state, null, 2))
+      await writeFile(tmp, JSON.stringify(state, null, 2), { mode: 0o600 })
       await rename(tmp, this.#file)
+      await chmod(this.#file, 0o600)
     })
   }
 }

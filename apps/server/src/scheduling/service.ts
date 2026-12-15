@@ -1,7 +1,6 @@
 // Booking links (ARCHITECTURE §19): a member's link files in their personal space, the public
 // page's open slots, and booking one, which writes the event to the member's Google Calendar.
 
-import { createHash, randomUUID } from 'node:crypto'
 import {
   BOOKING_FOLDER,
   BookingFrontmatter,
@@ -14,6 +13,7 @@ import {
 } from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
 import { isMemberEmail, type Principal } from '../auth/index.js'
+import { hash, randomId } from '../crypto/index.js'
 import { RateLimiter } from '../dictation/rate-limit.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore } from '../git/index.js'
@@ -337,7 +337,7 @@ export class Bookings {
           end: endIso,
           description: describe(fm.title, name, email, fm.questions, req.answers),
           booker: { name, email },
-          requestId: randomUUID(),
+          requestId: randomId(),
         })
       } catch (err) {
         this.#log(`booking ${handle}/${slug} at ${startIso}: ${err}`)
@@ -487,7 +487,7 @@ export class Bookings {
 /** A Google event id (base32hex; lowercase hex is a subset) fixed by owner, link, start and booker. */
 function eventId(owner: string, slug: string, start: number, booker: string): string {
   const key = `${owner.toLowerCase()}|${slug}|${start}|${booker}`
-  return `hb${createHash('sha256').update(key).digest('hex').slice(0, 40)}`
+  return `hb${hash(key).slice(0, 40)}`
 }
 
 function parseInstant(value: string | undefined): number | null {

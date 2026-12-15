@@ -35,7 +35,7 @@ Type in Search settings at the top of the menu (or press {key:global.search}). E
 - [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.
 - [Hotsauce 101](/settings/101): a card and short video for every app.
 - [What’s new](/settings/whats-new): the changes in each release.
-- Organization (admins): people and access, AI, updates, brand and the workspace’s other settings.
+- Organization (admins): people and access, AI, updates, brand and the workspace’s other settings. People and access has **Offline copies**: untick **Keep copies on devices for reading offline** to stop phones and computers keeping a copy of what members read.
 
 ## Move to a new address (admins)
 
@@ -43,6 +43,7 @@ Type in Search settings at the top of the menu (or press {key:global.search}). E
 2. Type the new address and press Check. Each step shows a tick when it’s done, or what to do, with a copy button for values to paste elsewhere (DNS, Google, Turnstile).
 3. Press Check again after each step. When the new address reaches the server, press Switch to the new address, or, with a Clerk production instance, Switch when Clerk moves and then change the domain in Clerk.
 4. Open the new address and sign in again. Old addresses keep forwarding; Stop forwarding under Address ends that.
+5. Add AI tools that connect by signing in (Claude or ChatGPT connectors, team chat apps) again with the new address followed by /mcp. They won't sign in at the old one.
 
 ## Sign out
 

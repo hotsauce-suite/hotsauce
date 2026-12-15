@@ -1,9 +1,9 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { newId } from '@hotsauce/format'
 import { z } from 'zod'
 import type { Principal } from '../auth/index.js'
+import { hash, hashBytes, randomToken, safeEqual } from '../crypto/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 
 /** A connection's access token: works on `/mcp` only, for an hour. */
@@ -129,7 +129,7 @@ interface PendingCode {
 }
 
 export function hashSecret(secret: string): string {
-  return createHash('sha256').update(secret).digest('hex')
+  return hash(secret)
 }
 
 /**
@@ -142,15 +142,14 @@ function tokenHash(token: string, access: ConnectionAccess): string {
 }
 
 function mint(prefix: string): string {
-  return `${prefix}${randomBytes(32).toString('base64url')}`
+  return `${prefix}${randomToken(32)}`
 }
 
 /** PKCE S256 (RFC 7636 §4.6): base64url(sha256(verifier)) is the challenge. */
 export function pkceMatches(verifier: string, challenge: string): boolean {
   if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return false
-  const computed = Buffer.from(createHash('sha256').update(verifier).digest('base64url'))
-  const expected = Buffer.from(challenge)
-  return computed.length === expected.length && timingSafeEqual(computed, expected)
+  const computed = hashBytes(verifier).toString('base64url')
+  return safeEqual(computed, challenge)
 }
 
 /**

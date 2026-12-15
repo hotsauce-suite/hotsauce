@@ -160,9 +160,8 @@ function Dots() {
 }
 
 /**
- * The live transcript in the page's main area (R3): one block per speaker's run, its label above,
- * its first time beside it, words still arriving faint with dots. It follows new lines only
- * while the reader is at the bottom (R5); Find narrows it to the blocks that match (R7).
+ * The live transcript (R3), in readable speaker-and-time rows like the saved note's side pane.
+ * It follows new lines only while the reader is at the bottom (R5); Find narrows to matches (R7).
  */
 export function TranscriptView({
   groups,
@@ -206,7 +205,11 @@ export function TranscriptView({
       }}
       className="min-h-0 flex-1 overflow-y-auto px-3 pb-8 focus:outline-none md:px-6"
     >
-      <ol aria-live="polite" aria-label="Live transcript" className="mx-auto max-w-3xl">
+      <ol
+        aria-live="polite"
+        aria-label="Live transcript"
+        className="mx-auto max-w-3xl divide-y divide-ash/50"
+      >
         {groups.length === 0 ? (
           <li className="py-6 text-sm text-ink-faint">
             The transcript appears here as people talk.
@@ -219,19 +222,20 @@ export function TranscriptView({
               key={group.key}
               data-testid="transcript-group"
               data-track={group.track}
-              className="grid grid-cols-[3.5rem_1fr] gap-x-2 pt-4"
+              className="grid items-baseline gap-x-5 gap-y-1 py-3 sm:grid-cols-[9rem_minmax(0,1fr)]"
             >
-              <span aria-hidden="true" />
-              <span
-                data-testid="transcript-speaker"
-                className={`pb-1 text-sm font-medium ${group.track === 'me' ? 'text-ember-strong' : 'text-moss'}`}
-              >
-                {group.label}
-              </span>
-              <span className="pt-2 text-right font-mono text-xs text-ink-faint">
-                {formatClock(group.at)}
-              </span>
-              <p className="w-fit max-w-full rounded-2xl bg-paper-sunk/70 px-3.5 py-2 text-[0.95rem] leading-7 text-ink">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:flex-col sm:gap-y-1">
+                <span
+                  data-testid="transcript-speaker"
+                  className={`min-w-0 wrap-anywhere text-sm font-semibold leading-5 ${group.track === 'me' ? 'text-ember-strong' : 'text-moss'}`}
+                >
+                  {group.label}
+                </span>
+                <span className="shrink-0 font-mono text-xs tabular-nums text-ink-faint">
+                  {formatClock(group.at)}
+                </span>
+              </div>
+              <p className="min-w-0 max-w-[65ch] wrap-anywhere text-sm leading-6 text-ink">
                 <Highlighted text={group.text} query={needle} />
                 {group.pending ? (
                   <span data-testid="transcript-pending" className="text-ink-faint">

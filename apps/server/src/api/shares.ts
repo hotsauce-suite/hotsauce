@@ -48,6 +48,16 @@ export function shareRoutes(
         const { publicShareLinks } = org.saveSettings(c.req.valid('json'))
         return c.json({ publicShareLinks })
       })
+      // Whether devices keep a copy of what members read, for offline (docs/PLAN-offline.md,
+      // B10). Every member's app reads it from /api/me; only an admin, in a session, changes it.
+      .put('/device-copies', valid('json', z.object({ deviceCopies: z.boolean() })), (c) => {
+        const p = c.get('principal')
+        if (!p.isAdmin || p.via) {
+          throw new HotsauceError('forbidden', 'Only an admin can change what devices keep')
+        }
+        const { deviceCopies } = org.saveSettings(c.req.valid('json'))
+        return c.json({ deviceCopies })
+      })
       .get('/shares', valid('query', z.object({ space: Space, path: PathParam })), async (c) => {
         const { space, path } = c.req.valid('query')
         return c.json(await shares.state(c.get('principal'), space, path))

@@ -20,7 +20,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The pull request's merge commit and main, to see what the pull request changes.
           fetch-depth: 2
@@ -35,8 +35,8 @@ jobs:
             echo "::error file=HOTSAUCE_VERSION::Pull requests don't change HOTSAUCE_VERSION any more. Undo it (git checkout origin/main -- HOTSAUCE_VERSION); the release picks its own number. Add the \"feature\" label for a minor release."
             exit 1
           fi
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -49,9 +49,9 @@ jobs:
   typecheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -63,23 +63,27 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Search by meaning's model (about 35 MB), which embed/onnx.test.ts downloads once.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/hotsauce-models
           key: search-model-${{ hashFiles('apps/server/src/embed/model.json') }}
       # Coverage is reported in the log, not gated.
       - run: pnpm test:unit --coverage
 
-  integration:
+  integration-shard:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services:
       forgejo:
         image: data.forgejo.org/forgejo/forgejo:11
@@ -97,9 +101,9 @@ jobs:
           --health-timeout 5s
           --health-retries 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -127,14 +131,30 @@ jobs:
           } >> "$GITHUB_ENV"
       # Hotsauce Clips assembles and probes video with ffmpeg (as the Docker image does).
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - run: pnpm test:integration --coverage
+      - run: pnpm test:integration --coverage --shard=${{ matrix.shard }}/2
 
-  e2e:
+  integration:
     runs-on: ubuntu-latest
+    needs: integration-shard
+    if: always()
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - name: Require all integration shards to pass
+        run: |
+          if [ "${{ needs.integration-shard.result }}" != "success" ]; then
+            echo "Integration shards did not succeed: ${{ needs.integration-shard.result }}"
+            exit 1
+          fi
+
+  e2e-shard:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -143,17 +163,29 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium webkit
       # Hotsauce Clips assembles and probes video with ffmpeg (as the Docker image does).
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - run: pnpm test:e2e
-      - uses: actions/upload-artifact@v4
+      - run: pnpm test:e2e --shard=${{ matrix.shard }}/4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: playwright-report/
           retention-days: 14
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: e2e-shard
+    if: always()
+    steps:
+      - name: Require all e2e shards to pass
+        run: |
+          if [ "${{ needs.e2e-shard.result }}" != "success" ]; then
+            echo "E2E shards did not succeed: ${{ needs.e2e-shard.result }}"
+            exit 1
+          fi
 
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build the image (not pushed)
         run: docker build --tag hearth:ci .

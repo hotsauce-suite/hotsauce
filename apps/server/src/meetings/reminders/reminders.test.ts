@@ -283,3 +283,22 @@ describe('MeetingReminders over the synced calendar (§7.8)', () => {
     expect(cache.status(ALICE.userId).error).toMatch(/503/)
   })
 })
+
+it('sends opted-in prep once and still reminds at one minute', async () => {
+  await store.subscribe(ALICE, sub(1))
+  events = [event('one/two', 15 * 60000)]
+  const r = reminders()
+  r.prepare = async () => true
+  await r.tick()
+  await r.close()
+  expect(sender.sent).toHaveLength(0)
+  await store.setResearch(ALICE.userId, true)
+  await r.tick()
+  await r.close()
+  await r.tick()
+  await r.close()
+  expect(sender.sent.map((s) => s.payload.url)).toEqual(['/meetings?prep=one%2Ftwo'])
+  clock += 14 * 60000
+  await r.tick()
+  expect(sender.sent[1]?.payload.url).toBe('/meetings/start?event=one%2Ftwo')
+})

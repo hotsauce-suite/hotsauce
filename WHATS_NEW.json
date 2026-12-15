@@ -1,6 +1,185 @@
 {
   "releases": [
     {
+      "version": "0.108.9",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Meetings now refreshes the transcript if it changes while you’re naming a speaker. If the label is still there, your name stays in the form so you can check the speaker and save again."
+        }
+      ]
+    },
+    {
+      "version": "0.108.8",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Open an upcoming meeting and select Research this meeting for linked public background, three questions and a suggested closing ask."
+        },
+        {
+          "text": "Turn on automatic research for outside meetings to use it in Ask and receive a brief about 15 minutes ahead with browser notifications enabled."
+        }
+      ]
+    },
+    {
+      "version": "0.108.7",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "**Briefcast token & crypto hardening:** Briefcast podcast feed tokens are now verified against SHA-256 hashes and sealed at rest with AES-256-GCM (with seamless backward compatibility), and all server cryptography is centralized through `apps/server/src/crypto` with lint enforcement."
+        }
+      ]
+    },
+    {
+      "version": "0.108.6",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "**Private key sealing at rest:** Sign's PDF sealing private key and generated Web Push VAPID private keys are now encrypted at rest with AES-256-GCM using `HOTSAUCE_MASTER_KEY`, with automatic backward-compatible upgrade from existing files."
+        }
+      ]
+    },
+    {
+      "version": "0.108.5",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "**Backup encryption:** Nightly and manual backups can now be encrypted at the application level with authenticated chunked AES-256-GCM by setting `HOTSAUCE_BACKUP_KEY` (with `HOTSAUCE_BACKUP_PREVIOUS_KEYS` supported for key rotation), while restore continues to read legacy unencrypted archives."
+        }
+      ]
+    },
+    {
+      "version": "0.108.4",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Ask for meeting prep to get a short brief with guest links, relevant decisions, questions and a suggested next step."
+        },
+        {
+          "text": "Open an upcoming meeting to see a guest’s LinkedIn profile saved in People or search LinkedIn by name."
+        },
+        {
+          "text": "Expand completed lookups in Ask to see what it checked."
+        }
+      ]
+    },
+    {
+      "version": "0.108.3",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Hardened offline copies so signing out in another tab, losing access to a restricted space, or turning off device copies wipes stale offline data immediately, and fixed a race where cached screens could show \"Not available offline yet\"."
+        },
+        {
+          "text": "Fixed Forms invitation form validation and guest list formatting when RSVP questions are customized."
+        }
+      ]
+    },
+    {
+      "version": "0.108.2",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Upgraded saved workspace secrets to versioned AES-256-GCM envelopes with HKDF key derivation, secret-name authentication, and key-rotation support while remaining backward-compatible with existing secrets."
+        }
+      ]
+    },
+    {
+      "version": "0.108.1",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Guests can RSVP to an invitation link with their party size and a note for the host."
+        }
+      ]
+    },
+    {
+      "version": "0.108.0",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "With no connection, your tasks, notes, Today, and the docs, links and meeting notes you opened in the last 30 days still open on your phone or computer. The Offline bar shows when that copy was kept."
+        },
+        {
+          "text": "Search works offline too: it looks through what's on the device."
+        },
+        {
+          "text": "Docs → Kept on this device shows how much is kept for reading offline and can remove it."
+        },
+        {
+          "text": "Admins can turn offline copies off in Settings → Organization → People and access."
+        },
+        {
+          "text": "The same, with no update needed.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.107.9",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Snow that has settled on panels now stays put while you scroll, instead of shaking up and down."
+        },
+        {
+          "text": "Hardened the in-app Google sign-in window against double-clicks, workspace switches, and stale external callbacks, and ensured the warmed Check-ins microphone always releases on window blur or timeout.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Fixed Settings → Workspace so clearing unlocked invited emails or workspace names doesn't restore pre-restart values on the next save."
+        }
+      ]
+    },
+    {
+      "version": "0.107.7",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Added a centralized server cryptography module with versioned AES-256-GCM envelopes, key rotation support, and a lint rule preventing direct `node:crypto` imports in new server code."
+        }
+      ]
+    },
+    {
+      "version": "0.107.6",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "The welcome tour points at Needs you on Today, and its notes mention grouped All apps, search by meaning, Ask's how-to answers and (on the Mac) Write it out."
+        },
+        {
+          "text": "Hotsauce 101 says Ask answers \"how do I…?\" questions."
+        }
+      ]
+    },
+    {
+      "version": "0.107.5",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "Hotsauce no longer signs you out after one refused request, so the Mac app and browser tabs stay signed in after the computer sleeps."
+        }
+      ]
+    },
+    {
+      "version": "0.107.4",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "After moving to a new address, Settings and the help page tell you to add AI tools that sign in (Claude, ChatGPT, chat apps) again with the new address followed by /mcp."
+        }
+      ]
+    },
+    {
+      "version": "0.107.3",
+      "date": "2026-12-14",
+      "notes": [
+        {
+          "text": "The live transcript shows readable rows with a speaker and timestamp, even through a long stretch from one person."
+        }
+      ]
+    },
+    {
       "version": "0.107.0",
       "date": "2026-12-14",
       "notes": [

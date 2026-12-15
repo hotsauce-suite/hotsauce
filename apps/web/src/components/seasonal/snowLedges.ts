@@ -25,3 +25,30 @@ export function uncovered(el: Element): boolean {
 
 /** Where along a panel's top edge `uncovered` looks, from its left end (0) to its right (1). */
 const LEDGE_SAMPLES = [0, 0.25, 0.5, 0.75, 1]
+
+/**
+ * S16: keeps the drifts on their panels while the page scrolls. Every scroll event calls
+ * `onScroll` at once, so the next frame redraws the drifts where the panels are now; at most
+ * every `refindMs` while it scrolls, `onRefind` looks again for panels that came into view.
+ * Returns a function that stops listening.
+ */
+export function followScroll(
+  onScroll: () => void,
+  onRefind: () => void,
+  refindMs = 120,
+): () => void {
+  let refind = 0
+  const scrolled = () => {
+    onScroll()
+    if (refind) return
+    refind = window.setTimeout(() => {
+      refind = 0
+      onRefind()
+    }, refindMs)
+  }
+  window.addEventListener('scroll', scrolled, { capture: true, passive: true })
+  return () => {
+    window.clearTimeout(refind)
+    window.removeEventListener('scroll', scrolled, { capture: true })
+  }
+}

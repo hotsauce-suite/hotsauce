@@ -18,5 +18,29 @@
   "linter": { "enabled": true, "rules": { "recommended": true } },
   "javascript": {
     "formatter": { "quoteStyle": "single", "semicolons": "asNeeded", "trailingCommas": "all" }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "apps/server/src/**/*.ts",
+        "!apps/server/src/crypto/**",
+        "!apps/server/src/**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:crypto": "Import cryptographic primitives from apps/server/src/crypto instead of node:crypto directly.",
+                  "crypto": "Import cryptographic primitives from apps/server/src/crypto instead of crypto directly."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

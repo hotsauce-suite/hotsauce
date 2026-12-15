@@ -1,9 +1,9 @@
-import { randomBytes } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { z } from 'zod'
+import { randomToken } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { isPublicAddress } from '../links/fetch.js'
 
@@ -187,7 +187,7 @@ export class ChatRooms {
       )
     }
     const room = {
-      id: randomBytes(6).toString('base64url'),
+      id: randomToken(6),
       name: clean,
       url: parsed.toString(),
       read: false,
@@ -248,7 +248,7 @@ export class ChatRooms {
 
   #write(rooms: z.infer<typeof Room>[]): void {
     mkdirSync(path.dirname(this.#file), { recursive: true })
-    const tmp = `${this.#file}.${randomBytes(4).toString('hex')}.tmp`
+    const tmp = `${this.#file}.${randomToken(4, 'hex')}.tmp`
     writeFileSync(tmp, `${JSON.stringify({ rooms }, null, 2)}\n`, { mode: 0o600 })
     chmodSync(tmp, 0o600)
     renameSync(tmp, this.#file)

@@ -32,7 +32,9 @@ async function main(args: string[]): Promise<void> {
   const s3 = new S3Client(config.OBJECT_STORE)
   const what = args[0]
   if (!what || what === '--help') {
-    console.log('usage: restore list | latest [--from <host>] | <key> [--target <dir>] [--force]')
+    console.log(
+      'usage: restore list | latest [--from <host>] | <key> [--target <dir>] [--key <backup-key>] [--force]',
+    )
     return
   }
   const backups = async (prefix: string) =>
@@ -53,14 +55,20 @@ async function main(args: string[]): Promise<void> {
     key = newest.key
   }
   const target = flag(args, '--target') ?? config.DATA_DIR
+  const backupKey = flag(args, '--key') ?? config.HOTSAUCE_BACKUP_KEY
+  const previousBackupKeys = config.HOTSAUCE_BACKUP_PREVIOUS_KEYS
   console.log(`restoring ${key} into ${target}`)
-  const { manifest, movedAside } = await restoreBackup({
+  const { manifest, movedAside, encrypted } = await restoreBackup({
     s3,
     key,
     target,
     force: args.includes('--force'),
+    ...(backupKey ? { backupKey } : {}),
+    ...(previousBackupKeys.length > 0 ? { previousBackupKeys } : {}),
   })
-  console.log(`restored ${manifest.files} files from ${manifest.createdAt}`)
+  console.log(
+    `restored ${manifest.files} files from ${manifest.createdAt}${encrypted ? ' (encrypted)' : ''}`,
+  )
   if (movedAside) console.log(`what was there before is in ${movedAside}`)
   console.log(
     'start the server (BACKUP=off for a throwaway copy); search rebuilds from the repositories',

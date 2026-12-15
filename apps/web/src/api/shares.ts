@@ -143,6 +143,12 @@ export const sharesApi = {
       method: 'PUT',
       json: { publicShareLinks },
     }),
+  /** Whether members' devices keep a copy for offline (Settings → Organization → People). */
+  setDeviceCopies: (deviceCopies: boolean) =>
+    request<{ deviceCopies: boolean }>('/api/device-copies', {
+      method: 'PUT',
+      json: { deviceCopies },
+    }),
   open: async (token: string): Promise<SharedItem> =>
     (await sharedFetch(`/api/shared/${encodeURIComponent(token)}`)).json() as Promise<SharedItem>,
   /** An image the shared doc shows, as a blob URL (an <img> can't send the session header). */

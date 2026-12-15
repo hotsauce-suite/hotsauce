@@ -3,7 +3,6 @@
 // `/f/<link>` takes answers from members (team forms) or anyone with the link (public forms,
 // behind Turnstile and rate limits). Written fresh for Hotsauce; no form builder's code was copied.
 
-import { randomBytes } from 'node:crypto'
 import {
   AnswerFrontmatter,
   type Answers,
@@ -17,6 +16,7 @@ import {
   type FormAccess,
   FormFrontmatter,
   formPath,
+  type Invitation,
   isFormId,
   MAX_ANSWER_FILE_BYTES,
   MAX_ANSWER_FILES,
@@ -28,6 +28,7 @@ import {
 import { ulid } from 'ulid'
 import { stringify as toYaml } from 'yaml'
 import type { Principal } from '../auth/index.js'
+import { randomToken } from '../crypto/index.js'
 import { RateLimiter } from '../dictation/rate-limit.js'
 import { HotsauceError } from '../errors.js'
 import type { Files } from '../files/index.js'
@@ -57,6 +58,7 @@ const SUMMARY_MAX_CHARS = 150_000
 const WRITE_ATTEMPTS = 3
 
 export interface FormSummary {
+  invitation?: Invitation | undefined
   space: string
   id: string
   title: string
@@ -71,6 +73,7 @@ export interface FormSummary {
 }
 
 export interface FormView extends FormSummary {
+  publicRepliesConfigured?: boolean
   description: string
   questions: Question[]
   room: string | null
@@ -81,6 +84,7 @@ export interface FormView extends FormSummary {
 }
 
 export interface FormInput {
+  invitation?: Invitation | undefined
   title: string
   description: string
   questions: unknown[]
@@ -91,6 +95,7 @@ export interface FormInput {
 }
 
 export interface FillPage {
+  invitation?: Invitation | undefined
   title: string
   description: string
   questions: Question[]
@@ -183,6 +188,7 @@ export class Forms {
     space: string,
     title: string,
     via?: string,
+    event?: { invitation: Invitation; description: string },
   ): Promise<FormView> {
     this.#assertAccess(principal, space)
     const clean = title.replace(/\s+/g, ' ').trim().slice(0, 200) || 'Untitled form'
@@ -192,12 +198,32 @@ export class Forms {
       id,
       type: 'form',
       title: clean,
-      description: '',
-      questions: [{ id: 'q1', type: 'short', label: 'Your name', required: true }],
-      access: 'team',
+      ...(event ?? { description: '' }),
+      questions: event
+        ? [
+            { id: 'name', type: 'short', label: 'Your name', required: true },
+            {
+              id: 'reply',
+              type: 'choice',
+              label: 'Can you make it?',
+              required: true,
+              options: ['Yes', 'Maybe', 'No'],
+            },
+            {
+              id: 'party',
+              type: 'dropdown',
+              label: 'How many, including you?',
+              options: Array.from({ length: 10 }, (_, i) => String(i + 1)),
+              required: true,
+              show_if: { question: 'reply', is: 'Yes' },
+            },
+            { id: 'note', type: 'long', label: 'A note for the host', required: false },
+          ]
+        : [{ id: 'q1', type: 'short', label: 'Your name', required: true }],
+      access: event ? 'public' : 'team',
       open: true,
       room: null,
-      link: randomBytes(18).toString('base64url'),
+      link: randomToken(18),
       created: now,
       created_by: principal.email,
       updated: now,
@@ -232,6 +258,7 @@ export class Forms {
     const parsed = FormFrontmatter.safeParse({
       ...fm,
       title: input.title.replace(/\s+/g, ' ').trim(),
+      ...(input.invitation && { invitation: input.invitation }),
       description: input.description,
       questions: input.questions,
       access: input.access,
@@ -415,6 +442,7 @@ export class Forms {
       title: fm.title,
       description: fm.description,
       questions: fm.questions,
+      ...(fm.invitation && { invitation: fm.invitation }),
       access: fm.access,
       open: fm.open,
       canTakeAnswers: fm.open && (!needsCheck || this.#deps.robotCheck !== null),
@@ -647,6 +675,7 @@ export class Forms {
       space,
       id: fm.id,
       title: fm.title,
+      ...(fm.invitation && { invitation: fm.invitation }),
       access: fm.access,
       open: fm.open,
       answerCount: answers.length,
@@ -660,6 +689,7 @@ export class Forms {
   #view(space: string, fm: FormFrontmatter, blobOid: string): FormView {
     return {
       ...this.#summary(space, fm),
+      ...(fm.invitation && { publicRepliesConfigured: this.#deps.robotCheck !== null }),
       description: fm.description,
       questions: fm.questions,
       room: fm.room,

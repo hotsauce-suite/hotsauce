@@ -59,7 +59,9 @@ test('a screen never opened before still opens offline (A1.2, A3.4)', async ({ p
   await page.goto('/docs')
   await offlineReady(page)
   await context.setOffline(true)
-  await page.goto('/tasks')
+  // Boards keeps no copy for reading offline (step B covers Today, Tasks, Notes, Links,
+  // Meetings and Docs), so it says so.
+  await page.goto('/boards')
   await expect(page.getByTestId('app-rail')).toBeVisible()
   await expect(page.getByTestId('offline-empty')).toContainText('Not available offline yet')
   await expect(page.getByTestId('offline-bar')).toBeVisible()

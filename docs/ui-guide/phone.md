@@ -14,6 +14,10 @@ Open Hotsauce in your phone’s browser and add it to the Home Screen (Settings 
 
 The bar at the bottom holds a few apps; Apps opens the rest, and Edit tab bar changes them. At the top of each page, **More** (the three dots) holds Share, Download, History and Delete.
 
+## Use it with no signal
+
+Once you’ve opened Hotsauce on the phone, it opens with no signal too, as you. Your tasks, notes, Today, and the docs, links and meeting notes you opened in the last 30 days open from a copy kept on the phone; the Offline bar at the top says **Showing what’s on this device, as of** the time it was kept. Search looks through that copy. Doc edits made offline say **Saved on this device** and are sent when you’re back. Docs → [Kept on this device](/docs/kept) shows how much is kept and has **Remove the copy from this device**.
+
 ## Home Screen shortcuts
 
 The installed web app offers Voice note, New task, Save link, Ask and Ramble. In the Android app, hold the icon for Voice note, New task, Save link or Change server. In the connected iPhone app, Workspace opens Voice note, New task, Save link or Today in your browser. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.

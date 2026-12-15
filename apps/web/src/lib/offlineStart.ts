@@ -6,6 +6,7 @@
 // Signing out forgets the member. Storage can be unavailable, so every access is best-effort.
 
 import type { Health, Me, Principal, PublicBrand } from '../api/types'
+import { DEVICE_COPY_DB, setCopyOwner, wipeCopies } from './deviceCopy'
 
 const START_KEY = 'hotsauce.offline.start'
 const MEMBER_KEY = 'hotsauce.offline.member'
@@ -67,11 +68,23 @@ export function rememberedMember(): RememberedMember | null {
 }
 
 export function forgetMember(): void {
+  // Any sign-out, the server ending the session included, ends the read copy too (B6). Doc edits
+  // waiting to be sent are kept apart and stay.
+  setCopyOwner(null)
+  void wipeCopies().catch(() => {})
   try {
     localStorage.removeItem(MEMBER_KEY)
   } catch {
     // Nothing kept.
   }
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === MEMBER_KEY && e.newValue === null) {
+      setCopyOwner(null)
+    }
+  })
 }
 
 const SESSION_DATA_PREFIXES = [
@@ -104,6 +117,8 @@ export function clearBrowserSessionData(): void {
     if (typeof indexedDB !== 'undefined') {
       indexedDB.deleteDatabase('hearth-meetings-audio')
       indexedDB.deleteDatabase('hotsauce-drafts')
+      // The copy of what the member read (docs/PLAN-offline.md, B6).
+      indexedDB.deleteDatabase(DEVICE_COPY_DB)
     }
   } catch {
     // IndexedDB unavailable.

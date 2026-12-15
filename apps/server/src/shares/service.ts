@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import {
   FrontmatterError,
   parseFrontmatter,
@@ -6,6 +5,7 @@ import {
   resolveRelative,
 } from '@hotsauce/format'
 import type { Principal } from '../auth/index.js'
+import { randomToken } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import { normalizeRepoPath } from '../git/validate.js'
@@ -135,7 +135,7 @@ export class Shares {
       // A live link stays, unless the caller asked for a different one (a new token then).
       const keep = live && !wantsNewLink(policy, opts)
       if (on ? keep : current === null) return this.#stateOf(current)
-      const token = on ? randomBytes(18).toString('base64url') : null
+      const token = on ? randomToken(18) : null
       let text: string
       try {
         text = patchFrontmatter(content, { share: token ?? undefined })

@@ -134,6 +134,7 @@ import {
 } from './org/unconfigured.js'
 import { Pages } from './pages/index.js'
 import { People } from './people/index.js'
+import { MeetingResearch } from './people/research.js'
 import { Recaps } from './recap/index.js'
 import {
   Bookings,
@@ -580,7 +581,10 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     speaker,
     audio: meetings.audioStore,
     members: new BriefMembers(config.DATA_DIR, 'briefcast'),
-    state: new BriefcastState(config.DATA_DIR),
+    state: new BriefcastState(
+      config.DATA_DIR,
+      config.HOTSAUCE_MASTER_KEY ? { masterKey: config.HOTSAUCE_MASTER_KEY } : undefined,
+    ),
     auth,
     push: meetings.pushSender
       ? { store: meetings.reminderStore, sender: meetings.pushSender }
@@ -640,7 +644,17 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     llm: overrides.llm || config.LLM_PROVIDER !== 'none' ? llm : null,
     model: config.THEMES_MODEL,
   })
+  const assistantStore = new AssistantStore(path.join(config.DATA_DIR, 'assistant.sqlite'))
+  const research =
+    config.LLM_PROVIDER === 'anthropic'
+      ? new MeetingResearch(
+          new Anthropic({ apiKey: config.ANTHROPIC_API_KEY }),
+          () => assistantSettings(config, org),
+          assistantStore,
+        )
+      : null
   const services = {
+    research,
     config,
     themes,
     git,
@@ -715,7 +729,11 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       syncer,
       files,
       sealKey: () =>
-        ensureSealKey(config.DATA_DIR, `${config.ORG_NAME || config.PRODUCT_NAME} documents`),
+        ensureSealKey(
+          config.DATA_DIR,
+          `${config.ORG_NAME || config.PRODUCT_NAME} documents`,
+          config.HOTSAUCE_MASTER_KEY ? { masterKey: config.HOTSAUCE_MASTER_KEY } : undefined,
+        ),
       orgName: config.ORG_NAME || config.PRODUCT_NAME,
       productName: config.PRODUCT_NAME,
       mailer: overrides.mailer ?? mailerFor(config),
@@ -783,13 +801,20 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   }
   // Meeting reminders carry the meeting's prep in one line (docs/PLAN-meeting-prep.md R10).
   if (meetings.reminders) {
+    if (research)
+      meetings.reminders.prepare = async (member, event) => {
+        const prep = await services.people.prep(member, event)
+        if (!prep.guests.length) return false
+        const brief = await research.run(member, event, prep)
+        return Boolean(brief?.facts.length || brief?.strategy)
+      }
     meetings.reminders.prepLine = async (principal, event) =>
       (await services.people.prep(principal, event)).line
   }
   // The built-in assistant (docs/PLAN-assistant.md): the member's own MCP tools, in-process.
   const assistant = new Assistant({
     deps: services,
-    store: new AssistantStore(path.join(config.DATA_DIR, 'assistant.sqlite')),
+    store: assistantStore,
     model: overrides.assistantModel ?? createAssistantModel(config),
     settings: () => assistantSettings(config, org),
     names: () => ({ org: config.ORG_NAME, product: config.PRODUCT_NAME }),

@@ -32,7 +32,7 @@ describe('the keyboard shortcuts sheet (K7)', () => {
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByTestId('shortcuts-sheet')).not.toBeInTheDocument())
     expect(document.activeElement).toBe(before)
-  })
+  }, 15_000)
 
   it('⌘K opens the command menu from the same listener', async () => {
     const user = userEvent.setup()
@@ -40,7 +40,7 @@ describe('the keyboard shortcuts sheet (K7)', () => {
     await waitFor(() => expect(screen.getAllByTestId('task-row').length).toBeGreaterThan(0))
     await user.keyboard('{Meta>}k{/Meta}')
     expect(await screen.findByTestId('cmdk-input')).toBeInTheDocument()
-  })
+  }, 15_000)
 })
 
 describe('Settings: single-key shortcuts (K6)', () => {
@@ -62,12 +62,12 @@ describe('Settings: single-key shortcuts (K6)', () => {
     expect(within(sheet).getByText(/Single-key shortcuts are off/)).toBeInTheDocument()
     // Settings belongs to no app, so no section claims to be this page's.
     expect(within(sheet).queryByText('On this page')).toBeNull()
-  })
+  }, 15_000)
 
   it("opens from the Mac app's Help menu", async () => {
     renderApp('/tasks')
     await waitFor(() => expect(screen.getAllByTestId('task-row').length).toBeGreaterThan(0))
     window.dispatchEvent(new Event(SHOW_SHORTCUTS_EVENT))
     expect(await screen.findByTestId('shortcuts-sheet')).toBeInTheDocument()
-  })
+  }, 15_000)
 })

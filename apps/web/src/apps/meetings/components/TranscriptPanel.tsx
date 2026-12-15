@@ -51,31 +51,44 @@ export function TranscriptPanel({
   const [naming, setNaming] = useState<string | null>(null)
   const [nameError, setNameError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
+  const [version, setVersion] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const chooseSpeaker = (label: string | null) => {
+    setNameError(null)
+    setNaming(label)
+  }
+  const refresh = () => {
+    setRefreshing(true)
+    setVersion((v) => v + 1)
+  }
   const rename = async (names: Record<string, string>) => {
+    if (loaded.status !== 'ready' || saving || refreshing) return
     setSaving(true)
     setNameError(null)
     try {
-      // The labels as shown: if the transcript changed since (cleaned up after the call), the
-      // server refuses rather than name whoever has that label now.
-      const seen = loaded.status === 'ready' ? loaded.blobOid : undefined
-      await meetingsApi.nameSpeakers(space, notePath, names, seen)
+      await meetingsApi.nameSpeakers(space, notePath, names, loaded.blobOid)
       setNaming(null)
+      // The change notification can arrive late or be missed while disconnected.
+      refresh()
     } catch (err) {
-      setNameError(
-        err instanceof HotsauceApiError && err.status === 409 && /cleaned up/.test(err.message)
-          ? `${product()} is still tidying this transcript. Try again in a moment.`
-          : err instanceof HotsauceApiError && err.status === 409
-            ? 'The transcript changed meanwhile. Look again, then try once more.'
-            : err instanceof HotsauceApiError
-              ? err.message
-              : 'The name didn’t save.',
-      )
+      if (err instanceof HotsauceApiError && err.status === 409) {
+        if (/cleaned up/.test(err.message)) {
+          setNameError(`${product()} is still tidying this transcript. Try again in a moment.`)
+        } else {
+          // Cleanup can reassign labels. Never replay a rename without another confirmation.
+          setNameError(
+            'The meeting changed. Check the speaker in the updated transcript and try again.',
+          )
+          refresh()
+        }
+      } else {
+        setNameError(err instanceof HotsauceApiError ? err.message : 'The name didn’t save.')
+      }
     } finally {
       setSaving(false)
     }
   }
-  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
-  const [version, setVersion] = useState(0)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the refetch trigger.
   useEffect(() => {
@@ -87,15 +100,15 @@ export function TranscriptPanel({
     let cancelled = false
     api.readFile(space, path).then(
       (file) => {
-        if (!cancelled)
-          setLoaded({
-            status: 'ready',
-            lines: parseTranscript(file.content),
-            blobOid: file.blobOid,
-          })
+        if (cancelled) return
+        const lines = parseTranscript(file.content)
+        setLoaded({ status: 'ready', lines, blobOid: file.blobOid })
+        setRefreshing(false)
+        setNaming((label) => (lines.some((line) => line.speaker === label) ? label : null))
       },
       (err: unknown) => {
         if (cancelled) return
+        setRefreshing(false)
         if (err instanceof HotsauceApiError && err.status === 404) setLoaded({ status: 'missing' })
         else setLoaded({ status: 'error', message: 'The transcript didn’t load.' })
       },
@@ -130,13 +143,14 @@ export function TranscriptPanel({
       {loaded.status === 'ready' && path ? (
         <>
           <WhoIsWho
+            key={naming}
             speakers={speakersIn(loaded.lines)}
             guesses={who.guesses}
             naming={naming}
             attendees={who.attendees}
-            saving={saving}
-            error={nameError}
-            onName={setNaming}
+            saving={saving || refreshing}
+            error={refreshing && nameError ? 'Updating the transcript…' : nameError}
+            onName={chooseSpeaker}
             onSave={rename}
           />
           <ol className="px-4 py-2">
@@ -157,7 +171,8 @@ export function TranscriptPanel({
                       className="max-w-full truncate text-left underline decoration-dotted underline-offset-2 hover:decoration-solid"
                       title={`Name ${line.speaker}`}
                       data-testid="speaker-label"
-                      onClick={() => setNaming(line.speaker)}
+                      disabled={saving || refreshing}
+                      onClick={() => chooseSpeaker(line.speaker)}
                     >
                       {line.speaker}
                     </button>
@@ -291,8 +306,7 @@ function WhoIsWho({
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            if (typed.trim()) onSave({ [naming]: typed.trim() })
-            setTyped('')
+            if (!saving && typed.trim()) onSave({ [naming]: typed.trim() })
           }}
         >
           <p className="font-semibold text-ink">Who is {naming}?</p>
@@ -305,7 +319,7 @@ function WhoIsWho({
                   disabled={saving}
                   className="rounded-full border border-ash px-2 py-0.5 text-xs hover:border-ember"
                   onClick={() => {
-                    setTyped('')
+                    setTyped(a)
                     onSave({ [naming]: a })
                   }}
                 >

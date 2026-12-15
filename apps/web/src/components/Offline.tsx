@@ -3,6 +3,7 @@
 import { Link } from 'react-router'
 import { product } from '../brand/product'
 import { useOnline } from '../lib/connection'
+import { useScreenCopies } from '../lib/deviceCopy'
 import { waitingDrafts } from '../lib/drafts'
 import { rememberedMember } from '../lib/offlineStart'
 import { displayName, docUrl } from '../lib/paths'
@@ -20,9 +21,21 @@ export function needsConnection(online: boolean, title?: string) {
     : { disabled: true, title: NEEDS_CONNECTION, 'data-offline': '' }
 }
 
+/** "2:14 PM" today, "Dec 12, 2:14 PM" before. */
+export function copyTime(at: number, now = Date.now()): string {
+  const when = new Date(at)
+  const sameDay = new Date(now).toDateString() === when.toDateString()
+  return when.toLocaleString(undefined, {
+    ...(sameDay ? {} : { month: 'short', day: 'numeric' }),
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
 /** The bar across the top of the app while offline. */
 export function OfflineBar() {
   const online = useOnline()
+  const { since } = useScreenCopies()
   if (online) return null
   return (
     <div
@@ -34,6 +47,11 @@ export function OfflineBar() {
         <span aria-hidden="true" className="size-2 rounded-full bg-ink-faint" />
         Offline
       </span>
+      {since !== null ? (
+        <span data-testid="offline-copy-time">
+          Showing what’s on this device, as of {copyTime(since)}.
+        </span>
+      ) : null}
       <span>
         Edits to docs are kept on this device and sent when you’re back. Anything that needs the{' '}
         {product()} server waits until then.

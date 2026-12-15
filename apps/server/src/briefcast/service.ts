@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { parseFrontmatter } from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
 import { type Authenticator, isMemberEmail, memberEmails, type Principal } from '../auth/index.js'
 import { type BriefMembers, isDue } from '../brief/index.js'
 import type { Checkins } from '../checkins/index.js'
+import { hash as sha256Hex } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
@@ -228,9 +228,9 @@ export class Briefcasts {
       sinceLabel: day.weekday === 'Mon' ? 'since Friday morning' : 'in the last day',
       ...material,
     })
-    const hash = createHash('sha256')
-      .update(JSON.stringify([PROMPT_VERSION, this.#d.model, this.#d.speaker.voice, user]))
-      .digest('hex')
+    const hash = sha256Hex(
+      JSON.stringify([PROMPT_VERSION, this.#d.model, this.#d.speaker.voice, user]),
+    )
     const previous = await this.#readFile(space, episodePath(day.date))
     if (!opts.force && previous && parseFrontmatter(previous).data.sources_hash === hash) {
       return { status: 'unchanged', date: day.date }
@@ -826,7 +826,7 @@ export function episodePath(date: string): string {
 
 /** The audio object's key: the member's id hashed, so it is safe in a path and not guessable. */
 export function audioKey(userId: string, date: string): string {
-  const who = createHash('sha256').update(userId).digest('hex').slice(0, 24)
+  const who = sha256Hex(userId).slice(0, 24)
   return `briefcast/${who}/${date}.mp3`
 }
 

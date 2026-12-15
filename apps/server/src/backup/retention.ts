@@ -56,7 +56,7 @@ export function stampOf(d: Date): string {
 
 /** The date in a backup key made with `stampOf`, or null for other keys. */
 export function dateOfKey(key: string): Date | null {
-  const m = key.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2})(\d{2})(\d{2})Z\.tar\.gz$/)
+  const m = key.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2})(\d{2})(\d{2})Z\.tar\.gz(?:\.enc)?$/)
   if (!m) return null
   const [, y, mo, d, h, mi, s] = m
   return new Date(`${y}-${mo}-${d}T${h}:${mi}:${s}Z`)

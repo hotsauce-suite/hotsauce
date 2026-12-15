@@ -55,4 +55,23 @@ describe('who can sign in, as shown', () => {
     expect(screen.getByText('@new.example, @old.example')).toBeInTheDocument()
     expect(screen.getByText('me@old.example, me@new.example')).toBeInTheDocument()
   })
+
+  it('does not resurrect cleared unlocked allowedEmails or productName from pre-restart effective state', () => {
+    const base = state({})
+    base.settings.allowedEmails = []
+    base.effective.allowedEmails = ['removed@contractor.example']
+    base.settings.productName = ''
+    base.effective.productName = 'Old Workspace Name'
+    const shown = orgShown(base)
+    expect(shown.allowedEmails).toEqual([])
+    expect(shown.productName).toBe('')
+  })
+
+  it('shows env-enforced allowedEmails when lockedByEnv.allowedEmails is true', () => {
+    const base = state({ allowedEmails: true })
+    base.settings.allowedEmails = ['stale@old.example']
+    base.effective.allowedEmails = ['guest@partner.example']
+    const shown = orgShown(base)
+    expect(shown.allowedEmails).toEqual(['guest@partner.example'])
+  })
 })

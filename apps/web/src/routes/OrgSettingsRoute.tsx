@@ -11,6 +11,7 @@ import { AssistantSection } from './org/AssistantSection'
 import { BackupsSection } from './org/BackupsSection'
 import { ChatRoomsSection } from './org/ChatRoomsSection'
 import { ClaudeInChatSection } from './org/ClaudeInChatSection'
+import { DeviceCopiesSection } from './org/DeviceCopiesSection'
 import { Callout, messageOf } from './org/fields'
 import { LinkSharingSection } from './org/LinkSharingSection'
 import {
@@ -183,6 +184,7 @@ function OrgPage({
           <OrgSection {...restart} part="people" />
           <SignInSection {...restart} />
           <LinkSharingSection />
+          <DeviceCopiesSection />
         </>
       )
     case 'ai':

@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto'
 import { parseFrontmatter, parseTranscript, transcriptPathFor } from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
 import { type Authenticator, memberEmails, type Principal } from '../auth/index.js'
 import type { Checkins } from '../checkins/index.js'
+import { hash as sha256Hex } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
@@ -241,9 +241,9 @@ export class AgentBriefs {
       return 'empty'
     const notes = (await this.#readText(space, BRIEF_NOTES_PATH))?.content ?? ''
     const previous = await this.#readBrief(space)
-    const hash = createHash('sha256')
-      .update(JSON.stringify([PROMPT_VERSION, this.#d.model, material.fingerprint, notes]))
-      .digest('hex')
+    const hash = sha256Hex(
+      JSON.stringify([PROMPT_VERSION, this.#d.model, material.fingerprint, notes]),
+    )
     if (!opts.force && previous && previous.hash === hash) return 'unchanged'
 
     const member = await this.#d.members.get(principal.userId)

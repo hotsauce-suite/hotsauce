@@ -145,7 +145,7 @@ describe('health and identity', () => {
         { name: 'team', kind: 'team', label: 'Team' },
         { name: 'alice', kind: 'personal', label: 'Personal' },
       ],
-      settings: { idleCommitMs: 1500 },
+      settings: { idleCommitMs: 1500, deviceCopies: true },
       // No profile photo yet (docs/PLAN-rail-account-menu.md, requirement 12).
       photo: null,
     })

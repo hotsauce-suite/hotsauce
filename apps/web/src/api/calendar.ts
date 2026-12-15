@@ -8,6 +8,7 @@ import type {
   CalendarMatch,
   CalendarStatus,
   CoverageItem,
+  GuestBrief,
   MeetingPrep,
 } from './types'
 
@@ -26,6 +27,16 @@ export const calendarApi = {
   /** Prep for one upcoming event; `at` is its start. */
   prep: (event: { id: string; start: string }) =>
     request<MeetingPrep>('/api/calendar/prep', { query: { event: event.id, at: event.start } }),
+  research: (event: string, at: string, once: boolean, guest?: { email: string; name: string }) =>
+    request<{ brief: GuestBrief | null }>('/api/calendar/prep/research', {
+      method: 'POST',
+      json: { event, at, once, guest },
+    }),
+  setResearch: (automatic: boolean) =>
+    request<{ automatic: boolean }>('/api/calendar/prep/settings', {
+      method: 'PUT',
+      json: { automatic },
+    }),
   calendars: () => request<{ calendars: CalendarChoice[] }>('/api/calendar/calendars'),
   /** The extra calendars to sync; primary is implied. */
   setCalendars: (ids: string[]) =>

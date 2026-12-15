@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   FrontmatterError,
   MeetingFrontmatter,
@@ -8,6 +7,7 @@ import {
   transcriptPathFor,
 } from '@hotsauce/format'
 import type { Principal } from '../../auth/index.js'
+import { legacySha1 } from '../../crypto/index.js'
 import { HotsauceError } from '../../errors.js'
 import { type CommitResult, formatCommitMessage, type GitStore } from '../../git/index.js'
 import { type CalendarSource, findEvent } from '../calendar/types.js'
@@ -201,9 +201,7 @@ async function noteTakerOf(
 /** `git hash-object` of the text: SHA-1 over `blob <bytes>\0<content>`. */
 export function blobOidOf(text: string): string {
   const content = Buffer.from(text, 'utf8')
-  return createHash('sha1')
-    .update(Buffer.concat([Buffer.from(`blob ${content.length}\0`), content]))
-    .digest('hex')
+  return legacySha1(Buffer.concat([Buffer.from(`blob ${content.length}\0`), content]))
 }
 
 function segmentsOf(transcriptText: string): TranscriptSegment[] {

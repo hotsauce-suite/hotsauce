@@ -1,6 +1,6 @@
 // Snow only settles on panels nothing covers (seasonal touches, the Add tile menu over Today's sky).
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { uncovered } from './snowLedges'
+import { followScroll, uncovered } from './snowLedges'
 
 function panel(): HTMLElement {
   const el = document.createElement('div')
@@ -36,5 +36,29 @@ describe('uncovered', () => {
     el.innerHTML = '<button aria-expanded="true"></button>'
     document.elementFromPoint = vi.fn(() => el)
     expect(uncovered(el)).toBe(false)
+  })
+})
+
+describe('followScroll (S16)', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('answers every scroll at once and looks again for panels at most every 120 ms', () => {
+    vi.useFakeTimers()
+    const onScroll = vi.fn()
+    const onRefind = vi.fn()
+    const stop = followScroll(onScroll, onRefind)
+    const inner = document.createElement('div')
+    document.body.append(inner)
+    for (let i = 0; i < 5; i++) inner.dispatchEvent(new Event('scroll'))
+    expect(onScroll).toHaveBeenCalledTimes(5)
+    expect(onRefind).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(120)
+    expect(onRefind).toHaveBeenCalledTimes(1)
+    stop()
+    window.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersByTime(200)
+    expect(onScroll).toHaveBeenCalledTimes(5)
+    expect(onRefind).toHaveBeenCalledTimes(1)
+    inner.remove()
   })
 })

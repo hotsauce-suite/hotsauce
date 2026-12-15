@@ -1,8 +1,8 @@
-import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import Database from 'better-sqlite3'
 import { ulid } from 'ulid'
+import { hash, randomToken } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 
 /**
@@ -37,11 +37,11 @@ const MAX_DEVICES_PER_MEMBER = 20
 
 export function newDeviceToken(kind: DeviceKind = 'mac'): string {
   const prefix = kind === 'phone' ? PHONE_TOKEN_PREFIX : DEVICE_TOKEN_PREFIX
-  return `${prefix}${randomBytes(32).toString('base64url')}`
+  return `${prefix}${randomToken(32)}`
 }
 
 export function hashDeviceToken(token: string): string {
-  return createHash('sha256').update(token, 'utf8').digest('hex')
+  return hash(token)
 }
 
 /** Whether a request's Authorization header carries a device token (not a Clerk session). */

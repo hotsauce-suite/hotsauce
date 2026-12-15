@@ -1,6 +1,22 @@
 import { product } from '../brand/product'
 import { reportReachable, reportUnreachable } from '../lib/connection'
+import {
+  beginScreenRead,
+  copyAddress,
+  copyEpoch,
+  copyOwner,
+  copyOwnerSoon,
+  endScreenRead,
+  forgetCopy,
+  keepCopy,
+  noteMissed,
+  noteServed,
+  readCopy,
+  screenGeneration,
+  setCopiesAllowed,
+} from '../lib/deviceCopy'
 import { trackWrite } from '../lib/leaveGuards'
+import { rememberedMember } from '../lib/offlineStart'
 import type {
   ApiErrorBody,
   ChatSearchHit,
@@ -33,7 +49,10 @@ export class HotsauceApiError extends Error {
   }
 }
 
-type HeaderProvider = () => Promise<Record<string, string>> | Record<string, string>
+/** `fresh`: the server refused the last token, so skip any cached one and get a new one. */
+type HeaderProvider = (opts?: {
+  fresh?: boolean
+}) => Promise<Record<string, string>> | Record<string, string>
 
 let authHeaders: HeaderProvider = () => ({})
 let onUnauthorized: (() => void) | null = null
@@ -43,8 +62,8 @@ export function setAuthHeaders(provider: HeaderProvider): void {
   authHeaders = provider
 }
 
-export function getAuthHeaders(): Promise<Record<string, string>> {
-  return Promise.resolve(authHeaders())
+export function getAuthHeaders(opts?: { fresh?: boolean }): Promise<Record<string, string>> {
+  return Promise.resolve(authHeaders(opts))
 }
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
@@ -124,10 +143,22 @@ interface RequestOptions {
 /** What a proxy in front of the server answers while it's down or restarting. */
 const GATEWAY_STATUSES = new Set([502, 503, 504, 530])
 
-async function send(path: string, opts: RequestOptions): Promise<Response> {
+/**
+ * One fresh token for every call refused at the same time: after a Mac wakes, each poller is
+ * refused at once, and one new token serves them all instead of a burst of requests to Clerk.
+ */
+let freshPending: Promise<Record<string, string>> | null = null
+function freshHeaders(): Promise<Record<string, string>> {
+  freshPending ??= Promise.resolve(authHeaders({ fresh: true })).finally(() => {
+    freshPending = null
+  })
+  return freshPending
+}
+
+async function send(path: string, opts: RequestOptions, fresh = false): Promise<Response> {
   let signed: Record<string, string>
   try {
-    signed = await authHeaders()
+    signed = await (fresh ? freshHeaders() : authHeaders())
   } catch (err) {
     // The sign-in service couldn't give a token (it can't be reached): as good as offline.
     reportUnreachable()
@@ -161,20 +192,99 @@ async function send(path: string, opts: RequestOptions): Promise<Response> {
   return res
 }
 
+/**
+ * Sends, and when the server refuses the token, once more with a fresh one. A token can go stale
+ * in flight (it expired on the way, the Mac just woke, the clocks disagree by a few seconds), and
+ * that alone must never end the member's session: only a fresh token refused counts (the session
+ * really ended, or it belongs to another address), and only then does the sign-in layer sign out.
+ */
+async function sendSigned(path: string, opts: RequestOptions): Promise<Response> {
+  const res = await send(path, opts)
+  if (res.status !== 401) return res
+  const again = await send(path, opts, true)
+  if (again.status === 401) onUnauthorized?.()
+  return again
+}
+
 /** One authenticated call whose answer is a file, not JSON. */
 export async function requestBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
-  const res = await send(path, opts)
+  const res = await sendSigned(path, opts)
   if (res.ok) return res.blob()
-  if (res.status === 401) onUnauthorized?.()
   throw await toApiError(res)
+}
+
+/** Who a device copy is read for: the member signed in, or offline the one last seen. */
+function copyReader(): string | null {
+  return copyOwner() ?? rememberedMember()?.userId ?? null
+}
+
+/** A kept read the server couldn't answer: the device's copy, or null (docs/PLAN-offline.md, B2). */
+async function fromCopy(address: string | null, screen: number): Promise<unknown> {
+  const who = copyReader()
+  if (!address || !who) return null
+  beginScreenRead(address, screen)
+  try {
+    const record = await readCopy(who, address).catch(() => null)
+    if (!record) {
+      noteMissed(address, screen)
+      return null
+    }
+    noteServed(record, screen)
+    return record.body
+  } finally {
+    endScreenRead(address, screen)
+  }
+}
+
+function principalOf(body: unknown): string | null {
+  const id = (body as { principal?: { userId?: unknown } } | null)?.principal?.userId
+  return typeof id === 'string' ? id : null
+}
+
+function deviceCopiesOf(body: unknown): boolean {
+  const flag = (body as { settings?: { deviceCopies?: unknown } } | null)?.settings?.deviceCopies
+  return flag !== false
 }
 
 /** One authenticated JSON call; the per-app clients (meetings.ts, calendar.ts) build on it. */
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const res = await send(path, opts)
+  const isRead = (opts.method ?? 'GET') === 'GET'
+  const address = isRead ? copyAddress(path, opts.query) : null
+  // Who and which screen the read belongs to, fixed now: a sign-out or a new screen meanwhile
+  // means its answer is neither kept nor counted for what comes after.
+  const epoch = copyEpoch()
+  const screen = screenGeneration()
+  let res: Response
+  try {
+    res = await sendSigned(path, opts)
+  } catch (err) {
+    if (err instanceof HotsauceApiError && err.code === 'network') {
+      const kept = await fromCopy(address, screen)
+      if (kept !== null) return kept as T
+    }
+    throw err
+  }
   if (res.ok) {
     if (res.status === 204) return undefined as T
-    return (await res.json()) as T
+    if (!address) return (await res.json()) as T
+    const text = await res.text()
+    const body = JSON.parse(text) as T
+    if (path === '/api/me') {
+      setCopiesAllowed(deviceCopiesOf(body))
+    }
+    // Kept for the member the server says asked (the /api/me answer names them itself).
+    const who = path === '/api/me' ? Promise.resolve(principalOf(body)) : copyOwnerSoon()
+    void who.then((w) => (w ? keepCopy(w, address, text, epoch) : undefined)).catch(() => {})
+    return body
+  }
+  if (address && (res.status === 403 || res.status === 404)) {
+    const who = copyOwner()
+    if (who) void forgetCopy(who, address).catch(() => {})
+  }
+  if (address && GATEWAY_STATUSES.has(res.status) && !isJson(res)) {
+    // The server itself didn't answer (a proxy did): as good as offline.
+    const kept = await fromCopy(address, screen)
+    if (kept !== null) return kept as T
   }
   if (res.status === 409 && opts.conflictIsResult) {
     const body: unknown = await res
@@ -183,7 +293,6 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       .catch(() => null)
     if (isConflictResult(body)) return body as T
   }
-  if (res.status === 401) onUnauthorized?.()
   throw await toApiError(res)
 }
 
@@ -264,8 +373,18 @@ export const api = {
     return res.blob()
   },
 
+  /** Offline, it looks through what the device kept instead (docs/PLAN-offline.md, B9). */
   search: (q: string, spaces: string[]) =>
-    request<SearchResult[]>('/api/search', { query: { q, spaces: spaces.join(',') } }),
+    request<SearchResult[]>('/api/search', { query: { q, spaces: spaces.join(',') } }).catch(
+      async (err: unknown) => {
+        const unreachable =
+          err instanceof HotsauceApiError &&
+          (err.code === 'network' || GATEWAY_STATUSES.has(err.status))
+        if (!unreachable) throw err
+        const { searchOnDevice } = await import('../lib/offlineSearch')
+        return searchOnDevice(copyReader(), q, spaces)
+      },
+    ),
 
   chatSearch: (q: string) => request<ChatSearchHit[]>('/api/chat/search', { query: { q } }),
 

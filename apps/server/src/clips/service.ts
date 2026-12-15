@@ -1,4 +1,3 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, statfs } from 'node:fs/promises'
 import path from 'node:path'
@@ -6,6 +5,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { ulid } from 'ulid'
 import { isTeamOnly, type Principal } from '../auth/index.js'
+import { hmacBytes, randomBytes, randomToken, safeEqual } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { type AudioStore, LocalAudioStore, R2AudioStore } from '../meetings/audio/index.js'
 import type { LLM } from '../meetings/llm/types.js'
@@ -329,7 +329,7 @@ export class Clips {
       throw new HotsauceError('bad_request', 'A clip can be at most 4 GB', { status: 413 })
     }
     this.#uploaded.set(id, total + bytes.length)
-    const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`
+    const tmp = `${file}.${randomToken(4, 'hex')}.tmp`
     try {
       await pipeline(Readable.from([bytes]), createWriteStream(tmp))
       await rename(tmp, file)
@@ -707,7 +707,7 @@ export class Clips {
     links.create(
       principal,
       {
-        token: randomBytes(18).toString('base64url'),
+        token: randomToken(18),
         kind: 'clip',
         ref: { clip: id },
         title: clip.title,
@@ -863,9 +863,11 @@ export class Clips {
   }
 
   #sign(id: string, file: string, exp: number, download?: string): string {
-    return createHmac('sha256', this.#mediaKey)
-      .update(`${id}\n${file}\n${exp}\n${download ?? ''}`)
-      .digest('base64url')
+    return hmacBytes(
+      this.#mediaKey,
+      `${id}\n${file}\n${exp}\n${download ?? ''}`,
+      'sha256',
+    ).toString('base64url')
   }
 
   /**
@@ -884,9 +886,8 @@ export class Clips {
     if (!(media instanceof LocalAudioStore)) throw refused
     const files: readonly string[] = MEDIA_FILES
     if (!files.includes(req.file)) throw refused
-    const expected = Buffer.from(this.#sign(req.id, req.file, req.exp, req.download))
-    const given = Buffer.from(req.sig)
-    if (expected.length !== given.length || !timingSafeEqual(expected, given)) throw refused
+    const expected = this.#sign(req.id, req.file, req.exp, req.download)
+    if (!safeEqual(expected, req.sig)) throw refused
     if (req.exp * 1000 < this.#now().getTime()) throw refused
     const clip = this.store.get(req.id)
     if (clip?.status !== 'ready') throw refused

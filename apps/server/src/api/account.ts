@@ -39,10 +39,18 @@ const PIN_OFFERS = [{ app: 'for-you', after: 'today' }] as const
  * app shows defaults).
  */
 export function accountRoutes(deps: AppDeps) {
-  const { config, index, account, spaces } = deps
+  const { config, index, account, spaces, org } = deps
   const assertAccess = (principal: AppEnv['Variables']['principal'], space: string) => {
     if (!spaces.canAccess(principal, space)) {
       throw new HotsauceError('forbidden', `You don't have access to the space "${space}"`)
+    }
+  }
+  // A settings file that doesn't read must not stop every member's app from starting.
+  const deviceCopiesAllowed = (): boolean => {
+    try {
+      return org.settings().deviceCopies
+    } catch {
+      return true
     }
   }
   return new Hono<AppEnv>()
@@ -53,7 +61,11 @@ export function accountRoutes(deps: AppDeps) {
         // Their profile photo's address, or null (docs/PLAN-rail-account-menu.md).
         photo: photoUrl(account, principal.email),
         spaces: await spaces.visibleSpaces(principal),
-        settings: { idleCommitMs: config.IDLE_COMMIT_MS },
+        settings: {
+          idleCommitMs: config.IDLE_COMMIT_MS,
+          // Whether this device may keep a copy for offline (docs/PLAN-offline.md, B10).
+          deviceCopies: deviceCopiesAllowed(),
+        },
       })
     })
     .get('/recents', (c) => {

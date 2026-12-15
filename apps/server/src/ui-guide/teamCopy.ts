@@ -4,7 +4,7 @@
 // edits there stay until a release with a different guide replaces them, and a restart, or an older
 // release during a rollback, leaves a guide it has already written alone.
 
-import { createHash } from 'node:crypto'
+import { hash as sha256Hex } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage } from '../git/message.js'
 import type { Author } from '../git/types.js'
@@ -67,6 +67,6 @@ export async function writeTeamCopy(
 
 /** The mark at the end of the team copy: which guide it holds. */
 export function guideMark(body: string): string {
-  const hash = createHash('sha256').update(body).digest('hex').slice(0, 16)
+  const hash = sha256Hex(body).slice(0, 16)
   return `<!-- hotsauce-ui-guide ${hash} -->`
 }

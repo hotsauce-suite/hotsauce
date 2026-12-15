@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decisionsOf, MAX_DECISIONS, prepSummary } from './prep.js'
+import { decisionsOf, linkedInFor, MAX_DECISIONS, prepSummary } from './prep.js'
 
 describe('decisionsOf', () => {
   it('reads the list under a Decisions heading, plain, and stops at the next heading', () => {
@@ -57,5 +57,17 @@ describe('prepSummary', () => {
     ).toBe('Last time: Talked · 1 open task')
     expect(prepSummary({ last: null, open: 0, firstMeeting: true })).toBe('First meeting with them')
     expect(prepSummary({ last: null, open: 0, firstMeeting: false })).toBe('')
+  })
+})
+
+describe('linkedInFor', () => {
+  it('keeps only the profile path and falls back to an encoded name for ambiguous matches', () => {
+    const note = 'Ops lead.\n[Bio](https://www.linkedin.com/in/lee-1/?trk=x)'
+    expect(linkedInFor(null, note)).toEqual({ profile: 'https://www.linkedin.com/in/lee-1' })
+    expect(linkedInFor('Léa & Co', `${note} https://linkedin.com/in/other`)).toEqual({
+      search: 'https://www.linkedin.com/search/results/people/?keywords=L%C3%A9a%20%26%20Co',
+    })
+    expect(linkedInFor('pat@example.com', 'https://linkedin.com.evil.test/in/pat')).toBeNull()
+    expect(linkedInFor(null, '')).toBeNull()
   })
 })

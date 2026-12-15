@@ -17,7 +17,7 @@ import {
   resample,
   settle,
 } from './snowDrift'
-import { IDLE_MS, LEDGES, uncovered } from './snowLedges'
+import { followScroll, IDLE_MS, LEDGES, uncovered } from './snowLedges'
 
 export { IDLE_MS, LEDGES } from './snowLedges'
 
@@ -106,6 +106,7 @@ export function FlatSnow({ still, heavy, paused }: Props) {
     let last = 0
     let lastInput = performance.now()
     let broken = false
+    let scrolled = false
 
     const moving = () => {
       const p = props.current
@@ -208,6 +209,7 @@ export function FlatSnow({ still, heavy, paused }: Props) {
       if (pending || frame) return
       pending = requestAnimationFrame(() => {
         pending = 0
+        scrolled = false
         measure()
         draw()
       })
@@ -216,12 +218,30 @@ export function FlatSnow({ still, heavy, paused }: Props) {
     const tick = (t: number) => {
       frame = 0
       if (!moving()) {
-        redraw()
+        // Coming to rest mid-scroll: draw the drifts where the panels are now, not a frame late.
+        if (scrolled) {
+          scrolled = false
+          measure()
+          draw()
+        } else redraw()
         return
       }
       frame = requestAnimationFrame(tick)
-      if (t - last < FRAME_MS) return
+      if (t - last < FRAME_MS) {
+        // Between snow steps the flakes hold still, but the drifts follow the page every frame.
+        if (scrolled) {
+          scrolled = false
+          try {
+            measure()
+            draw()
+          } catch {
+            broken = true
+          }
+        }
+        return
+      }
       last = t
+      scrolled = false
       try {
         measure()
         fall(t)
@@ -249,14 +269,10 @@ export function FlatSnow({ still, heavy, paused }: Props) {
       start()
     }
 
-    let scrolling = 0
-    const scrolled = () => {
-      if (scrolling) return
-      scrolling = window.setTimeout(() => {
-        scrolling = 0
-        findLedges()
-        redraw()
-      }, 120)
+    // S16: a scroll moves the panels under the drifts, so the very next frame redraws them.
+    const onScroll = () => {
+      scrolled = true
+      redraw()
     }
     const resize = () => {
       size()
@@ -284,7 +300,10 @@ export function FlatSnow({ still, heavy, paused }: Props) {
       redraw()
     }, 1000)
     window.addEventListener('resize', resize)
-    window.addEventListener('scroll', scrolled, { capture: true, passive: true })
+    const unfollow = followScroll(onScroll, () => {
+      findLedges()
+      redraw()
+    })
     for (const type of ['pointermove', 'keydown', 'wheel', 'touchstart'])
       window.addEventListener(type, input, { passive: true })
     document.addEventListener('visibilitychange', visible)
@@ -292,10 +311,9 @@ export function FlatSnow({ still, heavy, paused }: Props) {
       update.current = () => {}
       cancelAnimationFrame(frame)
       cancelAnimationFrame(pending)
-      window.clearTimeout(scrolling)
+      unfollow()
       window.clearInterval(refind)
       window.removeEventListener('resize', resize)
-      window.removeEventListener('scroll', scrolled, { capture: true })
       for (const type of ['pointermove', 'keydown', 'wheel', 'touchstart'])
         window.removeEventListener(type, input)
       document.removeEventListener('visibilitychange', visible)

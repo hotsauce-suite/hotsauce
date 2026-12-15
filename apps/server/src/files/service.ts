@@ -1,4 +1,3 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises'
@@ -7,7 +6,6 @@ import { finished } from 'node:stream/promises'
 import {
   cleanFileName,
   cleanFolder,
-  DELETE_AFTER,
   FILES_FOLDERS_PATH,
   FileFrontmatter,
   FrontmatterError,
@@ -18,111 +16,69 @@ import {
   folderAncestors,
   isInFolder,
   newFilePointer,
-  newId,
-  type PreviewKind,
   parseFrontmatter,
   patchFrontmatter,
-  previewKind,
   SPACE_LAYOUT,
   untrashedPath,
 } from '@hotsauce/format'
 import { ulid } from 'ulid'
 import { isMemberEmail, type Principal } from '../auth/index.js'
+import {
+  createHasher,
+  hmacBytes,
+  randomBytes,
+  randomToken,
+  safeEqual,
+  hash as sha256Hex,
+} from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
-import { type Change, formatCommitMessage, type GitStore, withVia } from '../git/index.js'
-import type { Index } from '../index/index.js'
+import { type Change, formatCommitMessage, withVia } from '../git/index.js'
 import { type AudioStore, LocalAudioStore, R2AudioStore } from '../meetings/audio/index.js'
-import { type SpaceService, TEAM_SPACE } from '../spaces/index.js'
-import type { Syncer } from '../sync/index.js'
+import { TEAM_SPACE } from '../spaces/index.js'
 import { type Extracted, extractText } from './extract.js'
+import {
+  ABANDONED_MS,
+  CHUNK_BYTES,
+  chunkCount,
+  EXPIRE_EVERY_MS,
+  FILE_ID,
+  FILE_MEDIA_PREFIX,
+  FIRST_EXPIRE_MS,
+  type FilesDeps,
+  type FileView,
+  type FolderListing,
+  foldersJson,
+  isDue,
+  isoNow,
+  type LocalMedia,
+  MAX_CHUNKS,
+  MAX_DELETE_AFTER_DAYS,
+  MAX_FILE_BYTES,
+  MAX_LIST,
+  MAX_OPEN_UPLOADS,
+  MAX_PDF_TOOL_BYTES,
+  MIN_FREE_BYTES,
+  nameIn,
+  notShared,
+  readMeta,
+  toView,
+  trashChanges,
+  type UploadMeta,
+  URL_WINDOW_SECONDS,
+  WRITE_ATTEMPTS,
+} from './helpers.js'
 
-export const MAX_FILE_BYTES = 2 * 1024 ** 3
-/** Each upload chunk; under the API's 12 MB body limit. */
-export const CHUNK_BYTES = 8 * 1024 * 1024
-/** The biggest PDF that PDF tools open: the browser holds a few copies of it while it works. */
-export const MAX_PDF_TOOL_BYTES = 300 * 1024 * 1024
-export const MAX_CHUNKS = Math.ceil(MAX_FILE_BYTES / CHUNK_BYTES)
-const MAX_LIST = 5000
-/** An upload nobody finished in this long was abandoned; its chunks are removed. */
-const ABANDONED_MS = 24 * 3_600_000
-/** Free space the data volume keeps for git and SQLite: uploads stop below it. */
-const MIN_FREE_BYTES = 1024 ** 3
-const MAX_OPEN_UPLOADS = 20
-const URL_WINDOW_SECONDS = 3600
-const WRITE_ATTEMPTS = 3
-const FILE_ID = /^[0-9A-Z]{26}$/
-/** The longest a file may ask to live before it deletes itself. */
-export const MAX_DELETE_AFTER_DAYS = 365
-const EXPIRE_EVERY_MS = 3_600_000
-/** The first pass waits a moment, so a server that starts with a wrong clock isn't trusted at once. */
-const FIRST_EXPIRE_MS = 60_000
-
-export interface FileView {
-  id: string
-  space: string
-  path: string
-  name: string
-  folder: string
-  size: number
-  mime: string
-  sha256: string
-  preview: PreviewKind
-  createdAt: string
-  createdBy: string
-  updatedAt: string
-  textStatus: FileFrontmatter['text']
-  /** The share link's token while sharing is on. */
-  shareToken: string | null
-  /** When the server deletes the file by itself (ISO), or null for a file that stays. */
-  deleteAfter: string | null
-  blobOid: string
-  /** Where the bytes are in the object store. */
-  key: string
-}
-
-export interface FolderListing {
-  space: string
-  folder: string
-  /** Direct subfolders of `folder`, as full paths. */
-  folders: string[]
-  files: FileView[]
-}
-
-interface UploadMeta {
-  id: string
-  owner: string
-  space: string
-  folder: string
-  name: string
-  mime: string
-  size: number
-  createdAt: number
-  deleteAfterDays?: number
-}
-
-export interface FilesDeps {
-  git: GitStore
-  index: Pick<Index, 'listFiles' | 'search' | 'listSpaces'>
-  spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
-  syncer: Pick<Syncer, 'afterHeadChanged'>
-  /** Where the bytes go; null means Files isn't available on this server. */
-  store: AudioStore | null
-  dataDir: string
-  now?: () => Date
-  freeBytes?: () => Promise<number>
-  /** Told about each file the server deleted because its time was up (its link goes too). */
-  onExpired?: (file: FileView) => void
-}
-
-/** Hotsauce Files' locally stored bytes: the path every signed request to them starts with. */
-export const FILE_MEDIA_PREFIX = '/api/files/media/'
-
-export interface LocalMedia {
-  path: string
-  size: number
-  mime: string
-  name: string
-  inline: boolean
+export {
+  CHUNK_BYTES,
+  FILE_MEDIA_PREFIX,
+  type FilesDeps,
+  type FileView,
+  type FolderListing,
+  type LocalMedia,
+  MAX_CHUNKS,
+  MAX_DELETE_AFTER_DAYS,
+  MAX_FILE_BYTES,
+  MAX_PDF_TOOL_BYTES,
 }
 
 /**
@@ -290,9 +246,11 @@ export class Files {
   }
 
   #sign(space: string, id: string, exp: number, download: boolean): string {
-    return createHmac('sha256', this.#mediaKey)
-      .update(`${space}\n${id}\n${exp}\n${download ? 1 : 0}`)
-      .digest('base64url')
+    return hmacBytes(
+      this.#mediaKey,
+      `${space}\n${id}\n${exp}\n${download ? 1 : 0}`,
+      'sha256',
+    ).toString('base64url')
   }
 
   /** The bytes behind a signed URL from `urls`; not_found for a bad or expired signature. */
@@ -306,9 +264,8 @@ export class Files {
     const refused = new HotsauceError('not_found', 'This link has expired; reload the page')
     const store = this.#deps.store
     if (!(store instanceof LocalAudioStore)) throw refused
-    const expected = Buffer.from(this.#sign(req.space, req.id, req.exp, req.download))
-    const given = Buffer.from(req.sig)
-    if (expected.length !== given.length || !timingSafeEqual(expected, given)) throw refused
+    const expected = this.#sign(req.space, req.id, req.exp, req.download)
+    if (!safeEqual(expected, req.sig)) throw refused
     if (req.exp * 1000 < this.#now().getTime()) throw refused
     const view = (await this.#read(req.space, req.id).catch(() => null))?.view
     if (!view) throw refused
@@ -385,7 +342,7 @@ export class Files {
       throw new HotsauceError('bad_request', `Chunk ${seq} should be ${expected} bytes`)
     }
     const file = path.join(this.#uploadDir(id), `${String(seq).padStart(6, '0')}.part`)
-    const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`
+    const tmp = `${file}.${randomToken(4, 'hex')}.tmp`
     await writeFile(tmp, bytes)
     await rename(tmp, file)
   }
@@ -430,7 +387,7 @@ export class Files {
       )
     }
     const whole = path.join(dir, 'whole')
-    const hash = createHash('sha256')
+    const hash = createHasher('sha256')
     const out = createWriteStream(whole)
     try {
       for (let s = 0; s < chunks; s++) {
@@ -445,7 +402,7 @@ export class Files {
       const size = (await stat(whole)).size
       if (size !== meta.size)
         throw new HotsauceError('bad_request', 'The upload’s size doesn’t match')
-      const sha256 = hash.digest('hex')
+      const sha256 = hash.digestHex()
       const extracted: Extracted = await extractText(whole, meta.name, meta.mime, size)
       const pointer = newFilePointer({
         name: meta.name,
@@ -514,7 +471,7 @@ export class Files {
     try {
       await writeFile(whole, input.bytes)
       const size = input.bytes.length
-      const sha256 = createHash('sha256').update(input.bytes).digest('hex')
+      const sha256 = sha256Hex(input.bytes)
       const extracted: Extracted = input.extracted ?? (await extractText(whole, name, mime, size))
       const pointer = newFilePointer({
         name,
@@ -600,7 +557,7 @@ export class Files {
     this.#assertAccess(principal, space)
     return this.#edit(principal, space, id, via, (cur) => {
       if (on === (cur.view.shareToken !== null)) return null
-      const share = on ? randomBytes(18).toString('base64url') : undefined
+      const share = on ? randomToken(18) : undefined
       return {
         text: patchFrontmatter(cur.content, { share }),
         verb: on ? 'share' : 'unshare',
@@ -1181,86 +1138,5 @@ export class Files {
         'The server’s disk is too full for this upload right now. Try a smaller file, or ask an admin to add storage.',
       )
     }
-  }
-}
-
-async function readMeta(dir: string): Promise<UploadMeta | null> {
-  try {
-    return JSON.parse(await readFile(path.join(dir, 'meta.json'), 'utf8')) as UploadMeta
-  } catch {
-    return null
-  }
-}
-
-function chunkCount(size: number): number {
-  return Math.max(1, Math.ceil(size / CHUNK_BYTES))
-}
-
-function notShared(): HotsauceError {
-  return new HotsauceError('not_found', 'This link has been turned off, or the file was deleted')
-}
-
-function isoNow(d: Date): string {
-  return d.toISOString().replace(/\.\d{3}Z$/, 'Z')
-}
-
-function isDue(deleteAfter: string | null, now: number): boolean {
-  if (deleteAfter === null || !DELETE_AFTER.test(deleteAfter)) return false
-  const at = Date.parse(deleteAfter)
-  return Number.isFinite(at) && at <= now
-}
-
-function foldersJson(folders: string[]): string {
-  const unique = [...new Set(folders.map(cleanFolder).filter(Boolean))].sort()
-  return `${JSON.stringify({ folders: unique }, null, 2)}\n`
-}
-
-function nameIn(content: string): string | null {
-  try {
-    const fm = FileFrontmatter.safeParse(parseFrontmatter(content).data)
-    return fm.success ? fm.data.title : null
-  } catch {
-    return null
-  }
-}
-
-function trashChanges(p: string, content: string, now: Date): Change[] {
-  const day = now.toISOString().slice(0, 10)
-  return [
-    { path: p, content: null },
-    { path: `${SPACE_LAYOUT.trash}/${day}-${newId().slice(-8)}/${p}`, content },
-  ]
-}
-
-function toView(
-  space: string,
-  p: string,
-  blobOid: string,
-  frontmatter: Record<string, unknown> | null,
-): FileView | null {
-  const parsed = FileFrontmatter.safeParse(frontmatter ?? {})
-  if (!parsed.success) return null
-  const fm = parsed.data
-  const id = p.slice('files/'.length, -'.md'.length)
-  if (fm.id !== id) return null
-  return {
-    id,
-    space,
-    path: p,
-    name: fm.title,
-    folder: fm.folder,
-    size: fm.size,
-    mime: fm.mime,
-    sha256: fm.sha256,
-    preview: previewKind(fm.mime),
-    createdAt: fm.created,
-    createdBy: fm.created_by,
-    updatedAt: fm.updated ?? fm.created,
-    textStatus: fm.text,
-    shareToken: fm.share ?? null,
-    deleteAfter: fm.delete_after ?? null,
-    blobOid,
-    // Always from the id: a pointer's own `key` is never trusted to name what it reads.
-    key: fileStoreKey(fm.id),
   }
 }
