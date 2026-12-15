@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.110.2",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "People Network filters now keep your selected activity, audience, and introduction filters when typing, and include private Gmail contacts under Outside team."
+        },
+        {
+          "text": "Private Gmail sync skips Cc group emails, prompts cleanly to reconnect if Google access is revoked, and avoids redundant requests."
+        },
+        {
+          "text": "Editing a person's About note preserves all saved profile and custom frontmatter fields, and navigating to an unknown person no longer shows the previous contact."
+        }
+      ]
+    },
+    {
       "version": "0.110.1",
       "date": "2026-12-15",
       "notes": [
