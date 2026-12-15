@@ -148,7 +148,9 @@ function Picture({ event, src }: { event: Invitation; src: string }) {
         {gif && (
           <canvas
             ref={canvas}
+            role={event.alt ? 'img' : undefined}
             aria-label={event.alt || undefined}
+            aria-hidden={event.alt ? undefined : true}
             className={paused ? size : 'hidden'}
           />
         )}
@@ -193,7 +195,7 @@ export function InvitationCard({
     >
       {event.image ? (
         <Picture
-          key={event.image.startsWith('data:image/gif;') ? 'gif' : 'photo'}
+          key={`${event.image.slice(0, 64)}:${event.image.length}:${event.image.slice(-16)}`}
           event={event}
           src={event.image}
         />

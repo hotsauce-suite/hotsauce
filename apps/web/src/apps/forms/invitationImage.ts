@@ -1,5 +1,23 @@
 import { InvitationImage, MAX_INVITATION_IMAGE_BYTES } from '@hotsauce/format'
 
+const PHOTO_ATTEMPTS: readonly { maxDim: number; quality: number }[] = [
+  { maxDim: 1600, quality: 0.88 },
+  { maxDim: 1600, quality: 0.78 },
+  { maxDim: 1200, quality: 0.72 },
+  { maxDim: 1200, quality: 0.6 },
+]
+
+function renderCanvas(bitmap: ImageBitmap, maxDim: number): HTMLCanvasElement {
+  const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Couldn’t prepare that photo. Try another image.')
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  return canvas
+}
+
 // Re-encode photos locally to bound their dimensions and leave camera metadata out of public
 // invitations. Keep GIF bytes intact so animation survives a save.
 export async function invitationImage(file: File): Promise<string> {
@@ -14,28 +32,38 @@ export async function invitationImage(file: File): Promise<string> {
     throw new Error('Couldn’t open that image. Try another file.')
   })
   try {
-    let src: string
     if (gif) {
-      src = await new Promise<string>((resolve, reject) => {
+      const src = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader()
         reader.onload = () => resolve(String(reader.result))
         reader.onerror = () => reject(new Error('Couldn’t read this GIF.'))
         reader.readAsDataURL(file)
       })
-    } else {
-      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
-      const context = canvas.getContext('2d')
-      if (!context) throw new Error('Couldn’t prepare that photo. Try another image.')
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      src = canvas.toDataURL('image/webp', 0.88)
+      if (!InvitationImage.safeParse(src).success) {
+        throw new Error('Couldn’t use that image. Try a smaller photo or a GIF up to 3 MB.')
+      }
+      return src
     }
-    if (!InvitationImage.safeParse(src).success) {
-      throw new Error('Couldn’t use that image. Try a smaller photo or a GIF up to 3 MB.')
+
+    // Prefer WebP where supported; browsers like Safari silently fall back to PNG for image/webp,
+    // which can easily exceed 3 MB on photos. Step down via JPEG if WebP is unavailable or too big.
+    let lastMaxDim = 0
+    let canvas: HTMLCanvasElement | null = null
+    for (const { maxDim, quality } of PHOTO_ATTEMPTS) {
+      if (!canvas || maxDim !== lastMaxDim) {
+        canvas = renderCanvas(bitmap, maxDim)
+        lastMaxDim = maxDim
+      }
+      const webp = canvas.toDataURL('image/webp', quality)
+      if (webp.startsWith('data:image/webp;') && InvitationImage.safeParse(webp).success) {
+        return webp
+      }
+      const jpeg = canvas.toDataURL('image/jpeg', quality)
+      if (InvitationImage.safeParse(jpeg).success) {
+        return jpeg
+      }
     }
-    return src
+    throw new Error('Couldn’t use that image. Try a smaller photo or a GIF up to 3 MB.')
   } finally {
     bitmap.close()
   }
