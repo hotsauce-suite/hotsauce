@@ -671,3 +671,43 @@ it('keeps a public invitation and its private replies through edits', async () =
   expect(JSON.stringify(page)).not.toContain('Private message')
   expect((await api('GET', `${editor}/answers`)).answers[0].answers).toMatchObject(answers)
 })
+
+it('rejects invalid invitation images at the service layer and deletes forms even if invitation.data is missing', async () => {
+  const validGif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+  const baseInvitation = {
+    theme: 'garden' as const,
+    date: '2031-05-01',
+    time: '18:00',
+    zone: 'EST',
+    venue: 'Orchard',
+    host: 'Lee',
+  }
+  const member = {
+    userId: 'u-alice',
+    email: 'alice@example.test',
+    name: 'Alice',
+    handle: 'alice',
+    isAdmin: false,
+  }
+  await expect(
+    services.forms.create(member, 'team', 'Bad svg', undefined, {
+      invitation: { ...baseInvitation, image: 'data:image/svg+xml;base64,PHN2Zy8+' },
+      description: '',
+    }),
+  ).rejects.toMatchObject({ code: 'bad_request' })
+
+  const form = await services.forms.create(member, 'team', 'Deletable invite', undefined, {
+    invitation: { ...baseInvitation, image: validGif },
+    description: '',
+  })
+  // Simulate invitation.data deleted out-of-band in Git.
+  await services.git.commit('team', {
+    changes: [{ path: `forms/${form.id}/invitation.data`, content: null }],
+    message: 'remove invitation.data manually',
+    author: { name: 'Alice', email: 'alice@example.test' },
+  })
+  await services.forms.remove(member, 'team', form.id)
+  await expect(services.forms.get(member, 'team', form.id)).rejects.toMatchObject({
+    code: 'not_found',
+  })
+})

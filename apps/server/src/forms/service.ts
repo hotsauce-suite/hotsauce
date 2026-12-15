@@ -169,6 +169,7 @@ export class Forms {
   readonly #perIp = new RateLimiter(ANSWERS_PER_IP_PER_HOUR, HOUR)
   readonly #perForm = new RateLimiter(ANSWERS_PER_FORM_PER_DAY, DAY)
   readonly #views = new RateLimiter(PAGE_VIEWS_PER_IP_PER_HOUR, HOUR)
+  readonly #imageCache = new Map<string, string>()
 
   constructor(deps: FormsDeps) {
     this.#deps = deps
@@ -203,6 +204,15 @@ export class Forms {
     event?: { invitation: Invitation; description: string },
   ): Promise<FormView> {
     this.#assertAccess(principal, space)
+    if (event?.invitation.image !== undefined) {
+      const checked = InvitationImage.safeParse(event.invitation.image)
+      if (!checked.success) {
+        throw new HotsauceError(
+          'bad_request',
+          checked.error.issues[0]?.message ?? 'Invalid invitation image',
+        )
+      }
+    }
     const clean = title.replace(/\s+/g, ' ').trim().slice(0, 200) || 'Untitled form'
     const id = ulid()
     const now = this.#iso()
@@ -267,6 +277,15 @@ export class Forms {
     via?: string,
   ): Promise<FormView> {
     this.#assertAccess(principal, space)
+    if (input.invitation?.image !== undefined) {
+      const checked = InvitationImage.safeParse(input.invitation.image)
+      if (!checked.success) {
+        throw new HotsauceError(
+          'bad_request',
+          checked.error.issues[0]?.message ?? 'Invalid invitation image',
+        )
+      }
+    }
     const { fm } = await this.#readForm(space, id)
     const parsed = FormFrontmatter.safeParse({
       ...fm,
@@ -316,8 +335,13 @@ export class Forms {
     ]
     if (fm.invitationImage) {
       const path = imagePath(id)
-      const file = await this.#deps.git.readFile(space, path)
-      changes.push({ path: `${trash}/${path}`, content: file.content }, { path, content: null })
+      const file = await this.#deps.git.readFile(space, path).catch((err) => {
+        if (err instanceof HotsauceError && err.code === 'not_found') return null
+        throw err
+      })
+      if (file) {
+        changes.push({ path: `${trash}/${path}`, content: file.content }, { path, content: null })
+      }
     }
     for (const row of this.#answerRows(space, id)) {
       const file = await this.#deps.git.readFile(space, row.path).catch(() => null)
@@ -693,6 +717,11 @@ export class Forms {
   async #card(space: string, fm: FormFrontmatter) {
     if (!fm.invitation) return {}
     if (!fm.invitationImage) return { invitation: fm.invitation }
+    const cacheKey = `${space}\0${fm.id}\0${fm.invitationImage}`
+    const cached = this.#imageCache.get(cacheKey)
+    if (cached !== undefined) {
+      return { invitation: { ...fm.invitation, image: cached } }
+    }
     const file = await this.#deps.git.readFile(space, imagePath(fm.id)).catch((err) => {
       if (err instanceof HotsauceError && err.code === 'not_found') return null
       throw err
@@ -704,6 +733,10 @@ export class Forms {
     ) {
       return { invitation: fm.invitation }
     }
+    if (this.#imageCache.size >= 8) {
+      this.#imageCache.delete(this.#imageCache.keys().next().value ?? '')
+    }
+    this.#imageCache.set(cacheKey, file.content)
     return { invitation: { ...fm.invitation, image: file.content } }
   }
 
