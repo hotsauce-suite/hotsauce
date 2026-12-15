@@ -4,7 +4,7 @@ import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { server } from '../../../test/mockServer'
 import { renderApp } from '../../../test/renderApp'
-import { briefPrompt } from './PrepCard'
+import { agenda, briefPrompt } from './PrepCard'
 
 // Meeting prep on Coming up (docs/PLAN-meeting-prep.md R7–R9).
 
@@ -32,9 +32,14 @@ describe('meeting prep on Coming up', () => {
       expect.stringMatching(/^\/meetings\/ada\/meetings\/.*acme-kickoff\.md$/),
     )
     // The kickoff's Next steps, and its open action items.
-    expect(
-      within(meeting).getByText('Send the pricing one-pager and the SSO roadmap.'),
-    ).toBeVisible()
+    expect(within(card).getByRole('region', { name: 'Talking points' })).toHaveTextContent(
+      'Send the pricing one-pager and the SSO roadmap.',
+    )
+    expect(within(card).getByRole('link', { name: /Acme kickoff ·/ })).toHaveAttribute(
+      'href',
+      within(meeting).getByRole('link').getAttribute('href'),
+    )
+    expect(within(card).getByText('Send the pricing one-pager and the SSO roadmap.')).toBeVisible()
     const items = within(card).getAllByTestId('prep-action-item')
     expect(items.map((i) => i.textContent)).toEqual([
       expect.stringContaining('Ada: send pricing one-pager (Fri)'),
@@ -173,4 +178,74 @@ it('requires a click for one-off research and shows linked evidence and question
     'https://acme.com/team',
   )
   expect(calls).toBe(1)
+})
+
+describe('meeting-specific agenda', () => {
+  const event = {
+    id: '1',
+    title: 'Inventory tooling',
+    start: '2026-12-16',
+    end: '2026-12-17',
+    attendees: [{ email: 'ada@example.test' }],
+  }
+  const note = {
+    space: 'team',
+    path: 'inventory.md',
+    title: event.title,
+    date: '2026-12-12',
+    sameSeries: true,
+    line: 'We agreed to a pilot.',
+    decisions: ['Which stores are in scope?'],
+  }
+  const action = {
+    space: note.space,
+    path: note.path,
+    title: note.title,
+    text: 'Ada: check scanner compatibility',
+  }
+  const prep = {
+    event,
+    meetings: [note],
+    actionItems: [action, { ...action, text: `${action.text}.` }],
+    tasks: [
+      {
+        space: 'team',
+        id: 'x',
+        assignee: 'ada@example.test',
+        mine: false,
+        title: 'Schedule recruiting',
+        due: null,
+      },
+    ],
+    docs: [],
+    guests: [],
+    line: '',
+  }
+  it('pairs invite decisions with sourced questions and unique commitments', () => {
+    const result = agenda(
+      {
+        ...event,
+        description: 'Join https://example.test\n- Choose a scanner vendor\nPasscode: 123',
+      },
+      prep,
+    )
+    expect(result.points).toEqual([
+      { label: 'To decide', text: 'Choose a scanner vendor', note: undefined },
+      { label: 'Discuss', text: note.decisions[0], note },
+    ])
+    expect(result.actions).toEqual([action])
+  })
+  it('keeps a standup with the same people free of inventory and attendee-only tasks', () => {
+    const standup = { ...event, id: '2', title: 'Standup' }
+    expect(agenda(standup, { ...prep, event: standup, meetings: [], actionItems: [] })).toEqual({
+      points: [],
+      actions: [],
+    })
+  })
+  it('does not reopen an older question after a decision', () => {
+    const newer = { ...note, path: 'new.md', decisions: ['Approved all stores.'] }
+    expect(agenda(event, { ...prep, meetings: [newer, note] }).points).toEqual([
+      { label: 'What has changed since last time?', text: 'Approved all stores.', note: newer },
+    ])
+  })
 })

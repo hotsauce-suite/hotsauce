@@ -13,6 +13,11 @@ anyone from outside. Every line links to its source. It is read from the index, 
 People, with no model call, so it opens at once and never makes anything up. "Ask for a fuller
 brief" hands the meeting to Ask (⌘J) for a written, cited brief.
 
+The web card leads with up to three agenda points from explicit invite lines and the latest matching
+note. It asks what changed when only prior context is available. Open commitments link to their
+notes and repeated wording appears once in the checklist. Attendee tasks stay collapsed because
+they may be about another meeting. The fuller brief asks for cited owners, dates and decisions.
+
 ## Decisions
 
 - **Inline, not a page**: the row's title toggles the card; `?prep=<event id>` opens one.
