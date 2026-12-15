@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.112.3",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Expand a meeting in Coming up to see what to discuss, what to decide and which commitments to check. Tasks shared with attendees are tucked away."
+        }
+      ]
+    },
+    {
       "version": "0.112.2",
       "date": "2026-12-15",
       "notes": [
