@@ -74,7 +74,7 @@ test('add a team contact, save a private follow-up, snooze and finish it', async
   await page.getByRole('button', { name: 'Save follow-up' }).click()
   await expect(page.getByRole('link', { name: title })).toBeVisible()
   await page.goto('/people')
-  await page.getByRole('button', { name: 'Needs attention' }).click()
+  await page.getByRole('tab', { name: 'Needs attention' }).click()
   const row = page.getByRole('link', { name: title }).locator('xpath=../..')
   await row.getByRole('button', { name: 'Tomorrow' }).click()
   await expect(row).toHaveCount(0)

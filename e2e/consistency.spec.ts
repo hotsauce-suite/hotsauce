@@ -429,7 +429,13 @@ const LIST_ROWS: ListRow[] = [
     width: 'reading',
   },
   { name: 'Check-ins', url: '/checkins', tabs: null, search: 'checkins-search', width: 'reading' },
-  { name: 'People', url: '/people', tabs: null, search: 'people-search', width: 'reading' },
+  {
+    name: 'People',
+    url: '/people',
+    tabs: ['Directory', 'Needs attention'],
+    search: 'people-search',
+    width: 'reading',
+  },
 ]
 
 for (const width of [

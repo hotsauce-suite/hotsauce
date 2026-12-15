@@ -18,7 +18,7 @@ import { product } from '../../brand/product'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon, type IconName } from '../../components/Icon'
 import { readingColumn } from '../../components/ItemColumn'
-import { ListBar, ListColumn } from '../../components/ListBar'
+import { ListBar, ListColumn, ListPanel } from '../../components/ListBar'
 import { ListCard, listRowPad } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { useListKeys } from '../../keyboard/listKeys'
@@ -237,103 +237,104 @@ export function PeopleList() {
 
   return (
     <Page title="People">
-      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+      <ListBar
+        tabs={[
+          { id: 'directory', label: 'Directory' },
+          { id: 'attention', label: 'Needs attention' },
+        ]}
+        tab={attention ? 'attention' : 'directory'}
+        onTab={(id) => setAttention(id === 'attention')}
+        tabsLabel="People views"
+        {...(!attention
+          ? {
+              search: {
+                value: q,
+                onChange: setQ,
+                label: 'Find a person',
+                placeholder: 'Name, email, company, owner or tag',
+                testId: 'people-search',
+              },
+            }
+          : {})}
+      >
         <button
-          className="rounded-lg px-3 py-2 aria-pressed:bg-paper-sunk"
           type="button"
-          aria-pressed={!attention}
-          onClick={() => setAttention(false)}
-        >
-          Directory
-        </button>
-        <button
-          className="rounded-lg px-3 py-2 aria-pressed:bg-paper-sunk"
-          type="button"
-          aria-pressed={attention}
-          onClick={() => setAttention(true)}
-        >
-          Needs attention
-        </button>
-        <button
-          type="button"
-          className="ml-auto rounded-lg bg-ember px-3 py-2 font-medium text-paper-raised"
+          className="rounded-lg bg-ember px-2 py-2 text-sm font-medium text-paper-raised"
           onClick={() => setAdding(true)}
         >
           Add contact
         </button>
-      </div>
-      {adding && (
-        <div className="mb-4">
-          <ProfileForm close={() => setAdding(false)} />
-        </div>
-      )}
-      {attention ? (
-        <ReminderList reminders={reminders} />
-      ) : (
-        <>
-          <ListBar
-            search={{
-              value: q,
-              onChange: setQ,
-              label: 'Find a person',
-              placeholder: 'Find by name, email, company, owner or tag',
-              testId: 'people-search',
-            }}
-          />
-          {error ? (
-            <LoadError things="people" whose="the" onRetry={() => void reload()} className="mb-4" />
-          ) : null}
-          {people === null ? (
-            error ? null : (
-              <p className="text-sm text-ink-faint">Loading people…</p>
-            )
-          ) : people.length === 0 && error ? null : people.length === 0 ? (
-            <EmptyState icon="people" title={query ? 'No people match that' : 'No people yet'}>
-              {query
-                ? 'Try a name, email address, company, owner or tag.'
-                : 'People show up here once they’re in a meeting note, on your calendar or assigned a task.'}
-            </EmptyState>
-          ) : (
-            <ListCard data-testid="people-list">
-              {people.map((p) => (
-                <li key={p.email} data-testid="people-row" data-email={p.email}>
-                  <Link
-                    to={personUrl(p.email)}
-                    data-list-item
-                    className={`flex items-center gap-3 ${listRowPad} hover:bg-paper-sunk hover:text-ember-strong`}
-                  >
-                    <Avatar person={p} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-ink">
-                        {displayName(p)}
-                        {p.profile && (
-                          <span className="ml-2 text-xs font-normal text-ink-soft">
-                            {[p.profile.role, p.profile.organization, ...p.profile.tags]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </span>
-                        )}
-                      </span>
-                      <span className="block truncate text-xs text-ink-faint">
-                        {p.name ? `${p.email} · ` : ''}
-                        {p.team ? 'Team' : (p.company ?? 'Personal email')}
-                      </span>
-                    </span>
-                    <span className="hidden shrink-0 text-right text-xs text-ink-soft sm:block">
-                      {p.meetings === 1 ? '1 meeting' : `${p.meetings} meetings`}
-                      {p.last && parseDate(p.last.date) ? (
-                        <span className="block text-ink-faint">
-                          Last {dayLabel(parseDate(p.last.date) as Date)}
+      </ListBar>
+      <ListPanel tab={attention ? 'attention' : 'directory'}>
+        {adding && (
+          <div className="mb-4">
+            <ProfileForm close={() => setAdding(false)} />
+          </div>
+        )}
+        {attention ? (
+          <ReminderList reminders={reminders} />
+        ) : (
+          <>
+            {error ? (
+              <LoadError
+                things="people"
+                whose="the"
+                onRetry={() => void reload()}
+                className="mb-4"
+              />
+            ) : null}
+            {people === null ? (
+              error ? null : (
+                <p className="text-sm text-ink-faint">Loading people…</p>
+              )
+            ) : people.length === 0 && error ? null : people.length === 0 ? (
+              <EmptyState icon="people" title={query ? 'No people match that' : 'No people yet'}>
+                {query
+                  ? 'Try a name, email address, company, owner or tag.'
+                  : 'People show up here once they’re in a meeting note, on your calendar or assigned a task.'}
+              </EmptyState>
+            ) : (
+              <ListCard data-testid="people-list">
+                {people.map((p) => (
+                  <li key={p.email} data-testid="people-row" data-email={p.email}>
+                    <Link
+                      to={personUrl(p.email)}
+                      data-list-item
+                      className={`flex items-center gap-3 ${listRowPad} hover:bg-paper-sunk hover:text-ember-strong`}
+                    >
+                      <Avatar person={p} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-ink">
+                          {displayName(p)}
+                          {p.profile && (
+                            <span className="ml-2 text-xs font-normal text-ink-soft">
+                              {[p.profile.role, p.profile.organization, ...p.profile.tags]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          )}
                         </span>
-                      ) : null}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ListCard>
-          )}
-        </>
-      )}
+                        <span className="block truncate text-xs text-ink-faint">
+                          {p.name ? `${p.email} · ` : ''}
+                          {p.team ? 'Team' : (p.company ?? 'Personal email')}
+                        </span>
+                      </span>
+                      <span className="hidden shrink-0 text-right text-xs text-ink-soft sm:block">
+                        {p.meetings === 1 ? '1 meeting' : `${p.meetings} meetings`}
+                        {p.last && parseDate(p.last.date) ? (
+                          <span className="block text-ink-faint">
+                            Last {dayLabel(parseDate(p.last.date) as Date)}
+                          </span>
+                        ) : null}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ListCard>
+            )}
+          </>
+        )}
+      </ListPanel>
     </Page>
   )
 }
