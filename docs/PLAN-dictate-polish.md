@@ -20,7 +20,7 @@ Proposed to Morgan 2026-12-09 with a recommendation each; he accepted all five t
 
 1. Keep the mic ready only when it is Bluetooth, for 3 minutes after each dictation, with half a
    second kept from before the key press; the start sound plays once sound really arrives. A
-   switch on Settings → This Mac, on by default.
+   switch on Settings → This Mac, originally on by default. As of December 15, it defaults off to avoid keeping headphones in call mode.
 2. A recording that heard nothing is not sent; it says "Didn't hear anything" and never enters the
    history or the numbers.
 3. Mouse side button: off until picked (Back or Forward) in Settings → This Mac; that button then
@@ -50,10 +50,10 @@ Smart spacing and capitals (slice 1)
 - R7. The web check-in box puts dictated words at its cursor (or over its selection), fitted.
 
 No lost first words (slice 2)
-- R8. With a Bluetooth input, the mic stays open for 3 minutes after a dictation ends; a key press
+- R8. When enabled with a Bluetooth input, the mic stays open for 3 minutes after a dictation ends; a key press
   in that time starts with the last half second already recorded.
 - R9. The start sound and "listening" pill wait until the first real audio arrives (at most 1.5 s).
-- R10. Settings → This Mac → "Keep the mic ready for Bluetooth headsets" turns R8 off.
+- R10. Settings → This Mac → "Keep the mic ready for Bluetooth headsets" enables R8 and defaults off.
 
 Silent dictations and the lid (slice 3)
 - R11. A recording whose level never rose above the silence line is not sent; the pill says

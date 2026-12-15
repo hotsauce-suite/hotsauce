@@ -11,8 +11,10 @@ import Testing
         #expect(!WarmMic.staysWarm(settingOn: true, bluetooth: false))
     }
 
-    @Test func theSettingIsOnUntilTurnedOff() {
+    @Test func theSettingDefaultsOffAndRespectsSavedChoices() {
         let defaults = UserDefaults(suiteName: "warm-mic-\(UUID())")!
+        #expect(!WarmMic.isOn(defaults))
+        WarmMic.set(true, in: defaults)
         #expect(WarmMic.isOn(defaults))
         WarmMic.set(false, in: defaults)
         #expect(!WarmMic.isOn(defaults))
@@ -28,9 +30,9 @@ import Testing
             microphoneChoice: nil, microphones: [],
             microphone: true, accessibility: true, location: true, notifications: .on, connected: true, account: nil
         )
-        #expect(snapshot.reply["keepMicReady"] as? Bool == true)
-        snapshot.keepMicReady = false
         #expect(snapshot.reply["keepMicReady"] as? Bool == false)
+        snapshot.keepMicReady = true
+        #expect(snapshot.reply["keepMicReady"] as? Bool == true)
     }
 
     @Test func preRollKeepsTheLastHalfSecond() {

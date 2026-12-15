@@ -346,15 +346,15 @@ describe('Screenshots (docs/PLAN-screenshots.md R15)', () => {
 })
 
 describe('Keep the mic ready (docs/PLAN-dictate-polish.md R10)', () => {
-  it('turns it off on the Mac', async () => {
+  it('starts off and lets the user opt in', async () => {
     const mac = new FakeMac()
     show(mac)
     await ready()
     const keep = screen.getByTestId('mac-keepMicReady')
-    expect(keep).toBeChecked()
+    expect(keep).not.toBeChecked()
     await userEvent.click(keep)
-    expect(mac.requests).toContainEqual({ type: 'set', key: 'keepMicReady', value: false })
-    await waitFor(() => expect(screen.getByTestId('mac-keepMicReady')).not.toBeChecked())
+    expect(mac.requests).toContainEqual({ type: 'set', key: 'keepMicReady', value: true })
+    await waitFor(() => expect(screen.getByTestId('mac-keepMicReady')).toBeChecked())
   })
 
   it('is left out for an app that predates it', async () => {
