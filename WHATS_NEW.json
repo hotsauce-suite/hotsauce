@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.110.3",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Coming up now shows notes from the same series or subject and skips summaries that only describe an incomplete recording."
+        }
+      ]
+    },
+    {
       "version": "0.110.2",
       "date": "2026-12-15",
       "notes": [
