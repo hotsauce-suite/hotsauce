@@ -17,6 +17,24 @@ export interface KeySealOptions {
   previousMasterKeys?: readonly string[]
 }
 
+/**
+ * HOTSAUCE_MASTER_KEY and HOTSAUCE_PREVIOUS_MASTER_KEYS (comma-separated retired keys) as the
+ * options every sealed store takes, so a key rotation reaches all of them alike.
+ */
+export function masterKeyOptions(env: {
+  HOTSAUCE_MASTER_KEY?: string | undefined
+  HOTSAUCE_PREVIOUS_MASTER_KEYS?: string | undefined
+}): KeySealOptions {
+  const previous = (env.HOTSAUCE_PREVIOUS_MASTER_KEYS ?? '')
+    .split(',')
+    .map((k) => k.trim())
+    .filter(Boolean)
+  return {
+    ...(env.HOTSAUCE_MASTER_KEY ? { masterKey: env.HOTSAUCE_MASTER_KEY } : {}),
+    ...(previous.length > 0 ? { previousMasterKeys: previous } : {}),
+  }
+}
+
 function readGeneratedMasterKey(dataDir: string): string | null {
   const file = path.join(dataDir, 'org', 'master.key')
   if (!existsSync(file)) return null

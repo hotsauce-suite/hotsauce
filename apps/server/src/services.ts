@@ -148,6 +148,7 @@ import { assertOwnShare, LinkStore, Shares } from './shares/index.js'
 import { Sign } from './sign/index.js'
 import { SlideDrafter } from './slides/index.js'
 import { SpaceService } from './spaces/index.js'
+import { masterKeyOptions } from './state/key-sealing.js'
 import { ensureSealKey } from './state/seal-key.js'
 import type { ObjectStore } from './storage/s3.js'
 import { Broadcaster, Syncer } from './sync/index.js'
@@ -282,7 +283,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     overrides.org ??
     new OrgStore({
       dataDir: config.DATA_DIR,
-      ...(config.HOTSAUCE_MASTER_KEY ? { masterKey: config.HOTSAUCE_MASTER_KEY } : {}),
+      ...masterKeyOptions(config),
     })
   const brand = new BrandStore(org.dir)
   const brandFonts = new BrandFonts(overrides.fontFetch ? { fetch: overrides.fontFetch } : {})
@@ -581,10 +582,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     speaker,
     audio: meetings.audioStore,
     members: new BriefMembers(config.DATA_DIR, 'briefcast'),
-    state: new BriefcastState(
-      config.DATA_DIR,
-      config.HOTSAUCE_MASTER_KEY ? { masterKey: config.HOTSAUCE_MASTER_KEY } : undefined,
-    ),
+    state: new BriefcastState(config.DATA_DIR, masterKeyOptions(config)),
     auth,
     push: meetings.pushSender
       ? { store: meetings.reminderStore, sender: meetings.pushSender }
@@ -737,7 +735,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
         ensureSealKey(
           config.DATA_DIR,
           `${config.ORG_NAME || config.PRODUCT_NAME} documents`,
-          config.HOTSAUCE_MASTER_KEY ? { masterKey: config.HOTSAUCE_MASTER_KEY } : undefined,
+          masterKeyOptions(config),
         ),
       orgName: config.ORG_NAME || config.PRODUCT_NAME,
       productName: config.PRODUCT_NAME,

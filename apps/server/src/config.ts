@@ -73,6 +73,9 @@ export const ConfigSchema = z
     CHAT_URL: z.string().url().optional(),
     // Seals provider keys saved through the wizard. Generated on the volume when unset.
     HOTSAUCE_MASTER_KEY: z.string().optional(),
+    // Retired master keys, comma-separated, kept only until one restart has sealed everything
+    // again under HOTSAUCE_MASTER_KEY (docs/self-host.md "Keys").
+    HOTSAUCE_PREVIOUS_MASTER_KEYS: z.string().optional(),
     // Set by main.ts when the organization hasn't finished the setup wizard yet.
     HOTSAUCE_SETUP_PENDING: z
       .enum(['true', 'false', '1', '0'])

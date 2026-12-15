@@ -33,3 +33,17 @@ Learnings from the second audit (`docs/PLAN-audit-2.md`, Nov 2026).
   same tools, so run its tests after any connector change.
 - **Check main is green before you start.** A date bug turned the booking test red at midnight
   UTC on a Monday, mid-audit. A baseline run at the start tells you which red is yours.
+
+Learnings from the review of the December hardening work (`docs/PLAN-crypto-review.md`).
+
+- **A capability in a library isn't a feature until something calls it.** Key rotation had good
+  unit tests (`previousMasterKeys`, `reSealSecrets()`), yet no setting fed it and nothing ran it,
+  so rotating the master key in production would have lost every saved key. When reviewing, grep
+  for the production callers of each claimed capability, not its tests.
+- **"Allows" is not "takes".** A rate limiter whose check doesn't record a hit limits nothing, and
+  a test that only calls once can't tell. Test the call after the limit.
+- **Sealing data with a key that lives only in a host secret moves the backup risk.** Before the
+  hardening a backup alone could rebuild everything; now restoring needs the master key too. Any
+  change that encrypts at rest needs a line in the operator docs about keeping the key.
+- **Fail closed, but not at startup for optional features.** An unopenable push key stopped the
+  whole server; turning push off with a log line keeps everything else running.

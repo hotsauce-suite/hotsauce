@@ -105,6 +105,10 @@ main() {
     fi
     say '    environment:'
     say '      PUBLIC_URL: ${PUBLIC_URL}'
+    # Keys you add yourself (docs/self-host.md "Keys"); this script never writes or rewrites it.
+    say '    env_file:'
+    say '      - path: ./keys.env'
+    say '        required: false'
     say '    volumes:'
     say '      - hotsauce-data:/data'
     if [ -n "$domain" ]; then
