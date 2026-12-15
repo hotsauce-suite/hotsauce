@@ -90,11 +90,24 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
   const [stars, setStars] = useState<StarItem[]>([])
   const [notices, setNotices] = useState<Notice[]>([])
 
+  const noticeTimers = useRef(new Set<number>())
+  useEffect(() => {
+    const timers = noticeTimers.current
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer)
+      timers.clear()
+    }
+  }, [])
+
   const notify = useCallback((message: string) => {
     noticeId += 1
     const id = noticeId
     setNotices((list) => [...list.slice(-2), { id, message }])
-    setTimeout(() => setNotices((list) => list.filter((n) => n.id !== id)), 6000)
+    const timer = window.setTimeout(() => {
+      noticeTimers.current.delete(timer)
+      setNotices((list) => list.filter((n) => n.id !== id))
+    }, 6000)
+    noticeTimers.current.add(timer)
   }, [])
 
   const dismiss = useCallback((id: number) => {
