@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ANDROID_PACKAGE } from '../../src/api/android.js'
+import { ANDROID_PACKAGE, PUBLISHED_ANDROID_CERTS } from '../../src/api/android.js'
 import { createApp } from '../../src/app.js'
 import type { Principal } from '../../src/auth/index.js'
 import { loadConfig } from '../../src/config.js'
@@ -104,8 +104,21 @@ const HOUR = 3_600_000
 const iso = (ms: number) => new Date(ms).toISOString()
 
 describe('/.well-known/assetlinks.json', () => {
-  it('R4: names no app until a fingerprint is known', async () => {
-    expect(await json(await call('GET', '/.well-known/assetlinks.json'))).toEqual([])
+  it('R4: publishes the Play and upload certificates without configuration', async () => {
+    expect(PUBLISHED_ANDROID_CERTS).toHaveLength(2)
+    for (const cert of PUBLISHED_ANDROID_CERTS) {
+      expect(cert).toMatch(/^([A-F0-9]{2}:){31}[A-F0-9]{2}$/)
+    }
+    expect(await json(await call('GET', '/.well-known/assetlinks.json'))).toEqual([
+      {
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: {
+          namespace: 'android_app',
+          package_name: 'work.hotsauce.app',
+          sha256_cert_fingerprints: PUBLISHED_ANDROID_CERTS,
+        },
+      },
+    ])
   })
 
   it('R4: vouches for the Android app with the configured fingerprints, without signing in', async () => {
@@ -119,7 +132,7 @@ describe('/.well-known/assetlinks.json', () => {
         target: {
           namespace: 'android_app',
           package_name: ANDROID_PACKAGE,
-          sha256_cert_fingerprints: [FINGERPRINT],
+          sha256_cert_fingerprints: [...PUBLISHED_ANDROID_CERTS, FINGERPRINT],
         },
       },
     ])
