@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.108.10",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Hold the Android app icon to start a voice note, add a task or save a link."
+        },
+        {
+          "text": "On iPhone, open Voice note, New task, Save link or Today from the connected app’s Workspace section."
+        }
+      ]
+    },
+    {
       "version": "0.108.9",
       "date": "2026-12-14",
       "notes": [
