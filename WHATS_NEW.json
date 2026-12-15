@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.111.4",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Hold the iPhone app icon after connecting to open Voice note, New task, Save link or Today. Start keyboard listening with Start or the keyboard mic."
+        }
+      ]
+    },
+    {
       "version": "0.111.3",
       "date": "2026-12-15",
       "notes": [
