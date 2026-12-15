@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.111.2",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "People shows names above email addresses. When a name is missing, you can search by the suggested name marked From email. Saved names take priority."
+        }
+      ]
+    },
+    {
       "version": "0.111.1",
       "date": "2026-12-15",
       "notes": [
