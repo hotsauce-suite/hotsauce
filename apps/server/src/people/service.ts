@@ -23,6 +23,7 @@ import { TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
 import type { Tasks, TaskView } from '../tasks/index.js'
 import { prepLine } from '../today/service.js'
+import { bestLabel, suggestName } from './names.js'
 import { factsFromAbout, filters, interpret, sentContacts } from './network.js'
 import { decisionsOf, linkedInFor, prepSubject, prepSummary, usefulPrepLine } from './prep.js'
 
@@ -120,6 +121,7 @@ export const Profile = z.object({
 type Details = z.infer<typeof Profile>
 
 export interface PersonSummary {
+  inferredName?: string
   profile?: Details
   email: string
   /** From calendar display names or a note's `Name <email>`; null when nobody named them. */
@@ -203,6 +205,7 @@ export interface MeetingPrep {
 }
 
 export interface PeopleDeps {
+  memberNames?: () => { email: string; name: string }[]
   googleGrant?: GoogleGrantSource | null
   networkAI?: { llm: LLM; model: string } | null
   index: Pick<Index, 'listFiles' | 'bodyAt' | 'search'>
@@ -409,6 +412,7 @@ export class People {
         (p) =>
           !q ||
           p.email.includes(q) ||
+          p.inferredName?.toLowerCase().includes(q) ||
           (p.name?.toLowerCase().includes(q) ?? false) ||
           (p.company?.includes(q) ?? false) ||
           (p.profile &&
@@ -769,10 +773,13 @@ export class People {
   #summary(a: Acc, g: Gathered): PersonSummary {
     const domain = domainOf(a.email)
     const team = this.#ours.has(domain) || g.members.has(a.email)
+    const name = bestLabel(a.profile?.name) ?? bestLabel(a.calendarName, a.noteName, a.memberName)
+    const inferredName = name ? undefined : suggestName(a.email)
     return {
       email: a.email,
       ...(a.profile ? { profile: a.profile } : {}),
-      name: a.profile?.name || (a.calendarName ?? a.noteName ?? a.memberName),
+      name,
+      ...(inferredName ? { inferredName } : {}),
       company: PERSONAL_MAIL_DOMAINS.has(domain) ? null : domain,
       team,
       meetings: a.history.length,
@@ -836,7 +843,7 @@ export class People {
           seen.add(a.email)
           a.history.push(ref)
           if (s.kind === 'team') a.teamVisible = true
-          a.noteName ??= labelName(attendee)
+          a.noteName = bestLabel(a.noteName, labelName(attendee))
         }
       }
     }
@@ -855,7 +862,7 @@ export class People {
         for (const att of ev.attendees) {
           const a = acc(att.email)
           if (!a) continue
-          if (att.name?.trim()) a.calendarName ??= att.name.trim()
+          if (att.name?.trim()) a.calendarName = bestLabel(a.calendarName, att.name)
           if (!a.next && Date.parse(ev.start) >= now) a.next = { title: ev.title, start: ev.start }
         }
       }
@@ -876,12 +883,13 @@ export class People {
       if (a && t.space === TEAM_SPACE) a.teamVisible = true
     }
 
+    const names = new Map(this.#deps.memberNames?.().map((m) => [m.email.toLowerCase(), m.name]))
     const members = new Set<string>()
     for (const m of tasks.people(principal)) {
       members.add(m.email)
       const a = byEmail.get(m.email)
       if (a) {
-        a.memberName = m.name
+        a.memberName = names.get(m.email) || m.name
         a.teamVisible = true
       }
     }

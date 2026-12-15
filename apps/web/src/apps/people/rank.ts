@@ -43,7 +43,7 @@ export function rank(people: Connection[], contacts: Recipient[], filters: Filte
     const p = directory.get(email)
     const m = mail.get(email)
     const profile = p?.profile
-    const name = p?.name || m?.name || email
+    const name = p?.name || m?.name || p?.inferredName || email
     const last = Math.max(
       Date.parse(p?.latest?.date ?? '') || 0,
       Date.parse(m?.lastSent ?? '') || 0,

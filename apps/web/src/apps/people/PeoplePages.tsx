@@ -170,8 +170,10 @@ function when(iso: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? dayLabel(d) : `${dayLabel(d)} · ${timeLabel(d)}`
 }
 
-function initials(p: Pick<PersonSummary, 'name' | 'email'>): string {
-  const words = (p.name ?? p.email.split('@')[0] ?? '').split(/[\s._-]+/).filter(Boolean)
+function initials(p: Pick<PersonSummary, 'name' | 'email' | 'inferredName'>): string {
+  const words = (p.name ?? p.inferredName ?? p.email.split('@')[0] ?? '')
+    .split(/[\s._-]+/)
+    .filter(Boolean)
   return ((words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')).toUpperCase() || '?'
 }
 
@@ -337,6 +339,11 @@ export function PeopleList() {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-ink">
                           {displayName(p)}
+                          {p.inferredName && (
+                            <span className="ml-2 text-xs font-normal text-ink-faint">
+                              From email
+                            </span>
+                          )}
                           {p.profile && (
                             <span className="ml-2 text-xs font-normal text-ink-soft">
                               {[p.profile.role, p.profile.organization, ...p.profile.tags]
@@ -346,7 +353,7 @@ export function PeopleList() {
                           )}
                         </span>
                         <span className="block truncate text-xs text-ink-faint">
-                          {p.name ? `${p.email} · ` : ''}
+                          {p.name || p.inferredName ? `${p.email} · ` : ''}
                           {p.team ? 'Team' : (p.company ?? 'Personal email')}
                         </span>
                       </span>
@@ -406,6 +413,9 @@ export function PersonPage() {
                 <a href={`mailto:${person.email}`} className="truncate hover:underline">
                   {person.email}
                 </a>
+                {person.inferredName && (
+                  <span className="text-xs text-ink-soft">Name from email</span>
+                )}
                 <CompanyTag person={person} />
               </p>
             </div>
@@ -618,6 +628,9 @@ export function CompanyPage() {
                     <Avatar person={p} size="size-7" />
                     <span className="min-w-0 flex-1 truncate text-sm text-ink">
                       {displayName(p)}
+                      {p.inferredName && (
+                        <span className="ml-2 text-xs font-normal text-ink-faint">From email</span>
+                      )}
                       {p.profile && (
                         <span className="ml-2 text-xs font-normal text-ink-soft">
                           {[p.profile.role, p.profile.organization, ...p.profile.tags]

@@ -23,6 +23,7 @@ export interface Profile {
 }
 
 export interface PersonSummary {
+  inferredName?: string
   profile?: Profile
   email: string
   name: string | null
@@ -83,6 +84,6 @@ export function companyUrl(domain: string): string {
 }
 
 /** What to call someone: their name, else their email. */
-export function displayName(p: Pick<PersonSummary, 'name' | 'email'>): string {
-  return p.name ?? p.email
+export function displayName(p: Pick<PersonSummary, 'name' | 'email' | 'inferredName'>): string {
+  return p.name || p.inferredName || p.email
 }
