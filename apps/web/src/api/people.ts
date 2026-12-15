@@ -7,10 +7,23 @@ export interface MeetingRef {
   space: string
   path: string
   title: string
+  decisions?: string[]
   date: string
 }
 
+export interface Profile {
+  name: string
+  organization: string
+  role: string
+  owner: string
+  location: string
+  introducedBy: string
+  linkedIn: string
+  tags: string[]
+}
+
 export interface PersonSummary {
+  profile?: Profile
   email: string
   name: string | null
   /** The email's domain; null for personal mail. */
@@ -22,6 +35,7 @@ export interface PersonSummary {
 }
 
 export interface PersonView extends PersonSummary {
+  suggestions?: Array<{ space: string; path: string; title: string; text: string }>
   history: MeetingRef[]
   tasks: TaskView[]
   about: { text: string; blobOid: string | null }
@@ -42,6 +56,11 @@ export const peopleApi = {
   list: (q?: string) =>
     request<{ people: PersonSummary[] }>('/api/people', q?.trim() ? { query: { q } } : {}),
   get: (email: string) => request<PersonView>(`/api/people/${enc(email)}`),
+  saveProfile: (email: string, profile: Profile, blobOid: string | null, create: boolean) =>
+    request<{ blobOid: string }>(`/api/people/${enc(email)}/profile`, {
+      method: 'PUT',
+      json: { profile, blobOid, create },
+    }),
   saveAbout: (email: string, text: string, blobOid: string | null) =>
     request<{ blobOid: string }>(`/api/people/${enc(email)}/about`, {
       method: 'PUT',

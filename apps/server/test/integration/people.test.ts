@@ -356,3 +356,70 @@ describe('People', () => {
     await client.close()
   })
 })
+
+it('shares deliberate contacts, keeps About and profile edits together and rejects stale saves', async () => {
+  const email = 'new@pilot.test'
+  const url = `/api/people/${email}`
+  const profile = {
+    name: 'Jamie',
+    role: 'Founder',
+    location: 'NY',
+    organization: 'Pilot',
+    owner: 'Alice',
+    introducedBy: 'Bob',
+    linkedIn: '',
+    tags: ['partner'],
+  }
+  const create = { profile, blobOid: null, create: true }
+  const saved = await api('PUT', `${url}/profile`, ALICE, create)
+  expect((await person(email, BOB)).profile).toEqual(profile)
+  expect((await people(BOB, '?q=partner')).map((p) => p.email)).toContain(email)
+  await api('PUT', `${url}/profile`, BOB, create, 409)
+  const note = await api('PUT', `${url}/about`, BOB, {
+    text: 'Pilot notes',
+    blobOid: saved.blobOid,
+  })
+  expect((await person(email)).profile).toEqual(profile)
+  const edit = { profile: { ...profile, owner: 'Bob' }, create: false, blobOid: saved.blobOid }
+  await api('PUT', `${url}/profile`, ALICE, edit, 409)
+  await api('PUT', `${url}/profile`, ALICE, { ...edit, blobOid: note.blobOid })
+  expect((await person(email)).about.text).toBe('Pilot notes')
+  expect((await person(email)).profile?.owner).toBe('Bob')
+  await seed()
+  await api('PUT', `/api/people/${SECRET}/profile`, BOB, { ...create, create: false }, 403)
+  await api('GET', `/api/people/${SECRET}`, ALICE, undefined, 404)
+})
+
+it('suggests open items only from readable meetings and keeps follow-ups personal', async () => {
+  await seed()
+  await write(
+    'alice',
+    'meetings/2026/11/private.md',
+    `${meetingNote('Private', iso(Date.now()), [ALICE, DANA])}\n## Decisions\n- Start Friday\n\n## Tasks\n- [ ] Send deck\n- [x] Past\n`,
+  )
+  expect((await person(DANA)).history[0]?.decisions).toEqual(['Start Friday'])
+  expect((await person(DANA)).suggestions.map((i) => i.text)).toContain('Send deck')
+  expect((await person(DANA, BOB)).suggestions.map((i) => i.text)).not.toContain('Send deck')
+  const email = 'quiet@pilot.test'
+  await api(
+    'POST',
+    '/api/tasks',
+    ALICE,
+    {
+      space: 'alice',
+      title: 'Call',
+      due: '2026-12-15',
+      source: { kind: 'manual', from: 'people', ref: email },
+    },
+    201,
+  )
+  const today = '/api/today?from=2026-12-15T00:00:00Z&to=2026-12-16T00:00:00Z&date=2026-12-15'
+  expect((await api('GET', today, ALICE)).tasks).toContainEqual(
+    expect.objectContaining({ title: 'Call' }),
+  )
+  expect((await api('GET', today, BOB)).tasks).not.toContainEqual(
+    expect.objectContaining({ title: 'Call' }),
+  )
+  expect((await person(email)).canEditAbout).toBe(false)
+  await api('GET', `/api/people/${email}`, BOB, undefined, 404)
+})

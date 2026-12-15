@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { MAX_ABOUT, normalizeEmail } from '../people/index.js'
+import { Profile } from '../people/service.js'
 import type { AppDeps, AppEnv } from './env.js'
 import { viaFor } from './tokens.js'
 import { valid } from './validate.js'
@@ -26,6 +27,29 @@ export function peopleRoutes(deps: Pick<AppDeps, 'people'>) {
   return new Hono<AppEnv>()
     .get('/people', valid('query', z.object({ q: z.string().max(200).optional() })), async (c) =>
       c.json({ people: await people.list(c.get('principal'), c.req.valid('query')) }),
+    )
+    .put(
+      '/people/:email/profile',
+      valid('param', Email),
+      valid(
+        'json',
+        z.object({
+          profile: Profile,
+          create: z.boolean(),
+          blobOid: z.string().min(1).max(64).nullable(),
+        }),
+      ),
+      async (c) => {
+        const principal = c.get('principal')
+        return c.json(
+          await people.saveAbout(
+            principal,
+            c.req.valid('param').email,
+            c.req.valid('json'),
+            viaFor(principal),
+          ),
+        )
+      },
     )
     .get('/people/:email', valid('param', Email), async (c) =>
       c.json(await people.get(c.get('principal'), c.req.valid('param').email)),
