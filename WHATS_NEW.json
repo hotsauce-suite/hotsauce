@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.112.2",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Connect Today in the iPhone app to see your next meeting, join a call and check off due tasks. Keyboard dictation is optional."
+        }
+      ]
+    },
+    {
       "version": "0.112.1",
       "date": "2026-12-15",
       "notes": [
