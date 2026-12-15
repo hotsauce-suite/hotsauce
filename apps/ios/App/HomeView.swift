@@ -2,22 +2,38 @@ import AuthenticationServices
 import HotsauceKit
 import SwiftUI
 
-/// The app's one screen: connect, then listen for the keyboard, set it up, and see recent
-/// dictations. Labels match docs/ui-guide/phone.md.
 struct HomeView: View {
     @Environment(Account.self) private var account
     @Environment(Listener.self) private var listener
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if account.isConnected {
-                    ConnectedView()
-                } else {
-                    ConnectView()
+        @Bindable var account = account
+        TabView(selection: $account.tab) {
+            NavigationStack {
+                Group {
+                    if let server = account.server, let key = account.todayKey {
+                        TodayView(client: TodayClient(server: server, key: key))
+                    } else {
+                        ConnectView(today: true)
+                    }
                 }
+                .navigationTitle("Today")
             }
-            .navigationTitle(account.isConnected ? account.product : "Hotsauce")
+            .tabItem { Label("Today", systemImage: "calendar") }
+            .tag(Account.Tab.today)
+
+            NavigationStack {
+                Group {
+                    if account.isConnected {
+                        ConnectedView()
+                    } else {
+                        ConnectView(today: false)
+                    }
+                }
+                .navigationTitle("Dictate")
+            }
+            .tabItem { Label("Dictate", systemImage: "mic") }
+            .tag(Account.Tab.dictate)
         }
         .tint(Color(red: 0.66, green: 0.31, blue: 0.15))
         .onAppear {
@@ -30,6 +46,7 @@ struct HomeView: View {
 }
 
 struct ConnectView: View {
+    let today: Bool
     @Environment(Account.self) private var account
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var address = ""
@@ -39,26 +56,30 @@ struct ConnectView: View {
     var body: some View {
         Form {
             Section {
-                Text("Dictate anywhere you type on this iPhone, written up by your team’s Hotsauce.")
+                Text(today ? "See your next meeting and check off tasks due today. You can set up the keyboard separately." : "Dictate anywhere you type on this iPhone, written up by your team’s Hotsauce.")
             }
             Section {
-                TextField("hotsauce.example.com", text: $address)
-                    .keyboardType(.URL)
-                    .textContentType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.go)
-                    .onSubmit { Task { await connect() } }
+                if account.hasServer {
+                    LabeledContent("Server", value: account.server?.host ?? "")
+                } else {
+                    TextField("hotsauce.example.com", text: $address)
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.go)
+                        .onSubmit { Task { await connect() } }
+                }
                 Button {
                     Task { await connect() }
                 } label: {
                     if busy { ProgressView() } else { Text("Connect") }
                 }
-                .disabled(busy || address.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(busy || (!account.hasServer && address.trimmingCharacters(in: .whitespaces).isEmpty))
             } header: {
                 Text("Your Hotsauce address")
             } footer: {
-                Text("The address you open Hotsauce at in your browser. You’ll sign in there and allow this iPhone to dictate.")
+                Text(today ? "Sign in to your workspace and approve Today on this phone." : "The address you open Hotsauce at in your browser. You’ll sign in there and allow this iPhone to dictate.")
             }
             if let problem {
                 Section { Text(problem).foregroundStyle(.red) }
@@ -69,7 +90,7 @@ struct ConnectView: View {
     private func connect() async {
         guard !busy else { return }
         problem = nil
-        guard let server = Server.origin(address) else {
+        guard let server = account.hasServer ? account.server : Server.origin(address) else {
             problem = "That doesn’t look like a Hotsauce address. Try the one in your browser, like hotsauce.example.com."
             return
         }
@@ -90,13 +111,15 @@ struct ConnectView: View {
         let state = ConnectCallback.newState()
         do {
             let callback = try await webAuthenticationSession.authenticate(
-                using: Server.connectURL(server, state: state),
+                using: Server.connectURL(server, state: state, today: today),
                 callbackURLScheme: ConnectCallback.scheme,
                 preferredBrowserSession: .shared
             )
-            switch ConnectCallback.parse(callback, expecting: state) {
+            switch ConnectCallback.parse(callback, expecting: state, today: today) {
             case let .connected(token):
-                account.connect(server: server, product: health.product, key: token)
+                if !account.connect(server: server, product: health.product, key: token, today: today) {
+                    problem = "Couldn’t save the connection. Try again."
+                }
             case .declined:
                 problem = "Not connected. You can connect whenever you like."
             case nil:
@@ -163,9 +186,6 @@ struct ConnectedView: View {
                     Link(destination: WorkspaceAction.saveLink.url(on: server)) {
                         Label("Save link", systemImage: "link")
                     }
-                    Link(destination: WorkspaceAction.today.url(on: server)) {
-                        Label("Today", systemImage: "calendar")
-                    }
                 } header: {
                     Text("Workspace")
                 } footer: {
@@ -222,12 +242,12 @@ struct ConnectedView: View {
 
             Section {
                 LabeledContent("Server", value: account.server?.host ?? "")
-                Button("Disconnect", role: .destructive) {
+                Button("Disconnect Dictate", role: .destructive) {
                     listener.forgetAccount()
                     Task { await account.disconnect() }
                 }
             } footer: {
-                Text("Disconnecting removes this iPhone’s key. You can also disconnect it from Settings → Apps → iPhone dictation on the web.")
+                Text("Disconnecting removes only the dictation key. You can also disconnect it from Settings → Apps → iPhone dictation on the web.")
             }
         }
     }

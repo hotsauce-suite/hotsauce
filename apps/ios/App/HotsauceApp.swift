@@ -15,7 +15,7 @@ struct HotsauceApp: App {
             HomeView()
                 .environment(account)
                 .environment(listener)
-                .onChange(of: account.isConnected, initial: true) { _, connected in
+                .onChange(of: account.hasServer, initial: true) { _, connected in
                     UIApplication.shared.shortcutItems = connected ? [
                         shortcut(.voiceNote, "Voice note", "waveform"),
                         shortcut(.newTask, "New task", "checkmark.circle"),
@@ -28,6 +28,7 @@ struct HotsauceApp: App {
                 .onOpenURL { url in
                     // The keyboard opens hotsauce://dictate when the app isn't listening for it.
                     guard url.scheme == ConnectCallback.scheme, url.host == "dictate" else { return }
+                    account.tab = .dictate
                     if let key = account.key, let server = account.server {
                         listener.openedFromKeyboard = true
                         Task { await listener.start(server: server, key: key) }
@@ -42,8 +43,12 @@ struct HotsauceApp: App {
     }
 
     private func openShortcut() {
-        guard let action = shortcuts.take(active: phase == .active, connected: account.isConnected),
+        guard let action = shortcuts.take(active: phase == .active, connected: account.hasServer),
               let server = account.server else { return }
+        if action == .today {
+            account.tab = .today
+            return
+        }
         if action == .voiceNote {
             guard listener.canOpenVoiceNote else { return }
             if listener.status == .ready { listener.stop() }
