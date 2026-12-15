@@ -1,6 +1,7 @@
 import type { Authenticator, Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { ACCESS_PREFIX, type OAuthStore } from '../oauth/store.js'
+import { IPHONE_PREFIX, workspaceRequest } from './iphone.js'
 import { TOKEN_PREFIX, type TokenStore } from './store.js'
 
 const BEARER = /^Bearer\s+(\S+)\s*$/i
@@ -28,12 +29,23 @@ export class TokenAuth implements Authenticator {
   async authenticate(req: Request): Promise<Principal | null> {
     const token = BEARER.exec(req.headers.get('authorization') ?? '')?.[1]
     if (token?.startsWith(ACCESS_PREFIX)) return this.#connection(req, token)
-    if (token === undefined || !token.startsWith(TOKEN_PREFIX)) return this.#inner.authenticate(req)
+    if (token === undefined) return this.#inner.authenticate(req)
+    const iphone = token.startsWith(IPHONE_PREFIX)
+    if (iphone && !workspaceRequest(req.method, new URL(req.url).pathname)) return null
+    if (!iphone && !token.startsWith(TOKEN_PREFIX)) return this.#inner.authenticate(req)
     const owner = await this.#tokens.verify(token)
     if (!owner) return null
     const principal = await this.#inner.principalForUser(owner.userId)
     if (!principal) return null
-    return { ...principal, via: { kind: 'token', tokenId: owner.id, tokenName: owner.name } }
+    return {
+      ...principal,
+      via: {
+        kind: 'token',
+        tokenId: owner.id,
+        tokenName: owner.name,
+        ...(iphone ? { iphone: true } : {}),
+      },
+    }
   }
 
   /**

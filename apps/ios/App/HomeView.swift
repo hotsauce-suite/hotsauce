@@ -11,10 +11,10 @@ struct HomeView: View {
         TabView(selection: $account.tab) {
             NavigationStack {
                 Group {
-                    if let server = account.server, let key = account.todayKey {
+                    if let server = account.server, let key = account.workspaceKey ?? account.todayKey {
                         TodayView(client: TodayClient(server: server, key: key))
                     } else {
-                        ConnectView(today: true)
+                        ConnectView(today: false, workspace: true)
                     }
                 }
                 .navigationTitle("Today")
@@ -23,17 +23,27 @@ struct HomeView: View {
             .tag(Account.Tab.today)
 
             NavigationStack {
-                Group {
-                    if account.isConnected {
-                        ConnectedView()
-                    } else {
-                        ConnectView(today: false)
-                    }
-                }
-                .navigationTitle("Dictate")
-            }
-            .tabItem { Label("Dictate", systemImage: "mic") }
-            .tag(Account.Tab.dictate)
+                if let api = account.workspace { MeetingHistory(api: api) }
+                else { ConnectView(today: false, workspace: true).navigationTitle("Meetings") }
+            }.tabItem { Label("Meetings", systemImage: "person.2") }.tag(Account.Tab.meetings)
+            NavigationStack {
+                if let api = account.workspace { WorkspaceEntries(api: api, tasks: true) }
+                else { ConnectView(today: false, workspace: true).navigationTitle("Tasks") }
+            }.tabItem { Label("Tasks", systemImage: "checklist") }.tag(Account.Tab.tasks)
+            NavigationStack {
+                if let api = account.workspace { WorkspaceEntries(api: api, tasks: false) }
+                else { ConnectView(today: false, workspace: true).navigationTitle("Notes") }
+            }.tabItem { Label("Notes", systemImage: "note.text") }.tag(Account.Tab.notes)
+            NavigationStack { MoreView() }
+                .tabItem { Label("More", systemImage: "ellipsis") }.tag(Account.Tab.dictate)
+        }
+        .onChange(of: PushCenter.shared.destination, initial: true) { _, target in
+            guard let target else { return }
+            account.tab = target == "meetings" ? .meetings : .today
+            PushCenter.shared.destination = nil
+        }
+        .onChange(of: account.workspaceKey, initial: true) { _, _ in
+            if let api = account.workspace { PushCenter.shared.resume(api) }
         }
         .tint(Color(red: 0.66, green: 0.31, blue: 0.15))
         .onAppear {
@@ -47,6 +57,7 @@ struct HomeView: View {
 
 struct ConnectView: View {
     let today: Bool
+    var workspace = false
     @Environment(Account.self) private var account
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var address = ""
@@ -56,7 +67,7 @@ struct ConnectView: View {
     var body: some View {
         Form {
             Section {
-                Text(today ? "See your next meeting and check off tasks due today. You can set up the keyboard separately." : "Dictate anywhere you type on this iPhone, written up by your team’s Hotsauce.")
+                Text(workspace ? "Connect your workspace to see meetings, record in person, manage tasks and notes, and search your files." : today ? "See your next meeting and check off tasks due today. You can set up the keyboard separately." : "Dictate anywhere you type on this iPhone, written up by your team’s Hotsauce.")
             }
             Section {
                 if account.hasServer {
@@ -79,7 +90,7 @@ struct ConnectView: View {
             } header: {
                 Text("Your Hotsauce address")
             } footer: {
-                Text(today ? "Sign in to your workspace and approve Today on this phone." : "The address you open Hotsauce at in your browser. You’ll sign in there and allow this iPhone to dictate.")
+                Text(workspace ? "You’ll review access before connecting. Dictation and alerts are optional." : today ? "Sign in to your workspace and approve Today on this phone." : "The address you open Hotsauce at in your browser. You’ll sign in there and allow this iPhone to dictate.")
             }
             if let problem {
                 Section { Text(problem).foregroundStyle(.red) }
@@ -111,10 +122,18 @@ struct ConnectView: View {
         let state = ConnectCallback.newState()
         do {
             let callback = try await webAuthenticationSession.authenticate(
-                using: Server.connectURL(server, state: state, today: today),
+                using: workspace ? Server.connectURL(server, state: state).appending(queryItems: [URLQueryItem(name: "view", value: "workspace")]) : Server.connectURL(server, state: state, today: today),
                 callbackURLScheme: ConnectCallback.scheme,
                 preferredBrowserSession: .shared
             )
+            if workspace {
+                guard let key = WorkspaceClient.parse(callback, state: state),
+                      account.connect(server: server, product: health.product, key: key, today: false, workspace: true) else {
+                    problem = "Workspace wasn’t connected. Check that the server is up to date."
+                    return
+                }
+                return
+            }
             switch ConnectCallback.parse(callback, expecting: state, today: today) {
             case let .connected(token):
                 if !account.connect(server: server, product: health.product, key: token, today: today) {

@@ -75,3 +75,27 @@ describe('POST /api/desktop/ticket', () => {
     expect([401, 403]).toContain(res.status)
   })
 })
+
+describe('iPhone Workspace', () => {
+  it('requires approval and limits the grant until it is revoked', async () => {
+    const response = await post('/api/tokens/iphone', { 'x-hearth-dev-user': ALICE })
+    expect(response.status).toBe(201)
+    const { token } = (await response.json()) as { token: string }
+    const headers = { authorization: `Bearer ${token}` }
+    expect((await app.request('/api/tasks', { headers })).status).toBe(200)
+    expect(
+      (await post('/api/notes', headers, { title: 'From iPhone', body: 'Native' })).status,
+    ).toBe(201)
+    expect((await post('/api/tokens/iphone', headers)).status).toBe(401)
+    expect((await app.request('/api/tokens', { headers })).status).toBe(401)
+    expect((await post('/api/desktop/ticket', headers)).status).toBe(401)
+    expect(
+      (await post('/api/tokens/iphone/push', headers, { device: 'ab'.repeat(32), sandbox: true }))
+        .status,
+    ).toBe(400)
+    expect(
+      (await app.request('/api/tokens/iphone/self', { headers, method: 'DELETE' })).status,
+    ).toBe(204)
+    expect((await app.request('/api/tasks', { headers })).status).toBe(401)
+  })
+})

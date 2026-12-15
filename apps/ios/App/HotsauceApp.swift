@@ -1,5 +1,6 @@
 import HotsauceKit
 import SwiftUI
+import UserNotifications
 
 @main
 struct HotsauceApp: App {
@@ -45,6 +46,11 @@ struct HotsauceApp: App {
     private func openShortcut() {
         guard let action = shortcuts.take(active: phase == .active, connected: account.hasServer),
               let server = account.server else { return }
+        if action == .newTask && account.workspaceKey != nil {
+            account.newTask = true
+            account.tab = .tasks
+            return
+        }
         if action == .today {
             account.tab = .today
             return
@@ -59,6 +65,16 @@ struct HotsauceApp: App {
 
 @MainActor
 final class ShortcutDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = PushCenter.shared
+        return true
+    }
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        PushCenter.shared.receive(deviceToken)
+    }
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        PushCenter.shared.failed()
+    }
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         PendingShortcut.shared.pending = options.shortcutItem.flatMap { WorkspaceAction(rawValue: $0.type) }

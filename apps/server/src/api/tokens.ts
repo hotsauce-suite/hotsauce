@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { HotsauceError } from '../errors.js'
+import { appleConfigured } from '../meetings/reminders/apple.js'
 import { MAX_TOKEN_NAME } from '../tokens/index.js'
 import type { AppDeps, AppEnv } from './env.js'
 import { valid } from './validate.js'
@@ -9,10 +10,52 @@ import { valid } from './validate.js'
  * The member's personal access tokens (ARCHITECTURE §8.1). Signed-in sessions only: a token can't
  * list, mint or revoke tokens, so a leaked one can't make more of itself.
  */
-export function tokenRoutes(deps: Pick<AppDeps, 'tokens'>) {
+export function tokenRoutes(deps: Pick<AppDeps, 'tokens' | 'meetings' | 'config'>) {
   const { tokens } = deps
   return new Hono<AppEnv>()
     .basePath('/tokens')
+    .post('/iphone', async (c) => {
+      const principal = sessionOnly(c.get('principal'))
+      c.header('Cache-Control', 'no-store')
+      return c.json(await tokens.create(principal, 'iPhone Workspace', true), 201)
+    })
+    .delete('/iphone/self', async (c) => {
+      const p = c.get('principal')
+      if (!p.via?.iphone) throw new HotsauceError('forbidden', 'Requires this iPhone')
+      await tokens.revoke(p, p.via.tokenId)
+      await deps.meetings.reminderStore.removePhone(p.userId, p.via.tokenId)
+      return c.body(null, 204)
+    })
+    .delete('/iphone/push', async (c) => {
+      const p = c.get('principal')
+      if (!p.via?.iphone) throw new HotsauceError('forbidden', 'Requires this iPhone')
+      await deps.meetings.reminderStore.removePhone(p.userId, p.via.tokenId)
+      return c.body(null, 204)
+    })
+    .post(
+      '/iphone/push',
+      valid(
+        'json',
+        z.object({ device: z.string().regex(/^[0-9a-f]{32,512}$/), sandbox: z.boolean() }),
+      ),
+      async (c) => {
+        const p = c.get('principal')
+        if (!p.via?.iphone) throw new HotsauceError('forbidden', 'Requires this iPhone')
+        if (!appleConfigured(deps.config) || !deps.meetings.pushSender)
+          throw new HotsauceError('bad_request', 'Apple notifications are not configured')
+        const { device, sandbox } = c.req.valid('json')
+        await deps.meetings.reminderStore.removePhone(p.userId, p.via.tokenId)
+        await deps.meetings.reminderStore.subscribe(
+          p,
+          {
+            endpoint: `apns://${sandbox ? 'sandbox' : 'production'}/${device}`,
+            keys: { auth: p.via.tokenId, p256dh: p.userId },
+          },
+          'ios',
+        )
+        return c.body(null, 204)
+      },
+    )
     .get('/', async (c) => c.json(await tokens.list(sessionOnly(c.get('principal')))))
     .post(
       '/',

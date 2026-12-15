@@ -227,6 +227,10 @@ export const ConfigSchema = z
       ),
     // Web push for meeting reminders (PRD §6.1); reminders are off without both keys.
     // Generate a pair with `npx web-push generate-vapid-keys`.
+    APNS_KEY_ID: z.string().optional(),
+    APNS_TEAM_ID: z.string().optional(),
+    APNS_PRIVATE_KEY: z.string().optional(),
+    APNS_TOPIC: z.string().optional(),
     VAPID_PUBLIC_KEY: z.string().optional(),
     VAPID_PRIVATE_KEY: z.string().optional(),
     VAPID_SUBJECT: z.string().optional(),

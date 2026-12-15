@@ -34,7 +34,8 @@ final class Listener {
     private(set) var recent: [History.Entry] = []
     private var ticks = 0
     private(set) var starting = false
-    var canOpenVoiceNote: Bool { !starting && (status == .off || status == .ready) }
+    var meetingActive = false
+    var canOpenVoiceNote: Bool { !meetingActive && !starting && (status == .off || status == .ready) }
     private var recordingSince = Date()
     private let engine = AVAudioEngine()
     private let recorder = Recorder()
@@ -105,6 +106,7 @@ final class Listener {
 
     /// Starts listening for the keyboard. Must run while the app is in front.
     func start(server: URL, key: String) async {
+        guard !meetingActive else { return }
         client = TranscribeClient(server: server, key: key)
         // The keyboard's link and the Start button can both start it at once.
         guard status == .off, !starting else { publish(); return }

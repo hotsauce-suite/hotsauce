@@ -87,7 +87,9 @@ struct TodayView: View {
             Menu {
                 Text(account.server?.host ?? "")
                 Button("Refresh") { Task { await update() } }
-                Button("Disconnect Today", role: .destructive) { confirmDisconnect = true }
+                if account.workspaceKey == nil {
+                    Button("Disconnect Today", role: .destructive) { confirmDisconnect = true }
+                } else { Button("Workspace settings") { account.tab = .dictate } }
             } label: { Label("Today settings", systemImage: "ellipsis.circle") }
             .disabled(loading)
         }
@@ -121,7 +123,8 @@ struct TodayView: View {
             }
             day = try await client.load()
         } catch TodayClient.Failure.disconnected {
-            account.forget(today: true)
+            if account.workspaceKey != nil { await account.leaveWorkspace() }
+            else { account.forget(today: true) }
         } catch {
             if Task.isCancelled { return }
             problem = saved ? "Task completed. Refresh to see the updated list." :

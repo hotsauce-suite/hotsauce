@@ -6,6 +6,7 @@ import type { Principal } from '../auth/index.js'
 import { hash, randomToken } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { KeyedMutex } from '../git/mutex.js'
+import { IPHONE_PREFIX } from './iphone.js'
 
 /** Every access token starts with this, so a request can tell a token from a Clerk session. */
 export const TOKEN_PREFIX = 'hth_'
@@ -76,12 +77,16 @@ export class TokenStore {
   }
 
   /** Mints a token for the member; the returned `token` is the only time it is ever seen. */
-  async create(principal: Principal, rawName: string): Promise<TokenSummary & { token: string }> {
+  async create(
+    principal: Principal,
+    rawName: string,
+    iphone = false,
+  ): Promise<TokenSummary & { token: string }> {
     const name = rawName.replace(/\s+/g, ' ').trim()
     if (name === '' || name.length > MAX_TOKEN_NAME) {
       throw new HotsauceError('bad_request', `A token name is 1 to ${MAX_TOKEN_NAME} characters`)
     }
-    const token = mintToken()
+    const token = iphone ? IPHONE_PREFIX + randomToken(32) : mintToken()
     let created: StoredToken | null = null
     await this.#update((s) => {
       const mine = s.tokens.filter((t) => t.userId === principal.userId)
@@ -120,7 +125,7 @@ export class TokenStore {
 
   /** The token's owner, or null for a token that is unknown or revoked. Records the use. */
   async verify(token: string): Promise<TokenOwner | null> {
-    if (!token.startsWith(TOKEN_PREFIX)) return null
+    if (!token.startsWith(TOKEN_PREFIX) && !token.startsWith(IPHONE_PREFIX)) return null
     const hash = hashToken(token)
     let state: State
     try {
