@@ -1,4 +1,5 @@
 import type { Invitation } from '@hotsauce/format'
+import { useRef, useState } from 'react'
 
 export const designs = {
   garden: ['Garden', '#fff6df', '#294c36', '#c94327'],
@@ -84,6 +85,87 @@ function flower() {
   )
 }
 
+// Relative luminance (sRGB). Keep the theme ink when it still has 4.5:1 contrast.
+function luminance(hex: string) {
+  const linear = (i: number) => {
+    const x = Number.parseInt(hex.slice(i, i + 2), 16) / 255
+    return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5)
+}
+
+export function cardStyle(event: Invitation) {
+  const [, paper, ink, highlight] = designs[event.theme]
+  const backgroundColor = event.background ?? paper
+  const light = luminance(backgroundColor)
+  const contrast = (hex: string) => {
+    const other = luminance(hex)
+    return (Math.max(light, other) + 0.05) / (Math.min(light, other) + 0.05)
+  }
+  const color = contrast(ink) >= 4.5 ? ink : light > 0.179 ? '#000000' : '#ffffff'
+  const accent = event.background && contrast(highlight) < 3 ? color : highlight
+  const texture = {
+    dots: `radial-gradient(${accent}30 1px, transparent 1.5px) 0 0 / 15px 15px`,
+    stripes: `repeating-linear-gradient(135deg, ${accent}0d 0 7px, transparent 7px 17px)`,
+    wash: `linear-gradient(150deg, ${accent}24, transparent 45%, transparent 65%, ${accent}18)`,
+  }
+  return {
+    color,
+    accent,
+    background: event.pattern ? `${texture[event.pattern]} ${backgroundColor}` : backgroundColor,
+  }
+}
+
+function Picture({ event, src }: { event: Invitation; src: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const gif = src.startsWith('data:image/gif;')
+  const [paused, setPaused] = useState(
+    () => gif && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+  const backdrop = event.layout === 'background'
+  const size = backdrop
+    ? 'absolute inset-0 h-full w-full object-cover opacity-20'
+    : event.layout === 'banner'
+      ? 'aspect-[2/1] w-full rounded-lg object-cover'
+      : 'mx-auto max-h-64 max-w-full object-contain'
+  return (
+    <>
+      <div className={backdrop ? 'pointer-events-none absolute inset-0 -z-10' : 'w-full'}>
+        <img
+          src={src}
+          alt={event.alt ?? ''}
+          className={gif && paused ? 'hidden' : size}
+          onLoad={(e) => {
+            const target = canvas.current
+            if (!target) return
+            const img = e.currentTarget
+            const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight))
+            target.width = Math.max(1, Math.round(img.naturalWidth * scale))
+            target.height = Math.max(1, Math.round(img.naturalHeight * scale))
+            target.getContext('2d')?.drawImage(img, 0, 0, target.width, target.height)
+          }}
+        />
+        {gif && (
+          <canvas
+            ref={canvas}
+            aria-label={event.alt || undefined}
+            className={paused ? size : 'hidden'}
+          />
+        )}
+      </div>
+      {gif && (
+        <button
+          type="button"
+          className="rounded-full border px-3 py-1 font-sans text-xs"
+          onClick={() => setPaused(!paused)}
+        >
+          {paused ? 'Play GIF' : 'Pause GIF'}
+        </button>
+      )}
+    </>
+  )
+}
+
 export function InvitationCard({
   event,
   title,
@@ -93,7 +175,7 @@ export function InvitationCard({
   title: string
   description: string
 }) {
-  const [, background, color, accent] = designs[event.theme]
+  const { background, color, accent } = cardStyle(event)
   const when = new Date(`${event.date}T${event.time}Z`)
   const format = (options: Intl.DateTimeFormatOptions) =>
     when.toLocaleString('en-US', { ...options, timeZone: 'UTC' })
@@ -107,11 +189,19 @@ export function InvitationCard({
         outlineOffset: '-12px',
         fontFamily: 'Georgia, serif',
       }}
-      className="mx-auto flex min-h-[460px] w-full max-w-[470px] flex-col items-center justify-center gap-5 rounded-sm px-8 py-12 text-center shadow-xl [overflow-wrap:anywhere]"
+      className="relative isolate mx-auto flex min-h-[460px] w-full max-w-[470px] flex-col items-center justify-center gap-5 rounded-sm px-8 py-12 text-center shadow-xl [overflow-wrap:anywhere]"
     >
-      <div style={{ color: accent }}>
-        <Ornament theme={event.theme} />
-      </div>
+      {event.image ? (
+        <Picture
+          key={event.image.startsWith('data:image/gif;') ? 'gif' : 'photo'}
+          event={event}
+          src={event.image}
+        />
+      ) : (
+        <div style={{ color: accent }}>
+          <Ornament theme={event.theme} />
+        </div>
+      )}
       <p className="font-sans text-[11px] font-semibold uppercase tracking-[.24em]">
         You’re invited
       </p>
