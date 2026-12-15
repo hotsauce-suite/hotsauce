@@ -63,9 +63,16 @@ async function main(): Promise<void> {
     )
     // On a host whose disk doesn't survive a restart, the store must hold the new copies before
     // anyone drops the old key.
-    await mirror
-      ?.sync()
-      .catch((err: unknown) => console.error(`state mirror: ${(err as Error).message}`))
+    const stored = mirror
+      ? await mirror.sync().catch((err: unknown) => {
+          console.error(`state mirror: ${(err as Error).message}`)
+          return false
+        })
+      : true
+    if (!stored) {
+      resealWarnings++
+      console.error('The state store has not saved the newly sealed files yet.')
+    }
   }
   if (keyOpts.previousMasterKeys?.length) {
     console.log(
