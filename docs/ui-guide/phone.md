@@ -20,7 +20,7 @@ Once you’ve opened Hotsauce on the phone, it opens with no signal too, as you.
 
 ## Home Screen shortcuts
 
-The installed web app offers Voice note, New task, Save link, Ask and Ramble. In the Android app, hold the icon for Voice note, New task, Save link or Change server. On iPhone, connect once, then hold the Hotsauce icon or use Workspace to open Voice note, New task, Save link or Today in your browser. Opening the app leaves the microphone off until you tap Start or use the keyboard mic. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.
+The installed web app offers Voice note, New task, Save link, Ask and Ramble. In the Android app, hold the icon for Voice note, New task, Save link or Change server. In the native iPhone app, connect Today to see your next meeting, join a call or tap a task to complete it. Pull down to refresh. The menu lets you disconnect Today. Dictate connects separately. Hold the app icon for Today in the app or Voice note, New task and Save link in your browser. Opening the app leaves the microphone off until you tap Start or use the keyboard mic. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.
 
 1. Android: press and hold the Hotsauce icon; drag one onto the Home Screen to keep it.
 2. iPhone: open Settings → [Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.

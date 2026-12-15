@@ -25,8 +25,8 @@ export default function PhoneConnectRoute() {
   const location = useLocation()
   const params = new URLSearchParams(location.search)
   const state = params.get('state')
-  // The iPhone app connects for dictation (docs/PLAN-iphone-dictation.md I1); Android for widgets.
   const ios = phoneAppFrom(params.get('app')) === 'ios'
+  const today = ios && params.get('view') === 'today'
   const [email, setEmail] = useState<string | null>(null)
   const [phase, setPhase] = useState<'confirm' | 'working' | 'done'>('confirm')
   const [link, setLink] = useState<string | null>(null)
@@ -58,9 +58,11 @@ export default function PhoneConnectRoute() {
     setPhase('working')
     setError(null)
     try {
-      const { token } = ios
-        ? await dictationApi.connectIphone('iPhone')
-        : await dictationApi.connectPhone('Android phone')
+      const { token } = today
+        ? await dictationApi.connectPhone('iPhone Today')
+        : ios
+          ? await dictationApi.connectIphone('iPhone')
+          : await dictationApi.connectPhone('Android phone')
       const callback = ios ? iosCallback(state, token) : phoneCallback(state, token)
       setLink(callback)
       setPhase('done')
@@ -75,9 +77,11 @@ export default function PhoneConnectRoute() {
     return (
       <DesktopPage title="Phone connected">
         <p className="text-ink-soft">
-          {ios
-            ? `Back in the ${product()} app, turn on its keyboard to dictate anywhere.`
-            : `Your widgets will fill in shortly. Long-press your home screen, tap Widgets and find ${product()} to add one.`}
+          {today
+            ? 'Return to Today on your iPhone.'
+            : ios
+              ? `Back in the ${product()} app, turn on its keyboard to dictate anywhere.`
+              : `Your widgets will fill in shortly. Long-press your home screen, tap Widgets and find ${product()} to add one.`}
         </p>
         {link ? (
           <a
@@ -93,10 +97,27 @@ export default function PhoneConnectRoute() {
 
   return (
     <DesktopPage
-      title={ios ? `Let this iPhone dictate?` : `Show ${product()} on your home screen?`}
+      title={
+        today
+          ? 'Show Today on this iPhone?'
+          : ios
+            ? `Let this iPhone dictate?`
+            : `Show ${product()} on your home screen?`
+      }
     >
       <p className="text-ink-soft">
-        {ios ? (
+        {today ? (
+          <>
+            Let this iPhone show your next meeting, due tasks and weather
+            {email ? (
+              <>
+                {' '}
+                for <strong>{email}</strong>
+              </>
+            ) : null}
+            , and mark tasks complete. This does not enable dictation.
+          </>
+        ) : ios ? (
           <>
             The {product()} keyboard on this iPhone will turn what you say into clean text, with
             your word lists
@@ -136,9 +157,11 @@ export default function PhoneConnectRoute() {
         </p>
       ) : null}
       <p className="mt-4 text-sm text-ink-faint">
-        {ios
-          ? 'It can only dictate. You can disconnect it any time from the app or Settings → Apps.'
-          : 'The widgets can only read this summary. You can disconnect the phone any time from the app.'}
+        {today
+          ? 'Disconnect Today any time from the iPhone app.'
+          : ios
+            ? 'It can only dictate. You can disconnect it any time from the app or Settings → Apps.'
+            : 'The widgets can only read this summary. You can disconnect the phone any time from the app.'}
       </p>
     </DesktopPage>
   )

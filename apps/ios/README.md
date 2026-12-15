@@ -1,5 +1,7 @@
 # Hotsauce for iPhone
 
+Today opens natively. Connect it to see the next meeting and up to eight due tasks, join a meeting or complete a task. It uses the same limited phone key as Android widgets. Dictate is optional and uses a separate key. Disconnect both tabs to switch servers.
+
 The Hotsauce iPhone app and its keyboard, **Hotsauce Dictate** (docs/PLAN-iphone-dictation.md,
 slice 2). The keyboard's mic key types what you say at the cursor. An iPhone keyboard can't use the
 microphone, so the app listens for it in the background and sends the recording to your Hotsauce

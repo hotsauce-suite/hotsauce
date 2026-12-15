@@ -33,6 +33,24 @@ function renderAt(path: string, auth: Partial<AuthState>) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('/phone/connect', () => {
+  it('connects native Today with a phone key only after consent', async () => {
+    const made: unknown[] = []
+    server.use(
+      http.post('/api/dictation/devices', async ({ request }) => {
+        made.push(await request.json())
+        return HttpResponse.json({ token: 'hpt_today' })
+      }),
+    )
+    renderAt(`/phone/connect?app=ios&view=today&state=${STATE}`, {})
+    expect(await screen.findByText(TEST_USER)).toBeInTheDocument()
+    expect(screen.getByText(/mark tasks complete/)).toBeInTheDocument()
+    expect(made).toEqual([])
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Allow' }))
+    const back = await screen.findByRole('link', { name: `Back to ${product()}` })
+    expect(back).toHaveAttribute('href', `hotsauce://connect?state=${STATE}&token=hpt_today`)
+    expect(made).toEqual([{ name: 'iPhone Today', kind: 'phone' }])
+  })
+
   it('R5: asks first, then makes a phone device and hands its token back to the app', async () => {
     const made: unknown[] = []
     server.use(

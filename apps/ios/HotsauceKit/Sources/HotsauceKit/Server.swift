@@ -46,9 +46,10 @@ public enum Server {
     }
 
     /// The page that connects this iPhone: the member signs in there and approves.
-    public static func connectURL(_ server: URL, state: String) -> URL {
+    public static func connectURL(_ server: URL, state: String, today: Bool = false) -> URL {
         var components = URLComponents(url: server.appendingPathComponent("phone/connect"), resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "app", value: "ios"), URLQueryItem(name: "state", value: state)]
+        if today { components.queryItems?.append(URLQueryItem(name: "view", value: "today")) }
         return components.url!
     }
 }
