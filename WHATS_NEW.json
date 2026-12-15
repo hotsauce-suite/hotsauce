@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.110.0",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Open Network in People to find contacts by recent activity, meeting topics and possible introductions. Ask AI turns a question into filters."
+        },
+        {
+          "text": "People picks up job titles, locations, companies and LinkedIn links from About."
+        },
+        {
+          "text": "Sync recent Gmail contacts privately and review individual contacts before adding them to the team."
+        }
+      ]
+    },
+    {
       "version": "0.109.0",
       "date": "2026-12-15",
       "notes": [
