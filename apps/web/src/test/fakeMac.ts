@@ -173,7 +173,7 @@ export function defaultMacSettings(): MacSettings {
     menuBarIconHidden: false,
     historyDays: 30,
     quietAudio: 'off',
-    keepMicReady: true,
+    keepMicReady: false,
     needsYouCount: true,
     modes: ['clean', 'literal', 'voice'],
     mouseButton: 'off',
