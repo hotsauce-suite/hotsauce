@@ -37,6 +37,7 @@ final class MeetingCapture {
     private var sender: Task<Void,Error>?
     private var feed: AudioFeed?
     private var activeAudio = false
+    private var dismissed = false
     private struct Session: Decodable { let id: String }
     private struct Message: Decodable {
         struct Segment: Decodable { let text: String; let final: Bool }
@@ -76,7 +77,7 @@ final class MeetingCapture {
             ws.resume()
             try await ws.send(.string(api.socketAuth()))
             guard try await receive(ws).type == "ready",
-                  UIApplication.shared.applicationState == .active else { throw URLError(.cannotConnectToHost) }
+                  !dismissed, UIApplication.shared.applicationState == .active else { throw URLError(.cannotConnectToHost) }
             let audio = AVAudioSession.sharedInstance()
             try audio.setCategory(.record, mode: .default, options: [.allowBluetooth])
             try audio.setActive(true)
@@ -84,14 +85,14 @@ final class MeetingCapture {
             let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
             guard format.channelCount > 0 && format.sampleRate > 0 else { throw URLError(.cannotDecodeContentData) }
-            let (stream, pipe) = AsyncThrowingStream<Data, Error>.makeStream(bufferingPolicy: .bufferingOldest(100))
+            let (stream, pipe) = AsyncThrowingStream<Data, Error>.makeStream(of: Data.self, throwing: Error.self, bufferingPolicy: .bufferingOldest(100))
             let source = AudioFeed(rate: format.sampleRate, queue: pipe)
             feed = source
             input.installTap(onBus: 0, bufferSize: 2048, format: format, block: source.tap())
             try engine.start()
             started = Date()
             phase = .recording
-            sender = Task {
+            sender = Task<Void, Error> {
                 do {
                     for try await frame in stream { try await ws.send(.data(frame)) }
                 } catch {
@@ -125,6 +126,11 @@ final class MeetingCapture {
         }
     }
 
+    func disappear(api: WorkspaceClient, listener: Listener) {
+        dismissed = true
+        if phase == .recording { Task { await finish(api: api, listener: listener) } }
+    }
+
     func finish(api: WorkspaceClient, listener: Listener) async {
         guard let id = sessionID, phase != .saving, phase != .saved else { return }
         phase = .saving
@@ -139,7 +145,14 @@ final class MeetingCapture {
         listener.meetingActive = false
         do {
             try await sender?.value
-            try await socket?.sendPing()
+            if let socket {
+                try await withCheckedThrowingContinuation { (result: CheckedContinuation<Void, Error>) in
+                    socket.sendPing { error in
+                        if let error { result.resume(throwing: error) }
+                        else { result.resume() }
+                    }
+                }
+            }
         } catch { problem = "Some audio may be missing. Review the saved transcript." }
         observer?.cancel()
         socket?.cancel(with: .normalClosure, reason: nil)
@@ -199,6 +212,7 @@ struct CaptureView: View {
         }
         .interactiveDismissDisabled(locked)
         .onAppear { title = event?.title ?? "" }
+        .onDisappear { capture.disappear(api: api, listener: listener) }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
             if capture.phase == .recording { stop() }
         }

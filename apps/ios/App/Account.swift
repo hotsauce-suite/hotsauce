@@ -28,6 +28,13 @@ final class Account {
     init() {
         server = defaults.string(forKey: "server").flatMap(URL.init(string:))
         product = defaults.string(forKey: "product") ?? "Hotsauce"
+        // Keychain items can survive a reinstall. Never carry one to a newly typed origin.
+        guard server != nil else {
+            Keychain.delete()
+            Keychain.delete(today: true)
+            Keychain.delete(workspace: true)
+            return
+        }
         key = Keychain.read()
         todayKey = Keychain.read(today: true)
         workspaceKey = Keychain.read(workspace: true)

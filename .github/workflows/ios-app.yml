@@ -43,7 +43,7 @@ jobs:
         run: |
           xcodebuild -project Hotsauce.xcodeproj -scheme Hotsauce -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO build | tail -n 40
+            CODE_SIGNING_ALLOWED=NO build | grep -E "warning:|error:|BUILD (FAILED|SUCCEEDED)"
           test "${PIPESTATUS[0]}" -eq 0
 
   testflight:

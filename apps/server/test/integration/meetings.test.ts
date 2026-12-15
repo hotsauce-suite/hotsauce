@@ -501,6 +501,31 @@ describe('speakers on the call', () => {
 })
 
 describe('a meeting from capture to chat', () => {
+  it('records one iPhone microphone track with a separate revocable workspace grant', async () => {
+    const { token } = await api('POST', '/api/tokens/iphone', { status: 201 })
+    const headers = { authorization: `Bearer ${token}` }
+    const { id } = await api('POST', '/api/meetings/sessions', {
+      headers,
+      json: { title: 'In person', tz: 'UTC' },
+    })
+    const socket = await MeetingSocket.open(id)
+    socket.ws.send(JSON.stringify({ type: 'auth', token }))
+    await vi.waitFor(() => expect(socket.ready).toBeDefined())
+    socket.sendAudio(1, ['me'])
+    await vi.waitFor(() => expect(socket.finals()).toHaveLength(1))
+    const saved = await api('POST', `/api/meetings/sessions/${id}/stop`, { headers, json: {} })
+    const file = await api(
+      'GET',
+      `/api/spaces/${saved.space}/file?path=${encodeURIComponent(saved.transcriptPath)}`,
+      { headers },
+    )
+    expect(file.content).toContain('me segment 1')
+    await api('DELETE', '/api/tokens/iphone/self', { headers, status: 204 })
+    const denied = await MeetingSocket.open(id)
+    denied.ws.send(JSON.stringify({ type: 'auth', token }))
+    expect((await denied.closed).code).toBe(WS_UNAUTHORIZED)
+  })
+
   it('records over a WebSocket, commits the files, enhances, refuses to clobber edits, and answers', async () => {
     // Capture.
     const session = await createSession()

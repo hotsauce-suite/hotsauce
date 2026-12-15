@@ -12,7 +12,7 @@ struct HomeView: View {
             NavigationStack {
                 Group {
                     if let server = account.server, let key = account.workspaceKey ?? account.todayKey {
-                        TodayView(client: TodayClient(server: server, key: key))
+                        TodayView(client: TodayClient(server: server, key: key)).id(account.workspaceKey != nil)
                     } else {
                         ConnectView(today: false, workspace: true)
                     }
