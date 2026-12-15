@@ -15,9 +15,9 @@ public enum WarmMic {
     /// UserDefaults key for Settings → This Mac → "Keep the mic ready for Bluetooth headsets".
     public static let key = "keepMicReady"
 
-    /// On unless the member turned it off.
+    /// Opt in to avoid keeping headphones in call mode by default.
     public static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: key) as? Bool ?? true
+        defaults.object(forKey: key) as? Bool ?? false
     }
 
     public static func set(_ on: Bool, in defaults: UserDefaults = .standard) {
