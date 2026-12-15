@@ -1,11 +1,12 @@
 import type { Invitation } from '@hotsauce/format'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { type FormSummary, type FormView, formsApi } from '../../api/forms'
 import { useLoad } from '../../hooks/useLoad'
 import { useSession } from '../../state/session'
 import { primaryButton, secondaryButton } from '../meetings/components/common'
 import { designs, InvitationCard } from './InvitationCard'
+import { invitationImage } from './invitationImage'
 
 const fresh: Invitation = {
   theme: 'garden',
@@ -34,7 +35,23 @@ export default function Invites() {
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const preview = useRef<HTMLDivElement>(null)
+  const [imageError, setImageError] = useState('')
+  async function addImage(file: File) {
+    setBusy(true)
+    setImageError('')
+    try {
+      const image = await invitationImage(file)
+      setEvent({ ...event, image, alt: undefined })
+      setDirty(true)
+    } catch (err) {
+      setImageError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
   function show(next: FormView | null) {
+    setImageError('')
     setForm(next)
     setTitle(next?.title ?? '')
     setDescription(next?.description ?? '')
@@ -167,6 +184,7 @@ export default function Invites() {
         )}
         <div className="grid gap-6 lg:grid-cols-[2fr_3fr]">
           <form
+            className="min-w-0"
             onChange={() => setDirty(true)}
             onSubmit={(e) => {
               e.preventDefault()
@@ -187,7 +205,7 @@ export default function Invites() {
                       className="rounded-lg py-4 font-serif text-sm italic aria-pressed:ring-2 aria-pressed:ring-ink aria-pressed:ring-offset-2"
                       onClick={() => {
                         setDirty(true)
-                        setEvent({ ...event, theme })
+                        setEvent({ ...event, theme, background: undefined, pattern: undefined })
                       }}
                     >
                       {label}
@@ -195,6 +213,111 @@ export default function Invites() {
                   )
                 })}
               </div>
+              <div className="grid grid-cols-2 items-end gap-3">
+                <label>
+                  Background
+                  <input
+                    type="color"
+                    className="mt-1 block h-10 w-full cursor-pointer rounded-lg border border-ash-strong bg-paper p-1"
+                    value={event.background ?? designs[event.theme][1]}
+                    onChange={(e) => setEvent({ ...event, background: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Pattern
+                  <select
+                    className={field}
+                    value={event.pattern ?? ''}
+                    onChange={(e) =>
+                      setEvent({
+                        ...event,
+                        pattern: (e.target.value || undefined) as Invitation['pattern'],
+                      })
+                    }
+                  >
+                    <option value="">Solid</option>
+                    <option value="wash">Gradient</option>
+                    <option value="dots">Dots</option>
+                    <option value="stripes">Stripes</option>
+                  </select>
+                </label>
+              </div>
+              <div className="grid gap-3 rounded-xl border border-ash p-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label
+                    className={`${secondaryButton} cursor-pointer focus-within:ring-2 focus-within:ring-ink`}
+                  >
+                    {event.image ? 'Replace image' : 'Add photo or GIF'}
+                    <input
+                      type="file"
+                      className="sr-only"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      onChange={(e) => {
+                        e.stopPropagation()
+                        const file = e.target.files?.[0]
+                        e.target.value = ''
+                        if (file) void addImage(file)
+                      }}
+                    />
+                  </label>
+                  {event.image && (
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() => {
+                        setEvent({ ...event, image: undefined, layout: undefined, alt: undefined })
+                        setDirty(true)
+                        setImageError('')
+                      }}
+                    >
+                      Remove image
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs font-normal text-ink-soft">
+                  JPEG, PNG or WebP up to 20 MB · GIF up to 3 MB
+                </p>
+                {imageError && (
+                  <p role="alert" className="rounded-lg bg-ember-wash p-2">
+                    {imageError}
+                  </p>
+                )}
+                {event.image && (
+                  <>
+                    <label>
+                      Image layout
+                      <select
+                        className={field}
+                        value={event.layout ?? 'fit'}
+                        onChange={(e) =>
+                          setEvent({ ...event, layout: e.target.value as Invitation['layout'] })
+                        }
+                      >
+                        <option value="fit">Full image</option>
+                        <option value="banner">Cropped banner</option>
+                        <option value="background">Card background</option>
+                      </select>
+                    </label>
+                    <label>
+                      Image description (optional)
+                      <input
+                        className={field}
+                        maxLength={200}
+                        value={event.alt ?? ''}
+                        onChange={(e) => setEvent({ ...event, alt: e.target.value })}
+                        placeholder="Describe the image for screen readers"
+                      />
+                    </label>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                className="justify-self-start underline lg:hidden"
+                onClick={() => preview.current?.scrollIntoView({ block: 'start' })}
+              >
+                Preview card
+              </button>
               <label>
                 Event name
                 <input
@@ -302,7 +425,10 @@ export default function Invites() {
               </button>
             </fieldset>
           </form>
-          <div className="flex items-center justify-center rounded-2xl bg-[#ded9ce] px-3 py-8 sm:p-10">
+          <div
+            ref={preview}
+            className="flex min-w-0 items-center justify-center self-start rounded-2xl bg-[#ded9ce] px-3 py-8 sm:p-10 lg:sticky lg:top-4"
+          >
             <InvitationCard event={event} title={title} description={description} />
           </div>
         </div>

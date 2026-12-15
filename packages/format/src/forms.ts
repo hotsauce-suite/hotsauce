@@ -79,7 +79,44 @@ export type Question = z.infer<typeof Question>
 export const FORM_ACCESS = ['team', 'public'] as const
 export type FormAccess = (typeof FORM_ACCESS)[number]
 
+// A single local raster image. Never let a guest's browser contact an external image host.
+export const MAX_INVITATION_IMAGE_BYTES = 3 * 1024 * 1024
+export const InvitationImage = z.string().refine((src) => {
+  if (src.length > (MAX_INVITATION_IMAGE_BYTES * 4) / 3 + 32) return false
+  const header = /^data:image\/(jpeg|png|gif|webp);base64,/.exec(src)
+  if (!header) return false
+  const data = src.slice(header[0].length)
+  if (
+    data.length < 20 ||
+    data.length % 4 ||
+    data.length > (MAX_INVITATION_IMAGE_BYTES * 4) / 3 ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(data)
+  )
+    return false
+  const magic = atob(data.slice(0, 16))
+  switch (header[1]) {
+    case 'jpeg':
+      return magic.startsWith('\xff\xd8\xff')
+    case 'png':
+      return magic.startsWith('\x89PNG\r\n\x1a\n')
+    case 'gif':
+      return magic.startsWith('GIF87a') || magic.startsWith('GIF89a')
+    case 'webp':
+      return magic.startsWith('RIFF') && magic.endsWith('WEBP')
+    default:
+      return false
+  }
+}, 'Choose a JPEG, PNG, WebP or GIF up to 3 MB.')
+
 export const Invitation = z.object({
+  background: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+  pattern: z.enum(['dots', 'stripes', 'wash']).optional(),
+  image: InvitationImage.optional(),
+  layout: z.enum(['fit', 'banner', 'background']).optional(),
+  alt: z.string().trim().max(200).optional(),
   theme: z.enum(['garden', 'midnight', 'citrus', 'ribbon']),
   host: z.string().trim().min(1).max(100),
   venue: z.string().trim().min(1).max(240),
@@ -94,7 +131,12 @@ export const FormFrontmatter = z.looseObject({
   id: z.string().regex(ULID),
   type: z.literal('form'),
   title: z.string().trim().min(1).max(200),
-  invitation: Invitation.optional(),
+  // Keep image bytes out of the searchable form and list responses.
+  invitation: Invitation.omit({ image: true }).optional(),
+  invitationImage: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   description: z.string().max(5000).default(''),
   questions: z.array(Question).max(MAX_QUESTIONS).default([]),
   /** Who may answer: signed-in members, or anyone with the link. */

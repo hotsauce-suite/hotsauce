@@ -619,6 +619,11 @@ describe('chat rooms (R13)', () => {
 it('keeps a public invitation and its private replies through edits', async () => {
   const invitation = {
     theme: 'garden',
+    background: '#3b1e66',
+    pattern: 'dots',
+    layout: 'banner',
+    image: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+    alt: 'Party lights',
     date: '2031-06-01',
     time: '18:30',
     zone: 'America/New_York',
@@ -639,6 +644,9 @@ it('keeps a public invitation and its private replies through edits', async () =
   })
   const form = await api('POST', '/api/forms', { json: input })
   expect(form).toMatchObject({ invitation, publicRepliesConfigured: true, access: 'public' })
+  expect(JSON.stringify(await api('GET', '/api/forms'))).not.toContain(invitation.image)
+  const imagePath = `forms/${form.id}/invitation.data`
+  expect((await services.git.readFile('team', imagePath)).content).toBe(invitation.image)
   const path = `/api${new URL(form.url).pathname.replace('/f/', '/form/')}`
   const answers = { name: 'Sam', reply: 'Yes', party: '3', note: 'Private message' }
   await api('POST', path, { as: null, json: { token: DEV_TURNSTILE_TOKEN, answers } })
@@ -648,7 +656,18 @@ it('keeps a public invitation and its private replies through edits', async () =
   })
   expect(saved.url).toBe(form.url)
   const page = await api('GET', path, { as: null })
-  expect(page.invitation.theme).toBe('midnight')
+  expect(page.invitation).toEqual({ ...invitation, theme: 'midnight' })
+  const { invitation: _card, ...ordinaryEdit } = saved
+  const edited = await api('PUT', editor, { json: { ...ordinaryEdit, title: 'New supper' } })
+  expect(edited.invitation.image).toBe(invitation.image)
+  const removed = await api('PUT', editor, {
+    json: { ...edited, invitation: { ...edited.invitation, image: undefined } },
+  })
+  expect(removed.invitation.image).toBeUndefined()
+  expect((await api('GET', path, { as: null })).invitation.image).toBeUndefined()
+  await expect(services.git.readFile('team', imagePath)).rejects.toMatchObject({
+    code: 'not_found',
+  })
   expect(JSON.stringify(page)).not.toContain('Private message')
   expect((await api('GET', `${editor}/answers`)).answers[0].answers).toMatchObject(answers)
 })

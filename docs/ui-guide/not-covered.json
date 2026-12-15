@@ -1,6 +1,6 @@
 {
   "screens": {
-    "/forms/invites": "The invitation studio is deliberately unlisted. Its saved events use the ordinary Forms screens."
+    "/forms/invites": "The invitation studio, including its background, image and GIF controls, is deliberately unlisted. Its saved events use the ordinary Forms screens."
   },
   "menuItems": {},
   "macMenus": {

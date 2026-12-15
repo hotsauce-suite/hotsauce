@@ -5,6 +5,8 @@ import {
   checkAnswers,
   FormFrontmatter,
   formPathParts,
+  Invitation,
+  MAX_INVITATION_IMAGE_BYTES,
   newQuestionId,
   Question,
   questionsProblem,
@@ -186,4 +188,17 @@ describe('answer text and CSV (R9, R11)', () => {
     expect(first).toBe('q000000')
     expect(newQuestionId([first], rnd)).not.toBe(first)
   })
+})
+
+it('only allows bounded local raster images and known card styles', () => {
+  const design = Invitation.partial()
+  for (const invalid of [
+    { background: 'url(https://example.org)' },
+    { pattern: 'bogus' },
+    { image: 'https://example.org/track.gif' },
+    { image: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' },
+    { image: 'data:image/png;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==' },
+    { image: `data:image/gif;base64,R0lGODlh${'A'.repeat((MAX_INVITATION_IMAGE_BYTES * 4) / 3)}` },
+  ])
+    expect(design.safeParse(invalid).success).toBe(false)
 })

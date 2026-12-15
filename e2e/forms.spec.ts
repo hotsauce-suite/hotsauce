@@ -141,12 +141,33 @@ test('an unlisted invitation collects a party RSVP from a signed-out phone', asy
   await page.getByLabel('Date', { exact: true }).fill('2031-06-01')
   await page.getByLabel('Location', { exact: true }).fill('The orchard')
   await page.getByRole('button', { name: 'Midnight' }).click()
+  await page.getByLabel('Background', { exact: true }).fill('#261952')
+  await page.getByLabel('Pattern').selectOption('dots')
+  await page.getByLabel('Add photo or GIF').setInputFiles({
+    name: 'lights.gif',
+    mimeType: 'image/gif',
+    buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+  })
+  await page.getByLabel('Image layout').selectOption('banner')
+  await page.getByLabel('Image description').fill('Party lights')
+  await expect(page.getByRole('button', { name: 'Play GIF' })).toBeVisible()
   await page.getByRole('button', { name: 'Create invitation' }).click()
   const url = await page.getByRole('link', { name: 'Guest view' }).getAttribute('href')
-  const outside = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const outside = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: 'no-preference',
+  })
   const guest = await outside.newPage()
   await guest.goto(new URL(url ?? '').pathname)
-  await expect(guest.getByTestId('invitation')).toContainText(title)
+  const card = guest.getByTestId('invitation')
+  await expect(card).toContainText(title)
+  await expect(card).toHaveCSS('background-color', 'rgb(38, 25, 82)')
+  await expect(card).toHaveCSS('background-image', /radial-gradient/)
+  await expect(card.getByRole('img', { name: 'Party lights' })).toBeVisible()
+  await card.getByRole('button', { name: 'Pause GIF' }).click()
+  await expect(card.locator('canvas')).toBeVisible()
+  await card.getByRole('button', { name: 'Play GIF' }).click()
+  await expect(card.locator('img')).toBeVisible()
   await guest.getByLabel('Your name').fill('Sam')
   await guest.getByLabel('Yes').check()
   await guest.getByLabel('How many, including you?').selectOption('3')
@@ -154,6 +175,21 @@ test('an unlisted invitation collects a party RSVP from a signed-out phone', asy
   await expect(guest.getByTestId('form-sent')).toContainText('RSVP')
   await page.getByRole('button', { name: 'Refresh', exact: true }).click()
   await expect(page.getByText('3 attending · 1 reply')).toBeVisible()
+  await page.getByLabel('Replace image').setInputFiles({
+    name: 'orchard.png',
+    mimeType: 'image/png',
+    buffer: await page.getByTestId('invitation').screenshot(),
+  })
+  await expect(page.getByRole('button', { name: 'Play GIF' })).toHaveCount(0)
+  await page.getByLabel('Image layout').selectOption('background')
+  await page.getByLabel('Image description').fill('Orchard')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('button', { name: 'Close RSVPs' })).toBeEnabled()
+  await guest.reload()
+  await expect(card.getByRole('img', { name: 'Orchard' })).toHaveCSS('object-fit', 'cover')
+  await expect(card.getByRole('button')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Remove image' }).click()
+  await page.getByRole('button', { name: 'Save changes' }).click()
   await page.getByRole('button', { name: 'Close RSVPs' }).click()
   await expect(page.getByRole('button', { name: 'Reopen RSVPs' })).toBeVisible()
   await guest.reload()

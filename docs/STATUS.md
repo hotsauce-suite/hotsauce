@@ -60,7 +60,7 @@ Needs nothing extra on the server's volume; R2/S3 when configured. PDF tools nee
 
 ### Forms
 
-The unlisted invitation editor at `/forms/invites` creates public RSVP forms. Each invitation and its replies use the selected space’s permissions. Guests see the card at the regular fill link.
+The unlisted invitation editor at `/forms/invites` creates public RSVP forms. Each invitation and its replies use the selected space’s permissions. Hosts can change the background color and pattern, add a photo or animated GIF, and show it in full, as a banner or behind the text. Guests see the card at the regular fill link and can pause GIFs. GIFs start paused for guests who prefer reduced motion.
 Surveys, sign-ups and requests for the team or anyone with the link; answers land in Git.
 Needs nothing extra for members; forms open to outside people need Turnstile.
 

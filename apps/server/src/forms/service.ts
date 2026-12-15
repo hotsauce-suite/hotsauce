@@ -17,6 +17,7 @@ import {
   FormFrontmatter,
   formPath,
   type Invitation,
+  InvitationImage,
   isFormId,
   MAX_ANSWER_FILE_BYTES,
   MAX_ANSWER_FILES,
@@ -28,7 +29,7 @@ import {
 import { ulid } from 'ulid'
 import { stringify as toYaml } from 'yaml'
 import type { Principal } from '../auth/index.js'
-import { randomToken } from '../crypto/index.js'
+import { hash, randomToken } from '../crypto/index.js'
 import { RateLimiter } from '../dictation/rate-limit.js'
 import { HotsauceError } from '../errors.js'
 import type { Files } from '../files/index.js'
@@ -45,6 +46,17 @@ import type { RobotCheck } from '../scheduling/turnstile.js'
 import type { SpaceService } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
 import type { ChatRooms } from './rooms.js'
+
+// Store the data URL beside the form. Its digest in the form ties even an image-only edit to
+// the same optimistic concurrency check, without indexing the bytes or listing them for every form.
+const imagePath = (id: string) => `${FORMS_FOLDER}/${id}/invitation.data`
+
+function formChanges(fm: FormFrontmatter, image?: string, previous?: string): Change[] {
+  const changes: Change[] = [{ path: formPath(fm.id), content: formFile(fm) }]
+  if (fm.invitationImage !== previous)
+    changes.push({ path: imagePath(fm.id), content: image ?? null })
+  return changes
+}
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -199,6 +211,7 @@ export class Forms {
       type: 'form',
       title: clean,
       ...(event ?? { description: '' }),
+      invitationImage: event?.invitation.image && hash(event.invitation.image),
       questions: event
         ? [
             { id: 'name', type: 'short', label: 'Your name', required: true },
@@ -230,7 +243,7 @@ export class Forms {
       updated_by: principal.email,
     })
     await this.#commit(space, principal, {
-      changes: [{ path: formPath(id), content: formFile(fm) }],
+      changes: formChanges(fm, event?.invitation.image),
       verb: 'create',
       title: clean,
       via,
@@ -242,7 +255,7 @@ export class Forms {
   async get(principal: Principal, space: string, id: string): Promise<FormView> {
     this.#assertAccess(principal, space)
     const { fm, blobOid } = await this.#readForm(space, id)
-    return this.#view(space, fm, blobOid)
+    return { ...this.#view(space, fm, blobOid), ...(await this.#card(space, fm)) }
   }
 
   /** Saves the whole form; `blobOid` is the version edited, and a different one is a 409. */
@@ -258,7 +271,10 @@ export class Forms {
     const parsed = FormFrontmatter.safeParse({
       ...fm,
       title: input.title.replace(/\s+/g, ' ').trim(),
-      ...(input.invitation && { invitation: input.invitation }),
+      ...(input.invitation && {
+        invitation: input.invitation,
+        invitationImage: input.invitation.image && hash(input.invitation.image),
+      }),
       description: input.description,
       questions: input.questions,
       access: input.access,
@@ -280,7 +296,7 @@ export class Forms {
       throw new HotsauceError('bad_request', 'That chat room was removed; pick another')
     }
     await this.#commit(space, principal, {
-      changes: [{ path: formPath(id), content: formFile(parsed.data) }],
+      changes: formChanges(parsed.data, input.invitation?.image, fm.invitationImage),
       verb: 'edit',
       title: parsed.data.title,
       via,
@@ -298,6 +314,11 @@ export class Forms {
       { path: `${trash}/${formPath(id)}`, content },
       { path: formPath(id), content: null },
     ]
+    if (fm.invitationImage) {
+      const path = imagePath(id)
+      const file = await this.#deps.git.readFile(space, path)
+      changes.push({ path: `${trash}/${path}`, content: file.content }, { path, content: null })
+    }
     for (const row of this.#answerRows(space, id)) {
       const file = await this.#deps.git.readFile(space, row.path).catch(() => null)
       if (!file) continue
@@ -433,7 +454,7 @@ export class Forms {
     if (!this.#views.take(ip ?? 'unknown')) {
       throw new HotsauceError('rate_limited', 'Too many requests; try again later')
     }
-    const { fm } = await this.#byLink(link)
+    const { space, fm } = await this.#byLink(link)
     if (fm.access === 'team' && !principal) {
       throw new HotsauceError('unauthorized', 'Sign in to answer this form')
     }
@@ -442,7 +463,7 @@ export class Forms {
       title: fm.title,
       description: fm.description,
       questions: fm.questions,
-      ...(fm.invitation && { invitation: fm.invitation }),
+      ...(await this.#card(space, fm)),
       access: fm.access,
       open: fm.open,
       canTakeAnswers: fm.open && (!needsCheck || this.#deps.robotCheck !== null),
@@ -667,6 +688,23 @@ export class Forms {
       })
     }
     return out.sort((a, b) => b.submitted.localeCompare(a.submitted) || b.id.localeCompare(a.id))
+  }
+
+  async #card(space: string, fm: FormFrontmatter) {
+    if (!fm.invitation) return {}
+    if (!fm.invitationImage) return { invitation: fm.invitation }
+    const file = await this.#deps.git.readFile(space, imagePath(fm.id)).catch((err) => {
+      if (err instanceof HotsauceError && err.code === 'not_found') return null
+      throw err
+    })
+    if (
+      !file ||
+      hash(file.content) !== fm.invitationImage ||
+      !InvitationImage.safeParse(file.content).success
+    ) {
+      return { invitation: fm.invitation }
+    }
+    return { invitation: { ...fm.invitation, image: file.content } }
   }
 
   #summary(space: string, fm: FormFrontmatter): FormSummary {
