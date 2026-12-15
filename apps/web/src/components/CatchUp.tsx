@@ -213,7 +213,7 @@ function ChangesDialog({
       ) : diff === null ? (
         <p className="text-sm text-ink-faint">Loading…</p>
       ) : (
-        <div className="max-h-[60vh] overflow-y-auto">
+        <div className="max-h-[60dvh] overflow-y-auto">
           <DiffView diff={diff} />
         </div>
       )}

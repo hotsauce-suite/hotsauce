@@ -62,7 +62,9 @@ export function Sidebar({ activeSpace, activePath, onOpenSearch }: SidebarProps)
       >
         <Icon name="search" className="size-4" />
         <span className="flex-1 text-left">Search docs and meetings</span>
-        <kbd className="font-mono text-[0.7rem] text-ink-faint">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+        <kbd className="hidden font-mono text-[0.7rem] text-ink-faint md:inline">
+          {isMac ? '⌘K' : 'Ctrl K'}
+        </kbd>
       </button>
 
       <NavLink

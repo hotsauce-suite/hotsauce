@@ -31,7 +31,7 @@ export function Dialog({
   useFocusTrap(panel, { onEscape: closable ? onClose : undefined })
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 pt-[8vh]">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[max(8dvh,calc(1rem+env(safe-area-inset-top)))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]">
       <button
         type="button"
         aria-hidden="true"
@@ -47,7 +47,7 @@ export function Dialog({
         tabIndex={-1}
         aria-labelledby={titleId}
         data-testid={testId}
-        className={`relative w-full rounded-xl border border-ash bg-paper-raised p-5 shadow-float outline-none ${wide ? 'max-w-5xl' : 'max-w-md'}`}
+        className={`relative max-h-[calc(100dvh-max(8dvh,calc(1rem+env(safe-area-inset-top)))-max(1rem,env(safe-area-inset-bottom)))] w-full overflow-y-auto rounded-xl border border-ash bg-paper-raised p-5 shadow-float outline-none ${wide ? 'max-w-5xl' : 'max-w-md'}`}
       >
         <div className="mb-4 flex items-start gap-3">
           <h2

@@ -349,7 +349,7 @@ export default function AssistantPanel({
           onClose()
         }
       }}
-      className="fixed inset-0 z-40 flex flex-col bg-paper-raised md:inset-y-0 md:left-auto md:right-0 md:w-[min(28rem,100vw)] md:border-l md:border-ash md:shadow-float"
+      className="fixed inset-0 z-40 flex flex-col bg-paper-raised pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:inset-y-0 md:right-0 md:left-auto md:w-[min(28rem,100vw)] md:border-l md:border-ash md:pl-0 md:shadow-float"
     >
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-ash/70 px-3">
         <Icon name="sparkle" className="size-4 text-ink-soft" />
@@ -604,7 +604,10 @@ function Empty({ name, configured }: { name: string; configured: boolean }) {
       </ul>
       <p className="mt-3 text-xs text-ink-faint">
         It sees what you can see. Edits can be undone; deleting or moving files waits for you to
-        confirm. {formatSpec('mod+j').join('')} opens and closes this panel.
+        confirm.{' '}
+        <span className="hidden md:inline">
+          {formatSpec('mod+j').join('')} opens and closes this panel.
+        </span>
       </p>
     </div>
   )

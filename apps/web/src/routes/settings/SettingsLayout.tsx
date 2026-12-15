@@ -139,7 +139,7 @@ export default function SettingsLayout() {
             <nav
               aria-label="Settings"
               data-testid="settings-nav"
-              className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-3 md:mx-0 md:flex-col md:overflow-visible md:px-0 md:pb-0"
+              className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-3 [scrollbar-width:none] md:mx-0 md:flex-col md:overflow-visible md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden"
             >
               <Group pages={mac ? [MAC_PAGE, ...YOUR_PAGES] : YOUR_PAGES} />
               {isAdmin ? (

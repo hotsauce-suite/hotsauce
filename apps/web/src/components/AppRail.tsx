@@ -202,7 +202,7 @@ export function AppRail({
       onKeyDown={(e) => moveInRail(e, 'ArrowRight', 'ArrowLeft')}
       className="shell-tabbar shrink-0 border-t border-ash bg-paper-raised pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="flex">
+      <div className="flex gap-0.5 px-1 py-1">
         {apps}
         <AppsTab
           active={active}
@@ -297,7 +297,7 @@ export function itemClass(orientation: Orientation, current: boolean, wide = fal
     return `relative flex w-[calc(100%-1rem)] shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-left ${tone}`
   }
   const shape =
-    orientation === 'vertical' ? 'w-13.5 py-1.5' : 'h-14 min-w-12 flex-1 basis-0 px-0.5 py-1.5'
+    orientation === 'vertical' ? 'w-13.5 py-1.5' : 'h-12 min-w-0 flex-1 basis-0 px-0.5 py-1'
   return `relative flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg ${shape} ${tone}`
 }
 
@@ -871,7 +871,9 @@ export function AccountHeader({
   face?: boolean
 }): ReactNode {
   return (
-    <div className="mb-1 flex max-w-72 items-center gap-2.5 border-b border-ash/70 px-2.5 pt-1.5 pb-2">
+    <div
+      className={`mb-1 flex items-center gap-2.5 border-b border-ash/70 px-2.5 pt-1.5 pb-2 ${face ? 'max-w-72' : ''}`}
+    >
       {face ? <FaceButton name={name} email={email} /> : null}
       <div className="min-w-0">
         {name ? <p className="truncate text-sm font-medium text-ink">{name}</p> : null}

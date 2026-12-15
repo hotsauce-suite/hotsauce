@@ -380,7 +380,7 @@ function WebAppCard() {
           <span className="block text-sm text-ink-soft">
             {install.isInstalled
               ? `You’re using the installed ${product()} app.`
-              : `Put ${product()} on your ${install.isMobile ? 'Home Screen' : 'dock or taskbar'} from Chrome, so it opens in its own window like any other app.`}
+              : `Put ${product()} on your ${install.isMobile ? 'Home Screen' : 'dock or taskbar'} from ${install.isIOS ? 'Safari' : 'Chrome'}, so it opens in its own window like any other app.`}
           </span>
         </span>
         {install.isInstalled ? (

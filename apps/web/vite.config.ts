@@ -193,8 +193,8 @@ export default defineConfig(({ mode, command }) => ({
             // Docs on a computer; a phone or tablet opens straight to voice notes (routes/Launch).
             start_url: '/?launch=home',
             display: 'standalone',
-            background_color: '#f4ece0',
-            theme_color: '#1f1915',
+            background_color: '#f2eadf',
+            theme_color: '#f2eadf',
             // Android shows these when the home-screen icon is held; iPhone ignores them, so
             // Settings → Apps shows iPhone the same actions for Apple's Shortcuts app.
             shortcuts: QUICK_ACTIONS.map((action) => ({

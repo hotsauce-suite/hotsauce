@@ -284,9 +284,12 @@ function NeedsYouRow({
     <>
       <span className="flex items-baseline gap-2">
         <span className="min-w-0 truncate text-sm font-medium text-ink">{item.title}</span>
-        <span className="shrink-0 text-xs text-ink-faint">{KIND_LABEL[item.kind]}</span>
+        <span className="hidden shrink-0 text-xs text-ink-faint sm:inline">
+          {KIND_LABEL[item.kind]}
+        </span>
       </span>
       <span className="block truncate text-xs text-ink-soft">
+        <span className="text-ink-faint sm:hidden">{KIND_LABEL[item.kind]} · </span>
         {item.why}
         {item.kind === 'mention' || item.kind === 'form' ? ` · ${relativeTime(item.at)}` : ''}
       </span>
@@ -308,7 +311,7 @@ function NeedsYouRow({
         <span className="min-w-0 flex-1">{body}</span>
       )}
       {canMark ? (
-        <span className="flex shrink-0 items-center gap-1">
+        <span className="flex shrink-0 items-center gap-0.5 sm:gap-1">
           {item.kind === 'waiting' ? (
             <button
               type="button"
@@ -316,7 +319,7 @@ function NeedsYouRow({
               onClick={nudge}
               aria-label={`Nudge ${item.who ?? ''} about ${item.title}`}
               title="Nudge: add a polite reminder comment that mentions them"
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-ember-strong hover:bg-paper-raised"
+              className="flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-ember-strong hover:bg-paper-raised"
             >
               <Icon name="bell" className="size-3.5" />
               <span className="hidden sm:inline">Nudge</span>
@@ -334,7 +337,7 @@ function NeedsYouRow({
                   ? 'Done: stop waiting on this'
                   : 'Done: take it off the list'
             }
-            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper-raised hover:text-ink"
+            className="flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper-raised hover:text-ink"
           >
             <Icon name="check" className="size-3.5" />
             <span className="hidden sm:inline">Done</span>
@@ -349,7 +352,7 @@ function NeedsYouRow({
               const r = e.currentTarget.getBoundingClientRect()
               setMenu({ x: r.right - 200, y: r.bottom + 4 })
             }}
-            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper-raised hover:text-ink"
+            className="flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper-raised hover:text-ink"
           >
             <Icon name="history" className="size-3.5" />
             <span className="hidden sm:inline">Later</span>
