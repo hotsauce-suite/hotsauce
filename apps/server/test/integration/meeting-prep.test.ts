@@ -187,7 +187,7 @@ describe('GET /api/calendar/prep', () => {
     expect(p.line).toBe('Last time: They asked about pricing · 3 open tasks')
   })
 
-  it('R2: the same calendar series comes first, then the newest with shared people', async () => {
+  it('R2: the same calendar series comes first, without unrelated notes from shared people', async () => {
     await write(
       'team',
       'meetings/2026/10/weekly.md',
@@ -213,9 +213,43 @@ describe('GET /api/calendar/prep', () => {
     const event = upcoming({ seriesId: 'series-1', attendees: [{ email: ALICE }, { email: BOB }] })
     calendar.events = [event]
     const p = await prep(event)
-    expect(p.meetings.map((m) => m.title)).toEqual(['Bob 1', 'Bob 2', 'Weekly'])
+    expect(p.meetings.map((m) => m.title)).toEqual(['Weekly'])
     expect(p.meetings.find((m) => m.title === 'Weekly')?.sameSeries).toBe(true)
-    expect(p.line).toBe('Last time: Talked')
+    expect(p.line).toBe('Last time: Ship on Fridays')
+  })
+
+  it('keeps standup and inventory history separate and skips empty recordings before limiting', async () => {
+    const attendees = [ALICE, BOB]
+    const standup = 'Example Daily Standup'
+    const notes = [
+      ['Example/Pat', '## Decisions\n- Approve the contract\n## Action items\n- [ ] Call Pat'],
+      ['Example project review', 'Review the scope'],
+      [
+        standup,
+        'The transcript captures only the opening greetings, so no meeting content was recorded.',
+      ],
+      [standup, 'The transcript is too short and fragmentary to say what the meeting covered.'],
+      [standup, '## Decisions\nNone recorded.'],
+      [standup, '## Decisions\n- Ship today'],
+      ['Inventory tooling', 'Count stock on Friday'],
+    ] as const
+    for (const [i, [title, body]] of notes.entries()) {
+      await write(
+        'team',
+        `meetings/2026/12/note-${i}.md`,
+        meetingNote({ title, body, attendees, date: iso(now - (i + 1) * hour) }),
+      )
+    }
+    const events = [standup, 'Inventory tooling meeting', 'Hiring'].map((title, i) =>
+      upcoming({ id: `next-${i}`, title, attendees: attendees.map((email) => ({ email })) }),
+    )
+    calendar.events = events
+    const [daily, inventory, hiring] = await Promise.all(events.map((event) => prep(event)))
+    expect(daily?.meetings.map((m) => m.title)).toEqual([standup])
+    expect(daily?.line).toBe('Last time: Ship today')
+    expect(daily?.actionItems).toEqual([])
+    expect(inventory?.meetings.map((m) => m.title)).toEqual(['Inventory tooling'])
+    expect(hiring).toMatchObject({ meetings: [], actionItems: [], line: '' })
   })
 
   it('R4: an outside guest gets a line: company, meetings, last, and their About note', async () => {

@@ -95,7 +95,7 @@ describe('meeting prep on Coming up', () => {
     renderApp('/meetings')
     let row = await acmeRow()
     await userEvent.click(within(row).getByTestId('prep-toggle'))
-    expect(await within(row).findByText('Nothing on file with these people yet.')).toBeVisible()
+    expect(await within(row).findByText('No related notes or tasks found.')).toBeVisible()
 
     server.use(
       http.get('/api/calendar/prep', () =>

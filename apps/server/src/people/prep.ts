@@ -14,6 +14,22 @@ const DECISIONS_HEADING =
 const HEADING = /^#{1,6}\s/
 const NONE = /^(none|nothing)(\s+(recorded|yet|decided|agreed))?\.?$/i
 
+/** Keep the subject intact. A shared company prefix alone is not a match. */
+export function prepSubject(title: string): string {
+  const words = title
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+  return words.replace(/ (?:meeting|kickoff|follow up|check in|sync)$/, '')
+}
+
+const EMPTY_TRANSCRIPT =
+  /^(?:the |this )?(?:transcript|recording) (?:only (?:captures|contains|covers)|captures only|contains only|is (?:too (?:short|brief|fragmentary)|empty|unavailable)|does not contain)|^no (?:substantive |meaningful )?(?:meeting content|decisions?|transcript|action items?) (?:was |were )?(?:recorded|available|captured|made|provided)\.?$/i
+
+export function usefulPrepLine(line: string): boolean {
+  return !!line && !NONE.test(line) && !EMPTY_TRANSCRIPT.test(line)
+}
+
 function clip(text: string, max = LINE_CHARS): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
@@ -42,7 +58,7 @@ export function decisionsOf(body: string): string[] {
       .replace(/^([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/, '')
       .replace(/[*_`]/g, '')
       .trim()
-    if (!line || NONE.test(line)) continue
+    if (!usefulPrepLine(line)) continue
     out.push(clip(line))
     if (out.length === MAX_DECISIONS) break
   }

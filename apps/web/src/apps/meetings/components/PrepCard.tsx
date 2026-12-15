@@ -120,12 +120,12 @@ export function PrepCard({
           missing={prep.guests.slice(0, 3).find((g) => !g.name?.trim().includes(' '))?.email}
         />
       ) : null}
-      {empty ? <p className="text-ink-soft">Nothing on file with these people yet.</p> : null}
+      {empty ? <p className="text-ink-soft">No related notes or tasks found.</p> : null}
 
       {prep.meetings.length > 0 ? (
-        <section aria-label="Last meetings">
+        <section aria-label="Related meetings">
           <h4 className="mb-1 text-xs font-semibold tracking-wide text-ink-faint uppercase">
-            Last meetings
+            Related meetings
           </h4>
           <ul className="space-y-2">
             {prep.meetings.map((m) => (
