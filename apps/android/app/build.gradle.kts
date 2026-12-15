@@ -16,12 +16,12 @@ fun versionCodeOf(v: String): Int {
 
 android {
     namespace = "work.hotsauce.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "work.hotsauce.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionName = hotsauceVersion
         versionCode = versionCodeOf(hotsauceVersion)
     }
