@@ -5,10 +5,11 @@
 // personal notes doesn't exist for them. Shared details live with the About note in a
 // team file `people/<email>.md`.
 
-import { PERSONAL_MAIL_DOMAINS } from '@hotsauce/format'
+import { PERSONAL_MAIL_DOMAINS, parseFrontmatter } from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
 import { z } from 'zod'
 import { isMemberEmail, isTeamOnly, type Principal } from '../auth/index.js'
+import { RateLimiter } from '../dictation/rate-limit.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import type { Index } from '../index/index.js'
@@ -26,6 +27,8 @@ import { factsFromAbout, interpret, sentContacts } from './network.js'
 import { decisionsOf, linkedInFor, prepSummary } from './prep.js'
 
 const DAY_MS = 86_400_000
+/** Max UTC offset ahead of UTC (+14h) so date-only YYYY-MM-DD notes from "today" aren't treated as future. */
+const MAX_TZ_AHEAD_MS = 14 * 3_600_000
 /** How far ahead the calendar is read for a person's next meeting. */
 const NEXT_DAYS = 60
 /** The longest About note, in characters. */
@@ -38,6 +41,23 @@ const MAX_HISTORY = 200
 export { PERSONAL_MAIL_DOMAINS }
 
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
+const CREATE_EMAIL =
+  /^[a-z0-9_+.'-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i
+
+function hasControlChar(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) return true
+  }
+  return false
+}
+
+const singleLine = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .refine((value) => !hasControlChar(value), 'must be a single line')
 
 export interface MeetingRef {
   space: string
@@ -48,18 +68,21 @@ export interface MeetingRef {
 }
 
 export const Profile = z.object({
-  name: z.string().trim().max(120),
-  role: z.string().trim().max(120),
-  organization: z.string().trim().max(120),
-  owner: z.string().trim().max(120),
-  tags: z.array(z.string().trim().min(1).max(40)).max(12),
-  location: z.string().trim().max(120),
+  name: singleLine(120),
+  role: singleLine(120),
+  organization: singleLine(120),
+  owner: singleLine(120),
+  tags: z
+    .array(singleLine(40).pipe(z.string().min(1)))
+    .max(12)
+    .transform((tags) => [...new Set(tags)]),
+  location: singleLine(120),
   linkedIn: z
     .string()
     .trim()
     .max(300)
     .regex(/^$|^https:\/\/(?:www\.)?linkedin\.com\/in\/[a-z0-9_%.-]+\/?$/i),
-  introducedBy: z.string().trim().max(120),
+  introducedBy: singleLine(120),
 })
 type Details = z.infer<typeof Profile>
 
@@ -152,7 +175,7 @@ export interface PeopleDeps {
   spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
   tasks: Pick<Tasks, 'list' | 'people'>
   calendar: CalendarSource
-  git: Pick<GitStore, 'commit'>
+  git: Pick<GitStore, 'commit' | 'readFile'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
   /** The organization's email domains (`ALLOWED_EMAIL_DOMAINS`). */
   internalDomains: readonly string[]
@@ -186,7 +209,7 @@ export function aboutPath(email: string): string {
 /** The email lowercased, or bad_request when it isn't one. */
 export function normalizeEmail(email: string): string {
   const e = email.trim().toLowerCase()
-  if (!EMAIL.test(e) || e.length > 254 || e.includes('/')) {
+  if (!EMAIL.test(e) || e.length > 254 || e.includes('/') || hasControlChar(e)) {
     throw new HotsauceError('bad_request', `"${email}" isn't an email address`)
   }
   return e
@@ -194,6 +217,13 @@ export function normalizeEmail(email: string): string {
 
 function domainOf(email: string): string {
   return email.slice(email.lastIndexOf('@') + 1)
+}
+
+function isPastOrToday(date: string, now: number): boolean {
+  const parsed = Date.parse(date)
+  if (Number.isNaN(parsed)) return false
+  // Date-only notes (`YYYY-MM-DD`) have no timezone; allow up to UTC+14 so "today" counts everywhere.
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? parsed <= now + MAX_TZ_AHEAD_MS : parsed <= now
 }
 
 /** `Name <email>` → Name; a bare email has none. */
@@ -207,10 +237,17 @@ function byNewest(a: MeetingRef, b: MeetingRef): number {
   return (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0) || a.path.localeCompare(b.path)
 }
 
+type GmailSyncResult = Omit<Awaited<ReturnType<typeof sentContacts>>, 'contacts'> & {
+  contacts: Array<Awaited<ReturnType<typeof sentContacts>>['contacts'][number] & { team: boolean }>
+}
+
 export class People {
   readonly #deps: PeopleDeps
   readonly #now: () => Date
   readonly #ours: Set<string>
+  readonly #gmailLimiter = new RateLimiter(6, 60_000)
+  readonly #interpretLimiter = new RateLimiter(20, 60_000)
+  readonly #gmailInFlight = new Map<string, Promise<GmailSyncResult>>()
 
   constructor(deps: PeopleDeps) {
     this.#deps = deps
@@ -218,39 +255,63 @@ export class People {
     this.#ours = new Set(deps.internalDomains.map((d) => d.toLowerCase()))
   }
 
-  gmail(principal: Principal) {
-    return sentContacts(principal, this.#deps.googleGrant ?? null)
+  gmail(principal: Principal): Promise<GmailSyncResult> {
+    const running = this.#gmailInFlight.get(principal.userId)
+    if (running) return running
+    if (!this.#gmailLimiter.allows(principal.userId)) {
+      throw new HotsauceError('rate_limited', 'Too many Gmail syncs. Try again in a minute.')
+    }
+    const work = sentContacts(principal, this.#deps.googleGrant ?? null)
+      .then((res) => ({
+        ...res,
+        contacts: res.contacts.map((c) => ({
+          ...c,
+          team: this.#ours.has(domainOf(c.email)),
+        })),
+      }))
+      .finally(() => {
+        this.#gmailInFlight.delete(principal.userId)
+      })
+    this.#gmailInFlight.set(principal.userId, work)
+    return work
   }
 
-  interpret(question: string) {
+  interpret(question: string, principal?: Principal) {
+    if (principal && !this.#interpretLimiter.allows(principal.userId)) {
+      throw new HotsauceError('rate_limited', 'Too many searches. Try again in a minute.')
+    }
     return interpret(question, this.#deps.networkAI ?? undefined)
   }
 
   async network(principal: Principal) {
     const g = await this.#gather(principal)
+    const now = this.#now().getTime()
+    const isTeam = (email: string) => this.#ours.has(domainOf(email)) || g.members.has(email)
     const membersByMeeting = new Map<MeetingRef, string[]>()
     for (const a of g.byEmail.values()) {
-      if (!g.members.has(a.email)) continue
+      if (!isTeam(a.email)) continue
       for (const ref of a.history) {
+        if (!isPastOrToday(ref.date, now)) continue
         const participants = membersByMeeting.get(ref) ?? []
-        if (participants.length < 3) participants.push(a.memberName || a.email)
+        const label = a.memberName || a.calendarName || a.noteName || a.email
+        if (participants.length < 3) participants.push(label)
         membersByMeeting.set(ref, participants)
       }
     }
-    const now = this.#now().getTime()
-    const people = [...g.byEmail.values()].sort(
-      (a, b) =>
-        (Date.parse(b.history[0]?.date ?? '') || 0) - (Date.parse(a.history[0]?.date ?? '') || 0) ||
-        a.email.localeCompare(b.email),
-    )
+    const ranked = [...g.byEmail.values()]
+      .map((a) => ({ a, history: a.history.filter((m) => isPastOrToday(m.date, now)) }))
+      .sort(
+        (x, y) =>
+          (Date.parse(y.history[0]?.date ?? '') || 0) -
+            (Date.parse(x.history[0]?.date ?? '') || 0) || x.a.email.localeCompare(y.a.email),
+      )
     const aboutPaths = new Set(
       g.spaces.some((s) => s.name === TEAM_SPACE)
         ? this.#deps.index.listFiles({ space: TEAM_SPACE, kind: 'person' }).map((f) => f.path)
         : [],
     )
-    const contacts = people.slice(0, MAX_PEOPLE).map((a) => {
-      const history = a.history.filter((m) => Date.parse(m.date) <= now)
-      const intro = !g.members.has(a.email) && history.find((m) => membersByMeeting.has(m))
+    const contacts = ranked.slice(0, MAX_PEOPLE).map(({ a, history }) => {
+      const intro = !isTeam(a.email) && history.find((m) => membersByMeeting.has(m))
       const path = aboutPath(a.email)
       const inferred = aboutPaths.has(path)
         ? factsFromAbout(this.#deps.index.bodyAt(TEAM_SPACE, path)?.body ?? '')
@@ -265,7 +326,7 @@ export class People {
         topics: history.slice(0, 5).map((m) => m.title.slice(0, 120)),
       }
     })
-    return { contacts, limited: people.length > MAX_PEOPLE }
+    return { contacts, limited: ranked.length > MAX_PEOPLE }
   }
 
   /** Everyone the member can see, most recent meeting first; `q` matches name, email or company. */
@@ -554,9 +615,9 @@ export class People {
     }
     const g = await this.#gather(principal)
     const acc = g.byEmail.get(e)
-    if ('profile' in input && (!/^[a-z0-9_+.'-]+@[a-z0-9.-]+$/i.test(e) || e.length > 240))
-      throw new HotsauceError('bad_request', 'Enter a valid contact email.')
     const creating = 'profile' in input && input.create
+    if (creating && (!CREATE_EMAIL.test(e) || e.length > 240))
+      throw new HotsauceError('bad_request', 'Enter a valid contact email.')
     if (creating && (input.blobOid !== null || isMemberEmail(principal, e)))
       throw new HotsauceError('bad_request', 'Choose another contact.')
     if (!acc && !creating)
@@ -573,10 +634,29 @@ export class People {
     const existing = this.#about(e, g.spaces)
     if (existing.blobOid !== input.blobOid)
       throw new HotsauceError('conflict', 'Contact changed. Open the latest profile and try again.')
+    let existingFm: Record<string, unknown> = {}
+    if (input.blobOid !== null) {
+      try {
+        const raw = await this.#deps.git.readFile(TEAM_SPACE, path)
+        if (raw.blobOid !== input.blobOid) {
+          throw new HotsauceError(
+            'conflict',
+            'Contact changed. Open the latest profile and try again.',
+          )
+        }
+        const parsed = parseFrontmatter(raw.content)
+        if (parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data)) {
+          existingFm = { ...parsed.data }
+        }
+      } catch (err) {
+        if (err instanceof HotsauceError && err.code === 'conflict') throw err
+      }
+    }
     const text = ('text' in input ? input.text : existing.text)
       .replace(/\r\n?/g, '\n')
       .replace(/\s+$/, '')
     const fm = toYaml({
+      ...existingFm,
       ...(profile ? { profile } : {}),
       email: e,
       updated: this.#now()
@@ -662,7 +742,8 @@ export class People {
       if (s.name === TEAM_SPACE) {
         for (const file of index.listFiles({ space: s.name, kind: 'person' })) {
           const email = file.frontmatter?.email
-          if (typeof email !== 'string' || file.path !== aboutPath(email)) continue
+          if (typeof email !== 'string' || file.path !== aboutPath(email.trim().toLowerCase()))
+            continue
           const details = Profile.safeParse(file.frontmatter?.profile)
           if (!details.success) continue
           const person = acc(email)

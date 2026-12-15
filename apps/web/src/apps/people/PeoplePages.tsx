@@ -37,7 +37,11 @@ const SEARCH_DEBOUNCE_MS = 150
  * Loads `fetcher`, again when `key` changes and after changes elsewhere; only the newest answer
  * is shown, so a slow older one never replaces a newer one.
  */
-function useLive<T>(fetcher: () => Promise<T>, key: string) {
+function useLive<T>(
+  fetcher: () => Promise<T>,
+  key: string,
+  { keepPrevious = false }: { keepPrevious?: boolean } = {},
+) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<{ status: number; message: string } | null>(null)
   const latest = useRef(0)
@@ -61,7 +65,7 @@ function useLive<T>(fetcher: () => Promise<T>, key: string) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new key is a new page to load.
   useEffect(() => {
-    // The last answer stays up while the next one loads (no flash on each keystroke).
+    if (!keepPrevious) setData(null)
     setError(null)
     void load()
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -72,11 +76,12 @@ function useLive<T>(fetcher: () => Promise<T>, key: string) {
     const offChanged = hotsauceSocket.onChanged(soon)
     const offReconnect = hotsauceSocket.onReconnect(soon)
     return () => {
+      latest.current++
       offChanged()
       offReconnect()
       if (timer) clearTimeout(timer)
     }
-  }, [load, key])
+  }, [load, key, keepPrevious])
 
   return { data, error, setData, reload: load, bump: () => latest.current++ }
 }
@@ -231,13 +236,19 @@ export function PeopleList() {
   useEffect(() => {
     document.title = `${product()} People`
   }, [])
-  const { data, error, reload } = useLive(() => peopleApi.list(query), query)
+  const { data, error, reload } = useLive(() => peopleApi.list(query), query, {
+    keepPrevious: true,
+  })
   const people = data?.people ?? null
   const [adding, setAdding] = useState(false)
   const [tab, setTab] = useState('directory')
-  const userId = useSession().me?.principal.userId
+  const session = useSession()
+  const userId = session.me?.principal.userId
+  const personalSpace = session.spaces.find((s) => s.kind === 'personal')?.name
   const attention = tab === 'attention'
-  const reminders = useLive(followUps, 'follow-ups')
+  const reminders = useLive(() => followUps(personalSpace), `follow-ups:${personalSpace ?? ''}`, {
+    keepPrevious: true,
+  })
 
   return (
     <Page title="People">
@@ -349,10 +360,20 @@ export function PeopleList() {
 
 /** `/people/:email`: who they are, meetings, open tasks and the team's About note. */
 export function PersonPage() {
-  const reminders = useLive(followUps, 'follow-ups')
+  const personalSpace = useSession().spaces.find((s) => s.kind === 'personal')?.name
+  const reminders = useLive(() => followUps(personalSpace), `follow-ups:${personalSpace ?? ''}`, {
+    keepPrevious: true,
+  })
   // useParams has already decoded it.
   const email = useParams().email ?? ''
-  const { data: person, error, setData, bump, reload } = useLive(() => peopleApi.get(email), email)
+  const {
+    data: loadedPerson,
+    error,
+    setData,
+    bump,
+    reload,
+  } = useLive(() => peopleApi.get(email), email)
+  const person = error?.status === 404 ? null : loadedPerson
   useEffect(() => {
     document.title = `${person ? displayName(person) : email} · ${product()} People`
   }, [person, email])

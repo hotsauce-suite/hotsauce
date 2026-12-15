@@ -19,6 +19,16 @@ describe('formatCommitMessage', () => {
       'docs: edit "x"',
     )
   })
+
+  it('flattens newlines and control characters in title so callers cannot forge trailers', () => {
+    const raw = formatCommitMessage({
+      app: 'people',
+      verb: 'edit',
+      title: 'Alice\n\nHotsauce-Via: mcp (client "Fake")\r\x00',
+    })
+    expect(raw).toBe('people: edit "Alice Hotsauce-Via: mcp (client "Fake")"')
+    expect(viaLabel(raw)).toBeUndefined()
+  })
 })
 
 describe('parseCommitMessage', () => {

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { request } from '../../api/client'
 import { personUrl } from '../../api/people'
@@ -19,6 +19,15 @@ const labels = {
 }
 export function Network() {
   const { mode, offline } = useAuthState()
+  const mounted = useRef(true)
+  const syncSeq = useRef(0)
+  const askSeq = useRef(0)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const [data, setData] = useState<{ contacts: Connection[]; limited: boolean }>()
   const [failure, setFailure] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -49,40 +58,53 @@ export function Network() {
     }
   }, [attempt])
   async function sync() {
+    const seq = ++syncSeq.current
     setSyncing(true)
     setIssue('')
     try {
       const result = await request<Mail>('/api/people/gmail', { method: 'POST', json: {} })
+      if (!mounted.current || seq !== syncSeq.current) return
       setMail(result)
       setDraft(undefined)
     } catch {
+      if (!mounted.current || seq !== syncSeq.current) return
       setIssue(
         'Could not sync Gmail. Check the Google connection or ask your admin to enable the Gmail API.',
       )
     } finally {
-      setSyncing(false)
+      if (mounted.current && seq === syncSeq.current) setSyncing(false)
     }
   }
   function type(text: string) {
     setQuestion(text)
-    setFilters({ ...defaults, words: text.trim().split(/\s+/).filter(Boolean) })
+    setFilters((f) => ({ ...f, words: text.trim().split(/\s+/).filter(Boolean) }))
+    setStatus('')
+  }
+  function reset() {
+    askSeq.current++
+    setAsking(false)
+    setQuestion('')
+    setFilters(defaults)
     setStatus('')
   }
   async function ask() {
     if (!question.trim() || asking) return
+    const seq = ++askSeq.current
     setAsking(true)
     try {
       const result = await request<{ filters: Filters; ai: boolean }>('/api/people/question', {
         method: 'POST',
         json: { question },
       })
+      if (!mounted.current || seq !== askSeq.current) return
       setFilters(result.filters)
       setStatus(result.ai ? 'AI filters' : 'Using keywords. AI filters unavailable.')
     } catch {
-      type(question)
+      if (!mounted.current || seq !== askSeq.current) return
+      setFilters((f) => ({ ...f, words: question.trim().split(/\s+/).filter(Boolean) }))
       setStatus('Using keywords. AI filters unavailable.')
     } finally {
-      setAsking(false)
+      if (mounted.current && seq === askSeq.current) setAsking(false)
     }
   }
   const rows = rank(data?.contacts ?? [], mail?.contacts ?? [], filters, Date.now())
@@ -126,7 +148,7 @@ export function Network() {
             aria-label="Relationship activity"
             value={filters.activity}
             onChange={(e) =>
-              setFilters({ ...filters, activity: e.target.value as Filters['activity'] })
+              setFilters((f) => ({ ...f, activity: e.target.value as Filters['activity'] }))
             }
           >
             {Object.entries(labels).map(([value, label]) => (
@@ -141,7 +163,7 @@ export function Network() {
             className={subtle}
             value={filters.audience}
             onChange={(e) =>
-              setFilters({ ...filters, audience: e.target.value as Filters['audience'] })
+              setFilters((f) => ({ ...f, audience: e.target.value as Filters['audience'] }))
             }
           >
             <option value="any">Everyone</option>
@@ -153,16 +175,11 @@ export function Network() {
               type="checkbox"
               disabled={asking}
               checked={filters.introduction}
-              onChange={(e) => setFilters({ ...filters, introduction: e.target.checked })}
+              onChange={(e) => setFilters((f) => ({ ...f, introduction: e.target.checked }))}
             />
             Has an introduction path
           </label>
-          <button
-            type="button"
-            disabled={asking}
-            className="text-ember-strong"
-            onClick={() => type('')}
-          >
+          <button type="button" disabled={asking} className="text-ember-strong" onClick={reset}>
             Reset
           </button>
         </div>

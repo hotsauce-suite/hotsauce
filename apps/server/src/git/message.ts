@@ -2,6 +2,15 @@
 const LABEL_TRAILER = 'Hotsauce-Label'
 const LABEL_PREFIXES = ['Hotsauce-Label:', 'Hearth-Label:']
 
+function oneLineText(text: string): string {
+  let out = ''
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    out += code < 0x20 || code === 0x7f ? ' ' : text[i]
+  }
+  return out.replace(/\s+/g, ' ').trim()
+}
+
 /** `<app>: <verb> "<title>"`, plus a `Hotsauce-Label: <label>` trailer for named versions. */
 export function formatCommitMessage(args: {
   app: string
@@ -9,12 +18,15 @@ export function formatCommitMessage(args: {
   title: string
   label?: string
 }): string {
-  return withLabel(`${args.app}: ${args.verb} "${args.title}"`, args.label)
+  const app = oneLineText(args.app)
+  const verb = oneLineText(args.verb)
+  const title = oneLineText(args.title)
+  return withLabel(`${app}: ${verb} "${title}"`, args.label)
 }
 
 /** Appends a `Hotsauce-Label: <label>` trailer to any message; a blank label adds nothing. */
 export function withLabel(message: string, label?: string): string {
-  const oneLine = label?.replace(/\s+/g, ' ').trim()
+  const oneLine = label ? oneLineText(label) : ''
   return oneLine ? `${message}\n\n${LABEL_TRAILER}: ${oneLine}` : message
 }
 
@@ -29,7 +41,7 @@ const prefixOf = (line: string, prefixes: string[]) => prefixes.find((p) => line
  * joining the label trailer's paragraph when there is one.
  */
 export function withVia(message: string, via?: string): string {
-  const oneLine = via?.replace(/\s+/g, ' ').trim()
+  const oneLine = via ? oneLineText(via) : ''
   if (!oneLine) return message
   const trailer = `${VIA_TRAILER}: ${oneLine}`
   const lastParagraph = message.slice(message.lastIndexOf('\n\n') + 2)
