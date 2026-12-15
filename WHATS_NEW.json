@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.113.1",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Connect Workspace on iPhone to record in-person meetings with permission, read transcripts and prep, edit tasks and notes, find people, search files and opt into alerts."
+        }
+      ]
+    },
+    {
       "version": "0.113.0",
       "date": "2026-12-15",
       "notes": [
