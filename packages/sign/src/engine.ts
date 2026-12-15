@@ -37,7 +37,7 @@ export { SourceDocumentChangedError } from './vendor/services/pdf-finalize.ts'
 export { PdfSealError, type SealIdentity, sha256Hex } from './vendor/services/pdf-seal.ts'
 export type { CertificateCopyRecipient, PdfSealer, SealPurpose }
 
-/** R1: a fresh RSA key and a certificate the install signs itself, valid 20 years. */
+/** R1: a fresh ECDSA P-256 key and a certificate the install signs itself, valid 20 years. */
 export function createSealIdentity({
   commonName,
   organization,
@@ -45,8 +45,8 @@ export function createSealIdentity({
   commonName: string
   organization?: string | null
 }): SealIdentity & { certificatePem: string } {
-  const { privateKey, publicKey } = generateKeyPairSync('rsa', {
-    modulusLength: 2048,
+  const { privateKey, publicKey } = generateKeyPairSync('ec', {
+    namedCurve: 'prime256v1',
     privateKeyEncoding: { format: 'pem', type: 'pkcs8' },
     publicKeyEncoding: { format: 'pem', type: 'spki' },
   })

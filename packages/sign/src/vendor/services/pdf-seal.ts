@@ -1,5 +1,11 @@
 // Copied from SignuDoc (MIT, Copyright (c) 2026 Nyllon Software); see ../LICENSE-SignuDoc.
-import { createHash, createSign, randomBytes } from "node:crypto";
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  createSign,
+  randomBytes,
+} from "node:crypto";
 
 import { pdflibAddPlaceholder } from "@signpdf/placeholder-pdf-lib";
 import {
@@ -33,14 +39,20 @@ import { saveDocument } from "./pdf-signed-source.ts";
 
 const asn1 = forge.asn1;
 const OID = {
+  basicConstraints: "2.5.29.19",
+  commonName: "2.5.4.3",
   contentType: "1.2.840.113549.1.9.3",
   data: "1.2.840.113549.1.7.1",
+  ecdsaWithSha256: "1.2.840.10045.4.3.2",
+  keyUsage: "2.5.29.15",
   messageDigest: "1.2.840.113549.1.9.4",
+  organizationName: "2.5.4.10",
   rsaEncryption: "1.2.840.113549.1.1.1",
   sha256: "2.16.840.1.101.3.4.2.1",
   sha256WithRsa: "1.2.840.113549.1.1.11",
   signedData: "1.2.840.113549.1.7.2",
   signingCertificateV2: "1.2.840.113549.1.9.16.2.47",
+  subjectKeyIdentifier: "2.5.29.14",
   timeStampToken: "1.2.840.113549.1.9.16.2.14",
   tstInfo: "1.2.840.113549.1.9.16.1.4",
 } as const;
@@ -151,6 +163,16 @@ function derOf(value: forge.asn1.Asn1): string {
 }
 
 /** Builds the detached CMS SignedData that goes into the PDF. */
+/** The serialNumber INTEGER exactly as encoded in the certificate (RFC 5280 4.1). */
+function certificateSerialAsn1(certificate: forge.asn1.Asn1): forge.asn1.Asn1 {
+  const tbs = (certificate.value as forge.asn1.Asn1[])[0]!;
+  const fields = tbs.value as forge.asn1.Asn1[];
+  const offset =
+    fields[0]!.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC ? 1 : 0;
+
+  return fields[offset]!;
+}
+
 /** The issuer Name exactly as encoded in the certificate (RFC 5280 4.1). */
 function certificateIssuerAsn1(certificate: forge.asn1.Asn1): forge.asn1.Asn1 {
   const tbs = (certificate.value as forge.asn1.Asn1[])[0]!;
@@ -178,9 +200,6 @@ export async function buildCadesSignature(
     forge.asn1.fromDer(forge.pem.decode(pem)[0]!.body),
   );
   const signingCertificateAsn1 = certificateAsn1s[0]!;
-  const signingCertificate = forge.pki.certificateFromAsn1(
-    signingCertificateAsn1,
-  );
   const signingCertificateDer = derOf(signingCertificateAsn1);
   const contentDigest = digestOf(content);
   const certificateDigest = createHash("sha256")
@@ -194,14 +213,25 @@ export async function buildCadesSignature(
       OID.signingCertificateV2,
       seq([seq([seq([octets(certificateDigest.toString("binary"))])])]),
     ),
-  ];
+  ].sort((a, b) =>
+    Buffer.compare(
+      Buffer.from(derOf(a), "binary"),
+      Buffer.from(derOf(b), "binary"),
+    ),
+  );
   // The signature covers the attributes encoded as a SET (RFC 5652 5.4).
   const signedAttributesDer = derOf(set(signedAttributes));
+  const privateKey = createPrivateKey(identity.privateKeyPem);
   const signer = createSign("sha256");
 
   signer.update(Buffer.from(signedAttributesDer, "binary"));
 
-  const signatureValue = signer.sign(identity.privateKeyPem);
+  const signatureValue = signer.sign(privateKey);
+  const signatureAlgorithm =
+    privateKey.asymmetricKeyType === "ec"
+      ? // RFC 5758 §3.2: ecdsa-with-SHA256 omits parameters (no NULL).
+        seq([oid(OID.ecdsaWithSha256)])
+      : seq([oid(OID.sha256WithRsa), nullValue()]);
   const unsignedAttributes: forge.asn1.Asn1[] = [];
 
   if (timestampUrl) {
@@ -212,14 +242,14 @@ export async function buildCadesSignature(
 
   const issuerAndSerial = seq([
     certificateIssuerAsn1(signingCertificateAsn1),
-    integer(forge.util.hexToBytes(signingCertificate.serialNumber)),
+    certificateSerialAsn1(signingCertificateAsn1),
   ]);
   const signerInfo = seq([
     integer(String.fromCharCode(1)),
     issuerAndSerial,
     seq([oid(OID.sha256), nullValue()]),
     contextTag(0, signedAttributes),
-    seq([oid(OID.sha256WithRsa), nullValue()]),
+    signatureAlgorithm,
     octets(signatureValue.toString("binary")),
     ...(unsignedAttributes.length > 0
       ? [contextTag(1, unsignedAttributes)]
@@ -606,6 +636,147 @@ export async function saveSealedPdf(
 
 export type GeneratedSealIdentity = SealIdentity & { certificatePem: string };
 
+function bool(value: boolean) {
+  return asn1.create(
+    asn1.Class.UNIVERSAL,
+    asn1.Type.BOOLEAN,
+    false,
+    String.fromCharCode(value ? 0xff : 0x00),
+  );
+}
+
+function bitString(binary: string) {
+  return asn1.create(asn1.Class.UNIVERSAL, asn1.Type.BITSTRING, false, binary);
+}
+
+function utf8String(value: string) {
+  return asn1.create(
+    asn1.Class.UNIVERSAL,
+    asn1.Type.UTF8,
+    false,
+    Buffer.from(value, "utf8").toString("binary"),
+  );
+}
+
+function asn1Time(date: Date) {
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+  const year = date.getUTCFullYear();
+  const rest =
+    pad2(date.getUTCMonth() + 1) +
+    pad2(date.getUTCDate()) +
+    pad2(date.getUTCHours()) +
+    pad2(date.getUTCMinutes()) +
+    pad2(date.getUTCSeconds()) +
+    "Z";
+  if (year >= 1950 && year < 2050) {
+    return asn1.create(
+      asn1.Class.UNIVERSAL,
+      asn1.Type.UTCTIME,
+      false,
+      `${pad2(year % 100)}${rest}`,
+    );
+  }
+  return asn1.create(
+    asn1.Class.UNIVERSAL,
+    asn1.Type.GENERALIZEDTIME,
+    false,
+    `${String(year).padStart(4, "0")}${rest}`,
+  );
+}
+
+function createEcSelfSignedCertificatePem({
+  commonName,
+  organization,
+  privateKeyPem,
+  publicKeyPem,
+  validYears,
+}: {
+  commonName: string;
+  organization?: string | null;
+  privateKeyPem: string;
+  publicKeyPem: string;
+  validYears: number;
+}): string {
+  const now = new Date();
+  const notAfter = new Date(now);
+  notAfter.setUTCFullYear(notAfter.getUTCFullYear() + validYears);
+
+  const serial = randomBytes(16);
+  // Ensure positive non-zero canonical DER INTEGER (0x01..0x7f first byte).
+  serial[0] = (serial[0]! & 0x7f) | 0x01;
+
+  const rdns: forge.asn1.Asn1[] = [
+    set([
+      seq([
+        oid(OID.commonName),
+        utf8String(truncateToWholeCharacters(commonName, 64)),
+      ]),
+    ]),
+    ...(organization
+      ? [
+          set([
+            seq([
+              oid(OID.organizationName),
+              utf8String(truncateToWholeCharacters(organization, 64)),
+            ]),
+          ]),
+        ]
+      : []),
+  ];
+  const name = seq(rdns);
+
+  const spkiDer = createPublicKey(publicKeyPem).export({
+    type: "spki",
+    format: "der",
+  });
+  const spki = asn1.fromDer(spkiDer.toString("binary"));
+  const spkiBitString = (spki.value as forge.asn1.Asn1[])[1]!.value as string;
+  const ski = createHash("sha1")
+    .update(Buffer.from(spkiBitString.slice(1), "binary"))
+    .digest();
+
+  const extensions = seq([
+    // BasicConstraints: CA:FALSE, critical
+    seq([oid(OID.basicConstraints), bool(true), octets(derOf(seq([])))]),
+    // KeyUsage: digitalSignature (bit 0) + contentCommitment/nonRepudiation (bit 1), critical
+    seq([
+      oid(OID.keyUsage),
+      bool(true),
+      octets(derOf(bitString(String.fromCharCode(0x06, 0xc0)))),
+    ]),
+    // SubjectKeyIdentifier: RFC 5280 §4.2.1.2 method 1
+    seq([
+      oid(OID.subjectKeyIdentifier),
+      octets(derOf(octets(ski.toString("binary")))),
+    ]),
+  ]);
+
+  const sigAlg = seq([oid(OID.ecdsaWithSha256)]);
+  const tbsCertificate = seq([
+    contextTag(0, [integer(String.fromCharCode(2))]), // v3
+    integer(serial.toString("binary")),
+    sigAlg,
+    name,
+    seq([asn1Time(now), asn1Time(notAfter)]),
+    name,
+    spki,
+    contextTag(3, [extensions]),
+  ]);
+
+  const tbsDer = Buffer.from(derOf(tbsCertificate), "binary");
+  const signature = createSign("sha256")
+    .update(tbsDer)
+    .sign(createPrivateKey(privateKeyPem));
+  const certificate = seq([
+    tbsCertificate,
+    sigAlg,
+    bitString(String.fromCharCode(0) + signature.toString("binary")),
+  ]);
+  const b64 = Buffer.from(derOf(certificate), "binary").toString("base64");
+  const lines = b64.match(/.{1,64}/g) ?? [];
+  return `-----BEGIN CERTIFICATE-----\n${lines.join("\n")}\n-----END CERTIFICATE-----\n`;
+}
+
 /**
  * A certificate made and signed by the install itself. It proves only that
  * the holder of this key sealed the file, which is what tamper evidence needs.
@@ -623,6 +794,21 @@ export function createSelfSignedSealIdentity({
   publicKeyPem: string;
   validYears?: number;
 }): GeneratedSealIdentity {
+  if (createPrivateKey(privateKeyPem).asymmetricKeyType === "ec") {
+    const certificatePem = createEcSelfSignedCertificatePem({
+      commonName,
+      organization: organization ?? null,
+      privateKeyPem,
+      publicKeyPem,
+      validYears,
+    });
+    return {
+      certificateChainPem: [certificatePem],
+      certificatePem,
+      privateKeyPem,
+    };
+  }
+
   const certificate = forge.pki.createCertificate();
   const now = new Date();
   const notAfter = new Date(now);
