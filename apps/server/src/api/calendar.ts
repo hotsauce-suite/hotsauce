@@ -11,6 +11,7 @@ const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
 /** Meetings home asks for a refresh on every open; more often than this, the cache answers. */
 const REFRESH_MAX_AGE_MS = 60_000
+const calendarIds = z.array(z.string().min(1).max(500)).max(50)
 const Instant = z
   .string()
   .refine((s) => !Number.isNaN(Date.parse(s)), 'expected an ISO timestamp')
@@ -21,6 +22,7 @@ interface CalendarChoice {
   name: string
   primary: boolean
   selected: boolean
+  personal?: boolean
   color?: string
 }
 
@@ -42,6 +44,7 @@ export function calendarRoutes(deps: AppDeps) {
   const choices = async (principal: Principal): Promise<CalendarChoice[]> => {
     if (!calendarSync) return [{ id: 'primary', name: 'Calendar', primary: true, selected: true }]
     const selected = new Set(calendarSync.cache.calendars(principal.userId))
+    const personal = calendarSync.cache.personalCalendars(principal.userId)
     const listed = await calendarSync.google.listCalendars(principal)
     return listed
       .map((c) => ({
@@ -49,6 +52,7 @@ export function calendarRoutes(deps: AppDeps) {
         name: c.name,
         primary: c.primary,
         selected: c.primary || selected.has(c.id),
+        ...(personal.has(c.id) ? { personal: true } : {}),
         ...(c.color ? { color: c.color } : {}),
       }))
       .sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name))
@@ -169,7 +173,7 @@ export function calendarRoutes(deps: AppDeps) {
       )
       .put(
         '/calendar/calendars',
-        valid('json', z.object({ ids: z.array(z.string().min(1).max(500)).max(50) })),
+        valid('json', z.object({ ids: calendarIds, personal: calendarIds.optional() })),
         async (c) => {
           const principal = c.get('principal')
           if (!calendarSync) throw new HotsauceError('bad_request', 'This calendar has no choices')
@@ -185,7 +189,7 @@ export function calendarRoutes(deps: AppDeps) {
             )
           }
           calendarSync.cache.register(principal)
-          calendarSync.cache.setCalendars(principal.userId, ids)
+          calendarSync.cache.setCalendars(principal.userId, ids, c.req.valid('json').personal)
           // Fill the newly chosen calendars now; a failure is recorded and retried on the next pass.
           await calendarSync.resync(principal).catch(() => {})
           return c.json({ calendars: await choices(principal) })

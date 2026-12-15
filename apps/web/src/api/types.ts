@@ -318,6 +318,7 @@ export interface MeetingPrep {
 
 /** One of the member's Google calendars; primary is always synced. */
 export interface CalendarChoice {
+  personal?: boolean
   id: string
   name: string
   primary: boolean

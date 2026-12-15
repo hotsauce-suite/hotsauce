@@ -172,6 +172,40 @@ describe('calendar sync routes', () => {
     expect(bobs[0].note.space).toBe('team')
   })
 
+  it('backfills a second account on opt-in and clears its extra events on opt-out', async () => {
+    const id = 'team@fake'
+    const start = Date.now() + 3600000
+    const event = {
+      id: 'other-account',
+      start: { dateTime: new Date(start).toISOString() },
+      end: { dateTime: new Date(start + 1800000).toISOString() },
+      attendees: [{ email: 'alice@other.test', self: true }, { email: BOB }],
+    }
+    const google = services.meetings.fakeGoogle
+    if (!google) throw new Error('Expected fake Google')
+    google.put(ALICE, event, id)
+    google.put(
+      ALICE,
+      {
+        ...event,
+        id: 'declined-other',
+        attendees: [{ email: 'alice@other.test', self: true, responseStatus: 'declined' }],
+      },
+      id,
+    )
+    const choose = (personal: string[]) =>
+      api('PUT', '/api/calendar/calendars', { json: { ids: [id], personal } })
+    const upcoming = async () =>
+      (await api('GET', '/api/calendar/upcoming')).map((item: { id: string }) => item.id)
+    await choose([])
+    expect(await upcoming()).not.toContain(event.id)
+    expect((await choose([id])).calendars[1]).toMatchObject({ personal: true })
+    expect(await upcoming()).toContain(event.id)
+    expect(await upcoming()).not.toContain('declined-other')
+    await choose([])
+    expect(await upcoming()).not.toContain(event.id)
+  })
+
   it('lists calendars and adds or drops one, refusing unknown ids', async () => {
     const { calendars } = await api('GET', '/api/calendar/calendars')
     expect(calendars).toEqual([

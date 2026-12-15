@@ -140,6 +140,25 @@ describe('Settings: calendars', () => {
     expect(sent).toHaveLength(3)
   })
 
+  it('can include a second account’s meetings and resets the choice on removal', async () => {
+    const user = userEvent.setup()
+    renderApp('/settings/connections')
+    await waitFor(() => expect(screen.getAllByTestId('calendar-choice')).toHaveLength(3))
+    await user.click(box('team@fake'))
+    const picker = await screen.findByRole('combobox', {
+      name: 'Meetings to include from Acme team',
+    })
+    expect(picker).toHaveValue('invited')
+    await user.selectOptions(picker, 'personal')
+    await waitFor(() => expect(picker).toHaveValue('personal'))
+    await user.click(box('team@fake'))
+    await waitFor(() => expect(box('team@fake')).not.toBeChecked())
+    await user.click(box('team@fake'))
+    await waitFor(() =>
+      expect(within(choice('team@fake')).getByRole('combobox')).toHaveValue('invited'),
+    )
+  })
+
   it('shows what the server answered', async () => {
     server.use(
       http.put('/api/calendar/calendars', () =>

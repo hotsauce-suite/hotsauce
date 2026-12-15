@@ -219,6 +219,24 @@ describe('CalendarSync and CachedCalendar', () => {
     expect(cache.syncState(ALICE.userId, FAKE_TEAM_CALENDAR).syncToken).toBeNull()
   })
 
+  it('keeps alternate addresses during scheduled full and incremental syncs', async () => {
+    const alias = 'alice@other.test'
+    const member = { ...ALICE, emails: [ALICE.email, alias], shownEmail: alias }
+    cache.register(member)
+    cache.setCalendars(ALICE.userId, [FAKE_TEAM_CALENDAR])
+    const invite = meeting('other-account', now + HOUR, {
+      attendees: [{ email: alias }, { email: BOB.email }],
+    })
+    google.put(ALICE.email, invite, FAKE_TEAM_CALENDAR)
+    await sync.syncAll()
+    expect(await ids(member)).toContain(invite.id)
+
+    google.put(ALICE.email, { ...invite, summary: 'Rescheduled' }, FAKE_TEAM_CALENDAR)
+    await sync.syncAll()
+    const events = await calendar.upcoming(member, window())
+    expect(events.find((event) => event.id === invite.id)?.title).toBe('Rescheduled')
+  })
+
   it('on another calendar, keeps only meetings the member is invited to and hasn’t declined', async () => {
     await ids()
     cache.setCalendars(ALICE.userId, [FAKE_TEAM_CALENDAR])

@@ -239,12 +239,15 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
       await wait()
       const user = principal(request)
       if (user instanceof Response) return user
-      const body = (await request.json().catch(() => ({}))) as { ids?: unknown }
+      const body = (await request.json().catch(() => ({}))) as {
+        ids?: unknown
+        personal?: string[]
+      }
       const ids = body.ids
       if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
         return error(400, 'bad_request', 'ids must be a list of calendar ids')
       }
-      const calendars = meetings.setCalendars(user.email, ids)
+      const calendars = meetings.setCalendars(user.email, ids, body.personal)
       if (!calendars) return error(400, 'bad_request', 'Not one of your calendars')
       return HttpResponse.json({ calendars })
     }),

@@ -31,7 +31,7 @@ Type in Search settings at the top of the menu (or press {key:global.search}). E
 - [General](/settings): Account and Sign out, Breaks, Notifications, Keyboard (single-key shortcuts on or off) and Weather.
 - [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; the app icon; Today’s sky; seasonal touches. To hear a calm sound when you finish a task, send a comment or clear Needs you, turn on Play a calm sound for small wins (off until you do, kept on this device; it uses your Dictate sound style).
 - [This Mac](/settings/mac): only in the Mac app. The dictation shortcut, microphone, meeting reminders, permissions, dictation history and screenshots.
-- [Connections](/settings/connections): which calendars Meetings reads, and personal tokens to connect an AI tool.
+- [Connections](/settings/connections): which calendars Meetings reads, and personal tokens to connect an AI tool. For a second account, tick its calendar and choose All meetings on this calendar to see invitations sent to that address. Shared calendars default to meetings you organize or are invited to.
 - [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.
 - [Hotsauce 101](/settings/101): a card and short video for every app.
 - [What’s new](/settings/whats-new): the changes in each release.

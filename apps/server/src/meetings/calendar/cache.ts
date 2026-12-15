@@ -35,6 +35,11 @@ const SCHEMA = `
     synced_at INTEGER,
     error TEXT
   );
+  CREATE TABLE IF NOT EXISTS personal_calendars (
+    user_id TEXT NOT NULL,
+    calendar_id TEXT NOT NULL,
+    PRIMARY KEY (user_id, calendar_id)
+  );
   CREATE TABLE IF NOT EXISTS calendar_choices (
     user_id TEXT NOT NULL,
     calendar_id TEXT NOT NULL,
@@ -77,12 +82,12 @@ export class CalendarCache {
   }
 
   register(principal: Principal): void {
-    const { userId, email, name, handle, isAdmin } = principal
+    const { userId, email, emails, shownEmail, name, handle, isAdmin } = principal
     this.#db
       .prepare(
         'INSERT INTO members (user_id, principal) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET principal = excluded.principal',
       )
-      .run(userId, JSON.stringify({ userId, email, name, handle, isAdmin }))
+      .run(userId, JSON.stringify({ userId, email, emails, shownEmail, name, handle, isAdmin }))
   }
 
   members(): Principal[] {
@@ -101,13 +106,24 @@ export class CalendarCache {
     return [PRIMARY, ...extra.map((r) => r.calendar_id)]
   }
 
+  /** Extra calendars the member explicitly wants to read like their primary one. */
+  personalCalendars(userId: string): Set<string> {
+    const rows = this.#db
+      .prepare('SELECT calendar_id FROM personal_calendars WHERE user_id = ?')
+      .all(userId) as Array<{ calendar_id: string }>
+    return new Set(rows.map((row) => row.calendar_id))
+  }
+
   /** Replace the member's extra calendars; events and sync state of dropped ones go too. */
-  setCalendars(userId: string, extra: string[]): void {
+  setCalendars(userId: string, extra: string[], personal?: string[]): void {
     const keep = new Set(extra.filter((id) => id !== PRIMARY))
     this.#db
       .transaction(() => {
+        const previous = this.personalCalendars(userId)
+        const next = personal ? new Set(personal) : previous
         for (const id of this.calendars(userId)) {
-          if (id === PRIMARY || keep.has(id)) continue
+          // Changing the filter needs a full sync even when no events changed at Google.
+          if (id === PRIMARY || (keep.has(id) && previous.has(id) === next.has(id))) continue
           this.#db
             .prepare('DELETE FROM events WHERE user_id = ? AND calendar_id = ?')
             .run(userId, id)
@@ -119,7 +135,14 @@ export class CalendarCache {
         const insert = this.#db.prepare(
           'INSERT INTO calendar_choices (user_id, calendar_id) VALUES (?, ?)',
         )
-        for (const id of keep) insert.run(userId, id)
+        this.#db.prepare('DELETE FROM personal_calendars WHERE user_id = ?').run(userId)
+        const mark = this.#db.prepare(
+          'INSERT INTO personal_calendars (user_id, calendar_id) VALUES (?, ?)',
+        )
+        for (const id of keep) {
+          insert.run(userId, id)
+          if (next.has(id)) mark.run(userId, id)
+        }
       })
       .immediate()
   }

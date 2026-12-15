@@ -39,9 +39,9 @@ export const calendarApi = {
     }),
   calendars: () => request<{ calendars: CalendarChoice[] }>('/api/calendar/calendars'),
   /** The extra calendars to sync; primary is implied. */
-  setCalendars: (ids: string[]) =>
+  setCalendars: (ids: string[], personal?: string[]) =>
     request<{ calendars: CalendarChoice[] }>('/api/calendar/calendars', {
       method: 'PUT',
-      json: { ids },
+      json: { ids, personal },
     }),
 }
