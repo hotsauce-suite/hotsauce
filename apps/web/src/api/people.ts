@@ -23,6 +23,12 @@ export interface Profile {
 }
 
 export interface PersonSummary {
+  inferred?: Partial<Profile>
+  research?: {
+    checked: number
+    facts: Partial<Record<'role' | 'organization' | 'location', { value: string; url: string }>>
+  }
+  domainCompany?: string
   inferredName?: string
   profile?: Profile
   email: string

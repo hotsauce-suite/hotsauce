@@ -23,9 +23,11 @@ import { TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
 import type { Tasks, TaskView } from '../tasks/index.js'
 import { prepLine } from '../today/service.js'
+import { Enrichment, type Finding } from './enrichment.js'
 import { bestLabel, suggestName } from './names.js'
 import { factsFromAbout, filters, interpret, sentContacts } from './network.js'
 import { decisionsOf, linkedInFor, prepSubject, prepSummary, usefulPrepLine } from './prep.js'
+import type { MeetingResearch } from './research.js'
 
 const trackingPath = '.hearth/people-tracking.json'
 const day = z.string().date()
@@ -121,6 +123,9 @@ export const Profile = z.object({
 type Details = z.infer<typeof Profile>
 
 export interface PersonSummary {
+  research?: Finding
+  inferred?: ReturnType<typeof factsFromAbout>
+  domainCompany?: string
   inferredName?: string
   profile?: Details
   email: string
@@ -205,6 +210,7 @@ export interface MeetingPrep {
 }
 
 export interface PeopleDeps {
+  profileResearch?: () => MeetingResearch | null
   memberNames?: () => { email: string; name: string }[]
   googleGrant?: GoogleGrantSource | null
   networkAI?: { llm: LLM; model: string } | null
@@ -221,6 +227,7 @@ export interface PeopleDeps {
 
 interface Acc {
   profile?: Details
+  inferred?: ReturnType<typeof factsFromAbout>
   email: string
   calendarName: string | null
   noteName: string | null
@@ -235,6 +242,7 @@ interface Gathered {
   spaces: Space[]
   byEmail: Map<string, Acc>
   members: Set<string>
+  domainCompanies: Map<string, string | null>
   openTasks: TaskView[]
 }
 
@@ -286,7 +294,9 @@ export class People {
   readonly #interpretLimiter = new RateLimiter(20, 60_000)
   readonly #gmailInFlight = new Map<string, Promise<GmailSyncResult>>()
 
+  readonly enrichment: Enrichment
   constructor(deps: PeopleDeps) {
+    this.enrichment = new Enrichment(deps, deps.profileResearch ?? (() => null))
     this.#deps = deps
     this.#now = deps.now ?? (() => new Date())
     this.#ours = new Set(deps.internalDomains.map((d) => d.toLowerCase()))
@@ -375,20 +385,10 @@ export class People {
           (Date.parse(y.history[0]?.date ?? '') || 0) -
             (Date.parse(x.history[0]?.date ?? '') || 0) || x.a.email.localeCompare(y.a.email),
       )
-    const aboutPaths = new Set(
-      g.spaces.some((s) => s.name === TEAM_SPACE)
-        ? this.#deps.index.listFiles({ space: TEAM_SPACE, kind: 'person' }).map((f) => f.path)
-        : [],
-    )
     const contacts = ranked.slice(0, MAX_PEOPLE).map(({ a, history }) => {
       const intro = !isTeam(a.email) && history.find((m) => membersByMeeting.has(m))
-      const path = aboutPath(a.email)
-      const inferred = aboutPaths.has(path)
-        ? factsFromAbout(this.#deps.index.bodyAt(TEAM_SPACE, path)?.body ?? '')
-        : {}
       return {
         ...this.#summary(a, g),
-        inferred,
         meetings: history.length,
         recent: history.filter((m) => Date.parse(m.date) >= now - 90 * DAY_MS).length,
         latest: history[0] ?? null,
@@ -396,6 +396,7 @@ export class People {
         topics: history.slice(0, 5).map((m) => m.title.slice(0, 120)),
       }
     })
+    await this.enrichment.attach(principal, contacts)
     return { contacts, limited: ranked.length > MAX_PEOPLE }
   }
 
@@ -406,12 +407,16 @@ export class People {
   ): Promise<PersonSummary[]> {
     const g = await this.#gather(principal)
     const q = opts.q?.trim().toLowerCase()
-    return [...g.byEmail.values()]
-      .map((a) => this.#summary(a, g))
+    const summaries = [...g.byEmail.values()].map((a) => this.#summary(a, g))
+    await this.enrichment.attach(principal, summaries)
+    return summaries
       .filter(
         (p) =>
           !q ||
+          p.domainCompany?.toLowerCase().includes(q) ||
           p.email.includes(q) ||
+          Object.values(p.inferred ?? {}).some((v) => v?.toLowerCase().includes(q)) ||
+          Object.values(p.research?.facts ?? {}).some((v) => v?.value.toLowerCase().includes(q)) ||
           p.inferredName?.toLowerCase().includes(q) ||
           (p.name?.toLowerCase().includes(q) ?? false) ||
           (p.company?.includes(q) ?? false) ||
@@ -454,8 +459,10 @@ export class People {
     }
     const about = this.#about(e, g.spaces)
     const linked = linkedInFor(null, about.text)
+    const summary = this.#summary(acc, g)
+    await this.enrichment.attach(principal, [summary])
     return {
-      ...this.#summary(acc, g),
+      ...summary,
       aboutLinkedIn: linked?.profile ?? null,
       inferred: factsFromAbout(about.text),
       suggestions,
@@ -774,9 +781,18 @@ export class People {
     const domain = domainOf(a.email)
     const team = this.#ours.has(domain) || g.members.has(a.email)
     const name = bestLabel(a.profile?.name) ?? bestLabel(a.calendarName, a.noteName, a.memberName)
+    const domainCompany =
+      !team &&
+      !PERSONAL_MAIL_DOMAINS.has(domain) &&
+      !a.profile?.organization &&
+      !a.inferred?.organization
+        ? g.domainCompanies.get(domain)
+        : null
     const inferredName = name ? undefined : suggestName(a.email)
     return {
       email: a.email,
+      ...(domainCompany ? { domainCompany } : {}),
+      ...(a.inferred ? { inferred: a.inferred } : {}),
       ...(a.profile ? { profile: a.profile } : {}),
       name,
       ...(inferredName ? { inferredName } : {}),
@@ -812,14 +828,17 @@ export class People {
       return a
     }
 
+    const aboutFiles = new Map<string, string>()
     for (const s of spaces) {
       if (s.name === TEAM_SPACE) {
         for (const file of index.listFiles({ space: s.name, kind: 'person' })) {
           const email = file.frontmatter?.email
           if (typeof email !== 'string' || file.path !== aboutPath(email.trim().toLowerCase()))
             continue
+          aboutFiles.set(email.trim().toLowerCase(), file.path)
           const details = Profile.safeParse(file.frontmatter?.profile)
           if (!details.success) continue
+
           const person = acc(email)
           if (person) {
             person.profile = details.data
@@ -893,6 +912,19 @@ export class People {
         a.teamVisible = true
       }
     }
-    return { spaces, byEmail, members, openTasks }
+    for (const [email, path] of aboutFiles) {
+      const person = byEmail.get(email)
+      if (person) person.inferred = factsFromAbout(index.bodyAt(TEAM_SPACE, path)?.body ?? '')
+    }
+    const domainCompanies = new Map<string, string | null>()
+    for (const a of byEmail.values()) {
+      const org = a.profile?.organization || a.inferred?.organization
+      if (!org) continue
+      const domain = domainOf(a.email)
+      const current = domainCompanies.get(domain)
+      if (current === undefined) domainCompanies.set(domain, org)
+      else if (current?.toLowerCase() !== org.toLowerCase()) domainCompanies.set(domain, null)
+    }
+    return { spaces, byEmail, members, openTasks, domainCompanies }
   }
 }

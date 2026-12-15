@@ -227,3 +227,32 @@ test('directory shows a readable suggested name above the original address', asy
   await expect(page.getByTestId('page-header')).toContainText('Ada Lovelace')
   await expect(page.getByRole('link', { name: email, exact: true })).toBeVisible()
 })
+
+test('People checks three profiles after opt-in and can be turned off', async ({
+  page,
+  member,
+}) => {
+  await member.request.get('/api/people')
+  let enabled = false
+  let checked = 0
+  await page.route('**/api/people/enrichment', async (route) => {
+    const { action } = route.request().postDataJSON()
+    if (action === 'enable') enabled = true
+    if (action === 'disable') enabled = false
+    if (action === 'next') checked++
+    await route.fulfill({ json: { allowed: true, enabled, checked } })
+  })
+  await page.goto('/people')
+  await page.locator('summary').filter({ hasText: 'Automatic enrichment' }).click()
+  const enable = page.getByRole('button', { name: 'Enable web research' })
+  await expect(enable).toBeVisible()
+  expect(checked).toBe(0)
+  await enable.click()
+  await expect(page.getByText('3 checked in 90 days')).toBeVisible()
+  await page.reload()
+  await page.locator('summary').filter({ hasText: 'Automatic enrichment' }).click()
+  await expect(page.getByText('6 checked in 90 days')).toBeVisible()
+  await page.getByRole('button', { name: 'Turn off and clear suggestions' }).click()
+  await expect(enable).toBeVisible()
+  expect(enabled).toBe(false)
+})

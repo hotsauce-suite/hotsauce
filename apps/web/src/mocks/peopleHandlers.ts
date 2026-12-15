@@ -89,6 +89,9 @@ export function peopleHandlers(): AnyHandler[] {
 
   let tracking: Record<string, unknown> = { contacts: [], searches: [], blobOid: null }
   return [
+    http.post('/api/people/enrichment', () =>
+      HttpResponse.json({ allowed: false, enabled: false, checked: 0 }),
+    ),
     http.get('/api/people/tracking', () => HttpResponse.json(tracking)),
     http.put('/api/people/tracking', async ({ request }) => {
       tracking = { ...((await request.json()) as object), blobOid: String(++version) }

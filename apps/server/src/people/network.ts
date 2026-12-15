@@ -184,14 +184,21 @@ export function factsFromAbout(text: string) {
   function one(label: RegExp) {
     const values = new Set(
       text.split('\n').flatMap((line) => {
-        const value = label.exec(line)?.[1]?.trim()
+        const value = label
+          .exec(
+            line
+              .trim()
+              .replace(/^[-*]\s+/, '')
+              .replaceAll('**', ''),
+          )?.[1]
+          ?.trim()
         return value && value.length <= 120 ? [value] : []
       }),
     )
     return values.size === 1 ? [...values][0] : undefined
   }
   const role = one(/^(?:role|job title|title):\s*(.+)$/i)
-  const location = one(/^location:\s*(.+)$/i)
-  const organization = one(/^(?:company|organization):\s*(.+)$/i)
+  const location = one(/^(?:location|city|based in):\s*(.+)$/i)
+  const organization = one(/^(?:company|organization|employer):\s*(.+)$/i)
   return { role, location, organization }
 }

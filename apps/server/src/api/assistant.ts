@@ -40,6 +40,7 @@ export function assistantRoutes(deps: Pick<AppDeps, 'assistant' | 'config' | 'or
     return {
       model: config.ASSISTANT_MODEL ?? (saved.assistantModel || DEFAULT_ASSISTANT_MODEL),
       monthlyLimitUsd: config.ASSISTANT_MONTHLY_LIMIT_USD ?? saved.assistantMonthlyLimitUsd,
+      peopleResearch: saved.peopleResearch,
       models: ASSISTANT_MODELS,
       // A value set in the environment wins over Settings, so the page shows it read-only.
       fromEnv: {
@@ -178,13 +179,18 @@ export function assistantRoutes(deps: Pick<AppDeps, 'assistant' | 'config' | 'or
           'json',
           z.object({
             model: z.enum(ASSISTANT_MODELS.map((m) => m.id) as [string, ...string[]]).optional(),
+            peopleResearch: z.boolean().optional(),
             monthlyLimitUsd: z.number().min(0).max(100_000).optional(),
           }),
         ),
         (c) => {
           adminOnly(c.get('principal'), 'change the assistant settings')
-          const { model, monthlyLimitUsd } = c.req.valid('json')
-          org.saveSettings({ assistantModel: model, assistantMonthlyLimitUsd: monthlyLimitUsd })
+          const { model, monthlyLimitUsd, peopleResearch } = c.req.valid('json')
+          org.saveSettings({
+            peopleResearch,
+            assistantModel: model,
+            assistantMonthlyLimitUsd: monthlyLimitUsd,
+          })
           return c.json(settingsView())
         },
       )

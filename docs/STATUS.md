@@ -51,6 +51,11 @@ Boards: hand-drawn boards the team draws on at once, one file per board.
 Needs nothing extra.
 
 ### People
+
+People enriches missing details from labeled About lines and consistent work-domain company names.
+With admin approval, a positive assistant allowance and individual opt-in, directory visits check up
+to three external contacts against public employer pages. Cited suggestions stay in personal space
+and expire after 90 days. Saved fields always win.
 Network finds possible introductions from shared meetings and ranks recent activity. Optional question parsing uses the workspace model. On-demand Gmail sync needs Google sign-in, the Gmail API and consent to gmail.metadata. It keeps contact results in the open tab only.
 Team contacts with searchable name suggestions from email addresses, searchable profiles, meeting history and shared notes. Needs attention lists private follow-up tasks, contacts due for a check-in and recurring Network searches. The People tile in Today shows due contacts and search counts.
 Calendar adds upcoming attendees when connected. Manual contacts, tasks and meeting notes work without it.

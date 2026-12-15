@@ -87,6 +87,7 @@ export const OrgSettingsSchema = z.object({
   deviceCopies: z.boolean().default(true),
   /** The built-in assistant's model ('' = the default) and monthly limit per member in USD (0 = none). */
   assistantModel: z.string().trim().max(100).default(''),
+  peopleResearch: z.boolean().default(false),
   assistantMonthlyLimitUsd: z.number().min(0).max(100_000).default(0),
   /** Where the Today header shows weather for a member who hasn't picked a place (§16.5). */
   weatherPlace: z
