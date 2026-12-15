@@ -144,7 +144,7 @@ struct ConnectedView: View {
             } header: {
                 Text("Listening")
             } footer: {
-                Text("While Hotsauce is listening, the keyboard’s mic key dictates straight away. It stops after five minutes without dictating; tapping the mic key opens Hotsauce again.")
+                Text("Tap Start or use the keyboard’s mic key to begin listening. It stops after five minutes without dictating; tapping the mic key opens Hotsauce again.")
             }
 
             if let server = account.server {
@@ -156,7 +156,7 @@ struct ConnectedView: View {
                     } label: {
                         Label("Voice note", systemImage: "waveform")
                     }
-                    .disabled(listener.starting || listener.status == .recording || listener.status == .working)
+                    .disabled(!listener.canOpenVoiceNote)
                     Link(destination: WorkspaceAction.newTask.url(on: server)) {
                         Label("New task", systemImage: "checkmark.circle")
                     }
@@ -230,7 +230,6 @@ struct ConnectedView: View {
                 Text("Disconnecting removes this iPhone’s key. You can also disconnect it from Settings → Apps → iPhone dictation on the web.")
             }
         }
-        .task { await start() }
     }
 
     private var statusText: String {
