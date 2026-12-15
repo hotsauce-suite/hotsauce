@@ -130,7 +130,18 @@ jobs:
             echo "FORGEJO_ORG=hotsauce-test"
           } >> "$GITHUB_ENV"
       # Hotsauce Clips assembles and probes video with ffmpeg (as the Docker image does).
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Install ffmpeg
+        run: |
+          set -euo pipefail
+          APT_OPTS="-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::ForceIPv4=true"
+          for attempt in 1 2 3; do
+            if timeout 180 sudo apt-get $APT_OPTS update && timeout 180 sudo apt-get $APT_OPTS install -y --no-install-recommends ffmpeg; then
+              exit 0
+            fi
+            echo "apt-get attempt $attempt failed, retrying..."
+            sleep 5
+          done
+          exit 1
       - run: pnpm test:integration --coverage --shard=${{ matrix.shard }}/2
 
   integration:
@@ -160,9 +171,42 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Configure apt timeouts and retries
+        run: |
+          sudo tee /etc/apt/apt.conf.d/99ci-resilience >/dev/null <<'EOF'
+          Acquire::Retries "5";
+          Acquire::http::Timeout "30";
+          Acquire::https::Timeout "30";
+          Acquire::ForceIPv4 "true";
+          EOF
+      - uses: actions/cache@v6
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Playwright browsers and OS dependencies
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if timeout 240 pnpm exec playwright install --with-deps chromium webkit; then
+              exit 0
+            fi
+            echo "playwright install attempt $attempt failed, retrying..."
+            sleep 5
+          done
+          exit 1
       # Hotsauce Clips assembles and probes video with ffmpeg (as the Docker image does).
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Install ffmpeg
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if timeout 180 sudo apt-get update && timeout 180 sudo apt-get install -y --no-install-recommends ffmpeg; then
+              exit 0
+            fi
+            echo "apt-get attempt $attempt failed, retrying..."
+            sleep 5
+          done
+          exit 1
       - run: pnpm test:e2e --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v7
         if: failure()

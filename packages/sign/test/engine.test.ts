@@ -1,5 +1,9 @@
 // docs/PLAN-sign.md R1 to R5, at the package's public boundary.
-import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { createHash, createVerify, generateKeyPairSync, X509Certificate } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import forge from 'node-forge'
 import {
   decodePDFRawStream,
@@ -29,19 +33,22 @@ import {
   SourceDocumentChangedError,
   verifyAuditChain,
 } from '../src/index.ts'
+import { createSelfSignedSealIdentity } from '../src/vendor/services/pdf-seal.ts'
 
 const identity = createSealIdentity({ commonName: 'Fieldwork seal', organization: 'Fieldwork' })
 const seal = makeSealer(identity, { name: 'Fieldwork', productName: 'Hotsauce' })
 const NOW = 1_800_000_000
 
 /**
- * Checks a PDF's one seal the way a reader does: the digest over the ByteRange matches the
- * signed attributes, and the signature over those attributes verifies with the certificate.
+ * Extract the ByteRange covered bytes and DER-encoded CMS SignedData from a sealed PDF.
  */
-function checkSeal(
-  pdf: Uint8Array,
-  certificatePem = identity.certificatePem,
-): { ok: boolean; wholeFile: boolean; subFilter: string; appName: string } {
+function extractSeal(pdf: Uint8Array): {
+  covered: Buffer
+  der: Buffer
+  wholeFile: boolean
+  subFilter: string
+  appName: string
+} {
   const text = Buffer.from(pdf).toString('latin1')
   const range = /\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/.exec(text)
   if (!range) throw new Error('no seal')
@@ -58,12 +65,39 @@ function checkSeal(
   const lengthBytes = first < 0x80 ? 0 : first & 0x7f
   const length = lengthBytes === 0 ? first : slot.readUIntBE(2, lengthBytes)
   const der = slot.subarray(0, 2 + lengthBytes + length)
+  const wholeFile = a === 0 && c + d === pdf.byteLength
+  const appName = /\/App\s*<<\s*\/Name\s*\/([\w.]+)/.exec(text)?.[1] ?? ''
+  return { covered, der, wholeFile, subFilter, appName }
+}
+
+/**
+ * Checks a PDF's one seal the way a reader does: the digest over the ByteRange matches the
+ * signed attributes, and the signature over those attributes verifies with the certificate
+ * (works for both ECDSA P-256 and RSA certificates).
+ */
+function checkSeal(
+  pdf: Uint8Array,
+  certificatePem = identity.certificatePem,
+): { ok: boolean; wholeFile: boolean; subFilter: string; appName: string; sigAlgOid: string } {
+  const { covered, der, wholeFile, subFilter, appName } = extractSeal(pdf)
+  // ContentInfo { contentType, [0] SignedData }
   const outer = forge.asn1.fromDer(der.toString('binary'))
-  const message = forge.pkcs7.messageFromAsn1(outer) as unknown as {
-    certificates: forge.pki.Certificate[]
-    rawCapture: { authenticatedAttributes: forge.asn1.Asn1[]; signature: string }
-  }
-  const attrs = message.rawCapture.authenticatedAttributes
+  const contentWrapper = (outer.value as forge.asn1.Asn1[])[1]
+  const signedData = (contentWrapper?.value as forge.asn1.Asn1[] | undefined)?.[0]
+  const sdFields = (signedData?.value as forge.asn1.Asn1[] | undefined) ?? []
+  const signerInfos = (sdFields[sdFields.length - 1]?.value as forge.asn1.Asn1[] | undefined) ?? []
+  const signerInfo = (signerInfos[0]?.value as forge.asn1.Asn1[] | undefined) ?? []
+  // SignerInfo: version, sid, digestAlgorithm, [0] signedAttrs, signatureAlgorithm, signature
+  const signedAttrsNode = signerInfo[3]
+  const sigAlgNode = signerInfo[4]
+  const sigNode = signerInfo[5]
+  if (!signedAttrsNode || !sigAlgNode || !sigNode) throw new Error('malformed SignerInfo')
+  const attrs = signedAttrsNode.value as forge.asn1.Asn1[]
+  const sigAlgFirst = (sigAlgNode.value as forge.asn1.Asn1[])[0]
+  if (!sigAlgFirst) throw new Error('missing signatureAlgorithm OID')
+  const sigAlgOid = forge.asn1.derToOid(sigAlgFirst.value as string)
+  const sigValue = Buffer.from(sigNode.value as string, 'binary')
+
   const digestAttr = attrs.find(
     (attr) =>
       forge.asn1.derToOid((attr.value as forge.asn1.Asn1[])[0]?.value as string) ===
@@ -75,21 +109,17 @@ function checkSeal(
     'hex',
   )
   const set = forge.asn1.create(forge.asn1.Class.UNIVERSAL, forge.asn1.Type.SET, true, attrs)
-  const md = forge.md.sha256.create().update(forge.asn1.toDer(set).getBytes())
+  const signedAttrsDer = Buffer.from(forge.asn1.toDer(set).getBytes(), 'binary')
   // Checked against the install's own certificate, not the one the PDF carries.
-  const publicKey = forge.pki.certificateFromPem(certificatePem)
-    .publicKey as forge.pki.rsa.PublicKey
+  const cert = new X509Certificate(certificatePem)
   let signatureOk = false
   try {
-    signatureOk = publicKey.verify(md.digest().getBytes(), message.rawCapture.signature)
+    signatureOk = createVerify('sha256').update(signedAttrsDer).verify(cert.publicKey, sigValue)
   } catch {
-    // forge throws when the signature was made with a different key.
+    // Reject mismatched keys/algorithms cleanly.
   }
   const digestOk = digest === createHash('sha256').update(covered).digest('hex')
-  // The range must start at byte 0 and end at the file's last byte, so nothing sits outside it.
-  const wholeFile = a === 0 && c + d === pdf.byteLength
-  const appName = /\/App\s*<<\s*\/Name\s*\/([\w.]+)/.exec(text)?.[1] ?? ''
-  return { ok: signatureOk && digestOk && wholeFile, wholeFile, subFilter, appName }
+  return { ok: signatureOk && digestOk && wholeFile, wholeFile, subFilter, appName, sigAlgOid }
 }
 
 async function sourcePdf(): Promise<Uint8Array> {
@@ -213,19 +243,24 @@ async function textOf(pdf: Uint8Array): Promise<string> {
 }
 
 describe('R1 createSealIdentity', () => {
-  it('makes a key and a self-signed certificate valid for 20 years', () => {
-    const cert = forge.pki.certificateFromPem(identity.certificatePem)
+  it('makes an ECDSA P-256 key and a self-signed certificate valid for 20 years', () => {
+    const cert = new X509Certificate(identity.certificatePem)
     expect(identity.privateKeyPem).toMatch(/PRIVATE KEY/)
     expect(identity.certificateChainPem).toEqual([identity.certificatePem])
-    expect(cert.subject.getField('CN').value).toBe('Fieldwork seal')
-    expect(cert.issuer.getField('CN').value).toBe('Fieldwork seal')
-    const years = cert.validity.notAfter.getUTCFullYear() - cert.validity.notBefore.getUTCFullYear()
+    expect(cert.publicKey.asymmetricKeyType).toBe('ec')
+    expect(cert.publicKey.asymmetricKeyDetails?.namedCurve).toBe('prime256v1')
+    expect(cert.verify(cert.publicKey)).toBe(true)
+    expect(cert.subject).toContain('CN=Fieldwork seal')
+    expect(cert.subject).toContain('O=Fieldwork')
+    expect(cert.issuer).toBe(cert.subject)
+    const years =
+      new Date(cert.validTo).getUTCFullYear() - new Date(cert.validFrom).getUTCFullYear()
     expect(years).toBe(20)
   })
 })
 
 describe('R2 makeSealer', () => {
-  it('seals the whole file, and a changed or added byte breaks the seal', async () => {
+  it('seals the whole file with ECDSA P-256, and a changed or added byte breaks the seal', async () => {
     const doc = await PDFDocument.create()
     doc.addPage()
     const sealed = await seal(doc, 'signed-document')
@@ -233,7 +268,40 @@ describe('R2 makeSealer', () => {
       ok: true,
       wholeFile: true,
       subFilter: 'ETSI.CAdES.detached',
+      sigAlgOid: '1.2.840.10045.4.3.2', // ecdsa-with-SHA256
     })
+
+    // Cross-check the detached CMS SignedData with OpenSSL when installed.
+    const { covered, der } = extractSeal(sealed)
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'hotsauce-cms-'))
+    try {
+      const sigFile = path.join(tmp, 'sig.der')
+      const dataFile = path.join(tmp, 'data.bin')
+      const certFile = path.join(tmp, 'cert.pem')
+      writeFileSync(sigFile, der)
+      writeFileSync(dataFile, covered)
+      writeFileSync(certFile, identity.certificatePem)
+      execFileSync('openssl', [
+        'cms',
+        '-verify',
+        '-binary',
+        '-inform',
+        'DER',
+        '-in',
+        sigFile,
+        '-content',
+        dataFile,
+        '-CAfile',
+        certFile,
+        '-purpose',
+        'any',
+        '-no_check_time',
+        '-out',
+        path.join(tmp, 'out.bin'),
+      ])
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
 
     const tampered = Uint8Array.from(sealed)
     tampered[20] = tampered[20] === 0x41 ? 0x42 : 0x41
@@ -241,6 +309,29 @@ describe('R2 makeSealer', () => {
 
     const appended = new Uint8Array([...sealed, ...Buffer.from('\n% added later\n')])
     expect(checkSeal(appended)).toMatchObject({ ok: false, wholeFile: false })
+  })
+
+  it('continues to seal and verify with legacy RSA-2048 identities', async () => {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { format: 'pem', type: 'pkcs8' },
+      publicKeyEncoding: { format: 'pem', type: 'spki' },
+    })
+    const rsaId = createSelfSignedSealIdentity({
+      commonName: 'Legacy RSA seal',
+      privateKeyPem: privateKey,
+      publicKeyPem: publicKey,
+    })
+    const rsaSealer = makeSealer(rsaId, { name: 'Legacy', productName: 'Hotsauce' })
+    const doc = await PDFDocument.create()
+    doc.addPage()
+    const sealed = await rsaSealer(doc, 'signed-document')
+    expect(checkSeal(sealed, rsaId.certificatePem)).toMatchObject({
+      ok: true,
+      wholeFile: true,
+      subFilter: 'ETSI.CAdES.detached',
+      sigAlgOid: '1.2.840.113549.1.1.11', // sha256WithRSAEncryption
+    })
   })
 
   it("does not verify against another install's certificate", async () => {
