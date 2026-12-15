@@ -1,6 +1,4 @@
-// People (ARCHITECTURE §17.5): the list, a person's page and a company's page. Nothing here is
-// typed in except a person's About note; everything else comes from meetings, the calendar and
-// tasks the member can read.
+// People combines shared profiles with meetings and tasks visible to the current member.
 
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -28,6 +26,7 @@ import { meetingUrl, taskUrl } from '../../lib/paths'
 import { PersonPhoto } from '../../profile/MemberFace'
 import { MeetingsPageHeader } from '../meetings/components/common'
 import { dayLabel, timeLabel } from '../meetings/format'
+import { Details, FollowUps, followUps, ProfileForm } from './Relationships'
 
 const REFRESH_DEBOUNCE_MS = 500
 const SEARCH_DEBOUNCE_MS = 150
@@ -209,6 +208,9 @@ function MeetingList({ meetings, testId }: { meetings: MeetingRef[]; testId: str
             <span className="min-w-0 flex-1 truncate text-ink">{m.title}</span>
             <span className="shrink-0 text-xs text-ink-faint">{when(m.date)}</span>
           </Link>
+          {m.decisions?.length ? (
+            <p className="pb-3 text-xs leading-relaxed text-ink-soft">{m.decisions.join(' · ')}</p>
+          ) : null}
         </li>
       ))}
     </ul>
@@ -229,62 +231,108 @@ export function PeopleList() {
   }, [])
   const { data, error, reload } = useLive(() => peopleApi.list(query), query)
   const people = data?.people ?? null
+  const [adding, setAdding] = useState(false)
+  const [attention, setAttention] = useState(false)
+  const reminders = useLive(followUps, 'follow-ups')
 
   return (
     <Page title="People">
-      <ListBar
-        search={{
-          value: q,
-          onChange: setQ,
-          label: 'Find a person',
-          placeholder: 'Find by name, email or company',
-          testId: 'people-search',
-        }}
-      />
-      {error ? (
-        <LoadError things="people" whose="the" onRetry={() => void reload()} className="mb-4" />
-      ) : null}
-      {people === null ? (
-        error ? null : (
-          <p className="text-sm text-ink-faint">Loading people…</p>
-        )
-      ) : people.length === 0 && error ? null : people.length === 0 ? (
-        <EmptyState icon="people" title={query ? 'No people match that' : 'No people yet'}>
-          {query
-            ? 'Search looks at names, email addresses and companies.'
-            : 'People show up here once they’re in a meeting note, on your calendar or assigned a task.'}
-        </EmptyState>
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+        <button
+          className="rounded-lg px-3 py-2 aria-pressed:bg-paper-sunk"
+          type="button"
+          aria-pressed={!attention}
+          onClick={() => setAttention(false)}
+        >
+          Directory
+        </button>
+        <button
+          className="rounded-lg px-3 py-2 aria-pressed:bg-paper-sunk"
+          type="button"
+          aria-pressed={attention}
+          onClick={() => setAttention(true)}
+        >
+          Needs attention
+        </button>
+        <button
+          type="button"
+          className="ml-auto rounded-lg bg-ember px-3 py-2 font-medium text-paper-raised"
+          onClick={() => setAdding(true)}
+        >
+          Add contact
+        </button>
+      </div>
+      {adding && (
+        <div className="mb-4">
+          <ProfileForm close={() => setAdding(false)} />
+        </div>
+      )}
+      {attention ? (
+        <ReminderList reminders={reminders} />
       ) : (
-        <ListCard data-testid="people-list">
-          {people.map((p) => (
-            <li key={p.email} data-testid="people-row" data-email={p.email}>
-              <Link
-                to={personUrl(p.email)}
-                data-list-item
-                className={`flex items-center gap-3 ${listRowPad} hover:bg-paper-sunk hover:text-ember-strong`}
-              >
-                <Avatar person={p} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-ink">
-                    {displayName(p)}
-                  </span>
-                  <span className="block truncate text-xs text-ink-faint">
-                    {p.name ? `${p.email} · ` : ''}
-                    {p.team ? 'Team' : (p.company ?? 'Personal email')}
-                  </span>
-                </span>
-                <span className="hidden shrink-0 text-right text-xs text-ink-soft sm:block">
-                  {p.meetings === 1 ? '1 meeting' : `${p.meetings} meetings`}
-                  {p.last && parseDate(p.last.date) ? (
-                    <span className="block text-ink-faint">
-                      Last {dayLabel(parseDate(p.last.date) as Date)}
+        <>
+          <ListBar
+            search={{
+              value: q,
+              onChange: setQ,
+              label: 'Find a person',
+              placeholder: 'Find by name, email, company, owner or tag',
+              testId: 'people-search',
+            }}
+          />
+          {error ? (
+            <LoadError things="people" whose="the" onRetry={() => void reload()} className="mb-4" />
+          ) : null}
+          {people === null ? (
+            error ? null : (
+              <p className="text-sm text-ink-faint">Loading people…</p>
+            )
+          ) : people.length === 0 && error ? null : people.length === 0 ? (
+            <EmptyState icon="people" title={query ? 'No people match that' : 'No people yet'}>
+              {query
+                ? 'Try a name, email address, company, owner or tag.'
+                : 'People show up here once they’re in a meeting note, on your calendar or assigned a task.'}
+            </EmptyState>
+          ) : (
+            <ListCard data-testid="people-list">
+              {people.map((p) => (
+                <li key={p.email} data-testid="people-row" data-email={p.email}>
+                  <Link
+                    to={personUrl(p.email)}
+                    data-list-item
+                    className={`flex items-center gap-3 ${listRowPad} hover:bg-paper-sunk hover:text-ember-strong`}
+                  >
+                    <Avatar person={p} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-ink">
+                        {displayName(p)}
+                        {p.profile && (
+                          <span className="ml-2 text-xs font-normal text-ink-soft">
+                            {[p.profile.role, p.profile.organization, ...p.profile.tags]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        )}
+                      </span>
+                      <span className="block truncate text-xs text-ink-faint">
+                        {p.name ? `${p.email} · ` : ''}
+                        {p.team ? 'Team' : (p.company ?? 'Personal email')}
+                      </span>
                     </span>
-                  ) : null}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ListCard>
+                    <span className="hidden shrink-0 text-right text-xs text-ink-soft sm:block">
+                      {p.meetings === 1 ? '1 meeting' : `${p.meetings} meetings`}
+                      {p.last && parseDate(p.last.date) ? (
+                        <span className="block text-ink-faint">
+                          Last {dayLabel(parseDate(p.last.date) as Date)}
+                        </span>
+                      ) : null}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ListCard>
+          )}
+        </>
       )}
     </Page>
   )
@@ -292,9 +340,10 @@ export function PeopleList() {
 
 /** `/people/:email`: who they are, meetings, open tasks and the team's About note. */
 export function PersonPage() {
+  const reminders = useLive(followUps, 'follow-ups')
   // useParams has already decoded it.
   const email = useParams().email ?? ''
-  const { data: person, error, setData, bump } = useLive(() => peopleApi.get(email), email)
+  const { data: person, error, setData, bump, reload } = useLive(() => peopleApi.get(email), email)
   useEffect(() => {
     document.title = `${person ? displayName(person) : email} · ${product()} People`
   }, [person, email])
@@ -319,7 +368,10 @@ export function PersonPage() {
               </p>
             </div>
           </div>
+          <Details key={person.email} person={person} reload={reload} />
+          <ReminderList key={`tasks${person.email}`} reminders={reminders} person={person} />
           <About
+            key={`${person.email}-about`}
             person={person}
             onSaved={(about) => {
               bump()
@@ -511,6 +563,13 @@ export function CompanyPage() {
                     <Avatar person={p} size="size-7" />
                     <span className="min-w-0 flex-1 truncate text-sm text-ink">
                       {displayName(p)}
+                      {p.profile && (
+                        <span className="ml-2 text-xs font-normal text-ink-soft">
+                          {[p.profile.role, p.profile.organization, ...p.profile.tags]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      )}
                     </span>
                     <span className="text-xs text-ink-faint">{p.meetings}</span>
                   </Link>
@@ -524,5 +583,24 @@ export function CompanyPage() {
         </div>
       )}
     </Page>
+  )
+}
+
+function ReminderList({
+  reminders,
+  person,
+}: {
+  reminders: {
+    data: Awaited<ReturnType<typeof followUps>> | null
+    error: unknown
+    reload: () => Promise<void>
+  }
+  person?: PersonView
+}) {
+  if (reminders.error)
+    return <LoadError things="follow-ups" whose="your" onRetry={() => void reminders.reload()} />
+  if (!reminders.data) return <p className="text-sm text-ink-soft">Loading follow-ups…</p>
+  return (
+    <FollowUps tasks={reminders.data} reload={reminders.reload} {...(person ? { person } : {})} />
   )
 }

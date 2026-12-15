@@ -1,12 +1,13 @@
-// People (ARCHITECTURE §17): a light CRM nobody types into. A person is an email seen in the
+// People (ARCHITECTURE §17): shared profiles and permission-scoped activity. A person is an email seen in the
 // attendees of a meeting note or a calendar event, or a task's assignee; a company is an email
 // domain. Everything is worked out per request from the index, the calendar cache and the task
 // list, and only from what the member can read, so someone who appears only in a teammate's
-// personal notes doesn't exist for them. The one thing written down is a person's About note, a
+// personal notes doesn't exist for them. Shared details live with the About note in a
 // team file `people/<email>.md`.
 
 import { PERSONAL_MAIL_DOMAINS } from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
+import { z } from 'zod'
 import { isMemberEmail, isTeamOnly, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
@@ -40,9 +41,27 @@ export interface MeetingRef {
   path: string
   title: string
   date: string
+  decisions?: string[]
 }
 
+export const Profile = z.object({
+  name: z.string().trim().max(120),
+  role: z.string().trim().max(120),
+  organization: z.string().trim().max(120),
+  owner: z.string().trim().max(120),
+  tags: z.array(z.string().trim().min(1).max(40)).max(12),
+  location: z.string().trim().max(120),
+  linkedIn: z
+    .string()
+    .trim()
+    .max(300)
+    .regex(/^$|^https:\/\/(?:www\.)?linkedin\.com\/in\/[a-z0-9_%.-]+\/?$/i),
+  introducedBy: z.string().trim().max(120),
+})
+type Details = z.infer<typeof Profile>
+
 export interface PersonSummary {
+  profile?: Details
   email: string
   /** From calendar display names or a note's `Name <email>`; null when nobody named them. */
   name: string | null
@@ -58,6 +77,7 @@ export interface PersonSummary {
 }
 
 export interface PersonView extends PersonSummary {
+  suggestions: MeetingPrep['actionItems']
   /** Readable meeting notes they attended, newest first. */
   history: MeetingRef[]
   /** Open tasks assigned to them. */
@@ -133,6 +153,7 @@ export interface PeopleDeps {
 }
 
 interface Acc {
+  profile?: Details
   email: string
   calendarName: string | null
   noteName: string | null
@@ -204,7 +225,15 @@ export class People {
           !q ||
           p.email.includes(q) ||
           (p.name?.toLowerCase().includes(q) ?? false) ||
-          (p.company?.includes(q) ?? false),
+          (p.company?.includes(q) ?? false) ||
+          (p.profile &&
+            [
+              p.profile.role,
+              p.profile.organization,
+              p.profile.owner,
+              p.profile.location,
+              ...p.profile.tags,
+            ].some((value) => value.toLowerCase().includes(q))),
       )
       .sort(
         (a, b) =>
@@ -221,9 +250,23 @@ export class People {
     const g = await this.#gather(principal)
     const acc = g.byEmail.get(e)
     if (!acc) throw new HotsauceError('not_found', `No one called ${e} in what you can read`)
+    const history = acc.history.slice(0, MAX_HISTORY)
+    const suggestions: MeetingPrep['actionItems'] = []
+    for (const meeting of history.slice(0, PREP_MEETINGS)) {
+      const { space, path, title } = meeting
+      const body = this.#deps.index.bodyAt(space, path)?.body ?? ''
+      const decisions = decisionsOf(body)
+      if (decisions.length) meeting.decisions = decisions
+      for (const item of openActionItems(body)) {
+        if (suggestions.length >= PREP_ACTION_ITEMS) break
+        if (!suggestions.some((i) => i.path === path && i.space === space && i.text === item.text))
+          suggestions.push({ space, path, title, text: item.text })
+      }
+    }
     return {
       ...this.#summary(acc, g),
-      history: acc.history.slice(0, MAX_HISTORY),
+      suggestions,
+      history,
       tasks: g.openTasks.filter((t) => t.assignee === e),
       about: this.#about(e, g.spaces),
       canEditAbout: acc.teamVisible,
@@ -406,7 +449,9 @@ export class People {
       guests.push({
         email,
         name,
-        linkedIn: linkedInFor(name, about),
+        linkedIn: summary?.profile?.linkedIn
+          ? { profile: summary.profile.linkedIn }
+          : linkedInFor(name, about),
         company: PERSONAL_MAIL_DOMAINS.has(domain) ? null : domain,
         meetings: summary?.meetings ?? 0,
         last: summary?.last ?? null,
@@ -437,7 +482,9 @@ export class People {
   async saveAbout(
     principal: Principal,
     email: string,
-    input: { text: string; blobOid: string | null },
+    input:
+      | { text: string; blobOid: string | null }
+      | { profile: Details; blobOid: string | null; create: boolean },
     via?: string,
   ): Promise<{ blobOid: string }> {
     const e = normalizeEmail(email)
@@ -446,17 +493,30 @@ export class People {
     }
     const g = await this.#gather(principal)
     const acc = g.byEmail.get(e)
-    if (!acc) throw new HotsauceError('not_found', `No one called ${e} in what you can read`)
+    if ('profile' in input && (!/^[a-z0-9_+.'-]+@[a-z0-9.-]+$/i.test(e) || e.length > 240))
+      throw new HotsauceError('bad_request', 'Enter a valid contact email.')
+    const creating = 'profile' in input && input.create
+    if (creating && (input.blobOid !== null || isMemberEmail(principal, e)))
+      throw new HotsauceError('bad_request', 'Choose another contact.')
+    if (!acc && !creating)
+      throw new HotsauceError('not_found', `No one called ${e} in what you can read`)
     // A team file about someone only you can see would tell the team they exist.
-    if (!acc.teamVisible) {
+    if (!creating && !acc?.teamVisible) {
       throw new HotsauceError(
         'forbidden',
         `${e} is only in your own meetings, so they can't have a team note yet`,
       )
     }
     const path = aboutPath(e)
-    const text = input.text.replace(/\r\n?/g, '\n').replace(/\s+$/, '')
+    const profile = 'profile' in input ? input.profile : acc?.profile
+    const existing = this.#about(e, g.spaces)
+    if (existing.blobOid !== input.blobOid)
+      throw new HotsauceError('conflict', 'Contact changed. Open the latest profile and try again.')
+    const text = ('text' in input ? input.text : existing.text)
+      .replace(/\r\n?/g, '\n')
+      .replace(/\s+$/, '')
     const fm = toYaml({
+      ...(profile ? { profile } : {}),
       email: e,
       updated: this.#now()
         .toISOString()
@@ -464,12 +524,13 @@ export class People {
       updated_by: principal.email.toLowerCase(),
     })
     const content = `---\n${fm}---\n\n${text}\n`
-    const summary = this.#summary(acc, g)
+    const name =
+      profile?.name || (!('profile' in input) && acc ? (acc.noteName ?? acc.memberName) : null) || e
     const message = withVia(
       formatCommitMessage({
         app: 'people',
         verb: 'edit',
-        title: (summary.name ?? e).replace(/"/g, "'"),
+        title: name.replace(/"/g, "'"),
       }),
       via,
     )
@@ -503,7 +564,8 @@ export class People {
     const team = this.#ours.has(domain) || g.members.has(a.email)
     return {
       email: a.email,
-      name: a.calendarName ?? a.noteName ?? a.memberName,
+      ...(a.profile ? { profile: a.profile } : {}),
+      name: a.profile?.name || (a.calendarName ?? a.noteName ?? a.memberName),
       company: PERSONAL_MAIL_DOMAINS.has(domain) ? null : domain,
       team,
       meetings: a.history.length,
@@ -536,6 +598,19 @@ export class People {
     }
 
     for (const s of spaces) {
+      if (s.name === TEAM_SPACE) {
+        for (const file of index.listFiles({ space: s.name, kind: 'person' })) {
+          const email = file.frontmatter?.email
+          if (typeof email !== 'string' || file.path !== aboutPath(email)) continue
+          const details = Profile.safeParse(file.frontmatter?.profile)
+          if (!details.success) continue
+          const person = acc(email)
+          if (person) {
+            person.profile = details.data
+            person.teamVisible = true
+          }
+        }
+      }
       for (const file of index.listFiles({ space: s.name, kind: 'meeting' })) {
         const fm = file.frontmatter
         if (fm?.type !== 'meeting') continue
@@ -581,6 +656,13 @@ export class People {
 
     const openTasks = await tasks.list(principal, { status: 'open' }, { spaces })
     for (const t of openTasks) {
+      if (
+        t.space !== TEAM_SPACE &&
+        t.source?.kind === 'manual' &&
+        t.source.from === 'people' &&
+        t.source.ref
+      )
+        acc(t.source.ref)
       const a = t.assignee ? acc(t.assignee) : null
       if (a && t.space === TEAM_SPACE) a.teamVisible = true
     }

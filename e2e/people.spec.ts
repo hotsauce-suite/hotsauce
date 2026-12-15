@@ -53,3 +53,32 @@ test('P7: attendee → person page → About survives a reload', async ({ page, 
   await expect(page.getByTestId('people-row')).toHaveCount(1)
   await expect(page.getByTestId('people-row')).toHaveAttribute('data-email', email)
 })
+
+test('add a team contact, save a private follow-up, snooze and finish it', async ({
+  page,
+  member,
+}) => {
+  const id = uid()
+  const email = `pilot-${id}@partner.test`
+  const title = `Send pricing ${member.name} ${id}`
+  await page.goto('/people')
+  await page.getByRole('button', { name: 'Add contact' }).click()
+  await page.getByLabel('Email', { exact: true }).fill(email)
+  await page.getByLabel('Full name').fill('Jamie Pilot')
+  await page.getByLabel('Tags (comma separated)').fill('pilot, founder')
+  await page.getByRole('button', { name: 'Add to team' }).click()
+  await expect(page.getByTestId('page-header')).toContainText('Jamie Pilot')
+  await page.getByRole('button', { name: '+ Follow-up' }).click()
+  await page.getByLabel('Private task').fill(title)
+  await page.getByLabel('Due', { exact: true }).fill('2026-01-01')
+  await page.getByRole('button', { name: 'Save follow-up' }).click()
+  await expect(page.getByRole('link', { name: title })).toBeVisible()
+  await page.goto('/people')
+  await page.getByRole('button', { name: 'Needs attention' }).click()
+  const row = page.getByRole('link', { name: title }).locator('xpath=../..')
+  await row.getByRole('button', { name: 'Tomorrow' }).click()
+  await expect(row).toHaveCount(0)
+  await page.getByRole('button', { name: /All open/ }).click()
+  await row.getByRole('button', { name: 'Done' }).click()
+  await expect(row).toHaveCount(0)
+})

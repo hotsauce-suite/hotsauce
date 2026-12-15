@@ -51,8 +51,8 @@ Boards: hand-drawn boards the team draws on at once, one file per board.
 Needs nothing extra.
 
 ### People
-Everyone you meet with, from the calendar and meeting notes, with a short team note about each person.
-Needs the Google calendar connection to fill itself; without it, only meeting attendees and task assignees.
+Team contacts, searchable profiles, meeting history and shared notes. Needs attention lists private follow-up tasks due today or earlier.
+Calendar adds upcoming attendees when connected. Manual contacts, tasks and meeting notes work without it.
 
 ### Files
 Upload and share files and folders with previews and search inside them; Git keeps a pointer, the bytes live elsewhere. A file can carry a date it deletes itself on (shown on its row, with Keep to stop it). PDF tools (a PDF's ⋯ menu or the open PDF; `docs/PLAN-pdf-tools.md`): Pages (combine, reorder, turn, remove), Split, Shrink (For email, Balanced, Keep quality), Make searchable (reads scanned pages and adds hidden text; English in the browser with tesseract.js served from `/ocr/`, the Mac's Vision in the Mac app) and Redact (boxes drawn or found by word; those pages become pictures, read again for their other words). The browser does the work and saves a new PDF beside the original, which never changes. In the Mac app, PDFs dropped on the icon go to Personal files and open in PDF tools. Tidy (`docs/PLAN-tidy.md`): More → Tidy up… lists extra copies of files the member uploaded twice (same bytes, same space; the oldest stays) and moves them to the trash on confirm, with Undo and Recently tidied.
