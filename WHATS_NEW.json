@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.111.1",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "The Android app targets Android 16 so Google Play can accept the internal test release."
+        }
+      ]
+    },
+    {
       "version": "0.111.0",
       "date": "2026-12-15",
       "notes": [
