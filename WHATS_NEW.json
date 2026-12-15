@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.112.0",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "In Settings → Connections, select a second calendar and choose “All meetings on this calendar” to include invitations sent to that account. Background sync also remembers your alternate addresses."
+        },
+        {
+          "text": "People fills missing details from labeled About notes and consistent company names at the same work domain. Saved fields take priority."
+        },
+        {
+          "text": "Admins can allow optional web research with a monthly assistant limit. Members who opt in get private, cited suggestions from employer websites for up to three past meeting contacts per directory visit. Checks expire after 90 days."
+        }
+      ]
+    },
+    {
       "version": "0.111.4",
       "date": "2026-12-15",
       "notes": [
