@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.108.11",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "**Meeting research & transcript reliability:** Meeting research now filters non-public citation links and lets retries run immediately after transient errors, and speaker renames safely ignore stale responses when switching notes."
+        }
+      ]
+    },
+    {
       "version": "0.108.10",
       "date": "2026-12-15",
       "notes": [
