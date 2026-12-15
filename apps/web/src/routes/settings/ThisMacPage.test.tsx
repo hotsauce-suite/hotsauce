@@ -346,7 +346,7 @@ describe('Screenshots (docs/PLAN-screenshots.md R15)', () => {
 })
 
 describe('Keep the mic ready (docs/PLAN-dictate-polish.md R10)', () => {
-  it('turns it on on the Mac', async () => {
+  it('starts off and lets the user opt in', async () => {
     const mac = new FakeMac()
     show(mac)
     await ready()
