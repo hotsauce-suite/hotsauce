@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { MAX_ABOUT, normalizeEmail } from '../people/index.js'
-import { Profile } from '../people/service.js'
+import { Profile, TrackingUpdate } from '../people/service.js'
 import type { AppDeps, AppEnv } from './env.js'
 import { sessionOnly, viaFor } from './tokens.js'
 import { valid } from './validate.js'
@@ -25,6 +25,14 @@ const Email = z.object({
 export function peopleRoutes(deps: Pick<AppDeps, 'people'>) {
   const people = deps.people
   return new Hono<AppEnv>()
+    .get('/people/tracking', async (c) => {
+      c.header('Cache-Control', 'private, no-store')
+      return c.json(await people.tracking(sessionOnly(c.get('principal'))))
+    })
+    .put('/people/tracking', valid('json', TrackingUpdate), async (c) => {
+      c.header('Cache-Control', 'private, no-store')
+      return c.json(await people.tracking(sessionOnly(c.get('principal')), c.req.valid('json')))
+    })
     .post('/people/network', async (c) => {
       c.header('Cache-Control', 'private, no-store')
       return c.json(await people.network(sessionOnly(c.get('principal'))))

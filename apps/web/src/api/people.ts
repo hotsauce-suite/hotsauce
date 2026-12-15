@@ -30,6 +30,7 @@ export interface PersonSummary {
   company: string | null
   team: boolean
   meetings: number
+  lastPast?: string | null
   last: MeetingRef | null
   next: { title: string; start: string } | null
 }

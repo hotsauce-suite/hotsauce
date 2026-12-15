@@ -20,6 +20,7 @@ import { boardUrl, displayName, fileUrl } from '../../../lib/paths'
 import { useSession } from '../../../state/session'
 import { formatWhen } from '../../clips/format'
 import { timeLabel } from '../../meetings/format'
+import { day, loadTracking, matches, pending, reconnect } from '../../people/tracking'
 import { Card, Empty } from './Card'
 
 /** Lists in tiles stop here; the app itself has the rest. */
@@ -182,7 +183,19 @@ export function ClipTile() {
 
 /** T3. */
 export function PeopleTile({ refresh }: { refresh: number }) {
-  const state = useLoad(async () => (await peopleApi.list()).people, 'people', refresh)
+  const session = useSession()
+  const today = day()
+  const state = useLoad(
+    async () => {
+      const [list, data] = await Promise.all([peopleApi.list(), loadTracking().catch(() => null)])
+      const due = reconnect(data?.contacts ?? [], list.people, today)
+      const searches = pending(data?.searches ?? [], today)
+      const reviews = await matches(searches).catch(() => [])
+      return { people: list.people, due, searches, reviews }
+    },
+    'people:' + session.me?.principal.userId + today,
+    refresh,
+  )
   return (
     <Card
       title="People"
@@ -191,21 +204,58 @@ export function PeopleTile({ refresh }: { refresh: number }) {
       action={allLink('/people', 'All people')}
     >
       <Loading state={state} failed="People didn’t load.">
-        {(people: PersonSummary[]) =>
-          people.length === 0 ? (
+        {({ people, due, searches, reviews }) =>
+          people.length === 0 && !searches.length ? (
             <Empty>No one yet. People show up once you’ve met with them.</Empty>
           ) : (
             <ul className="flex flex-col">
-              {people.slice(0, TILE_LIST_LIMIT).map((p) => (
-                <li key={p.email} className="flex items-center gap-3 py-1">
-                  <Link to={personUrl(p.email)} className={rowLink} data-testid="today-person">
+              {(due.length > 0 || searches.length > 0) && (
+                <li className="mb-2">
+                  <Link
+                    className="text-sm font-medium text-ember-strong hover:underline"
+                    to="/people?view=attention"
+                  >
+                    Needs attention · {due.length + searches.length}
+                  </Link>
+                </li>
+              )}
+              {searches.slice(0, 3).map((s) => {
+                const result = reviews.find((r) => r.s.id === s.id)
+                return (
+                  <li key={s.id} className="flex gap-2 py-1">
+                    <Link className={rowLink} to={'/people?search=' + s.id}>
+                      {s.name}
+                    </Link>
+                    <span className="text-xs text-ink-soft">
+                      {result
+                        ? result.count +
+                          (result.count === 1 ? ' match' : ' matches') +
+                          (result.limited ? ' (limited)' : '')
+                        : 'Review'}
+                    </span>
+                  </li>
+                )
+              })}
+              {due.slice(0, 5).map(({ p, due }) => (
+                <li key={p.email} className="flex gap-2 py-1">
+                  <Link className={rowLink} to={personUrl(p.email)}>
                     {personName(p)}
                   </Link>
-                  <span className="shrink-0 text-xs text-ink-faint">
-                    {p.next ? `Next: ${p.next.title}` : (p.company ?? '')}
-                  </span>
+                  <span className="text-xs text-ink-soft">Due {due}</span>
                 </li>
               ))}
+              {!due.length &&
+                !searches.length &&
+                people.slice(0, TILE_LIST_LIMIT).map((p: PersonSummary) => (
+                  <li key={p.email} className="flex items-center gap-3 py-1">
+                    <Link to={personUrl(p.email)} className={rowLink} data-testid="today-person">
+                      {personName(p)}
+                    </Link>
+                    <span className="shrink-0 text-xs text-ink-faint">
+                      {p.next ? `Next: ${p.next.title}` : (p.company ?? '')}
+                    </span>
+                  </li>
+                ))}
             </ul>
           )
         }

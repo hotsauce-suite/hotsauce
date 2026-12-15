@@ -1340,6 +1340,8 @@ The only thing written down: a team file `people/<email>.md` (index kind `person
 
 ### 17.4 API and MCP
 
+- Session-only GET and PUT at `/api/people/tracking` read and write `.hearth/people-tracking.json` in the member’s personal space with a blob check. Store the cadence, dates and saved filters there. Today and Needs attention calculate due items in local calendar days and check saved filters against readable directory contacts when opened. No background model calls or saved mail results.
+
 - `GET /api/people?q=` → `{ people: PersonSummary[] }`, most recent meeting first, then most meetings, then email; `q` matches name, email or company.
 - `GET /api/people/:email` → `PersonView`: the summary plus `history` (up to 200), open `tasks` assigned to them, `about` `{ text, blobOid }` and `canEditAbout`.
 - `PUT /api/people/:email/about` `{ text (≤ 20,000), blobOid | null }` → `{ blobOid }`.

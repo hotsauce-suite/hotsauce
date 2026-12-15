@@ -23,7 +23,7 @@ export interface Mail {
 export interface Filters {
   words: string[]
   minMeetings: number
-  activity: 'any' | 'active' | 'recent' | 'quiet' | 'unknown'
+  activity: 'any' | 'active' | 'recent' | 'quiet' | 'quiet30' | 'unknown'
   audience: 'any' | 'team' | 'external'
   introduction: boolean
 }
@@ -57,9 +57,11 @@ export function rank(people: Connection[], contacts: Recipient[], filters: Filte
       continue
     if (filters.introduction && !via) continue
     if (
-      filters.activity !== 'any' &&
-      strength !== filters.activity &&
-      !(filters.activity === 'recent' && strength === 'active')
+      filters.activity === 'quiet30'
+        ? !last || last >= now - 30 * 86400000
+        : filters.activity !== 'any' &&
+          strength !== filters.activity &&
+          !(filters.activity === 'recent' && strength === 'active')
     )
       continue
     if ((p?.meetings ?? 0) < filters.minMeetings) continue

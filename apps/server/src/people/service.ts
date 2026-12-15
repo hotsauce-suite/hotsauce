@@ -23,8 +23,41 @@ import { TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
 import type { Tasks, TaskView } from '../tasks/index.js'
 import { prepLine } from '../today/service.js'
-import { factsFromAbout, interpret, sentContacts } from './network.js'
+import { factsFromAbout, filters, interpret, sentContacts } from './network.js'
 import { decisionsOf, linkedInFor, prepSubject, prepSummary, usefulPrepLine } from './prep.js'
+
+const trackingPath = '.hearth/people-tracking.json'
+const day = z.string().date()
+export const Tracking = z.object({
+  contacts: z
+    .array(
+      z.object({
+        email: z.string().min(1).max(254),
+        cadence: z.enum(['weekly', 'monthly', 'quarterly', 'yearly']),
+        anchor: day,
+        snooze: day.nullable(),
+      }),
+    )
+    .max(1000),
+  searches: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string().trim().min(1).max(100),
+        question: z.string().max(300),
+        filters: filters.extend({
+          words: z
+            .array(z.string().min(1).max(300))
+            .max(150)
+            .refine((words) => words.join(' ').length <= 650),
+        }),
+        repeat: z.enum(['off', 'daily', 'weekly', 'monthly']),
+        reviewed: day.nullable(),
+      }),
+    )
+    .max(50),
+})
+export const TrackingUpdate = Tracking.extend({ blobOid: z.string().min(1).max(64).nullable() })
 
 const DAY_MS = 86_400_000
 /** Max UTC offset ahead of UTC (+14h) so date-only YYYY-MM-DD notes from "today" aren't treated as future. */
@@ -97,6 +130,7 @@ export interface PersonSummary {
   team: boolean
   /** Meeting notes they attended that the member can read. */
   meetings: number
+  lastPast?: string | null
   last: MeetingRef | null
   /** Their next event on the member's calendar. */
   next: { title: string; start: string } | null
@@ -253,6 +287,39 @@ export class People {
     this.#deps = deps
     this.#now = deps.now ?? (() => new Date())
     this.#ours = new Set(deps.internalDomains.map((d) => d.toLowerCase()))
+  }
+
+  async tracking(principal: Principal, update?: z.infer<typeof TrackingUpdate>) {
+    const space = (await this.#deps.spaces.visibleSpaces(principal)).find(
+      (s) => s.kind === 'personal',
+    )?.name
+    if (!space) throw new HotsauceError('forbidden', 'Tracking needs a personal space')
+    const path = trackingPath
+    if (update) {
+      const value = Tracking.parse(update)
+      const result = await this.#deps.git.commit(space, {
+        author: { name: principal.name, email: principal.email },
+        message: formatCommitMessage({
+          app: 'people',
+          verb: 'edit',
+          title: 'Private reminders and searches',
+        }),
+        changes: [{ path, content: JSON.stringify(value, null, 2) + '\n' }],
+        unchanged: { path, blobOid: update.blobOid },
+      })
+      await this.#deps.syncer.afterHeadChanged(space)
+      if (result.status === 'conflict')
+        throw new HotsauceError('conflict', 'Reminders changed. Reload before editing.')
+      return { ...value, blobOid: result.blobOid }
+    }
+    try {
+      const file = await this.#deps.git.readFile(space, path)
+      return { ...Tracking.parse(JSON.parse(file.content)), blobOid: file.blobOid }
+    } catch (error) {
+      if (error instanceof HotsauceError && error.code === 'not_found')
+        return { contacts: [], searches: [], blobOid: null }
+      throw error
+    }
   }
 
   gmail(principal: Principal): Promise<GmailSyncResult> {
@@ -710,6 +777,7 @@ export class People {
       team,
       meetings: a.history.length,
       last: a.history[0] ?? null,
+      lastPast: a.history.find((m) => isPastOrToday(m.date, this.#now().getTime()))?.date ?? null,
       next: a.next,
     }
   }

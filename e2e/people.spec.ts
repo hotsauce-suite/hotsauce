@@ -152,3 +152,44 @@ test('Network searches a meeting title and clears private mail when leaving', as
   await expect(page.getByRole('alert')).toContainText('No one by that address')
   await expect(page.getByTestId('person-page')).toHaveCount(0)
 })
+
+test('private check-ins and saved searches survive navigation', async ({ page, member }) => {
+  const id = uid()
+  const email = `check-${id}@example.org`
+  const content = [
+    '---',
+    'type: meeting',
+    'title: Follow up',
+    `date: ${new Date(Date.now() - 14 * 86400000).toISOString()}`,
+    'attendees:',
+    `  - ${member.email}`,
+    `  - ${email}`,
+    '---',
+    'Follow up',
+  ].join('\n')
+  expect(
+    (
+      await member.request.put(`/api/spaces/${member.personal}/file`, {
+        data: { path: `meetings/2026/12/${id}.md`, content },
+      })
+    ).ok(),
+  ).toBeTruthy()
+  await page.goto('/people/' + encodeURIComponent(email))
+  await page.getByLabel('Keep in touch', { exact: true }).selectOption('weekly')
+  await expect(page.getByText(/Overdue since/)).toBeVisible()
+  await page.goto('/people?view=attention')
+  await page.getByRole('button', { name: 'We spoke today' }).click()
+  await expect(page.getByRole('button', { name: 'We spoke today' })).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Network' }).click()
+  const field = page.getByLabel('Who are you looking for?')
+  await field.fill(id)
+  await page.getByRole('button', { name: 'Save search', exact: true }).click()
+  await page.getByLabel('Search name').fill('Key partners')
+  await page.getByRole('button', { name: 'Save privately' }).click()
+  const saved = page.getByRole('button', { name: 'Key partners', exact: true })
+  await expect(saved).toBeVisible()
+  await page.reload()
+  await saved.click()
+  await expect(field).toHaveValue(id)
+  await expect(page.getByText(email, { exact: true }).first()).toBeVisible()
+})
