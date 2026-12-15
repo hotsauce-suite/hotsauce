@@ -1,6 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
+        android:shortcutId="voice-note"
+        android:shortcutShortLabel="@string/shortcut_voice_note">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="work.hotsauce.app"
+            android:targetClass="work.hotsauce.app.LauncherActivity">
+            <extra android:name="action" android:value="voice-note" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="new-task"
+        android:shortcutShortLabel="@string/shortcut_new_task">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="work.hotsauce.app"
+            android:targetClass="work.hotsauce.app.LauncherActivity">
+            <extra android:name="action" android:value="new-task" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="save-link"
+        android:shortcutShortLabel="@string/shortcut_save_link">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="work.hotsauce.app"
+            android:targetClass="work.hotsauce.app.LauncherActivity">
+            <extra android:name="action" android:value="save-link" />
+        </intent>
+    </shortcut>
+    <shortcut
         android:shortcutId="change_server"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"

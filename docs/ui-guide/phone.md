@@ -20,7 +20,7 @@ Once you’ve opened Hotsauce on the phone, it opens with no signal too, as you.
 
 ## Home Screen shortcuts
 
-Five shortcuts go straight to Voice note, New task, Save link, Ask and Ramble.
+The installed web app offers Voice note, New task, Save link, Ask and Ramble. In the Android app, hold the icon for Voice note, New task, Save link or Change server. In the connected iPhone app, Workspace opens Voice note, New task, Save link or Today in your browser. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.
 
 1. Android: press and hold the Hotsauce icon; drag one onto the Home Screen to keep it.
 2. iPhone: open Settings → [Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.

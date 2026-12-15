@@ -33,7 +33,7 @@ final class Listener {
     /// The newest dictations, newest first.
     private(set) var recent: [History.Entry] = []
     private var ticks = 0
-    private var starting = false
+    private(set) var starting = false
     private var recordingSince = Date()
     private let engine = AVAudioEngine()
     private let recorder = Recorder()
