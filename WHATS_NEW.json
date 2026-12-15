@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.113.0",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Admins can change the server's master key without losing saved keys: set the old one in `HOTSAUCE_PREVIOUS_MASTER_KEYS` and restart once."
+        },
+        {
+          "text": "Settings → Data and updates says whether the last backup was encrypted."
+        },
+        {
+          "text": "The help center and self-hosting guide explain how to encrypt backups and keep the keys safe; Docker installs pass the key settings through."
+        }
+      ]
+    },
+    {
       "version": "0.112.3",
       "date": "2026-12-15",
       "notes": [
