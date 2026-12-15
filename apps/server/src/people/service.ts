@@ -24,7 +24,7 @@ import type { Syncer } from '../sync/index.js'
 import type { Tasks, TaskView } from '../tasks/index.js'
 import { prepLine } from '../today/service.js'
 import { factsFromAbout, interpret, sentContacts } from './network.js'
-import { decisionsOf, linkedInFor, prepSummary } from './prep.js'
+import { decisionsOf, linkedInFor, prepSubject, prepSummary, usefulPrepLine } from './prep.js'
 
 const DAY_MS = 86_400_000
 /** Max UTC offset ahead of UTC (+14h) so date-only YYYY-MM-DD notes from "today" aren't treated as future. */
@@ -439,9 +439,10 @@ export class People {
     const people = new Set(others)
     const start = Date.parse(event.start)
 
-    // Earlier notes: the same series first, then any sharing someone else in the meeting.
+    const subject = prepSubject(event.title)
+    let metBefore = false
     const candidates: Array<
-      MeetingRef & { time: number; series: boolean; shared: number; eventId: string | null }
+      MeetingRef & { time: number; series: boolean; eventId: string | null }
     > = []
     for (const s of g.spaces) {
       for (const file of index.listFiles({ space: s.name, kind: 'meeting' })) {
@@ -451,12 +452,12 @@ export class People {
         const time = Date.parse(date)
         if (Number.isNaN(time) || time >= start || fm.calendar_event_id === event.id) continue
         const series = !!event.seriesId && fm.calendar_series_id === event.seriesId
-        const shared = new Set(
-          strings(fm.attendees)
-            .map(attendeeEmail)
-            .filter((e) => people.has(e)),
-        ).size
-        if (!series && shared === 0) continue
+        const shared = strings(fm.attendees).some((a) => people.has(attendeeEmail(a)))
+        if (shared || series) metBefore = true
+        if (!series) {
+          if (event.seriesId && fm.calendar_series_id) continue
+          if (!shared || !subject || prepSubject(file.title) !== subject) continue
+        }
         candidates.push({
           space: s.name,
           path: file.path,
@@ -464,38 +465,36 @@ export class People {
           date,
           time,
           series,
-          shared,
           eventId: typeof fm.calendar_event_id === 'string' ? fm.calendar_event_id : null,
         })
       }
     }
-    // The member's own copy and the team's of one event are one meeting: keep the newer path once.
+    // Keep series matches first. Only useful notes consume a slot or hide another copy.
     const seen = new Set<string>()
-    const chosen = candidates
-      .sort((a, b) => Number(b.series) - Number(a.series) || b.time - a.time)
-      .filter((m) => {
-        const key = m.eventId ? `event\n${m.eventId}` : `${m.date}\n${m.title}`
-        if (seen.has(key)) return false
-        seen.add(key)
-        return true
-      })
-      .slice(0, PREP_MEETINGS)
-      .sort((a, b) => b.time - a.time)
-
     const meetings: MeetingPrep['meetings'] = []
     const actionItems: MeetingPrep['actionItems'] = []
-    for (const m of chosen) {
+    candidates.sort((a, b) => Number(b.series) - Number(a.series) || b.time - a.time)
+    for (const m of candidates) {
+      if (meetings.length === PREP_MEETINGS) break
+      const key = m.eventId ? `event\n${m.eventId}` : `${m.date}\n${m.title}`
+      if (seen.has(key)) continue
       const body = index.bodyAt(m.space, m.path)?.body ?? ''
+      const decisions = decisionsOf(body)
+      const summary = prepLine(body)
+      const line = usefulPrepLine(summary) ? summary : ''
+      const items = openActionItems(body)
+      if (!decisions.length && !line && !items.length) continue
+      seen.add(key)
       meetings.push({
         space: m.space,
         path: m.path,
         title: m.title,
         date: m.date,
-        decisions: decisionsOf(body),
-        line: prepLine(body),
+        decisions,
+        line,
         sameSeries: m.series,
       })
-      for (const item of openActionItems(body)) {
+      for (const item of items) {
         if (actionItems.length < PREP_ACTION_ITEMS)
           actionItems.push({ space: m.space, path: m.path, title: m.title, text: item.text })
       }
@@ -592,7 +591,7 @@ export class People {
       line: prepSummary({
         last,
         open: tasks.length + actionItems.length,
-        firstMeeting: others.length > 0 && meetings.length === 0,
+        firstMeeting: others.length > 0 && !metBefore,
       }),
     }
   }

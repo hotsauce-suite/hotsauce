@@ -18,7 +18,8 @@ brief" hands the meeting to Ask (⌘J) for a written, cited brief.
 - **Inline, not a page**: the row's title toggles the card; `?prep=<event id>` opens one.
 - **No AI in the card**; the AI brief is a button that runs a recipe-style question in Ask.
 - **Earlier meetings**: up to 3 notes dated before the event, from spaces the member reads. The
-  same calendar series first, then any note sharing someone else in the meeting; newest first.
+  same calendar series first, then the same subject with a shared attendee, newest first within each group.
+  Skip conflicting series and empty or transcript-only notices before counting notes.
   One event's copy in two spaces counts once.
 - **What was decided**: the lines under a Decisions heading (also "What we decided", "Agreed",
   and "Next steps" for templates without a Decisions section), up to 3; "None recorded." is none.
@@ -39,7 +40,7 @@ brief" hands the meeting to Ask (⌘J) for a written, cited brief.
 
 - R1. `GET /api/calendar/prep?event=&at=` returns the event, earlier meetings with their
   decisions, open tasks, action items, docs, guests and the line. [integration meeting-prep]
-- R2. Series first, then shared people, newest first, at most 3. [integration meeting-prep]
+- R2. Series first, then matching subjects with shared people, newest within each group, at most 3. [integration meeting-prep]
 - R3. Tasks, action items and docs as above. [integration meeting-prep]
 - R4. A guest line per outside attendee; first meeting says so; personal mail has no company.
   [integration meeting-prep]
