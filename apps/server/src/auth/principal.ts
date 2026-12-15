@@ -29,7 +29,13 @@ export interface Principal {
    * §8.1). `access: 'team-read'` is a connection meant to be shared (a team chat's assistant): the
    * team space only, read only (§8.5).
    */
-  via?: { kind: 'token'; tokenId: string; tokenName: string; access?: 'team-read' }
+  via?: {
+    kind: 'token'
+    tokenId: string
+    tokenName: string
+    access?: 'team-read'
+    iphone?: boolean
+  }
 }
 
 /**

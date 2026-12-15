@@ -111,6 +111,7 @@ import {
   MeetingTemplates,
   type Transcriber,
 } from './meetings/index.js'
+import { AppleSender } from './meetings/reminders/apple.js'
 import {
   FakePushSender,
   MacAwareSender,
@@ -358,6 +359,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       identities,
       spaces,
       syncer,
+      tokens,
       keyterms: (p) => dictation.keyterms(p),
     },
     { ...overrides, llm },
@@ -930,6 +932,7 @@ function createMeetingServices(
     identities: IdentityLedger
     spaces: SpaceService
     syncer: Syncer
+    tokens: TokenStore
     keyterms: (principal: Principal) => string[]
   },
   overrides: ServiceOverrides,
@@ -988,12 +991,25 @@ function createMeetingServices(
     fakeGoogle,
     googleGrant,
     audioStore,
-    ...reminderServices(config, calendar, overrides.pushSender),
+    ...reminderServices(
+      config,
+      calendar,
+      async (id, grant) => {
+        const member = await auth.principalForUser(id)
+        return !!member && (await deps.tokens.list(member)).some((t) => t.id === grant)
+      },
+      overrides.pushSender,
+    ),
   }
 }
 
 /** Meeting reminders, when VAPID keys are set (or a test supplies a sender). */
-function reminderServices(config: Config, calendar: CalendarSource, sender?: PushSender) {
+function reminderServices(
+  config: Config,
+  calendar: CalendarSource,
+  active: (id: string, grant: string) => Promise<boolean>,
+  sender?: PushSender,
+) {
   const store = new ReminderStore(config.DATA_DIR)
   const vapid =
     config.VAPID_PUBLIC_KEY && config.VAPID_PRIVATE_KEY
@@ -1007,7 +1023,9 @@ function reminderServices(config: Config, calendar: CalendarSource, sender?: Pus
   const browsers = sender ?? recorder ?? (vapid ? new WebPushSender(vapid) : null)
   const macNotices = new MacNotices()
   // Every notification goes through it, so the Mac app gets them all (PLAN-mac-notifications).
-  const pushSender = browsers ? new MacAwareSender(browsers, store, macNotices) : null
+  const pushSender = browsers
+    ? new MacAwareSender(new AppleSender(config, browsers, active), store, macNotices)
+    : null
   return {
     reminderStore: store,
     macNotices,

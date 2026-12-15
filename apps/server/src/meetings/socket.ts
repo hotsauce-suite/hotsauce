@@ -92,9 +92,11 @@ export class MeetingSocketServer {
   connect(sessionId: string, socket: RawSocket): MeetingSocketHandlers {
     let state: 'waiting' | 'authenticating' | 'ready' | 'closed' = 'waiting'
     let connection: AudioConnection | null = null
+    let recheck: ReturnType<typeof setInterval> | undefined
     const forget = () => {
       state = 'closed'
       clearTimeout(timer)
+      clearInterval(recheck)
       this.#clients.delete(socket)
       connection?.detach()
     }
@@ -132,6 +134,13 @@ export class MeetingSocketServer {
         return close(...closeFor(err))
       }
       clearTimeout(timer)
+      if (principal.via?.iphone) {
+        recheck = setInterval(async () => {
+          const current = await principalFromAuthMessage(this.#auth, this.#authUrl, data)
+          if (!current?.via?.iphone || current.userId !== principal.userId)
+            close(WS_UNAUTHORIZED, 'iPhone disconnected')
+        }, 30_000)
+      }
       state = 'ready'
       send({ type: 'ready', sessionId, resumeFrom: connection.resumeFrom })
       send({ type: 'state', state: this.#sessions.get(sessionId, principal).state })

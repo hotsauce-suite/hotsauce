@@ -30,3 +30,15 @@ It isn't on the App Store. Teams that want it build it with their own Apple Deve
    internal testers group, "Team".
 
 On a Mac with Xcode, `xcodegen generate` then open `Hotsauce.xcodeproj` to run it on a phone.
+
+## Workspace
+
+Choose Connect on Today or More → Connect workspace. Approve the listed permissions in your browser. The app stores a separate Keychain grant. Existing Today-only and keyboard keys retain their original limits. More → Disconnect workspace removes local access and attempts server revocation. Revoke iPhone Workspace in Settings → Connections if the phone was offline or lost.
+
+Meetings uses the iPhone microphone for in-person conversations. Confirm consent before starting. The server transcribes over the existing meeting socket. If interrupted, the app stops and attempts to save what reached the server. Check the transcript after any interruption. There is no offline audio backup.
+
+## Remote alerts
+
+Enable Push Notifications for the app identifier in Apple Developer, in addition to App Groups. Set APNS_TEAM_ID, APNS_KEY_ID and APNS_PRIVATE_KEY (the Apple Push Notifications service signing key) in your server secret manager. APNS_TOPIC defaults to work.hotsauce.app. Keep the APNs credential separate from the App Store Connect upload key. Rebuild the signed app and enable alerts in More. The app uses the development environment for Debug and production for TestFlight. Alerts omit event titles and guest details.
+
+On a physical device, verify permission denial and re-enabling, a meeting reminder with the app closed, tapping the alert, and no more notifications after disconnect. Verify a short meeting with two consenting participants, a phone call interrupting recording, saving, and transcript playback as text. Confirm changes to a task and note appear on the web and that concurrent edits trigger a conflict.

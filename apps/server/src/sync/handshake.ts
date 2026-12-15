@@ -38,6 +38,8 @@ export async function principalFromAuthMessage(
     if ('token' in message.data) headers.set('authorization', `Bearer ${message.data.token}`)
     else headers.set(DEV_USER_HEADER, message.data.devUser)
     const principal = await auth.authenticate(new Request(url, { headers }))
+    // Only the native Workspace grant on the meeting audio socket. The socket rechecks revocation.
+    if (principal?.via?.iphone && new URL(url).pathname === '/ws/meetings') return principal
     // Access tokens are for /api and /mcp; a socket would keep running after a revoke.
     return principal?.via?.kind === 'token' ? null : principal
   } catch {

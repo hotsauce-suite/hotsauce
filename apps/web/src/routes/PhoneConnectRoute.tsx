@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useLocation } from 'react-router'
-import { api } from '../api/client'
+import { api, request } from '../api/client'
 import { dictationApi } from '../api/dictation'
 import { useAuthState } from '../auth/AuthContext'
 import { product } from '../brand/product'
@@ -26,6 +26,7 @@ export default function PhoneConnectRoute() {
   const params = new URLSearchParams(location.search)
   const state = params.get('state')
   const ios = phoneAppFrom(params.get('app')) === 'ios'
+  const workspace = ios && params.get('view') === 'workspace'
   const today = ios && params.get('view') === 'today'
   const [email, setEmail] = useState<string | null>(null)
   const [phase, setPhase] = useState<'confirm' | 'working' | 'done'>('confirm')
@@ -58,11 +59,13 @@ export default function PhoneConnectRoute() {
     setPhase('working')
     setError(null)
     try {
-      const { token } = today
-        ? await dictationApi.connectPhone('iPhone Today')
-        : ios
-          ? await dictationApi.connectIphone('iPhone')
-          : await dictationApi.connectPhone('Android phone')
+      const { token } = workspace
+        ? await request<{ token: string }>('/api/tokens/iphone', { method: 'POST' })
+        : today
+          ? await dictationApi.connectPhone('iPhone Today')
+          : ios
+            ? await dictationApi.connectIphone('iPhone')
+            : await dictationApi.connectPhone('Android phone')
       const callback = ios ? iosCallback(state, token) : phoneCallback(state, token)
       setLink(callback)
       setPhase('done')
@@ -77,11 +80,13 @@ export default function PhoneConnectRoute() {
     return (
       <DesktopPage title="Phone connected">
         <p className="text-ink-soft">
-          {today
-            ? 'Return to Today on your iPhone.'
-            : ios
-              ? `Back in the ${product()} app, turn on its keyboard to dictate anywhere.`
-              : `Your widgets will fill in shortly. Long-press your home screen, tap Widgets and find ${product()} to add one.`}
+          {workspace
+            ? 'Return to your workspace on this iPhone.'
+            : today
+              ? 'Return to Today on your iPhone.'
+              : ios
+                ? `Back in the ${product()} app, turn on its keyboard to dictate anywhere.`
+                : `Your widgets will fill in shortly. Long-press your home screen, tap Widgets and find ${product()} to add one.`}
         </p>
         {link ? (
           <a
@@ -98,15 +103,29 @@ export default function PhoneConnectRoute() {
   return (
     <DesktopPage
       title={
-        today
-          ? 'Show Today on this iPhone?'
-          : ios
-            ? `Let this iPhone dictate?`
-            : `Show ${product()} on your home screen?`
+        workspace
+          ? 'Connect your workspace on this iPhone?'
+          : today
+            ? 'Show Today on this iPhone?'
+            : ios
+              ? `Let this iPhone dictate?`
+              : `Show ${product()} on your home screen?`
       }
     >
       <p className="text-ink-soft">
-        {today ? (
+        {workspace ? (
+          <>
+            Allow this iPhone to read your calendar, people, meetings and files, search, record
+            meetings, create and edit tasks and notes, and register for alerts
+            {email ? (
+              <>
+                {' '}
+                as <strong>{email}</strong>
+              </>
+            ) : null}
+            . Only connect a phone you control.
+          </>
+        ) : today ? (
           <>
             Let this iPhone show your next meeting, due tasks and weather
             {email ? (
@@ -157,11 +176,13 @@ export default function PhoneConnectRoute() {
         </p>
       ) : null}
       <p className="mt-4 text-sm text-ink-faint">
-        {today
-          ? 'Disconnect Today any time from the iPhone app.'
-          : ios
-            ? 'It can only dictate. You can disconnect it any time from the app or Settings → Apps.'
-            : 'The widgets can only read this summary. You can disconnect the phone any time from the app.'}
+        {workspace
+          ? 'Disconnect from the app or revoke iPhone Workspace under personal tokens in Settings.'
+          : today
+            ? 'Disconnect Today any time from the iPhone app.'
+            : ios
+              ? 'It can only dictate. You can disconnect it any time from the app or Settings → Apps.'
+              : 'The widgets can only read this summary. You can disconnect the phone any time from the app.'}
       </p>
     </DesktopPage>
   )

@@ -106,6 +106,19 @@ export class ReminderStore {
     })
   }
 
+  async removePhone(userId: string, grant: string) {
+    await this.#update((s) => {
+      s.subscribers = s.subscribers.filter(
+        (e) =>
+          !(
+            e.principal.userId === userId &&
+            e.subscription.endpoint.startsWith('apns://') &&
+            e.subscription.keys.auth === grant
+          ),
+      )
+    })
+  }
+
   async subscribers(): Promise<Subscriber[]> {
     return (await this.#load()).subscribers
   }

@@ -38,7 +38,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
-        NSMicrophoneUsageDescription: Hotsauce listens while you dictate with its keyboard, and sends what you said to your own Hotsauce server to be written up.
+        NSMicrophoneUsageDescription: Hotsauce uses the microphone when you start meeting recording or dictation and sends audio to your workspace for transcription.
         UIBackgroundModes: [audio]
         UILaunchScreen: {}
         UIApplicationSceneManifest:
@@ -51,12 +51,17 @@ targets:
     entitlements:
       path: App/Hotsauce.entitlements
       properties:
+        aps-environment: $(PUSH_ENVIRONMENT)
         com.apple.security.application-groups: [group.work.hotsauce.app]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: work.hotsauce.app
+        PUSH_ENVIRONMENT: development
         PRODUCT_NAME: Hotsauce
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      configs:
+        Release:
+          PUSH_ENVIRONMENT: production
   HotsauceDictate:
     type: app-extension
     platform: iOS

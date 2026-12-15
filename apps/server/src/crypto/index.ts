@@ -6,6 +6,7 @@ import {
   hkdfSync,
   randomBytes as nodeRandomBytes,
   randomUUID,
+  sign,
   timingSafeEqual,
 } from 'node:crypto'
 
@@ -455,4 +456,9 @@ export function verifyToken(token: string, keyOrRing: KeyMaterial | KeyRing): Bu
     throw new CryptoError('INVALID_TOKEN', 'Token signature verification failed')
   }
   return decodeStrictBase64Url(payloadB64, 'payload')
+}
+
+/** Apple provider JWTs require the fixed-width P-256 signature rather than DER. */
+export function signAppleToken(data: string, key: string): Buffer {
+  return sign('sha256', Buffer.from(data), { key, dsaEncoding: 'ieee-p1363' })
 }

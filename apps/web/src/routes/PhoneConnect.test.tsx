@@ -33,6 +33,25 @@ function renderAt(path: string, auth: Partial<AuthState>) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('/phone/connect', () => {
+  it('asks separately before granting workspace access', async () => {
+    const make = vi.fn()
+    server.use(
+      http.post('/api/tokens/iphone', () => {
+        make()
+        return HttpResponse.json({ token: 'hiw_test' })
+      }),
+    )
+    renderAt(`/phone/connect?app=ios&view=workspace&state=${STATE}`, {})
+    expect(await screen.findByText(TEST_USER)).toBeInTheDocument()
+    expect(screen.getByText(/record meetings/)).toBeInTheDocument()
+    expect(make).not.toHaveBeenCalled()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Allow' }))
+    expect(await screen.findByRole('link', { name: `Back to ${product()}` })).toHaveAttribute(
+      'href',
+      `hotsauce://connect?state=${STATE}&token=hiw_test`,
+    )
+    expect(make).toHaveBeenCalledOnce()
+  })
   it('connects native Today with a phone key only after consent', async () => {
     const made: unknown[] = []
     server.use(
