@@ -52,7 +52,7 @@ Needs nothing extra.
 
 ### People
 Network finds possible introductions from shared meetings and ranks recent activity. Optional question parsing uses the workspace model. On-demand Gmail sync needs Google sign-in, the Gmail API and consent to gmail.metadata. It keeps contact results in the open tab only.
-Team contacts, searchable profiles, meeting history and shared notes. Needs attention lists private follow-up tasks, contacts due for a check-in and recurring Network searches. The People tile in Today shows due contacts and search counts.
+Team contacts with searchable name suggestions from email addresses, searchable profiles, meeting history and shared notes. Needs attention lists private follow-up tasks, contacts due for a check-in and recurring Network searches. The People tile in Today shows due contacts and search counts.
 Calendar adds upcoming attendees when connected. Manual contacts, tasks and meeting notes work without it.
 
 ### Files

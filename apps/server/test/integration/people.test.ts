@@ -565,3 +565,34 @@ it('keeps cadence and saved filters private and guards concurrent edits', async 
   expect((await call('PUT', url, ALICE, { ...data, contacts: [] })).status).toBe(409)
   expect((await call('PUT', url, ALICE, { ...data, contacts: [{}] })).ok).toBe(false)
 })
+
+it('searches suggested names and prefers a full meeting label over calendar placeholders', async () => {
+  const address = 'ada.lovelace+event@acme.com'
+  await write(
+    'team',
+    'meetings/2026/11/names.md',
+    meetingNote('Names', iso(Date.now() - DAY), [address, 'office@acme.com']),
+  )
+  expect((await people(ALICE, '?q=ada%20lovelace'))[0]).toMatchObject({
+    email: address,
+    name: null,
+    inferredName: 'Ada Lovelace',
+  })
+  expect((await person('office@acme.com')).inferredName).toBeUndefined()
+  calendar.events = [
+    {
+      id: 'test',
+      title: 'Intro',
+      start: iso(Date.now() + DAY),
+      end: iso(Date.now() + DAY + 3600000),
+      attendees: [{ email: address, name: address }],
+    },
+  ]
+  await write(
+    'alice',
+    'meetings/2026/11/intro.md',
+    meetingNote('Intro', iso(Date.now() - DAY), [`Augusta King <${address}>`]),
+  )
+  expect((await person(address)).name).toBe('Augusta King')
+  expect((await person(address, BOB)).inferredName).toBe('Ada Lovelace')
+})

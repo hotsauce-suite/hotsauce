@@ -193,3 +193,37 @@ test('private check-ins and saved searches survive navigation', async ({ page, m
   await expect(field).toHaveValue(id)
   await expect(page.getByText(email, { exact: true }).first()).toBeVisible()
 })
+
+test('directory shows a readable suggested name above the original address', async ({
+  page,
+  member,
+}) => {
+  const id = uid()
+  const email = `ada.lovelace+intro@partner-${id}.test`
+  const content = [
+    '---',
+    'type: meeting',
+    'title: Introduction',
+    `date: ${new Date().toISOString()}`,
+    'attendees:',
+    `  - ${member.email}`,
+    `  - ${email}`,
+    '---',
+    'Intro',
+  ].join('\n')
+  expect(
+    (
+      await member.request.put(`/api/spaces/${member.personal}/file`, {
+        data: { path: `meetings/2026/12/${id}.md`, content },
+      })
+    ).ok(),
+  ).toBeTruthy()
+  await page.goto('/people')
+  await page.getByTestId('people-search').fill('Ada Lovelace')
+  const row = page.getByTestId('people-row').filter({ hasText: email })
+  await expect(row).toContainText('Ada Lovelace')
+  await expect(row).toContainText('From email')
+  await row.getByRole('link').click()
+  await expect(page.getByTestId('page-header')).toContainText('Ada Lovelace')
+  await expect(page.getByRole('link', { name: email, exact: true })).toBeVisible()
+})
