@@ -4,6 +4,11 @@
 
 - 2026-12-15: review done. Crypto module, backup encryption, sealed keys and the ECDSA seal hold up
   as claimed. Fixes below; R1–R5 in the first PR, R6–R8 in the second.
+- 2026-12-15: R1–R5 shipped (#377). R6–R8 in the second PR, which also keeps a clip's Via trailer
+  when it is saved as a doc, and leaves an About body untouched on a profile-only save.
+- Open, owner-side: save the master key, set `HOTSAUCE_BACKUP_KEY`, Cloudflare HSTS and minimum TLS
+  (plan F7), post-quantum check in a browser (F8; this sandbox's proxy terminates TLS, so it can't
+  test it).
 
 ## What the review found that needed code
 
@@ -46,4 +51,6 @@ People (PR #364):
 
 ## Tests
 
-R1–R4: `apps/server/src/state/reseal.test.ts`. R6–R8: see the second PR.
+R1–R4: `apps/server/src/state/reseal.test.ts`. R6–R8: `apps/server/test/integration/people.test.ts` (limits, hand-written frontmatter, profile-only
+save) and `apps/server/src/git/message.test.ts` (one-line messages, Via in the last paragraph);
+clip Via: `apps/server/test/integration/clips.test.ts`.
