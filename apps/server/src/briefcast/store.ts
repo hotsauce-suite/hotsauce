@@ -152,6 +152,41 @@ export class BriefcastState {
     return null
   }
 
+  /**
+   * Replaces plaintext feed tokens left from before tokens were hashed with a hash and a sealed
+   * copy, and moves sealed copies made under a retired master key onto the current one, so the
+   * retired key can be dropped. Run at startup; returns how many feeds changed.
+   */
+  async reseal(): Promise<number> {
+    const keyring = this.#keyring
+    let changed = 0
+    await this.#update((s) => {
+      for (const [userId, feed] of Object.entries(s.feeds)) {
+        if ('token' in feed) {
+          s.feeds[userId] = {
+            tokenHash: hash(feed.token),
+            ...(keyring
+              ? { sealedToken: encrypt(feed.token, keyring, { aad: feedAad(userId) }) }
+              : {}),
+            email: feed.email,
+          }
+          changed++
+        } else if (keyring && feed.sealedToken && feed.sealedToken.kid !== keyring.current.id) {
+          let token: string
+          try {
+            token = decryptUtf8(feed.sealedToken, keyring, { aad: feedAad(userId) })
+          } catch {
+            continue // No key opens it; the member makes a new feed link.
+          }
+          feed.sealedToken = encrypt(token, keyring, { aad: feedAad(userId) })
+          changed++
+        }
+      }
+      return changed > 0
+    })
+    return changed
+  }
+
   async recordAudio(key: string, userId: string, date: string): Promise<void> {
     await this.#update((s) => {
       s.audio[key] = { userId, date }
@@ -183,10 +218,11 @@ export class BriefcastState {
     return this.#state
   }
 
-  async #update(change: (s: State) => void): Promise<void> {
+  /** Applies `change` and saves; a change that returns false had nothing to save. */
+  async #update(change: (s: State) => boolean | undefined | void): Promise<void> {
     await this.#lock.run('state', async () => {
       const state = await this.#load()
-      change(state)
+      if (change(state) === false) return
       await mkdir(path.dirname(this.#file), { recursive: true, mode: 0o700 })
       const tmp = `${this.#file}.tmp`
       await writeFile(tmp, JSON.stringify(state, null, 2), { mode: 0o600 })

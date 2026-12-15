@@ -922,7 +922,7 @@ One instance serves one organization. Everything an organization chooses lives u
 | File | What |
 |---|---|
 | `settings.json` | `OrgSettingsSchema` (`apps/server/src/org/store.ts`): org and product names, allowed domains, admins, Clerk publishable key, host kind and GitHub org, R2 bucket settings, chat link, wizard progress, `setupComplete`. |
-| `secrets.json` | The six secrets in `SECRET_NAMES`, each sealed with AES-256-GCM under `sha256(HOTSAUCE_MASTER_KEY)`, or under a generated `master.key` beside it when that env var is unset. Mode 0600. Never returned by any API: only `{set, last4, source}`. |
+| `secrets.json` | The six secrets in `SECRET_NAMES`, each in a versioned AES-256-GCM envelope (key id, name bound as associated data) under a key derived with HKDF-SHA256 from `HOTSAUCE_MASTER_KEY`, or from a generated `master.key` beside it when that env var is unset. Retired keys go in `HOTSAUCE_PREVIOUS_MASTER_KEYS`; startup seals everything again under the current one (`state/reseal.ts`). Mode 0600. Never returned by any API: only `{set, last4, source}`. |
 | `brand.json`, `assets/` | The brand kit (`org/brand.ts`) and its logo and icon. |
 | `setup-token` | The one-time setup token. |
 

@@ -19,6 +19,8 @@ import { OrgStore } from './org/store.js'
 import { createServices, loadEnvFile } from './services.js'
 import { rebuildRegistryFromClones, TEAM_SPACE } from './spaces/index.js'
 import { ensurePushKeys, openStateMirror } from './state/index.js'
+import { masterKeyOptions } from './state/key-sealing.js'
+import { resealAtStartup } from './state/reseal.js'
 import { attachWebSocket, Poller } from './sync/index.js'
 import { writeTeamCopy } from './ui-guide/teamCopy.js'
 import { manifestFor } from './webManifest.js'
@@ -42,10 +44,19 @@ async function main(): Promise<void> {
   // rebuilt before anything opens them (docs/PLAN-cloudflare-deploy.md). Off without STATE_URL.
   const mirror = await openStateMirror(process.env, dataDir)
   // The organization's saved settings sit under the real environment, which always wins.
-  const org = new OrgStore({
-    dataDir,
-    ...(process.env.HOTSAUCE_MASTER_KEY ? { masterKey: process.env.HOTSAUCE_MASTER_KEY } : {}),
-  })
+  const keyOpts = masterKeyOptions(process.env)
+  const org = new OrgStore({ dataDir, ...keyOpts })
+  // Everything sealed by a retired master key (HOTSAUCE_PREVIOUS_MASTER_KEYS) or the generated
+  // org/master.key moves onto HOTSAUCE_MASTER_KEY now, so the old key can be dropped after this
+  // start (docs/PLAN-crypto-review.md R2).
+  const resealed = await resealAtStartup(dataDir, org, keyOpts)
+  if (resealed.secrets || resealed.sealKey || resealed.pushKey || resealed.feeds) {
+    console.log(
+      `Sealed again under the current master key: ${resealed.secrets} saved key(s), ` +
+        `seal key ${resealed.sealKey ? 'yes' : 'no'}, push key ${resealed.pushKey ? 'yes' : 'no'}, ` +
+        `${resealed.feeds} Briefcast feed(s)`,
+    )
+  }
   const lost = org.undecryptable().filter((name) => !process.env[name])
   if (org.settings().setupComplete && lost.length > 0) {
     // Without this, the first sign would be "CLERK_SECRET_KEY is required", which hides the cause.
@@ -58,18 +69,24 @@ async function main(): Promise<void> {
   const saved = org.toEnv()
   // Web push needs a key pair; an instance that wasn't given one keeps a generated pair on its
   // data volume, so reminders work without a setup step. A pair in the environment wins.
-  const pushKeys =
+  // A push key sealed by a master key this start doesn't have must not stop the server: reminders
+  // stay off, the file is left as it is, and the log says why (docs/PLAN-crypto-review.md R4).
+  let pushKeys: { publicKey: string; privateKey: string } | null = null
+  if (
     process.env.NODE_ENV === 'production' &&
     !process.env.VAPID_PUBLIC_KEY &&
     !process.env.VAPID_PRIVATE_KEY &&
     !saved.VAPID_PUBLIC_KEY
-      ? ensurePushKeys(
-          dataDir,
-          process.env.HOTSAUCE_MASTER_KEY
-            ? { masterKey: process.env.HOTSAUCE_MASTER_KEY }
-            : undefined,
-        )
-      : null
+  ) {
+    try {
+      pushKeys = ensurePushKeys(dataDir, keyOpts)
+    } catch (err) {
+      console.error(
+        `Push notifications are off: ${(err as Error).message}. Set the old key in ` +
+          'HOTSAUCE_PREVIOUS_MASTER_KEYS and restart to turn them back on.',
+      )
+    }
+  }
   const config = loadConfig({
     ...saved,
     ...(pushKeys

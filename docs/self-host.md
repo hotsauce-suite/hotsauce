@@ -124,6 +124,18 @@ With a storage bucket set up (Cloudflare R2 or any S3-compatible one), the serve
 
 To hear about a broken backup, point any uptime monitor (Better Stack, UptimeRobot, Healthchecks) at `https://<your address>/api/health/backup`. It answers 200 while backups are working and 503 when the newest one failed or none has worked for 26 hours. It never says why; the reason is in Settings and the server log.
 
+## Keys
+
+Two keys protect what the server keeps. Store both in a password manager the day you set them: neither can be recovered, and nothing else opens what they lock.
+
+- **`HOTSAUCE_MASTER_KEY`** seals the keys saved in Settings, the Sign seal key, the push key and Briefcast feed links. Without it the server makes `org/master.key` on its volume, which works but sits beside what it seals and travels inside every backup. Set it as a host secret (the Fly deploy script does) and keep a copy: a backup restored onto a new server needs the same master key, or those keys must be entered again and Sign makes a new seal.
+- **`HOTSAUCE_BACKUP_KEY`** encrypts each nightly backup before it leaves the server (AES-256-GCM, uploaded as `.tar.gz.enc`). Use a long random value, for example `openssl rand -base64 32`. **Lose it and every backup made with it is unreadable.** Without it backups upload unencrypted and rely on the bucket's own protection. Backups made before you set it stay readable; restore picks the right way by itself (`node dist/cli/restore.js latest` in the image, `pnpm --filter @hotsauce/server restore latest` from source).
+
+To change either key, keep the old one working for a while:
+
+1. Master key: set the new value as `HOTSAUCE_MASTER_KEY` and the old one in `HOTSAUCE_PREVIOUS_MASTER_KEYS` (comma-separated for several), then restart. At startup the server seals everything again under the new key and logs how many it moved. After that one restart the old key can be removed.
+2. Backup key: set the new value as `HOTSAUCE_BACKUP_KEY` and the old one in `HOTSAUCE_BACKUP_PREVIOUS_KEYS`. New backups use the new key. Keep the old one listed (and saved) until the last backup made with it has aged out, about two months with the default 14 daily and 8 weekly copies.
+
 ## The setup wizard
 
 The link works only while the instance is new. It walks you through:
