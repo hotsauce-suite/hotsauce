@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.110.4",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Turn off seasonal touches once in Appearance or the command menu. Hotsauce remembers your choice the next time you sign in, even on another device."
+        }
+      ]
+    },
+    {
       "version": "0.110.3",
       "date": "2026-12-15",
       "notes": [
