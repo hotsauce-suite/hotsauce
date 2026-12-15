@@ -301,6 +301,8 @@ const spaceBase = (space: string) => `/api/spaces/${encodeURIComponent(space)}`
 export const api = {
   health: () => request<Health>('/api/health'),
   brand: () => request<PublicBrand>('/api/org/brand'),
+  setSeasonal: (choice: 'auto' | 'still' | 'off') =>
+    request('/api/me/seasonal', { method: 'PUT', json: { choice }, keepalive: true }),
   me: () => request<Me>('/api/me'),
   desktopTicket: () => request<{ ticket: string }>('/api/desktop/ticket', { method: 'POST' }),
 

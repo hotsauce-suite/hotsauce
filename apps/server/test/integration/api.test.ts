@@ -145,7 +145,7 @@ describe('health and identity', () => {
         { name: 'team', kind: 'team', label: 'Team' },
         { name: 'alice', kind: 'personal', label: 'Personal' },
       ],
-      settings: { idleCommitMs: 1500, deviceCopies: true },
+      settings: { idleCommitMs: 1500, deviceCopies: true, seasonal: null },
       // No profile photo yet (docs/PLAN-rail-account-menu.md, requirement 12).
       photo: null,
     })
@@ -793,6 +793,19 @@ describe('rail pins', () => {
     await json('PUT', '/api/pins', { json: { pins: ['docs', 'docs'] } }, 400)
     await json('PUT', '/api/pins', { json: { pins: ['../etc'] } }, 400)
     expect(await json('GET', '/api/pins')).toEqual({ pins: [] })
+  })
+})
+
+describe('seasonal touches', () => {
+  it('restores the signed-in member’s choice on later sessions, including explicit Auto', async () => {
+    for (const choice of ['off', 'still', 'auto']) {
+      await json('PUT', '/api/me/seasonal', { json: { choice } })
+      expect(await json('GET', '/api/me')).toMatchObject({ settings: { seasonal: choice } })
+      expect(await json('GET', '/api/me', { as: BOB })).toMatchObject({
+        settings: { seasonal: null },
+      })
+    }
+    await json('PUT', '/api/me/seasonal', { json: { choice: 'bad' } }, 400)
   })
 })
 

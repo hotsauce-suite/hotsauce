@@ -98,6 +98,12 @@ const MIGRATIONS = [
   ALTER TABLE photos ADD COLUMN source TEXT NOT NULL DEFAULT 'upload';
   ALTER TABLE photos ADD COLUMN origin TEXT;
   `,
+  `
+  CREATE TABLE seasonal_choices (
+    user TEXT PRIMARY KEY,
+    choice TEXT NOT NULL CHECK (choice IN ('auto', 'still', 'off'))
+  );
+  `,
 ]
 
 /** A member's profile photo as stored. */
@@ -230,6 +236,14 @@ export class AccountStore {
 
   setPins(user: string, apps: readonly string[]): void {
     this.#q.setPins.run(user, JSON.stringify(apps))
+  }
+
+  seasonalChoice(user: string) {
+    return this.#q.seasonalChoice.get(user)?.choice ?? null
+  }
+
+  setSeasonalChoice(user: string, choice: 'auto' | 'still' | 'off') {
+    this.#q.setSeasonalChoice.run(user, choice)
   }
 
   /** Whether `user` has seen the first-run tour (docs/PLAN-tour-and-101.md). */
@@ -426,6 +440,12 @@ function prepare(db: Database.Database) {
       "SELECT user, tag FROM photos WHERE source != 'none' ORDER BY user",
     ),
     deletePhoto: db.prepare<[string]>('DELETE FROM photos WHERE user = ?'),
+    seasonalChoice: db.prepare<[string], { choice: 'auto' | 'still' | 'off' }>(
+      'SELECT choice FROM seasonal_choices WHERE user = ?',
+    ),
+    setSeasonalChoice: db.prepare(
+      'INSERT OR REPLACE INTO seasonal_choices (user, choice) VALUES (?, ?)',
+    ),
     tourSeen: db.prepare<[string], { user: string }>('SELECT user FROM tour_seen WHERE user = ?'),
     markTourSeen: db.prepare<[string, string]>(
       'INSERT OR IGNORE INTO tour_seen (user, seen_at) VALUES (?, ?)',

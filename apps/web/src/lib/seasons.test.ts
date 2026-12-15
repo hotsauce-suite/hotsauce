@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  bindSeasonal,
   lightsAt,
   lookFor,
   readSeasonal,
@@ -74,7 +75,40 @@ describe('seasons', () => {
     expect(lookFor('still', false, true)).toBe('off')
   })
 
-  it('S1: the choice is kept per device and defaults to Auto', () => {
+  it('S1: imports a previous Off, restores it without browser data and respects a later Auto', async () => {
+    const save = vi.fn().mockResolvedValue(undefined)
+    writeSeasonal('off')
+    const leave = bindSeasonal('a', null, save)
+    expect(save).toHaveBeenCalledWith('off')
+    await Promise.resolve()
+    leave()
+    localStorage.clear()
+    const again = bindSeasonal('a', 'off', save)
+    expect(readSeasonal()).toBe('off')
+    again()
+    const other = bindSeasonal('b', null, save)
+    expect(readSeasonal()).toBe('auto')
+    other()
+    const reset = bindSeasonal('a', 'auto', save)
+    expect(readSeasonal()).toBe('auto')
+    expect(save).toHaveBeenCalledTimes(1)
+    reset()
+  })
+
+  it('S1: retries a failed save before accepting stale server data', async () => {
+    const save = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined)
+    const leave = bindSeasonal('a', 'auto', save)
+    writeSeasonal('off')
+    await Promise.resolve()
+    leave()
+    const again = bindSeasonal('a', 'auto', save)
+    expect(readSeasonal()).toBe('off')
+    expect(save).toHaveBeenCalledTimes(2)
+    await Promise.resolve()
+    again()
+  })
+
+  it('S1: the choice is cached locally and defaults to Auto', () => {
     expect(readSeasonal()).toBe('auto')
     writeSeasonal('still')
     expect(localStorage.getItem('hotsauce:seasonal')).toBe('still')

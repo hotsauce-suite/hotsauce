@@ -1,6 +1,7 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../../api/client'
 import { setLive } from '../../apps/meetings/live/liveState'
 import { DELIGHT_KEY, reloadDelight } from '../../lib/delight'
 import { readSeasonal, writeSeasonal } from '../../lib/seasons'
@@ -112,6 +113,14 @@ describe('seasonal touches', () => {
     await user.click(await within(menu).findByText('Turn off seasonal touches'))
     expect(readSeasonal()).toBe('off')
     await waitFor(() => expect(screen.queryByTestId('snowfall')).not.toBeInTheDocument())
+    await waitFor(async () => expect((await api.me()).settings.seasonal).toBe('off'))
+    cleanup()
+    localStorage.clear()
+    renderApp('/settings/appearance')
+    await waitFor(() => expect(screen.getByTestId('seasonal-off')).toBeChecked())
+    expect(screen.queryByTestId('snowfall')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('seasonal-auto'))
+    await waitFor(async () => expect((await api.me()).settings.seasonal).toBe('auto'))
   })
 
   it('S6: snow rests while a meeting is recording', async () => {
