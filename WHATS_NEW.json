@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.110.1",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "**Invitations photos & GIFs:** Invitation photo uploads now automatically fall back to JPEG when a browser doesn't encode WebP (fixing large photo uploads in Safari), and paused GIF frames reset cleanly when swapping images."
+        }
+      ]
+    },
+    {
       "version": "0.110.0",
       "date": "2026-12-15",
       "notes": [
