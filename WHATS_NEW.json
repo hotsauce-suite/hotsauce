@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.111.0",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Set a private reminder on a contact to keep in touch weekly, monthly, quarterly or yearly. A new meeting note resets the reminder."
+        },
+        {
+          "text": "Save a Network search and review current directory matches daily, weekly, monthly or on demand. Try the new 30-day quiet filter."
+        },
+        {
+          "text": "See due check-ins and search reviews in Needs attention and the People tile on Today."
+        }
+      ]
+    },
+    {
       "version": "0.110.4",
       "date": "2026-12-15",
       "notes": [
