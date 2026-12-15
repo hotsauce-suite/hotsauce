@@ -169,6 +169,10 @@ export class CalendarSync {
 
   async #syncCalendar(principal: Principal, calendarId: string): Promise<void> {
     const { userId } = principal
+    const personal = () =>
+      calendarId === PRIMARY || this.#cache.personalCalendars(userId).has(calendarId)
+    const own = personal()
+    const addresses = own ? undefined : memberEmails(principal)
     const state = this.#cache.syncState(userId, calendarId)
     const now = this.#now()
     const fullDue = state.fullSyncedAt === null || now - state.fullSyncedAt >= FULL_EVERY_MS
@@ -177,10 +181,11 @@ export class CalendarSync {
         const { items, nextSyncToken } = await this.#list(principal, calendarId, {
           syncToken: state.syncToken,
         })
+        if (personal() !== own) return
         this.#cache.applyChanges(
           userId,
           calendarId,
-          changesOf(items, member(principal, calendarId)),
+          changesOf(items, addresses),
           nextSyncToken,
           now,
         )
@@ -195,8 +200,9 @@ export class CalendarSync {
       timeMin: new Date(now - BACK_MS).toISOString(),
       timeMax: new Date(now + AHEAD_MS).toISOString(),
     })
+    if (personal() !== own) return
     const events = items
-      .map((item) => classifyGoogleEvent(item, member(principal, calendarId)))
+      .map((item) => classifyGoogleEvent(item, addresses))
       .filter((e): e is CalendarEvent => e !== null)
     this.#cache.replaceEvents(userId, calendarId, events, nextSyncToken, now)
   }
@@ -217,11 +223,6 @@ export class CalendarSync {
     }
     throw new HotsauceError('host_error', 'Google Calendar returned too many pages')
   }
-}
-
-/** On a calendar other than primary, `self` is that calendar's owner: judge by the member. */
-function member(principal: Principal, calendarId: string): readonly string[] | undefined {
-  return calendarId === PRIMARY ? undefined : memberEmails(principal)
 }
 
 /** An incremental page's items as cache changes: kept events upserted, the rest removed. */

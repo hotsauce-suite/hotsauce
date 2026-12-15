@@ -352,6 +352,7 @@ export class FakeMeetings {
   /** What the last calendar sync left; tests set `error` to play a Google outage. */
   calendarStatus: CalendarStatus
   /** Extra calendars each member picked, by email. */
+  readonly personalCalendars = new Map<string, Set<string>>()
   readonly calendarChoices = new Map<string, Set<string>>()
 
   constructor(
@@ -530,16 +531,23 @@ export class FakeMeetings {
     const picked = this.calendarChoices.get(email) ?? new Set()
     return [
       { id: email, name: email, primary: true, selected: true },
-      ...EXTRA_CALENDARS.map((c) => ({ ...c, primary: false, selected: picked.has(c.id) })),
+      ...EXTRA_CALENDARS.map((c) => ({
+        ...c,
+        primary: false,
+        selected: picked.has(c.id),
+        ...(this.personalCalendars.get(email)?.has(c.id) ? { personal: true } : {}),
+      })),
     ]
   }
 
   /** `null` when an id isn't one of the member's calendars. */
-  setCalendars(email: string, ids: string[]): CalendarChoice[] | null {
+  setCalendars(email: string, ids: string[], personal?: string[]): CalendarChoice[] | null {
     const known = new Set(EXTRA_CALENDARS.map((c) => c.id))
     const extra = ids.filter((id) => id !== email)
     if (extra.some((id) => !known.has(id))) return null
     this.calendarChoices.set(email, new Set(extra))
+    const own = new Set(personal ?? this.personalCalendars.get(email))
+    this.personalCalendars.set(email, new Set(extra.filter((id) => own.has(id))))
     return this.calendars(email)
   }
 

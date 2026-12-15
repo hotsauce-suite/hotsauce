@@ -451,15 +451,21 @@ function CalendarPicker() {
     }
   }, [])
 
-  const toggle = async (choice: CalendarChoice) => {
+  const toggle = async (choice: CalendarChoice, changePersonal = false) => {
     if (!calendars || choice.primary) return
-    const ids = calendars
-      .filter((c) => !c.primary && (c.id === choice.id ? !c.selected : c.selected))
+    const selected = calendars.filter((c) =>
+      c.id === choice.id && !changePersonal ? !c.selected : !c.primary && c.selected,
+    )
+    const ids = selected.map((c) => c.id)
+    const personal = selected
+      .filter((c) => (c.id === choice.id && changePersonal ? !c.personal : c.personal))
       .map((c) => c.id)
     setSaving(true)
     setError(null)
     try {
-      setCalendars((await calendarApi.setCalendars(ids)).calendars)
+      setCalendars(
+        (await calendarApi.setCalendars(ids, changePersonal ? personal : undefined)).calendars,
+      )
     } catch (err) {
       setError(messageOf(err))
     } finally {
@@ -501,6 +507,18 @@ function CalendarPicker() {
                 <span className="min-w-0 flex-1 truncate text-ink">{c.name}</span>
                 {c.primary ? <span className="text-xs text-ink-faint">Always on</span> : null}
               </label>
+              {c.selected && !c.primary ? (
+                <select
+                  aria-label={`Meetings to include from ${c.name}`}
+                  value={c.personal ? 'personal' : 'invited'}
+                  disabled={saving}
+                  onChange={() => void toggle(c, true)}
+                  className="mb-3 ml-9 max-w-[85%] rounded border border-ash bg-transparent p-1 text-sm"
+                >
+                  <option value="invited">Only meetings I’m invited to or organize</option>
+                  <option value="personal">All meetings on this calendar</option>
+                </select>
+              ) : null}
             </li>
           ))}
         </ul>
