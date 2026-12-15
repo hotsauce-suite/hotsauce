@@ -24,8 +24,10 @@ export function briefPrompt(
     .join(', ')
   return (
     `Prep me for my meeting "${event.title}" ${when(start)} at ${timeLabel(start)}` +
-    `${who ? ` with ${who}` : ''}. What did we last discuss and decide, what's still open, ` +
-    'and what should I know about anyone from outside? Cite each note, task or doc you use.'
+    `${who ? ` with ${who}` : ''}. Use only the same series or subject. Shared attendees alone are insufficient. ` +
+    'Give me up to three concrete talking points, open commitments with known owners and dates, ' +
+    'and decisions still needed. Separate prior decisions from proposals. Skip missing evidence and ' +
+    'empty recordings. Cite each note, task or doc you use.'
   )
 }
 
@@ -33,6 +35,76 @@ export function briefPrompt(
 function when(start: Date): string {
   const label = dayLabel(start)
   return label === 'Today' || label === 'Tomorrow' ? label.toLowerCase() : `on ${label}`
+}
+
+/** Use only the invite and the server's series/subject matches. Tasks can be attendee-only. */
+export function agenda(event: CalendarEvent, prep: MeetingPrep) {
+  const seen = new Set<string>()
+  function unique(text: string) {
+    const key = text
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/[.!?]+$/, '')
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  }
+  const actions = prep.actionItems.filter((item) => unique(item.text))
+  const decisionCue = /^(?:decide|choose|select|approve|vote on|decision needed|to decide)\b/i
+  const points: {
+    label: string
+    text: string
+    note: undefined | MeetingPrep['meetings'][number]
+  }[] = []
+  function add(text: string, note?: MeetingPrep['meetings'][number]) {
+    if (points.length >= 3 || !unique(text)) return
+    const decision = decisionCue.test(text)
+    const question = text.endsWith('?')
+    points.push({
+      label: decision
+        ? 'To decide'
+        : question
+          ? 'Discuss'
+          : note
+            ? 'What has changed since last time?'
+            : 'On the invite',
+      text,
+      note,
+    })
+  }
+  for (const raw of (event.description ?? '').split(/\r?\n/)) {
+    const text = raw
+      .replace(/^\s*(?:[-*•]|\d+[.)])?\s*/, '')
+      .replace(/^agenda:\s*/i, '')
+      .trim()
+    if (
+      !text ||
+      text.length > 220 ||
+      /https?:|<[^>]+>|^(?:join\b|dial[ -]?in|passcode|meeting id|[-=]+|agenda$)/i.test(text)
+    )
+      continue
+    if (
+      text.endsWith('?') ||
+      /^(?:decide|choose|select|approve|vote on|decision needed|to decide|review|discuss|agree on|confirm|align on|plan|prioritize|finalize)\b/i.test(
+        text,
+      )
+    )
+      add(text)
+    if (points.length === 2) break
+  }
+  // A previous decision is context, not an outstanding decision. Keep its original wording.
+  const latest = prep.meetings[0]
+  if (latest) {
+    const lines = [...latest.decisions, latest.line].filter(Boolean)
+    const pending = lines.find((line) => line.endsWith('?') || decisionCue.test(line))
+    if (pending) add(pending, latest)
+  }
+  if (latest && points.length === 0) {
+    const context = latest.decisions[0] || latest.line
+    if (context) add(context, latest)
+  }
+  return { actions, points }
 }
 
 /** Plain month and day for a past note. */
@@ -104,7 +176,8 @@ export function PrepCard({
     )
   }
 
-  const open = prep.tasks.length + prep.actionItems.length
+  const { actions, points } = agenda(event, prep)
+  const open = prep.tasks.length + actions.length + points.length
   const empty =
     prep.meetings.length === 0 && open === 0 && prep.docs.length === 0 && prep.guests.length === 0
 
@@ -122,6 +195,50 @@ export function PrepCard({
       ) : null}
       {empty ? <p className="text-ink-soft">No related notes or tasks found.</p> : null}
 
+      {points.length > 0 && (
+        <section aria-label="Talking points">
+          <ul className="space-y-2">
+            {points.map(({ label, text, note }) => (
+              <li key={text}>
+                <span className="font-semibold text-ink">{label}</span> · <span>{text}</span>{' '}
+                {note && (
+                  <Link className={link} to={meetingUrl(note.space, note.path)}>
+                    {note.title} · {shortDate(note.date)}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {actions.length > 0 && (
+        <section aria-label="Commitments">
+          <h4 className="mb-1 font-semibold">What’s done or blocked?</h4>
+          <ul className="space-y-1">
+            {actions.map((a) => (
+              <li
+                key={`${a.space}/${a.path}/${a.text}`}
+                data-testid="prep-action-item"
+                className="flex gap-2"
+              >
+                <span aria-hidden className="text-ink-faint">
+                  →
+                </span>
+                <span className="min-w-0">
+                  {a.text}{' '}
+                  <Link to={meetingUrl(a.space, a.path)} className="text-ink-faint hover:text-ink">
+                    · {a.title}{' '}
+                    {shortDate(
+                      prep.meetings.find((m) => m.path === a.path && m.space === a.space)?.date ??
+                        '',
+                    )}
+                  </Link>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {prep.meetings.length > 0 ? (
         <section aria-label="Related meetings">
           <h4 className="mb-1 text-xs font-semibold tracking-wide text-ink-faint uppercase">
@@ -134,13 +251,15 @@ export function PrepCard({
                   {m.title}
                 </Link>
                 <span className="text-ink-faint"> · {shortDate(m.date)}</span>
-                {m.decisions.length > 0 ? (
+                {m.decisions.some((d) => !points.some((p) => p.text === d)) ? (
                   <ul className="mt-0.5 list-disc pl-5 text-ink-soft">
-                    {m.decisions.map((d) => (
-                      <li key={d}>{d}</li>
-                    ))}
+                    {m.decisions
+                      .filter((d) => !points.some((p) => p.text === d))
+                      .map((d) => (
+                        <li key={d}>{d}</li>
+                      ))}
                   </ul>
-                ) : m.line ? (
+                ) : m.line && !points.some((p) => p.text === m.line) ? (
                   <p className="mt-0.5 text-ink-soft">{m.line}</p>
                 ) : null}
               </li>
@@ -149,11 +268,11 @@ export function PrepCard({
         </section>
       ) : null}
 
-      {open > 0 ? (
-        <section aria-label="Open with them">
-          <h4 className="mb-1 text-xs font-semibold tracking-wide text-ink-faint uppercase">
-            Open with them
-          </h4>
+      {prep.tasks.length > 0 ? (
+        <details>
+          <summary className="cursor-pointer text-ink-soft">
+            Tasks with attendees ({prep.tasks.length})
+          </summary>
           <ul className="space-y-1">
             {prep.tasks.map((t) => (
               <li key={`${t.space}/${t.id}`} data-testid="prep-task" className="flex gap-2">
@@ -171,25 +290,8 @@ export function PrepCard({
                 </span>
               </li>
             ))}
-            {prep.actionItems.map((a) => (
-              <li
-                key={`${a.space}/${a.path}/${a.text}`}
-                data-testid="prep-action-item"
-                className="flex gap-2"
-              >
-                <span aria-hidden className="text-ink-faint">
-                  ○
-                </span>
-                <span className="min-w-0">
-                  {a.text}{' '}
-                  <Link to={meetingUrl(a.space, a.path)} className="text-ink-faint hover:text-ink">
-                    · from {a.title}
-                  </Link>
-                </span>
-              </li>
-            ))}
           </ul>
-        </section>
+        </details>
       ) : null}
 
       {prep.guests.length > 0 ? (
