@@ -96,7 +96,7 @@ export function Menu({
       role="menu"
       aria-label={label}
       style={{ left: position.x, top: position.y }}
-      className="fixed z-50 max-h-[calc(100dvh-1rem)] min-w-48 overflow-y-auto rounded-lg border border-ash bg-paper-raised p-1 shadow-float"
+      className="fixed z-50 max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] min-w-48 overflow-y-auto rounded-lg border border-ash bg-paper-raised p-1 shadow-float"
     >
       {children}
     </div>,

@@ -25,7 +25,7 @@ export function InstallBar() {
     <section
       aria-label={`Install ${product()}`}
       data-testid="install-bar"
-      className="flex shrink-0 items-center gap-2 border-b border-ash bg-paper-raised px-3 py-2 pt-[calc(0.5rem+env(safe-area-inset-top))] text-sm text-ink"
+      className="flex shrink-0 items-center gap-2 border-b border-ash bg-paper-raised px-3 py-2 text-sm text-ink"
     >
       <Icon name="phone" className="size-4 shrink-0 text-ember" />
       <span className="min-w-0 flex-1 truncate">Install {product()} on your phone</span>

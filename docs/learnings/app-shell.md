@@ -60,3 +60,25 @@
   into the main chunk. Shared Dictate choices live in `lib/dictateChoices.ts`.
 - macOS Focus / Do Not Disturb needs `INFocusStatusCenter` plus the restricted communication
   notifications entitlement; not worth risking the signed Mac app for UI sounds.
+
+## iOS / iPhone 14 Safari & PWA (Dec 15)
+
+- **Keep editable inputs at least `16px` on coarse touch devices.** iOS Safari zooms the viewport
+  whenever you tap an `<input>`, `<textarea>`, or `<select>` whose computed `font-size` is under
+  `16px`, pushing right-side top-bar and tab-bar icons off-screen until the user pinches back out.
+  Enforce `font-size: 16px` under `@media (hover: none) and (pointer: coarse)` in `styles/app.css`
+  (excluding larger display title fields).
+- **Put `env(safe-area-inset-top)` on `.app-shell`, not only `InstallBar`.** With
+  `viewport-fit=cover`, a Home Screen PWA starts behind the iPhone notch/Dynamic Island once
+  `InstallBar` is installed or dismissed. Apply safe-area insets on `.app-shell`, `MobileDrawer`,
+  `AssistantPanel`, `Dialog`, `[cmdk-dialog]`, and `SignInRoute`.
+- **Use `dvh` instead of `vh` for mobile sheets and modals.** Safari's collapsible address bar
+  makes `vh` taller than the visible viewport (`664px` on iPhone 14), clipping modal footers.
+- **CodeMirror's `.cm-content` expands to wide block widgets unless constrained.** Setting
+  `flex-shrink: 1; width: 100%; min-width: 0; max-width: min(100%, var(--measure))` on
+  `.hotsauce-editor .cm-content` lets `.cm-lp-table-widget` scroll horizontally on its own without
+  widening paragraphs or the portaled comments block past 390 px.
+- **WebKit needs explicit `to` frames and no opacity-0 delay on mobile drawers.** Always include
+  `to { opacity: 1; transform: none; }` on `both`-mode keyframes, and skip opacity fade-in on
+  `[role="dialog"] .shell-sidebar` so tapping the menu button never stalls invisible under GPU load.
+

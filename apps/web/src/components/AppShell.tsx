@@ -320,7 +320,7 @@ function ShellLayout() {
   )
 
   return (
-    <div className="app-shell flex h-full min-h-0 flex-col">
+    <div className="app-shell flex h-full min-h-0 flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
       {/* The first Tab stop: past the rail and sidebar to the page. */}
       <button
         type="button"
@@ -411,7 +411,7 @@ function ShellLayout() {
 
       <div
         aria-live="polite"
-        className={`pointer-events-none fixed right-4 z-50 flex max-w-sm flex-col gap-2 ${compact ? 'bottom-[calc(8.25rem+env(safe-area-inset-bottom))]' : 'bottom-18'}`}
+        className={`pointer-events-none fixed right-4 left-4 z-50 flex max-w-sm flex-col gap-2 sm:left-auto ${compact ? 'bottom-[calc(8.25rem+env(safe-area-inset-bottom))]' : 'bottom-18'}`}
       >
         {session.notices.map((notice) => (
           <div
@@ -445,7 +445,7 @@ function MobileDrawer({ onClose, children }: { onClose: () => void; children: Re
         aria-modal="true"
         tabIndex={-1}
         aria-label="Sidebar"
-        className="h-full w-[min(85vw,var(--sidebar-width))] shadow-float outline-none"
+        className="h-full w-[min(85vw,var(--sidebar-width))] bg-paper-sunk pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] shadow-float outline-none"
       >
         {children}
       </div>

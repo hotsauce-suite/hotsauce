@@ -665,7 +665,7 @@ export function AddTileMenu({
       </button>
       {open ? (
         <ul
-          className="absolute left-0 z-20 mt-2 max-h-[60vh] w-72 overflow-y-auto rounded-xl border border-ash bg-paper-raised p-1 shadow-lg"
+          className="absolute left-0 z-20 mt-2 max-h-[60dvh] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-ash bg-paper-raised p-1 shadow-lg"
           data-testid="today-add-tile-menu"
         >
           {kinds.length === 0 ? (

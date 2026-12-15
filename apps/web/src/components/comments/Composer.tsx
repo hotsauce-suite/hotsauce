@@ -170,7 +170,7 @@ export function Composer(props: ComposerProps) {
         }}
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onKeyDown={onKeyDown}
-        className="block w-full resize-y rounded-lg border border-ash-strong bg-paper-raised px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint focus:border-ember focus:outline-none read-only:opacity-70"
+        className="block w-full resize-y rounded-lg border border-ash-strong bg-paper-raised px-3 py-2 text-sm leading-snug text-ink placeholder:text-ink-faint focus:border-ember focus:outline-none read-only:opacity-70 md:leading-relaxed"
       />
       {options.length > 0 ? (
         <ul

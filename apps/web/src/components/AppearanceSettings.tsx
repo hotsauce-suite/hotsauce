@@ -121,13 +121,13 @@ export function AppearanceSettings() {
         </p>
         <SettingsCard>
           <SettingsBlock>
-            <div className="inline-flex flex-wrap rounded-xl border border-ash bg-paper-sunk p-1">
+            <div className="grid w-full grid-cols-2 gap-1 rounded-xl border border-ash bg-paper-sunk p-1 sm:inline-flex sm:w-auto sm:flex-wrap">
               {BUILT_IN.map((option) => {
                 const on = choice === option.value
                 return (
                   <label
                     key={option.value}
-                    className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-sm transition-colors has-[:focus-visible]:shadow-[var(--focus-ring)] ${
+                    className={`cursor-pointer rounded-lg px-3.5 py-2 text-center text-sm transition-colors has-[:focus-visible]:shadow-[var(--focus-ring)] sm:py-1.5 ${
                       on
                         ? 'bg-paper-raised font-medium text-ink shadow-sm'
                         : 'text-ink-soft hover:text-ink'

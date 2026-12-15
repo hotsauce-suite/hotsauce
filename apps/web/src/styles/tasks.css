@@ -200,6 +200,10 @@
     transform: translateY(24px);
     opacity: 0;
   }
+  to {
+    transform: none;
+    opacity: 1;
+  }
 }
 .task-sheet {
   animation: task-sheet-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -209,6 +213,10 @@
   from {
     transform: translateY(8px);
     opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
   }
 }
 .task-toast {

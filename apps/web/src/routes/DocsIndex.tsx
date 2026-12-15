@@ -42,7 +42,9 @@ export default function DocsIndex() {
             >
               <Icon name="search" />
               Search
-              <kbd className="font-mono text-xs text-ink-faint">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+              <kbd className="hidden font-mono text-xs text-ink-faint md:inline">
+                {isMac ? '⌘K' : 'Ctrl K'}
+              </kbd>
             </button>
           </div>
         </div>

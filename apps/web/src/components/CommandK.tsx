@@ -433,7 +433,7 @@ export default function CommandK({
           className="h-12 w-full bg-transparent text-[0.95rem] text-ink outline-none placeholder:text-ink-faint focus-visible:shadow-none"
         />
       </div>
-      <Command.List className="max-h-[min(60vh,28rem)] overflow-y-auto p-1.5">
+      <Command.List className="max-h-[min(60dvh,28rem)] overflow-y-auto p-1.5">
         {confirming ? (
           <Command.Group heading={confirming.confirm}>
             <Command.Item

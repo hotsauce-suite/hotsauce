@@ -216,7 +216,7 @@ export function NoteEditor({
         aria-labelledby={titleId}
         data-testid="note-editor"
         {...(note.color ? { 'data-color': note.color } : {})}
-        className={`note-surface relative flex w-full flex-col border shadow-float ${compact ? 'max-h-[92vh] rounded-t-2xl pb-[env(safe-area-inset-bottom)]' : 'max-h-[80vh] max-w-xl rounded-xl'}`}
+        className={`note-surface relative flex w-full flex-col border shadow-float ${compact ? 'max-h-[92dvh] rounded-t-2xl pb-[env(safe-area-inset-bottom)]' : 'max-h-[80dvh] max-w-xl rounded-xl'}`}
       >
         <h2 id={titleId} className="sr-only">
           {text.title || 'Note'}

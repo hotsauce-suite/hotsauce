@@ -107,25 +107,27 @@ function MeetingRow({ event, now }: { event: TodayMeeting; now: Date }) {
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium text-ink">{event.title}</p>
-          <p className="truncate text-sm text-ink-soft">
-            {others.length > 0 ? (
-              <PersonLinks
-                people={others.map((a) => ({
-                  email: a.email.toLowerCase(),
-                  name: a.name ?? attendeeName(a.email),
-                }))}
-                testId="today-attendee"
-              />
-            ) : (
-              'Just you'
-            )}
+          <p className="flex min-w-0 items-center gap-1 text-sm text-ink-soft">
+            <span className="min-w-0 truncate">
+              {others.length > 0 ? (
+                <PersonLinks
+                  people={others.map((a) => ({
+                    email: a.email.toLowerCase(),
+                    name: a.name ?? attendeeName(a.email),
+                  }))}
+                  testId="today-attendee"
+                />
+              ) : (
+                'Just you'
+              )}
+            </span>
             {event.meetLink ? (
-              <>
-                {' · '}
+              <span className="shrink-0 whitespace-nowrap">
+                {'· '}
                 <a href={event.meetLink} target="_blank" rel="noreferrer" className="underline">
                   Meet link
                 </a>
-              </>
+              </span>
             ) : null}
           </p>
         </div>

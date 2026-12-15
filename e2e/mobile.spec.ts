@@ -151,3 +151,90 @@ async function choose(page: Page) {
     expect(tab.clipped).toBe(false)
   }
 }
+
+test('iPhone 14 layout keeps Today edit bar, Meetings Start, tables, and touch inputs clean', async ({
+  page,
+  api,
+  user,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  // Today edit bar wraps cleanly so Cancel and Done stay inside 390px.
+  await page.goto('/today')
+  await page.getByTestId('today-edit').tap()
+  await expect(page.getByTestId('today-edit-bar')).toBeVisible()
+  const editBoxes = await page.evaluate(() => {
+    const vw = document.documentElement.clientWidth
+    const cancel = document.querySelector('[data-testid="today-cancel"]')?.getBoundingClientRect()
+    const done = document.querySelector('[data-testid="today-done"]')?.getBoundingClientRect()
+    return {
+      vw,
+      pageOverflow: document.documentElement.scrollWidth > vw,
+      cancelFits: Boolean(cancel && cancel.left >= 0 && cancel.right <= vw),
+      doneFits: Boolean(done && done.left >= 0 && done.right <= vw),
+    }
+  })
+  expect(editBoxes.pageOverflow).toBe(false)
+  expect(editBoxes.cancelFits).toBe(true)
+  expect(editBoxes.doneFits).toBe(true)
+  await page.getByTestId('today-cancel').tap()
+
+  // On /meetings/start, the floating Ask button sits above the sticky Start recording button.
+  await page.goto('/meetings/start')
+  const startButton = page.getByRole('button', { name: 'Start recording' })
+  await expect(startButton).toBeVisible()
+  const askButton = page.getByTestId('assistant-open')
+  await expect(askButton).toBeVisible()
+  const fabBox = await askButton.boundingBox()
+  const startBox = await startButton.boundingBox()
+  if (!fabBox || !startBox) throw new Error('expected Ask and Start recording buttons')
+  expect(fabBox.y + fabBox.height).toBeLessThanOrEqual(startBox.y)
+
+  // Editable inputs on a coarse-pointer phone stay >= 16px so iOS Safari never auto-zooms.
+  await page.goto('/settings')
+  const searchInput = page.getByRole('searchbox')
+  await expect(searchInput).toBeVisible()
+  const fontSize = await searchInput.evaluate((el) =>
+    Number.parseFloat(getComputedStyle(el).fontSize),
+  )
+  expect(fontSize).toBeGreaterThanOrEqual(16)
+
+  // Wide Markdown tables scroll inside their own widget without widening the document or breaking headers.
+  const id = uid()
+  const file = `docs/e2e-ios-table-${id}.md`
+  await api.writeFile(
+    user.team,
+    file,
+    [
+      `# Table ${id}`,
+      '',
+      'A paragraph that should wrap cleanly inside an iPhone 14 viewport.',
+      '',
+      '| Milestone | Owner | Status | Target Date | Notes |',
+      '| --- | --- | --- | --- | --- |',
+      '| iOS Safari zoom fix | Rajiv | In review | Dec 18 | Keep inputs at least 16px |',
+    ].join('\n'),
+  )
+  await page.goto(docUrl(user.team, file))
+  const tableWidget = page.locator('.cm-lp-table-widget').first()
+  await expect(tableWidget).toBeVisible()
+  const tableMetrics = await page.evaluate(() => {
+    const vw = document.documentElement.clientWidth
+    const widget = document.querySelector('.cm-lp-table-widget') as HTMLElement
+    const content = document.querySelector('.hotsauce-editor .cm-content') as HTMLElement
+    const headers = [...widget.querySelectorAll('th')].map((th) => getComputedStyle(th).whiteSpace)
+    return {
+      vw,
+      pageScrollW: document.documentElement.scrollWidth,
+      contentW: Math.round(content.getBoundingClientRect().width),
+      widgetClientW: widget.clientWidth,
+      widgetScrollW: widget.scrollWidth,
+      headers,
+    }
+  })
+  expect(tableMetrics.pageScrollW).toBeLessThanOrEqual(tableMetrics.vw)
+  expect(tableMetrics.contentW).toBeLessThanOrEqual(tableMetrics.vw)
+  expect(tableMetrics.widgetClientW).toBeLessThanOrEqual(tableMetrics.vw)
+  expect(tableMetrics.widgetScrollW).toBeGreaterThan(tableMetrics.widgetClientW)
+  for (const ws of tableMetrics.headers) expect(ws).toBe('nowrap')
+})

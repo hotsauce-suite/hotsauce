@@ -661,6 +661,22 @@ describe('Settings: General, Apps, and the help strip', () => {
     }
   })
 
+  it('tells iPhone users to install the web app from Safari', async () => {
+    const ua = vi
+      .spyOn(window.navigator, 'userAgent', 'get')
+      .mockReturnValue(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+      )
+    try {
+      renderApp('/settings/apps')
+      const card = await screen.findByTestId('web-app')
+      expect(card).toHaveTextContent('Home Screen from Safari')
+      expect(card).not.toHaveTextContent('from Chrome')
+    } finally {
+      ua.mockRestore()
+    }
+  })
+
   // L3: the same strip on every page.
   it.each(['/settings', '/settings/connections', '/settings/apps'])(
     'links help, the FAQ and feedback, and shows the version, on %s',

@@ -54,11 +54,22 @@
 /* S8: the string lights along the top of the window. */
 .string-lights {
   position: fixed;
-  inset: 0 0 auto;
+  inset: env(safe-area-inset-top, 0px) 0 auto;
   height: 22px;
   z-index: 35;
   pointer-events: none;
   color: var(--ash-strong);
+}
+@media (max-width: 767px) {
+  .string-lights {
+    height: 14px;
+    opacity: 0.7;
+  }
+  .string-lights-bulb {
+    top: 4px;
+    width: 5px;
+    height: 7px;
+  }
 }
 .string-lights-wire {
   position: absolute;

@@ -150,7 +150,7 @@ function AppsSheet({
         aria-label="All apps"
         data-testid="apps-sheet"
         style={offset > 0 ? { transform: `translateY(${offset}px)` } : undefined}
-        className="relative flex max-h-[85%] flex-col rounded-t-2xl border-t border-ash bg-paper-raised shadow-float outline-none"
+        className="relative flex max-h-[85dvh] flex-col rounded-t-2xl border-t border-ash bg-paper-raised shadow-float outline-none"
       >
         {/* Drag the handle down to close, as on Android and iPhone sheets. */}
         <div
@@ -189,7 +189,7 @@ function AppsSheet({
               data-testid="apps-sheet-edit"
               aria-pressed={editing}
               onClick={() => setEditing((was) => !was)}
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper-sunk hover:text-ink"
+              className="flex min-h-8 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-ink-soft hover:bg-paper-sunk hover:text-ink"
             >
               {editing ? (
                 'Done'

@@ -25,7 +25,7 @@ export default function SignInRoute() {
   if (auth.status === 'signed-in') return <Navigate to={from} replace />
 
   return (
-    <div className="relative flex min-h-full items-center justify-center overflow-clip p-6">
+    <div className="relative flex min-h-full items-center justify-center overflow-clip p-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <div
         aria-hidden="true"
         className="hotsauce-glow pointer-events-none absolute -bottom-40 left-1/2 size-[36rem] -translate-x-1/2 rounded-full blur-3xl"

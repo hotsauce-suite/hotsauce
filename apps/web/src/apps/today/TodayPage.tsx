@@ -314,7 +314,7 @@ function EditBar(l: ReturnType<typeof useLayout>) {
   // Pinned to the top of the screen while tiles are moved, wherever the page is scrolled to.
   return (
     <div
-      className="sticky top-0 z-10 -mx-4 -mt-6 mb-5 flex items-center gap-1.5 sm:gap-2 border-b border-ash bg-paper px-4 py-3 md:-mx-8 md:px-8"
+      className="sticky top-0 z-10 -mx-4 -mt-6 mb-5 flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-ash bg-paper px-4 py-3 md:-mx-8 md:px-8"
       data-testid="today-edit-bar"
     >
       <AddTileMenu layout={l.draft} onChange={l.change} />
@@ -322,26 +322,27 @@ function EditBar(l: ReturnType<typeof useLayout>) {
       <button
         type="button"
         onClick={l.reset}
-        className="px-2 text-sm text-ink-soft underline hover:text-ink"
+        className="px-2 py-1 text-sm text-ink-soft underline hover:text-ink"
         data-testid="today-reset"
       >
         <span className="sm:hidden">Reset</span>
         <span className="hidden sm:inline">Reset to default</span>
       </button>
-      <span className="flex-1" />
-      <button type="button" onClick={l.cancel} className={toolButton} data-testid="today-cancel">
-        Cancel
-      </button>
-      <button
-        type="button"
-        onClick={() => void l.done()}
-        disabled={l.saving}
-        aria-busy={l.saving}
-        className="inline-flex h-9 items-center rounded-lg bg-ember px-4 text-sm font-medium text-paper-raised hover:bg-ember-strong disabled:opacity-50"
-        data-testid="today-done"
-      >
-        {l.saving ? 'Saving…' : 'Done'}
-      </button>
+      <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+        <button type="button" onClick={l.cancel} className={toolButton} data-testid="today-cancel">
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => void l.done()}
+          disabled={l.saving}
+          aria-busy={l.saving}
+          className="inline-flex h-9 items-center rounded-lg bg-ember px-4 text-sm font-medium text-paper-raised hover:bg-ember-strong disabled:opacity-50"
+          data-testid="today-done"
+        >
+          {l.saving ? 'Saving…' : 'Done'}
+        </button>
+      </div>
     </div>
   )
 }

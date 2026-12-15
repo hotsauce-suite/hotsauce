@@ -99,6 +99,38 @@ button {
   cursor: pointer;
 }
 
+/* iOS Safari fixes on touch devices:
+   1. background-attachment: fixed stretches and jitters on scroll in Mobile Safari.
+   2. Touch targets should tap crisply without grey Safari tap flashes or double-tap zoom.
+   3. Focusing an input/textarea/select smaller than 16px zooms the whole viewport in iOS Safari,
+      pushing top-bar and tab-bar icons off the right edge; keep editable fields at least 16px
+      without shrinking larger title inputs or changing desktop typography. */
+@media (hover: none) and (pointer: coarse) {
+  body {
+    background-attachment: scroll;
+  }
+  button,
+  a,
+  [role="button"],
+  [role="tab"] {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  :where(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not(
+      [type="button"]
+    ):not([type="submit"]):not([type="reset"]):not([type="file"]),
+    textarea,
+    select
+  ):not(.board-title-input):not([class*="text-lg"]):not([class*="text-xl"]):not(
+    [class*="text-2xl"]
+  ):not([class*="text-3xl"]):not([class*="text-[1."]):not([class*="text-[2"]):not(
+    [class*="text-[clamp("]
+  ) {
+    font-size: 16px;
+  }
+}
+
 /* --------------------------------------------------------- load animation */
 /* The one orchestrated moment: the shell warms up once per page load. Opacity and
    transform only, so nothing reflows. */
@@ -108,12 +140,20 @@ button {
     opacity: 0;
     transform: translateX(-10px);
   }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @keyframes hotsauce-main-in {
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -122,11 +162,20 @@ button {
     opacity: 0;
     transform: scale(0.85);
   }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .shell-rail,
 .shell-sidebar {
   animation: hotsauce-sidebar-in 340ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Inside the mobile drawer, show the sidebar immediately without fading from opacity 0. */
+[role="dialog"] .shell-sidebar {
+  animation: none;
 }
 
 /* Widening from the logo is quick and eased; the page beside the rail follows its width. */
@@ -142,6 +191,10 @@ button {
   from {
     opacity: 0;
     transform: translateX(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -496,7 +549,10 @@ button:hover > .rail-logo {
 }
 
 .hotsauce-editor .cm-content {
-  max-width: var(--measure);
+  flex-shrink: 1;
+  width: 100%;
+  min-width: 0;
+  max-width: min(100%, var(--measure));
   margin: 0 auto;
   padding: 2.5rem 1.5rem 40vh;
   caret-color: var(--ember);
@@ -504,7 +560,7 @@ button:hover > .rail-logo {
 
 @media (max-width: 767px) {
   .hotsauce-editor .cm-content {
-    padding: 1.25rem 1rem 40vh;
+    padding: 1.25rem 1rem 40dvh;
   }
 }
 
@@ -704,7 +760,12 @@ button:hover > .rail-logo {
 }
 
 .cm-lp-table-widget {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   /* Lines out the table with the text: CodeMirror pads each line 6px on the left. */
   padding: 0.3em 2px 0.5em 6px;
   cursor: text;
@@ -713,6 +774,7 @@ button:hover > .rail-logo {
 .cm-lp-table-widget table {
   border-collapse: collapse;
   font-size: 0.94em;
+  width: 100%;
 }
 
 .cm-lp-table-widget th,
@@ -721,11 +783,18 @@ button:hover > .rail-logo {
   padding: 0.4em 1.2em 0.4em 0;
   text-align: left;
   vertical-align: top;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .cm-lp-table-widget th {
   font-weight: 600;
+  white-space: nowrap;
   border-bottom-color: var(--ash-strong);
+}
+
+.cm-lp-table-widget td {
+  min-width: 5.5rem;
 }
 
 .cm-lp-table-widget code {
@@ -988,6 +1057,7 @@ button:hover > .rail-logo {
   font-size: 0.94em;
   display: block;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .prose-hotsauce th,
@@ -995,11 +1065,18 @@ button:hover > .rail-logo {
   border-bottom: 1px solid var(--ash);
   padding: 0.45em 0.8em 0.45em 0;
   text-align: left;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .prose-hotsauce th {
   font-weight: 600;
+  white-space: nowrap;
   border-bottom-color: var(--ash-strong);
+}
+
+.prose-hotsauce td {
+  min-width: 5.5rem;
 }
 
 .prose-hotsauce img {
@@ -1122,10 +1199,11 @@ button:hover > .rail-logo {
 
 [cmdk-dialog] {
   position: fixed;
-  top: 12vh;
+  top: max(10dvh, calc(0.75rem + env(safe-area-inset-top)));
   left: 50%;
   transform: translateX(-50%);
   width: min(40rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   z-index: 50;
 }
 
