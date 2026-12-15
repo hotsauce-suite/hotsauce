@@ -764,8 +764,13 @@ export class People {
         }
         throw err
       }
-      const body = parseFrontmatter(patched).body
-      content = `${patched.slice(0, patched.length - body.length)}\n${text}\n`
+      if ('text' in input) {
+        const body = parseFrontmatter(patched).body
+        content = `${patched.slice(0, patched.length - body.length)}\n${text}\n`
+      } else {
+        // Profile-only save: the body is left exactly as written.
+        content = patched
+      }
     } else {
       content = `---\n${toYaml(owned)}---\n\n${text}\n`
     }

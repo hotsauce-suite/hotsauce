@@ -1063,6 +1063,21 @@ describe('speakers, summaries, action items and notes', () => {
     )
     expect(again.path).toBe('docs/clips/pricing-bug-2.md')
 
+    // Sent with an API token: the subject stays one line and the Via trailer stays a trailer.
+    const tokenRes = await call('POST', '/api/tokens', { as: ALICE, json: { name: 'script' } })
+    expect(tokenRes.status).toBe(201)
+    const { token } = (await tokenRes.json()) as { token: string }
+    const byToken = await json<{ space: string; path: string }>(
+      await call('POST', `/api/clips/${id}/send`, {
+        headers: { authorization: `Bearer ${token}` },
+        json: { to: 'doc' },
+      }),
+      201,
+    )
+    const [viaCommit] = await services.git.log(byToken.space, { path: byToken.path })
+    expect(viaCommit?.message.split('\n')[0]).toBe('docs: create from clip "Pricing bug"')
+    expect(viaCommit?.message).toContain('\n\nHotsauce-Via: api (token "script")')
+
     const meeting = await json<{ space: string; path: string }>(
       await call('POST', `/api/clips/${id}/send`, { as: BOB, json: { to: 'meeting' } }),
       201,

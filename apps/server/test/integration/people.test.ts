@@ -674,4 +674,19 @@ it('keeps hand-written About frontmatter byte for byte (docs/PLAN-crypto-review.
   expect(after.startsWith(`---\n${custom}\n`)).toBe(true)
   expect(after).toContain('Prefers morning calls.')
   expect((await person(email)).profile).toEqual(profile)
+
+  // A profile-only save leaves a hand-written body exactly as it was.
+  const oddBody = after.replace(
+    /\nPrefers morning calls\.\n$/,
+    '\n\n\nPrefers morning calls.  \n\n',
+  )
+  const saved2 = await write('team', `people/${email}.md`, oddBody)
+  await api('PUT', `/api/people/${email}/profile`, ALICE, {
+    profile: { ...profile, role: 'CTO' },
+    blobOid: saved2.blobOid,
+    create: false,
+  })
+  const after2 = await catFile(bare('team'), 'main', `people/${email}.md`)
+  expect(after2.endsWith('---\n\n\n\nPrefers morning calls.  \n\n')).toBe(true)
+  expect(after2).toContain('role: CTO')
 })
