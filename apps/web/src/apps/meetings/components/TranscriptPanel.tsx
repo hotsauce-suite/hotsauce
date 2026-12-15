@@ -4,7 +4,7 @@ import {
   type TranscriptLine,
   transcriptPathFor,
 } from '@hotsauce/format'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api, HotsauceApiError } from '../../../api/client'
 import { meetingsApi } from '../../../api/meetings'
@@ -54,6 +54,20 @@ export function TranscriptPanel({
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [version, setVersion] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
+  const activeNoteRef = useRef<string | null>(`${space}\0${notePath}`)
+  useEffect(() => {
+    const current = `${space}\0${notePath}`
+    activeNoteRef.current = current
+    setNaming(null)
+    setNameError(null)
+    setSaving(false)
+    setRefreshing(false)
+    setLoaded({ status: 'loading' })
+    return () => {
+      if (activeNoteRef.current === current) activeNoteRef.current = null
+    }
+  }, [space, notePath])
+
   const chooseSpeaker = (label: string | null) => {
     setNameError(null)
     setNaming(label)
@@ -64,14 +78,17 @@ export function TranscriptPanel({
   }
   const rename = async (names: Record<string, string>) => {
     if (loaded.status !== 'ready' || saving || refreshing) return
+    const targetNote = `${space}\0${notePath}`
     setSaving(true)
     setNameError(null)
     try {
       await meetingsApi.nameSpeakers(space, notePath, names, loaded.blobOid)
+      if (activeNoteRef.current !== targetNote) return
       setNaming(null)
       // The change notification can arrive late or be missed while disconnected.
       refresh()
     } catch (err) {
+      if (activeNoteRef.current !== targetNote) return
       if (err instanceof HotsauceApiError && err.status === 409) {
         if (/cleaned up/.test(err.message)) {
           setNameError(`${product()} is still tidying this transcript. Try again in a moment.`)
@@ -86,7 +103,7 @@ export function TranscriptPanel({
         setNameError(err instanceof HotsauceApiError ? err.message : 'The name didn’t save.')
       }
     } finally {
-      setSaving(false)
+      if (activeNoteRef.current === targetNote) setSaving(false)
     }
   }
 
@@ -94,6 +111,7 @@ export function TranscriptPanel({
   useEffect(() => {
     if (path === undefined) return
     if (path === null) {
+      setRefreshing(false)
       setLoaded({ status: 'missing' })
       return
     }
@@ -280,6 +298,7 @@ function WhoIsWho({
                   </button>
                   <button
                     type="button"
+                    disabled={saving}
                     className="text-ink-soft underline"
                     onClick={() => onName(label)}
                   >

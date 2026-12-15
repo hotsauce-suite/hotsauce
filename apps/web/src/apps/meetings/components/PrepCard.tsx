@@ -112,7 +112,7 @@ export function PrepCard({
     <div data-testid="prep-card" className="mt-1 space-y-4 text-sm">
       {prep.automatic !== undefined && (prep.guests.length > 0 || prep.automatic) ? (
         <Research
-          key={id + start}
+          key={`${id}\0${start}`}
           id={id}
           start={start}
           enabled={prep.automatic}
@@ -285,7 +285,8 @@ function Research({
     calendarApi
       .research(id, start, once, guest)
       .then(({ brief }) => {
-        if (live) setBrief(brief)
+        if (!live) return
+        setBrief(brief)
         if (!brief?.strategy && !brief?.facts.length) throw new Error()
       })
       .catch(() => {
@@ -371,7 +372,10 @@ function Research({
             Full name for {missing} (optional, this meeting only)
             <input
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value)
+                if (error) setError('')
+              }}
               maxLength={80}
               className="block w-full rounded border border-ash bg-transparent px-2 py-1 text-sm text-ink"
               placeholder="First and last name"

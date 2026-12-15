@@ -134,3 +134,111 @@ it('shares in-flight work only for the same member, checks the allowance and cha
   expect(costs).toEqual([0.02])
   expect(await service.run({ ...member, userId: 'two' }, event, prep, false)).toBeNull()
 })
+
+it('filters non-public citation URLs, deduplicates sources, and allows immediate retry after failure', async () => {
+  const result = await buildBrief(event, prep, async (_, __, web) => {
+    if (!web) return block('{}')
+    return [
+      {
+        type: 'text',
+        text: 'Pat leads engineering at Acme.',
+        citations: [
+          {
+            type: 'web_search_result_location',
+            url: 'https://localhost/admin',
+            title: 'Local',
+            encrypted_index: 'a',
+            cited_text: 'x',
+          },
+          {
+            type: 'web_search_result_location',
+            url: 'https://169.254.169.254/latest/meta-data',
+            title: 'Meta',
+            encrypted_index: 'b',
+            cited_text: 'x',
+          },
+          {
+            type: 'web_search_result_location',
+            url: 'https://app.internal/secret',
+            title: 'Internal',
+            encrypted_index: 'c',
+            cited_text: 'x',
+          },
+          {
+            type: 'web_search_result_location',
+            url: 'https://acme.com:8443/team',
+            title: 'Port',
+            encrypted_index: 'd',
+            cited_text: 'x',
+          },
+          {
+            type: 'web_search_result_location',
+            url: 'https://www.acme.com/team',
+            title: 'Team',
+            encrypted_index: 'e',
+            cited_text: 'x',
+          },
+          {
+            type: 'web_search_result_location',
+            url: 'https://www.acme.com/team',
+            title: 'Team duplicate',
+            encrypted_index: 'f',
+            cited_text: 'x',
+          },
+        ],
+      },
+    ]
+  })
+  expect(result.facts).toEqual([
+    {
+      text: 'Pat leads engineering at Acme.',
+      sources: [{ title: 'acme.com', url: 'https://www.acme.com/team' }],
+    },
+  ])
+
+  const member = {
+    userId: 'retry-user',
+    email: 'me@test.com',
+    name: 'Me',
+    handle: 'me',
+    isAdmin: false,
+  }
+  let attempt = 0
+  const client = {
+    messages: {
+      create: async (params: { tools?: unknown }) => {
+        if (attempt === 1) throw new Error('temporary upstream 503')
+        return {
+          content: params.tools
+            ? block('Pat leads Acme', 'https://acme.com/team')
+            : block(
+                JSON.stringify({
+                  goal: 'Align on pilot',
+                  questions: ['Q1?', 'Q2?', 'Q3?'],
+                  close: 'Pick start date',
+                }),
+              ),
+          usage: { input_tokens: 1, output_tokens: 1 },
+        }
+      },
+    },
+  }
+  const store = {
+    usageOf: () => ({ costUsd: 0 }),
+    addUsage: () => {},
+  }
+  const service = new MeetingResearch(
+    client as unknown as Anthropic,
+    () => ({ model: 'test', monthlyLimitUsd: 10 }),
+    store as unknown as AssistantStore,
+  )
+  attempt = 1
+  const failed = await service.run(member, event, prep, true)
+  expect(failed).toMatchObject({ facts: [], strategy: null })
+
+  // Explicit retry immediately after a transient failure must not be trapped in a negative cache.
+  attempt = 2
+  const recovered = await service.run(member, event, prep, true)
+  expect(recovered?.facts).toHaveLength(1)
+  expect(recovered?.strategy?.goal).toBe('Align on pilot')
+})

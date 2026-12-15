@@ -140,7 +140,7 @@ export function calendarRoutes(deps: AppDeps) {
             once: z.boolean(),
             guest: z
               .object({
-                email: z.string(),
+                email: z.string().max(320),
                 name: z
                   .string()
                   .trim()
@@ -153,17 +153,14 @@ export function calendarRoutes(deps: AppDeps) {
         ),
         async (c) => {
           const member = c.get('principal')
-          const { event: id, at } = c.req.valid('json')
+          const { event: id, at, guest, once } = c.req.valid('json')
           const event = await findEvent(calendar, member, id, new Date(at))
           if (!event || !deps.research)
             throw new HotsauceError('not_found', 'Meeting research unavailable')
           const prep = await deps.people.prep(member, event)
-          const { guest, once } = c.req.valid('json')
           if (guest && (!once || !prep.guests.some((g) => g.email === guest.email)))
             throw new HotsauceError('bad_request', 'Choose a guest on this invite')
-          const allowed =
-            c.req.valid('json').once ||
-            (await deps.meetings.reminderStore.researchEnabled(member.userId))
+          const allowed = once || (await deps.meetings.reminderStore.researchEnabled(member.userId))
           return c.json({ brief: await deps.research.run(member, event, prep, allowed, guest) })
         },
       )
