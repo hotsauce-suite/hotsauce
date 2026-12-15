@@ -13,13 +13,16 @@ import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import type { Index } from '../index/index.js'
 import { openActionItems } from '../meetings/action-items.js'
+import type { GoogleGrantSource } from '../meetings/calendar/google.js'
 import type { CalendarEvent, CalendarSource } from '../meetings/calendar/types.js'
 import { attendeeEmail, strings } from '../meetings/list.js'
+import type { LLM } from '../meetings/llm/types.js'
 import type { Space, SpaceService } from '../spaces/index.js'
 import { TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
 import type { Tasks, TaskView } from '../tasks/index.js'
 import { prepLine } from '../today/service.js'
+import { factsFromAbout, interpret, sentContacts } from './network.js'
 import { decisionsOf, linkedInFor, prepSummary } from './prep.js'
 
 const DAY_MS = 86_400_000
@@ -77,6 +80,8 @@ export interface PersonSummary {
 }
 
 export interface PersonView extends PersonSummary {
+  aboutLinkedIn: string | null
+  inferred: ReturnType<typeof factsFromAbout>
   suggestions: MeetingPrep['actionItems']
   /** Readable meeting notes they attended, newest first. */
   history: MeetingRef[]
@@ -141,6 +146,8 @@ export interface MeetingPrep {
 }
 
 export interface PeopleDeps {
+  googleGrant?: GoogleGrantSource | null
+  networkAI?: { llm: LLM; model: string } | null
   index: Pick<Index, 'listFiles' | 'bodyAt' | 'search'>
   spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
   tasks: Pick<Tasks, 'list' | 'people'>
@@ -211,6 +218,56 @@ export class People {
     this.#ours = new Set(deps.internalDomains.map((d) => d.toLowerCase()))
   }
 
+  gmail(principal: Principal) {
+    return sentContacts(principal, this.#deps.googleGrant ?? null)
+  }
+
+  interpret(question: string) {
+    return interpret(question, this.#deps.networkAI ?? undefined)
+  }
+
+  async network(principal: Principal) {
+    const g = await this.#gather(principal)
+    const membersByMeeting = new Map<MeetingRef, string[]>()
+    for (const a of g.byEmail.values()) {
+      if (!g.members.has(a.email)) continue
+      for (const ref of a.history) {
+        const participants = membersByMeeting.get(ref) ?? []
+        if (participants.length < 3) participants.push(a.memberName || a.email)
+        membersByMeeting.set(ref, participants)
+      }
+    }
+    const now = this.#now().getTime()
+    const people = [...g.byEmail.values()].sort(
+      (a, b) =>
+        (Date.parse(b.history[0]?.date ?? '') || 0) - (Date.parse(a.history[0]?.date ?? '') || 0) ||
+        a.email.localeCompare(b.email),
+    )
+    const aboutPaths = new Set(
+      g.spaces.some((s) => s.name === TEAM_SPACE)
+        ? this.#deps.index.listFiles({ space: TEAM_SPACE, kind: 'person' }).map((f) => f.path)
+        : [],
+    )
+    const contacts = people.slice(0, MAX_PEOPLE).map((a) => {
+      const history = a.history.filter((m) => Date.parse(m.date) <= now)
+      const intro = !g.members.has(a.email) && history.find((m) => membersByMeeting.has(m))
+      const path = aboutPath(a.email)
+      const inferred = aboutPaths.has(path)
+        ? factsFromAbout(this.#deps.index.bodyAt(TEAM_SPACE, path)?.body ?? '')
+        : {}
+      return {
+        ...this.#summary(a, g),
+        inferred,
+        meetings: history.length,
+        recent: history.filter((m) => Date.parse(m.date) >= now - 90 * DAY_MS).length,
+        latest: history[0] ?? null,
+        shared: intro ? { meeting: intro, names: membersByMeeting.get(intro) ?? [] } : null,
+        topics: history.slice(0, 5).map((m) => m.title.slice(0, 120)),
+      }
+    })
+    return { contacts, limited: people.length > MAX_PEOPLE }
+  }
+
   /** Everyone the member can see, most recent meeting first; `q` matches name, email or company. */
   async list(
     principal: Principal,
@@ -263,12 +320,16 @@ export class People {
           suggestions.push({ space, path, title, text: item.text })
       }
     }
+    const about = this.#about(e, g.spaces)
+    const linked = linkedInFor(null, about.text)
     return {
       ...this.#summary(acc, g),
+      aboutLinkedIn: linked?.profile ?? null,
+      inferred: factsFromAbout(about.text),
       suggestions,
       history,
       tasks: g.openTasks.filter((t) => t.assignee === e),
-      about: this.#about(e, g.spaces),
+      about,
       canEditAbout: acc.teamVisible,
     }
   }

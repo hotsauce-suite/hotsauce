@@ -82,3 +82,59 @@ test('add a team contact, save a private follow-up, snooze and finish it', async
   await row.getByRole('button', { name: 'Done' }).click()
   await expect(row).toHaveCount(0)
 })
+
+test('Network searches a meeting title and clears private mail when leaving', async ({
+  page,
+  member,
+}) => {
+  const id = uid()
+  const email = `guest-${id}@work.test`
+  const title = `Review ${id}`
+  const content = [
+    '---',
+    'type: meeting',
+    `title: ${title}`,
+    `date: ${new Date(Date.now() - 86400000).toISOString()}`,
+    'attendees:',
+    `  - ${member.email}`,
+    `  - Guest Person <${email}>`,
+    '---',
+    title,
+  ].join('\n')
+  const saved = await member.request.put(`/api/spaces/${member.personal}/file`, {
+    data: { path: `meetings/2026/12/${id}.md`, content },
+  })
+  expect(saved.ok()).toBeTruthy()
+  await page.route('**/api/people/gmail', (r) =>
+    r.fulfill({
+      json: {
+        connect: false,
+        checked: 1,
+        skipped: 0,
+        contacts: [
+          {
+            email: 'private@partner.test',
+            name: 'Private Recipient',
+            sent: 1,
+            lastSent: new Date().toISOString(),
+          },
+        ],
+      },
+    }),
+  )
+  await page.goto('/people')
+  const network = page.getByRole('tab', { name: 'Network' })
+  await network.click()
+  const field = page.getByLabel('Who are you looking for?')
+  await field.fill(title)
+  await expect(page.getByText(email, { exact: true })).toBeVisible()
+  await field.fill('')
+  await page.locator('summary').filter({ hasText: 'Gmail' }).click()
+  await page.getByRole('button', { name: 'Sync Gmail' }).click()
+  await field.fill('private@partner.test')
+  await expect(page.getByText('Private Recipient', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Directory' }).click()
+  await network.click()
+  await field.fill('private@partner.test')
+  await expect(page.getByText('Try fewer words or reset the filters.')).toBeVisible()
+})

@@ -432,7 +432,7 @@ const LIST_ROWS: ListRow[] = [
   {
     name: 'People',
     url: '/people',
-    tabs: ['Directory', 'Needs attention'],
+    tabs: ['Directory', 'Needs attention', 'Network'],
     search: 'people-search',
     width: 'reading',
   },

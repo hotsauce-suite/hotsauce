@@ -32,10 +32,12 @@ const blank: Profile = {
   tags: [],
 }
 export function ProfileForm({
+  seed,
   person,
   close,
   saved,
 }: {
+  seed?: { email: string; name: string | null }
   person?: PersonView
   close: () => void
   saved?: () => void
@@ -44,7 +46,7 @@ export function ProfileForm({
   const [initial] = useState(person)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const profile = initial?.profile ?? blank
+  const profile = initial?.profile ?? { ...blank, name: seed?.name ?? '' }
   return (
     <form
       className={panel}
@@ -107,7 +109,14 @@ export function ProfileForm({
         {!initial && (
           <label className="sm:col-span-2">
             Email
-            <input className={field} name="email" type="email" required maxLength={240} />
+            <input
+              className={field}
+              name="email"
+              defaultValue={seed?.email}
+              type="email"
+              required
+              maxLength={240}
+            />
           </label>
         )}
         {(Object.keys(fields) as (keyof Profile)[]).map((k) => (

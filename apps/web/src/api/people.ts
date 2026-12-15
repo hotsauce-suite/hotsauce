@@ -35,6 +35,8 @@ export interface PersonSummary {
 }
 
 export interface PersonView extends PersonSummary {
+  inferred?: Partial<Profile>
+  aboutLinkedIn?: string | null
   suggestions?: Array<{ space: string; path: string; title: string; text: string }>
   history: MeetingRef[]
   tasks: TaskView[]

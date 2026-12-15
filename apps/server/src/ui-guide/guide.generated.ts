@@ -753,6 +753,14 @@ export const GUIDE_FILES: GuideFileData[] = [
         heading: "What you can't do here",
         body: 'You can rename a shared contact in their profile. You can’t change their email, move, delete or restore a contact here. Share a profile by sending its address. Each member sees only the meetings and tasks they can read.',
       },
+      {
+        heading: 'Search your network',
+        body: '1. Choose **Network** in People. Type names, roles, tags or topics from the five latest meeting titles. Select **Has an introduction path** for recorded introductions and teammates who attended a meeting with that person. Open the linked meeting to check.\n2. For a question like “Which outside founders have we met more than twice?”, choose **Ask AI**. Only the question goes to the workspace model. Check the filters it chose. If AI is unavailable, use keywords.\n3. Activity counts meetings from the past 90 days. A recent sent email adds one point, however many you sent. Frequent means at least three points. Quiet means the last recorded activity was over 90 days ago. Missing dates are separate.\n4. Add a line starting with Role, Company or Location followed by a colon in About, or include a single LinkedIn profile URL. People fills gaps from these notes without changing saved profile fields.',
+      },
+      {
+        heading: 'Sync recent Gmail contacts',
+        body: '1. In Network, expand Gmail and choose **Sync Gmail**. If asked, allow Google metadata access, then return and sync again. Your admin must have enabled Gmail API access for the Google sign-in app.\n2. This checks up to 50 sent messages for dates and single To recipients. It skips group addresses listed together, subjects and bodies. Results last until you leave Network or choose **Clear results**. Sync again for fresh activity.\n3. For a new recipient choose **Review team contact**. Check the fields before choosing **Add to team**. Other members can then see those fields. Your mail activity stays private.',
+      },
     ],
   },
   {

@@ -24,8 +24,10 @@ import { LoadError } from '../../components/LoadError'
 import { useListKeys } from '../../keyboard/listKeys'
 import { meetingUrl, taskUrl } from '../../lib/paths'
 import { PersonPhoto } from '../../profile/MemberFace'
+import { useSession } from '../../state/session'
 import { MeetingsPageHeader } from '../meetings/components/common'
 import { dayLabel, timeLabel } from '../meetings/format'
+import { Network } from './Network'
 import { Details, FollowUps, followUps, ProfileForm } from './Relationships'
 
 const REFRESH_DEBOUNCE_MS = 500
@@ -232,7 +234,9 @@ export function PeopleList() {
   const { data, error, reload } = useLive(() => peopleApi.list(query), query)
   const people = data?.people ?? null
   const [adding, setAdding] = useState(false)
-  const [attention, setAttention] = useState(false)
+  const [tab, setTab] = useState('directory')
+  const userId = useSession().me?.principal.userId
+  const attention = tab === 'attention'
   const reminders = useLive(followUps, 'follow-ups')
 
   return (
@@ -241,11 +245,12 @@ export function PeopleList() {
         tabs={[
           { id: 'directory', label: 'Directory' },
           { id: 'attention', label: 'Needs attention' },
+          { id: 'network', label: 'Network' },
         ]}
-        tab={attention ? 'attention' : 'directory'}
-        onTab={(id) => setAttention(id === 'attention')}
+        tab={tab}
+        onTab={setTab}
         tabsLabel="People views"
-        {...(!attention
+        {...(tab === 'directory'
           ? {
               search: {
                 value: q,
@@ -260,18 +265,21 @@ export function PeopleList() {
         <button
           type="button"
           className="rounded-lg bg-ember px-2 py-2 text-sm font-medium text-paper-raised"
+          aria-label="Add contact"
           onClick={() => setAdding(true)}
         >
-          Add contact
+          Add<span className="sm:sr-only"> contact</span>
         </button>
       </ListBar>
-      <ListPanel tab={attention ? 'attention' : 'directory'}>
+      <ListPanel tab={tab}>
         {adding && (
           <div className="mb-4">
             <ProfileForm close={() => setAdding(false)} />
           </div>
         )}
-        {attention ? (
+        {tab === 'network' ? (
+          <Network key={userId} />
+        ) : attention ? (
           <ReminderList reminders={reminders} />
         ) : (
           <>
@@ -369,6 +377,17 @@ export function PersonPage() {
               </p>
             </div>
           </div>
+          {person.inferred && <AboutFacts person={person} />}
+          {person.aboutLinkedIn && !person.profile?.linkedIn && (
+            <a
+              className="text-sm text-ember-strong hover:underline"
+              href={person.aboutLinkedIn}
+              rel="noreferrer"
+              target="_blank"
+            >
+              LinkedIn · from About ↗
+            </a>
+          )}
           <Details key={person.email} person={person} reload={reload} />
           <ReminderList key={`tasks${person.email}`} reminders={reminders} person={person} />
           <About
@@ -377,6 +396,7 @@ export function PersonPage() {
             onSaved={(about) => {
               bump()
               setData((p) => (p ? { ...p, about } : p))
+              void reload()
             }}
           />
           <Card title="Next meeting" icon="today" testId="person-next">
@@ -604,4 +624,15 @@ function ReminderList({
   return (
     <FollowUps tasks={reminders.data} reload={reminders.reload} {...(person ? { person } : {})} />
   )
+}
+
+function AboutFacts({ person }: { person: PersonView }) {
+  const facts = (['role', 'organization', 'location'] as const)
+    .map((k) => !person.profile?.[k] && person.inferred?.[k])
+    .filter(Boolean)
+  return facts.length ? (
+    <p className="text-sm text-ink-soft">
+      {facts.join(' · ')} <span className="text-xs">from About</span>
+    </p>
+  ) : null
 }
