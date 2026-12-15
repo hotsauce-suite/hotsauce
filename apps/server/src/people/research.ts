@@ -32,18 +32,45 @@ export function publicGuests(prep: MeetingPrep) {
     .slice(0, 3)
 }
 
+function isPublicHttpsUrl(raw: string): URL | null {
+  if (!URL.canParse(raw)) return null
+  const url = new URL(raw)
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null
+  const host = url.hostname.toLowerCase().replace(/\.$/, '')
+  if (
+    !host.includes('.') ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    // Reject IPv4 and IPv6 literals (URL.hostname wraps IPv6 in brackets).
+    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) ||
+    host.startsWith('[')
+  ) {
+    return null
+  }
+  return url
+}
+
 function sourcedFacts(blocks: Anthropic.Message['content']): Fact[] {
   const facts: Fact[] = []
+  const seenText = new Set<string>()
   for (const block of blocks) {
     if (block.type !== 'text' || !block.text.trim()) continue
+    const text = block.text.trim().slice(0, 500)
+    if (seenText.has(text)) continue
+    const seenUrls = new Set<string>()
     const sources = (block.citations ?? []).flatMap((c) => {
-      if (c.type !== 'web_search_result_location' || !URL.canParse(c.url)) return []
-      const url = new URL(c.url)
-      if (url.protocol !== 'https:' || url.username || url.password) return []
+      if (c.type !== 'web_search_result_location') return []
+      const url = isPublicHttpsUrl(c.url)
+      if (!url || seenUrls.has(url.href)) return []
+      seenUrls.add(url.href)
       return [{ title: url.hostname.replace(/^www\./, ''), url: url.href }]
     })
-    if (sources.length)
-      facts.push({ text: block.text.trim().slice(0, 500), sources: sources.slice(0, 3) })
+    if (sources.length) {
+      seenText.add(text)
+      facts.push({ text, sources: sources.slice(0, 3) })
+    }
   }
   return facts.slice(0, 6)
 }
@@ -162,8 +189,9 @@ export class MeetingResearch {
     if (this.#cache.size >= 256) this.#cache.delete(this.#cache.keys().next().value ?? '')
     this.#cache.set(key, { expires: now + 3600000, result })
     const brief = await result
-    if (!brief.strategy && !brief.facts.length)
-      this.#cache.set(key, { expires: now + 60000, result })
+    if (!brief.strategy && !brief.facts.length) {
+      if (this.#cache.get(key)?.result === result) this.#cache.delete(key)
+    }
     return brief
   }
 }
