@@ -12,6 +12,7 @@ export interface Recipient {
   name: string | null
   sent: number
   lastSent: string
+  team?: boolean
 }
 export interface Mail {
   contacts: Recipient[]
@@ -51,10 +52,8 @@ export function rank(people: Connection[], contacts: Recipient[], filters: Filte
     const recent = (p?.recent ?? 0) + (m && Date.parse(m.lastSent) >= cutoff ? 1 : 0)
     const strength = !last ? 'unknown' : last < cutoff ? 'quiet' : recent >= 3 ? 'active' : 'recent'
     const via = profile?.introducedBy || p?.shared?.names.join(', ')
-    if (
-      (filters.audience === 'external' && p?.team !== false) ||
-      (filters.audience === 'team' && !p?.team)
-    )
+    const isTeam = p?.team ?? m?.team ?? false
+    if ((filters.audience === 'external' && isTeam) || (filters.audience === 'team' && !isTeam))
       continue
     if (filters.introduction && !via) continue
     if (

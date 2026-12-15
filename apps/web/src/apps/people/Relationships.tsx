@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { displayName, type PersonView, type Profile, peopleApi, personUrl } from '../../api/people'
 import { memberTimeZone, type TaskView, tasksApi } from '../../api/tasks'
@@ -43,6 +43,13 @@ export function ProfileForm({
   saved?: () => void
 }) {
   const navigate = useNavigate()
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const [initial] = useState(person)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -92,10 +99,12 @@ export function ProfileForm({
             initial?.about.blobOid ?? null,
             !initial,
           )
+          if (!mounted.current) return
           close()
           if (initial) saved?.()
           else void navigate(personUrl(email))
         } catch (e) {
+          if (!mounted.current) return
           setError(e instanceof Error ? e.message : 'Could not save contact.')
           setBusy(false)
         }
@@ -205,8 +214,9 @@ function day(offset = 0) {
 function contact(t: TaskView) {
   return t.source?.kind === 'manual' && t.source.from === 'people' ? t.source.ref : undefined
 }
-export async function followUps() {
-  const tasks = await tasksApi.list({ status: 'open', mine: true })
+export async function followUps(space?: string) {
+  if (!space) return []
+  const tasks = await tasksApi.list({ status: 'open', mine: true, space })
   return tasks
     .filter((t) => contact(t))
     .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'))
@@ -227,7 +237,9 @@ export function FollowUps({
   const [error, setError] = useState('')
   const [future, setFuture] = useState(false)
   if (!space) return <p>Follow-ups need a personal space.</p>
-  const all = tasks.filter((t) => t.space === space && (!person || contact(t) === person.email))
+  const all = tasks.filter(
+    (t) => t.space === space && (!person || contact(t)?.trim().toLowerCase() === person.email),
+  )
   const suggestions =
     person?.suggestions?.filter((item) => !all.some((task) => task.title === item.text)) ?? []
   const dueNow = all.filter((t) => !t.due || t.due.slice(0, 10) <= day())

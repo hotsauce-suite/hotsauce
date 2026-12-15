@@ -37,8 +37,8 @@ export function peopleRoutes(deps: Pick<AppDeps, 'people'>) {
       '/people/question',
       valid('json', z.object({ question: z.string().trim().min(1).max(300) })),
       async (c) => {
-        sessionOnly(c.get('principal'))
-        return c.json(await people.interpret(c.req.valid('json').question))
+        const principal = sessionOnly(c.get('principal'))
+        return c.json(await people.interpret(c.req.valid('json').question, principal))
       },
     )
     .get('/people', valid('query', z.object({ q: z.string().max(200).optional() })), async (c) =>

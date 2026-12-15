@@ -1,10 +1,11 @@
 import { useUser } from '@clerk/react'
 import { useState } from 'react'
 export default function GmailConsent() {
-  const { user } = useUser()
+  const { isLoaded, user } = useUser()
   const account = user?.externalAccounts.find((a) => a.provider === 'google')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  if (!isLoaded) return null
   if (!account) return <p>Sign in with Google to connect Gmail.</p>
   return (
     <div className="mt-2">
@@ -21,7 +22,7 @@ export default function GmailConsent() {
           try {
             const result = await account.reauthorize({
               additionalScopes: ['https://www.googleapis.com/auth/gmail.metadata'],
-              redirectUrl: new URL('/sso-callback', window.location.origin).href,
+              redirectUrl: new URL('/people', window.location.origin).href,
             })
             const url = result.verification?.externalVerificationRedirectURL
             if (!url) throw new Error('Missing consent URL')

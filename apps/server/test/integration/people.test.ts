@@ -448,3 +448,89 @@ it('builds introduction paths and meeting topics only from visible notes', async
     aboutLinkedIn: 'https://www.linkedin.com/in/dana',
   })
 })
+
+it('rejects control chars in profile fields, deduplicates tags, preserves custom frontmatter, and validates created emails', async () => {
+  const email = 'meta@pilot.test'
+  const baseProfile = {
+    name: 'Morgan',
+    role: 'CTO',
+    location: 'Austin',
+    organization: 'Pilot',
+    owner: 'Alice',
+    introducedBy: '',
+    linkedIn: '',
+    tags: ['vip', 'vip', 'partner'],
+  }
+  // Control characters / newlines in profile fields are rejected (prevents Git trailer injection).
+  await api(
+    'PUT',
+    `/api/people/${email}/profile`,
+    ALICE,
+    {
+      profile: { ...baseProfile, name: 'Morgan\n\nHotsauce-Via: mcp (client "Fake")' },
+      blobOid: null,
+      create: true,
+    },
+    400,
+  )
+  // Malformed domain rejected on create: true.
+  await api(
+    'PUT',
+    '/api/people/bad@../profile',
+    ALICE,
+    { profile: baseProfile, blobOid: null, create: true },
+    400,
+  )
+  // Valid create deduplicates tags.
+  await api('PUT', `/api/people/${email}/profile`, ALICE, {
+    profile: baseProfile,
+    blobOid: null,
+    create: true,
+  })
+  expect((await person(email)).profile?.tags).toEqual(['vip', 'partner'])
+
+  // Manually add a custom frontmatter field to people/<email>.md and edit About:
+  // both the custom key and the profile must survive.
+  const raw = await catFile(bare('team'), 'main', `people/${email}.md`)
+  const withCustom = raw.replace('---\n', '---\ncrm_id: cust_42\n')
+  const updated = await write('team', `people/${email}.md`, withCustom)
+  await api('PUT', `/api/people/${email}/about`, ALICE, {
+    text: 'Prefers morning calls.',
+    blobOid: updated.blobOid,
+  })
+  const after = await catFile(bare('team'), 'main', `people/${email}.md`)
+  expect(after).toContain('crm_id: cust_42')
+  expect(after).toContain('Prefers morning calls.')
+  expect((await person(email)).profile).toEqual({ ...baseProfile, tags: ['vip', 'partner'] })
+
+  // Existing contact with % in email can still have its profile edited when create: false.
+  await write(
+    'team',
+    'meetings/2026/11/percent.md',
+    meetingNote('Percent sync', iso(Date.now() - DAY), [ALICE, 'a%b@acme.com']),
+  )
+  await api('PUT', `/api/people/${encodeURIComponent('a%b@acme.com')}/profile`, ALICE, {
+    profile: { ...baseProfile, name: 'Percent Contact', tags: ['edge'] },
+    blobOid: null,
+    create: false,
+  })
+  expect((await person('a%b@acme.com')).profile?.name).toBe('Percent Contact')
+})
+
+it('network includes date-only today meetings and internal-domain teammates without a personal space', async () => {
+  const today = new Date().toISOString().slice(0, 10)
+  await write(
+    'team',
+    'meetings/2026/12/today.md',
+    meetingNote('Today intro', today, [ALICE, 'Carol Teammate <carol@example.test>', DANA]),
+  )
+  const net = await api('POST', '/api/people/network', ALICE, {})
+  const dana = net.contacts.find((c: { email: string }) => c.email === DANA)
+  expect(dana).toMatchObject({
+    meetings: 1,
+    recent: 1,
+    shared: expect.objectContaining({ names: ['Carol Teammate'] }),
+  })
+  const carol = net.contacts.find((c: { email: string }) => c.email === 'carol@example.test')
+  expect(carol).toMatchObject({ team: true, shared: null })
+})

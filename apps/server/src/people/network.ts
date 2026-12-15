@@ -37,7 +37,7 @@ export async function interpret(question: string, ai?: { llm: LLM; model: string
   }
   return {
     filters: {
-      words: question.trim().split(/\s+/),
+      words: question.trim().split(/\s+/).filter(Boolean).slice(0, 8),
       minMeetings: 0,
       activity: 'any',
       audience: 'any',
@@ -62,43 +62,70 @@ const metadata = z.object({
   }),
 })
 type Recipient = { email: string; name: string | null; sent: number; lastSent: string }
+
+class GmailAuthError extends Error {}
+class GmailAbortError extends Error {}
+
 export async function sentContacts(
   member: Principal,
   grant: GoogleGrantSource | null,
   fetcher: typeof fetch = fetch,
 ) {
-  const google = await grant?.(member)
+  let google: Awaited<ReturnType<GoogleGrantSource>> | undefined
+  try {
+    google = await grant?.(member)
+  } catch (err) {
+    if (err instanceof HotsauceError && err.code === 'forbidden') {
+      return { connect: true, contacts: [], checked: 0, skipped: 0 }
+    }
+    throw new HotsauceError(
+      'host_error',
+      'Gmail did not respond. Check that the Gmail API is enabled and try again.',
+    )
+  }
   if (!google?.scopes?.includes(scope))
     return { connect: true, contacts: [], checked: 0, skipped: 0 }
-  const signal = AbortSignal.timeout(18000)
+  const controller = new AbortController()
+  const signal = AbortSignal.any([AbortSignal.timeout(18000), controller.signal])
   async function get(url: string) {
     const response = await fetcher(url, {
       headers: { Authorization: `Bearer ${google?.token}` },
       redirect: 'error',
       signal,
     })
+    if (response.status === 401) throw new GmailAuthError('Gmail unauthorized')
+    if (response.status === 403) {
+      const body = await response.text().catch(() => '')
+      // Google returns 403 both when OAuth scope is revoked and when the Gmail API is disabled.
+      if (/accessNotConfigured|SERVICE_DISABLED|API has not been used/i.test(body)) {
+        throw new GmailAbortError('Gmail API not enabled')
+      }
+      throw new GmailAuthError('Gmail scope missing or revoked')
+    }
+    if (response.status === 429) throw new GmailAbortError('Gmail rate limited')
     if (!response.ok) throw new Error('Gmail unavailable')
     return response.json()
   }
   try {
     const { messages } = list.parse(
-      await get(root + '?labelIds=SENT&maxResults=50&fields=messages(id)'),
+      await get(`${root}?labelIds=SENT&maxResults=50&fields=messages(id)`),
     )
     const contacts = new Map<string, Recipient>()
     let skipped = 0
-    // Ignore group mail and ambiguous address lists. Never request subjects, snippets or bodies.
+    // Ignore group mail (multiple To or any Cc) and ambiguous address lists. Never request subjects, snippets or bodies.
     for (let offset = 0; offset < messages.length; offset += 8) {
       await Promise.all(
         messages.slice(offset, offset + 8).map(async ({ id }) => {
           try {
             const m = metadata.parse(
               await get(
-                root +
-                  '/' +
-                  id +
-                  '?format=metadata&metadataHeaders=To&fields=internalDate,payload(headers)',
+                `${root}/${id}?format=metadata&metadataHeaders=To&metadataHeaders=Cc&fields=internalDate,payload(headers)`,
               ),
             )
+            const hasCc = m.payload.headers.some(
+              (h) => h.name.toLowerCase() === 'cc' && h.value.trim().length > 0,
+            )
+            if (hasCc) return
             const to = m.payload.headers.filter((h) => h.name.toLowerCase() === 'to')
             const match =
               to.length === 1
@@ -119,7 +146,16 @@ export async function sentContacts(
               sent: (prev?.sent ?? 0) + 1,
               lastSent: prev && prev.lastSent > date ? prev.lastSent : date,
             })
-          } catch {
+          } catch (err) {
+            if (
+              err instanceof GmailAuthError ||
+              err instanceof GmailAbortError ||
+              signal.aborted ||
+              (err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError'))
+            ) {
+              controller.abort()
+              throw err
+            }
             skipped++
           }
         }),
@@ -132,7 +168,10 @@ export async function sentContacts(
       checked: messages.length - skipped,
       skipped,
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof GmailAuthError) {
+      return { connect: true, contacts: [], checked: 0, skipped: 0 }
+    }
     throw new HotsauceError(
       'host_error',
       'Gmail did not respond. Check that the Gmail API is enabled and try again.',

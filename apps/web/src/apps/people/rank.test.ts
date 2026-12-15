@@ -28,3 +28,28 @@ it('combines activity by email, uses one mail signal, and explains introduction 
     1,
   )
 })
+
+it('includes Gmail-only external contacts under audience=external and internal ones under audience=team', () => {
+  const externalMail = {
+    name: 'Sam External',
+    email: 'sam@partner.io',
+    sent: 2,
+    lastSent: '2026-12-10',
+    team: false,
+  }
+  const teamMail = {
+    name: 'Pat Teammate',
+    email: 'pat@ourco.test',
+    sent: 1,
+    lastSent: '2026-12-11',
+    team: true,
+  }
+  expect(
+    rank([], [externalMail, teamMail], { ...defaults, audience: 'external' }, now).map(
+      (r) => r.email,
+    ),
+  ).toEqual(['sam@partner.io'])
+  expect(
+    rank([], [externalMail, teamMail], { ...defaults, audience: 'team' }, now).map((r) => r.email),
+  ).toEqual(['pat@ourco.test'])
+})
