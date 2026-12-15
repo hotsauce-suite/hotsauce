@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.108.12",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "**ECDSA P-256 PDF sealing:** New Sign installs now seal finished PDFs and audit certificates with ECDSA P-256 instead of RSA-2048, while existing RSA seals and sealed PDFs remain fully supported."
+        }
+      ]
+    },
+    {
       "version": "0.108.11",
       "date": "2026-12-15",
       "notes": [
