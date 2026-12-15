@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { MAX_ABOUT, normalizeEmail } from '../people/index.js'
 import { Profile } from '../people/service.js'
 import type { AppDeps, AppEnv } from './env.js'
-import { viaFor } from './tokens.js'
+import { sessionOnly, viaFor } from './tokens.js'
 import { valid } from './validate.js'
 
 const Email = z.object({
@@ -25,6 +25,22 @@ const Email = z.object({
 export function peopleRoutes(deps: Pick<AppDeps, 'people'>) {
   const people = deps.people
   return new Hono<AppEnv>()
+    .post('/people/network', async (c) => {
+      c.header('Cache-Control', 'private, no-store')
+      return c.json(await people.network(sessionOnly(c.get('principal'))))
+    })
+    .post('/people/gmail', async (c) => {
+      c.header('Cache-Control', 'private, no-store')
+      return c.json(await people.gmail(sessionOnly(c.get('principal'))))
+    })
+    .post(
+      '/people/question',
+      valid('json', z.object({ question: z.string().trim().min(1).max(300) })),
+      async (c) => {
+        sessionOnly(c.get('principal'))
+        return c.json(await people.interpret(c.req.valid('json').question))
+      },
+    )
     .get('/people', valid('query', z.object({ q: z.string().max(200).optional() })), async (c) =>
       c.json({ people: await people.list(c.get('principal'), c.req.valid('query')) }),
     )

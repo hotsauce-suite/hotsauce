@@ -423,3 +423,28 @@ it('suggests open items only from readable meetings and keeps follow-ups persona
   expect((await person(email)).canEditAbout).toBe(false)
   await api('GET', `/api/people/${email}`, BOB, undefined, 404)
 })
+
+it('builds introduction paths and meeting topics only from visible notes', async () => {
+  await seed()
+  const a = await api('POST', '/api/people/network', ALICE, {})
+  expect(JSON.stringify(a)).not.toContain(SECRET)
+  expect(JSON.stringify(a)).not.toContain('Bob private')
+  expect(a.contacts).toContainEqual(
+    expect.objectContaining({
+      email: DANA,
+      recent: 2,
+      shared: expect.objectContaining({ names: ['Bob'] }),
+    }),
+  )
+  const b = await api('POST', '/api/people/network', BOB, {})
+  expect(JSON.stringify(b)).not.toContain('Acme kickoff')
+  expect((await api('POST', '/api/people/gmail', ALICE, {})).connect).toBe(true)
+  await api('PUT', `/api/people/${DANA}/about`, ALICE, {
+    text: 'Role: Founder\nLocation: Boston\nhttps://linkedin.com/in/dana',
+    blobOid: null,
+  })
+  expect(await person(DANA)).toMatchObject({
+    inferred: { role: 'Founder', location: 'Boston' },
+    aboutLinkedIn: 'https://www.linkedin.com/in/dana',
+  })
+})
