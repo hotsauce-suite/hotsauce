@@ -34,6 +34,7 @@ final class Listener {
     private(set) var recent: [History.Entry] = []
     private var ticks = 0
     private(set) var starting = false
+    var canOpenVoiceNote: Bool { !starting && (status == .off || status == .ready) }
     private var recordingSince = Date()
     private let engine = AVAudioEngine()
     private let recorder = Recorder()
@@ -53,7 +54,7 @@ final class Listener {
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init(rawValue:))
             guard type == .began else { return }
-            MainActor.assumeIsolated { self?.stop(reason: "A call or another app took the microphone. Open Hotsauce to listen again.") }
+            MainActor.assumeIsolated { self?.stop(reason: "A call or another app took the microphone. Tap Start to listen again.") }
         }
         // Headphones plugged in or the audio system reset: the engine has stopped, and the
         // microphone's rate may have changed, so listening ends cleanly rather than recording nothing.
@@ -61,7 +62,7 @@ final class Listener {
             MainActor.assumeIsolated { self?.restartAfterChange() }
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stop(reason: "The iPhone’s audio restarted. Open Hotsauce to listen again.") }
+            MainActor.assumeIsolated { self?.stop(reason: "The iPhone’s audio restarted. Tap Start to listen again.") }
         }
     }
 
@@ -76,7 +77,7 @@ final class Listener {
         let format = input.outputFormat(forBus: 0)
         input.removeTap(onBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
-            stop(reason: "The microphone changed. Open Hotsauce to listen again.")
+            stop(reason: "The microphone changed. Tap Start to listen again.")
             return
         }
         recorder.prepare(rate: format.sampleRate)
@@ -85,7 +86,7 @@ final class Listener {
             engine.prepare()
             try engine.start()
         } catch {
-            stop(reason: "The microphone changed. Open Hotsauce to listen again.")
+            stop(reason: "The microphone changed. Tap Start to listen again.")
         }
     }
 
@@ -105,7 +106,7 @@ final class Listener {
     /// Starts listening for the keyboard. Must run while the app is in front.
     func start(server: URL, key: String) async {
         client = TranscribeClient(server: server, key: key)
-        // The keyboard's link and the screen appearing can both start it at once.
+        // The keyboard's link and the Start button can both start it at once.
         guard status == .off, !starting else { publish(); return }
         starting = true
         defer { starting = false }
@@ -121,7 +122,7 @@ final class Listener {
             let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0 else {
-                problem = "Couldn’t start the microphone. Try again in a moment."
+                stop(reason: "Couldn’t start the microphone. Try again in a moment.")
                 return
             }
             recorder.prepare(rate: format.sampleRate)
@@ -130,7 +131,7 @@ final class Listener {
             engine.prepare()
             try engine.start()
         } catch {
-            problem = "Couldn’t start the microphone (\(error.localizedDescription))."
+            stop(reason: "Couldn’t start the microphone (\(error.localizedDescription)).")
             return
         }
         status = .ready
@@ -149,6 +150,7 @@ final class Listener {
 
     /// Stops listening; the keyboard's mic key opens the app again.
     func stop(reason: String? = nil) {
+        openedFromKeyboard = false
         heartbeat?.invalidate()
         heartbeat = nil
         bell = nil

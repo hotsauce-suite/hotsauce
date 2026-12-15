@@ -4,6 +4,17 @@ import Testing
 
 // PLAN-iphone-dictation I3.
 @Suite struct ServerTests {
+    @MainActor @Test func shortcutsWaitForTheSceneAndRunOnce() {
+        let shortcuts = PendingShortcut()
+        shortcuts.pending = .voiceNote
+        #expect(shortcuts.take(active: false, connected: true) == nil)
+        #expect(shortcuts.take(active: true, connected: true) == .voiceNote)
+        #expect(shortcuts.take(active: true, connected: true) == nil)
+        shortcuts.pending = .saveLink
+        #expect(shortcuts.take(active: true, connected: false) == nil)
+        #expect(shortcuts.take(active: true, connected: true) == nil)
+    }
+
     @Test func workspaceActionsUseTheConnectedOrigin() throws {
         let server = try #require(Server.origin("team.example.com:8443"))
         let addresses = WorkspaceAction.allCases.map { $0.url(on: server).absoluteString }

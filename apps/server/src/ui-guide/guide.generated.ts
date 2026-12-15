@@ -1000,7 +1000,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Home Screen shortcuts',
-        body: 'The installed web app offers Voice note, New task, Save link, Ask and Ramble. In the Android app, hold the icon for Voice note, New task, Save link or Change server. In the connected iPhone app, Workspace opens Voice note, New task, Save link or Today in your browser. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.\n\n1. Android: press and hold the Hotsauce icon; drag one onto the Home Screen to keep it.\n2. iPhone: open Settings → [Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.',
+        body: 'The installed web app offers Voice note, New task, Save link, Ask and Ramble. In the Android app, hold the icon for Voice note, New task, Save link or Change server. On iPhone, connect once, then hold the Hotsauce icon or use Workspace to open Voice note, New task, Save link or Today in your browser. Opening the app leaves the microphone off until you tap Start or use the keyboard mic. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.\n\n1. Android: press and hold the Hotsauce icon; drag one onto the Home Screen to keep it.\n2. iPhone: open Settings → [Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.',
       },
       {
         heading: 'Save from the Share button',
