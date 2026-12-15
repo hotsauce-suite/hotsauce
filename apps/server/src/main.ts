@@ -49,12 +49,29 @@ async function main(): Promise<void> {
   // Everything sealed by a retired master key (HOTSAUCE_PREVIOUS_MASTER_KEYS) or the generated
   // org/master.key moves onto HOTSAUCE_MASTER_KEY now, so the old key can be dropped after this
   // start (docs/PLAN-crypto-review.md R2).
-  const resealed = await resealAtStartup(dataDir, org, keyOpts)
-  if (resealed.secrets || resealed.sealKey || resealed.pushKey || resealed.feeds) {
+  let resealWarnings = 0
+  const resealed = await resealAtStartup(dataDir, org, keyOpts, (m) => {
+    resealWarnings++
+    console.error(m)
+  })
+  const moved = resealed.secrets || resealed.sealKey || resealed.pushKey || resealed.feeds
+  if (moved) {
     console.log(
       `Sealed again under the current master key: ${resealed.secrets} saved key(s), ` +
         `seal key ${resealed.sealKey ? 'yes' : 'no'}, push key ${resealed.pushKey ? 'yes' : 'no'}, ` +
         `${resealed.feeds} Briefcast feed(s)`,
+    )
+    // On a host whose disk doesn't survive a restart, the store must hold the new copies before
+    // anyone drops the old key.
+    await mirror
+      ?.sync()
+      .catch((err: unknown) => console.error(`state mirror: ${(err as Error).message}`))
+  }
+  if (keyOpts.previousMasterKeys?.length) {
+    console.log(
+      resealWarnings === 0 && org.undecryptable().length === 0
+        ? 'All sealed keys are under the current master key: HOTSAUCE_PREVIOUS_MASTER_KEYS can be removed (keep a copy for older backups).'
+        : 'Some sealed keys are still under another master key: keep HOTSAUCE_PREVIOUS_MASTER_KEYS set.',
     )
   }
   const lost = org.undecryptable().filter((name) => !process.env[name])

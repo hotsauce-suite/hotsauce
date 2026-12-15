@@ -25,6 +25,11 @@ services:
       # Optional: a key of your own for the keys the setup wizard saves. Without it, the server
       # generates one and keeps it on the data volume, next to what it protects.
       HOTSAUCE_MASTER_KEY: ${HOTSAUCE_MASTER_KEY:-}
+      # Retired master keys while you change it, and the key that encrypts backups (docs/self-host.md,
+      # "Keys"). Keep a copy of every key you set: nothing opens what it locks without it.
+      HOTSAUCE_PREVIOUS_MASTER_KEYS: ${HOTSAUCE_PREVIOUS_MASTER_KEYS:-}
+      HOTSAUCE_BACKUP_KEY: ${HOTSAUCE_BACKUP_KEY:-}
+      HOTSAUCE_BACKUP_PREVIOUS_KEYS: ${HOTSAUCE_BACKUP_PREVIOUS_KEYS:-}
     volumes:
       - hotsauce-data:/data
 
