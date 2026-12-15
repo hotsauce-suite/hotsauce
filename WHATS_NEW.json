@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.112.1",
+      "date": "2026-12-15",
+      "notes": [
+        {
+          "text": "Dictate now releases your Bluetooth microphone when you finish speaking unless you’ve turned on “Keep the mic ready for Bluetooth headsets” in Settings → This Mac.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.112.0",
       "date": "2026-12-15",
       "notes": [
