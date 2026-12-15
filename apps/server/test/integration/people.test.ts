@@ -596,3 +596,35 @@ it('searches suggested names and prefers a full meeting label over calendar plac
   expect((await person(address)).name).toBe('Augusta King')
   expect((await person(address, BOB)).inferredName).toBe('Ada Lovelace')
 })
+
+it('enriches the directory from About and unambiguous work domains without changing shared profiles', async () => {
+  await seed()
+  await api('PUT', '/api/people/' + DANA + '/about', ALICE, {
+    text: '- **Employer:** Acme Labs\nCity: Montpelier',
+    blobOid: null,
+  })
+  expect((await people(ALICE, '?q=Montpelier')).map((p) => p.email)).toEqual([DANA])
+  expect(await person(LEE)).toMatchObject({
+    domainCompany: 'Acme Labs',
+    about: { text: '', blobOid: null },
+  })
+  expect((await people(ALICE, '?q=Acme%20Labs')).map((p) => p.email)).toContain(LEE)
+  await api('PUT', '/api/people/third@acme.com/profile', ALICE, {
+    create: true,
+    blobOid: null,
+    profile: {
+      name: 'Third',
+      role: '',
+      location: '',
+      organization: 'Other',
+      owner: '',
+      introducedBy: '',
+      linkedIn: '',
+      tags: [],
+    },
+  })
+  expect((await person(LEE)).domainCompany).toBeUndefined()
+  expect((await call('POST', '/api/people/enrichment', ALICE, { action: 'enable' })).status).toBe(
+    403,
+  )
+})

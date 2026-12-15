@@ -66,9 +66,13 @@ export function rank(people: Connection[], contacts: Recipient[], filters: Filte
       continue
     if ((p?.meetings ?? 0) < filters.minMeetings) continue
     const details = [
-      profile?.role || p?.inferred?.role,
-      profile?.organization || p?.inferred?.organization || p?.company,
-      profile?.location || p?.inferred?.location,
+      profile?.role || p?.inferred?.role || p?.research?.facts.role?.value,
+      profile?.organization ||
+        p?.inferred?.organization ||
+        p?.research?.facts.organization?.value ||
+        p?.domainCompany ||
+        p?.company,
+      profile?.location || p?.inferred?.location || p?.research?.facts.location?.value,
       ...(profile?.tags ?? []),
       profile?.owner && `Owner · ${profile.owner}`,
     ]

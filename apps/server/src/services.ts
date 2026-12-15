@@ -695,6 +695,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     }),
     boards: new Boards({ git, index, spaces, syncer }),
     people: new People({
+      profileResearch: () => (org.settings().peopleResearch ? research : null),
       memberNames: () => meetings.calendarSync?.cache.members() ?? [],
       googleGrant: meetings.fakeGoogle ? null : meetings.googleGrant,
       networkAI:

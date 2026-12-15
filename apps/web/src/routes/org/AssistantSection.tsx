@@ -15,6 +15,7 @@ export function AssistantSection() {
   const [settings, setSettings] = useState<AssistantSettings | null>(null)
   const [members, setMembers] = useState<MemberUsage[] | null>(null)
   const [model, setModel] = useState('')
+  const [research, setResearch] = useState(false)
   const [limit, setLimit] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -24,6 +25,7 @@ export function AssistantSection() {
     assistantApi.settings().then(
       (s) => {
         setSettings(s)
+        setResearch(!!s.peopleResearch)
         setModel(s.model)
         setLimit(s.monthlyLimitUsd ? String(s.monthlyLimitUsd) : '')
       },
@@ -48,6 +50,7 @@ export function AssistantSection() {
     setSaved(false)
     try {
       const next = await assistantApi.saveSettings({
+        ...(research !== !!settings?.peopleResearch ? { peopleResearch: research } : {}),
         ...(settings?.fromEnv.model ? {} : { model }),
         ...(settings?.fromEnv.monthlyLimitUsd ? {} : { monthlyLimitUsd: n }),
       })
@@ -119,6 +122,26 @@ export function AssistantSection() {
               />
             )}
           </Field>
+          <label className="flex items-start gap-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={research}
+              disabled={!settings || busy}
+              onChange={(e) => {
+                setResearch(e.target.checked)
+                setSaved(false)
+              }}
+            />
+            <span>
+              Allow web research in People
+              <span className="block text-xs text-ink-soft">
+                Requires Anthropic and a positive monthly limit. Members opt in separately. Searches
+                send external contacts’ full names and work domains and count toward the assistant
+                limit.
+              </span>
+            </span>
+          </label>
           {error ? (
             <p role="alert" className="text-sm text-ember-strong">
               {error}

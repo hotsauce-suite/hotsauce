@@ -25,6 +25,19 @@ const Email = z.object({
 export function peopleRoutes(deps: Pick<AppDeps, 'people'>) {
   const people = deps.people
   return new Hono<AppEnv>()
+    .post(
+      '/people/enrichment',
+      valid('json', z.object({ action: z.enum(['status', 'enable', 'disable', 'next']) })),
+      async (c) => {
+        const member = sessionOnly(c.get('principal'))
+        c.header('Cache-Control', 'private, no-store')
+        return c.json(
+          await people.enrichment.run(member, c.req.valid('json').action, () =>
+            people.list(member),
+          ),
+        )
+      },
+    )
     .get('/people/tracking', async (c) => {
       c.header('Cache-Control', 'private, no-store')
       return c.json(await people.tracking(sessionOnly(c.get('principal'))))

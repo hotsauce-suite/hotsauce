@@ -62,6 +62,7 @@ export interface MemberUsage {
 }
 
 export interface AssistantSettings {
+  peopleResearch?: boolean
   model: string
   monthlyLimitUsd: number
   models: Array<{ id: string; label: string }>
@@ -89,7 +90,7 @@ export const assistantApi = {
   usage: (month?: string) =>
     request<{ month: string; members: MemberUsage[] }>(`${base}/usage`, { query: { month } }),
   settings: () => request<AssistantSettings>(`${base}/settings`),
-  saveSettings: (patch: { model?: string; monthlyLimitUsd?: number }) =>
+  saveSettings: (patch: { model?: string; monthlyLimitUsd?: number; peopleResearch?: boolean }) =>
     request<AssistantSettings>(`${base}/settings`, { method: 'PUT', json: patch }),
 }
 

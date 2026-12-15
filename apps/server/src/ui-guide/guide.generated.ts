@@ -769,6 +769,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         heading: 'Save a Network search',
         body: 'Choose **Save search** after filtering Network or using Ask AI. Name it, choose how often to review it and select **Save privately**. Pick On demand to keep it as a shortcut. **Manage saved searches** lets you change the schedule or remove a search.\n\nOpen **Needs attention** or the People tile on Today for due reminders and current match counts. Reviews reuse the saved filters on directory contacts, excluding temporary Gmail results. Open a search to see the matches. Choose **Mark reviewed** in Needs attention to start the next interval. Reviews appear in the app without sending email or push alerts.',
       },
+      {
+        heading: 'Automatic enrichment',
+        body: 'The directory fills missing details from attendee names, labeled About lines such as **Role** and Based in, and company names saved for the same work domain. Conflicting company names are skipped. Saved profile fields always take priority.\n\nFor optional public lookups, an admin must configure Anthropic, set a positive monthly assistant limit and turn on **Allow web research in People** in **Organization → AI**. Each member can then open **Automatic enrichment** in the directory and choose **Enable web research**. It sends the full name and work domain of external contacts from past meetings to Anthropic. It skips guessed names and recognized personal email domains. Checks count toward your assistant allowance.\n\nEach visit checks up to three eligible profiles. Choose **Check next 3** for another batch. Checks expire after 90 days, including searches without a match. Open a profile to review private suggestions and their sources on the employer’s website. Verify them before adding anything to the shared profile. **Turn off and clear suggestions** stops new lookups and clears current suggestions from personal space. Earlier versions remain in Git history.',
+      },
     ],
   },
   {

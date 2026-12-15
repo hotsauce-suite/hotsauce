@@ -27,6 +27,7 @@ import { PersonPhoto } from '../../profile/MemberFace'
 import { useSession } from '../../state/session'
 import { MeetingsPageHeader } from '../meetings/components/common'
 import { dayLabel, timeLabel } from '../meetings/format'
+import { DirectoryFacts, Enrichment, WebFacts } from './Enrichment'
 import { Network } from './Network'
 import { Details, FollowUps, followUps, ProfileForm } from './Relationships'
 import { KeepInTouch, Reviews } from './TrackingPanel'
@@ -308,6 +309,7 @@ export function PeopleList() {
           </>
         ) : (
           <>
+            {personalSpace && <Enrichment key={personalSpace} reload={reload} />}
             {error ? (
               <LoadError
                 things="people"
@@ -344,13 +346,7 @@ export function PeopleList() {
                               From email
                             </span>
                           )}
-                          {p.profile && (
-                            <span className="ml-2 text-xs font-normal text-ink-soft">
-                              {[p.profile.role, p.profile.organization, ...p.profile.tags]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                          )}
+                          <DirectoryFacts person={p} />
                         </span>
                         <span className="block truncate text-xs text-ink-faint">
                           {p.name || p.inferredName ? `${p.email} · ` : ''}
@@ -431,6 +427,13 @@ export function PersonPage() {
               LinkedIn · from About ↗
             </a>
           )}
+          {person.domainCompany && !person.research?.facts.organization && (
+            <p className="text-sm text-ink-soft">
+              {person.domainCompany}{' '}
+              <span className="text-xs">Suggested from other contacts at {person.company}</span>
+            </p>
+          )}
+          <WebFacts person={person} />
           <Details key={person.email} person={person} reload={reload} />
           {personalSpace && <KeepInTouch key={personalSpace + person.email} person={person} />}
           <ReminderList key={`tasks${person.email}`} reminders={reminders} person={person} />
