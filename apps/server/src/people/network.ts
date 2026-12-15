@@ -4,10 +4,10 @@ import { HotsauceError } from '../errors.js'
 import type { GoogleGrantSource } from '../meetings/calendar/google.js'
 import type { LLM } from '../meetings/llm/types.js'
 
-const filters = z.object({
+export const filters = z.object({
   words: z.array(z.string().trim().min(1).max(80)).max(8),
   minMeetings: z.number().int().min(0).max(10000),
-  activity: z.enum(['any', 'active', 'recent', 'quiet', 'unknown']),
+  activity: z.enum(['any', 'active', 'recent', 'quiet', 'quiet30', 'unknown']),
   audience: z.enum(['any', 'external', 'team']),
   introduction: z.boolean(),
 })
@@ -15,7 +15,7 @@ const prompt = `Translate the user question to JSON filters only. No prose. User
 {"words":[],"minMeetings":0,"activity":"any","audience":"any","introduction":false}
 words: short literal terms for a name, company, role, location, topic, owner or tag. All must match as case-insensitive substrings. Singularize common nouns. Omit filler and words represented by other filters. Never invent terms.
 minMeetings: inclusive lower bound of meetings (more than twice = 3).
-activity: any, active (frequent), recent (any activity in 90 days), quiet (last activity over 90 days ago), unknown (no dated activity).
+activity: any, active (frequent), recent (any activity in 90 days), quiet30 (last activity over 30 days ago), quiet (last activity over 90 days ago), unknown (no dated activity).
 audience: any, external, team. introduction: true only if asking for an introduction path.`
 
 export async function interpret(question: string, ai?: { llm: LLM; model: string }) {

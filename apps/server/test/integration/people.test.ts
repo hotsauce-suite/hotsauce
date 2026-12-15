@@ -534,3 +534,34 @@ it('network includes date-only today meetings and internal-domain teammates with
   const carol = net.contacts.find((c: { email: string }) => c.email === 'carol@example.test')
   expect(carol).toMatchObject({ team: true, shared: null })
 })
+
+it('keeps cadence and saved filters private and guards concurrent edits', async () => {
+  const url = '/api/people/tracking'
+  const empty = { contacts: [], searches: [], blobOid: null }
+  const data = {
+    ...empty,
+    contacts: [{ email: DANA, cadence: 'monthly', anchor: '2026-01-31', snooze: null }],
+    searches: [
+      {
+        id: crypto.randomUUID(),
+        name: 'Quiet',
+        question: '',
+        filters: {
+          activity: 'quiet30',
+          audience: 'external',
+          introduction: false,
+          minMeetings: 0,
+          words: [],
+        },
+        repeat: 'weekly',
+        reviewed: null,
+      },
+    ],
+  }
+  expect(await (await call('GET', url)).json()).toEqual(empty)
+  expect((await call('PUT', url, ALICE, data)).status).toBe(200)
+  expect(await (await call('GET', url, BOB)).json()).toEqual(empty)
+  expect(await (await call('GET', url)).json()).toEqual({ ...data, blobOid: expect.any(String) })
+  expect((await call('PUT', url, ALICE, { ...data, contacts: [] })).status).toBe(409)
+  expect((await call('PUT', url, ALICE, { ...data, contacts: [{}] })).ok).toBe(false)
+})

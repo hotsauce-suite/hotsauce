@@ -87,7 +87,27 @@ export function peopleHandlers(): AnyHandler[] {
     return people
   }
 
+  let tracking: Record<string, unknown> = { contacts: [], searches: [], blobOid: null }
   return [
+    http.get('/api/people/tracking', () => HttpResponse.json(tracking)),
+    http.put('/api/people/tracking', async ({ request }) => {
+      tracking = { ...((await request.json()) as object), blobOid: String(++version) }
+      return HttpResponse.json(tracking)
+    }),
+    http.post('/api/people/network', async ({ request }) => {
+      const people = await gather(request)
+      if (people instanceof Response) return people
+      return HttpResponse.json({
+        limited: false,
+        contacts: [...people.values()].map((a) => ({
+          ...summary(a),
+          recent: a.history.filter((m) => Date.parse(m.date) >= Date.now() - 90 * 86400000).length,
+          latest: a.history[0] ?? null,
+          topics: a.history.slice(0, 5).map((m) => m.title),
+          shared: null,
+        })),
+      })
+    }),
     http.get('/api/people', async ({ request }) => {
       const people = await gather(request)
       if (people instanceof Response) return people

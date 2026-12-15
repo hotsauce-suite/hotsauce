@@ -107,3 +107,34 @@ describe('keys (slice 5)', () => {
     expect(within(rows[0] as HTMLElement).getByRole('link')).toHaveFocus()
   })
 })
+
+it('opens a due review with the stored filters and clears it after review', async () => {
+  const { saveTracking } = await import('./tracking')
+  const { defaults } = await import('./rank')
+  await saveTracking({
+    contacts: [],
+    blobOid: null,
+    searches: [
+      {
+        id: crypto.randomUUID(),
+        name: 'Partners',
+        question: 'Who do we know at Acme?',
+        filters: { ...defaults, words: ['acme'] },
+        repeat: 'weekly',
+        reviewed: '2020-01-01',
+      },
+    ],
+  })
+  renderApp('/people?view=attention')
+  const review = await screen.findByRole('link', { name: /Partners.*1 match/ })
+  await userEvent.click(review)
+  await waitFor(() =>
+    expect(screen.getByLabelText('Who are you looking for?')).toHaveValue(
+      'Who do we know at Acme?',
+    ),
+  )
+  await screen.findByText('dana@acme.com')
+  await userEvent.click(screen.getByRole('tab', { name: 'Needs attention' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Mark reviewed' }))
+  await waitFor(() => expect(screen.queryByText('Mark reviewed')).toBeNull())
+})

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { request } from '../../api/client'
 import { personUrl } from '../../api/people'
@@ -7,6 +7,9 @@ import { meetingUrl } from '../../lib/paths'
 import { ProfileForm } from './Relationships'
 import { type Connection, defaults, type Filters, type Mail, type Recipient, rank } from './rank'
 
+import { SavedSearches } from './TrackingPanel'
+import { loadTracking, type Search } from './tracking'
+
 const GmailConsent = lazy(() => import('./GmailConsent'))
 const subtle =
   'rounded-lg border border-ash bg-paper-raised px-3 py-2 text-sm font-medium hover:bg-paper-sunk disabled:opacity-60'
@@ -14,10 +17,11 @@ const labels = {
   any: 'All activity',
   active: 'Frequent',
   recent: 'Last 90 days',
+  quiet30: 'Quiet for 30+ days',
   quiet: 'Quiet for 90+ days',
   unknown: 'No dated activity',
 }
-export function Network() {
+export function Network({ searchId }: { searchId: string | null }) {
   const { mode, offline } = useAuthState()
   const mounted = useRef(true)
   const syncSeq = useRef(0)
@@ -75,6 +79,33 @@ export function Network() {
       if (mounted.current && seq === syncSeq.current) setSyncing(false)
     }
   }
+  const apply = useCallback((s: Search) => {
+    setQuestion(s.question)
+    setFilters(s.filters)
+    setStatus(s.name)
+    setLimit(40)
+  }, [])
+  useEffect(() => {
+    if (!searchId) return
+    let active = true
+    setAsking(true)
+    loadTracking()
+      .then((data) => {
+        if (!active) return
+        const saved = data.searches.find((s) => s.id === searchId)
+        if (saved) apply(saved)
+        else setStatus('This saved search is unavailable.')
+      })
+      .catch(() => {
+        if (active) setStatus('Could not load saved search.')
+      })
+      .finally(() => {
+        if (active) setAsking(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [searchId, apply])
   function type(text: string) {
     setQuestion(text)
     setFilters((f) => ({ ...f, words: text.trim().split(/\s+/).filter(Boolean) }))
@@ -195,6 +226,7 @@ export function Network() {
           </p>
         )}
       </form>
+      <SavedSearches question={question} filters={filters} apply={apply} asking={asking} />
       <details className="rounded-lg border border-ash p-3 text-xs text-ink-soft">
         <summary className="cursor-pointer text-sm font-medium text-ink">
           Gmail ·{' '}

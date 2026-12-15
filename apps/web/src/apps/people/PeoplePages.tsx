@@ -1,7 +1,7 @@
 // People combines shared profiles with meetings and tasks visible to the current member.
 
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { HotsauceApiError } from '../../api/client'
 import {
   type CompanyView,
@@ -29,6 +29,7 @@ import { MeetingsPageHeader } from '../meetings/components/common'
 import { dayLabel, timeLabel } from '../meetings/format'
 import { Network } from './Network'
 import { Details, FollowUps, followUps, ProfileForm } from './Relationships'
+import { KeepInTouch, Reviews } from './TrackingPanel'
 
 const REFRESH_DEBOUNCE_MS = 500
 const SEARCH_DEBOUNCE_MS = 150
@@ -241,7 +242,15 @@ export function PeopleList() {
   })
   const people = data?.people ?? null
   const [adding, setAdding] = useState(false)
-  const [tab, setTab] = useState('directory')
+  const [params, setParams] = useSearchParams()
+  const searchId = params.get('search')
+  const tab = searchId
+    ? 'network'
+    : params.get('view') === 'attention'
+      ? 'attention'
+      : params.get('view') === 'network'
+        ? 'network'
+        : 'directory'
   const session = useSession()
   const userId = session.me?.principal.userId
   const personalSpace = session.spaces.find((s) => s.kind === 'personal')?.name
@@ -259,7 +268,7 @@ export function PeopleList() {
           { id: 'network', label: 'Network' },
         ]}
         tab={tab}
-        onTab={setTab}
+        onTab={(id) => setParams(id === 'directory' ? {} : { view: id })}
         tabsLabel="People views"
         {...(tab === 'directory'
           ? {
@@ -289,9 +298,12 @@ export function PeopleList() {
           </div>
         )}
         {tab === 'network' ? (
-          <Network key={userId} />
+          <Network key={userId} searchId={searchId} />
         ) : attention ? (
-          <ReminderList reminders={reminders} />
+          <>
+            {personalSpace && <Reviews key={personalSpace} />}
+            <ReminderList reminders={reminders} />
+          </>
         ) : (
           <>
             {error ? (
@@ -410,6 +422,7 @@ export function PersonPage() {
             </a>
           )}
           <Details key={person.email} person={person} reload={reload} />
+          {personalSpace && <KeepInTouch key={personalSpace + person.email} person={person} />}
           <ReminderList key={`tasks${person.email}`} reminders={reminders} person={person} />
           <About
             key={`${person.email}-about`}
