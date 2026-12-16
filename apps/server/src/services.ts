@@ -202,6 +202,8 @@ export interface ServiceOverrides {
   editionNow?: () => Date
   /** Tidy's clock, so tests can age links and tasks. */
   tidyNow?: () => Date
+  /** The Agent brief's clock, so a test's dated answers stay inside its window. */
+  briefNow?: () => Date
   /** Briefcast's clock, so tests can step through mornings. */
   briefcastNow?: () => Date
   /** The clock Check-ins and its scheduler read; tests pin it. */
@@ -486,6 +488,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     hour: config.BRIEF_HOUR,
     forcedGapMs: config.BRIEF_REFRESH_GAP_SECONDS * 1000,
     nightly: config.LLM_PROVIDER !== 'none',
+    ...(overrides.briefNow ? { now: overrides.briefNow } : {}),
   })
   // Write it out in my voice (docs/PLAN-write-it-out.md): points to a reply, nothing stored.
   const writeOut = new WriteOut({
