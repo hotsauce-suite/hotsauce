@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.115.0",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Winter snow now starts each panel with a light dusting and piles up about three times faster."
+        },
+        {
+          "text": "Snow stays on its panels when you switch to another app and back, until you reload."
+        },
+        {
+          "text": "The same, since it shows the same page.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.114.0",
       "date": "2026-12-16",
       "notes": [
