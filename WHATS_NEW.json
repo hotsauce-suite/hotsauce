@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.113.3",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "People's limits on Gmail syncs and questions now actually apply."
+        },
+        {
+          "text": "A commit message you type when saving is kept to one line."
+        },
+        {
+          "text": "Saving someone's About keeps any notes you wrote by hand at the top of their file."
+        }
+      ]
+    },
+    {
       "version": "0.113.2",
       "date": "2026-12-15",
       "notes": [
