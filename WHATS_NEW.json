@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "0.116.1",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Reorganized Settings with a new **Tools** section containing dedicated pages for **Dictate**, **Meetings** (with your Google calendars), **Screenshots**, and **Breaks**, keeping **General** and **This Mac** focused and uncluttered."
+        },
+        {
+          "text": "Renamed **Apps** in Settings to **Hotsauce Apps**, and added a live version and update status indicator in the lower-left of Settings alongside a unified **Updates** page to check and update both the Mac app and server from one place."
+        },
+        {
+          "text": "Fixed an old email address alias continuing to appear under **Settings → Tools → Dictate** when your display email changed."
+        },
+        {
+          "text": "Refreshed the signed-in email shown for Dictate on this Mac automatically when your workspace email changes.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.116.0",
       "date": "2026-12-16",
       "notes": [
