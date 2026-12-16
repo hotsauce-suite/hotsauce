@@ -500,6 +500,7 @@ POST /api/meetings/sessions/:id/pause | resume → MeetingSession
 PUT  /api/meetings/sessions/:id/keep-audio { keep } → MeetingSession   (the member's choice, used by any stop that doesn't say; keep with no AUDIO_STORE is 400)
 POST /api/meetings/sessions/:id/stop { keepAudio?, notes? } → { space, path, transcriptPath }   (files committed; enhancement NOT yet run)
 POST /api/meetings/enhance         { space, path, template?, force? } → { path, aiRanges, usage }  (re-runnable; 409 conflict if the note was edited since Hotsauce last wrote it, unless `force`)
+POST /api/meetings/attach          { space, path, eventId, at?, template? } → { path, title, template, date, calendarEventId, calendarSeriesId?, attendees, companies }  (links a voice note or unattached meeting note to a calendar event in place; 404 when the event isn't found, 409 while transcript cleanup runs)
 POST /api/meetings/speakers        { space, path, names: { "Speaker 1": "Priya Shah" }, transcriptBlobOid? } → { transcriptPath, renamed }  (§7.10; 400 for "Me", a label not in the transcript, or a name with `*`/`:`; 409 while the transcript is being cleaned up (§7.11) or when it is no longer the `transcriptBlobOid` the panel showed; one commit `meetings: name speakers in "<title>"`)
 POST /api/meetings/import/granola  { meetings: GranolaMeeting[] (1–100), tz } → { imported, skipped, space }  (§7.12; session only)
 POST /api/meetings/chat            { question, scope } → { answer, citations }

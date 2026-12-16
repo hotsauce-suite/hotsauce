@@ -223,6 +223,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: 'Open the note → **History** → pick a version → Restore.',
       },
       {
+        heading: 'Attach a voice note or unlinked recording to a meeting',
+        body: 'Open any voice note or unlinked meeting note → **Attach to a meeting** → pick the calendar meeting. It gets the meeting’s title, attendees, and template, re-enhances with that meeting’s context, and counts as that meeting’s notes.',
+      },
+      {
         heading: 'Delete a meeting note',
         body: 'There is no Delete button for meeting notes yet. Press {key:global.assistant} and ask “delete the meeting note …”; Ask shows a Confirm button and moves it to the trash once you press it. A voice note (in Dictate → Voice notes) has its own Delete button.',
       },
@@ -707,6 +711,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Move a voice note into a folder',
         body: 'Voice notes are meeting notes: open one → the folder button → **Move to folder**.',
+      },
+      {
+        heading: 'Attach a voice note to a meeting',
+        body: 'Open a voice note → **Attach to a meeting** → pick the calendar meeting. It gets the meeting’s title, attendees, and meeting template, re-enhances with the meeting’s context, and counts as that meeting’s notes everywhere in Meetings and People.',
       },
       {
         heading: 'Delete a voice note',

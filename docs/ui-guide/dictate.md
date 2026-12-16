@@ -39,6 +39,10 @@ Open it → Share, or Copy text. Send to-dos to Tasks turns its to-dos into task
 
 Voice notes are meeting notes: open one → the folder button → **Move to folder**.
 
+## Attach a voice note to a meeting
+
+Open a voice note → **Attach to a meeting** → pick the calendar meeting. It gets the meeting’s title, attendees, and meeting template, re-enhances with the meeting’s context, and counts as that meeting’s notes everywhere in Meetings and People.
+
 ## Delete a voice note
 
 Open it → Delete → OK. It removes the note, its transcript and any kept audio. Ask (press {key:global.assistant}) can bring the note back from history.

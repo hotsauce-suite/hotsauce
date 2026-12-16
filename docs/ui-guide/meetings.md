@@ -56,6 +56,10 @@ Open the note. If someone else changed it since you last opened it, a strip at t
 
 Open the note → **History** → pick a version → Restore.
 
+## Attach a voice note or unlinked recording to a meeting
+
+Open any voice note or unlinked meeting note → **Attach to a meeting** → pick the calendar meeting. It gets the meeting’s title, attendees, and template, re-enhances with that meeting’s context, and counts as that meeting’s notes.
+
 ## Delete a meeting note
 
 There is no Delete button for meeting notes yet. Press {key:global.assistant} and ask “delete the meeting note …”; Ask shows a Confirm button and moves it to the trash once you press it. A voice note (in Dictate → Voice notes) has its own Delete button.

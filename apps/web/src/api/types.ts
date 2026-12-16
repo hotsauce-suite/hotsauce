@@ -403,6 +403,26 @@ export interface EnhanceResult {
   usage: { input: number; output: number }
 }
 
+export interface AttachMeetingBody {
+  space: string
+  path: string
+  eventId: string
+  /** Event start ISO timestamp so events on other days can be found. */
+  at?: string
+  template?: string
+}
+
+export interface AttachMeetingResult {
+  path: string
+  title: string
+  template: string
+  date: string
+  calendarEventId: string
+  calendarSeriesId?: string
+  attendees: string[]
+  companies: string[]
+}
+
 export interface ChatScope {
   space?: string
   meetingPath?: string

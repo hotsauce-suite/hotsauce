@@ -40,6 +40,7 @@ export {
   type MeetingActionItems,
   openActionItems,
 } from './action-items.js'
+export { type AttachMeetingDeps, type AttachMeetingResult, attachMeeting } from './attach.js'
 export { CalendarCache } from './calendar/cache.js'
 export { FakeCalendar } from './calendar/fake.js'
 export { FAKE_TEAM_CALENDAR, FakeGoogle, fakeGoogleToken } from './calendar/fake-google.js'

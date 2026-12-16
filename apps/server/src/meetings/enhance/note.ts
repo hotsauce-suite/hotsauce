@@ -163,6 +163,8 @@ export function hasPlaceholderTitle(title: string): boolean {
  * blob can't be stored inside itself). A note never enhanced must still be exactly as captured:
  * its latest commit is the capture.
  */
+const ATTACH_PREFIX = 'meetings: attach '
+
 async function assertUnedited(
   git: EnhanceNoteDeps['git'],
   space: string,
@@ -171,9 +173,16 @@ async function assertUnedited(
   models: Record<string, string> | undefined,
 ): Promise<void> {
   const enhanced = models?.enhanced_blob
-  const edited = enhanced
-    ? blobOidOf(body) !== enhanced
-    : !(await git.log(space, { path, limit: 1 }))[0]?.message.startsWith(CAPTURE_PREFIX)
+  let edited: boolean
+  if (enhanced) {
+    edited = blobOidOf(body) !== enhanced
+  } else {
+    // `meetings: attach` only patches frontmatter, so skip it when looking for body edits.
+    const latestBodyCommit = (await git.log(space, { path })).find(
+      (c) => !c.message.startsWith(ATTACH_PREFIX),
+    )
+    edited = !latestBodyCommit?.message.startsWith(CAPTURE_PREFIX)
+  }
   if (edited) {
     throw new HotsauceError(
       'conflict',

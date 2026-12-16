@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { commentRemovals } from '../comments/index.js'
 import { HotsauceError } from '../errors.js'
 import {
+  attachMeeting,
   completeActionItem,
   createFolder,
   deleteMeeting,
@@ -401,6 +402,40 @@ export function meetingRoutes(deps: AppDeps) {
                 previousInSeries({ index: deps.index, git, spaces }, principal, note),
               afterCommit: (space, path, commit) => afterCommit(deps, space, path, commit),
               transcriptSettled: (id) => meetings.sessions.cleanupSettled(id),
+            },
+            principal,
+            { ...body, path },
+          )
+          return c.json(result)
+        },
+      )
+      /** Attaches a voice note (or unattached meeting note) to a calendar event. */
+      .post(
+        '/attach',
+        valid(
+          'json',
+          z.object({
+            space: z.string().min(1),
+            path: PathParam,
+            eventId: z.string().min(1),
+            /** Event start ISO timestamp so events on other days can be found. */
+            at: z.string().min(1).optional(),
+            template: z.string().min(1).optional(),
+          }),
+        ),
+        async (c) => {
+          const principal = c.get('principal')
+          const body = c.req.valid('json')
+          assertAccess(principal, body.space)
+          const path = writablePath(body.path)
+          const result = await attachMeeting(
+            {
+              git,
+              calendar: meetings.calendar,
+              templates: meetings.templates,
+              internalDomains: deps.config.ALLOWED_EMAIL_DOMAINS,
+              afterCommit: (space, path, commit) => afterCommit(deps, space, path, commit),
+              transcriptBusy: (id) => meetings.sessions.cleanupRunning(id),
             },
             principal,
             { ...body, path },
