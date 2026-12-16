@@ -22,9 +22,13 @@ public final class PendingShortcut {
     public static let shared = PendingShortcut()
     public var pending: WorkspaceAction?
 
-    public func take(active: Bool, connected: Bool) -> WorkspaceAction? {
-        guard active else { return nil }
-        defer { pending = nil }
-        return connected ? pending : nil
+    /// The shortcut to run now, once. `wait` keeps it for a later call instead, for a moment when
+    /// it can't run yet (the listener still starting on a cold launch), so it isn't dropped.
+    public func take(active: Bool, connected: Bool,
+                     wait: (WorkspaceAction) -> Bool = { _ in false }) -> WorkspaceAction? {
+        guard active, let action = pending else { return nil }
+        if connected && wait(action) { return nil }
+        pending = nil
+        return connected ? action : nil
     }
 }

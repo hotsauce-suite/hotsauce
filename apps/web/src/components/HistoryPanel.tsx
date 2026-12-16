@@ -251,10 +251,16 @@ function ViewTab({
 }
 
 /** The message without its `Hotsauce-Via` (or older `Hearth-Via`) trailer, which the author line already shows. */
+// Trailers live in the last paragraph, which the server writes; a Via line anywhere else is text.
 export function withoutVia(message: string): string {
-  return message
+  const start = message.lastIndexOf('\n\n')
+  if (start === -1) return message.trimEnd()
+  const trailers = message
+    .slice(start + 2)
     .split('\n')
-    .filter((line, i) => i === 0 || !/^(?:Hotsauce|Hearth)-Via:/.test(line))
+    .filter((line) => !/^(?:Hotsauce|Hearth)-Via:/.test(line))
     .join('\n')
-    .trimEnd()
+  return (
+    trailers.trim() ? `${message.slice(0, start)}\n\n${trailers}` : message.slice(0, start)
+  ).trimEnd()
 }

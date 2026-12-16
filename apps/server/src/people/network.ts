@@ -65,6 +65,7 @@ type Recipient = { email: string; name: string | null; sent: number; lastSent: s
 
 class GmailAuthError extends Error {}
 class GmailAbortError extends Error {}
+class GmailBusyError extends GmailAbortError {}
 
 export async function sentContacts(
   member: Principal,
@@ -94,15 +95,18 @@ export async function sentContacts(
       signal,
     })
     if (response.status === 401) throw new GmailAuthError('Gmail unauthorized')
+    if (response.status === 429) throw new GmailBusyError('Gmail rate limited')
     if (response.status === 403) {
       const body = await response.text().catch(() => '')
-      // Google returns 403 both when OAuth scope is revoked and when the Gmail API is disabled.
+      // Google returns 403 for a revoked scope, a disabled Gmail API and a usage limit alike.
+      if (/rateLimitExceeded|quotaExceeded|RESOURCE_EXHAUSTED/i.test(body)) {
+        throw new GmailBusyError('Gmail rate limited')
+      }
       if (/accessNotConfigured|SERVICE_DISABLED|API has not been used/i.test(body)) {
         throw new GmailAbortError('Gmail API not enabled')
       }
       throw new GmailAuthError('Gmail scope missing or revoked')
     }
-    if (response.status === 429) throw new GmailAbortError('Gmail rate limited')
     if (!response.ok) throw new Error('Gmail unavailable')
     return response.json()
   }
@@ -112,20 +116,20 @@ export async function sentContacts(
     )
     const contacts = new Map<string, Recipient>()
     let skipped = 0
-    // Ignore group mail (multiple To or any Cc) and ambiguous address lists. Never request subjects, snippets or bodies.
+    // Ignore group mail (multiple To, any Cc or Bcc) and ambiguous address lists. Never request subjects, snippets or bodies.
     for (let offset = 0; offset < messages.length; offset += 8) {
       await Promise.all(
         messages.slice(offset, offset + 8).map(async ({ id }) => {
           try {
             const m = metadata.parse(
               await get(
-                `${root}/${id}?format=metadata&metadataHeaders=To&metadataHeaders=Cc&fields=internalDate,payload(headers)`,
+                `${root}/${id}?format=metadata&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Bcc&fields=internalDate,payload(headers)`,
               ),
             )
-            const hasCc = m.payload.headers.some(
-              (h) => h.name.toLowerCase() === 'cc' && h.value.trim().length > 0,
+            const hasCopies = m.payload.headers.some(
+              (h) => /^b?cc$/i.test(h.name) && h.value.trim().length > 0,
             )
-            if (hasCc) return
+            if (hasCopies) return
             const to = m.payload.headers.filter((h) => h.name.toLowerCase() === 'to')
             const match =
               to.length === 1
@@ -171,6 +175,12 @@ export async function sentContacts(
   } catch (err) {
     if (err instanceof GmailAuthError) {
       return { connect: true, contacts: [], checked: 0, skipped: 0 }
+    }
+    if (err instanceof GmailBusyError) {
+      throw new HotsauceError(
+        'rate_limited',
+        'Gmail is busy right now. Try again in a few minutes.',
+      )
     }
     throw new HotsauceError(
       'host_error',

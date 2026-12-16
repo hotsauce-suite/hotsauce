@@ -18,6 +18,19 @@ function renderCanvas(bitmap: ImageBitmap, maxDim: number): HTMLCanvasElement {
   return canvas
 }
 
+// JPEG has no transparency: a see-through photo would turn black, so it goes on white first.
+function onWhite(source: HTMLCanvasElement): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = source.width
+  canvas.height = source.height
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Couldn’t prepare that photo. Try another image.')
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(source, 0, 0)
+  return canvas
+}
+
 // Re-encode photos locally to bound their dimensions and leave camera metadata out of public
 // invitations. Keep GIF bytes intact so animation survives a save.
 export async function invitationImage(file: File): Promise<string> {
@@ -49,16 +62,19 @@ export async function invitationImage(file: File): Promise<string> {
     // which can easily exceed 3 MB on photos. Step down via JPEG if WebP is unavailable or too big.
     let lastMaxDim = 0
     let canvas: HTMLCanvasElement | null = null
+    let flat: HTMLCanvasElement | null = null
     for (const { maxDim, quality } of PHOTO_ATTEMPTS) {
       if (!canvas || maxDim !== lastMaxDim) {
         canvas = renderCanvas(bitmap, maxDim)
+        flat = null
         lastMaxDim = maxDim
       }
       const webp = canvas.toDataURL('image/webp', quality)
       if (webp.startsWith('data:image/webp;') && InvitationImage.safeParse(webp).success) {
         return webp
       }
-      const jpeg = canvas.toDataURL('image/jpeg', quality)
+      flat ??= onWhite(canvas)
+      const jpeg = flat.toDataURL('image/jpeg', quality)
       if (InvitationImage.safeParse(jpeg).success) {
         return jpeg
       }

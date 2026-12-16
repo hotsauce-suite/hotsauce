@@ -507,7 +507,7 @@ function CalendarPicker() {
                 <span className="min-w-0 flex-1 truncate text-ink">{c.name}</span>
                 {c.primary ? <span className="text-xs text-ink-faint">Always on</span> : null}
               </label>
-              {c.selected && !c.primary ? (
+              {c.selected && !c.primary && !c.colleague ? (
                 <select
                   aria-label={`Meetings to include from ${c.name}`}
                   value={c.personal ? 'personal' : 'invited'}

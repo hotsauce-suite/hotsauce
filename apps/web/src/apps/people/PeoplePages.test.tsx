@@ -1,9 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { api } from '../../api/client'
 import { meetingsApi } from '../../api/meetings'
 import { peopleApi } from '../../api/people'
+import { server } from '../../test/mockServer'
 import { renderApp } from '../../test/renderApp'
 
 // People (ARCHITECTURE §17.5): the list, a person's page with its About note, a company's page.
@@ -137,4 +139,43 @@ it('opens a due review with the stored filters and clears it after review', asyn
   await userEvent.click(screen.getByRole('tab', { name: 'Needs attention' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Mark reviewed' }))
   await waitFor(() => expect(screen.queryByText('Mark reviewed')).toBeNull())
+})
+
+it('says to try later, not to reconnect, when Gmail is busy', async () => {
+  server.use(
+    http.post('/api/people/gmail', () =>
+      HttpResponse.json(
+        {
+          error: {
+            code: 'rate_limited',
+            message: 'Gmail is busy right now. Try again in a few minutes.',
+          },
+        },
+        { status: 429 },
+      ),
+    ),
+  )
+  renderApp('/people')
+  await userEvent.click(await screen.findByRole('tab', { name: 'Network' }))
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Sync Gmail' }, { timeout: 4000 }),
+  )
+  await screen.findByText('Gmail is busy right now. Try again in a few minutes.')
+  expect(screen.queryByText(/Check the Google connection/)).toBeNull()
+})
+
+it('says another check is running, not that research is done or paused, when it is busy', async () => {
+  server.use(
+    http.post('/api/people/enrichment', async ({ request }) => {
+      const { action } = (await request.json()) as { action: string }
+      const state = { allowed: true, enabled: true, checked: 0 }
+      return HttpResponse.json(action === 'next' ? { ...state, busy: true } : state)
+    }),
+  )
+  renderApp('/people')
+  await screen.findByText('Another check is already running. Try again in a minute.', undefined, {
+    timeout: 4000,
+  })
+  expect(screen.queryByText(/No more eligible profiles/)).toBeNull()
+  expect(screen.queryByText(/Research paused/)).toBeNull()
 })

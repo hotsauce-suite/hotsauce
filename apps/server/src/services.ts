@@ -1067,6 +1067,7 @@ function createCalendar(
     cache: new CalendarCache(path.join(config.DATA_DIR, 'calendar', 'cache.sqlite')),
     google,
     intervalMs: config.CALENDAR_SYNC_MINUTES * 60_000,
+    teamDomains: config.ALLOWED_EMAIL_DOMAINS,
   })
   return { calendar: new CachedCalendar(calendarSync), calendarSync, fakeGoogle, googleGrant }
 }

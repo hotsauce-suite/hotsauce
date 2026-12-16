@@ -47,3 +47,18 @@ Learnings from the review of the December hardening work (`docs/PLAN-crypto-revi
   change that encrypts at rest needs a line in the operator docs about keeping the key.
 - **Fail closed, but not at startup for optional features.** An unopenable push key stopped the
   whole server; turning push off with a log line keeps everything else running.
+
+Learnings from the December review's leftovers (`docs/PLAN-security-leftovers.md`, Dec 2026).
+
+- **A rule enforced only where the choice is saved doesn't cover choices already saved.** The
+  first fix for "All meetings" on a teammate's calendar filtered the save and hid the menu, so a
+  choice made before the release kept importing the colleague's calendar, and nobody could see or
+  undo it. Put the rule where the data is used (the sync), not only where it's written.
+- **Tag errors by whether they cost money.** Research treated every failure the same, so a failed
+  paid search ran again on every visit while an outage looked like "allowance used up". Typed
+  errors (busy, allowance, unavailable before an answer, failed after one) made each case honest.
+- **Date-only notes need the member's day, and a fallback for zones the server lacks.** Browsers
+  can report zones like `Etc/Unknown` that Node's ICU rejects; refusing them broke the whole view.
+  Use the zone when the server knows it, else the old tolerant rule.
+- **Editing a help page means running `node scripts/update-help-keywords.mjs`.** The site test
+  fails otherwise.

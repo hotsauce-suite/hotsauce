@@ -56,6 +56,9 @@ export function accountRoutes(deps: AppDeps) {
   return new Hono<AppEnv>()
     .get('/me', async (c) => {
       const principal = c.get('principal')
+      // The app asks this on every start: keep the calendar sync's copy of a member current, so
+      // new addresses and names reach background syncs and member lists without re-registering.
+      if (!principal.via) deps.meetings.calendarSync?.cache.refreshMember(principal)
       return c.json({
         principal,
         // Their profile photo's address, or null (docs/PLAN-rail-account-menu.md).

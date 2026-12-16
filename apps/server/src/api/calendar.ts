@@ -23,6 +23,8 @@ interface CalendarChoice {
   primary: boolean
   selected: boolean
   personal?: boolean
+  /** Someone else's calendar on the team: only meetings the member is invited to are taken. */
+  colleague?: boolean
   color?: string
 }
 
@@ -41,6 +43,9 @@ export function calendarRoutes(deps: AppDeps) {
 
   const notesByEvent = (principal: Principal) => meetingNotesByEvent(deps, principal)
 
+  const colleague = (principal: Principal, id: string): boolean =>
+    calendarSync?.isColleagueCalendar(principal, id) ?? false
+
   const choices = async (principal: Principal): Promise<CalendarChoice[]> => {
     if (!calendarSync) return [{ id: 'primary', name: 'Calendar', primary: true, selected: true }]
     const selected = new Set(calendarSync.cache.calendars(principal.userId))
@@ -52,7 +57,11 @@ export function calendarRoutes(deps: AppDeps) {
         name: c.name,
         primary: c.primary,
         selected: c.primary || selected.has(c.id),
-        ...(personal.has(c.id) ? { personal: true } : {}),
+        ...(c.primary || !colleague(principal, c.id)
+          ? personal.has(c.id)
+            ? { personal: true }
+            : {}
+          : { colleague: true }),
         ...(c.color ? { color: c.color } : {}),
       }))
       .sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name))
@@ -189,7 +198,8 @@ export function calendarRoutes(deps: AppDeps) {
             )
           }
           calendarSync.cache.register(principal)
-          calendarSync.cache.setCalendars(principal.userId, ids, c.req.valid('json').personal)
+          const personal = c.req.valid('json').personal?.filter((id) => !colleague(principal, id))
+          calendarSync.cache.setCalendars(principal.userId, ids, personal)
           // Fill the newly chosen calendars now; a failure is recorded and retried on the next pass.
           await calendarSync.resync(principal).catch(() => {})
           return c.json({ calendars: await choices(principal) })

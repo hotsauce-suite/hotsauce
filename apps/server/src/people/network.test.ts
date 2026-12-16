@@ -45,6 +45,8 @@ it('limits sent mail to direct 1-on-1 recipients (excluding Cc), deduplicates an
     { to: 'also@example.com' },
     { to: 'd@x.com, a@x.com' },
     { to: 'group@partner.com', cc: 'boss@partner.com' },
+    // Bcc'd mail is not a one-to-one conversation, and Bcc'd people never become contacts.
+    { to: 'open@partner.com', bcc: 'hidden@partner.com' },
   ]
   const urls: string[] = []
   const result = await sentContacts(member, grant, async (url) => {
@@ -61,6 +63,7 @@ it('limits sent mail to direct 1-on-1 recipients (excluding Cc), deduplicates an
         headers: [
           { name: 'To', value: row?.to ?? '' },
           ...(row?.cc ? [{ name: 'Cc', value: row.cc }] : []),
+          ...(row?.bcc ? [{ name: 'Bcc', value: row.bcc }] : []),
           { name: 'Subject', value: 'private' },
         ],
       },
@@ -72,7 +75,7 @@ it('limits sent mail to direct 1-on-1 recipients (excluding Cc), deduplicates an
       .slice(1)
       .every((u) =>
         u.includes(
-          'format=metadata&metadataHeaders=To&metadataHeaders=Cc&fields=internalDate,payload(headers)',
+          'format=metadata&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Bcc&fields=internalDate,payload(headers)',
         ),
       ),
   ).toBe(true)
@@ -92,6 +95,17 @@ it('returns connect:true and aborts remaining batches on 401/403 scope revocatio
   expect(result).toMatchObject({ connect: true, contacts: [] })
   // List call + at most first batch of 8; never fires batches 2 and 3.
   expect(calls).toBeLessThanOrEqual(9)
+})
+it.each([
+  ['403 rateLimitExceeded', 403, 'rateLimitExceeded'],
+  ['403 userRateLimitExceeded', 403, 'userRateLimitExceeded'],
+  ['429', 429, 'RESOURCE_EXHAUSTED'],
+])('says try later, not reconnect, when Gmail is busy (%s)', async (_, status, reason) => {
+  const result = sentContacts(member, grant, async () =>
+    Response.json({ error: { errors: [{ reason }] } }, { status }),
+  )
+  await expect(result).rejects.toMatchObject({ code: 'rate_limited' })
+  await expect(result).rejects.toThrow(/try again/i)
 })
 it('throws host_error when Gmail API is disabled (accessNotConfigured)', async () => {
   await expect(
