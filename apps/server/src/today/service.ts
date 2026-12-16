@@ -2,22 +2,35 @@
 // the index and the calendar cache. No Git reads and no model calls, so it stays inside the API
 // budget (platform PRD §9) however many files the spaces hold.
 
-import { isMemberEmail, type Principal } from '../auth/index.js'
+import { homeEmail, isMemberEmail, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Index } from '../index/index.js'
 import type { MeetingActionItems } from '../meetings/action-items.js'
 import type { CalendarEvent, CalendarSource } from '../meetings/calendar/types.js'
 import { attendeeEmail, strings } from '../meetings/list.js'
 import { MAX_NOTE_LIST, type Notes, type NoteView } from '../notes/index.js'
+import {
+  decisionsOf,
+  matchPrepMeetings,
+  prepLine,
+  prepSubject,
+  usefulPrepLine,
+} from '../people/prep.js'
 import type { Space, SpaceService } from '../spaces/index.js'
 import type { Tasks, TaskView } from '../tasks/index.js'
+
+export { prepLine }
 
 const DAY_MS = 86_400_000
 /** Changed docs listed, newest first. */
 export const TODAY_DOCS = 10
 /** Unfiled notes listed, newest first. */
 export const TODAY_NOTES = 10
-const PREP_CHARS = 200
+
+function domainOf(email: string): string {
+  const at = email.lastIndexOf('@')
+  return at === -1 ? '' : email.slice(at + 1)
+}
 
 export interface TodayMeeting {
   id: string
@@ -28,7 +41,7 @@ export interface TodayMeeting {
   meetLink: string | null
   /** The member's note for this event, once there is one. */
   note: { space: string; path: string } | null
-  /** From the last note of the same series, else the last one with two or more of the same people. */
+  /** From the last useful note of the same series, else the last matching-subject note with shared attendees. */
   prep: { space: string; path: string; title: string; date: string; line: string } | null
 }
 
@@ -53,9 +66,11 @@ export interface TodayView {
 export interface TodayDeps {
   index: Pick<Index, 'listFiles' | 'bodies'>
   spaces: Pick<SpaceService, 'visibleSpaces'>
-  tasks: Pick<Tasks, 'list' | 'fromMeetings'>
+  tasks: Pick<Tasks, 'list' | 'fromMeetings'> & Partial<Pick<Tasks, 'people'>>
   notes: Pick<Notes, 'list'>
   calendar: CalendarSource
+  /** The organization's email domains (`ALLOWED_EMAIL_DOMAINS`). */
+  internalDomains?: readonly string[]
   now?: () => Date
 }
 
@@ -63,9 +78,10 @@ interface MeetingFile {
   space: string
   path: string
   title: string
+  subject: string
   date: string
   time: number
-  attendees: Set<string>
+  attendees: string[]
   eventId: string | null
   seriesId: string | null
   personal: boolean
@@ -73,10 +89,12 @@ interface MeetingFile {
 
 export class Today {
   readonly #deps: TodayDeps
+  readonly #ours: Set<string>
   readonly #now: () => Date
 
   constructor(deps: TodayDeps) {
     this.#deps = deps
+    this.#ours = new Set((deps.internalDomains ?? []).map((d) => d.toLowerCase()))
     this.#now = deps.now ?? (() => new Date())
   }
 
@@ -167,6 +185,19 @@ export class Today {
     // Own space first, so the member's own note wins over a teammate's.
     for (const f of [...files].sort((a, b) => Number(b.personal) - Number(a.personal)))
       if (f.eventId && !byEvent.has(f.eventId)) byEvent.set(f.eventId, f)
+    const members = new Set(
+      this.#deps.tasks.people?.(principal).map((p) => homeEmail(p.email)) ?? [],
+    )
+    const isTeam = (email: string) => {
+      const canonical = homeEmail(email)
+      return (
+        isMemberEmail(principal, email) ||
+        isMemberEmail(principal, canonical) ||
+        this.#ours.has(domainOf(email)) ||
+        this.#ours.has(domainOf(canonical)) ||
+        members.has(canonical)
+      )
+    }
     return {
       error: null,
       connected: true,
@@ -180,35 +211,58 @@ export class Today {
           attendees: e.attendees,
           meetLink: e.meetLink ?? null,
           note: note ? { space: note.space, path: note.path } : null,
-          prep: this.#prep(e, files),
+          prep: this.#prep(principal, e, files, isTeam),
         }
       }),
     }
   }
 
   /**
-   * T5: the latest note before the event in the same calendar series, else the latest one before
-   * it sharing two or more attendees. None of either: no Prep line.
+   * T5: the latest useful note before the event in the same calendar series, else the latest
+   * matching-subject note with shared attendees (outside guests when the event has outside guests,
+   * internal teammates when internal-only). Skips empty and greeting-only recordings.
    */
-  #prep(event: CalendarEvent, files: MeetingFile[]): TodayMeeting['prep'] {
-    const start = Date.parse(event.start)
-    const earlier = files
-      .filter((f) => f.eventId !== event.id && f.time < start)
-      .sort((a, b) => b.time - a.time)
-    const people = new Set(event.attendees.map((a) => a.email.toLowerCase()))
-    const shared = (f: MeetingFile) => [...f.attendees].filter((a) => people.has(a)).length
-    const found =
-      (event.seriesId ? earlier.find((f) => f.seriesId === event.seriesId) : undefined) ??
-      earlier.find((f) => shared(f) >= 2)
-    if (!found) return null
-    const body = this.#deps.index.bodies(found.space, [found.path]).get(found.path) ?? ''
-    return {
-      space: found.space,
-      path: found.path,
-      title: found.title,
-      date: found.date,
-      line: prepLine(body),
+  #prep(
+    principal: Principal,
+    event: CalendarEvent,
+    files: MeetingFile[],
+    isTeam: (email: string) => boolean,
+  ): TodayMeeting['prep'] {
+    const others = [
+      ...new Set(
+        event.attendees
+          .map((a) => a.email.trim().toLowerCase())
+          .filter((e) => e && !isMemberEmail(principal, e))
+          .map(homeEmail)
+          .filter(Boolean),
+      ),
+    ]
+    const { candidates } = matchPrepMeetings(
+      {
+        id: event.id,
+        title: event.title,
+        start: event.start,
+        seriesId: event.seriesId,
+        others,
+      },
+      files,
+      isTeam,
+    )
+    for (const found of candidates) {
+      const body = this.#deps.index.bodies(found.space, [found.path]).get(found.path) ?? ''
+      const decision = decisionsOf(body)[0] ?? ''
+      const summary = decision ? '' : prepLine(body)
+      const line = decision || (usefulPrepLine(summary) ? summary : '')
+      if (!line) continue
+      return {
+        space: found.space,
+        path: found.path,
+        title: found.title,
+        date: found.date,
+        line,
+      }
     }
+    return null
   }
 }
 
@@ -225,9 +279,12 @@ function readMeetings(index: TodayDeps['index'], spaces: Space[]): MeetingFile[]
         space: space.name,
         path: file.path,
         title: file.title,
+        subject: prepSubject(file.title),
         date,
         time,
-        attendees: new Set(strings(fm.attendees).map(attendeeEmail)),
+        attendees: strings(fm.attendees)
+          .map((a) => homeEmail(attendeeEmail(a)))
+          .filter(Boolean),
         eventId: typeof fm.calendar_event_id === 'string' ? fm.calendar_event_id : null,
         seriesId: typeof fm.calendar_series_id === 'string' ? fm.calendar_series_id : null,
         personal: space.kind === 'personal',
@@ -235,19 +292,4 @@ function readMeetings(index: TodayDeps['index'], spaces: Space[]): MeetingFile[]
     }
   }
   return out
-}
-
-/** The first line of a note's text worth reading: not a heading, not an empty to-do. */
-export function prepLine(body: string): string {
-  for (const raw of body.split('\n')) {
-    const line = raw
-      .trim()
-      .replace(/^([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/, '')
-      .replace(/[*_`]/g, '')
-      .trim()
-    if (!line || raw.trim().startsWith('#') || line.startsWith('<!--') || line.startsWith('>'))
-      continue
-    return line.length > PREP_CHARS ? `${line.slice(0, PREP_CHARS - 1)}…` : line
-  }
-  return ''
 }

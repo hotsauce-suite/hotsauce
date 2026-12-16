@@ -4,7 +4,10 @@
 
 - People already gathers everything a per-meeting view needs (history per email, open tasks,
   members, About notes). Adding `People.prep` as a method reused one gather instead of a new
-  service; Today's `prepLine` was the existing one-line fallback.
+  service. Today's `#prep` originally kept its own `shared >= 2` fallback, which pulled unrelated
+  teammate/guest notes and greeting-only recordings into Today's Meetings card; both now share
+  `matchPrepMeetings` in `people/prep.ts`, and external meetings require sharing an outside guest
+  rather than internal teammates who attend many calls together.
 - Tasks can only be assigned to members, so "open tasks with an outside guest" has to come from
   the member's own tasks that name them, plus unticked items in the shared notes. A first test
   that assigned a task to a guest failed with "No member called …".
