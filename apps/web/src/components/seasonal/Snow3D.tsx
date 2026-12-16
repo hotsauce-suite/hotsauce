@@ -22,11 +22,12 @@ import { showingDark, THEME_CHOSEN } from '../../lib/theme'
 import { softwareGraphics } from './gpu'
 import { flakeBudget } from './snowDrift'
 import { followScroll, IDLE_MS, LEDGES, uncovered } from './snowLedges'
+import { snowMemory } from './snowMemory'
 import {
   brushOff,
   deposit,
+  freshPile,
   landingAmount,
-  newPile,
   type Pile,
   relax,
   resized,
@@ -34,6 +35,9 @@ import {
   settledPile,
   surface,
 } from './snowPhysics'
+
+/** S17: each panel's snow, kept for the visit so it's still there after switching apps. */
+const piles = snowMemory<Pile>()
 
 interface Props {
   still: boolean
@@ -263,7 +267,6 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
     scene.add(new Mesh(snowGeo, snowMat))
     disposables.push(snowGeo, snowMat)
 
-    let piles = new WeakMap<Element, Pile>()
     let radii = new WeakMap<Element, number>()
     let dirty = true
     let settle = SETTLE_S
@@ -315,7 +318,7 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
         while (l.flakes.length < want) l.flakes.push(newFlake(l.speed, true))
         l.flakes.length = want
       }
-      // S11: sized so a panel fills in about half an hour of normal snow. A snow day (S4) has twice
+      // S11: sized so a panel fills in about ten minutes of normal snow. A snow day (S4) has twice
       // the flakes, so it fills twice as fast. Flux: landing flakes per pixel of width per second.
       const crossing =
         (flakeBudget(W, H, false) * 2 * LANDING_SHARE * MEAN_SPEED) / Math.max(1, W * H)
@@ -347,7 +350,7 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
           pile =
             props.current.still || !moving()
               ? settledPile(r.width, radius)
-              : newPile(r.width, radius)
+              : freshPile(r.width, radius)
         else if (pile.h.length !== n) pile = resized(pile, r.width, radius)
         piles.set(el, pile)
         const old = ledges.length < before.length ? before[ledges.length] : undefined
@@ -736,7 +739,7 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
 
     update.current = () => {
       // S5: Still always shows full drifts.
-      if (props.current.still) piles = new WeakMap()
+      if (props.current.still) piles.clear()
       dirty = true
       mark()
       size()

@@ -8,8 +8,10 @@
 export const STEP = 2
 /** The deepest snow gets, in pixels: it never covers a panel's title. */
 export const DEPTH_MAX = 14
-/** S11: about half an hour of steady snow to fill a panel. */
-export const FILL_SECONDS = 30 * 60
+/** S11: about ten minutes of steady snow to fill a panel. */
+export const FILL_SECONDS = 10 * 60
+/** S11: how full a panel starts when the snow first reaches it: a light dusting, not bare. */
+export const START_SHARE = 0.25
 /** How much steeper than flat a step between columns can be before snow slides (about 48°). */
 const REPOSE = STEP * 1.1
 /** Settling: small bumps even out, gentle slopes hold. */
@@ -144,6 +146,11 @@ export function settledPile(width: number, radius: number, share = 1): Pile {
   }
   for (let k = 0; k < 40; k++) relax(p, () => 0.5)
   return p
+}
+
+/** S11: a panel the falling snow reaches for the first time starts with a light, settled layer. */
+export function freshPile(width: number, radius: number): Pile {
+  return settledPile(width, radius, START_SHARE)
 }
 
 /** A panel changed width: keep its snow, stretched to the new columns. */

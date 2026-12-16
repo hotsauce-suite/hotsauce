@@ -7,6 +7,7 @@ import {
   DEPTH_MAX,
   deposit,
   FILL_SECONDS,
+  freshPile,
   landingAmount,
   newPile,
   relax,
@@ -117,7 +118,16 @@ describe('snow physics', () => {
     )
   })
 
-  it('S11: steady snow fills a panel in about half an hour, not in a few minutes', () => {
+  it('S11: a panel starts with a light layer: some snow everywhere along it, far from full', () => {
+    const p = freshPile(400, 18)
+    const mean = total(p.h) / p.h.length
+    expect(mean).toBeGreaterThan(DEPTH_MAX * 0.1)
+    expect(mean).toBeLessThan(DEPTH_MAX * 0.3)
+    const mid = Math.floor(p.h.length / 2)
+    expect(p.h[mid] ?? 0).toBeGreaterThan(1)
+  })
+
+  it('S11: steady snow fills a panel in about ten minutes, not in two', () => {
     const width = 400
     const flux = 0.01 // landing flakes per pixel of width per second
     const amount = landingAmount(flux)
@@ -131,8 +141,9 @@ describe('snow physics', () => {
       }
       return total(p.h) / p.h.length
     }
-    expect(depthAt(5 * 60)).toBeLessThan(DEPTH_MAX * 0.3)
-    expect(depthAt(FILL_SECONDS - 5 * 60)).toBeGreaterThan(DEPTH_MAX * 0.5)
+    expect(FILL_SECONDS).toBe(10 * 60)
+    expect(depthAt(2 * 60)).toBeLessThan(DEPTH_MAX * 0.3)
+    expect(depthAt(FILL_SECONDS - 2 * 60)).toBeGreaterThan(DEPTH_MAX * 0.5)
   })
 
   it('S5: a settled drift is deep in the middle, within bounds, and keeps its snow when resized', () => {

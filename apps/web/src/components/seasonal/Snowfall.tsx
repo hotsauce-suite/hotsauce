@@ -18,6 +18,7 @@ import {
   settle,
 } from './snowDrift'
 import { followScroll, IDLE_MS, LEDGES, uncovered } from './snowLedges'
+import { snowMemory } from './snowMemory'
 
 export { IDLE_MS, LEDGES } from './snowLedges'
 
@@ -64,6 +65,9 @@ interface Ledge {
   h: Float32Array
 }
 
+/** S17: each panel's drift, kept for the visit so it's still there after switching apps. */
+const drifts = snowMemory<Float32Array>()
+
 interface Props {
   still: boolean
   heavy: boolean
@@ -95,7 +99,6 @@ export function FlatSnow({ still, heavy, paused }: Props) {
     const ctx = canvas?.getContext('2d')
     // A decoration never breaks the page: no usable canvas, no snow.
     if (!canvas || !ctx || typeof ctx.setTransform !== 'function') return
-    let drifts = new WeakMap<Element, Float32Array>()
     let elements: Element[] = []
     let ledges: Ledge[] = []
     const flakes: Flake[] = []
@@ -285,7 +288,7 @@ export function FlatSnow({ still, heavy, paused }: Props) {
 
     update.current = () => {
       // S5: Still always shows full drifts.
-      if (props.current.still) drifts = new WeakMap()
+      if (props.current.still) drifts.clear()
       size()
       redraw()
       start()
