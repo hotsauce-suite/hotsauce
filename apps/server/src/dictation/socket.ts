@@ -7,6 +7,7 @@ import type {
   TranscriberSession,
   TranscriptSegment,
 } from '../meetings/transcriber/types.js'
+import { MAX_AUTH_FRAME_BYTES, principalFromAuthMessage } from '../sync/handshake.js'
 import { authenticateDevice } from './device-auth.js'
 import {
   type Dictation,
@@ -14,6 +15,7 @@ import {
   type Speculation,
   streamCleanupBudgetMs,
 } from './service.js'
+import { DEVICE_TOKEN_PREFIX, PHONE_TOKEN_PREFIX } from './store.js'
 
 /** 16 kHz mono PCM16: 32 bytes a millisecond. */
 const PCM_BYTES_PER_MS = 32
@@ -36,9 +38,8 @@ const SPECULATE_AFTER_MS = 300
  */
 const MAX_SPECULATIONS = 4
 
-const Start = z.object({
+const StartBase = {
   type: z.literal('start'),
-  token: z.string().min(1),
   mode: z.enum(['clean', 'literal', 'voice']).default('clean'),
   app_name: z.string().max(200).optional(),
   app_bundle: z.string().max(200).optional(),
@@ -46,7 +47,13 @@ const Start = z.object({
     .string()
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/)
     .optional(),
-})
+  /** When true, forward live finalized + interim transcripts as `{ type: 'partial', text, interim }`. */
+  live: z.boolean().default(false),
+}
+const Start = z.union([
+  z.object({ ...StartBase, token: z.string().min(1) }),
+  z.object({ ...StartBase, devUser: z.string().min(1) }),
+])
 const Control = z.object({ type: z.enum(['finish', 'cancel']) })
 
 /** Close codes, so the Mac can tell "connect again" from "try the upload instead". */
@@ -63,16 +70,20 @@ export interface DictationSocket {
 type Phase = 'auth' | 'starting' | 'streaming' | 'finishing' | 'done'
 
 /**
- * `/ws/dictation` (ARCHITECTURE §9.2): the Mac streams 16 kHz PCM while the member speaks, so on
- * key-up only Deepgram's last words and the cleanup remain. The first message is
- * `{ type: 'start', token, mode, app_name?, app_bundle?, language? }` (a device token; the
- * socket is the third thing one can do); then binary audio; then `{ type: 'finish' }`, answered
- * by `{ type: 'result', ...DictateResult }`, or `{ type: 'cancel' }`. Any failure is
- * `{ type: 'error', code, message }` and a close, and the Mac uploads the audio instead.
+ * `/ws/dictation` (ARCHITECTURE §9.2): the Mac or web app streams 16 kHz PCM while the member
+ * speaks, so live words can appear as they talk and on stop only Deepgram's last words and the
+ * cleanup remain. The first message is `{ type: 'start', token | devUser, mode, app_name?,
+ * app_bundle?, language?, live? }` (a Mac `hdt_` device token, a Clerk session JWT, or a dev
+ * user); then binary audio; while streaming with `live: true`, `{ type: 'partial', text, interim }`
+ * carries settled and in-progress words; then `{ type: 'finish' }`, answered by
+ * `{ type: 'result', ...DictateResult }`, or `{ type: 'cancel' }`. Any failure is
+ * `{ type: 'error', code, message }` and a close, and the client can upload the audio instead.
  */
 export class DictationSocketServer {
   readonly #dictation: Dictation
-  readonly #auth: Pick<Authenticator, 'principalForUser'>
+  readonly #auth: Pick<Authenticator, 'principalForUser'> &
+    Partial<Pick<Authenticator, 'authenticate'>>
+  readonly #authUrl: string
   readonly #transcriber: Transcriber
   readonly #authTimeoutMs: number
   readonly #idleMs: number
@@ -81,7 +92,8 @@ export class DictationSocketServer {
 
   constructor(opts: {
     dictation: Dictation
-    auth: Pick<Authenticator, 'principalForUser'>
+    auth: Pick<Authenticator, 'principalForUser'> & Partial<Pick<Authenticator, 'authenticate'>>
+    authUrl?: string
     transcriber: Transcriber
     authTimeoutMs?: number
     idleMs?: number
@@ -91,6 +103,7 @@ export class DictationSocketServer {
   }) {
     this.#dictation = opts.dictation
     this.#auth = opts.auth
+    this.#authUrl = opts.authUrl ?? 'http://localhost/ws/dictation'
     this.#transcriber = opts.transcriber
     this.#authTimeoutMs = opts.authTimeoutMs ?? 5_000
     this.#idleMs = opts.idleMs ?? IDLE_MS
@@ -112,6 +125,8 @@ export class DictationSocketServer {
     let earlyBytes = 0
     let finishRequested = false
     const finals: TranscriptSegment[] = []
+    let interim = ''
+    let lastPartial = ''
     let speculation: Speculation | null = null
     let speculateTimer: ReturnType<typeof setTimeout> | undefined
     const transcriptSoFar = () =>
@@ -196,7 +211,7 @@ export class DictationSocketServer {
     }
 
     const finish = async () => {
-      if (!session || !principal || !start) return
+      if (phase !== 'streaming' || !session || !principal || !start) return
       phase = 'finishing'
       clearTimeout(idleTimer)
       const finishedAt = performance.now()
@@ -235,10 +250,31 @@ export class DictationSocketServer {
     const begin = async (message: z.infer<typeof Start>) => {
       phase = 'starting'
       start = message
-      const device = await authenticateDevice(this.#auth, this.#dictation.store, message.token)
-      if (phase !== 'starting') return // closed while we checked the token
-      principal = device.principal
-      this.#dictation.refuseMacAudio(principal)
+      if ('token' in message && message.token.startsWith(DEVICE_TOKEN_PREFIX)) {
+        const device = await authenticateDevice(this.#auth, this.#dictation.store, message.token)
+        if (phase !== 'starting') return // closed while we checked the token
+        principal = device.principal
+        this.#dictation.refuseMacAudio(principal)
+      } else {
+        if ('token' in message && message.token.startsWith(PHONE_TOKEN_PREFIX)) {
+          throw new HotsauceError('unauthorized', 'Sign in to dictate')
+        }
+        if (!this.#auth.authenticate) {
+          throw new HotsauceError('unauthorized', 'Sign in to dictate')
+        }
+        const authPayload =
+          'token' in message
+            ? JSON.stringify({ type: 'auth', token: message.token })
+            : JSON.stringify({ type: 'auth', devUser: message.devUser })
+        const resolved = await principalFromAuthMessage(
+          this.#auth as Authenticator,
+          this.#authUrl,
+          authPayload,
+        )
+        if (phase !== 'starting') return
+        if (!resolved) throw new HotsauceError('unauthorized', 'Sign in to dictate')
+        principal = resolved
+      }
       this.#dictation.takeSlot(principal)
       stillHearing()
       session = await this.#transcriber.start({
@@ -247,11 +283,25 @@ export class DictationSocketServer {
         ...(message.language ? { language: message.language } : {}),
         failOnDrop: true,
       })
+      const sendPartial = () => {
+        if (!start?.live || phase !== 'streaming') return
+        const text = transcriptSoFar().trim()
+        const nextInterim = interim.trim()
+        const payload = JSON.stringify({ type: 'partial', text, interim: nextInterim })
+        if (payload === lastPartial) return
+        lastPartial = payload
+        socket.send(payload)
+      }
       session.on('segment', (segment) => {
-        if (segment.final && segment.track === 'me') {
+        if (segment.track !== 'me') return
+        if (segment.final) {
           finals.push(segment)
+          interim = ''
           scheduleSpeculation()
+        } else {
+          interim = segment.text
         }
+        sendPartial()
       })
       session.on('error', fail)
       if (phase !== 'starting') {
@@ -260,14 +310,18 @@ export class DictationSocketServer {
         return
       }
       phase = 'streaming'
+      socket.send(JSON.stringify({ type: 'ready' }))
       for (const chunk of early) session.sendAudio('me', chunk)
       early.length = 0
-      socket.send(JSON.stringify({ type: 'ready' }))
       if (finishRequested) await finish()
     }
 
     return {
       text: (data) => {
+        if (phase === 'done') return
+        if (phase === 'auth' && Buffer.byteLength(data) > MAX_AUTH_FRAME_BYTES) {
+          return fail(new HotsauceError('unauthorized', 'Start message too large'))
+        }
         let json: unknown
         try {
           json = JSON.parse(data)

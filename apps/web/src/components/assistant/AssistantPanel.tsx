@@ -16,8 +16,12 @@ import {
 } from '../../api/assistant'
 import type { Recipe } from '../../api/recipes'
 import { formatSpec } from '../../keyboard/keys'
+import type { LiveDictationState } from '../../lib/dictationStream'
 import { fileUrl } from '../../lib/paths'
+import { insertDictation, useKeepWords } from '../../lib/smartSpacing'
+import { DictateButton } from '../DictateButton'
 import { Icon } from '../Icon'
+import { type LiveAnchor, LiveDictateField } from '../LiveDictateField'
 import { RecipeChips } from '../recipes/RecipeChips'
 import { RecipeEditor, RecipesView } from '../recipes/RecipesView'
 import { RecipeSlashList, useRecipeSlash } from '../recipes/slash'
@@ -123,7 +127,10 @@ export default function AssistantPanel({
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [live, setLive] = useState<LiveDictationState | null>(null)
+  const [anchor, setAnchor] = useState<LiveAnchor | null>(null)
   const [attach, setAttach] = useState(true)
+  const keepWords = useKeepWords(open)
   const abort = useRef<AbortController | null>(null)
   // Bumped when the panel switches conversation, so a stopped answer's late events are dropped.
   const generation = useRef(0)
@@ -541,24 +548,63 @@ export default function AssistantPanel({
         ) : null}
         <div className="relative flex items-end gap-2">
           <RecipeSlashList slash={slash} id="assistant-recipe-slash" />
-          <textarea
-            ref={inputRef}
-            data-testid="assistant-input"
-            aria-label={`Message ${name}`}
-            aria-controls={slash.open ? 'assistant-recipe-slash' : undefined}
-            aria-activedescendant={
-              slash.open ? `assistant-recipe-slash-${slash.active}` : undefined
-            }
+          <LiveDictateField
             value={input}
-            rows={2}
-            placeholder={
-              page && attach
-                ? 'Ask about this page, or type / for a recipe…'
-                : 'Ask anything, or type / for a recipe…'
-            }
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={onKeyDown}
-            className="min-h-[2.75rem] flex-1 resize-none rounded-lg border border-ash bg-paper px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-ink-faint focus:outline-none"
+            live={live}
+            anchor={anchor}
+            keepWords={keepWords}
+            textareaRef={inputRef}
+            className="min-w-0 flex-1"
+            overlayClassName="rounded-lg px-3 py-2 text-sm"
+          >
+            <textarea
+              ref={inputRef}
+              data-testid="assistant-input"
+              aria-label={`Message ${name}`}
+              aria-controls={slash.open ? 'assistant-recipe-slash' : undefined}
+              aria-activedescendant={
+                slash.open ? `assistant-recipe-slash-${slash.active}` : undefined
+              }
+              value={input}
+              rows={2}
+              placeholder={
+                page && attach
+                  ? 'Ask about this page, or type / for a recipe…'
+                  : 'Ask anything, or type / for a recipe…'
+              }
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={onKeyDown}
+              className="block min-h-[2.75rem] w-full resize-none rounded-lg border border-ash bg-paper px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-ink-faint focus:outline-none"
+            />
+          </LiveDictateField>
+          <DictateButton
+            variant="icon"
+            testId="assistant-dictate"
+            glow={inputRef}
+            disabled={busy}
+            active={open}
+            onNotice={setNotice}
+            onStart={() => {
+              const el = inputRef.current
+              setAnchor({
+                start: el ? el.selectionStart : input.length,
+                end: el ? el.selectionEnd : input.length,
+              })
+            }}
+            onLive={setLive}
+            onText={(words) => {
+              const el = inputRef.current
+              const now = el ? el.value : input
+              const at = el ? el.selectionStart : now.length
+              const end = el ? el.selectionEnd : now.length
+              const next = insertDictation(now, at, end, words, keepWords)
+              setInput(next.value)
+              requestAnimationFrame(() => {
+                el?.focus()
+                el?.setSelectionRange(next.cursor, next.cursor)
+              })
+            }}
+            onError={setNotice}
           />
           {busy ? (
             <button

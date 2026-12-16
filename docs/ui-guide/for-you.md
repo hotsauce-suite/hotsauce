@@ -20,7 +20,7 @@ Press Done. Undo puts it back. Later hides it until 9 AM tomorrow or next Monday
 
 ## Send a mention
 
-In a team doc, meeting note or task, write a comment, type @ and a name, pick the person and press Comment.
+In a team doc, meeting note or task, write a comment (or press the mic button beside Comment to dictate live in grey at the cursor), type @ and a name, pick the person and press Comment.
 
 ## Write a reply in your own voice
 

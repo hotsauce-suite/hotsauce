@@ -369,6 +369,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   const dictationSockets = new DictationSocketServer({
     dictation,
     auth,
+    authUrl: new URL('/ws/dictation', config.PUBLIC_URL).href,
     // Its own streaming transcriber (the meetings one is per meeting session).
     transcriber:
       overrides.transcriber ??
@@ -376,7 +377,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
         ? new DeepgramTranscriber({ apiKey: config.DEEPGRAM_API_KEY ?? '' })
         : config.ASR_PROVIDER === 'none'
           ? new UnconfiguredTranscriber()
-          : new FakeTranscriber()),
+          : new FakeTranscriber({ partials: true })),
   })
   // Clips keep their video beside kept meeting audio, under clips/ (ARCHITECTURE §10).
   const clips = new Clips({

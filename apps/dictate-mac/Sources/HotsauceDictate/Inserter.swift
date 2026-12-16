@@ -57,6 +57,39 @@ enum Inserter {
         return .pasted
     }
 
+    /// Types a settled phrase directly into the target app without touching the clipboard, for
+    /// live typing while speaking (docs/PLAN-live-dictation.md). Returns false if Accessibility is
+    /// missing or the member switched to another app.
+    @discardableResult
+    static func typeLive(_ text: String, into target: NSRunningApplication?) -> Bool {
+        guard !text.isEmpty else { return true }
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        let sameApp = target == nil || frontmost?.processIdentifier == target?.processIdentifier
+        guard Permissions.accessibilityGranted, sameApp else { return false }
+        let source = CGEventSource(stateID: .combinedSessionState)
+        let units = Array(text.utf16)
+        // CGEventKeyboardSetUnicodeString safely accepts up to 20 UTF-16 code units per event.
+        var index = 0
+        while index < units.count {
+            var end = min(units.count, index + 20)
+            if end < units.count, (0xD800...0xDBFF).contains(units[end - 1]), end - 1 > index {
+                end -= 1
+            }
+            var slice = Array(units[index..<end])
+            let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true)
+            let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
+            for event in [down, up] {
+                event?.flags = []
+                event?.setIntegerValueField(.eventSourceUserData, value: syntheticMarker)
+                event?.keyboardSetUnicodeString(stringLength: slice.count, unicodeString: &slice)
+            }
+            down?.post(tap: .cghidEventTap)
+            up?.post(tap: .cghidEventTap)
+            index = end
+        }
+        return true
+    }
+
     /// Return, after a paste, to send what was dictated (docs/PLAN-dictate-send-and-sounds.md, R9).
     /// Marked like the ⌘V so the key tap lets it through.
     static func pressReturn() {

@@ -1,11 +1,17 @@
 // MSW routes for `/api/checkins` (ARCHITECTURE §24.4): one check-in whose round is open now, and
 // `/api/dictation/transcribe` answering with fixed words.
 
-import { type AnyHandler, HttpResponse, http } from 'msw'
+import { type AnyHandler, HttpResponse, http, ws } from 'msw'
 import type { CheckinAnswer, CheckinInput, CheckinView } from '../api/checkins'
 import type { FakeUser } from './fakeRepo'
 
 export const DICTATED_WORDS = 'Finish the freezer quote'
+
+const dictationSocket = ws.link(
+  typeof window === 'undefined'
+    ? 'ws://localhost/ws/dictation'
+    : new URL('/ws/dictation', window.location.origin).href.replace(/^http/, 'ws'),
+)
 
 export function checkinHandlers(opts: {
   principal: (request: Request) => FakeUser | Response
@@ -254,5 +260,54 @@ export function checkinHandlers(opts: {
       '/api/dictation/transcribe',
       withUser(() => HttpResponse.json({ text: DICTATED_WORDS })),
     ),
+    dictationSocket.addEventListener('connection', ({ client }) => {
+      const words = DICTATED_WORDS.split(' ')
+      let step = 0
+      let live = false
+      let timer: ReturnType<typeof setInterval> | null = null
+      const stop = () => {
+        if (timer) clearInterval(timer)
+        timer = null
+      }
+      client.addEventListener('message', (event) => {
+        if (typeof event.data !== 'string') return
+        let msg: Record<string, unknown>
+        try {
+          msg = JSON.parse(event.data) as Record<string, unknown>
+        } catch {
+          return
+        }
+        if (msg.type === 'start') {
+          live = msg.live === true
+          client.send(JSON.stringify({ type: 'ready' }))
+          if (live) {
+            timer = setInterval(() => {
+              step++
+              if (step > words.length) return stop()
+              const committed = words.slice(0, Math.max(0, step - 1)).join(' ')
+              const interim = words[step - 1] ?? ''
+              client.send(JSON.stringify({ type: 'partial', text: committed, interim }))
+            }, 350)
+          }
+        } else if (msg.type === 'finish') {
+          stop()
+          client.send(
+            JSON.stringify({
+              type: 'result',
+              text: DICTATED_WORDS,
+              raw: DICTATED_WORDS,
+              cleaned: true,
+              durationMs: 1200,
+              ms: { asr: 80, llm: 120 },
+            }),
+          )
+          client.close(1000, 'done')
+        } else if (msg.type === 'cancel') {
+          stop()
+          client.close(1000, 'cancelled')
+        }
+      })
+      client.addEventListener('close', stop)
+    }),
   ]
 }

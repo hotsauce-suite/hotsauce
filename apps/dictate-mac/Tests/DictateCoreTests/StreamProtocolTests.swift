@@ -12,11 +12,15 @@ import Testing
         let text = StreamProtocol.start(token: "hdt_x", mode: .literal, appName: "Slack", appBundle: nil)
         let object = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: String]
         #expect(object == ["type": "start", "token": "hdt_x", "mode": "literal", "app_name": "Slack"])
+        let liveText = StreamProtocol.start(token: "hdt_x", mode: .clean, appName: nil, appBundle: nil, live: true)
+        let liveObject = try JSONSerialization.jsonObject(with: Data(liveText.utf8)) as? [String: Any]
+        #expect(liveObject?["live"] as? Bool == true)
         #expect(StreamProtocol.finish == #"{"type":"finish"}"#)
     }
 
     @Test func parsesServerMessages() {
         #expect(StreamProtocol.parse(#"{"type":"ready"}"#) == .ready)
+        #expect(StreamProtocol.parse(#"{"type":"partial","text":"Ship it.","interim":"right now"}"#) == .partial(text: "Ship it.", interim: "right now"))
         let result = StreamProtocol.parse(#"{"type":"result","text":"Ship it.","raw":"ship it","cleaned":true,"durationMs":900,"ms":{"asr":120,"llm":400}}"#)
         guard case let .result(value) = result else { Issue.record("not a result"); return }
         #expect(value.text == "Ship it.")

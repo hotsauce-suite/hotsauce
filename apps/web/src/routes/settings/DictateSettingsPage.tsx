@@ -8,6 +8,8 @@ import {
   type HistoryDays,
   HOTKEYS,
   type HotkeyId,
+  LIVE_TEXT_MODES,
+  type LiveTextMode,
   type MacSettingsBridge,
   MOUSE_BUTTONS,
   type MouseButton,
@@ -226,6 +228,33 @@ function MacDictationSettings({ bridge }: { bridge: MacSettingsBridge }) {
             ) : null}
           </select>
         </MacRow>
+        {settings.liveText ? (
+          <MacRow
+            label="Live text while dictating"
+            hint={
+              settings.liveText === 'type'
+                ? 'Types each settled phrase straight into the app as you speak, without using the clipboard. Write it out stays on Floating preview.'
+                : settings.liveText === 'off'
+                  ? 'Shows only the sound meter while you speak, then pastes the finished text when you stop.'
+                  : 'Shows your words live in the floating bar as you speak, then pastes the cleaned text when you stop.'
+            }
+          >
+            <select
+              aria-label="Live text while dictating"
+              data-testid="mac-live-text"
+              value={settings.liveText}
+              aria-disabled={busy}
+              onChange={(e) => void change('liveText', e.target.value as LiveTextMode)}
+              className="h-9 rounded-lg border border-ash-strong bg-paper-raised px-2 text-sm"
+            >
+              {LIVE_TEXT_MODES.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </MacRow>
+        ) : null}
         <MacSwitchRow
           id="edgeGlow"
           label="Edge glow while dictating"

@@ -9,10 +9,11 @@ public enum StreamProtocol {
         return components.url
     }
 
-    public static func start(token: String, mode: DictationMode, appName: String?, appBundle: String?) -> String {
-        var message: [String: String] = ["type": "start", "token": token, "mode": mode.rawValue]
+    public static func start(token: String, mode: DictationMode, appName: String?, appBundle: String?, live: Bool = false) -> String {
+        var message: [String: Any] = ["type": "start", "token": token, "mode": mode.rawValue]
         if let appName, !appName.isEmpty { message["app_name"] = String(appName.prefix(200)) }
         if let appBundle, !appBundle.isEmpty { message["app_bundle"] = String(appBundle.prefix(200)) }
+        if live { message["live"] = true }
         return json(message)
     }
 
@@ -21,6 +22,7 @@ public enum StreamProtocol {
 
     public enum ServerMessage: Equatable {
         case ready
+        case partial(text: String, interim: String)
         case result(DictationResult)
         case error(code: String, message: String)
         case unknown
@@ -29,10 +31,13 @@ public enum StreamProtocol {
     public static func parse(_ text: String) -> ServerMessage {
         let data = Data(text.utf8)
         struct Kind: Decodable { let type: String }
+        struct Partial: Decodable { let text: String; let interim: String }
         struct Failure: Decodable { let code: String; let message: String }
         guard let kind = try? JSONDecoder().decode(Kind.self, from: data) else { return .unknown }
         switch kind.type {
         case "ready": return .ready
+        case "partial":
+            return (try? JSONDecoder().decode(Partial.self, from: data)).map { .partial(text: $0.text, interim: $0.interim) } ?? .unknown
         case "result":
             return (try? JSONDecoder().decode(DictationResult.self, from: data)).map { .result($0) } ?? .unknown
         case "error":
@@ -48,7 +53,7 @@ public enum StreamProtocol {
         return data
     }
 
-    private static func json(_ object: [String: String]) -> String {
+    private static func json(_ object: [String: Any]) -> String {
         let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
         return String(decoding: data, as: UTF8.self)
     }

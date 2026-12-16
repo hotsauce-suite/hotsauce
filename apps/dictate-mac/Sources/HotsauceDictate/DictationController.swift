@@ -317,19 +317,57 @@ final class DictationController {
         route = SpeechRouting.choose(networkUp: NetworkWatch.shared.isUp, serverFailedAt: serverFailedAt, now: Date(), keepOnMac: keptOnMac)
         // For the next one: the member may have changed it on the web since.
         refreshChoices()
+        take += 1
+        let currentTake = take
+        activeLiveMode = settings.liveText.effective(for: settings.mode)
+        liveTracker = LiveTypingTracker()
+        liveTypedFailed = false
+        liveAround = nil
+        liveApple?.stop()
+        liveApple = nil
+        if activeLiveMode == .type {
+            let startPid = target?.processIdentifier
+            Task { @MainActor [weak self] in
+                let around = await Inserter.readAround(pid: startPid)
+                guard let self, self.take == currentTake else { return }
+                self.liveAround = around
+            }
+        }
         // Stream while the member speaks; the recording is kept too, for the upload fallback.
         // Offline, nothing is sent anywhere (A2.6).
         if route == .server, let connection = ConnectionStore.connection() {
+            let wantsLive = activeLiveMode != .off
+            let onPartial: (@Sendable (String, String) -> Void)?
+            if wantsLive {
+                onPartial = { [weak self] (committed: String, interim: String) in
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            guard let self else { return }
+                            self.handleLivePartial(take: currentTake, committed: committed, interim: interim)
+                        }
+                    }
+                }
+            } else {
+                onPartial = nil
+            }
             stream = DictationStream(
                 server: connection.server,
                 token: connection.token,
                 mode: settings.mode,
                 appName: target?.localizedName,
-                appBundle: target?.bundleIdentifier
+                appBundle: target?.bundleIdentifier,
+                live: wantsLive,
+                onPartial: onPartial
             )
+        } else if route == .onDevice, activeLiveMode != .off {
+            liveApple = LiveAppleSpeech.Holder()
         }
         let stream = stream
-        recorder.onSamples = { samples in stream?.send(samples) }
+        let apple = liveApple
+        recorder.onSamples = { samples in
+            stream?.send(samples)
+            apple?.append(samples)
+        }
         willRecord()
         let isLidClosed = Lid.isClosed
         let startInfo: Recorder.StartInfo
@@ -338,11 +376,22 @@ final class DictationController {
         } catch {
             stream?.cancel()
             self.stream = nil
+            liveApple?.stop()
+            liveApple = nil
             machine.reset()
             status = .error(error.localizedDescription)
             overlay.showMessage(error.localizedDescription)
             onTest(.failed(error.localizedDescription))
             return
+        }
+        // Start on-device live captions off the main thread AFTER the mic is already capturing.
+        apple?.start { [weak self] (text: String) in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.handleOfflineLivePartial(take: currentTake, text: text)
+                }
+            }
         }
         status = .recording
         // After the microphone has started, so the glow never delays the recording.
@@ -364,7 +413,6 @@ final class DictationController {
         lidClosed = QuietRecording.lidWarning(lidClosed: isLidClosed, builtIn: startInfo.device.transport == .builtIn)
         if lidClosed { showPill() }
         announced = false
-        take += 1
         announceTimer?.invalidate()
         // Show "Connecting microphone…" truthfully if usable audio hasn't arrived yet, and only
         // play the start sound / show active listening once real sound comes in.
@@ -436,6 +484,39 @@ final class DictationController {
         OutputVolume.restore()
     }
 
+    private func handleLivePartial(take: Int, committed: String, interim: String) {
+        guard self.take == take, recorder.isRecording else { return }
+        if !pillShown, !committed.isEmpty || !interim.isEmpty { showPill() }
+        switch activeLiveMode {
+        case .off:
+            return
+        case .preview:
+            overlay.showLive(committed: committed, interim: interim)
+        case .type:
+            if !liveTypedFailed,
+               let chunk = liveTracker.nextChunk(
+                   committed: committed,
+                   beforeCursor: liveAround?.before,
+                   afterCursor: liveAround?.after,
+                   keepWords: SmartSpacing.keptWords(),
+                   fixes: WordFixes.cached()
+               ) {
+                if !Inserter.typeLive(chunk, into: target) { liveTypedFailed = true }
+            }
+            if liveTypedFailed {
+                overlay.showLive(committed: committed, interim: interim)
+            } else {
+                overlay.showLive(committed: "", interim: interim)
+            }
+        }
+    }
+
+    private func handleOfflineLivePartial(take: Int, text: String) {
+        guard self.take == take, recorder.isRecording, activeLiveMode != .off else { return }
+        if !pillShown, !text.isEmpty { showPill() }
+        overlay.showLive(committed: "", interim: text)
+    }
+
     private func cancelRecording() {
         maxTimer?.invalidate()
         guard recorder.isRecording else { return }
@@ -446,6 +527,11 @@ final class DictationController {
         recorder.onSamples = nil
         stream?.cancel()
         stream = nil
+        liveApple?.stop()
+        liveApple = nil
+        liveTracker = LiveTypingTracker()
+        liveTypedFailed = false
+        liveAround = nil
         overlay.hide()
         glow.finish()
         status = .idle
@@ -467,6 +553,8 @@ final class DictationController {
         keyUpUptime = ProcessInfo.processInfo.systemUptime
         let samples = recorder.stop()
         recorder.onSamples = nil
+        liveApple?.stop()
+        liveApple = nil
         // Blocks still on their way to main count too: a last-moment "yes" is heard (R11).
         quiet.push(level: recorder.loudest)
         let stream = stream
@@ -514,6 +602,9 @@ final class DictationController {
         keyUpUptime = nil // a retry's timings aren't measured from the original key-up
         // A retry pastes; it never presses Return in whatever app is in front by then.
         sendAfterPaste = false
+        liveTracker = LiveTypingTracker()
+        liveTypedFailed = false
+        liveAround = nil
         // Retry is for the server: the member pressed it because they're back online. Unless they
         // chose "On this Mac only": then it's written up here again, and the audio never goes.
         loadChoices()
@@ -742,6 +833,16 @@ final class DictationController {
     private var keyUpUptime: TimeInterval?
     /// The live stream of the dictation being recorded, if one could be opened.
     private var stream: DictationStream?
+    /// Live dictation mode chosen for the active recording (docs/PLAN-live-dictation.md).
+    private var activeLiveMode: LiveTextMode = .off
+    /// Tracks phrases already typed directly into the focused app during live typing.
+    private var liveTracker = LiveTypingTracker()
+    /// True if live typing lost Accessibility or the member switched apps mid-dictation.
+    private var liveTypedFailed = false
+    /// Cursor context read at start of recording for live typing.
+    private var liveAround: TextAround.Around?
+    /// Live on-device recognizer for captions when offline / "On this Mac only".
+    private var liveApple: LiveAppleSpeech.Holder?
     private let logger = Logger(subsystem: "dev.hotsauce.dictate", category: "timing")
 
     private func elapsedMs(from start: TimeInterval?, to end: TimeInterval) -> Int {
@@ -809,6 +910,52 @@ final class DictationController {
         slowTimer?.invalidate()
         let sending = sendAfterPaste
         sendAfterPaste = false
+        var tracker = liveTracker
+        // Once any phrase was live-typed into `target`, always deliver only the untyped remainder
+        // (never re-paste the whole transcript on top of already-typed words, even after an app switch).
+        let wasLiveTyped = tracker.typedAny && !onDevice
+        let startAround = liveAround
+        liveTracker = LiveTypingTracker()
+        liveTypedFailed = false
+        liveAround = nil
+
+        if wasLiveTyped {
+            guard pasteOnce.claim(dictation) else { return }
+            let tail = tracker.remainder(
+                finalRaw: result.raw,
+                beforeCursor: startAround?.before,
+                afterCursor: startAround?.after,
+                keepWords: SmartSpacing.keptWords(),
+                fixes: WordFixes.cached()
+            )
+            var ok = true
+            if let tail, !tail.isEmpty {
+                ok = Inserter.typeLive(tail, into: target)
+                if !ok { Inserter.copy(tail) }
+            }
+            if ok {
+                overlay.hide()
+                if sending { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Inserter.pressReturn() } }
+                onTest(.text(ms: timings["keyUpToTextMs"] ?? -1))
+            } else {
+                overlay.showMessage("Copied remaining — press ⌘V")
+                onTest(.failed("Your remaining words were copied: click in the box, then press ⌘V"))
+            }
+            let recordedText = WordFixes.apply(result.raw.isEmpty ? result.text : result.raw, WordFixes.cached())
+            history.add(DictationRecord(
+                date: Date(),
+                text: recordedText,
+                cleaned: false,
+                appName: request.appName,
+                appBundle: request.appBundle,
+                audioMs: result.durationMs,
+                timings: timings,
+                onDevice: nil
+            ))
+            onHistoryChange()
+            return
+        }
+
         let text = result.text
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             overlay.showMessage("Didn’t catch anything", seconds: 1.5)
@@ -867,6 +1014,9 @@ final class DictationController {
         inFlight = nil
         slowTimer?.invalidate()
         sendAfterPaste = false
+        liveTracker = LiveTypingTracker()
+        liveTypedFailed = false
+        liveAround = nil
         glow.finish()
         if dictationError.isRetryable {
             failed = (request, target, samples)

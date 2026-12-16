@@ -56,6 +56,12 @@ final class Settings {
         set { EdgeGlowSetting.set(newValue, in: defaults) }
     }
 
+    /// How words appear while dictating (docs/PLAN-live-dictation.md); floating preview by default.
+    var liveText: LiveTextMode {
+        get { defaults.string(forKey: LiveTextMode.key).flatMap(LiveTextMode.init(rawValue:)) ?? .preview }
+        set { defaults.set(newValue.rawValue, forKey: LiveTextMode.key) }
+    }
+
     /// The suite's server when set in Settings; otherwise the one Dictate is connected to.
     var suiteServer: URL? {
         get { defaults.string(forKey: "suiteServer").flatMap(ConnectLink.normalizedServer) }
