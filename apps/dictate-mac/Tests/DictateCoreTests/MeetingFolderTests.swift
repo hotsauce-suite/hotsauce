@@ -1,23 +1,23 @@
 import DictateCore
-import XCTest
+import Testing
 
 // docs/PLAN-meeting-folders.md R11.
-final class MeetingFolderTests: XCTestCase {
-    func testTheMenuItem() {
-        XCTAssertEqual(MeetingFolder.menuTitle, "Move to Folder…")
-        XCTAssertEqual(MeetingFolder.keyEquivalent, "M")
+@Suite struct MeetingFolderTests {
+    @Test func theMenuItem() {
+        #expect(MeetingFolder.menuTitle == "Move to Folder…")
+        #expect(MeetingFolder.keyEquivalent == "M")
     }
 
-    func testTheScriptAsksThePageAndNothingElse() {
-        XCTAssertTrue(MeetingFolder.openScript.contains("window.hotsauceMeetingFolder"))
-        XCTAssertTrue(MeetingFolder.openScript.contains("offer.open()"))
+    @Test func theScriptAsksThePageAndNothingElse() {
+        #expect(MeetingFolder.openScript.contains("window.hotsauceMeetingFolder"))
+        #expect(MeetingFolder.openScript.contains("offer.open()"))
     }
 
-    func testOnlyATrueAnswerMeansItOpened() {
-        XCTAssertTrue(MeetingFolder.opened(true))
-        XCTAssertFalse(MeetingFolder.opened(false))
-        XCTAssertFalse(MeetingFolder.opened(nil))
-        XCTAssertFalse(MeetingFolder.opened("true"))
-        XCTAssertFalse(MeetingFolder.opened(1))
+    @Test func onlyATrueAnswerMeansItOpened() {
+        #expect(MeetingFolder.opened(true))
+        #expect(!MeetingFolder.opened(false))
+        #expect(!MeetingFolder.opened(nil))
+        #expect(!MeetingFolder.opened("true"))
+        #expect(!MeetingFolder.opened(1))
     }
 }

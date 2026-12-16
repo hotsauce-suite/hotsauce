@@ -83,6 +83,19 @@ import Testing
         #expect(SpeechModelState.installed.offered(startedHere: true))
         #expect(!SpeechModelState.unsupported.offered(startedHere: true))
     }
+
+    // R9: default auto probe warms the installed model so a cold CLI launch doesn't always fall back.
+    @Test func onDeviceProbeWarmsInstalledModelByDefault() {
+        let installed = URL(fileURLWithPath: "/models/installed", isDirectory: true)
+        let explicit = URL(fileURLWithPath: "/models/explicit", isDirectory: true)
+        #expect(OfflineSpeechModel.probePlan(engine: nil, modelDir: nil, installedFolder: installed) == .auto(warmFolder: installed))
+        #expect(OfflineSpeechModel.probePlan(engine: "auto", modelDir: nil, installedFolder: installed) == .auto(warmFolder: installed))
+        #expect(OfflineSpeechModel.probePlan(engine: nil, modelDir: nil, installedFolder: nil) == .auto(warmFolder: nil))
+        #expect(OfflineSpeechModel.probePlan(engine: "apple", modelDir: explicit, installedFolder: installed) == .apple)
+        #expect(OfflineSpeechModel.probePlan(engine: "model", modelDir: explicit, installedFolder: installed) == .model(explicit))
+        #expect(OfflineSpeechModel.probePlan(engine: "model", modelDir: nil, installedFolder: installed) == .model(installed))
+        #expect(OfflineSpeechModel.probePlan(engine: "model", modelDir: nil, installedFolder: nil) == .missingModelDir)
+    }
 }
 
 // R2, R3: the installer, with a fake network.

@@ -152,9 +152,10 @@ final class MeetingCapture {
         // new device, and only tell the page if that fails.
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
-        ) { [weak self] _ in
+        ) { [weak self] note in
+            let changed = note.object as AnyObject?
             MainActor.assumeIsolated {
-                guard let self, self.engine === engine, !self.isPaused else { return }
+                guard let self, changed === self.engine, !self.isPaused else { return }
                 self.micRestarts += 1
                 self.stopMicrophone()
                 self.restartMicrophone(attempt: 1)

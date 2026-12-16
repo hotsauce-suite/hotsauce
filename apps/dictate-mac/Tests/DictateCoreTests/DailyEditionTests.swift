@@ -1,9 +1,9 @@
 import DictateCore
-import XCTest
+import Testing
 
-final class DailyEditionTests: XCTestCase {
-    func testOpensTheEditionTabInLinks() {
-        XCTAssertEqual(DailyEdition.title, "Daily Edition")
-        XCTAssertEqual(DailyEdition.path, "/links?view=edition")
+@Suite struct DailyEditionTests {
+    @Test func opensTheEditionTabInLinks() {
+        #expect(DailyEdition.title == "Daily Edition")
+        #expect(DailyEdition.path == "/links?view=edition")
     }
 }
