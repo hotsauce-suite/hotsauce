@@ -14,7 +14,7 @@ export interface SettingEntry {
   words: readonly string[]
   /** On an Organization page: admins only (S6). */
   admin?: true
-  /** Only inside the Mac app (its "This Mac" page); a browser never shows it. */
+  /** Only inside the Mac app; a browser never shows it. */
   macOnly?: true
 }
 
@@ -22,8 +22,16 @@ const MAC = { page: 'This Mac', to: '/settings/mac', macOnly: true as const }
 const GENERAL = { page: 'General', to: '/settings' }
 const APPEARANCE = { page: 'Appearance', to: '/settings/appearance' }
 const CONNECTIONS = { page: 'Connections', to: '/settings/connections' }
-const APPS = { page: 'Apps', to: '/settings/apps' }
+const APPS = { page: 'Hotsauce Apps', to: '/settings/apps' }
 const GUIDE = { page: 'Hotsauce 101', to: '/settings/101' }
+const DICTATE = { page: 'Dictate', to: '/settings/dictate' }
+const DICTATE_MAC = { ...DICTATE, macOnly: true as const }
+const MEETINGS = { page: 'Meetings', to: '/settings/meetings' }
+const MEETINGS_MAC = { ...MEETINGS, macOnly: true as const }
+const SCREENSHOTS = { page: 'Screenshots', to: '/settings/screenshots' }
+const SCREENSHOTS_MAC = { ...SCREENSHOTS, macOnly: true as const }
+const BREAKS = { page: 'Breaks', to: '/settings/breaks' }
+const UPDATES = { page: 'Updates', to: '/settings/updates' }
 const org = (page: string, path = '') => ({
   page,
   to: `/settings/organization${path}`,
@@ -33,157 +41,10 @@ const org = (page: string, path = '') => ({
 export const SETTINGS_INDEX: readonly SettingEntry[] = [
   // This Mac, only inside the Mac app (docs/PLAN-one-settings.md R13)
   {
-    id: 'mac-dictation',
-    title: 'Dictation',
-    ...MAC,
-    summary: 'The key you hold to dictate, Clean up or Literal, and the edge glow.',
-    words: [
-      'dictate',
-      'hotkey',
-      'shortcut',
-      'key',
-      'option',
-      'fn',
-      'globe',
-      'mode',
-      'literal',
-      'clean up',
-      'write it out',
-      'glow',
-      'voice',
-      'typing',
-    ],
-  },
-  {
-    id: 'mac-hotkey',
-    title: 'Dictation shortcut',
-    ...MAC,
-    summary: 'The key you hold to dictate.',
-    words: ['hotkey', 'key', 'option', 'command', 'fn', 'globe', 'control', 'shift'],
-  },
-  {
-    id: 'mac-screenshots',
-    title: 'Screenshots',
-    ...MAC,
-    summary: 'The screenshot shortcut, where shots are saved, and what happens after one.',
-    words: ['screenshot', 'screen shot', 'capture', 'snap', 'shortcut', 'clipboard', 'preview'],
-  },
-  {
-    id: 'mac-screenshot-shortcut',
-    title: 'Screenshot shortcut',
-    ...MAC,
-    summary: 'The keys that take a screenshot, ⌥⇧4 unless you change it.',
-    words: ['screenshot', 'capture', 'shortcut', 'keys', 'option shift 4'],
-  },
-  {
-    id: 'mac-screenshot-folder',
-    title: 'Save screenshots to',
-    ...MAC,
-    summary: 'The folder screenshots are saved in on this Mac.',
-    words: ['screenshot', 'folder', 'pictures', 'finder', 'location'],
-  },
-  {
-    id: 'mac-microphone',
-    title: 'Microphone for dictation',
-    ...MAC,
-    summary: 'Which microphone dictation records from.',
-    words: ['mic', 'input', 'headset', 'airpods', 'usb', 'audio device'],
-  },
-  {
-    id: 'mac-dictation-test',
-    title: 'Test dictation key',
-    ...MAC,
-    summary: 'Hold the key and speak to see each step: key seen, mic on, words in.',
-    words: ['test', 'not working', 'shortcut', 'hotkey', 'mic', 'slow', 'check'],
-  },
-  {
-    id: 'mac-mode',
-    title: 'Mode',
-    ...MAC,
-    summary: 'Clean up removes ums; Literal types exactly what you said.',
-    words: ['clean up', 'literal', 'filler', 'ums', 'verbatim'],
-  },
-  {
-    id: 'mac-offline-speech',
-    title: 'Offline speech on this Mac',
-    ...MAC,
-    summary:
-      'Download the offline speech model so this Mac writes dictations up with no connection.',
-    words: [
-      'offline',
-      'model',
-      'download',
-      'speech',
-      'transcription',
-      'transcribe',
-      'cohere',
-      'local',
-      'on device',
-      'dictate',
-      'dictation',
-    ],
-  },
-  {
-    id: 'mac-edge-glow',
-    title: 'Edge glow while dictating',
-    ...MAC,
-    summary: 'The glow around the window you’re talking into.',
-    words: ['glow', 'flames', 'animation', 'reduce motion'],
-  },
-  {
-    id: 'mac-quiet-audio',
-    title: 'Other apps’ sound while dictating',
-    ...MAC,
-    summary: 'Lower or mute music and videos while the mic is on.',
-    words: ['music', 'volume', 'mute', 'duck', 'quiet', 'spotify', 'youtube', 'audio'],
-  },
-  {
-    id: 'mac-mouse-button',
-    title: 'Dictate with a mouse button',
-    ...MAC,
-    summary: 'Use a mouse side button as the dictation key.',
-    words: ['mouse', 'side button', 'back button', 'forward button', 'hotkey', 'shortcut'],
-  },
-  {
-    id: 'mac-send-key',
-    title: 'Send key',
-    ...MAC,
-    summary: 'The key that stops a dictation, pastes it and presses Return.',
-    words: ['send', 'space', 'return', 'enter', 'tab', 'submit', 'chat', 'slack'],
-  },
-  {
-    id: 'mac-sounds',
-    title: 'Sounds',
-    ...MAC,
-    summary: 'The sounds dictation makes as it starts, stops and sends.',
-    words: ['sound', 'chime', 'click', 'beep', 'pop', 'theme', 'mute', 'silent'],
-  },
-  {
-    id: 'mac-meetings',
-    title: 'Meetings',
-    ...MAC,
-    summary: 'Meeting reminders, and the offer to take notes when a call starts.',
-    words: ['reminders', 'notifications', 'calls', 'take notes', 'zoom', 'teams'],
-  },
-  {
-    id: 'mac-reminders',
-    title: 'Meeting reminders',
-    ...MAC,
-    summary: 'A notification a minute before each meeting with other people.',
-    words: ['reminder', 'notification', 'calendar', 'before meeting'],
-  },
-  {
-    id: 'mac-call-notes',
-    title: 'Offer to take notes when a call starts',
-    ...MAC,
-    summary: 'Offers Take notes when a call starts in any app or browser.',
-    words: ['take notes', 'call', 'zoom', 'teams', 'meet', 'detect'],
-  },
-  {
     id: 'mac-login',
     title: 'App',
     ...MAC,
-    summary: 'Open at login, and the icon in the menu bar.',
+    summary: 'Open at login, the menu bar icon, and the Needs you count.',
     words: ['open at login', 'launch at login', 'startup', 'menu bar', 'icon', 'notch'],
   },
   {
@@ -225,40 +86,13 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     ],
   },
   {
-    id: 'mac-history',
-    title: 'Dictation history',
-    ...MAC,
-    summary: 'How long dictations stay on this Mac, and Clear history.',
-    words: ['history', 'clear', 'delete', 'keep', 'retention', 'days', 'privacy'],
-  },
-  {
     id: 'mac-run-setup',
     title: 'First-run steps',
     ...MAC,
     summary: 'Run setup again: walks through the first-run steps, changing nothing.',
     words: ['run setup again', 'setup', 'onboarding', 'permissions', 'walkthrough'],
   },
-  {
-    id: 'mac-keep-history',
-    title: 'Keep history for',
-    ...MAC,
-    summary: 'Keep dictations on this Mac for 7, 30 or 90 days.',
-    words: ['history', 'retention', 'days', 'keep'],
-  },
-  {
-    id: 'mac-clear-history',
-    title: 'Clear history',
-    ...MAC,
-    summary: 'Delete every dictation saved on this Mac.',
-    words: ['delete', 'erase', 'remove', 'history'],
-  },
-  {
-    id: 'mac-account',
-    title: 'Dictate on this Mac',
-    ...MAC,
-    summary: 'The account Dictate is connected as, and Disconnect this Mac.',
-    words: ['disconnect', 'connected', 'account', 'sign out', 'log out'],
-  },
+
   // General
   {
     id: 'account',
@@ -268,12 +102,28 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['sign out', 'log out', 'email', 'profile', 'name', 'me'],
   },
   {
-    id: 'breaks',
-    title: 'Breaks',
+    id: 'notifications',
+    title: 'Notifications',
     ...GENERAL,
-    summary: 'Reminders to look away from the screen: how often, how long, and how it looks.',
-    words: ['break', 'rest', 'eyes', '20-20-20', 'pomodoro', 'reminder', 'screen time', 'stretch'],
+    summary: 'Reminders before meetings and due tasks, check-ins and the daily briefing.',
+    words: ['alerts', 'reminders', 'push', 'notify', 'sound', 'briefing', 'test notification'],
   },
+  {
+    id: 'keyboard',
+    title: 'Keyboard',
+    ...GENERAL,
+    summary: 'Single-key shortcuts and the list of every shortcut.',
+    words: ['shortcuts', 'keys', 'hotkeys', 'single-key', 'voice control', 'accessibility'],
+  },
+  {
+    id: 'weather',
+    title: 'Weather',
+    ...GENERAL,
+    summary: 'Where Today’s weather is for, on this device.',
+    words: ['location', 'city', 'place', 'forecast', 'today', 'temperature'],
+  },
+
+  // Appearance
   {
     id: 'appearance',
     title: 'Appearance',
@@ -327,36 +177,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
       'The picture behind your greeting on Today: the sky with the sun or moon, a sun path, or none.',
     words: ['sun', 'moon', 'sunrise', 'sunset', 'sky', 'scene', 'today', 'animation', 'daylight'],
   },
-  {
-    id: 'notifications',
-    title: 'Notifications',
-    ...GENERAL,
-    summary: 'Reminders before meetings and due tasks, check-ins and the daily briefing.',
-    words: ['alerts', 'reminders', 'push', 'notify', 'sound', 'briefing', 'test notification'],
-  },
-  {
-    id: 'keyboard',
-    title: 'Keyboard',
-    ...GENERAL,
-    summary: 'Single-key shortcuts and the list of every shortcut.',
-    words: ['shortcuts', 'keys', 'hotkeys', 'single-key', 'voice control', 'accessibility'],
-  },
-  {
-    id: 'weather',
-    title: 'Weather',
-    ...GENERAL,
-    summary: 'Where Today’s weather is for, on this device.',
-    words: ['location', 'city', 'place', 'forecast', 'today', 'temperature'],
-  },
 
   // Connections
-  {
-    id: 'calendars',
-    title: 'Calendars',
-    ...CONNECTIONS,
-    summary: 'Which Google calendars Meetings reads.',
-    words: ['google calendar', 'events', 'meetings', 'schedule'],
-  },
   {
     id: 'ai-tools',
     title: 'Connect an AI tool',
@@ -382,7 +204,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['claude', 'chatgpt', 'grok', 'connector', 'mcp', 'oauth', 'connected apps'],
   },
 
-  // Apps
+  // Hotsauce Apps
   {
     id: 'mac-app',
     title: 'Mac app',
@@ -430,6 +252,219 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
       'getting started',
       'onboarding',
     ],
+  },
+
+  // Tools: Dictate
+  {
+    id: 'dictate-models',
+    title: 'Models',
+    ...DICTATE,
+    summary: 'Online or on-Mac speech recognition, and Fast, Careful or Off cleanup.',
+    words: ['dictate', 'dictation', 'speech', 'cleanup', 'model', 'models', 'offline', 'voice'],
+  },
+  {
+    id: 'mac-send-key',
+    title: 'Send key',
+    ...DICTATE,
+    summary: 'The key that stops a dictation, pastes it and presses Return.',
+    words: ['send', 'space', 'return', 'enter', 'tab', 'submit', 'chat', 'slack', 'dictate'],
+  },
+  {
+    id: 'mac-sounds',
+    title: 'Sounds',
+    ...DICTATE,
+    summary: 'The sounds dictation makes as it starts, stops and sends.',
+    words: ['sound', 'chime', 'click', 'beep', 'pop', 'theme', 'mute', 'silent', 'dictate'],
+  },
+  {
+    id: 'mac-account',
+    title: 'Dictate on this Mac',
+    ...DICTATE_MAC,
+    summary: 'The account Dictate is connected as, and Disconnect this Mac.',
+    words: ['disconnect', 'connected', 'account', 'sign out', 'log out', 'dictate'],
+  },
+  {
+    id: 'mac-dictation',
+    title: 'Dictation',
+    ...DICTATE_MAC,
+    summary: 'The key you hold to dictate, Clean up or Literal, and the edge glow.',
+    words: [
+      'dictate',
+      'hotkey',
+      'shortcut',
+      'key',
+      'option',
+      'fn',
+      'globe',
+      'mode',
+      'literal',
+      'clean up',
+      'write it out',
+      'glow',
+      'voice',
+      'typing',
+    ],
+  },
+  {
+    id: 'mac-hotkey',
+    title: 'Dictation shortcut',
+    ...DICTATE_MAC,
+    summary: 'The key you hold to dictate.',
+    words: ['hotkey', 'key', 'option', 'command', 'fn', 'globe', 'control', 'shift'],
+  },
+  {
+    id: 'mac-microphone',
+    title: 'Microphone for dictation',
+    ...DICTATE_MAC,
+    summary: 'Which microphone dictation records from.',
+    words: ['mic', 'input', 'headset', 'airpods', 'usb', 'audio device'],
+  },
+  {
+    id: 'mac-mouse-button',
+    title: 'Dictate with a mouse button',
+    ...DICTATE_MAC,
+    summary: 'Use a mouse side button as the dictation key.',
+    words: ['mouse', 'side button', 'back button', 'forward button', 'hotkey', 'shortcut'],
+  },
+  {
+    id: 'mac-mode',
+    title: 'Mode',
+    ...DICTATE_MAC,
+    summary: 'Clean up removes ums; Literal types exactly what you said.',
+    words: ['clean up', 'literal', 'filler', 'ums', 'verbatim', 'write it out'],
+  },
+  {
+    id: 'mac-offline-speech',
+    title: 'Offline speech on this Mac',
+    ...DICTATE_MAC,
+    summary:
+      'Download the offline speech model so this Mac writes dictations up with no connection.',
+    words: [
+      'offline',
+      'model',
+      'download',
+      'speech',
+      'transcription',
+      'transcribe',
+      'cohere',
+      'local',
+      'on device',
+      'dictate',
+      'dictation',
+    ],
+  },
+  {
+    id: 'mac-edge-glow',
+    title: 'Edge glow while dictating',
+    ...DICTATE_MAC,
+    summary: 'The glow around the window you’re talking into.',
+    words: ['glow', 'flames', 'animation', 'reduce motion'],
+  },
+  {
+    id: 'mac-quiet-audio',
+    title: 'Other apps’ sound while dictating',
+    ...DICTATE_MAC,
+    summary: 'Lower or mute music and videos while the mic is on.',
+    words: ['music', 'volume', 'mute', 'duck', 'quiet', 'spotify', 'youtube', 'audio'],
+  },
+  {
+    id: 'mac-dictation-test',
+    title: 'Test dictation key',
+    ...DICTATE_MAC,
+    summary: 'Hold the key and speak to see each step: key seen, mic on, words in.',
+    words: ['test', 'not working', 'shortcut', 'hotkey', 'mic', 'slow', 'check'],
+  },
+  {
+    id: 'mac-history',
+    title: 'Dictation history',
+    ...DICTATE_MAC,
+    summary: 'How long dictations stay on this Mac, and Clear history.',
+    words: ['history', 'clear', 'delete', 'keep', 'retention', 'days', 'privacy'],
+  },
+  {
+    id: 'mac-keep-history',
+    title: 'Keep history for',
+    ...DICTATE_MAC,
+    summary: 'Keep dictations on this Mac for 7, 30 or 90 days.',
+    words: ['history', 'retention', 'days', 'keep'],
+  },
+  {
+    id: 'mac-clear-history',
+    title: 'Clear history',
+    ...DICTATE_MAC,
+    summary: 'Delete every dictation saved on this Mac.',
+    words: ['delete', 'erase', 'remove', 'history'],
+  },
+
+  // Tools: Meetings
+  {
+    id: 'calendars',
+    title: 'Calendars',
+    ...MEETINGS,
+    summary: 'Which Google calendars Meetings reads.',
+    words: ['google calendar', 'events', 'meetings', 'schedule'],
+  },
+  {
+    id: 'mac-meetings',
+    title: 'Meetings on this Mac',
+    ...MEETINGS_MAC,
+    summary: 'Meeting reminders, and the offer to take notes when a call starts.',
+    words: ['reminders', 'notifications', 'calls', 'take notes', 'zoom', 'teams'],
+  },
+  {
+    id: 'mac-reminders',
+    title: 'Meeting reminders',
+    ...MEETINGS_MAC,
+    summary: 'A notification a minute before each meeting with other people.',
+    words: ['reminder', 'notification', 'calendar', 'before meeting'],
+  },
+  {
+    id: 'mac-call-notes',
+    title: 'Offer to take notes when a call starts',
+    ...MEETINGS_MAC,
+    summary: 'Offers Take notes when a call starts in any app or browser.',
+    words: ['take notes', 'call', 'zoom', 'teams', 'meet', 'detect'],
+  },
+
+  // Tools: Screenshots
+  {
+    id: 'mac-screenshots',
+    title: 'Screenshots',
+    ...SCREENSHOTS,
+    summary: 'The screenshot shortcut, where shots are saved, and what happens after one.',
+    words: ['screenshot', 'screen shot', 'capture', 'snap', 'shortcut', 'clipboard', 'preview'],
+  },
+  {
+    id: 'mac-screenshot-shortcut',
+    title: 'Screenshot shortcut',
+    ...SCREENSHOTS_MAC,
+    summary: 'The keys that take a screenshot, ⌥⇧4 unless you change it.',
+    words: ['screenshot', 'capture', 'shortcut', 'keys', 'option shift 4'],
+  },
+  {
+    id: 'mac-screenshot-folder',
+    title: 'Save screenshots to',
+    ...SCREENSHOTS_MAC,
+    summary: 'The folder screenshots are saved in on this Mac.',
+    words: ['screenshot', 'folder', 'pictures', 'finder', 'location'],
+  },
+
+  // Tools: Breaks
+  {
+    id: 'breaks',
+    title: 'Breaks',
+    ...BREAKS,
+    summary: 'Reminders to look away from the screen: how often, how long, and how it looks.',
+    words: ['break', 'rest', 'eyes', '20-20-20', 'pomodoro', 'reminder', 'screen time', 'stretch'],
+  },
+
+  // Updates & Help
+  {
+    id: 'updates',
+    title: 'Updates',
+    ...UPDATES,
+    summary: 'Check for Mac app and server updates, see versions, and install.',
+    words: ['version', 'upgrade', 'auto updates', 'check for updates', 'release', 'mac app'],
   },
   {
     id: 'whats-new',
@@ -549,27 +584,20 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['model', 'limit', 'spending', 'cost', 'ai chat', 'claude'],
   },
 
-  // Organization: Data and updates
+  // Organization: Data
   {
     id: 'org-storage',
     title: 'Where your files live',
-    ...org('Data and updates', '/data'),
+    ...org('Data', '/data'),
     summary: 'GitHub or Forgejo for documents, and storage for audio.',
     words: ['github', 'forgejo', 'repositories', 'storage', 'r2', 's3', 'audio', 'files'],
   },
   {
     id: 'org-backups',
     title: 'Backups',
-    ...org('Data and updates', '/data'),
+    ...org('Data', '/data'),
     summary: 'Nightly backups, and backing up now.',
     words: ['backup', 'restore', 'nightly', 'export'],
-  },
-  {
-    id: 'org-updates',
-    title: 'Updates',
-    ...org('Data and updates', '/data'),
-    summary: 'Which version runs, and updating it.',
-    words: ['version', 'upgrade', 'auto updates', 'check for updates', 'release'],
   },
 
   // Organization: Usage

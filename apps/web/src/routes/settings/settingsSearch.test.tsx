@@ -131,7 +131,7 @@ describe('Settings search', () => {
     await userEvent.type(input, 'backup')
     expect(resultIds()[0]).toBe('org-backups')
     expect(screen.getAllByTestId('settings-search-result')[0]).toHaveTextContent(
-      'Organization · Data and updates',
+      'Organization · Data',
     )
     await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/organization/data'))
@@ -146,7 +146,7 @@ describe('the list of settings matches the pages', () => {
     serveOrg({ admin: true })
     renderApp(to)
     const content = await screen.findByTestId('settings-content')
-    for (const entry of SETTINGS_INDEX.filter((e) => e.to === to)) {
+    for (const entry of SETTINGS_INDEX.filter((e) => e.to === to && !e.macOnly)) {
       await waitFor(() => expect(findHeading(content, entry.title), entry.title).not.toBeNull())
       // The section's own title, not a button's label or a line that merely starts the same way.
       const heading = findHeading(content, entry.title) as HTMLElement

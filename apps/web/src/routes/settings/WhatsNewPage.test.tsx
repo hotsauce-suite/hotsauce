@@ -6,15 +6,13 @@ import { renderApp } from '../../test/renderApp'
 
 // docs/PLAN-mac-version-and-whats-new.md, N5.
 describe('Settings → What’s new', () => {
-  it('opens from the version under the menu and lists releases newest first', async () => {
+  it('opens from What’s new under the menu and lists releases newest first', async () => {
     const user = userEvent.setup()
     renderApp('/settings')
     const strip = await screen.findByTestId('settings-help')
-    expect(within(strip).getByTestId('settings-whats-new-link')).toHaveAttribute(
-      'href',
-      '/settings/whats-new',
-    )
-    await user.click(await within(strip).findByTestId('settings-version'))
+    const link = within(strip).getByTestId('settings-whats-new-link')
+    expect(link).toHaveAttribute('href', '/settings/whats-new')
+    await user.click(link)
     const page = await screen.findByTestId('settings-whats-new')
     expect(within(page).getByRole('heading', { name: 'What’s new' })).toBeInTheDocument()
     const releases = within(page).getAllByTestId('whats-new-release')

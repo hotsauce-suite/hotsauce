@@ -32,7 +32,29 @@ export const settingsRoute: RouteObject = {
       lazy: async () => ({ Component: (await import('./GuidePage')).default }),
     },
     {
-      // Release notes, from the version under the menu (docs/PLAN-mac-version-and-whats-new.md N5).
+      // Tool-specific settings under Tools.
+      path: 'dictate',
+      lazy: async () => ({ Component: (await import('./DictateSettingsPage')).default }),
+    },
+    {
+      path: 'meetings',
+      lazy: async () => ({ Component: (await import('./MeetingsSettingsPage')).default }),
+    },
+    {
+      path: 'screenshots',
+      lazy: async () => ({ Component: (await import('./ScreenshotsSettingsPage')).default }),
+    },
+    {
+      path: 'breaks',
+      lazy: async () => ({ Component: (await import('./BreaksSettingsPage')).default }),
+    },
+    {
+      // Mac app + server updates, opened from the lower-left version/update block.
+      path: 'updates',
+      lazy: async () => ({ Component: (await import('./UpdatesPage')).default }),
+    },
+    {
+      // Release notes, from What's new under the menu (docs/PLAN-mac-version-and-whats-new.md N5).
       path: 'whats-new',
       lazy: async () => ({ Component: (await import('./WhatsNewPage')).default }),
     },

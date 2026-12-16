@@ -17,9 +17,17 @@ import { Icon } from '../../components/Icon'
 import { onFeedbackClick } from '../../feedback/pageShot'
 import { useShortcut } from '../../keyboard/shortcuts'
 import { HELP_DOCS, HELP_FAQ } from '../../lib/helpLinks'
+import { macVersionLabel } from '../../lib/macAppVersion'
 import { hasMacSettings } from '../../lib/macSettings'
 import { useSession } from '../../state/session'
-import { MAC_PAGE, movedSection, ORG_PAGES, type SettingsPage, YOUR_PAGES } from './pages'
+import {
+  MAC_PAGE,
+  movedSection,
+  ORG_PAGES,
+  type SettingsPage,
+  TOOLS_PAGES,
+  YOUR_PAGES,
+} from './pages'
 import {
   type FindState,
   resultCount,
@@ -28,18 +36,18 @@ import {
   useFoundSection,
 } from './SettingsSearch'
 import { type SettingEntry, searchSettings } from './searchIndex'
+import { useUpdatesSummary } from './updatesStore'
 
 // The account menu links to help too, so the addresses live outside this lazy page.
 export { HELP_DOCS, HELP_FAQ }
 
 /**
  * Settings: a menu of small pages (docs/PLAN-settings-pages.md). A column beside the page on wide
- * screens, a row of tabs above it on narrow ones; Help and the version sit under the menu on
- * every page. Admins also get the organization's pages.
+ * screens, a row of tabs above it on narrow ones; Help and the live version/update block sit under
+ * the menu on every page. Admins also get the organization's pages.
  */
 export default function SettingsLayout() {
   const isAdmin = useSession().me?.principal.isAdmin === true
-  // Inside the Mac app, This Mac comes first (docs/PLAN-one-settings.md R1).
   const mac = hasMacSettings()
   const recapYear = recapSeasonYear(new Date())
   const { pathname, hash, state, key } = useLocation()
@@ -67,7 +75,7 @@ export default function SettingsLayout() {
     return true
   })
 
-  // An address from before Settings had pages opens the page its section moved to (G4).
+  // An address from before a section moved opens the page its section lives on now (G4).
   const moved = movedSection(pathname, hash)
   useEffect(() => {
     if (moved) void navigate(moved, { replace: true })
@@ -119,6 +127,10 @@ export default function SettingsLayout() {
       ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
   }, [pathname, isAdmin])
 
+  const topPages = mac
+    ? [YOUR_PAGES[0]!, YOUR_PAGES[1]!, MAC_PAGE, ...YOUR_PAGES.slice(2)]
+    : YOUR_PAGES
+
   return (
     <>
       <MeetingsPageHeader title="Settings" menu={false} />
@@ -129,25 +141,40 @@ export default function SettingsLayout() {
               are the tabs above the page and the strip below it. */}
           <div
             data-testid="settings-side"
-            className="contents md:sticky md:top-10 md:col-start-1 md:row-start-1 md:block md:max-h-[calc(100dvh-7rem)] md:self-start md:overflow-y-auto"
+            className="contents md:sticky md:top-10 md:col-start-1 md:row-start-1 md:flex md:max-h-[calc(100dvh-12rem)] md:flex-col md:self-start"
           >
-            <SearchBox
-              value={query}
-              onChange={setQuery}
-              onChoose={() => choose(results[0])}
-              inputRef={box}
-              searching={searching}
-            />
+            <div className="contents md:block md:shrink-0">
+              <SearchBox
+                value={query}
+                onChange={setQuery}
+                onChoose={() => choose(results[0])}
+                inputRef={box}
+                searching={searching}
+              />
+            </div>
             <nav
               aria-label="Settings"
               data-testid="settings-nav"
-              className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-3 [scrollbar-width:none] md:mx-0 md:flex-col md:overflow-visible md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden"
+              className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-3 [scrollbar-width:none] md:mx-0 md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden"
             >
-              <Group pages={mac ? [MAC_PAGE, ...YOUR_PAGES] : YOUR_PAGES} />
+              <Group pages={topPages} />
+
+              <span
+                className="hidden px-2.5 pt-3.5 pb-1 text-xs font-semibold tracking-wide text-ink-faint uppercase md:block"
+                data-testid="settings-nav-tools"
+              >
+                Tools
+              </span>
+              <span aria-hidden="true" className="mx-1 w-px shrink-0 bg-ash md:hidden" />
+              {/* biome-ignore lint/a11y/useSemanticElements: links in a nav, not form fields */}
+              <div role="group" aria-label="Tools" className="contents">
+                <Group pages={TOOLS_PAGES} />
+              </div>
+
               {isAdmin ? (
                 <>
                   <span
-                    className="hidden px-2.5 pt-5 pb-1 text-xs font-semibold tracking-wide text-ink-faint uppercase md:block"
+                    className="hidden px-2.5 pt-3.5 pb-1 text-xs font-semibold tracking-wide text-ink-faint uppercase md:block"
                     data-testid="settings-nav-org"
                   >
                     Organization
@@ -161,7 +188,7 @@ export default function SettingsLayout() {
                 </>
               ) : null}
             </nav>
-            <HelpStrip recapYear={recapYear} />
+            <HelpStrip isAdmin={isAdmin} recapYear={recapYear} />
           </div>
           <div
             data-testid="settings-page"
@@ -186,6 +213,12 @@ export default function SettingsLayout() {
   )
 }
 
+function pageLabel(page: SettingsPage): string {
+  if (page.id === 'guide') return `${product()} 101`
+  if (page.id === 'apps') return `${product()} Apps`
+  return page.label
+}
+
 function Group({ pages }: { pages: SettingsPage[] }) {
   return (
     <>
@@ -197,14 +230,14 @@ function Group({ pages }: { pages: SettingsPage[] }) {
           end
           data-testid={`settings-nav-${page.id}`}
           className={({ isActive }) =>
-            `shrink-0 rounded-lg px-2.5 py-1.5 text-sm whitespace-nowrap focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none ${
+            `shrink-0 rounded-lg px-2.5 py-1 text-sm whitespace-nowrap focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none ${
               isActive
                 ? 'bg-paper-sunk font-medium text-ink'
                 : 'text-ink-soft hover:bg-paper-sunk/60 hover:text-ink'
             }`
           }
         >
-          {page.id === 'guide' ? `${product()} 101` : page.label}
+          {pageLabel(page)}
         </NavLink>
       ))}
     </>
@@ -212,19 +245,22 @@ function Group({ pages }: { pages: SettingsPage[] }) {
 }
 
 const stripLink =
-  'flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm text-ink-soft hover:bg-paper-sunk/60 hover:text-ink'
+  'flex items-center gap-1.5 rounded-lg px-2.5 py-0.5 text-[13px] text-ink-soft hover:bg-paper-sunk/60 hover:text-ink'
 
 /**
- * Help, feedback and the version, on every Settings page (L3). Open windows reload into a new
- * release on their own at a safe moment (lib/appUpdate), so Reload is for doing it right now: it
- * checks for a newer build and reloads the page.
+ * Help, feedback and live version/update status on every Settings page (L3).
+ * Clicking the version block opens `/settings/updates`; Check for updates checks the Mac app,
+ * server (for admins), and web build right from the sidebar.
  */
-function HelpStrip({ recapYear }: { recapYear: number | null }) {
+function HelpStrip({ isAdmin, recapYear }: { isAdmin: boolean; recapYear: number | null }) {
   const health = useRouteLoaderData('root') as Health | undefined
   const feedbackOn = useFeedbackEnabled()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [reloading, setReloading] = useState(false)
+  const updates = useUpdatesSummary({ isAdmin })
+  const onUpdatesPage = pathname === '/settings/updates'
+
   const reload = async () => {
     setReloading(true)
     try {
@@ -235,11 +271,12 @@ function HelpStrip({ recapYear }: { recapYear: number | null }) {
     }
     window.location.reload()
   }
+
   return (
     <aside
       aria-label="Help and version"
       data-testid="settings-help"
-      className="order-2 mt-12 flex flex-col gap-0.5 border-t border-ash/70 pt-4 md:order-none md:mt-6"
+      className="order-2 mt-8 flex flex-col gap-0.5 border-t border-ash/70 pt-2.5 md:order-none md:mt-3 md:shrink-0"
     >
       <a
         href={HELP_DOCS}
@@ -296,31 +333,102 @@ function HelpStrip({ recapYear }: { recapYear: number | null }) {
       >
         What’s new
       </NavLink>
-      <p
+
+      <div
         data-testid="settings-about"
-        className="mt-2 px-2.5 text-xs text-ink-faint"
-        title="New versions install themselves; reload to get one now."
+        className="mt-2 rounded-lg px-2.5 py-1.5 text-xs text-ink-faint"
       >
-        {product()}{' '}
-        {health?.version ? (
-          <Link
-            to="/settings/whats-new"
-            data-testid="settings-version"
-            className="font-mono hover:text-ink hover:underline"
-          >
-            version {health.version}
-          </Link>
-        ) : null}
-        <button
-          type="button"
-          data-testid="settings-reload"
-          disabled={reloading}
-          onClick={() => void reload()}
-          className="ml-2 underline decoration-ash-strong underline-offset-2 hover:text-ink"
+        <NavLink
+          to="/settings/updates"
+          data-testid="settings-updates-link"
+          className={({ isActive }) =>
+            `-mx-1.5 block rounded-md px-1.5 py-1 transition-colors hover:bg-paper-sunk/70 hover:text-ink ${
+              isActive ? 'bg-paper-sunk text-ink' : ''
+            }`
+          }
         >
-          Reload
-        </button>
-      </p>
+          <span className="flex items-center justify-between gap-1.5">
+            <span>
+              {product()}{' '}
+              {health?.version ? (
+                <span data-testid="settings-version" className="font-mono">
+                  version {health.version}
+                </span>
+              ) : null}
+            </span>
+            {updates.serverUpdateAvailable ? (
+              <span
+                data-testid="settings-server-update-badge"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ember/15 px-1.5 py-0.5 text-[10px] font-semibold text-ember-strong"
+              >
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-ember" />
+                Update
+              </span>
+            ) : null}
+          </span>
+          {updates.inMacApp && updates.installedMac ? (
+            <span className="mt-0.5 flex items-center justify-between gap-1.5">
+              <span>
+                Mac app{' '}
+                <span data-testid="settings-mac-version" className="font-mono">
+                  {macVersionLabel(updates.installedMac)}
+                </span>
+              </span>
+              {updates.macUpdateAvailable ? (
+                <span
+                  data-testid="settings-mac-update-badge"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ember/15 px-1.5 py-0.5 text-[10px] font-semibold text-ember-strong"
+                >
+                  <span aria-hidden="true" className="size-1.5 rounded-full bg-ember" />
+                  {updates.mac.ready ? 'Ready' : updates.mac.downloading ? 'Saving…' : 'Update'}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
+        </NavLink>
+
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          {updates.mac.ready ? (
+            <button
+              type="button"
+              data-testid="settings-mac-restart"
+              onClick={updates.restartMacToUpdate}
+              className="font-medium text-ember-strong underline underline-offset-2 hover:text-ember"
+            >
+              Restart to update
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="settings-check-updates"
+              disabled={updates.checking}
+              onClick={() => void updates.checkAll()}
+              className="underline decoration-ash-strong underline-offset-2 hover:text-ink disabled:opacity-60"
+            >
+              {updates.checking ? 'Checking…' : 'Check for updates'}
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="settings-reload"
+            disabled={reloading}
+            onClick={() => void reload()}
+            className="underline decoration-ash-strong underline-offset-2 hover:text-ink disabled:opacity-60"
+          >
+            Reload
+          </button>
+        </div>
+
+        {updates.lastResult && !onUpdatesPage ? (
+          <p
+            role="status"
+            data-testid="settings-update-status"
+            className="mt-1 text-[11px] leading-snug text-ink-soft"
+          >
+            {updates.lastResult}
+          </p>
+        ) : null}
+      </div>
     </aside>
   )
 }

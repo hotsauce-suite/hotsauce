@@ -334,7 +334,7 @@ const STATE_LABEL: Record<MacAppUpdateState, string> = {
  * In a browser, the member's connected Macs and the version each last reported, so they can tell
  * from anywhere whether one needs the update (M6). Nothing when they have none.
  */
-function YourMacs({ latest }: { latest: MacAppLatest | null }) {
+export function YourMacs({ latest }: { latest: MacAppLatest | null }) {
   const [devices, setDevices] = useState<DictationDevice[] | null>(null)
   useEffect(() => {
     let cancelled = false

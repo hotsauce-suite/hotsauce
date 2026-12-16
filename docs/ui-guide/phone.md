@@ -8,7 +8,7 @@ Hotsauce works in your phone’s browser and as an app on your Home Screen.
 
 ## Install it on your phone
 
-Open Hotsauce in your phone’s browser and add it to the Home Screen (Settings → [Apps](/settings/apps) → Web app has an Install button).
+Open Hotsauce in your phone’s browser and add it to the Home Screen (Settings → [Hotsauce Apps](/settings/apps) → Web app has an Install button).
 
 ## Find things on a phone
 
@@ -23,17 +23,17 @@ Once you’ve opened Hotsauce on the phone, it opens with no signal too, as you.
 The installed web app offers Voice note, New task, Save link, Ask and Ramble. In the Android app, hold the icon for Voice note, New task, Save link or Change server. In the native iPhone app, connect Workspace for Today, Meetings, Tasks and Notes. In Meetings, tap the microphone to record in person with everyone’s agreement, then Stop and save. Open a saved meeting for its notes and transcript. Tap an upcoming meeting for prep. Use + to create tasks and notes, tap a row to edit or the circle to complete a task. More holds People, workspace search, optional alerts, Dictate and disconnect controls. For limited access, use More → Connect Today only. Hold the app icon for Today and New task (native with Workspace), or Voice note and Save link in the browser. Opening the app leaves the microphone off until you tap Start or use the keyboard mic. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.
 
 1. Android: press and hold the Hotsauce icon; drag one onto the Home Screen to keep it.
-2. iPhone: open Settings → [Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.
+2. iPhone: open Settings → [Hotsauce Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.
 
 ## Save from the Share button
 
-On iPhone, make a “Save to Hotsauce” shortcut with the share address from Settings → Apps → Phone shortcuts, then pick it from Safari’s Share button.
+On iPhone, make a “Save to Hotsauce” shortcut with the share address from Settings → Hotsauce Apps → Phone shortcuts, then pick it from Safari’s Share button.
 
 ## Dictate on an iPhone
 
 Tap the back of the iPhone, talk, and paste clean text anywhere, through Apple’s Shortcuts app.
 
-1. On the iPhone, open Settings → [Apps](/settings/apps) → iPhone dictation, tap **Connect an iPhone**, name it and tap **Connect**.
+1. On the iPhone, open Settings → [Hotsauce Apps](/settings/apps) → iPhone dictation, tap **Connect an iPhone**, name it and tap **Connect**.
 2. Follow the steps it shows to make a “Dictate” shortcut: Record Audio, Get Contents of URL with the address and key it gives you (each has a **Copy** button; the key is shown once), Get Dictionary Value for text, Copy to Clipboard. Then tap **Done**.
 3. Start it with Back Tap (iPhone Settings → Accessibility → Touch → Back Tap), the Action Button (iPhone 15 Pro and newer) or Control Center.
 4. To stop an iPhone dictating, press **Disconnect** next to it in the same card.

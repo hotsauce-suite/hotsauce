@@ -57,7 +57,7 @@ export function MeetingsCard({ meetings, now }: { meetings: TodayView['meetings'
             ) : null}
           </div>
           <Link
-            to="/settings/connections#calendars"
+            to="/settings/meetings#calendars"
             className="inline-flex h-8 shrink-0 items-center rounded-lg bg-ember px-3 text-sm font-medium text-paper-raised hover:bg-ember-strong"
           >
             Connect calendar
@@ -66,7 +66,7 @@ export function MeetingsCard({ meetings, now }: { meetings: TodayView['meetings'
       ) : meetings.error ? (
         <p className="text-sm text-ink-soft" data-testid="today-calendar-error">
           {meetings.error}{' '}
-          <Link to="/settings/connections#calendars" className="text-ember-strong underline">
+          <Link to="/settings/meetings#calendars" className="text-ember-strong underline">
             Settings
           </Link>
         </p>

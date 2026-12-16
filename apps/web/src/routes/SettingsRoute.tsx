@@ -1,14 +1,11 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router'
-import { calendarApi } from '../api/calendar'
 import { HotsauceApiError } from '../api/client'
 import { type AccessToken, tokensApi } from '../api/tokens'
-import type { CalendarChoice } from '../api/types'
 import { primaryButton, secondaryButton } from '../apps/meetings/components/common'
 import { SkySceneSettings } from '../apps/today/sky/SkyScenePicker'
 import { WeatherSettingsSection } from '../apps/today/WeatherSettings'
 import { product } from '../brand/product'
-import { BreaksSettings } from '../breaks/BreaksSettings'
 import { NewToken } from '../components/AiToolSetup'
 import { AndroidAppCard } from '../components/AndroidApp'
 import { AppearanceSettings } from '../components/AppearanceSettings'
@@ -22,12 +19,7 @@ import { IphoneDictationCard } from '../components/IphoneDictation'
 import { MacAppCard } from '../components/MacApp'
 import { NotificationsSection } from '../components/NotificationsSection'
 import { PhoneShortcutsCard } from '../components/PhoneShortcuts'
-import {
-  SettingsBlock,
-  SettingsCard,
-  settingsCardClass,
-  settingsRowPad,
-} from '../components/SettingsCard'
+import { SettingsBlock, SettingsCard, settingsRowPad } from '../components/SettingsCard'
 import { Keys } from '../keyboard/KeyCaps'
 import { setSingleKeys, useSingleKeys } from '../keyboard/prefs'
 import { useInstallPrompt } from '../lib/install'
@@ -45,9 +37,6 @@ const when = (iso: string | null) =>
       })
     : 'Never'
 
-// The four pages of Settings everyone has (docs/PLAN-settings-pages.md, G1–G3). The menu, Help and
-// the version are SettingsLayout's; the organization's pages are OrgSettingsRoute's.
-
 function usePageTitle(page: string) {
   useEffect(() => {
     document.title = `${page} · Settings · ${product()}`
@@ -60,7 +49,6 @@ export function GeneralSettings() {
   return (
     <div data-testid="settings-general">
       <AccountSection />
-      <BreaksSettings />
       <p
         data-testid="settings-device-label"
         className="mt-12 -mb-6 text-xs font-semibold tracking-wide text-ink-faint uppercase"
@@ -85,21 +73,20 @@ export function AppearancePage() {
   )
 }
 
-/** `/settings/connections`: what your account lets in and reads from (ARCHITECTURE §7.8, §8.1). */
+/** `/settings/connections`: AI tool tokens and OAuth connectors (ARCHITECTURE §8.1). */
 export function ConnectionsSettings() {
   usePageTitle('Connections')
   return (
     <div data-testid="settings-connections">
-      <CalendarPicker />
       <AiToolsSection />
       <ConnectedApps origin={window.location.origin} />
     </div>
   )
 }
 
-/** `/settings/apps`: the Mac app, the web app in the browser, and the Chrome extension. */
+/** `/settings/apps`: the Mac app, web app, phone shortcuts, iPhone dictation, Android app and Chrome extension. */
 export function AppsSettings() {
-  usePageTitle('Apps')
+  usePageTitle(`${product()} Apps`)
   return (
     <div data-testid="settings-apps">
       <InstallSection />
@@ -163,7 +150,7 @@ function AiToolsSection() {
       id="ai-tools"
       aria-labelledby="ai-tools-title"
       data-testid="settings-ai-tools"
-      className="mt-12 scroll-mt-6"
+      className="scroll-mt-6"
     >
       <h2 id="ai-tools-title" className={sectionTitle}>
         Connect an AI tool to {product()}
@@ -345,12 +332,12 @@ function AccountSection() {
   )
 }
 
-/** Settings → Apps: the Mac app, the web app, phone shortcuts, the Android app and the Chrome extension. */
+/** Settings → Hotsauce Apps: the Mac app, web app, phone shortcuts, Android app and Chrome extension. */
 function InstallSection() {
   return (
     <section aria-labelledby="install-title" data-testid="settings-install">
       <h2 id="install-title" className={sectionTitle}>
-        Apps
+        {product()} Apps
       </h2>
       <p className="mt-2 text-ink-soft">Other ways to use {product()}.</p>
       <div className="mt-4 space-y-4">
@@ -427,141 +414,6 @@ function ExtensionCard() {
       </span>
       <Icon name="chevron" className="size-4 text-ink-faint" />
     </Link>
-  )
-}
-
-/** Primary is always on; ticking another calendar saves the whole choice. */
-function CalendarPicker() {
-  const [calendars, setCalendars] = useState<CalendarChoice[] | null>(null)
-  const [account, setAccount] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    calendarApi.calendars().then(
-      (r) => {
-        if (cancelled) return
-        setCalendars(r.calendars)
-        setAccount(r.account ?? null)
-      },
-      (err: unknown) => {
-        if (!cancelled) setError(messageOf(err))
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const toggle = async (choice: CalendarChoice, changePersonal = false) => {
-    if (!calendars || choice.primary) return
-    const selected = calendars.filter((c) =>
-      c.id === choice.id && !changePersonal ? !c.selected : !c.primary && c.selected,
-    )
-    const ids = selected.map((c) => c.id)
-    const personal = selected
-      .filter((c) => (c.id === choice.id && changePersonal ? !c.personal : c.personal))
-      .map((c) => c.id)
-    setSaving(true)
-    setError(null)
-    try {
-      setCalendars(
-        (await calendarApi.setCalendars(ids, changePersonal ? personal : undefined)).calendars,
-      )
-    } catch (err) {
-      setError(messageOf(err))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <section id="calendars" aria-labelledby="calendars-title" className="scroll-mt-6">
-      <h2 id="calendars-title" className="font-display text-[1.6rem] font-semibold tracking-tight">
-        Calendars
-      </h2>
-      <p className="mt-2 text-ink-soft">
-        {product()} Meetings reads your main Google calendar. Tick any others whose meetings you
-        take notes in.
-      </p>
-      {error ? (
-        <p role="alert" className="mt-3 text-sm text-ember-strong">
-          {error}
-        </p>
-      ) : null}
-      {calendars ? (
-        <ul data-settings-card="" className={settingsCardClass}>
-          {calendars.map((c) => (
-            <li key={c.id} data-testid="calendar-choice" data-calendar-id={c.id}>
-              <label
-                className={`flex items-center gap-3 text-sm ${settingsRowPad} ${c.freeBusyOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
-              >
-                <input
-                  type="checkbox"
-                  checked={c.primary || c.selected}
-                  disabled={c.primary || saving || (c.freeBusyOnly && !c.selected)}
-                  onChange={() => void toggle(c)}
-                  className="accent-ember"
-                />
-                <span
-                  aria-hidden="true"
-                  className="size-2.5 shrink-0 rounded-full bg-ash-strong"
-                  style={c.color ? { backgroundColor: c.color } : undefined}
-                />
-                <span className="min-w-0 flex-1 truncate text-ink">{c.name}</span>
-                {c.primary ? <span className="text-xs text-ink-faint">Always on</span> : null}
-                {c.missing ? (
-                  <span className="text-xs text-ink-faint">No longer shared</span>
-                ) : null}
-              </label>
-              {c.problem ? (
-                <p
-                  data-testid="calendar-problem"
-                  className={`mb-3 ml-9 text-sm ${c.freeBusyOnly && !c.selected ? 'text-ink-soft' : 'text-ember-strong'}`}
-                >
-                  {c.problem}
-                </p>
-              ) : null}
-              {c.selected && !c.primary && !c.colleague && !c.missing && !c.problem ? (
-                <select
-                  aria-label={`Meetings to include from ${c.name}`}
-                  value={c.personal ? 'personal' : 'invited'}
-                  disabled={saving}
-                  onChange={() => void toggle(c, true)}
-                  className="mb-3 ml-9 max-w-[85%] rounded border border-ash bg-transparent p-1 text-sm"
-                >
-                  <option value="invited">Only meetings I’m invited to, organize or created</option>
-                  <option value="personal">All meetings on this calendar</option>
-                </select>
-              ) : null}
-              {c.selected && !c.personal && !c.colleague && c.hidden ? (
-                <p className="mb-3 ml-9 text-sm text-ink-soft">
-                  {c.hidden === 1
-                    ? '1 upcoming meeting on this calendar isn’t shown because you’re not invited to it.'
-                    : `${c.hidden} upcoming meetings on this calendar aren’t shown because you’re not invited to them.`}{' '}
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void toggle(c, true)}
-                    className="font-medium text-ember-strong underline-offset-2 hover:underline"
-                  >
-                    Show all meetings
-                  </button>
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {calendars && account ? (
-        <p data-testid="calendar-account" className="mt-3 text-sm text-ink-soft">
-          Don’t see a calendar? Meetings lists the calendars in the Google account you sign in with,{' '}
-          {account}. In Google Calendar, share it with that address and choose “See all event
-          details”, then come back here.
-        </p>
-      ) : null}
-    </section>
   )
 }
 

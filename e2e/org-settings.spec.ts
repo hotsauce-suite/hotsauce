@@ -30,10 +30,10 @@ test('the Settings menu stays put while the page scrolls', async ({ page }) => {
     { width: 820, height: 1180 },
   ]) {
     await page.setViewportSize(size)
-    await page.goto('/settings')
-    await expect(page.getByRole('heading', { name: 'Account' })).toBeVisible()
+    await page.goto('/settings/101')
+    await expect(page.getByRole('heading', { name: 'Hotsauce 101' })).toBeVisible()
     const top = async (id: string) => (await page.getByTestId(id).boundingBox())?.y
-    await page.getByRole('heading', { name: 'Weather' }).waitFor()
+    await page.getByTestId('settings-guide').waitFor()
     const pane = page.getByTestId('settings-scroll')
     // How far the menu sits below the top of the scrolling area. The help strip is in the same
     // box, so it is checked by still being on screen.

@@ -6,6 +6,7 @@ import {
   dictationApi,
   type SpeechChoice,
 } from '../../api/dictation'
+import { type SpeechModelBridge } from '../../lib/macSpeechModel'
 import { secondaryButton } from '../meetings/components/common'
 import { OfflineSpeechModel } from './OfflineSpeechModel'
 
@@ -13,7 +14,7 @@ import { OfflineSpeechModel } from './OfflineSpeechModel'
  * The Dictate page's Models section (docs/PLAN-dictate-models.md, R5, R7): what hears a dictation
  * and what tidies it, and the member's own speech and cleanup choices, saved as soon as picked.
  */
-export function DictateModels() {
+export function DictateModels({ speechModel }: { speechModel?: SpeechModelBridge | null } = {}) {
   const [settings, setSettings] = useState<DictationSettings | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -115,6 +116,7 @@ export function DictateModels() {
   return (
     <div
       data-testid="dictate-models"
+      data-settings-card=""
       className="mt-4 rounded-xl border border-ash bg-paper-raised/60 p-4"
     >
       <dl data-testid="dictate-models-line" className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
@@ -144,7 +146,7 @@ export function DictateModels() {
         </p>
       </fieldset>
 
-      <OfflineSpeechModel />
+      <OfflineSpeechModel {...(speechModel !== undefined ? { bridge: speechModel } : {})} />
 
       {cleanupAvailable ? (
         <fieldset className="mt-5">

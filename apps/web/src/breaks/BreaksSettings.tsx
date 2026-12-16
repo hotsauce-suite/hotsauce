@@ -23,7 +23,7 @@ const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const field =
   'h-9 rounded-lg border border-ash bg-paper-raised px-2 text-sm text-ink focus:border-ember focus:outline-none'
 
-export function BreaksSettings() {
+export function BreaksSettings({ standalone = false }: { standalone?: boolean } = {}) {
   const { settings, error } = useBreakSettings()
   useEffect(() => {
     void loadBreakSettings()
@@ -43,7 +43,7 @@ export function BreaksSettings() {
       id="breaks"
       aria-labelledby="breaks-title"
       data-testid="settings-breaks"
-      className="mt-12 scroll-mt-6"
+      className={standalone ? 'scroll-mt-6' : 'mt-12 scroll-mt-6'}
     >
       <h2 id="breaks-title" className="font-display text-[1.6rem] font-semibold tracking-tight">
         Breaks

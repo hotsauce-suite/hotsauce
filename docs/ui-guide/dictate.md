@@ -14,13 +14,13 @@ Dictate turns speech into clean text: hold a key on a Mac and talk into any app,
 
 ## Dictate on a Mac
 
-1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Apps).
+1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Hotsauce Apps).
 2. Click into any app, hold the right Option key and talk. Let go and the text appears.
 3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu.
 
 ## Dictate on an iPhone
 
-Settings → [Apps](/settings/apps) → iPhone dictation connects an iPhone and shows how to make the shortcut (see the Phone guide). The Hotsauce iPhone app adds a keyboard, Hotsauce Dictate, whose mic key types what you say at the cursor (also in the Phone guide).
+Settings → [Hotsauce Apps](/settings/apps) → iPhone dictation connects an iPhone and shows how to make the shortcut (see the Phone guide). The Hotsauce iPhone app adds a keyboard, Hotsauce Dictate, whose mic key types what you say at the cursor (also in the Phone guide).
 
 ## Record a voice note
 

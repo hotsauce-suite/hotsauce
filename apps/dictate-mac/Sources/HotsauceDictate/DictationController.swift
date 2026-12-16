@@ -151,6 +151,14 @@ final class DictationController {
                 if let fixes = words.fixes { WordFixes.save(fixes) }
                 // Words that keep their capitals mid-sentence (docs/PLAN-dictate-polish.md, R4).
                 SmartSpacing.remember(words: words.mine + words.team)
+                // Keep the shown email current if the member changed domain/address.
+                if let account = words.account, !account.isEmpty,
+                   var current = ConnectionStore.connection(),
+                   current.token == connection.token,
+                   current.account != account {
+                    current.account = account
+                    ConnectionStore.setConnection(current)
+                }
             }
         }
     }

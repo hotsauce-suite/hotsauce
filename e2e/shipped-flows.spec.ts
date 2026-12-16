@@ -73,7 +73,7 @@ test('Screen breaks settings persist and Take a break now opens and dismisses th
         new URL(r.url()).pathname === '/api/breaks' && r.request().method() === 'PUT' && r.ok(),
     )
 
-  await page.goto('/settings')
+  await page.goto('/settings/breaks')
   await expect(page.getByTestId('settings-breaks')).toBeVisible()
 
   const toggle = page.getByTestId('breaks-on')

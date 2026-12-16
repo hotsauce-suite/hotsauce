@@ -92,12 +92,12 @@ describe('Getting started on Today', () => {
     expect(step('calendar')?.dataset.done).toBe('false')
     expect(screen.getByTestId('today-start-calendar')).toHaveAttribute(
       'href',
-      '/settings/connections#calendars',
+      '/settings/meetings#calendars',
     )
     const connect = screen.getByTestId('today-calendar-connect')
     expect(within(connect).getByRole('link', { name: 'Connect calendar' })).toHaveAttribute(
       'href',
-      '/settings/connections#calendars',
+      '/settings/meetings#calendars',
     )
     // The server's own sentence, which says how, stays in view under it.
     expect(within(connect).getByTestId('today-calendar-error')).toHaveTextContent(

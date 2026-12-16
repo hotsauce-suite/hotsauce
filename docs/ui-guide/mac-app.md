@@ -8,7 +8,7 @@ The Mac app puts Hotsauce in its own window and menu bar, dictates into any app,
 
 ## Get the Mac app
 
-1. Click your initials or photo at the bottom of the left bar → **Get the Mac app**, or open Settings → [Apps](/settings/apps).
+1. Click your initials or photo at the bottom of the left bar → **Get the Mac app**, or open Settings → [Hotsauce Apps](/settings/apps).
 2. Open the download and drag Hotsauce into Applications. Sign in with Google when it asks: a small sign-in window opens over Hotsauce and closes itself once you press **Sign in to the Mac app**.
 3. Allow what the setup window lists: microphone, Accessibility, Location and Notifications. Help → Check Permissions… opens it again; Help → Run Setup Again… starts over without signing you out.
 
@@ -31,9 +31,9 @@ The Mac app puts Hotsauce in its own window and menu bar, dictates into any app,
 
 ## Dictate in any app
 
-Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → [This Mac](/settings/mac).
+Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → Tools → [Dictate](/settings/dictate).
 
-To say a few points and get a finished message in your own voice, pick Mode → Write it out in the bottle’s menu (or Mode in Settings → [This Mac](/settings/mac)). It shapes the message for the app you’re in (a chat, an email) and pastes it at your cursor without sending it. Pick Clean up to go back. It needs AI on your workspace; with tidying set to Off in Dictate → Models you get your words as said.
+To say a few points and get a finished message in your own voice, pick Mode → Write it out in the bottle’s menu (or Mode in Settings → Tools → [Dictate](/settings/dictate)). It shapes the message for the app you’re in (a chat, an email) and pastes it at your cursor without sending it. Pick Clean up to go back. It needs AI on your workspace; with tidying set to Off in Dictate → Models you get your words as said.
 
 ## Take notes on any call
 
@@ -55,7 +55,7 @@ File → Export… saves the open doc or meeting note as Word or PDF. View → P
 
 ## Update the Mac app
 
-It updates itself: press Restart to update when it offers. Hotsauce → Check for Updates… checks now.
+It updates itself: press Restart to update when it offers. Hotsauce → Check for Updates… or the version block at the bottom left of Settings ([Updates](/settings/updates)) checks now.
 
 ## Switch task layouts
 
