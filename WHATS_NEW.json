@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.113.5",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Hotsauce stays quick on the smallest servers while search by meaning fills in; on one- or two-core machines that background indexing now takes longer instead."
+        }
+      ]
+    },
+    {
       "version": "0.113.4",
       "date": "2026-12-16",
       "notes": [
