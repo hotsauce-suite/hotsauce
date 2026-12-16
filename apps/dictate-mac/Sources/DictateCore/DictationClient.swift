@@ -189,8 +189,9 @@ public struct DictationClient: Sendable {
     }
 
     /// Text this Mac heard itself, sent to be tidied like a dictation (`POST /api/dictation/clean`).
-    /// Only the text goes, never the audio.
-    public func urlRequest(cleaning text: String, like request: DictationRequest) throws -> URLRequest {
+    /// Only the text goes, never the audio. `engine` is sent as a header so servers from before it
+    /// ignore it safely (strict JSON body validation on older servers rejects unknown keys).
+    public func urlRequest(cleaning text: String, like request: DictationRequest, engine: OfflineEngine? = nil) throws -> URLRequest {
         var body: [String: Any] = ["text": text, "mode": request.mode.rawValue]
         if let name = request.appName, !name.isEmpty { body["app_name"] = String(name.prefix(200)) }
         if let bundle = request.appBundle, !bundle.isEmpty { body["app_bundle"] = String(bundle.prefix(200)) }
@@ -198,14 +199,15 @@ public struct DictationClient: Sendable {
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         AppVersion.tag(&urlRequest)
+        if let engine { urlRequest.setValue(engine.rawValue, forHTTPHeaderField: "X-Hotsauce-Speech-Engine") }
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
         urlRequest.httpBody = try JSONSerialization.data(withJSONObject: body)
         return urlRequest
     }
 
-    public func clean(_ text: String, like request: DictationRequest, session: URLSession = .shared) async throws -> DictationResult {
-        let (body, status) = try await send(try urlRequest(cleaning: text, like: request), session: session)
+    public func clean(_ text: String, like request: DictationRequest, engine: OfflineEngine? = nil, session: URLSession = .shared) async throws -> DictationResult {
+        let (body, status) = try await send(try urlRequest(cleaning: text, like: request, engine: engine), session: session)
         return try Self.decode(status: status, body: body)
     }
 

@@ -101,10 +101,12 @@ function wordCount(text: string): number {
 export function skipsCleanup(
   raw: string,
   language?: string,
-  source: 'speech' | 'mac' = 'speech',
+  source: 'speech' | 'mac' | 'mac-model' = 'speech',
 ): boolean {
   const words = NO_SPACE_SCRIPTS.test(raw) ? Math.ceil(raw.length / 2) : wordCount(raw)
   // Apple's recognizer on the Mac punctuates far less than Deepgram: only a few words skip.
+  // The downloaded on-device model (mac-model) punctuates and drops fillers itself, so plain
+  // utterances follow the same rule as Deepgram.
   if (source === 'mac') return words <= OTHER_LANGUAGE_WORDS && !REPEATED_WORD.test(raw)
   const english = (language === undefined || /^en\b/i.test(language)) && !NON_ASCII_LETTER.test(raw)
   const limit = english ? PLAIN_UTTERANCE_WORDS : OTHER_LANGUAGE_WORDS
@@ -221,8 +223,11 @@ export interface CleanupContext {
   language?: string | undefined
   appName?: string | undefined
   appBundle?: string | undefined
-  /** `mac`: the Mac heard it itself, and Apple's recognizer punctuates little (P3). */
-  source?: 'speech' | 'mac' | undefined
+  /**
+   * `mac`: Apple's recognizer on the Mac, which punctuates little (P3).
+   * `mac-model`: the downloaded on-device speech model, which punctuates and drops fillers itself.
+   */
+  source?: 'speech' | 'mac' | 'mac-model' | undefined
 }
 
 /** A cleanup started before key-up on the transcript as it stood then. */
@@ -366,7 +371,7 @@ export class Dictation {
       appName: req.appName,
       appBundle: req.appBundle,
       language: req.language,
-      source: 'mac',
+      source: req.source ?? 'mac',
       via: 'text',
     })
   }

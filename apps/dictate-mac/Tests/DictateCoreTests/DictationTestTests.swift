@@ -8,6 +8,10 @@ final class DictationTestTests: XCTestCase {
             #"window.dispatchEvent(new CustomEvent('hotsauce:dictation-test', { detail: {"stage":"pressed"} }))"#
         )
         XCTAssertEqual(
+            DictationTestEvent.connecting(mic: "Bose QC").script,
+            #"window.dispatchEvent(new CustomEvent('hotsauce:dictation-test', { detail: {"mic":"Bose QC","stage":"connecting"} }))"#
+        )
+        XCTAssertEqual(
             DictationTestEvent.listening(mic: "Logitech BRIO", ms: 250).script,
             #"window.dispatchEvent(new CustomEvent('hotsauce:dictation-test', { detail: {"mic":"Logitech BRIO","ms":250,"stage":"listening"} }))"#
         )

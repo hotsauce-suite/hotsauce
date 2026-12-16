@@ -26,6 +26,8 @@ struct HotsauceApp: App {
                 }
                 .onChange(of: phase, initial: true) { _, _ in openShortcut() }
                 .onChange(of: shortcuts.pending, initial: true) { _, _ in openShortcut() }
+                // A Voice note shortcut that arrived while listening was starting runs once it has.
+                .onChange(of: listener.starting) { _, _ in openShortcut() }
                 .onOpenURL { url in
                     // The keyboard opens hotsauce://dictate when the app isn't listening for it.
                     guard url.scheme == ConnectCallback.scheme, url.host == "dictate" else { return }
@@ -44,7 +46,10 @@ struct HotsauceApp: App {
     }
 
     private func openShortcut() {
-        guard let action = shortcuts.take(active: phase == .active, connected: account.hasServer),
+        // Check the voice note guard before taking the shortcut: taking it first dropped it on a
+        // cold start, when listening was still starting.
+        guard let action = shortcuts.take(active: phase == .active, connected: account.hasServer,
+                                          wait: { $0 == .voiceNote && listener.starting }),
               let server = account.server else { return }
         if action == .newTask && account.workspaceKey != nil {
             account.newTask = true

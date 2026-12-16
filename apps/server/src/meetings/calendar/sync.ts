@@ -1,4 +1,4 @@
-import { memberEmails, type Principal } from '../../auth/index.js'
+import { isMemberEmail, memberEmails, type Principal } from '../../auth/index.js'
 import { HotsauceError } from '../../errors.js'
 import { type CalendarCache, PRIMARY } from './cache.js'
 import {
@@ -47,12 +47,34 @@ export class CalendarSync {
     now?: () => number
     log?: (message: string) => void
     intervalMs?: number
+    /** The instance's own email domains: a calendar at one of them is a teammate's. */
+    teamDomains?: readonly string[]
   }) {
+    this.#teamDomains = (opts.teamDomains ?? []).map((d) => d.toLowerCase())
     this.#cache = opts.cache
     this.#google = opts.google
     this.#now = opts.now ?? Date.now
     this.#log = opts.log ?? console.error
     this.#intervalMs = opts.intervalMs ?? 5 * MINUTE
+  }
+
+  readonly #teamDomains: readonly string[]
+
+  /**
+   * Whether a calendar is a teammate's: its id is an address at the instance's domain, or another
+   * member's address, and not one of the member's own. Only meetings the member is invited to are
+   * ever taken from it, whatever was chosen, so a colleague's whole calendar never comes along.
+   */
+  isColleagueCalendar(principal: Principal, calendarId: string): boolean {
+    const at = calendarId.lastIndexOf('@')
+    if (at < 1 || isMemberEmail(principal, calendarId)) return false
+    const domain = calendarId.slice(at + 1).toLowerCase()
+    return (
+      this.#teamDomains.includes(domain) ||
+      this.#cache
+        .members()
+        .some((m) => m.userId !== principal.userId && isMemberEmail(m, calendarId))
+    )
   }
 
   get cache(): CalendarCache {
@@ -170,7 +192,9 @@ export class CalendarSync {
   async #syncCalendar(principal: Principal, calendarId: string): Promise<void> {
     const { userId } = principal
     const personal = () =>
-      calendarId === PRIMARY || this.#cache.personalCalendars(userId).has(calendarId)
+      calendarId === PRIMARY ||
+      (this.#cache.personalCalendars(userId).has(calendarId) &&
+        !this.isColleagueCalendar(principal, calendarId))
     const own = personal()
     const addresses = own ? undefined : memberEmails(principal)
     const state = this.#cache.syncState(userId, calendarId)

@@ -65,11 +65,16 @@ import Testing
     }
 
     @Test func sendsOnlyTheTextToBeTidied() throws {
-        let request = try client.urlRequest(cleaning: "um ship it", like: DictationRequest(audio: Data([9, 9]), mode: .clean, appName: "Slack", appBundle: "com.tinyspeck.slackmacgap"))
+        let request = try client.urlRequest(
+            cleaning: "um ship it",
+            like: DictationRequest(audio: Data([9, 9]), mode: .clean, appName: "Slack", appBundle: "com.tinyspeck.slackmacgap"),
+            engine: .model
+        )
         #expect(request.url?.path == "/api/dictation/clean")
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer hdt_token")
         #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        #expect(request.value(forHTTPHeaderField: "X-Hotsauce-Speech-Engine") == "model")
         let data = try #require(request.httpBody)
         let body = try JSONSerialization.jsonObject(with: data) as? [String: String]
         #expect(body == ["text": "um ship it", "mode": "clean", "app_name": "Slack", "app_bundle": "com.tinyspeck.slackmacgap"])

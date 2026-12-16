@@ -64,6 +64,12 @@ export interface MemberStatus {
  * `DATA_DIR/calendar/cache.sqlite`. Everything here can be fetched from Google again, except a
  * member's extra calendar choices, which reset to primary only if the file is deleted.
  */
+/** The parts of a principal the background sync keeps for a member. */
+function stored(principal: Principal): string {
+  const { userId, email, emails, shownEmail, name, handle, isAdmin } = principal
+  return JSON.stringify({ userId, email, emails, shownEmail, name, handle, isAdmin })
+}
+
 export class CalendarCache {
   readonly #db: Database.Database
 
@@ -82,12 +88,18 @@ export class CalendarCache {
   }
 
   register(principal: Principal): void {
-    const { userId, email, emails, shownEmail, name, handle, isAdmin } = principal
     this.#db
       .prepare(
         'INSERT INTO members (user_id, principal) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET principal = excluded.principal',
       )
-      .run(userId, JSON.stringify({ userId, email, emails, shownEmail, name, handle, isAdmin }))
+      .run(principal.userId, stored(principal))
+  }
+
+  /** Brings an already registered member's saved details up to date; enrols nobody new. */
+  refreshMember(principal: Principal): void {
+    this.#db
+      .prepare('UPDATE members SET principal = ? WHERE user_id = ? AND principal IS NOT ?')
+      .run(stored(principal), principal.userId, stored(principal))
   }
 
   members(): Principal[] {

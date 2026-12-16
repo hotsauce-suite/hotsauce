@@ -2,16 +2,19 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { defaultMacSettings, FakeMac } from '../../test/fakeMac'
+import { defaultMacSettings, FakeMac, FakeSpeechModel } from '../../test/fakeMac'
 import { SETTINGS_INDEX, searchSettings } from './searchIndex'
 import ThisMacPage from './ThisMacPage'
 
 // docs/PLAN-one-settings.md R1–R8, against a stand-in for the Mac app's bridge.
 
-const show = (bridge: FakeMac | null) =>
+const show = (
+  bridge: FakeMac | null,
+  speechModel: FakeSpeechModel | null = bridge ? new FakeSpeechModel() : null,
+) =>
   render(
     <MemoryRouter>
-      <ThisMacPage bridge={bridge} />
+      <ThisMacPage bridge={bridge} speechModel={speechModel} />
     </MemoryRouter>,
   )
 
@@ -152,6 +155,7 @@ describe('Settings search covers This Mac (R13)', () => {
     await ready()
     // The send key and sounds are the member's, loaded from the server after the Mac answers.
     await screen.findByText('Send key')
+    await screen.findByText('Offline speech on this Mac')
     const page = screen.getByTestId('settings-mac')
     const labels = [...page.querySelectorAll('h2, .font-medium')].map((el) =>
       el.textContent?.trim(),
@@ -161,10 +165,12 @@ describe('Settings search covers This Mac (R13)', () => {
   })
 
   it('finds them inside the Mac app only', () => {
-    const found = (mac: boolean) =>
-      searchSettings('microphone', { admin: false, mac }).map((e) => e.id)
-    expect(found(true)).toContain('mac-permissions')
-    expect(found(false)).not.toContain('mac-permissions')
+    const found = (query: string, mac: boolean) =>
+      searchSettings(query, { admin: false, mac }).map((e) => e.id)
+    expect(found('microphone', true)).toContain('mac-permissions')
+    expect(found('microphone', false)).not.toContain('mac-permissions')
+    expect(found('offline transcription model', true)).toContain('mac-offline-speech')
+    expect(found('offline transcription model', false)).not.toContain('mac-offline-speech')
   })
 })
 
@@ -345,23 +351,23 @@ describe('Screenshots (docs/PLAN-screenshots.md R15)', () => {
   })
 })
 
-describe('Keep the mic ready (docs/PLAN-dictate-polish.md R10)', () => {
-  it('starts off and lets the user opt in', async () => {
+describe('Keep the mic ready (retired idle Bluetooth hold)', () => {
+  it('is hidden on updated Mac builds (keepMicReady: null) and when off', async () => {
     const mac = new FakeMac()
     show(mac)
     await ready()
-    const keep = screen.getByTestId('mac-keepMicReady')
-    expect(keep).not.toBeChecked()
-    await userEvent.click(keep)
-    expect(mac.requests).toContainEqual({ type: 'set', key: 'keepMicReady', value: true })
-    await waitFor(() => expect(screen.getByTestId('mac-keepMicReady')).toBeChecked())
+    expect(screen.queryByTestId('mac-keepMicReady')).toBeNull()
   })
 
-  it('is left out for an app that predates it', async () => {
-    const mac = new FakeMac({ ...defaultMacSettings(), keepMicReady: null })
+  it('lets a user on an older Mac build turn off an active hold', async () => {
+    const mac = new FakeMac({ ...defaultMacSettings(), keepMicReady: true })
     show(mac)
     await ready()
-    expect(screen.queryByTestId('mac-keepMicReady')).toBeNull()
+    const keep = screen.getByTestId('mac-keepMicReady')
+    expect(keep).toBeChecked()
+    await userEvent.click(keep)
+    expect(mac.requests).toContainEqual({ type: 'set', key: 'keepMicReady', value: false })
+    await waitFor(() => expect(screen.queryByTestId('mac-keepMicReady')).toBeNull())
   })
 })
 
@@ -397,5 +403,50 @@ describe('Dictate with a mouse button (docs/PLAN-dictate-polish.md R15)', () => 
     await waitFor(() =>
       expect(screen.getByLabelText('Dictate with a mouse button')).toHaveValue('forward'),
     )
+  })
+})
+
+describe('Offline speech on this Mac', () => {
+  it('downloads, shows progress, finishes, removes, and links to Dictate → Models', async () => {
+    const user = userEvent.setup()
+    const model = new FakeSpeechModel()
+    show(new FakeMac(), model)
+    await ready()
+    const row = await screen.findByTestId('offline-speech-model')
+    expect(within(row).getByRole('link', { name: 'Dictate → Models' })).toHaveAttribute(
+      'href',
+      '/dictate/mac#models',
+    )
+    await user.click(within(row).getByRole('button', { name: 'Download (530 MB)' }))
+    expect(await within(row).findByTestId('offline-model-progress')).toBeInTheDocument()
+    expect(row).toHaveTextContent('25% of 530 MB')
+    model.state = { ...model.state, state: 'installed', received: model.state.total }
+    expect(
+      await within(row).findByTestId('offline-model-ready', {}, { timeout: 3000 }),
+    ).toHaveTextContent('On this Mac. Offline dictations use it.')
+    await user.click(within(row).getByRole('button', { name: 'Remove' }))
+    expect(
+      await within(row).findByRole('button', { name: 'Download (530 MB)' }),
+    ).toBeInTheDocument()
+  })
+
+  it('refreshes model state when the window comes back to the front', async () => {
+    const model = new FakeSpeechModel()
+    show(new FakeMac(), model)
+    await ready()
+    const row = await screen.findByTestId('offline-speech-model')
+    expect(within(row).getByRole('button', { name: 'Download (530 MB)' })).toBeInTheDocument()
+    model.state = { ...model.state, state: 'installed', received: model.state.total }
+    await act(async () => {
+      fireEvent.focus(window)
+    })
+    expect(await within(row).findByTestId('offline-model-ready')).toBeInTheDocument()
+  })
+
+  it('is left out for a Mac app that predates the offline model bridge', async () => {
+    show(new FakeMac(), null)
+    await ready()
+    expect(screen.queryByTestId('offline-speech-model')).toBeNull()
+    expect(screen.getByLabelText('Dictation shortcut')).toHaveValue('rightOption')
   })
 })

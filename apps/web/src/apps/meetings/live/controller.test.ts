@@ -166,17 +166,19 @@ describe('LiveMeeting', () => {
       expect(receivedAtStop).toBe(3200)
     })
 
-    it('when unsent audio can’t get through, the first Stop says so and the second saves', async () => {
+    it('when unsent audio can’t get through, the first Stop releases capture, says so, and the second saves', async () => {
       vi.mocked(startRecorder).mockResolvedValueOnce(fakeRecorder())
       const session = await meetingsApi.createSession({ title: 'Never back' })
       const meeting = beginLive(session, { minBackoffMs: 60_000, stopFlushMs: 100 })
-      await meeting.attachCapture(fakeCapture())
+      const capture = fakeCapture()
+      await meeting.attachCapture(capture)
       await vi.waitFor(() => expect(meeting.socket.status).toBe('live'))
       mockApi().dropMeetingSockets(session.id)
       await vi.waitFor(() => expect(meeting.socket.status).toBe('reconnecting'))
       meeting.socket.sendAudio('me', new Uint8Array(3200))
 
       await expect(meeting.stop()).rejects.toThrow(unsentAudio())
+      expect(capture.stop).toHaveBeenCalledTimes(1)
       expect(mockApi().meetings.sessions.get(session.id)?.state).not.toBe('saved')
       const saved = await meeting.stop()
       expect(saved.path).toMatch(/never-back/)

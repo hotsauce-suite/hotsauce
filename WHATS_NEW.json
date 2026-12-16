@@ -1,6 +1,80 @@
 {
   "releases": [
     {
+      "version": "0.113.6",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Download and manage the offline speech model directly from Settings → This Mac → Dictation."
+        },
+        {
+          "text": "Faster \"On this Mac only\" dictation by skipping unnecessary server cleanup on clean local Cohere transcripts, prewarming the connection while speaking, and reading cursor context concurrently.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Releases microphones immediately when dictation stops or cancels (retiring the 3-minute Bluetooth mic hold), stops hovering over Check-ins Dictate from opening the mic, prevents silent Bluetooth headset takeover if a picked USB mic is unplugged, and shows \"Connecting microphone…\" on slow starts.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.113.5",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Hotsauce stays quick on the smallest servers while search by meaning fills in; on one- or two-core machines that background indexing now takes longer instead."
+        }
+      ]
+    },
+    {
+      "version": "0.113.4",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "People: when Gmail is busy, Network says to try again in a few minutes instead of asking you to reconnect."
+        },
+        {
+          "text": "People: an all-day meeting dated tomorrow no longer counts as already happened late in the day."
+        },
+        {
+          "text": "People: older contacts whose saved profile had a tab or line break in a field show again."
+        },
+        {
+          "text": "People: Gmail sync no longer counts mail you sent with Bcc, and Bcc'd people never become contacts."
+        },
+        {
+          "text": "People: web research that fails waits a day before trying that person again, and says when another check is already running."
+        },
+        {
+          "text": "Invitations: a see-through photo no longer turns black when the browser has to fall back to JPEG."
+        },
+        {
+          "text": "Settings: a teammate's calendar no longer offers \"All meetings on this calendar\"."
+        },
+        {
+          "text": "History: a \"Via\" line typed in a change's note stays visible; only the tool tag Hotsauce adds is hidden."
+        },
+        {
+          "text": "IPhone app: the Voice note Home Screen shortcut no longer gets lost when the app is just starting."
+        }
+      ]
+    },
+    {
+      "version": "0.113.3",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "People's limits on Gmail syncs and questions now actually apply."
+        },
+        {
+          "text": "A commit message you type when saving is kept to one line."
+        },
+        {
+          "text": "Saving someone's About keeps any notes you wrote by hand at the top of their file."
+        }
+      ]
+    },
+    {
       "version": "0.113.2",
       "date": "2026-12-15",
       "notes": [

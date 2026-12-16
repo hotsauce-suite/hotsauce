@@ -503,6 +503,14 @@ it('rejects control chars in profile fields, deduplicates tags, preserves custom
   expect(after).toContain('Prefers morning calls.')
   expect((await person(email)).profile).toEqual({ ...baseProfile, tags: ['vip', 'partner'] })
 
+  // A profile saved before the single-line rule, with a tab or line break in a field, still shows:
+  // reading turns those into spaces instead of hiding the whole profile.
+  const current = await catFile(bare('team'), 'main', `people/${email}.md`)
+  const legacy = current.replace(/^ {2}role: .*$/m, '  role: "Head\\tof\\nSales"')
+  expect(legacy).not.toBe(current)
+  await write('team', `people/${email}.md`, legacy)
+  expect((await person(email)).profile?.role).toBe('Head of Sales')
+
   // Existing contact with % in email can still have its profile edited when create: false.
   await write(
     'team',
@@ -533,6 +541,33 @@ it('network includes date-only today meetings and internal-domain teammates with
   })
   const carol = net.contacts.find((c: { email: string }) => c.email === 'carol@example.test')
   expect(carol).toMatchObject({ team: true, shared: null })
+})
+
+it("network counts a date-only meeting by the member's own day, so tomorrow's isn't past yet", async () => {
+  // UTC-12: the member's tomorrow is always within 14 hours of UTC, which the old rule counted as past.
+  const tz = 'Etc/GMT+12'
+  const day = (offset: number) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(Date.now() + offset))
+  const guest = 'tomorrow-guest@partner.test'
+  await write(
+    'team',
+    'meetings/2026/12/tomorrow.md',
+    meetingNote('Tomorrow intro', day(86_400_000), [ALICE, `Tomorrow Guest <${guest}>`]),
+  )
+  await write(
+    'team',
+    'meetings/2026/12/today-west.md',
+    meetingNote('Today west', day(0), [ALICE, `Today Guest <today-guest@partner.test>`]),
+  )
+  const net = await api('POST', '/api/people/network', ALICE, { tz })
+  const tomorrow = net.contacts.find((c: { email: string }) => c.email === guest)
+  expect(tomorrow?.lastPast ?? null).toBeNull()
+  expect(tomorrow?.recent ?? 0).toBe(0)
+  const today = net.contacts.find((c: { email: string }) => c.email === 'today-guest@partner.test')
+  expect(today).toMatchObject({ recent: 1, lastPast: day(0) })
+  // A zone the server doesn't know still loads Network, by the old rule.
+  const unknown = await api('POST', '/api/people/network', ALICE, { tz: 'Etc/Unknown' })
+  expect(unknown.contacts.length).toBeGreaterThan(0)
 })
 
 it('keeps cadence and saved filters private and guards concurrent edits', async () => {

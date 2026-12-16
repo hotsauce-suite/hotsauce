@@ -6,9 +6,11 @@ import Foundation
 public enum DictationTestEvent: Equatable, Sendable {
     /// The dictation key went down and a recording is starting.
     case pressed
+    /// The microphone is opening / switching modes, before usable sound has arrived.
+    case connecting(mic: String)
     /// The key came up.
     case released
-    /// The mic's first sound arrived, this long after the key went down.
+    /// The mic's first usable sound arrived, this long after the key went down.
     case listening(mic: String, ms: Int)
     /// The words were put in, this long after the key came up.
     case text(ms: Int)
@@ -20,6 +22,7 @@ public enum DictationTestEvent: Equatable, Sendable {
     var detail: [String: Any] {
         switch self {
         case .pressed: ["stage": "pressed"]
+        case let .connecting(mic): ["stage": "connecting", "mic": mic]
         case .released: ["stage": "released"]
         case let .listening(mic, ms): ["stage": "listening", "mic": mic, "ms": ms]
         case let .text(ms): ["stage": "text", "ms": ms]

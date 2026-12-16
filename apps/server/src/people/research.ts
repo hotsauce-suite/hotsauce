@@ -110,6 +110,26 @@ export async function buildBrief(
   return { facts, strategy, checkedAt: new Date().toISOString() }
 }
 
+/** Another check is running for this member, or too many run at once; nothing was spent. */
+export class ResearchBusyError extends Error {
+  constructor() {
+    super('Research busy')
+  }
+}
+/** The member's monthly assistant allowance is used up; nothing was spent. */
+export class ResearchAllowanceError extends Error {
+  constructor() {
+    super('Allowance reached')
+  }
+}
+
+/** The research service couldn't be reached or refused the request; nothing was spent. */
+export class ResearchUnavailableError extends Error {
+  constructor() {
+    super('Research unavailable')
+  }
+}
+
 export class MeetingResearch {
   readonly #cache = new Map<string, { expires: number; result: Promise<Brief> }>()
   readonly #active = new Set<string>()
@@ -124,17 +144,18 @@ export class MeetingResearch {
   }
 
   async profile(member: Principal, name: string, domain: string) {
-    if (!this.hasBudget || this.#active.has(member.userId) || this.#active.size >= 8)
-      throw new Error('Research unavailable')
+    if (!this.hasBudget) throw new ResearchAllowanceError()
+    if (this.#active.has(member.userId) || this.#active.size >= 8) throw new ResearchBusyError()
     this.#active.add(member.userId)
     try {
-      const blocks = await this.request(
-        member,
-        PROFILE,
-        JSON.stringify({ name, domain }),
-        true,
-        domain,
-      )
+      let blocks: Parameters<typeof profileFacts>[0]
+      try {
+        blocks = await this.request(member, PROFILE, JSON.stringify({ name, domain }), true, domain)
+      } catch (err) {
+        if (err instanceof ResearchAllowanceError) throw err
+        // No answer came back (outage, timeout, refusal), so no allowance was used.
+        throw new ResearchUnavailableError()
+      }
       if (blocks.some((b) => b.type === 'web_search_tool_result' && !Array.isArray(b.content)))
         throw new Error('Web search unavailable')
       return profileFacts(blocks, name, domain)
@@ -154,7 +175,7 @@ export class MeetingResearch {
 
     const used =
       this.store.usageOf(member.userId, new Date().toISOString().slice(0, 7))?.costUsd ?? 0
-    if (monthlyLimitUsd > 0 && used >= monthlyLimitUsd) throw new Error('Allowance reached')
+    if (monthlyLimitUsd > 0 && used >= monthlyLimitUsd) throw new ResearchAllowanceError()
     const message = await this.client.messages.create(
       {
         model,

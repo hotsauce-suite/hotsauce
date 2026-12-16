@@ -358,14 +358,17 @@ export class LiveMeeting {
   }
 
   /**
-   * Notes first (Stop must not lose the last few words), then stop on the server, which
-   * commits the note and transcript. On failure nothing is torn down (the ring keeps the
-   * audio), so Stop can be retried, even once the server says `stopped`.
+   * Releases the microphone and tab capture immediately so hardware is never held while waiting on
+   * the network, then flushes notes and already-captured audio to the server and commits the
+   * meeting. On failure the socket and ring stay intact so Stop can be retried without losing
+   * buffered audio.
    */
   async stop(opts: { keepAudio?: boolean } = {}): Promise<StopResult> {
     if (this.notesTimer) clearTimeout(this.notesTimer)
     this.notesTimer = null
     this.stopping = true
+    await this.releaseCapture()
+    this.patch({ capturing: false })
     let result: StopResult
     try {
       // Unsent notes go out now as a `notes` frame, as the debounce would have sent them.
@@ -378,7 +381,7 @@ export class LiveMeeting {
       const keepAudio = opts.keepAudio ?? this.keepAudio
       // Audio still queued, or being resent after a reconnect, must reach the server before it
       // saves; otherwise the meeting's last seconds are missing. If it can't get there, the first
-      // Stop says so and keeps everything; pressing Stop again saves without it.
+      // Stop says so and keeps the ring/socket; pressing Stop again saves without it.
       if (!(await this.socket.flushed(this.stopFlushMs)) && !this.stopWithoutUnsent) {
         this.stopWithoutUnsent = true
         throw new Error(unsentAudio())

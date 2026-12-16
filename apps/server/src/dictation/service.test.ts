@@ -227,6 +227,32 @@ describe('thin punctuation (P1-P3)', () => {
     await service.cleanText(MEMBER, { text: 'Sounds good, see you then.', mode: 'clean' })
     expect(llm.calls).toHaveLength(1)
   })
+
+  it('skips the model for plain text heard by the downloaded Mac speech model', async () => {
+    const plain = 'Can you send Dana the report before the review on Wednesday afternoon?'
+    expect(skipsCleanup(plain, 'en-US', 'mac-model')).toBe(true)
+    expect(skipsCleanup('Ship it on Tuesday, no wait, Wednesday.', 'en-US', 'mac-model')).toBe(
+      false,
+    )
+    expect(
+      skipsCleanup(
+        'I talked to the team yesterday we decided to move the launch to Friday',
+        'en-US',
+        'mac-model',
+      ),
+    ).toBe(false)
+
+    const { service, llm } = dictation('')
+    expect(
+      await service.cleanText(MEMBER, {
+        text: 'Sounds good, see you then.',
+        mode: 'clean',
+        appName: 'Slack',
+        source: 'mac-model',
+      }),
+    ).toMatchObject({ text: 'Sounds good, see you then', cleaned: false, ms: { llm: 0 } })
+    expect(llm.calls).toHaveLength(0)
+  })
 })
 
 describe('also heard as (H3, H4)', () => {

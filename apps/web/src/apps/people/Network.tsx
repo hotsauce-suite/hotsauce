@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { request } from '../../api/client'
-import { personUrl } from '../../api/people'
+import { HotsauceApiError, request } from '../../api/client'
+import { browserZone, personUrl } from '../../api/people'
 import { useAuthState } from '../../auth/AuthContext'
 import { meetingUrl } from '../../lib/paths'
 import { ProfileForm } from './Relationships'
@@ -49,7 +49,7 @@ export function Network({ searchId }: { searchId: string | null }) {
     setFailure(false)
     void request<{ contacts: Connection[]; limited: boolean }>('/api/people/network', {
       method: 'POST',
-      json: {},
+      json: { tz: browserZone() },
     })
       .then((d) => {
         if (current) setData(d)
@@ -70,10 +70,13 @@ export function Network({ searchId }: { searchId: string | null }) {
       if (!mounted.current || seq !== syncSeq.current) return
       setMail(result)
       setDraft(undefined)
-    } catch {
+    } catch (err) {
       if (!mounted.current || seq !== syncSeq.current) return
+      // A busy Gmail or our own per-minute limit means wait, not reconnect.
       setIssue(
-        'Could not sync Gmail. Check the Google connection or ask your admin to enable the Gmail API.',
+        err instanceof HotsauceApiError && err.code === 'rate_limited'
+          ? err.message
+          : 'Could not sync Gmail. Check the Google connection or ask your admin to enable the Gmail API.',
       )
     } finally {
       if (mounted.current && seq === syncSeq.current) setSyncing(false)
@@ -235,9 +238,9 @@ export function Network({ searchId }: { searchId: string | null }) {
             : 'Add recent contacts'}
         </summary>
         <p className="my-2">
-          Checks recipients and dates from up to 50 sent messages with a single To address. No
-          subjects or bodies. Results clear when you leave Network. Adding someone to your team
-          shares only the fields you confirm.
+          Checks recipients and dates from up to 50 sent messages with a single To address and no Cc
+          or Bcc. No subjects or bodies. Results clear when you leave Network. Adding someone to
+          your team shares only the fields you confirm.
         </p>
         <div className="flex gap-2">
           <button className={subtle} type="button" disabled={syncing} onClick={() => void sync()}>

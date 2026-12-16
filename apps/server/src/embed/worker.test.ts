@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Index } from '../index/db.js'
 import { FakeEmbedder } from './fake.js'
-import { EmbedWorker } from './worker.js'
+import { EmbedWorker, restFactorFor } from './worker.js'
 
 let index: Index
 let fake: FakeEmbedder
@@ -109,5 +109,33 @@ describe('EmbedWorker (R2)', () => {
     await worker.stop()
     await worker.kick()
     expect(fake.seen).toEqual([])
+  })
+})
+
+describe('EmbedWorker CPU budget', () => {
+  it('keeps the model to a small share of a one- or two-core machine', () => {
+    const share = (cpus: number) => 1 / (1 + restFactorFor(cpus))
+    expect(share(1)).toBeLessThanOrEqual(0.05)
+    expect(share(2)).toBeLessThanOrEqual(0.2)
+    expect(share(8)).toBe(0.5)
+  })
+
+  it('rests after each batch for the factor times the batch time', async () => {
+    const slow = new FakeEmbedder()
+    const run = slow.embedPassages.bind(slow)
+    slow.embedPassages = async (texts) => {
+      await new Promise((r) => setTimeout(r, 20))
+      return run(texts)
+    }
+    const budget = new EmbedWorker(index, slow, { batch: 1, restFactor: 5, retryMs: 60_000 })
+    index.upsertFiles('team', [
+      file('docs/a.md', '# A\n\nOne.\n'),
+      file('docs/b.md', '# B\n\nTwo.\n'),
+    ])
+    const started = Date.now()
+    await budget.kick()
+    // Two batches of about 20 ms, each followed by a rest of about 100 ms.
+    expect(Date.now() - started).toBeGreaterThanOrEqual(180)
+    await budget.stop(100)
   })
 })

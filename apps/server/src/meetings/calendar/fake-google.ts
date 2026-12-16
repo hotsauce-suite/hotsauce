@@ -129,6 +129,11 @@ export class FakeGoogle {
     this.put(email, { id, status: 'cancelled' }, found.calendarId)
   }
 
+  /** Share another calendar with the member, such as a colleague's. */
+  addCalendar(email: string, calendarId: string, name: string): void {
+    this.member(email).calendars.set(calendarId, { name, primary: false, events: new Map() })
+  }
+
   /** Stop sharing a calendar with the member: its requests answer 404. */
   removeCalendar(email: string, calendarId: string): void {
     this.member(email).calendars.delete(calendarId)

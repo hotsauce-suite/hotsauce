@@ -7,15 +7,29 @@ import Foundation
 /// (docs/PLAN-offline-speech-model.md R4, R5), through FluidAudio. The audio never leaves the Mac.
 /// The models load once and stay loaded (about 80 MB).
 actor CohereSpeech {
+    enum LoadState: Equatable, Sendable {
+        case idle
+        case loading
+        case ready
+        case failed(String)
+    }
+
     static let shared = CohereSpeech()
 
     private var loaded: (folder: URL, models: CoherePipeline.LoadedModels)?
     private var loading: Task<CoherePipeline.LoadedModels, Error>?
+    private(set) var loadState: LoadState = .idle
     private let pipeline = CoherePipeline()
 
     /// Loads the model ahead of the first dictation, so that one isn't slow.
     func warm(_ folder: URL) async {
-        _ = try? await models(folder)
+        do {
+            _ = try await models(folder)
+        } catch is CancellationError {
+            // Unloaded mid-warm (e.g. Remove).
+        } catch {
+            NSLog("Hotsauce: failed to warm offline model (%@)", String(describing: error))
+        }
     }
 
     /// Whether the model is loaded for `folder`: a dictation never waits for a cold load (which
@@ -29,6 +43,7 @@ actor CohereSpeech {
         generation += 1
         loaded = nil
         loading = nil
+        loadState = .idle
     }
 
     private var generation = 0
@@ -60,6 +75,7 @@ actor CohereSpeech {
     private func models(_ folder: URL) async throws -> CoherePipeline.LoadedModels {
         if let loaded, loaded.folder == folder { return loaded.models }
         if let loading { return try await loading.value }
+        loadState = .loading
         let task = Task {
             try await CoherePipeline.loadModels(
                 encoderDir: folder, decoderDir: folder, vocabDir: folder,
@@ -74,12 +90,16 @@ actor CohereSpeech {
         do {
             models = try await task.value
         } catch {
-            if generation == started { loading = nil }
+            if generation == started {
+                loading = nil
+                loadState = .failed(error.localizedDescription)
+            }
             throw error
         }
         guard generation == started else { throw CancellationError() }
         loading = nil
         loaded = (folder, models)
+        loadState = .ready
         return models
     }
 }

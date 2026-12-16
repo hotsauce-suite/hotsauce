@@ -62,17 +62,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
     }
 
-    /// Loads the downloaded offline model a little after launch, and as soon as a download ends,
+    /// Loads the downloaded offline model shortly after launch, and as soon as a download ends,
     /// so the first offline dictation isn't the slow one (docs/PLAN-offline-speech-model.md).
     private func warmOfflineModel() {
         let store = SpeechModelStore.shared
         store.onChange = { state in
             guard state == .installed, let folder = store.installedFolder else { return }
-            Task.detached(priority: .utility) { await CohereSpeech.shared.warm(folder) }
+            Task.detached(priority: .userInitiated) { await CohereSpeech.shared.warm(folder) }
         }
         guard let folder = store.installedFolder else { return }
-        Task.detached(priority: .utility) {
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
+        Task.detached(priority: .userInitiated) {
+            try? await Task.sleep(nanoseconds: 500_000_000)
             await CohereSpeech.shared.warm(folder)
         }
     }
@@ -368,16 +368,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     // Only one this Mac has now; anything else keeps the choice as it was.
                     if uid == nil || AudioInputs.all().contains(where: { $0.id == uid }) {
                         self.settings.microphoneUID = uid
-                        // A mic kept ready is the old one: let it go now, not in 3 minutes.
-                        self.controller.letMicGo()
                     }
                 case let .quietAudio(choice): self.settings.quietAudio = choice
                 case let .mouseButton(button):
                     MouseButton.save(button)
                     self.monitor.mouseButton = button
-                case let .keepMicReady(on):
-                    WarmMic.set(on)
-                    if !on { self.controller.letMicGo() }
+                case .keepMicReady:
+                    WarmMic.set(false)
                 case let .needsYouCount(on):
                     self.settings.needsYouCount = on
                     self.needsYou.apply()
@@ -452,7 +449,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
             snapshot.screenshots = self.screenshots.settingsSnapshot
             snapshot.quietAudio = self.settings.quietAudio
-            snapshot.keepMicReady = WarmMic.isOn()
             snapshot.mouseButton = MouseButton.saved()
             snapshot.needsYouCount = self.settings.needsYouCount
             done(snapshot)

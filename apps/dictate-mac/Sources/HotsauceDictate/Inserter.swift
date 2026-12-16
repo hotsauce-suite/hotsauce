@@ -16,17 +16,27 @@ enum Inserter {
     /// Marks the events Hotsauce Dictate posts, so its own key tap ignores them.
     static let syntheticMarker: Int64 = 0x4844_4354 // "HDCT"
 
+    /// Reads the text around the cursor off the main thread so it can run concurrently while speech
+    /// recognition and cleanup finish (hiding up to `TextAround.budget` of AX IPC latency).
+    static func readAround(pid: pid_t?) async -> TextAround.Around? {
+        guard let pid else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            guard AXIsProcessTrusted() else { return nil }
+            return TextAround.read(pid: pid)
+        }.value
+    }
+
+    /// Fits `text` using a previously read cursor context.
+    static func fit(_ text: String, around: TextAround.Around?) -> String {
+        SmartSpacing.fit(text, before: around?.before, after: around?.after, keep: SmartSpacing.keptWords())
+    }
+
     /// A new dictation fitted to the text around the cursor (SmartSpacing, docs/PLAN-dictate-polish.md
     /// R1). The Accessibility reads can take up to `TextAround.budget`, so they run off the main
     /// thread: the hotkey and the pill never wait on them. Without permission, the text as heard.
     static func fitted(_ text: String, pid: pid_t?) async -> String {
-        guard let pid else { return text }
-        // Detached, so it runs off the main actor whatever the caller's isolation.
-        return await Task.detached(priority: .userInitiated) {
-            guard AXIsProcessTrusted() else { return text }
-            let around = TextAround.read(pid: pid)
-            return SmartSpacing.fit(text, before: around?.before, after: around?.after, keep: SmartSpacing.keptWords())
-        }.value
+        let around = await readAround(pid: pid)
+        return fit(text, around: around)
     }
 
     /// Pasting from the history puts the text in as it was kept; a new dictation is `fitted` first.
