@@ -154,16 +154,15 @@ export class CalendarSync {
           await this.#syncCalendar(principal, calendarId)
         } catch (err) {
           // Primary failing is the member's failure. Another calendar failing doesn't stop the
-          // rest; one Google no longer lets them read is dropped from their choices.
+          // rest; one Google won't let them read stays chosen and says why in Settings.
           if (calendarId === PRIMARY) throw err
           if (
             err instanceof HotsauceError &&
             (err.code === 'forbidden' || err.code === 'not_found')
           ) {
-            this.#cache.dropCalendar(userId, calendarId)
-            this.#log(
-              `google calendar for ${principal.email}: dropped ${calendarId} (${err.message})`,
-            )
+            const problem = unreadable(principal.email, err.code)
+            this.#cache.markUnreadable(userId, calendarId, problem)
+            this.#logOnce(principal, `${calendarId}: ${err.message}`)
           } else {
             this.#logOnce(principal, `${calendarId}: ${err instanceof Error ? err.message : err}`)
           }
@@ -228,7 +227,8 @@ export class CalendarSync {
     const events = items
       .map((item) => classifyGoogleEvent(item, addresses))
       .filter((e): e is CalendarEvent => e !== null)
-    this.#cache.replaceEvents(userId, calendarId, events, nextSyncToken, now)
+    const hidden = addresses ? hiddenUpcoming(items, addresses, now) : 0
+    this.#cache.replaceEvents(userId, calendarId, events, nextSyncToken, now, hidden)
   }
 
   /** Every page of one list request. */
@@ -247,6 +247,35 @@ export class CalendarSync {
     }
     throw new HotsauceError('host_error', 'Google Calendar returned too many pages')
   }
+}
+
+/** What Settings says under a chosen calendar Google won't let the member read. */
+export function unreadable(email: string, code: 'forbidden' | 'not_found'): string {
+  return code === 'not_found'
+    ? `Google can't find this calendar for ${email} any more. It may have been deleted, or its owner stopped sharing it. Ask them to share it with ${email} again, or untick it.`
+    : `Google won't let ${email} read this calendar. Ask its owner to share it with ${email} and allow "See all event details", or untick it.`
+}
+
+/**
+ * Upcoming meetings on an invited-only calendar that the member has nothing to do with (not a
+ * guest, organizer or creator): the ones Settings offers to show with All meetings.
+ */
+export function hiddenUpcoming(
+  items: GoogleEvent[],
+  addresses: readonly string[],
+  now: number,
+): number {
+  const me = new Set(addresses.map((a) => a.toLowerCase()))
+  const has = (email: string | undefined) => me.has(email?.toLowerCase() ?? '')
+  return items.filter((item) => {
+    const event = classifyGoogleEvent(item)
+    if (!event || Date.parse(event.end) <= now) return false
+    return !(
+      has(item.organizer?.email) ||
+      has(item.creator?.email) ||
+      item.attendees?.some((a) => has(a.email))
+    )
+  }).length
 }
 
 /** An incremental page's items as cache changes: kept events upserted, the rest removed. */

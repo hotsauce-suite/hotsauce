@@ -273,16 +273,84 @@ describe('CalendarSync and CachedCalendar', () => {
     expect(got).not.toContain('not-invited')
   })
 
-  it('drops an extra calendar Google no longer shares, and keeps syncing the rest', async () => {
+  it('counts meetings the member created on another calendar as theirs (X1)', async () => {
     await ids()
     cache.setCalendars(ALICE.userId, [FAKE_TEAM_CALENDAR])
+    // A meeting put on one's own second calendar names the calendar as organizer, not the member.
+    google.put(
+      ALICE.email,
+      meeting('made-there', now + HOUR, {
+        attendees: [],
+        organizer: { email: FAKE_TEAM_CALENDAR },
+        creator: { email: ALICE.email },
+      }),
+      FAKE_TEAM_CALENDAR,
+    )
+    google.put(
+      ALICE.email,
+      meeting('made-by-sam', now + 2 * HOUR, {
+        attendees: [],
+        organizer: { email: FAKE_TEAM_CALENDAR },
+        creator: { email: 'sam@example.test' },
+      }),
+      FAKE_TEAM_CALENDAR,
+    )
     await sync.sync(ALICE)
-    google.removeCalendar(ALICE.email, FAKE_TEAM_CALENDAR)
+    expect(await ids()).toContain('made-there')
+    expect(await ids()).not.toContain('made-by-sam')
+  })
+
+  it('counts the meetings an invited-only calendar leaves out at its full sync (X5)', async () => {
+    await ids()
+    cache.setCalendars(ALICE.userId, [FAKE_TEAM_CALENDAR])
+    const other = { attendees: [{ email: 'sam@example.test' }, { email: 'x@y.com' }] }
+    google.put(ALICE.email, meeting('not-mine-1', now + HOUR, other), FAKE_TEAM_CALENDAR)
+    google.put(ALICE.email, meeting('not-mine-2', now + 2 * HOUR, other), FAKE_TEAM_CALENDAR)
+    google.put(ALICE.email, meeting('mine', now + 3 * HOUR), FAKE_TEAM_CALENDAR)
+    await sync.sync(ALICE)
+    const before = cache.calendarHealth(ALICE.userId).get(FAKE_TEAM_CALENDAR)
+    expect(before?.problem).toBeNull()
+    // Only upcoming ones count: the seeded team standup is in the past.
+    expect(before?.hidden).toBe(2)
+
+    cache.setCalendars(ALICE.userId, [FAKE_TEAM_CALENDAR], [FAKE_TEAM_CALENDAR])
+    await sync.sync(ALICE)
+    expect(cache.calendarHealth(ALICE.userId).get(FAKE_TEAM_CALENDAR)?.hidden).toBe(0)
+    expect(await ids()).toEqual(expect.arrayContaining(['not-mine-1', 'not-mine-2', 'mine']))
+  })
+
+  it('keeps an unreadable calendar chosen with a problem, and keeps syncing the rest (X2)', async () => {
+    await ids()
+    cache.setCalendars(ALICE.userId, [FAKE_TEAM_CALENDAR], [FAKE_TEAM_CALENDAR])
+    await sync.sync(ALICE)
+    expect(await ids(ALICE, window(now - 2 * DAY, now + DAY))).toContain('fake-team-standup')
+
+    google.refuseCalendar(ALICE.email, FAKE_TEAM_CALENDAR, 403)
     google.put(ALICE.email, meeting('primary-new', now + HOUR))
     await sync.sync(ALICE)
-    expect(cache.calendars(ALICE.userId)).toEqual(['primary'])
-    expect(await ids()).toContain('primary-new')
+    expect(cache.calendars(ALICE.userId)).toEqual(['primary', FAKE_TEAM_CALENDAR])
+    const got = await ids(ALICE, window(now - 2 * DAY, now + DAY))
+    expect(got).toContain('primary-new')
+    expect(got).not.toContain('fake-team-standup')
     expect(cache.status(ALICE.userId).error).toBeNull()
+    expect(cache.calendarHealth(ALICE.userId).get(FAKE_TEAM_CALENDAR)?.problem).toMatch(
+      /alice@example\.test.*share/i,
+    )
+
+    google.refuseCalendar(ALICE.email, FAKE_TEAM_CALENDAR, null)
+    await sync.sync(ALICE)
+    expect(cache.calendarHealth(ALICE.userId).get(FAKE_TEAM_CALENDAR)?.problem).toBeNull()
+    expect(await ids(ALICE, window(now - 2 * DAY, now + DAY))).toContain('fake-team-standup')
+
+    google.removeCalendar(ALICE.email, FAKE_TEAM_CALENDAR)
+    await sync.sync(ALICE)
+    expect(cache.calendars(ALICE.userId)).toEqual(['primary', FAKE_TEAM_CALENDAR])
+    expect(cache.calendarHealth(ALICE.userId).get(FAKE_TEAM_CALENDAR)?.problem).toMatch(
+      /can.t find/i,
+    )
+    // Unticking it forgets the problem with the rest of its state.
+    cache.setCalendars(ALICE.userId, [])
+    expect(cache.calendarHealth(ALICE.userId).has(FAKE_TEAM_CALENDAR)).toBe(false)
   })
 
   it('removes a whole series’ instances when the series itself is removed', async () => {

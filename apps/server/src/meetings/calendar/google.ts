@@ -105,6 +105,7 @@ export const GoogleEvent = z.looseObject({
   hangoutLink: z.string().optional(),
   recurringEventId: z.string().optional(),
   organizer: z.looseObject({ email: z.string().optional() }).optional(),
+  creator: z.looseObject({ email: z.string().optional() }).optional(),
   start: When.optional(),
   end: When.optional(),
   attendees: z
@@ -142,6 +143,7 @@ const GoogleCalendarList = z.looseObject({
         summary: z.string().optional(),
         summaryOverride: z.string().optional(),
         primary: z.boolean().optional(),
+        accessRole: z.string().optional(),
         backgroundColor: z.string().optional(),
       }),
     )
@@ -153,8 +155,9 @@ const GoogleCalendarList = z.looseObject({
  * One item of Google's events list as a CalendarEvent, or null when it isn't a meeting to keep:
  * cancelled, all-day (holidays, out-of-office) and declined events. Rooms aren't attendees.
  * On a calendar that isn't the member's own, `self` is that calendar's owner, so `forMember`
- * names the member: an event counts only when they organize it or are invited and haven't
- * declined.
+ * names the member: an event counts only when they organize or created it, or are invited and
+ * haven't declined. (A meeting put on one's own second calendar names that calendar as organizer
+ * and the member only as creator.)
  */
 export function classifyGoogleEvent(
   item: GoogleEvent,
@@ -169,7 +172,9 @@ export function classifyGoogleEvent(
       (typeof forMember === 'string' ? [forMember] : forMember).map((e) => e.toLowerCase()),
     )
     const mine = item.attendees?.find((a) => me.has(a.email?.toLowerCase() ?? ''))
-    const organizes = me.has(item.organizer?.email?.toLowerCase() ?? '')
+    const organizes =
+      me.has(item.organizer?.email?.toLowerCase() ?? '') ||
+      me.has(item.creator?.email?.toLowerCase() ?? '')
     if (mine ? mine.responseStatus === 'declined' : !organizes) return null
   } else if (item.attendees?.some((a) => a.self && a.responseStatus === 'declined')) {
     return null
@@ -212,6 +217,8 @@ export interface GoogleCalendarInfo {
   name: string
   primary: boolean
   color?: string
+  /** Shared as "See only free/busy": its meetings can't be read. */
+  freeBusyOnly?: boolean
 }
 
 /** Google said the sync token is no longer valid (HTTP 410): sync in full again. */
@@ -277,7 +284,8 @@ export class GoogleCalendarHttp implements GoogleCalendarApi {
     let pageToken: string | undefined
     do {
       const url = new URL(`${API}/users/me/calendarList`)
-      url.searchParams.set('minAccessRole', 'reader')
+      // Free/busy-only calendars too, so Settings can say why they can't be chosen.
+      url.searchParams.set('minAccessRole', 'freeBusyReader')
       if (pageToken) url.searchParams.set('pageToken', pageToken)
       const page = GoogleCalendarList.parse(await this.#get(principal, url))
       for (const c of page.items) {
@@ -287,6 +295,7 @@ export class GoogleCalendarHttp implements GoogleCalendarApi {
           primary: c.primary === true,
         }
         if (c.backgroundColor) info.color = c.backgroundColor
+        if (c.accessRole === 'freeBusyReader') info.freeBusyOnly = true
         calendars.push(info)
       }
       pageToken = page.nextPageToken

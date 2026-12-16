@@ -25,6 +25,10 @@ interface FakeCalendarData {
   name: string
   primary: boolean
   events: Map<string, Stored>
+  /** Google's accessRole for the member: owner, writer, reader or freeBusyReader. */
+  accessRole?: string
+  /** Answer this calendar's event requests with this HTTP status instead (403, 404…). */
+  refusal?: number
 }
 
 interface Member {
@@ -130,8 +134,21 @@ export class FakeGoogle {
   }
 
   /** Share another calendar with the member, such as a colleague's. */
-  addCalendar(email: string, calendarId: string, name: string): void {
-    this.member(email).calendars.set(calendarId, { name, primary: false, events: new Map() })
+  addCalendar(email: string, calendarId: string, name: string, accessRole = 'reader'): void {
+    this.member(email).calendars.set(calendarId, {
+      name,
+      primary: false,
+      events: new Map(),
+      accessRole,
+    })
+  }
+
+  /** Answer one calendar's event requests with `status` (it stays listed) until `null`. */
+  refuseCalendar(email: string, calendarId: string, status: number | null): void {
+    const calendar = this.member(email).calendars.get(calendarId)
+    if (!calendar) throw new Error(`no calendar ${calendarId}`)
+    if (status === null) delete calendar.refusal
+    else calendar.refusal = status
   }
 
   /** Stop sharing a calendar with the member: its requests answer 404. */
@@ -183,12 +200,16 @@ export class FakeGoogle {
     if (method === 'POST' && path === '/freeBusy') return this.#freeBusy(email, body)
     if (path === '/users/me/calendarList') {
       this.requests.push(`${email} list`)
+      const freeBusyToo = url.searchParams.get('minAccessRole') === 'freeBusyReader'
       return Response.json({
-        items: [...this.member(email).calendars].map(([id, c]) => ({
-          id: c.primary ? email : id,
-          summary: c.name,
-          ...(c.primary ? { primary: true } : {}),
-        })),
+        items: [...this.member(email).calendars]
+          .filter(([, c]) => freeBusyToo || c.accessRole !== 'freeBusyReader')
+          .map(([id, c]) => ({
+            id: c.primary ? email : id,
+            summary: c.name,
+            accessRole: c.primary ? 'owner' : (c.accessRole ?? 'reader'),
+            ...(c.primary ? { primary: true } : {}),
+          })),
       })
     }
     const match = /^\/calendars\/([^/]+)\/events$/.exec(path)
@@ -196,6 +217,19 @@ export class FakeGoogle {
     const id = decodeURIComponent(match[1])
     const calendar = this.member(email).calendars.get(id === email ? 'primary' : id)
     if (!calendar) return Response.json({ error: { code: 404 } }, { status: 404 })
+    const refused = calendar.refusal ?? (calendar.accessRole === 'freeBusyReader' ? 403 : null)
+    if (refused) {
+      this.requests.push(`${email} ${id} refused ${refused}`)
+      return Response.json(
+        {
+          error: {
+            code: refused,
+            errors: [{ reason: refused === 404 ? 'notFound' : 'forbidden' }],
+          },
+        },
+        { status: refused },
+      )
+    }
     if (method === 'POST') return this.#insert(email, id, calendar, url.searchParams, body)
     return this.#events(email, id, calendar, url.searchParams)
   }
