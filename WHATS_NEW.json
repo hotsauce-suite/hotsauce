@@ -1,6 +1,39 @@
 {
   "releases": [
     {
+      "version": "0.113.4",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "People: when Gmail is busy, Network says to try again in a few minutes instead of asking you to reconnect."
+        },
+        {
+          "text": "People: an all-day meeting dated tomorrow no longer counts as already happened late in the day."
+        },
+        {
+          "text": "People: older contacts whose saved profile had a tab or line break in a field show again."
+        },
+        {
+          "text": "People: Gmail sync no longer counts mail you sent with Bcc, and Bcc'd people never become contacts."
+        },
+        {
+          "text": "People: web research that fails waits a day before trying that person again, and says when another check is already running."
+        },
+        {
+          "text": "Invitations: a see-through photo no longer turns black when the browser has to fall back to JPEG."
+        },
+        {
+          "text": "Settings: a teammate's calendar no longer offers \"All meetings on this calendar\"."
+        },
+        {
+          "text": "History: a \"Via\" line typed in a change's note stays visible; only the tool tag Hotsauce adds is hidden."
+        },
+        {
+          "text": "IPhone app: the Voice note Home Screen shortcut no longer gets lost when the app is just starting."
+        }
+      ]
+    },
+    {
       "version": "0.113.3",
       "date": "2026-12-16",
       "notes": [
