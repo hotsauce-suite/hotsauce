@@ -4,7 +4,12 @@ import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type WebSocket, WebSocketServer } from 'ws'
 import { HotsauceError } from '../../errors.js'
-import { DeepgramTranscriber, listenUrl, segmentsFromMessage } from './deepgram.js'
+import {
+  DeepgramTranscriber,
+  DICTATION_FINISH_TIMEOUT_MS,
+  listenUrl,
+  segmentsFromMessage,
+} from './deepgram.js'
 import type { TranscriptSegment } from './types.js'
 
 const STREAM: unknown[] = JSON.parse(
@@ -198,6 +203,8 @@ class FakeDeepgram {
   reply: unknown[] = STREAM.slice(0, 3)
   /** What to send back on CloseStream, before closing. */
   flush: unknown[] = STREAM.slice(5)
+  /** False: CloseStream is answered but the connection is never closed (a stalled Deepgram). */
+  closeOnFlush = true
 
   private constructor(server: WebSocketServer) {
     this.server = server
@@ -215,7 +222,7 @@ class FakeDeepgram {
         this.control.push(text)
         if (JSON.parse(text).type === 'CloseStream') {
           for (const m of this.flush) ws.send(JSON.stringify(m))
-          ws.close(1000)
+          if (this.closeOnFlush) ws.close(1000)
         }
       })
     })
@@ -339,6 +346,27 @@ describe('DeepgramTranscriber against a fake server', () => {
     await finished.finish()
     expect(finishErrors).toEqual([])
   })
+
+  // docs/PLAN-dictate-stalled-server.md, S4.
+  it('a dictation whose flush never closes finishes within 3 s, keeping the words flushed', async () => {
+    fake = await FakeDeepgram.start()
+    fake.closeOnFlush = false
+    const log = vi.fn()
+    const transcriber = new DeepgramTranscriber({ apiKey: 'k', url: fake.url, log })
+    const session = await transcriber.start({ sessionId: 's-stall', failOnDrop: true })
+    const errors: Error[] = []
+    session.on('error', (err) => errors.push(err))
+    session.sendAudio('me', FRAME)
+    await vi.waitFor(() => expect(fake?.audio[0]).toBe(3_200))
+    const started = performance.now()
+    await session.finish()
+    const took = performance.now() - started
+    expect(took).toBeGreaterThanOrEqual(DICTATION_FINISH_TIMEOUT_MS - 50)
+    expect(took).toBeLessThan(DICTATION_FINISH_TIMEOUT_MS + 1_000)
+    expect(DICTATION_FINISH_TIMEOUT_MS).toBeLessThanOrEqual(3_000)
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('no close after flush'))
+    expect(errors).toEqual([])
+  }, 8_000)
 
   it('on finish, sends audio queued while waiting to reconnect before flushing', async () => {
     fake = await FakeDeepgram.start()

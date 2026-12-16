@@ -198,6 +198,17 @@ export interface DictateRequest {
   language?: string | undefined
 }
 
+/**
+ * How long a streamed dictation's cleanup may take after key-up before the words go back as
+ * heard (docs/PLAN-dictate-stalled-server.md, S5): the Mac waits 6 s plus a tenth of the
+ * recording (10 s to 25 s, `SpeechRouting.finishTimeout`), and Deepgram's flush may take 3 s of
+ * that, so the cleanup gets what is left, less a second for the network.
+ */
+export function streamCleanupBudgetMs(audioMs: number): number {
+  const macWaitMs = Math.max(10_000, Math.min(25_000, 6_000 + audioMs / 10))
+  return macWaitMs - 3_000 - 1_000
+}
+
 /** What the cleanup needs to know about where the text is going. */
 /** `voice`: write the spoken points out in the member's voice (docs/PLAN-write-it-out.md R8). */
 export type DictationMode = 'clean' | 'literal' | 'voice'
@@ -211,8 +222,9 @@ export type VoiceWriter = (
 ) => Promise<string>
 
 /**
- * How long a Write it out dictation waits for the writer. The Mac's stream gives up 25 s after
- * key-up, so a writer that is merely slow gets the words as heard, not a second model call.
+ * How long a Write it out dictation waits for the writer. The Mac's stream gives up 20 s or more
+ * after key-up (docs/PLAN-dictate-stalled-server.md, S1), so a writer that is merely slow gets the
+ * words as heard, not a second model call.
  */
 export const VOICE_TIMEOUT_MS = 12_000
 
@@ -500,6 +512,8 @@ export class Dictation {
       via: 'upload' | 'stream' | 'text'
     },
     speculation?: Speculation | null,
+    /** At most this long for the cleanup, then the words as heard (S5). */
+    budgetMs?: number,
   ): Promise<DictateResult> {
     const raw = heard.transcript.trim()
     const style = styleForApp(
@@ -514,11 +528,11 @@ export class Dictation {
       cleanup = { text: raw, cleaned: false, skipped: true }
     } else if (mode === 'voice') {
       cleanup = await this.#voice(principal, raw, heard, style)
-    } else if (speculation && speculation.transcript === raw) {
-      speculated = true
-      cleanup = await speculation.result
     } else {
-      cleanup = await this.#clean(principal, raw, heard)
+      speculated = speculation?.transcript === raw
+      const pending =
+        speculated && speculation ? speculation.result : this.#clean(principal, raw, heard)
+      cleanup = budgetMs === undefined ? await pending : await this.#within(pending, raw, budgetMs)
     }
     // What the member waited for: with a speculation, only what was left of it after key-up.
     const llmMs = cleanup.skipped ? 0 : Math.round(performance.now() - llmStart)
@@ -542,6 +556,26 @@ export class Dictation {
       `dictation ${JSON.stringify({ audioMs: result.durationMs, bytes: heard.bytes, asrMs: result.ms.asr, llmMs, words: wordCount(raw), cleaned: result.cleaned, skipped: cleanup.skipped, speculated, mode, style, via: heard.via })}`,
     )
     return result
+  }
+
+  /** The cleanup if it is back within `budgetMs`; otherwise the words as heard (S5). */
+  async #within(
+    pending: Promise<{ text: string; cleaned: boolean; skipped: boolean }>,
+    raw: string,
+    budgetMs: number,
+  ): Promise<{ text: string; cleaned: boolean; skipped: boolean }> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = Symbol('late')
+    const answer = await Promise.race([
+      pending,
+      new Promise<typeof late>((resolve) => {
+        timer = setTimeout(() => resolve(late), budgetMs)
+      }),
+    ]).finally(() => clearTimeout(timer))
+    if (answer !== late) return answer
+    // The cleanup never fails (cleanTranscript), so nothing is left unhandled.
+    this.#log('dictation: cleanup ran past the stream budget; sending the words as heard')
+    return { text: raw, cleaned: false, skipped: false }
   }
 
   /** Spoken points written out in the member's voice; the cleanup when that fails (R8). */

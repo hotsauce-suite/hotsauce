@@ -526,6 +526,19 @@ final class DictationController {
         inFlight = Task { @MainActor [weak self] in
             do {
                 let streamed = await stream?.finish()
+                // A server that said "ready" and then ran out of time is stalled: the Mac writes
+                // it up rather than send the whole recording to it again (S2). If the Mac can't,
+                // the upload is still tried.
+                if streamed == nil, let stream,
+                   SpeechRouting.afterStream(wasReady: stream.wasReady, timedOut: stream.timedOut) == .onDevice {
+                    self?.serverFailedAt = Date()
+                    self?.logger.info("dictation stream ran out of time; writing it up on this Mac")
+                    let uploader = client
+                    await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, afterServer: true) { [weak self] in
+                        await self?.upload(request, client: uploader, sentAt: sentAt, to: target, samples: samples, dictation: dictation)
+                    }
+                    return
+                }
                 let result: DictationResult
                 if let streamed {
                     result = streamed
@@ -575,16 +588,34 @@ final class DictationController {
         }
     }
 
+    /// The recording sent to the server whole, after a stalled stream the Mac couldn't write up
+    /// itself (S2): the usual upload, its answer pasted, or the failure kept for Retry.
+    private func upload(_ request: DictationRequest, client: DictationClient, sentAt: Date, to target: NSRunningApplication?, samples: [Int16], dictation: Int) async {
+        var client = client
+        client.timeout = SpeechRouting.uploadTimeout(streamReady: true)
+        do {
+            let result = try await client.transcribe(request)
+            serverFailedAt = nil
+            let timings = record(result, sentAt: sentAt, answeredAt: Date())
+            deliver(result, request: request, timings: timings, to: target, dictation: dictation)
+        } catch {
+            fail(error as? DictationError ?? .network(error.localizedDescription), request: request, target: target, samples: samples)
+        }
+    }
+
     /// The Mac's own speech recognition (A2.6 to A2.9). If it can't write it up either, the
     /// recording is kept for Retry, which sends it to the server once the connection is back
     /// (or, for a member on "On this Mac only", tries the Mac again).
     /// `tidy`: the member chose "On this Mac only", so the text (never the audio) goes to the
     /// server to be tidied; if that fails, the text is pasted as heard.
-    private func writeUpOnDevice(_ samples: [Int16], request: DictationRequest, to target: NSRunningApplication?, dictation: Int, afterServer: Bool = false, tidy: Bool = false) async {
+    /// `orElse`: what to do instead when the Mac can't write it up (S2's upload), in place of
+    /// keeping it for Retry.
+    private func writeUpOnDevice(_ samples: [Int16], request: DictationRequest, to target: NSRunningApplication?, dictation: Int, afterServer: Bool = false, tidy: Bool = false, orElse: (@MainActor () async -> Void)? = nil) async {
         let started = Date()
         do {
             let text = try await OnDeviceSpeech.transcribe(samples)
             if afterServer, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if let orElse { return await orElse() }
                 // The server might have heard what this Mac didn't: keep it for Retry.
                 inFlight = nil
                 slowTimer?.invalidate()
@@ -620,6 +651,7 @@ final class DictationController {
             let timings = ["audioMs": samples.count / 16, "onDeviceMs": heardMs, "serverLlmMs": result.ms.llm, "keyUpToTextMs": ms(keyUpAt)]
             deliver(result, request: request, timings: timings, to: target, dictation: dictation, onDevice: true)
         } catch {
+            if let orElse { return await orElse() }
             inFlight = nil
             slowTimer?.invalidate()
             glow.finish()

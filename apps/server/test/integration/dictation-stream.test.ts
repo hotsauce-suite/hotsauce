@@ -140,6 +140,49 @@ describe('/ws/dictation', () => {
     expect(logged).toContain('"speculated":true')
   })
 
+  // docs/PLAN-dictate-stalled-server.md, S5: a stalled cleanup costs the budget, not the Mac's wait.
+  it('sends the words as heard when the cleanup runs past its budget after key-up', async () => {
+    const stalled = new FakeLLM(() => new Promise<string>(() => {}))
+    const local = createServices(
+      loadConfig({
+        NODE_ENV: 'test',
+        AUTH_MODE: 'dev',
+        HOST_KIND: 'local',
+        DATA_DIR: join(root, 'data3'),
+        LOCAL_HOST_DIR: join(root, 'remotes3'),
+        ALLOWED_EMAIL_DOMAINS: 'example.test',
+      }),
+      { llm: stalled, transcriber: new FakeTranscriber() },
+    )
+    const sockets = new DictationSocketServer({
+      dictation: local.dictation,
+      auth: local.auth,
+      transcriber: new FakeTranscriber(),
+      cleanupBudgetMs: 150,
+    })
+    const t = local.dictation.store.createDevice(
+      { userId: `dev:${ALICE}`, email: ALICE },
+      'Mac',
+    ).token
+    const sent: string[] = []
+    const started = performance.now()
+    await new Promise<void>((resolve) => {
+      const handlers = sockets.connect({ send: (d) => sent.push(d), close: () => resolve() })
+      handlers.text(JSON.stringify({ type: 'start', token: t }))
+      // 15 s of speech: 45 words, so it goes to the model, which never answers.
+      for (const frame of frames(15_000)) handlers.binary(frame)
+      handlers.text(JSON.stringify({ type: 'finish' }))
+    })
+    expect(performance.now() - started).toBeLessThan(2_000)
+    const result = JSON.parse(sent.at(-1) ?? '{}')
+    expect(result).toMatchObject({ type: 'result', cleaned: false })
+    expect(result.text).toBe(result.raw)
+    expect(result.raw).toContain('me segment 15')
+    expect(stalled.calls.length).toBeGreaterThanOrEqual(1)
+    local.index.close()
+    local.dictation.store.close()
+  })
+
   it('speculates at most four times, one at a time, however many pauses', async () => {
     const slow = new FakeLLM(async () => {
       await new Promise((resolve) => setTimeout(resolve, 40))

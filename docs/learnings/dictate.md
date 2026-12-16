@@ -177,3 +177,17 @@
 - **React's development double mount** runs effect cleanups once: a `gone` ref set in a cleanup
   must be set back in the effect, or the dev server (not tests, not production) silently stops
   after the mic opens. The real-browser check against `VITE_MOCK_API=1 vite` caught it.
+
+## A slow server, not a dead one (Dec 16 2026, docs/PLAN-dictate-stalled-server.md)
+
+- **"Slow connection, still writing it up" for ~30 s was 25 s + a re-upload.** The Mac waited its
+  full stream timeout, then sent the whole recording to the same slow server. Offline handling
+  (A2) only covered a server that never said "ready"; a ready-then-stalled server needs its own
+  path: write it up on the Mac.
+- **Keep the server's worst case inside the client's wait.** Deepgram flush (10 s) + cleanup
+  timeout (15 s) equalled the Mac's 25 s, so any one slow dependency used it all. Budget the
+  server from the client's deadline backwards (`streamCleanupBudgetMs`).
+- **Timings in the log answer this fast.** `fly logs -a <app> --no-tail | grep 'dictation {'`
+  gives asrMs/llmMs per dictation; an asrMs far above the audio length on a stream means the
+  process itself was slow (on Dec 16: shared-cpu-1x throttled by Search by meaning indexing),
+  not Deepgram.

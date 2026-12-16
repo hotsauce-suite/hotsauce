@@ -12,15 +12,24 @@ final class DictationStream: @unchecked Sendable {
     private var ready = false
     /// Which deadline is current: a late "ready" replaces the short one with the full one.
     private var deadline = 0
+    /// The deadline passed with no answer (on `queue`): a server that's stalled, not one that
+    /// failed (docs/PLAN-dictate-stalled-server.md, S2).
+    private var ranOutOfTime = false
+    /// Audio sent so far, in samples (on `queue`): a longer dictation gets a longer wait (S1).
+    private var samplesSent = 0
+    private let mode: DictationMode
 
     /// Whether the server ever said "ready" (A2.3: a stream that didn't means a server that isn't
     /// answering, so the upload after it gets a short timeout).
     var wasReady: Bool { queue.sync { ready } }
+    /// Whether the server said "ready" but sent no result in time (S2).
+    var timedOut: Bool { queue.sync { ranOutOfTime } }
     private var result: DictationResult?
     private var waiter: CheckedContinuation<DictationResult?, Never>?
 
     init?(server: URL, token: String, mode: DictationMode, appName: String?, appBundle: String?) {
         guard let url = StreamProtocol.url(for: server) else { return nil }
+        self.mode = mode
         task = URLSession.shared.webSocketTask(with: url)
         task.maximumMessageSize = 1 << 20
         task.resume()
@@ -36,6 +45,7 @@ final class DictationStream: @unchecked Sendable {
         let frame = StreamProtocol.frame(samples)
         queue.async { [weak self] in
             guard let self, !self.failed else { return }
+            self.samplesSent += samples.count
             self.task.send(.data(frame)) { [weak self] error in
                 if error != nil { self?.fail() }
             }
@@ -43,7 +53,8 @@ final class DictationStream: @unchecked Sendable {
     }
 
     /// The server's result, or nil to fall back to the upload. Waits at most `timeout`; by
-    /// default 25 seconds, or 3 when the server never said "ready" (docs/PLAN-offline.md, A2.3).
+    /// default 10 to 25 seconds by the dictation's length (S1), or 3 when the server never said
+    /// "ready" (docs/PLAN-offline.md, A2.3).
     func finish(timeout: TimeInterval? = nil) async -> DictationResult? {
         await withCheckedContinuation { continuation in
             queue.async { [weak self] in
@@ -56,7 +67,7 @@ final class DictationStream: @unchecked Sendable {
                 self.task.send(.string(StreamProtocol.finish)) { [weak self] error in
                     if error != nil { self?.fail() }
                 }
-                self.arm(timeout ?? SpeechRouting.finishTimeout(streamReady: self.ready))
+                self.arm(timeout ?? self.fullWait(ready: self.ready))
             }
         }
     }
@@ -90,7 +101,7 @@ final class DictationStream: @unchecked Sendable {
                     self.queue.async {
                         self.ready = true
                         // Key-up came first and armed the short deadline: give it the full one.
-                        if self.waiter != nil { self.arm(SpeechRouting.finishTimeout(streamReady: true)) }
+                        if self.waiter != nil { self.arm(self.fullWait(ready: true)) }
                     }
                 case .unknown:
                     break
@@ -113,12 +124,18 @@ final class DictationStream: @unchecked Sendable {
         }
     }
 
+    /// On `queue`: how long to wait after key-up for the server's text (S1).
+    private func fullWait(ready: Bool) -> TimeInterval {
+        SpeechRouting.finishTimeout(streamReady: ready, mode: mode, audioSeconds: Double(samplesSent) / 16_000)
+    }
+
     /// On `queue`: fails the stream after `seconds` unless a later deadline replaces this one.
     private func arm(_ seconds: TimeInterval) {
         deadline += 1
         let mine = deadline
         queue.asyncAfter(deadline: .now() + seconds) { [weak self] in
-            guard let self, self.deadline == mine else { return }
+            guard let self, self.deadline == mine, self.result == nil, !self.failed else { return }
+            self.ranOutOfTime = true
             self.fail()
         }
     }

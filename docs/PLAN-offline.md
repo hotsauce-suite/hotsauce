@@ -146,7 +146,8 @@ app supports, so there is one path, not two). When the server is reachable, noth
   get one (System Settings → Keyboard → Dictation).
 - A2.10 (from review) A server that's on the network but not answering costs seconds, not
   minutes: after a stream that never got "ready" the upload gives up after 10 s of silence; a
-  "ready" that arrives after key-up gets the full 25 s (a short dictation is never sent twice).
+  "ready" that arrives after key-up gets the full wait, 10 to 25 s by length (a short dictation
+  is never sent twice; see docs/PLAN-dictate-stalled-server.md).
   On-device recognition gets 30 s, or 1.5 times the dictation's length if longer. A recording
   kept for Retry stays kept until it is itself sent, and one the server couldn't take but this
   Mac heard nothing in is kept for Retry too.

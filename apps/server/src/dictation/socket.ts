@@ -8,7 +8,12 @@ import type {
   TranscriptSegment,
 } from '../meetings/transcriber/types.js'
 import { authenticateDevice } from './device-auth.js'
-import { type Dictation, MAX_DICTATION_MS, type Speculation } from './service.js'
+import {
+  type Dictation,
+  MAX_DICTATION_MS,
+  type Speculation,
+  streamCleanupBudgetMs,
+} from './service.js'
 
 /** 16 kHz mono PCM16: 32 bytes a millisecond. */
 const PCM_BYTES_PER_MS = 32
@@ -72,6 +77,7 @@ export class DictationSocketServer {
   readonly #authTimeoutMs: number
   readonly #idleMs: number
   readonly #speculateAfterMs: number
+  readonly #cleanupBudgetMs: number | undefined
 
   constructor(opts: {
     dictation: Dictation
@@ -80,6 +86,8 @@ export class DictationSocketServer {
     authTimeoutMs?: number
     idleMs?: number
     speculateAfterMs?: number
+    /** Tests: the cleanup's budget after key-up, instead of `streamCleanupBudgetMs`. */
+    cleanupBudgetMs?: number
   }) {
     this.#dictation = opts.dictation
     this.#auth = opts.auth
@@ -87,6 +95,7 @@ export class DictationSocketServer {
     this.#authTimeoutMs = opts.authTimeoutMs ?? 5_000
     this.#idleMs = opts.idleMs ?? IDLE_MS
     this.#speculateAfterMs = opts.speculateAfterMs ?? SPECULATE_AFTER_MS
+    this.#cleanupBudgetMs = opts.cleanupBudgetMs
   }
 
   connect(socket: DictationSocket): {
@@ -211,6 +220,10 @@ export class DictationSocketServer {
           via: 'stream',
         },
         speculation,
+        // What is left of the Mac's wait once Deepgram has flushed (S5).
+        this.#cleanupBudgetMs ??
+          streamCleanupBudgetMs(Math.round(bytes / PCM_BYTES_PER_MS)) -
+            Math.round(performance.now() - finishedAt),
       )
       if (phase !== 'finishing') return
       phase = 'done'
