@@ -1,6 +1,9 @@
 # Seasonal touches
 
 ## Status
+Dec 16: Morgan said "yes" to snow that fills a panel in about ten minutes instead of thirty, starts
+each panel with a light layer, and stays on its panels when he switches apps and comes back during
+the same visit (thread "Make snow pile up faster and stay"): S11 changed, S17 added.
 Dec 14: Morgan reported the snow on panels jittering up and down while scrolling (thread "Fix snow
 jittering while scrolling"); fixed by S16.
 Winter set shipped in 0.84.0 (hotsauce #276, 2026-12-10); the Mac Dock snow cap (S9) in 0.84.1
@@ -59,9 +62,11 @@ Small, quiet touches that make Hotsauce feel like it knows the time of year. Web
   over. It is not part of the offline download. Snow rests on each panel's real top edge, rounded
   corners included. Tests: `snowPhysics.test.ts` (the edge), `Snowfall.test.tsx` (the fallback),
   `gpu.test.ts` (software 3D), `precache.test.ts` (not downloaded up front).
-- **S11** Snow builds up as flakes land: about half an hour of steady snow fills a panel to its
-  deepest (14 pixels, so it never covers a title); a snow day (S4) fills twice as fast. Each time
-  the app opens it starts clear (Still still shows full drifts, S5). Tests: `snowPhysics.test.ts`.
+- **S11** Snow builds up as flakes land: about ten minutes of steady snow fills a panel to its
+  deepest (14 pixels, so it never covers a title); a snow day (S4) fills twice as fast. A panel the
+  snow reaches for the first time starts with a light, settled layer (about a quarter full), not
+  bare (Still still shows full drifts, S5). Was half an hour from a bare panel until Dec 16.
+  Tests: `snowPhysics.test.ts`.
 - **S12** Snow steeper than it can hold slides down the rounded corners; what gathers at either end
   leans out over the edge until a clump breaks off. Clumps fall, burst into powder and add to the
   panel they land on. No snow is lost or made up along the way. Tests: `snowPhysics.test.ts`.
@@ -78,6 +83,11 @@ Small, quiet touches that make Hotsauce feel like it knows the time of year. Web
   `Snowfall.test.tsx` (S16), `snowLedges.test.ts` (followScroll); checked per frame in a real
   browser during a smooth scroll (flat on Auto and Still, 3D on Still; 3D on Auto checked to keep
   drawing in 3D through scrolling). Threaded scrolling can still put a busy page a frame ahead.
+- **S17** Each panel's snow stays on it for the whole visit: switching to another app and back
+  finds the same snow on the same panels, in the flat and the 3D snow, until the page reloads or
+  the app quits. Snow is kept by the open app and the panel's place on the page, not by the panel
+  itself, since switching apps replaces the panels; the same spot in another app has its own snow.
+  At most 200 panels are remembered. Choosing Still clears it. Tests: `snowMemory.test.ts`.
 
 ## Pieces
 - `apps/web/src/lib/seasons.ts`: dates, hemisphere, the stored choice and the look in effect.
