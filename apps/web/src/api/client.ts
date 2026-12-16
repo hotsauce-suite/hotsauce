@@ -303,6 +303,12 @@ export const api = {
   brand: () => request<PublicBrand>('/api/org/brand'),
   setSeasonal: (choice: 'auto' | 'still' | 'off') =>
     request('/api/me/seasonal', { method: 'PUT', json: { choice }, keepalive: true }),
+  dismissRecapBanner: (year: number) =>
+    request<{ dismissedYears: number[] }>('/api/me/recap-banner/dismiss', {
+      method: 'POST',
+      json: { year },
+      keepalive: true,
+    }),
   me: () => request<Me>('/api/me'),
   desktopTicket: () => request<{ ticket: string }>('/api/desktop/ticket', { method: 'POST' }),
 

@@ -1840,7 +1840,7 @@ POST /api/recap/quote          { year, tz, action: shuffle|hide|show } → Perso
 GET  /api/recap/team?year&tz   → TeamRecap
 ```
 
-- **Web.** `/meetings/recap` (`?tab=team`, `?year=`): one card per number, each with Save as image (`modern-screenshot`, the card alone, controls marked `data-no-shot` left out). Meetings sidebar and ⌘K link it; `RecapBanner` on Today from December 1 to January 15 (closing it is remembered per year on the device). The Mac app opens the same page from Go → Year in Review and, in season, the Dock menu.
+- **Web.** `/meetings/recap` (`?tab=team`, `?year=`): one card per number, each with Save as image (`modern-screenshot`, the card alone, controls marked `data-no-shot` left out). Meetings sidebar and ⌘K link it; `RecapBanner` on Today from December 1 to January 31 (dismissing it posts `POST /api/me/recap-banner/dismiss` and is kept per account in `account.sqlite`, cached per member in `localStorage`), and Settings (sidebar + search) links it from December 1 to January 31. The Mac app opens the same page from Go → Year in Review and, in season, the Dock menu.
 
 ## 29. Tidy suggestions
 

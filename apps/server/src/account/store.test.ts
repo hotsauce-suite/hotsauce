@@ -71,6 +71,22 @@ describe('AccountStore (R1)', () => {
     again.close()
   })
 
+  it('remembers dismissed Year in review banners per member and year, across a restart', () => {
+    const file = path.join(dir, 'account.sqlite')
+    const s = new AccountStore(file)
+    expect(s.dismissedRecapYears(A)).toEqual([])
+    s.dismissRecapBanner(A, 2026, new Date('2026-12-16T12:00:00Z'))
+    s.dismissRecapBanner(A, 2026, new Date('2026-12-17T12:00:00Z'))
+    s.dismissRecapBanner(A, 2025, new Date('2026-12-16T12:00:00Z'))
+    expect(s.dismissedRecapYears(A)).toEqual([2025, 2026])
+    expect(s.dismissedRecapYears(B)).toEqual([])
+    s.close()
+    const again = new AccountStore(file)
+    expect(again.dismissedRecapYears(A)).toEqual([2025, 2026])
+    expect(again.dismissedRecapYears(B)).toEqual([])
+    again.close()
+  })
+
   it('never lowers the saved schema version (a rollback keeps a newer file)', () => {
     const file = path.join(dir, 'account.sqlite')
     new AccountStore(file).close()

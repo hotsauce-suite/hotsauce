@@ -145,7 +145,12 @@ describe('health and identity', () => {
         { name: 'team', kind: 'team', label: 'Team' },
         { name: 'alice', kind: 'personal', label: 'Personal' },
       ],
-      settings: { idleCommitMs: 1500, deviceCopies: true, seasonal: null },
+      settings: {
+        idleCommitMs: 1500,
+        deviceCopies: true,
+        seasonal: null,
+        recapBannerDismissedYears: [],
+      },
       // No profile photo yet (docs/PLAN-rail-account-menu.md, requirement 12).
       photo: null,
     })
@@ -153,6 +158,19 @@ describe('health and identity', () => {
     expect(parseSpaceConfig(config.content)).toMatchObject({ kind: 'personal', owner: ALICE })
     const tree = await json('GET', url('alice', 'tree'))
     expect(tree.map((e: { path: string }) => e.path)).toContain('README.md')
+  })
+
+  it('remembers a dismissed Year in review banner per account', async () => {
+    const dismissed = await json('POST', '/api/me/recap-banner/dismiss', { json: { year: 2026 } })
+    expect(dismissed).toEqual({ dismissedYears: [2026] })
+    // Repeating is idempotent and follows the member across requests, never another member.
+    const again = await json('POST', '/api/me/recap-banner/dismiss', { json: { year: 2026 } })
+    expect(again).toEqual({ dismissedYears: [2026] })
+    const aliceMe = await json('GET', '/api/me')
+    expect(aliceMe.settings.recapBannerDismissedYears).toEqual([2026])
+    const bobMe = await json('GET', '/api/me', { as: BOB })
+    expect(bobMe.settings.recapBannerDismissedYears).toEqual([])
+    await json('POST', '/api/me/recap-banner/dismiss', { json: { year: 1999 } }, 400)
   })
 
   it('registers the push webhook on a personal space it provisions', async () => {

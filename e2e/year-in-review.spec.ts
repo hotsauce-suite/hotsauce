@@ -1,4 +1,4 @@
-import { uid } from './fixtures'
+import { signIn, uid } from './fixtures'
 import { expect, test } from './meetings-fixtures'
 
 // Year in review (docs/PLAN-year-in-review.md): the member's year from their own notes, the quote
@@ -64,4 +64,57 @@ test('shows the member’s year, shuffles the quote and saves a card as an image
     timeout: 15_000,
   })
   await expect(page.getByTestId('recap-team-meetings')).toBeVisible()
+})
+
+test('dismissing the Today review banner sticks across devices and Settings links to it until Jan 31', async ({
+  page,
+  member,
+  browser,
+}) => {
+  // Set system time inside the January 16–31 window so the test passes on any calendar day.
+  await page.clock.setSystemTime(new Date(2027, 0, 20, 12, 0, 0))
+  await page.goto('/today')
+  const banner = page.getByTestId('recap-banner')
+  await expect(banner).toBeVisible()
+  await expect(page.getByTestId('recap-banner-open')).toHaveAttribute(
+    'href',
+    '/meetings/recap?year=2026',
+  )
+
+  const dismissed = page.waitForResponse(
+    (res) => res.url().includes('/api/me/recap-banner/dismiss') && res.ok(),
+  )
+  await page.getByTestId('recap-banner-close').click()
+  await expect(banner).toBeHidden()
+  await dismissed
+
+  // Open on a completely fresh browser context (simulating a second device) for the same account.
+  const secondDevice = await browser.newContext()
+  try {
+    const secondPage = await secondDevice.newPage()
+    await secondPage.clock.setSystemTime(new Date(2027, 0, 20, 12, 0, 0))
+    await signIn(secondPage, member.email)
+    await secondPage.goto('/today')
+    await expect(secondPage.getByTestId('today')).toBeVisible()
+    await expect(secondPage.getByTestId('today-tasks')).toBeVisible()
+    await expect(secondPage.getByTestId('recap-banner')).toBeHidden()
+
+    // Settings still offers access to 2026 in review through January 31.
+    await secondPage.goto('/settings')
+    const settingsLink = secondPage.getByTestId('settings-year-in-review')
+    await expect(settingsLink).toBeVisible()
+    await expect(settingsLink).toHaveText(/2026 in review/)
+    await settingsLink.click()
+    await expect(secondPage).toHaveURL(/\/meetings\/recap\?year=2026/)
+
+    // After January 31 (February 1), the Settings link is gone too.
+    const febPage = await secondDevice.newPage()
+    await febPage.clock.setSystemTime(new Date(2027, 1, 1, 12, 0, 0))
+    await febPage.goto('/settings')
+    await expect(febPage.getByTestId('settings-help')).toBeVisible()
+    await expect(febPage.getByTestId('settings-year-in-review')).toBeHidden()
+    await febPage.close()
+  } finally {
+    await secondDevice.close()
+  }
 })

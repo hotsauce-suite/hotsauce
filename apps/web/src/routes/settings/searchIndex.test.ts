@@ -86,6 +86,15 @@ describe('searching settings', () => {
     expect(ids('zzqx')).toEqual([])
   })
 
+  it('finds Year in review only while in season', () => {
+    expect(searchSettings('2026', { admin: false, recapYear: null })).toEqual([])
+    const hits = searchSettings('2026', { admin: false, recapYear: 2026 })
+    expect(hits.map((e) => [e.id, e.to])).toEqual([['year-in-review', '/meetings/recap?year=2026']])
+    expect(searchSettings('recap', { admin: false, recapYear: 2026 }).map((e) => e.id)).toEqual([
+      'year-in-review',
+    ])
+  })
+
   it('finds every section by its own title, for anyone allowed to see it', () => {
     const found = (query: string, admin: boolean, mac: boolean) =>
       searchSettings(query, { admin, mac }).map((e) => e.id)

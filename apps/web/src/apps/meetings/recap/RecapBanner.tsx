@@ -1,13 +1,17 @@
-import { useState } from 'react'
 import { Link } from 'react-router'
 import { Icon } from '../../../components/Icon'
-import { bannerHidden, hideBanner, recapSeasonYear } from './season'
+import { useSession } from '../../../state/session'
+import { recapSeasonYear, useRecapBannerHidden } from './season'
 
-/** "Your 2026 in review" on Today, December 1 to January 15 (docs/PLAN-year-in-review.md R11). */
+/** "Your 2026 in review" on Today, December 1 through January 31 (docs/PLAN-year-in-review.md R11). */
 export function RecapBanner({ now }: { now: Date }) {
+  const session = useSession()
   const year = recapSeasonYear(now)
-  const [hidden, setHidden] = useState(() => (year === null ? true : bannerHidden(year)))
-  if (year === null || hidden) return null
+  const localHidden = useRecapBannerHidden(year)
+  const accountHidden =
+    year !== null && (session.me?.settings.recapBannerDismissedYears?.includes(year) ?? false)
+  // Wait for the account's dismissal state so a dismissed banner never flashes on a new device.
+  if (year === null || !session.recapBannerReady || localHidden || accountHidden) return null
   return (
     <div
       data-testid="recap-banner"
@@ -23,13 +27,11 @@ export function RecapBanner({ now }: { now: Date }) {
       </Link>
       <button
         type="button"
-        aria-label="Not now"
+        aria-label="Dismiss"
+        title="Dismiss"
         data-testid="recap-banner-close"
         className="rounded-md p-1 opacity-80 hover:opacity-100"
-        onClick={() => {
-          hideBanner(year)
-          setHidden(true)
-        }}
+        onClick={() => session.dismissRecapBanner(year)}
       >
         <Icon name="close" />
       </button>

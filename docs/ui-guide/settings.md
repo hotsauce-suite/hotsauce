@@ -34,7 +34,7 @@ Type in Search settings at the top of the menu (or press {key:global.search}). E
 - [Connections](/settings/connections): which calendars Meetings reads, and personal tokens to connect an AI tool. For a second account, tick its calendar and choose All meetings on this calendar to see invitations sent to that address. Shared calendars default to meetings you organize, created or are invited to, and a teammate’s calendar only ever shows those. Under a ticked calendar, Settings says how many upcoming meetings it leaves out (click Show all meetings to see them), or why Meetings can’t read it (ask its owner to share it with your sign-in address and choose See all event details, or untick it). A calendar shared as free/busy only is greyed out. A calendar missing from the list isn’t shared with the Google account you sign in with yet.
 - [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.
 - [Hotsauce 101](/settings/101): a card and short video for every app.
-- [What’s new](/settings/whats-new): the changes in each release.
+- [What’s new](/settings/whats-new): the changes in each release. From December 1 to January 31, the Settings sidebar also links to your [Year in review](/meetings/recap).
 - Organization (admins): people and access, AI, updates, brand and the workspace’s other settings. People and access has **Offline copies**: untick **Keep copies on devices for reading offline** to stop phones and computers keeping a copy of what members read.
 
 ## Move to a new address (admins)
