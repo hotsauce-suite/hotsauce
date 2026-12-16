@@ -253,7 +253,7 @@ describe('Check-ins', () => {
     await waitFor(() => expect(dictate).toHaveAttribute('data-phase', 'recording'))
   })
 
-  it('web start R3: in the Mac app, pointing at Dictate opens the mic, so the press starts at once', async () => {
+  it('never opens the mic on hover or focus even inside the Mac app, and opens it on click', async () => {
     fakeRecorder()
     const getUserMedia = vi.fn(async () => ({
       getTracks: () => [{ stop() {}, readyState: 'live' }],
@@ -269,33 +269,12 @@ describe('Check-ins', () => {
     await openCheckin()
     const dictate = screen.getByTestId('checkin-dictate')
     await userEvent.hover(dictate)
-    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1))
+    dictate.focus()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(getUserMedia).not.toHaveBeenCalled()
     await userEvent.click(dictate)
     await waitFor(() => expect(dictate).toHaveAttribute('data-phase', 'recording'))
-    // The press used the mic opened on hover: it didn't open a second one.
     expect(getUserMedia).toHaveBeenCalledTimes(1)
-  })
-
-  it('web start R3: in the Mac app, leaving Dictate without a press lets the warm mic go', async () => {
-    fakeRecorder()
-    const stopped = vi.fn()
-    const getUserMedia = vi.fn(async () => ({
-      getTracks: () => [{ stop: stopped, readyState: 'live' }],
-    }))
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: { getUserMedia },
-    })
-    Object.defineProperty(window, 'webkit', {
-      configurable: true,
-      value: { messageHandlers: { hotsauceMacSettings: { postMessage() {} } } },
-    })
-    await openCheckin()
-    const dictate = screen.getByTestId('checkin-dictate')
-    await userEvent.hover(dictate)
-    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1))
-    await userEvent.unhover(dictate)
-    await waitFor(() => expect(stopped).toHaveBeenCalled(), { timeout: 3000 })
   })
 
   it('web start R3: a browser never opens the mic before the press, even when it is allowed', async () => {

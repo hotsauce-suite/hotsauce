@@ -19,6 +19,8 @@ final class OverlayModel: ObservableObject {
     @Published var hint: String?
     /// What the pill says while Hotsauce writes it up.
     @Published var processingText = "Writing it up…"
+    /// True while the microphone is still waking up / negotiating before usable sound arrives.
+    @Published var connecting = false
     /// Recent levels, oldest first, for the meter.
     @Published var levels: [Float] = Array(repeating: 0, count: 18)
 
@@ -59,15 +61,26 @@ final class Overlay {
         panel.contentView = NSHostingView(rootView: OverlayView(model: model))
     }
 
+    func showConnecting(onDevice: Bool = false, label: String = "Offline: on-device") {
+        model.levels = Array(repeating: 0, count: model.levels.count)
+        model.onDevice = onDevice
+        model.onDeviceLabel = label
+        model.connecting = true
+        model.hint = nil
+        show(.recording, hideAfter: nil)
+    }
+
     func showRecording(onDevice: Bool = false, label: String = "Offline: on-device") {
         model.levels = Array(repeating: 0, count: model.levels.count)
         model.onDevice = onDevice
         model.onDeviceLabel = label
+        model.connecting = false
         model.hint = nil
         show(.recording, hideAfter: nil)
     }
 
     func showProcessing() {
+        model.connecting = false
         model.processingText = "Writing it up…"
         show(.processing, hideAfter: nil)
     }
@@ -121,25 +134,33 @@ struct OverlayView: View {
         HStack(spacing: 10) {
             switch model.phase {
             case .recording:
-                Circle().fill(Color(red: 1, green: 0.42, blue: 0.24)).frame(width: 8, height: 8)
-                HStack(alignment: .center, spacing: 3) {
-                    ForEach(Array(model.levels.enumerated()), id: \.offset) { _, level in
-                        Capsule()
-                            .fill(Color(red: 0.93, green: 0.6, blue: 0.27))
-                            .frame(width: 3, height: 4 + CGFloat(level) * 18)
+                if model.connecting {
+                    ProgressView().controlSize(.small).colorScheme(.dark)
+                    Text(model.hint ?? "Connecting microphone…")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .fixedSize()
+                } else {
+                    Circle().fill(Color(red: 1, green: 0.42, blue: 0.24)).frame(width: 8, height: 8)
+                    HStack(alignment: .center, spacing: 3) {
+                        ForEach(Array(model.levels.enumerated()), id: \.offset) { _, level in
+                            Capsule()
+                                .fill(Color(red: 0.93, green: 0.6, blue: 0.27))
+                                .frame(width: 3, height: 4 + CGFloat(level) * 18)
+                        }
                     }
-                }
-                .animation(.easeOut(duration: 0.08), value: model.levels)
-                if let hint = model.hint {
-                    Text(hint)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color(red: 1, green: 0.78, blue: 0.45))
-                        .fixedSize()
-                } else if model.onDevice {
-                    Text(model.onDeviceLabel)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .fixedSize()
+                    .animation(.easeOut(duration: 0.08), value: model.levels)
+                    if let hint = model.hint {
+                        Text(hint)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color(red: 1, green: 0.78, blue: 0.45))
+                            .fixedSize()
+                    } else if model.onDevice {
+                        Text(model.onDeviceLabel)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .fixedSize()
+                    }
                 }
             case .processing:
                 ProgressView().controlSize(.small).colorScheme(.dark)

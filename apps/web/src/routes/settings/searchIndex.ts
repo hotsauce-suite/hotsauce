@@ -104,6 +104,26 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['clean up', 'literal', 'filler', 'ums', 'verbatim'],
   },
   {
+    id: 'mac-offline-speech',
+    title: 'Offline speech on this Mac',
+    ...MAC,
+    summary:
+      'Download the offline speech model so this Mac writes dictations up with no connection.',
+    words: [
+      'offline',
+      'model',
+      'download',
+      'speech',
+      'transcription',
+      'transcribe',
+      'cohere',
+      'local',
+      'on device',
+      'dictate',
+      'dictation',
+    ],
+  },
+  {
     id: 'mac-edge-glow',
     title: 'Edge glow while dictating',
     ...MAC,
@@ -116,13 +136,6 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     ...MAC,
     summary: 'Lower or mute music and videos while the mic is on.',
     words: ['music', 'volume', 'mute', 'duck', 'quiet', 'spotify', 'youtube', 'audio'],
-  },
-  {
-    id: 'mac-keep-mic-ready',
-    title: 'Keep the mic ready for Bluetooth headsets',
-    ...MAC,
-    summary: 'Keeps AirPods listening between dictations so first words aren’t cut off.',
-    words: ['airpods', 'bluetooth', 'headset', 'first words', 'cut off', 'mic', 'microphone'],
   },
   {
     id: 'mac-mouse-button',

@@ -1,6 +1,32 @@
 {
   "releases": [
     {
+      "version": "0.113.6",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Download and manage the offline speech model directly from Settings → This Mac → Dictation."
+        },
+        {
+          "text": "Faster \"On this Mac only\" dictation by skipping unnecessary server cleanup on clean local Cohere transcripts, prewarming the connection while speaking, and reading cursor context concurrently.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Releases microphones immediately when dictation stops or cancels (retiring the 3-minute Bluetooth mic hold), stops hovering over Check-ins Dictate from opening the mic, prevents silent Bluetooth headset takeover if a picked USB mic is unplugged, and shows \"Connecting microphone…\" on slow starts.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.113.5",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Hotsauce stays quick on the smallest servers while search by meaning fills in; on one- or two-core machines that background indexing now takes longer instead."
+        }
+      ]
+    },
+    {
       "version": "0.113.4",
       "date": "2026-12-16",
       "notes": [

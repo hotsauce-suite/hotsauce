@@ -48,10 +48,20 @@ final class DictationController {
     /// Whether real sound has come from the mic yet, so the start sound means it's listening
     /// (docs/PLAN-dictate-polish.md, R9).
     private var firstSound = FirstSound()
-    /// When this recording started, on the uptime clock.
+    /// When this recording started, on the monotonic uptime clock.
     private var startedAt: TimeInterval = 0
+    /// Monotonic uptime when the first PCM buffer arrived (may still be silence).
+    private var firstBufferAt: TimeInterval?
+    /// Monotonic uptime when the first usable non-zero audio arrived.
+    private var firstUsableAt: TimeInterval?
     /// The loudest this recording has been, to tell a dictation that heard nothing (R11).
     private var quiet = QuietRecording()
+    /// Visible fallback notice if a pinned mic was disconnected (open lid -> built-in mic).
+    private var fallbackHint: String?
+    /// Name of the resolved microphone for this take.
+    private var activeMicName = "Microphone"
+    /// Whether "Connecting microphone…" has been shown for this take.
+    private var connectingShown = false
 
     private(set) var status: Status = .idle { didSet { onChange() } }
     /// The last dictation that failed in a way a retry could fix, with where it was going.
@@ -93,38 +103,31 @@ final class DictationController {
                 if silent { self.overlay.showHint("No sound from the mic") }
             }
         }
-        recorder.onFirstAudio = { [weak self] mic in
-            guard let self, let pressedAt = self.pressedAt else { return }
-            let ms = max(0, Int((ProcessInfo.processInfo.systemUptime - pressedAt) * 1000))
+        recorder.onFirstBuffer = { [weak self] _ in
+            guard let self, self.firstBufferAt == nil else { return }
+            self.firstBufferAt = ProcessInfo.processInfo.systemUptime
+        }
+        recorder.onFirstUsableAudio = { [weak self] mic in
+            guard let self else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            if self.firstUsableAt == nil { self.firstUsableAt = now }
+            guard let pressedAt = self.pressedAt else { return }
+            let ms = max(0, Int((now - pressedAt) * 1000))
             self.onTest(.listening(mic: mic, ms: ms))
             if SlowMic.isSlow(ms: ms), !self.toldSlowMic {
                 self.toldSlowMic = true
                 self.overlay.showHint(SlowMic.tip)
             }
         }
-        recorder.onNoAudio = { [weak self] in
-            self?.overlay.showHint("No sound from the mic")
-            self?.onTest(.failed("No sound came from the microphone"))
+        recorder.onNoAudio = { [weak self] kind in
+            let message = kind == .digitalSilence
+                ? "Microphone is muted or silent"
+                : "No audio from the microphone"
+            self?.overlay.showHint(message)
+            self?.onTest(.failed(message))
         }
         refreshChoices()
         watchFrontApp()
-        // A mic kept ready is let go when the Mac sleeps or the screen locks (R8).
-        let workspace = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
-            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.letMicGo() }
-            }
-        }
-    }
-
-    /// Closes a mic kept ready between dictations (R8, R10). A recording carries on.
-    func letMicGo() {
-        if recorder.isWarm { recorder.shutDown() }
-    }
-
-    /// Whether the mic stays open once this dictation ends (R8).
-    private var keepMicWarm: Bool {
-        WarmMic.staysWarm(settingOn: WarmMic.isOn(), bluetooth: recorder.recordingIsBluetooth)
     }
 
     /// Asks the server for the member's Dictate choices and remembers them for the next key
@@ -320,9 +323,10 @@ final class DictationController {
         let stream = stream
         recorder.onSamples = { samples in stream?.send(samples) }
         willRecord()
-        let warmStart: Bool
+        let isLidClosed = Lid.isClosed
+        let startInfo: Recorder.StartInfo
         do {
-            warmStart = try recorder.start()
+            startInfo = try recorder.start(lidClosed: isLidClosed)
         } catch {
             stream?.cancel()
             self.stream = nil
@@ -335,25 +339,37 @@ final class DictationController {
         status = .recording
         // After the microphone has started, so the glow never delays the recording.
         if settings.edgeGlow { glow.listen(pid: target?.processIdentifier) }
-        if route == .server { prewarm() }
+        // Prewarm DNS/TLS for online streaming AND for on-device dictations that may still tidy on the server.
+        if route == .server || (keptOnMac && tidyOnMac) { prewarm() }
         startedAt = ProcessInfo.processInfo.systemUptime
+        firstBufferAt = nil
+        firstUsableAt = nil
+        activeMicName = startInfo.device.name
+        fallbackHint = startInfo.fallbackReason
+        connectingShown = false
         silence = SilenceWatch(startedAt: startedAt)
-        // A mic kept ready has been hearing the room all along (R9).
-        firstSound = FirstSound(heard: warmStart)
+        firstSound = FirstSound(heard: false)
         quiet = QuietRecording()
         pillShown = false
         pillOnDevice = route == .onDevice
         pillLabel = keptOnMac ? "On this Mac" : "Offline: on-device"
-        lidClosed = QuietRecording.lidWarning(lidClosed: Lid.isClosed, builtIn: recorder.inputIsBuiltIn)
-        if firstSound.heard || lidClosed { showPill() }
+        lidClosed = QuietRecording.lidWarning(lidClosed: isLidClosed, builtIn: startInfo.device.transport == .builtIn)
+        if lidClosed { showPill() }
         announced = false
         take += 1
         announceTimer?.invalidate()
-        // The start sound once the press is a dictation and sound is really coming in (R9).
+        // Show "Connecting microphone…" truthfully if usable audio hasn't arrived yet, and only
+        // play the start sound / show active listening once real sound comes in.
         announceTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 guard let self else { return timer.invalidate() }
                 let held = ProcessInfo.processInfo.systemUptime - self.startedAt
+                if !self.firstSound.heard, self.firstSound.isConnecting(heldFor: held), !self.connectingShown {
+                    self.connectingShown = true
+                    self.overlay.showConnecting(onDevice: self.pillOnDevice, label: self.pillLabel)
+                    if let fallbackHint = self.fallbackHint { self.overlay.showHint(fallbackHint) }
+                    self.onTest(.connecting(mic: self.activeMicName))
+                }
                 if self.firstSound.ready(heldFor: held, minimumHold: 0) { self.showPill() }
                 guard self.firstSound.ready(heldFor: held, minimumHold: self.machine.minimumHold) else { return }
                 timer.invalidate()
@@ -373,10 +389,14 @@ final class DictationController {
     /// The recording pill, once sound really comes in, so a Bluetooth mic still waking up never
     /// looks like it's hearing (R9). A closed lid is said at once (R13).
     private func showPill() {
-        guard !pillShown, recorder.isRecording else { return }
+        guard (!pillShown || overlay.model.connecting), recorder.isRecording else { return }
         pillShown = true
         overlay.showRecording(onDevice: pillOnDevice, label: pillLabel)
-        if lidClosed { overlay.showHint(QuietRecording.lidMessage) }
+        if lidClosed {
+            overlay.showHint(QuietRecording.lidMessage)
+        } else if let fallbackHint {
+            overlay.showHint(fallbackHint)
+        }
     }
 
     /// The press has lasted long enough to be a dictation: the start sound, then other apps are
@@ -414,7 +434,7 @@ final class DictationController {
         endRecording()
         if announced { sounds.play(.cancel) }
         announced = false
-        recorder.cancel(keepWarm: keepMicWarm)
+        recorder.cancel()
         recorder.onSamples = nil
         stream?.cancel()
         stream = nil
@@ -436,8 +456,8 @@ final class DictationController {
         sendAfterPaste = sendPressed || shift
         let wasAnnounced = announced
         announced = false
-        keyUpAt = Date()
-        let samples = recorder.stop(keepWarm: keepMicWarm)
+        keyUpUptime = ProcessInfo.processInfo.systemUptime
+        let samples = recorder.stop()
         recorder.onSamples = nil
         // Blocks still on their way to main count too: a last-moment "yes" is heard (R11).
         quiet.push(level: recorder.loudest)
@@ -472,7 +492,10 @@ final class DictationController {
             appName: target?.localizedName,
             appBundle: target?.bundleIdentifier
         )
-        self.send(request, to: target, samples: samples, stream: stream, route: route)
+        // Read cursor context concurrently while ASR and cleanup run, hiding up to 250 ms of AX IPC.
+        let pid = (target ?? NSWorkspace.shared.frontmostApplication)?.processIdentifier
+        let aroundTask = Task { await Inserter.readAround(pid: pid) }
+        self.send(request, to: target, samples: samples, stream: stream, route: route, aroundTask: aroundTask)
     }
 
     // MARK: Sending
@@ -480,13 +503,15 @@ final class DictationController {
     func retryLast() {
         guard let failed, inFlight == nil else { return }
         // A retry uploads the kept recording; the stream that carried it is gone.
-        keyUpAt = nil // a retry's timings aren't measured from the original key-up
+        keyUpUptime = nil // a retry's timings aren't measured from the original key-up
         // A retry pastes; it never presses Return in whatever app is in front by then.
         sendAfterPaste = false
         // Retry is for the server: the member pressed it because they're back online. Unless they
         // chose "On this Mac only": then it's written up here again, and the audio never goes.
         loadChoices()
-        send(failed.request, to: failed.target, samples: failed.samples, route: keptOnMac ? .onDevice : .server)
+        let pid = (failed.target ?? NSWorkspace.shared.frontmostApplication)?.processIdentifier
+        let aroundTask = Task { await Inserter.readAround(pid: pid) }
+        send(failed.request, to: failed.target, samples: failed.samples, route: keptOnMac ? .onDevice : .server, aroundTask: aroundTask)
     }
 
     private func send(
@@ -494,7 +519,8 @@ final class DictationController {
         to target: NSRunningApplication?,
         samples: [Int16],
         stream: DictationStream? = nil,
-        route: SpeechRoute
+        route: SpeechRoute,
+        aroundTask: Task<TextAround.Around?, Never>? = nil
     ) {
         let dictation = pasteOnce.begin()
         if route == .onDevice {
@@ -503,7 +529,7 @@ final class DictationController {
             glow.think()
             let tidy = keptOnMac && tidyOnMac
             inFlight = Task { @MainActor [weak self] in
-                await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, tidy: tidy)
+                await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, tidy: tidy, aroundTask: aroundTask)
             }
             return
         }
@@ -522,7 +548,7 @@ final class DictationController {
             MainActor.assumeIsolated { self?.overlay.showSlow() }
         }
         var client = DictationClient(server: connection.server, token: connection.token)
-        let sentAt = Date()
+        let sentUptime = ProcessInfo.processInfo.systemUptime
         inFlight = Task { @MainActor [weak self] in
             do {
                 let streamed = await stream?.finish()
@@ -534,8 +560,8 @@ final class DictationController {
                     self?.serverFailedAt = Date()
                     self?.logger.info("dictation stream ran out of time; writing it up on this Mac")
                     let uploader = client
-                    await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, afterServer: true) { [weak self] in
-                        await self?.upload(request, client: uploader, sentAt: sentAt, to: target, samples: samples, dictation: dictation)
+                    await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, afterServer: true, aroundTask: aroundTask) { [weak self] in
+                        await self?.upload(request, client: uploader, sentUptime: sentUptime, to: target, samples: samples, dictation: dictation, aroundTask: aroundTask)
                     }
                     return
                 }
@@ -548,9 +574,9 @@ final class DictationController {
                     result = try await client.transcribe(request)
                 }
                 self?.serverFailedAt = nil
-                var timings = self?.record(result, sentAt: sentAt, answeredAt: Date()) ?? [:]
+                var timings = self?.record(result, sentUptime: sentUptime, answeredUptime: ProcessInfo.processInfo.systemUptime) ?? [:]
                 timings["streamed"] = streamed == nil ? 0 : 1
-                self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation)
+                self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask)
             } catch {
                 let dictationError = error as? DictationError ?? .network(error.localizedDescription)
                 // Refused because the member just chose "On this Mac only" on the web: honour it now.
@@ -559,12 +585,12 @@ final class DictationController {
                         SpeechPreference.set(choices.known)
                         DictatePrefs.remember(sendKey: choices.sendKey, sounds: choices.sounds)
                         if choices.keepsSpeechOnMac {
-                            await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, tidy: choices.tidiesText)
+                            await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, tidy: choices.tidiesText, aroundTask: aroundTask)
                             return
                         }
                     } else if case let .server(_, message) = dictationError, message.contains("On this Mac only") {
                         SpeechPreference.set(.init(keepOnMac: true, tidy: false))
-                        await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation)
+                        await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, aroundTask: aroundTask)
                         return
                     }
                 }
@@ -572,8 +598,8 @@ final class DictationController {
                     var cleanUp = request
                     cleanUp.mode = .clean
                     if let result = try? await client.transcribe(cleanUp) {
-                        let timings = self?.record(result, sentAt: sentAt, answeredAt: Date()) ?? [:]
-                        self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation)
+                        let timings = self?.record(result, sentUptime: sentUptime, answeredUptime: ProcessInfo.processInfo.systemUptime) ?? [:]
+                        self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask)
                         return
                     }
                 }
@@ -583,21 +609,21 @@ final class DictationController {
                 }
                 // Couldn't reach the server: write it up on this Mac rather than wait (A2.2).
                 self?.serverFailedAt = Date()
-                await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, afterServer: true)
+                await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, afterServer: true, aroundTask: aroundTask)
             }
         }
     }
 
     /// The recording sent to the server whole, after a stalled stream the Mac couldn't write up
     /// itself (S2): the usual upload, its answer pasted, or the failure kept for Retry.
-    private func upload(_ request: DictationRequest, client: DictationClient, sentAt: Date, to target: NSRunningApplication?, samples: [Int16], dictation: Int) async {
+    private func upload(_ request: DictationRequest, client: DictationClient, sentUptime: TimeInterval, to target: NSRunningApplication?, samples: [Int16], dictation: Int, aroundTask: Task<TextAround.Around?, Never>?) async {
         var client = client
         client.timeout = SpeechRouting.uploadTimeout(streamReady: true)
         do {
             let result = try await client.transcribe(request)
             serverFailedAt = nil
-            let timings = record(result, sentAt: sentAt, answeredAt: Date())
-            deliver(result, request: request, timings: timings, to: target, dictation: dictation)
+            let timings = record(result, sentUptime: sentUptime, answeredUptime: ProcessInfo.processInfo.systemUptime)
+            deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask)
         } catch {
             fail(error as? DictationError ?? .network(error.localizedDescription), request: request, target: target, samples: samples)
         }
@@ -606,14 +632,25 @@ final class DictationController {
     /// The Mac's own speech recognition (A2.6 to A2.9). If it can't write it up either, the
     /// recording is kept for Retry, which sends it to the server once the connection is back
     /// (or, for a member on "On this Mac only", tries the Mac again).
-    /// `tidy`: the member chose "On this Mac only", so the text (never the audio) goes to the
-    /// server to be tidied; if that fails, the text is pasted as heard.
+    /// `tidy`: the member chose "On this Mac only", so text that needs LLM editing goes to the
+    /// server (never the audio); plain text from the downloaded Cohere model is tidied locally
+    /// with zero network round-trip.
     /// `orElse`: what to do instead when the Mac can't write it up (S2's upload), in place of
     /// keeping it for Retry.
-    private func writeUpOnDevice(_ samples: [Int16], request: DictationRequest, to target: NSRunningApplication?, dictation: Int, afterServer: Bool = false, tidy: Bool = false, orElse: (@MainActor () async -> Void)? = nil) async {
-        let started = Date()
+    private func writeUpOnDevice(
+        _ samples: [Int16],
+        request: DictationRequest,
+        to target: NSRunningApplication?,
+        dictation: Int,
+        afterServer: Bool = false,
+        tidy: Bool = false,
+        aroundTask: Task<TextAround.Around?, Never>? = nil,
+        orElse: (@MainActor () async -> Void)? = nil
+    ) async {
+        let asrStarted = ProcessInfo.processInfo.systemUptime
         do {
-            let text = try await OnDeviceSpeech.transcribe(samples)
+            let outcome = try await OnDeviceSpeech.transcribe(samples)
+            let text = outcome.text
             if afterServer, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if let orElse { return await orElse() }
                 // The server might have heard what this Mac didn't: keep it for Retry.
@@ -626,30 +663,57 @@ final class DictationController {
                 onTest(.failed("Couldn’t reach \(Brand.name) — Retry is in the menu"))
                 return
             }
-            let ms = { (from: Date?) in from.map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1 }
-            let heardMs = ms(started)
-            var result = DictationResult(text: text, raw: text, cleaned: false, durationMs: samples.count / 16, ms: .init(asr: 0, llm: 0))
+            let heardMs = max(0, Int((ProcessInfo.processInfo.systemUptime - asrStarted) * 1000))
+            var result = DictationResult(text: text, raw: text, cleaned: false, durationMs: samples.count / 16, ms: .init(asr: heardMs, llm: 0))
+            var cleanupSkipped = true
+            var cleanRoundTripMs = 0
             if tidy, request.mode != .literal,
-               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-               let connection = ConnectionStore.connection() {
-                let client = DictationClient(server: connection.server, token: connection.token)
-                var tidied: DictationResult?
-                do {
-                    tidied = try await client.clean(text, like: request)
-                } catch let error as DictationError where SpeechRouting.retriesAsCleanUp(after: error, mode: request.mode) {
-                    // A server older than Write it out refuses the mode: tidy it as Clean up instead.
-                    var cleanUp = request
-                    cleanUp.mode = .clean
-                    tidied = try? await client.clean(text, like: cleanUp)
-                } catch {}
-                if let tidied {
-                    result = DictationResult(text: tidied.text, raw: text, cleaned: tidied.cleaned, durationMs: samples.count / 16, ms: tidied.ms)
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if request.mode == .clean,
+                   LocalCleanup.skipsCleanup(text, language: outcome.language, engine: outcome.engine) {
+                    // Plain utterance from the downloaded model (or <=3 words from Apple): apply
+                    // dictionary casing & chat style locally with zero network/LLM round-trip.
+                    let localText = LocalCleanup.tidyShort(
+                        text,
+                        appName: request.appName,
+                        appBundle: request.appBundle,
+                        dictionary: Array(SmartSpacing.keptWords())
+                    )
+                    result = DictationResult(text: localText, raw: text, cleaned: false, durationMs: samples.count / 16, ms: .init(asr: heardMs, llm: 0))
+                } else if let connection = ConnectionStore.connection() {
+                    cleanupSkipped = false
+                    let cleanStarted = ProcessInfo.processInfo.systemUptime
+                    let client = DictationClient(server: connection.server, token: connection.token)
+                    var tidied: DictationResult?
+                    do {
+                        tidied = try await client.clean(text, like: request, engine: outcome.engine)
+                    } catch let error as DictationError where SpeechRouting.retriesAsCleanUp(after: error, mode: request.mode) {
+                        // A server older than Write it out refuses the mode: tidy it as Clean up instead.
+                        var cleanUp = request
+                        cleanUp.mode = .clean
+                        tidied = try? await client.clean(text, like: cleanUp, engine: outcome.engine)
+                    } catch {}
+                    cleanRoundTripMs = max(0, Int((ProcessInfo.processInfo.systemUptime - cleanStarted) * 1000))
+                    if let tidied {
+                        result = DictationResult(text: tidied.text, raw: text, cleaned: tidied.cleaned, durationMs: samples.count / 16, ms: .init(asr: heardMs, llm: tidied.ms.llm))
+                    }
                 }
             }
-            // The server already wrote these when it tidied the text; offline, this Mac does (H6).
+            // The server already wrote these when it tidied the text; offline/local, this Mac does (H6).
             result = DictationResult(text: WordFixes.apply(result.text, WordFixes.cached()), raw: result.raw, cleaned: result.cleaned, durationMs: result.durationMs, ms: result.ms)
-            let timings = ["audioMs": samples.count / 16, "onDeviceMs": heardMs, "serverLlmMs": result.ms.llm, "keyUpToTextMs": ms(keyUpAt)]
-            deliver(result, request: request, timings: timings, to: target, dictation: dictation, onDevice: true)
+            let answeredUptime = ProcessInfo.processInfo.systemUptime
+            var timings: [String: Int] = [
+                "audioMs": samples.count / 16,
+                "onDeviceMs": heardMs,
+                "onDeviceModel": outcome.engine == .model ? 1 : 0,
+                "cleanupSkipped": cleanupSkipped ? 1 : 0,
+                "cleanRoundTripMs": cleanRoundTripMs,
+                "serverLlmMs": result.ms.llm,
+                "keyUpToTextMs": elapsedMs(from: keyUpUptime, to: answeredUptime),
+            ]
+            attachCaptureTimings(&timings)
+            persistTimings(timings)
+            deliver(result, request: request, timings: timings, to: target, dictation: dictation, onDevice: true, aroundTask: aroundTask)
         } catch {
             if let orElse { return await orElse() }
             inFlight = nil
@@ -665,10 +729,31 @@ final class DictationController {
 
     // MARK: Timing (numbers only, never the text)
 
-    private var keyUpAt: Date?
+    /// Monotonic uptime when the user released the key (nil on retries).
+    private var keyUpUptime: TimeInterval?
     /// The live stream of the dictation being recorded, if one could be opened.
     private var stream: DictationStream?
     private let logger = Logger(subsystem: "dev.hotsauce.dictate", category: "timing")
+
+    private func elapsedMs(from start: TimeInterval?, to end: TimeInterval) -> Int {
+        guard let start else { return -1 }
+        return max(0, Int((end - start) * 1000))
+    }
+
+    private func attachCaptureTimings(_ timings: inout [String: Int]) {
+        if let pressedAt {
+            if let firstBufferAt { timings["pressToFirstBufferMs"] = max(0, Int((firstBufferAt - pressedAt) * 1000)) }
+            if let firstUsableAt { timings["pressToUsableAudioMs"] = max(0, Int((firstUsableAt - pressedAt) * 1000)) }
+        }
+    }
+
+    private func persistTimings(_ timings: [String: Int]) {
+        logger.log("dictation \(String(describing: timings.sorted { $0.key < $1.key }), privacy: .public)")
+        // The last few, for `defaults read dev.hotsauce.dictate timings`.
+        var recent = UserDefaults.standard.array(forKey: "timings") as? [[String: Int]] ?? []
+        recent.insert(timings, at: 0)
+        UserDefaults.standard.set(Array(recent.prefix(20)), forKey: "timings")
+    }
 
     /// Opens the HTTPS connection while the member is still talking, so the upload doesn't wait
     /// for DNS and TLS. URLSession keeps it alive for the request that follows.
@@ -679,27 +764,31 @@ final class DictationController {
         URLSession.shared.dataTask(with: request).resume()
     }
 
-    private func record(_ result: DictationResult, sentAt: Date, answeredAt: Date) -> [String: Int] {
-        let ms = { (from: Date?, to: Date) in from.map { Int(to.timeIntervalSince($0) * 1000) } ?? -1 }
-        let total = ms(sentAt, answeredAt)
-        let timings: [String: Int] = [
+    private func record(_ result: DictationResult, sentUptime: TimeInterval, answeredUptime: TimeInterval) -> [String: Int] {
+        let total = elapsedMs(from: sentUptime, to: answeredUptime)
+        var timings: [String: Int] = [
             "audioMs": result.durationMs,
-            "keyUpToSendMs": ms(keyUpAt, sentAt),
+            "keyUpToSendMs": elapsedMs(from: keyUpUptime, to: sentUptime),
             "roundTripMs": total,
             "serverAsrMs": result.ms.asr,
             "serverLlmMs": result.ms.llm,
             "networkMs": total - result.ms.asr - result.ms.llm,
-            "keyUpToTextMs": ms(keyUpAt, answeredAt),
+            "keyUpToTextMs": elapsedMs(from: keyUpUptime, to: answeredUptime),
         ]
-        logger.log("dictation \(String(describing: timings.sorted { $0.key < $1.key }), privacy: .public)")
-        // The last few, for `defaults read dev.hotsauce.dictate timings`.
-        var recent = UserDefaults.standard.array(forKey: "timings") as? [[String: Int]] ?? []
-        recent.insert(timings, at: 0)
-        UserDefaults.standard.set(Array(recent.prefix(20)), forKey: "timings")
+        attachCaptureTimings(&timings)
+        persistTimings(timings)
         return timings
     }
 
-    private func deliver(_ result: DictationResult, request: DictationRequest, timings: [String: Int], to target: NSRunningApplication?, dictation: Int, onDevice: Bool = false) {
+    private func deliver(
+        _ result: DictationResult,
+        request: DictationRequest,
+        timings: [String: Int],
+        to target: NSRunningApplication?,
+        dictation: Int,
+        onDevice: Bool = false,
+        aroundTask: Task<TextAround.Around?, Never>? = nil
+    ) {
         inFlight = nil
         // Only the dictation that was kept for Retry is done with; another one still waits.
         if failed?.request.audio == request.audio { failed = nil }
@@ -715,11 +804,19 @@ final class DictationController {
             onTest(.failed("Didn’t catch anything"))
             return
         }
-        // Fitted to the text around the cursor off the main thread, then pasted here.
+        // Fitted to the text around the cursor (read concurrently since key-up), then pasted here.
         let pid = (target ?? NSWorkspace.shared.frontmostApplication)?.processIdentifier
         let takeNow = take
         Task { @MainActor [weak self] in
-            let fitted = await Inserter.fitted(text, pid: pid)
+            let axWaitStarted = ProcessInfo.processInfo.systemUptime
+            let around: TextAround.Around?
+            if let aroundTask {
+                around = await aroundTask.value
+            } else {
+                around = await Inserter.readAround(pid: pid)
+            }
+            let fitted = Inserter.fit(text, around: around)
+            let axWaitMs = max(0, Int((ProcessInfo.processInfo.systemUptime - axWaitStarted) * 1000))
             // Already put in (or copied) once: never again, Return or not.
             guard let self, self.pasteOnce.claim(dictation) else { return }
             // A new dictation started while the text was being fitted: don't type into it or hide
@@ -734,7 +831,8 @@ final class DictationController {
                 // After the paste has landed (R9). Only in the app it started in: Inserter pastes
                 // only there, and copies otherwise.
                 if sending { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Inserter.pressReturn() } }
-                self.onTest(.text(ms: timings["keyUpToTextMs"] ?? -1))
+                let totalMs = timings["keyUpToTextMs"].map { $0 >= 0 ? $0 + axWaitMs : $0 } ?? -1
+                self.onTest(.text(ms: totalMs))
             case .copied:
                 self.overlay.showMessage(sending ? "Not sent: you’re in another app. Copied — press ⌘V" : "Copied — press ⌘V")
                 self.onTest(.failed("Your words were copied, not typed: click in the box, then press ⌘V"))

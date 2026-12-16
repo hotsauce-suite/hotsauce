@@ -26,15 +26,22 @@ public enum QuietAudio: String, CaseIterable, Codable, Sendable {
 public struct QuietedVolume: Codable, Equatable, Sendable {
     public var original: Float
     public var quiet: Float
+    /// The output device UID that was quieted; nil in entries saved before this guard.
+    public var deviceUID: String?
 
-    public init(original: Float, quiet: Float) {
+    public init(original: Float, quiet: Float, deviceUID: String? = nil) {
         self.original = original
         self.quiet = quiet
+        self.deviceUID = deviceUID
     }
 
-    /// The volume to put back, given the volume now; nil when the member changed it themselves.
-    public func restore(current: Float) -> Float? {
-        abs(current - quiet) < 0.02 ? original : nil
+    /// The volume to put back, given the volume now; nil when the member changed it themselves or
+    /// the default output device switched to another device mid-dictation.
+    public func restore(current: Float, currentDeviceUID: String? = nil) -> Float? {
+        if let savedUID = deviceUID, let currentDeviceUID, savedUID != currentDeviceUID {
+            return nil
+        }
+        return abs(current - quiet) < 0.02 ? original : nil
     }
 
     static let key = "quietedVolume"

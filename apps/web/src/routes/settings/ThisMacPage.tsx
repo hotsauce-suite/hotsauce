@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { DictateShortcuts } from '../../apps/dictate/DictateShortcuts'
+import { OfflineSpeechModel } from '../../apps/dictate/OfflineSpeechModel'
 import { secondaryButton } from '../../apps/meetings/components/common'
 import { product } from '../../brand/product'
 import { SettingsCard, SettingsRow, settingsRowClass } from '../../components/SettingsCard'
@@ -25,6 +26,7 @@ import {
   readMacSettings,
   setMacSetting,
 } from '../../lib/macSettings'
+import { type SpeechModelBridge, speechModelBridge } from '../../lib/macSpeechModel'
 import { DictationKeyTest } from './DictationKeyTest'
 
 const sectionTitle = 'font-display text-[1.6rem] font-semibold tracking-tight'
@@ -36,14 +38,16 @@ const rowClass = settingsRowClass
  */
 export default function ThisMacPage({
   bridge = macSettingsBridge(),
+  speechModel = speechModelBridge(),
 }: {
   bridge?: MacSettingsBridge | null
+  speechModel?: SpeechModelBridge | null
 }) {
   useEffect(() => {
     document.title = `This Mac · Settings · ${product()}`
   }, [])
   if (!bridge) return <NotInMacApp />
-  return <MacSettingsForm bridge={bridge} />
+  return <MacSettingsForm bridge={bridge} speechModel={speechModel} />
 }
 
 function NotInMacApp() {
@@ -62,7 +66,13 @@ function NotInMacApp() {
   )
 }
 
-function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
+function MacSettingsForm({
+  bridge,
+  speechModel,
+}: {
+  bridge: MacSettingsBridge
+  speechModel: SpeechModelBridge | null
+}) {
   const [settings, setSettings] = useState<MacSettings | null>(null)
   /** The app didn't answer a read (the page can't show anything) or a change (it says so). */
   const [failed, setFailed] = useState<'read' | 'change' | null>(null)
@@ -169,7 +179,7 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
           hint={
             settings.microphoneChoice &&
             !settings.microphones.some((m) => m.id === settings.microphoneChoice)
-              ? 'The one you picked isn’t connected, so dictation uses the Mac’s default until it is.'
+              ? 'The one you picked isn’t connected. Reconnect it or pick another so dictation doesn’t switch to a Bluetooth headset.'
               : 'Meeting recording in the Mac app follows the Mac’s default microphone.'
           }
         >
@@ -214,11 +224,11 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
             </select>
           </Row>
         ) : null}
-        {settings.keepMicReady !== null ? (
+        {settings.keepMicReady === true ? (
           <SwitchRow
             id="keepMicReady"
             label="Keep the mic ready for Bluetooth headsets"
-            hint="Keep the Bluetooth mic on for 3 minutes after each dictation to avoid clipping your next words. During that time, macOS shows the mic indicator and your headphones may sound quieter."
+            hint="Your older Mac app is keeping Bluetooth mics open for 3 minutes after each dictation. Turn this off (or update the Mac app) to release the mic right away."
             on={settings.keepMicReady}
             busy={busy}
             onChange={(v) => void change('keepMicReady', v)}
@@ -256,6 +266,7 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
             ) : null}
           </select>
         </Row>
+        <OfflineSpeechModel compact bridge={speechModel} />
         <SwitchRow
           id="edgeGlow"
           label="Edge glow while dictating"
