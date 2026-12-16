@@ -72,7 +72,7 @@ export class StateMirror {
   readonly #remoteHashes = new Map<string, string | null>()
   readonly #seen = new Map<string, Seen>()
   #timer: NodeJS.Timeout | null = null
-  #running: Promise<void> = Promise.resolve()
+  #running: Promise<boolean> = Promise.resolve(true)
 
   constructor(opts: MirrorOptions) {
     this.#dir = opts.dataDir
@@ -120,8 +120,11 @@ export class StateMirror {
     await this.sync()
   }
 
-  /** One pass: push new and changed durable files, delete the ones that are gone. Never overlaps. */
-  sync(): Promise<void> {
+  /**
+   * One pass: push new and changed durable files, delete the ones that are gone. Never overlaps.
+   * Resolves true only when every file reached the store.
+   */
+  sync(): Promise<boolean> {
     this.#running = this.#running.then(
       () => this.#syncOnce(),
       () => this.#syncOnce(),
@@ -129,7 +132,8 @@ export class StateMirror {
     return this.#running
   }
 
-  async #syncOnce(): Promise<void> {
+  async #syncOnce(): Promise<boolean> {
+    let ok = true
     let local: string[]
     try {
       // A missing data directory (unmounted, being replaced) must never read as "everything was
@@ -138,7 +142,7 @@ export class StateMirror {
       local = await this.#walk('')
     } catch (err) {
       this.#log(`state mirror: can't read ${this.#dir}: ${(err as Error).message}`)
-      return
+      return false
     }
     const present = new Set(local)
     for (const key of local) {
@@ -146,6 +150,7 @@ export class StateMirror {
         await this.#push(key)
       } catch (err) {
         this.#log(`state mirror: ${key} not saved yet: ${(err as Error).message}`)
+        ok = false
       }
     }
     for (const key of [...this.#remoteHashes.keys()]) {
@@ -156,8 +161,10 @@ export class StateMirror {
         this.#seen.delete(key)
       } catch (err) {
         this.#log(`state mirror: ${key} not removed yet: ${(err as Error).message}`)
+        ok = false
       }
     }
+    return ok
   }
 
   async #push(key: string): Promise<void> {

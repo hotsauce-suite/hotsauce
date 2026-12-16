@@ -102,6 +102,16 @@ describe('resealAtStartup (docs/PLAN-crypto-review.md R2)', () => {
     expect(result.sealKey).toBe(false)
     expect(errors.join('\n')).toMatch(/Sign seal key/)
   })
+
+  it('reports a Briefcast feed link no key opens', async () => {
+    await new BriefcastState(dir, { masterKey: 'lost-key' }).rotateFeed('u9', 'z@x.test')
+    const opts = masterKeyOptions({ HOTSAUCE_MASTER_KEY: 'master-v2' })
+    const org = new OrgStore({ dataDir: dir, ...opts, env: {} })
+    const errors: string[] = []
+    const result = await resealAtStartup(dir, org, opts, (m) => errors.push(m))
+    expect(result.feeds).toBe(0)
+    expect(errors.join('\n')).toMatch(/Briefcast feed link/)
+  })
 })
 
 describe('BriefcastState.reseal (docs/PLAN-crypto-review.md R3)', () => {

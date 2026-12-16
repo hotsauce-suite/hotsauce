@@ -185,11 +185,11 @@ describe('StateMirror', () => {
     const mirror = new StateMirror({ dataDir: dir, remote, log: (m) => logs.push(m) })
     await put('a.json', 'a')
     await put('b.json', 'b')
-    await mirror.sync()
+    expect(await mirror.sync()).toBe(false)
     expect(await remote.list()).toEqual(['b.json'])
     expect(logs.join('\n')).toContain('a.json not saved yet')
     fail = false
-    await mirror.sync()
+    expect(await mirror.sync()).toBe(true)
     expect(await remote.list()).toEqual(['a.json', 'b.json'])
   })
 

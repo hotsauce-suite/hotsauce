@@ -24,6 +24,14 @@ export function formatCommitMessage(args: {
   return withLabel(`${app}: ${verb} "${title}"`, args.label)
 }
 
+/**
+ * A commit message someone typed (Docs' save box, an AI tool's `write_file`), on one line: it
+ * becomes the subject, and can't add a `Hotsauce-Label` or `Hotsauce-Via` trailer of its own.
+ */
+export function customMessage(text: string): string {
+  return oneLineText(text)
+}
+
 /** Appends a `Hotsauce-Label: <label>` trailer to any message; a blank label adds nothing. */
 export function withLabel(message: string, label?: string): string {
   const oneLine = label ? oneLineText(label) : ''
@@ -74,9 +82,13 @@ export function parseCommitMessage(raw: string): { message: string; label?: stri
  * token's name (older trailers), else "an AI tool" for a bare `mcp`. Other channels have none.
  */
 export function viaLabel(message: string): string | undefined {
-  const line = message
+  // Trailers are the last paragraph, which the server writes; a Via line anywhere else is text.
+  const text = message.replace(/\s+$/, '')
+  const paragraphStart = text.lastIndexOf('\n\n')
+  if (paragraphStart === -1) return undefined
+  const line = text
+    .slice(paragraphStart + 2)
     .split('\n')
-    .slice(1)
     .find((l) => prefixOf(l, VIA_PREFIXES) !== undefined)
   if (line === undefined) return undefined
   const via = line.slice((prefixOf(line, VIA_PREFIXES) ?? '').length).trim()

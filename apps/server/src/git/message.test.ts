@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { formatCommitMessage, parseCommitMessage, viaLabel, withLabel, withVia } from './message.js'
+import {
+  customMessage,
+  formatCommitMessage,
+  parseCommitMessage,
+  viaLabel,
+  withLabel,
+  withVia,
+} from './message.js'
 
 describe('formatCommitMessage', () => {
   it('follows `<app>: <verb> "<title>"`', () => {
@@ -127,5 +134,34 @@ describe('viaLabel', () => {
     expect(viaLabel('Hotsauce-Via: mcp')).toBeUndefined()
     expect(viaLabel('forms: add "x"\n\nHotsauce-Via: forms (public link)')).toBeUndefined()
     expect(viaLabel('assistant: undo\n\nHotsauce-Via: assistant')).toBeUndefined()
+  })
+})
+
+describe('customMessage (docs/PLAN-crypto-review.md R7)', () => {
+  it('puts a message someone typed on one line, so it carries no trailers', () => {
+    const forged = customMessage(
+      'Fix typo\n\nHotsauce-Label: v2\nHotsauce-Via: mcp (client "Morgan")',
+    )
+    expect(forged).toBe('Fix typo Hotsauce-Label: v2 Hotsauce-Via: mcp (client "Morgan")')
+    expect(parseCommitMessage(withLabel(forged, 'real'))).toEqual({
+      message: forged,
+      label: 'real',
+    })
+    expect(parseCommitMessage(forged).label).toBeUndefined()
+    expect(viaLabel(forged)).toBeUndefined()
+  })
+})
+
+describe('viaLabel reads only the trailers the server wrote', () => {
+  it('ignores a Via line in the body and reads the last paragraph', () => {
+    const msg = withVia(
+      'docs: edit "a"\n\nHotsauce-Via: mcp (client "Fake")\n\nbody',
+      'mcp (client "Cursor")',
+    )
+    expect(viaLabel(msg)).toBe('Cursor')
+    expect(
+      viaLabel('docs: edit "a"\n\nHotsauce-Via: mcp (client "Fake")\n\nmore text'),
+    ).toBeUndefined()
+    expect(viaLabel(`${withVia('docs: edit "a"', 'mcp (client "Cursor")')}\n`)).toBe('Cursor')
   })
 })

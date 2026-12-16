@@ -157,7 +157,8 @@ export class BriefcastState {
    * copy, and moves sealed copies made under a retired master key onto the current one, so the
    * retired key can be dropped. Run at startup; returns how many feeds changed.
    */
-  async reseal(): Promise<number> {
+  /** Seals every feed token under the current key; `warn` hears about one no key opens. */
+  async reseal(warn: (message: string) => void = () => {}): Promise<number> {
     const keyring = this.#keyring
     let changed = 0
     await this.#update((s) => {
@@ -176,7 +177,12 @@ export class BriefcastState {
           try {
             token = decryptUtf8(feed.sealedToken, keyring, { aad: feedAad(userId) })
           } catch {
-            continue // No key opens it; the member makes a new feed link.
+            // No key opens it: the link still works (its hash is kept), but the copy shown in
+            // Settings can't be read until the key it was sealed with is given back.
+            warn(
+              `Briefcast feed link for ${userId} is sealed by a master key this start doesn't have.`,
+            )
+            continue
           }
           feed.sealedToken = encrypt(token, keyring, { aad: feedAad(userId) })
           changed++

@@ -277,14 +277,12 @@ export function clipRoutes(deps: AppDeps) {
                 ? (await exists(p)) || (await exists(p.replace(/\.md$/, '.transcript.md')))
                 : exists(p),
             )
-            const message = withVia(
-              formatCommitMessage({
-                app: to === 'meeting' ? 'meetings' : 'docs',
-                verb: 'create from clip',
-                title: clip.title,
-              }),
-              viaFor(principal),
-            )
+            const subject = formatCommitMessage({
+              app: to === 'meeting' ? 'meetings' : 'docs',
+              verb: 'create from clip',
+              title: clip.title,
+            })
+            const message = withVia(subject, viaFor(principal))
             if (note.transcript) {
               // The note and its transcript in one commit, side by side with the same suffix.
               const transcriptPath = path.replace(/\.md$/, '.transcript.md')
@@ -307,7 +305,9 @@ export function clipRoutes(deps: AppDeps) {
               path,
               content: note.content,
               author: authorOf(principal),
-              message,
+              // saveFile keeps a custom message to one line, so Via travels on its own.
+              message: subject,
+              via: viaFor(principal),
             })
             if (result.status === 'conflict') {
               throw new HotsauceError(

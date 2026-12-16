@@ -102,7 +102,7 @@ export async function resealAtStartup(
     )
   }
   try {
-    result.feeds = await new BriefcastState(dataDir, opts).reseal()
+    result.feeds = await new BriefcastState(dataDir, opts).reseal(warn)
   } catch (err) {
     warn(`Briefcast feed links could not be sealed again: ${(err as Error).message}`)
   }
