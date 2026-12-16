@@ -8,6 +8,7 @@ export const DICTATION_TEST_EVENT = 'hotsauce:dictation-test'
 
 export type DictationTestEvent =
   | { stage: 'pressed' }
+  | { stage: 'connecting'; mic: string }
   | { stage: 'released' }
   | { stage: 'listening'; mic: string; ms: number }
   | { stage: 'text'; ms: number }
@@ -16,8 +17,10 @@ export type DictationTestEvent =
 export interface DictationTestState {
   /** The key went down for this try. */
   pressed: boolean
+  /** The mic is still opening / switching modes before usable sound arrives. */
+  connectingMic?: string | null
   released: boolean
-  /** The mic's first sound, and how long after the key went down. */
+  /** The mic's first usable sound, and how long after the key went down. */
   mic: { name: string; ms: number } | null
   /** The words went in, this long after the key came up. */
   textMs: number | null
@@ -32,7 +35,7 @@ export const IDLE_TEST: DictationTestState = {
   problem: null,
 }
 
-/** A mic that takes longer than this to give its first sound is slow (Bluetooth headsets). */
+/** A mic that takes longer than this to give its first usable sound is slow (Bluetooth headsets). */
 export const SLOW_MIC_MS = 1000
 
 export function parseDictationTestEvent(detail: unknown): DictationTestEvent | null {
@@ -42,6 +45,8 @@ export function parseDictationTestEvent(detail: unknown): DictationTestEvent | n
     case 'pressed':
     case 'released':
       return { stage: d.stage }
+    case 'connecting':
+      return typeof d.mic === 'string' ? { stage: 'connecting', mic: d.mic } : null
     case 'listening':
       return typeof d.mic === 'string' && typeof d.ms === 'number' && Number.isFinite(d.ms)
         ? { stage: 'listening', mic: d.mic, ms: d.ms }
@@ -63,14 +68,20 @@ export function stepDictationTest(
   switch (event.stage) {
     case 'pressed':
       return { ...IDLE_TEST, pressed: true }
+    case 'connecting':
+      return { ...state, connectingMic: event.mic }
     case 'released':
       return { ...state, released: true }
-    case 'listening':
-      return { ...state, mic: { name: event.mic, ms: event.ms } }
+    case 'listening': {
+      const { connectingMic: _, ...rest } = state
+      return { ...rest, mic: { name: event.mic, ms: event.ms } }
+    }
     case 'text':
       return { ...state, textMs: event.ms, problem: null }
-    case 'failed':
-      return { ...state, problem: event.message }
+    case 'failed': {
+      const { connectingMic: _, ...rest } = state
+      return { ...rest, problem: event.message }
+    }
   }
 }
 

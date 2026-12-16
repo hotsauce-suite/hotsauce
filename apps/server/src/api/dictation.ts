@@ -37,6 +37,7 @@ const CleanBody = z.strictObject({
     .string()
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/)
     .optional(),
+  engine: z.enum(['apple', 'model']).optional(),
 })
 
 const M4A_TYPES = new Set(['audio/x-m4a', 'audio/m4a'])
@@ -99,12 +100,14 @@ export function dictationRoutes(deps: AppDeps) {
       // Text the Mac heard itself, tidied the same way (docs/PLAN-dictate-models.md, R8).
       .post('/clean', valid('json', CleanBody), async (c) => {
         const body = c.req.valid('json')
+        const engine = body.engine ?? c.req.header('x-hotsauce-speech-engine')?.trim().toLowerCase()
         const result = await dictation.cleanText(c.get('principal'), {
           text: body.text,
           mode: body.mode,
           appName: body.app_name,
           appBundle: body.app_bundle,
           language: body.language,
+          source: engine === 'model' ? 'mac-model' : 'mac',
         })
         c.header('Cache-Control', 'no-store')
         return c.json(result)

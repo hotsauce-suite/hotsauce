@@ -178,8 +178,8 @@ public enum MacSettingsBridge {
         public var screenshots: Screenshots?
         /// Other apps' sound while dictating (docs/PLAN-dictate-send-and-sounds.md, R12).
         public var quietAudio: QuietAudio = .off
-        /// Keep a Bluetooth mic ready between dictations (docs/PLAN-dictate-polish.md, R10).
-        public var keepMicReady = false
+        /// Retired on updated builds; nil omits the toggle on the web while older builds still report Bool.
+        public var keepMicReady: Bool? = nil
         /// A mouse side button as the dictation key (R15).
         public var mouseButton: MouseButton = .off
         /// The Needs you count on the Dock and menu bar icons (docs/PLAN-needs-you.md R8).
@@ -240,7 +240,7 @@ public enum MacSettingsBridge {
             var reply = base
             if let screenshots { reply["screenshots"] = screenshots.reply }
             reply["quietAudio"] = quietAudio.rawValue
-            reply["keepMicReady"] = keepMicReady
+            if let keepMicReady { reply["keepMicReady"] = keepMicReady }
             reply["mouseButton"] = mouseButton.rawValue
             reply["needsYouCount"] = needsYouCount
             // The web offers only the modes this app knows (Write it out came in later).

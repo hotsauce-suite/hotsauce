@@ -30,7 +30,9 @@ export function DictationKeyTest({ hotkeyLabel }: { hotkeyLabel: string }) {
       warn: state.mic !== null && state.mic.ms > SLOW_MIC_MS,
       text: state.mic
         ? `${state.mic.name} heard you ${seconds(state.mic.ms)} after the press`
-        : 'Microphone on',
+        : state.connectingMic
+          ? `Connecting ${state.connectingMic}…`
+          : 'Microphone on',
     },
     {
       done: state.textMs !== null,

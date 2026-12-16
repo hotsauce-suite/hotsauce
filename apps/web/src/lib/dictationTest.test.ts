@@ -28,6 +28,19 @@ describe('dictation key test', () => {
     })
   })
 
+  it('shows connecting while a slow mic wakes up and clears it once usable sound arrives', () => {
+    const connecting = run([{ stage: 'pressed' }, { stage: 'connecting', mic: 'Bose QC' }])
+    expect(connecting.connectingMic).toBe('Bose QC')
+    expect(connecting.mic).toBeNull()
+    const listening = stepDictationTest(connecting, {
+      stage: 'listening',
+      mic: 'Bose QC',
+      ms: 1400,
+    })
+    expect(listening.connectingMic).toBeUndefined()
+    expect(listening.mic).toEqual({ name: 'Bose QC', ms: 1400 })
+  })
+
   it('keeps the problem when the mic never gave a sound', () => {
     const state = run([
       { stage: 'pressed' },

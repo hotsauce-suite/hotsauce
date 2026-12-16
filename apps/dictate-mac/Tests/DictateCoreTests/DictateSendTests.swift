@@ -102,10 +102,12 @@ import Testing
         #expect(QuietAudio.off.quietVolume(from: 0.8) == nil)
         #expect(abs((QuietAudio.lower.quietVolume(from: 0.8) ?? 0) - 0.24) < 0.0001)
         #expect(QuietAudio.mute.quietVolume(from: 0.8) == 0)
-        let quieted = QuietedVolume(original: 0.8, quiet: 0.24)
-        #expect(quieted.restore(current: 0.24) == 0.8)
+        let quieted = QuietedVolume(original: 0.8, quiet: 0.24, deviceUID: "bt-bose")
+        #expect(quieted.restore(current: 0.24, currentDeviceUID: "bt-bose") == 0.8)
+        // Output switched to a different device mid-dictation: never overwrite the new device's volume.
+        #expect(quieted.restore(current: 0.24, currentDeviceUID: "builtin-speakers") == nil)
         // The member turned it up themselves meanwhile: theirs stays.
-        #expect(quieted.restore(current: 0.6) == nil)
+        #expect(quieted.restore(current: 0.6, currentDeviceUID: "bt-bose") == nil)
     }
 
     @Test func aVolumeLeftLoweredIsKeptForTheNextLaunch() throws {
