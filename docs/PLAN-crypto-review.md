@@ -4,8 +4,11 @@
 
 - 2026-12-15: review done. Crypto module, backup encryption, sealed keys and the ECDSA seal hold up
   as claimed. Fixes below; R1–R5 in the first PR, R6–R8 in the second.
-- 2026-12-15: R1–R5 shipped (#377). R6–R8 in the second PR, which also keeps a clip's Via trailer
+- 2026-12-15: R1–R5 shipped (#377, 0.113.0, live at the reference instance). R6–R8 shipped (#378), which also keeps a clip's Via trailer
   when it is saved as a doc, and leaves an About body untouched on a profile-only save.
+- Owner decisions (2026-12-15): keep the Mac app's RSA signing certificate until the Developer ID
+  move (F9); no paid secret scanning on private repos (F19 done on the public repo); long-lived CI
+  tokens stay for now (F18). Low findings go to a follow-up thread.
 - Open, owner-side: save the master key, set `HOTSAUCE_BACKUP_KEY`, Cloudflare HSTS and minimum TLS
   (plan F7), post-quantum check in a browser (F8; this sandbox's proxy terminates TLS, so it can't
   test it).
