@@ -345,8 +345,10 @@ final class DictationController {
                 appBundle: target?.bundleIdentifier,
                 live: wantsLive,
                 onPartial: wantsLive ? { [weak self] committed, interim in
-                    Task { @MainActor [weak self] in
-                        self?.handleLivePartial(take: currentTake, committed: committed, interim: interim)
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            self?.handleLivePartial(take: currentTake, committed: committed, interim: interim)
+                        }
                     }
                 } : nil
             )
@@ -377,8 +379,10 @@ final class DictationController {
         }
         // Start on-device live captions off the main thread AFTER the mic is already capturing.
         apple?.start { [weak self] text in
-            Task { @MainActor [weak self] in
-                self?.handleOfflineLivePartial(take: currentTake, text: text)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.handleOfflineLivePartial(take: currentTake, text: text)
+                }
             }
         }
         status = .recording
