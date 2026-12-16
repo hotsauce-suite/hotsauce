@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.113.7",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "When Hotsauce is slow to write a dictation up, the Mac writes it up itself after about 10 seconds instead of waiting half a minute, and keeps the next minute's dictations on the Mac.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Dictation answers sooner when the speech service or the clean-up is slow: the words come back as heard rather than late."
+        }
+      ]
+    },
+    {
       "version": "0.113.6",
       "date": "2026-12-16",
       "notes": [
