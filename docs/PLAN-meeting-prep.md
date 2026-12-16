@@ -22,10 +22,13 @@ they may be about another meeting. The fuller brief asks for cited owners, dates
 
 - **Inline, not a page**: the row's title toggles the card; `?prep=<event id>` opens one.
 - **No AI in the card**; the AI brief is a button that runs a recipe-style question in Ask.
-- **Earlier meetings**: up to 3 notes dated before the event, from spaces the member reads. The
-  same calendar series first, then the same subject with a shared attendee, newest first within each group.
-  Skip conflicting series and empty or transcript-only notices before counting notes.
-  One event's copy in two spaces counts once.
+- **Earlier meetings**: up to 3 notes dated before the event, from spaces the member reads (and the
+  same rule picks Today's "Last time" line). The same calendar series first (covering recurring 1:1s
+  and syncs), then the same non-generic subject with a shared relevant attendee: outside guests when
+  the event has outside guests (so internal teammates who attend many calls together never
+  cross-match different guests), or internal-only notes with a shared teammate when internal-only.
+  Newest first within each group; skip conflicting series and empty or greeting-only transcript
+  notices before counting notes. One event's copy in two spaces counts once.
 - **What was decided**: the lines under a Decisions heading (also "What we decided", "Agreed",
   and "Next steps" for templates without a Decisions section), up to 3; "None recorded." is none.
   A note with none shows its first line instead.

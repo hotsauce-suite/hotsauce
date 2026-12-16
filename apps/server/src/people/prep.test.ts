@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { decisionsOf, linkedInFor, MAX_DECISIONS, prepSummary } from './prep.js'
+import {
+  decisionsOf,
+  linkedInFor,
+  MAX_DECISIONS,
+  matchPrepMeetings,
+  prepLine,
+  prepSubject,
+  prepSummary,
+  usefulPrepLine,
+} from './prep.js'
 
 describe('decisionsOf', () => {
   it('reads the list under a Decisions heading, plain, and stops at the next heading', () => {
@@ -44,6 +53,288 @@ describe('decisionsOf', () => {
         expect(d.length).toBeLessThanOrEqual(160)
       }
     }
+  })
+})
+
+describe('prepSubject, prepLine and usefulPrepLine', () => {
+  it('normalizes trailing meeting suffixes and drops bare generic titles', () => {
+    expect(prepSubject('Inventory tooling meeting')).toBe('inventory tooling')
+    expect(prepSubject('Acme check-in')).toBe('acme')
+    expect(prepSubject('Sync')).toBe('')
+    expect(prepSubject('Sync call')).toBe('')
+    expect(prepSubject('Catch-up call')).toBe('')
+    expect(prepSubject('Meeting')).toBe('')
+    expect(prepSubject('Catch-up')).toBe('')
+    expect(prepSubject('Kickoff')).toBe('')
+  })
+
+  it('skips multi-line comments and None recorded in prepLine and rejects empty-transcript boilerplate', () => {
+    expect(prepLine('<!-- multi\nline -->\n## Summary\n- Shipped v2.')).toBe('Shipped v2.')
+    expect(prepLine('## Decisions\nNone recorded.\n\n## Summary\n- Pricing due Friday.')).toBe(
+      'Pricing due Friday.',
+    )
+    expect(
+      usefulPrepLine(
+        'The transcript captures only the opening greetings, so no meeting content, outcomes or decisions were recorded.',
+      ),
+    ).toBe(false)
+    expect(usefulPrepLine('The recording covers only brief small talk.')).toBe(false)
+    expect(usefulPrepLine('Agreed to launch on Tuesday.')).toBe(true)
+  })
+})
+
+describe('matchPrepMeetings', () => {
+  const isTeam = (email: string) => email.endsWith('@example.test')
+  const start = '2026-12-16T10:00:00Z'
+  const note = (o: {
+    path: string
+    title: string
+    hoursAgo: number
+    attendees: string[]
+    seriesId?: string | null
+    eventId?: string | null
+    personal?: boolean
+  }) => ({
+    space: o.personal ? 'alice' : 'team',
+    path: o.path,
+    title: o.title,
+    date: new Date(Date.parse(start) - o.hoursAgo * 3_600_000).toISOString(),
+    time: Date.parse(start) - o.hoursAgo * 3_600_000,
+    attendees: o.attendees,
+    eventId: o.eventId ?? null,
+    seriesId: o.seriesId ?? null,
+    personal: o.personal ?? false,
+  })
+
+  it('does not cross-match external meetings that share only internal teammates', () => {
+    const notes = [
+      note({
+        path: 'haven.md',
+        title: 'Intro call',
+        hoursAgo: 2,
+        attendees: ['alice@example.test', 'rajiv@example.test', 'ben@haven.com'],
+      }),
+      note({
+        path: 'standup.md',
+        title: 'Daily standup',
+        hoursAgo: 1,
+        attendees: ['alice@example.test', 'rajiv@example.test'],
+      }),
+    ]
+    const res = matchPrepMeetings(
+      {
+        id: 'ev-acme',
+        title: 'Intro call',
+        start,
+        others: ['rajiv@example.test', 'dana@acme.com'],
+      },
+      notes,
+      isTeam,
+    )
+    expect(res.candidates).toEqual([])
+    expect(res.metBefore).toBe(false)
+  })
+
+  it('marks metBefore true for an outside guest met in an earlier different-subject call', () => {
+    const notes = [
+      note({
+        path: 'prior.md',
+        title: 'Acme demo',
+        hoursAgo: 48,
+        attendees: ['alice@example.test', 'dana@acme.com'],
+      }),
+    ]
+    const res = matchPrepMeetings(
+      {
+        id: 'ev-pricing',
+        title: 'Pricing review',
+        start,
+        others: ['rajiv@example.test', 'dana@acme.com'],
+      },
+      notes,
+      isTeam,
+    )
+    expect(res.candidates).toEqual([])
+    expect(res.metBefore).toBe(true)
+  })
+
+  it('keeps internal meetings separate from external guest notes and generic titles', () => {
+    const notes = [
+      note({
+        path: 'haven.md',
+        title: 'Haven/Ben Cogan',
+        hoursAgo: 1,
+        attendees: ['alice@example.test', 'rajiv@example.test', 'ben@haven.com'],
+      }),
+      note({
+        path: 'inv-ext.md',
+        title: 'Inventory tooling',
+        hoursAgo: 2,
+        attendees: ['alice@example.test', 'rajiv@example.test', 'vendor@supply.com'],
+      }),
+      note({
+        path: 'inv-int.md',
+        title: 'Inventory tooling',
+        hoursAgo: 4,
+        attendees: ['alice@example.test', 'rajiv@example.test'],
+      }),
+      note({
+        path: 'sync.md',
+        title: 'Sync',
+        hoursAgo: 3,
+        attendees: ['alice@example.test', 'rajiv@example.test'],
+      }),
+    ]
+    const inv = matchPrepMeetings(
+      {
+        id: 'ev-inv',
+        title: 'Inventory tooling meeting',
+        start,
+        others: ['rajiv@example.test'],
+      },
+      notes,
+      isTeam,
+    )
+    expect(inv.candidates.map((c) => c.path)).toEqual(['inv-int.md'])
+
+    const generic = matchPrepMeetings(
+      {
+        id: 'ev-sync',
+        title: 'Sync',
+        start,
+        others: ['rajiv@example.test'],
+      },
+      notes,
+      isTeam,
+    )
+    expect(generic.candidates).toEqual([])
+  })
+
+  it('puts same-series ahead of newer subject matches, skips conflicting series, and prefers personal on ties', () => {
+    const notes = [
+      note({
+        path: 'other-series.md',
+        title: 'Weekly roadmap',
+        hoursAgo: 1,
+        attendees: ['alice@example.test', 'rajiv@example.test'],
+        seriesId: 'series-other',
+      }),
+      note({
+        path: 'ad-hoc-newer.md',
+        title: 'Weekly roadmap',
+        hoursAgo: 2,
+        attendees: ['alice@example.test', 'rajiv@example.test'],
+        seriesId: null,
+      }),
+      note({
+        path: 'team-copy.md',
+        title: 'Weekly roadmap',
+        hoursAgo: 24,
+        attendees: ['alice@example.test', 'rajiv@example.test'],
+        seriesId: 'series-1on1',
+        personal: false,
+      }),
+      note({
+        path: 'my-copy.md',
+        title: 'Weekly roadmap',
+        hoursAgo: 24,
+        attendees: ['alice@example.test', 'rajiv@example.test'],
+        seriesId: 'series-1on1',
+        personal: true,
+      }),
+    ]
+    const res = matchPrepMeetings(
+      {
+        id: 'ev-1on1',
+        title: 'Weekly roadmap',
+        start,
+        seriesId: 'series-1on1',
+        others: ['rajiv@example.test'],
+      },
+      notes,
+      isTeam,
+    )
+    expect(res.candidates.map((c) => [c.path, c.series])).toEqual([
+      ['my-copy.md', true],
+      ['team-copy.md', true],
+      ['ad-hoc-newer.md', false],
+    ])
+  })
+
+  it('handles boundary cases: same event, future notes, invalid start, empty attendees, and solo events', () => {
+    const notes = [
+      note({
+        path: 'same-event.md',
+        title: 'Inventory tooling',
+        hoursAgo: 1,
+        attendees: ['alice@example.test', 'rajiv@example.test'],
+        eventId: 'ev-inv',
+      }),
+      note({
+        path: 'future.md',
+        title: 'Inventory tooling',
+        hoursAgo: -1,
+        attendees: ['alice@example.test', 'rajiv@example.test'],
+      }),
+      note({
+        path: 'with-blank.md',
+        title: 'Inventory tooling',
+        hoursAgo: 3,
+        attendees: ['', 'alice@example.test', 'rajiv@example.test'],
+      }),
+      note({
+        path: 'solo-series.md',
+        title: 'Weekly review',
+        hoursAgo: 5,
+        attendees: ['alice@example.test'],
+        seriesId: 'series-solo',
+      }),
+    ]
+    expect(
+      matchPrepMeetings(
+        {
+          id: 'ev-inv',
+          title: 'Inventory tooling',
+          start: 'not-a-date',
+          others: ['rajiv@example.test'],
+        },
+        notes,
+        isTeam,
+      ),
+    ).toEqual({ candidates: [], metBefore: false })
+
+    const inv = matchPrepMeetings(
+      {
+        id: 'ev-inv',
+        title: 'Inventory tooling',
+        start,
+        others: ['', 'rajiv@example.test'],
+      },
+      notes,
+      isTeam,
+    )
+    expect(inv.candidates.map((c) => c.path)).toEqual(['with-blank.md'])
+
+    expect(
+      matchPrepMeetings(
+        { id: 'ev-solo-ad-hoc', title: 'Inventory tooling', start, others: [] },
+        notes,
+        isTeam,
+      ).candidates,
+    ).toEqual([])
+    expect(
+      matchPrepMeetings(
+        {
+          id: 'ev-solo-series',
+          title: 'Weekly review',
+          start,
+          seriesId: 'series-solo',
+          others: [],
+        },
+        notes,
+        isTeam,
+      ).candidates.map((c) => c.path),
+    ).toEqual(['solo-series.md'])
   })
 })
 

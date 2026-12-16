@@ -151,7 +151,7 @@ describe('GET /api/today', () => {
       },
       {
         id: 'ev-sam',
-        title: 'Sam 1:1',
+        title: 'Hiring sync',
         start: iso(soon + 2 * hour),
         end: iso(soon + 3 * hour),
         attendees: [{ email: ALICE }, { email: SAM }],
@@ -187,12 +187,12 @@ describe('GET /api/today', () => {
         body: '## Summary\n\n- **Pricing** one-pager is due Friday.\n\n## Action items\n\n- [ ] Send the pricing one-pager',
       }),
     )
-    // No series: Prep is the latest note sharing two people (Alice and Sam).
+    // No series: Prep is the latest matching-subject note with a shared teammate.
     await write(
       'team',
       'meetings/2026/11/sam.md',
       meetingNote({
-        title: 'Hiring chat',
+        title: 'Hiring',
         date: iso(Date.now() - 3 * 24 * hour),
         attendees: [ALICE, SAM],
         body: 'Two offers out.',
@@ -233,7 +233,7 @@ describe('GET /api/today', () => {
       view.meetings.events.map((e) => [e.title, e.prep?.title ?? null, e.prep?.line ?? null]),
     ).toEqual([
       ['Acme sync', 'Acme sync', 'Pricing one-pager is due Friday.'],
-      ['Sam 1:1', 'Hiring chat', 'Two offers out.'],
+      ['Hiring sync', 'Hiring', 'Two offers out.'],
       ['Someone new', null, null],
     ])
     expect(view.meetings.events[0]?.meetLink).toBe('https://meet.google.com/abc-defg-hij')
@@ -260,7 +260,7 @@ describe('GET /api/today', () => {
       'alice',
       'meetings/2026/11/today.md',
       meetingNote({
-        title: 'Sam 1:1',
+        title: 'Hiring sync',
         date: iso(soon + 2 * hour),
         attendees: [ALICE, SAM],
         event: 'ev-sam',
@@ -272,6 +272,98 @@ describe('GET /api/today', () => {
       space: 'alice',
       path: 'meetings/2026/11/today.md',
     })
+  })
+
+  it('T5: skips unrelated teammate meetings and greeting-only transcripts on Today', async () => {
+    const soon = Date.parse(day().from) + 6 * hour
+    calendar.events = [
+      {
+        id: 'ev-inventory',
+        title: 'Inventory tooling meeting',
+        start: iso(soon),
+        end: iso(soon + hour),
+        attendees: [{ email: ALICE }, { email: BOB }],
+      },
+      {
+        id: 'ev-intro-acme',
+        title: 'Intro call',
+        start: iso(soon + 2 * hour),
+        end: iso(soon + 3 * hour),
+        attendees: [{ email: ALICE }, { email: BOB }, { email: DANA }],
+      },
+      {
+        id: 'ev-1on1',
+        title: 'Alice / Bob 1:1',
+        start: iso(soon + 4 * hour),
+        end: iso(soon + 5 * hour),
+        attendees: [{ email: ALICE }, { email: BOB }],
+        seriesId: 'series-1on1',
+      },
+    ]
+    // Unrelated external meeting sharing Alice + Bob with a greeting-only transcript.
+    await write(
+      'team',
+      'meetings/2026/12/haven.md',
+      meetingNote({
+        title: 'Haven/Ben Cogan',
+        date: iso(Date.now() - 1 * hour),
+        attendees: [ALICE, BOB, 'ben@haven.com'],
+        body: 'The transcript captures only the opening greetings, so no meeting content, outcomes or decisions were recorded.',
+      }),
+    )
+    // Unrelated external Intro call sharing Alice + Bob must not bleed into Acme's Intro call.
+    await write(
+      'team',
+      'meetings/2026/12/intro-haven.md',
+      meetingNote({
+        title: 'Intro call',
+        date: iso(Date.now() - 2 * hour),
+        attendees: [ALICE, BOB, 'ben@haven.com'],
+        body: '## Decisions\n- Send Haven proposal',
+      }),
+    )
+    // Greeting-only Inventory note should be skipped in favour of the older useful note.
+    await write(
+      'team',
+      'meetings/2026/12/inv-empty.md',
+      meetingNote({
+        title: 'Inventory tooling',
+        date: iso(Date.now() - 3 * hour),
+        attendees: [ALICE, BOB],
+        body: 'The transcript captures only the opening greetings, so no meeting content, outcomes or decisions were recorded.',
+      }),
+    )
+    await write(
+      'team',
+      'meetings/2026/12/inv-real.md',
+      meetingNote({
+        title: 'Inventory tooling',
+        date: iso(Date.now() - 24 * hour),
+        attendees: [ALICE, BOB],
+        body: '## Summary\n- Counted stock.\n\n## Decisions\n- Roll out barcode scanners next week',
+      }),
+    )
+    // Recurring 1:1 series matches even when the earlier note had a different title.
+    await write(
+      'alice',
+      'meetings/2026/12/1on1.md',
+      meetingNote({
+        title: 'Weekly catch-up',
+        date: iso(Date.now() - 7 * 24 * hour),
+        attendees: [ALICE, BOB],
+        series: 'series-1on1',
+        body: '## Next steps\n- Finalize Q1 roadmap',
+      }),
+    )
+
+    const view = await today()
+    expect(
+      view.meetings.events.map((e) => [e.title, e.prep?.title ?? null, e.prep?.line ?? null]),
+    ).toEqual([
+      ['Inventory tooling meeting', 'Inventory tooling', 'Roll out barcode scanners next week'],
+      ['Intro call', null, null],
+      ['Alice / Bob 1:1', 'Weekly catch-up', 'Finalize Q1 roadmap'],
+    ])
   })
 
   it('T4: a task completed from Today leaves it', async () => {
