@@ -565,8 +565,9 @@ it("network counts a date-only meeting by the member's own day, so tomorrow's is
   expect(tomorrow?.recent ?? 0).toBe(0)
   const today = net.contacts.find((c: { email: string }) => c.email === 'today-guest@partner.test')
   expect(today).toMatchObject({ recent: 1, lastPast: day(0) })
-  // A zone the runtime doesn't know is refused rather than guessed.
-  await api('POST', '/api/people/network', ALICE, { tz: 'Not/AZone' }, 400)
+  // A zone the server doesn't know still loads Network, by the old rule.
+  const unknown = await api('POST', '/api/people/network', ALICE, { tz: 'Etc/Unknown' })
+  expect(unknown.contacts.length).toBeGreaterThan(0)
 })
 
 it('keeps cadence and saved filters private and guards concurrent edits', async () => {

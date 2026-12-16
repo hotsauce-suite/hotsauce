@@ -8,6 +8,8 @@ type State = {
   checked: number
   paused?: boolean
   busy?: boolean
+  unavailable?: boolean
+  failed?: boolean
   done?: boolean
   found?: boolean
 }
@@ -42,6 +44,14 @@ export function Enrichment({ reload }: { reload: () => void }) {
         if (id !== seq.current) return
         set(result)
         if (result.found) reload()
+        if (result.unavailable) {
+          show('Web research isn’t reachable right now. Try again later.')
+          return
+        }
+        if (result.failed) {
+          show('One check didn’t finish. That person is tried again tomorrow.')
+          return
+        }
         if (result.busy) {
           show('Another check is already running. Try again in a minute.')
           return

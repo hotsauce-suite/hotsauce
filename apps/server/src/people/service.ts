@@ -402,10 +402,8 @@ export class People {
   async network(principal: Principal, zone?: string) {
     const g = await this.#gather(principal)
     const now = this.#now().getTime()
+    // A zone this server doesn't know (a browser saying "Etc/Unknown") falls back to the old rule.
     const today = zone === undefined ? undefined : dayIn(now, zone)
-    if (zone !== undefined && !today) {
-      throw new HotsauceError('bad_request', `Unknown time zone: ${zone}`)
-    }
     const isTeam = (email: string) => this.#ours.has(domainOf(email)) || g.members.has(email)
     const membersByMeeting = new Map<MeetingRef, string[]>()
     for (const a of g.byEmail.values()) {

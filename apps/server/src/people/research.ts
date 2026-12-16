@@ -123,6 +123,13 @@ export class ResearchAllowanceError extends Error {
   }
 }
 
+/** The research service couldn't be reached or refused the request; nothing was spent. */
+export class ResearchUnavailableError extends Error {
+  constructor() {
+    super('Research unavailable')
+  }
+}
+
 export class MeetingResearch {
   readonly #cache = new Map<string, { expires: number; result: Promise<Brief> }>()
   readonly #active = new Set<string>()
@@ -141,13 +148,14 @@ export class MeetingResearch {
     if (this.#active.has(member.userId) || this.#active.size >= 8) throw new ResearchBusyError()
     this.#active.add(member.userId)
     try {
-      const blocks = await this.request(
-        member,
-        PROFILE,
-        JSON.stringify({ name, domain }),
-        true,
-        domain,
-      )
+      let blocks: Parameters<typeof profileFacts>[0]
+      try {
+        blocks = await this.request(member, PROFILE, JSON.stringify({ name, domain }), true, domain)
+      } catch (err) {
+        if (err instanceof ResearchAllowanceError) throw err
+        // No answer came back (outage, timeout, refusal), so no allowance was used.
+        throw new ResearchUnavailableError()
+      }
       if (blocks.some((b) => b.type === 'web_search_tool_result' && !Array.isArray(b.content)))
         throw new Error('Web search unavailable')
       return profileFacts(blocks, name, domain)

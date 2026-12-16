@@ -224,6 +224,28 @@ describe('calendar sync routes', () => {
     expect(byId.get(BOB)).toMatchObject({ selected: true })
     expect(byId.get(BOB)).not.toHaveProperty('personal')
     expect(byId.get('team@fake')).toMatchObject({ selected: true, personal: true })
+
+    // A choice saved before this rule (or before Bob was a teammate) never takes his whole calendar.
+    const sync = services.meetings.calendarSync
+    if (!sync) throw new Error('Expected calendar sync')
+    const start = Date.now() + 3600000
+    google.put(
+      ALICE,
+      {
+        id: 'bobs-own',
+        start: { dateTime: new Date(start).toISOString() },
+        end: { dateTime: new Date(start + 1800000).toISOString() },
+        attendees: [{ email: BOB, self: true }, { email: 'client@partner.test' }],
+      },
+      BOB,
+    )
+    sync.cache.setCalendars(`dev:${ALICE}`, [BOB, 'team@fake'], [BOB, 'team@fake'])
+    sync.cache.clearSyncToken(`dev:${ALICE}`, BOB)
+    await sync.sync((await api('GET', '/api/me')).principal)
+    const ids = (await api('GET', '/api/calendar/upcoming')).map((e: { id: string }) => e.id)
+    expect(ids).not.toContain('bobs-own')
+    const again = await api('GET', '/api/calendar/calendars')
+    expect(again.calendars.find((c: { id: string }) => c.id === BOB)).not.toHaveProperty('personal')
   })
 
   it("keeps a member's saved details current when they open the app, without enrolling others", async () => {

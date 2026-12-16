@@ -3,7 +3,12 @@ import type { Principal } from '../auth/index.js'
 import { hash } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage } from '../git/index.js'
-import { type MeetingResearch, ResearchAllowanceError, ResearchBusyError } from './research.js'
+import {
+  type MeetingResearch,
+  ResearchAllowanceError,
+  ResearchBusyError,
+  ResearchUnavailableError,
+} from './research.js'
 import type { PeopleDeps, PersonSummary } from './service.js'
 
 const path = '.hearth/people-enrichment.json'
@@ -148,11 +153,12 @@ export class Enrichment {
       } catch (err) {
         if (err instanceof ResearchBusyError) return { ...status(), busy: true }
         if (err instanceof ResearchAllowanceError) return { ...status(), paused: true }
+        if (err instanceof ResearchUnavailableError) return { ...status(), unavailable: true }
         // The search ran and was paid for: don't spend again on this person on every visit.
         prune()
         data.entries[target.key] = { checked: now, retry: now + retryAfter, facts: {} }
         await save()
-        return { ...status(), paused: true }
+        return { ...status(), failed: true }
       }
       prune()
       data.entries[target.key] = { checked: now, facts }

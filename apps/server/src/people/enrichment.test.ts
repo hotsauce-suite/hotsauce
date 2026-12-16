@@ -8,6 +8,7 @@ import {
   profileFacts,
   ResearchAllowanceError,
   ResearchBusyError,
+  ResearchUnavailableError,
 } from './research.js'
 import type { PeopleDeps, PersonSummary } from './service.js'
 
@@ -122,7 +123,7 @@ it('a check that spent allowance and failed waits a day instead of spending agai
     throw new Error('Web search unavailable')
   })
   const { run } = setup(profile)
-  expect(await run()).toMatchObject({ paused: true, checked: 0 })
+  expect(await run()).toMatchObject({ failed: true, checked: 0 })
   expect(await run()).toMatchObject({ done: true, checked: 0 })
   expect(profile).toHaveBeenCalledTimes(1)
   const later = Date.now() + 86_400_000 + 1000
@@ -159,5 +160,16 @@ it('pauses without marking the person checked when the allowance is used up', as
   const { run } = setup(profile)
   expect(await run()).toMatchObject({ paused: true })
   expect(await run()).toMatchObject({ paused: true })
+  expect(profile).toHaveBeenCalledTimes(2)
+})
+it('an outage spends nothing, so the person stays eligible and the page says so', async () => {
+  const profile = vi.fn<Lookup>(async () => {
+    throw new ResearchUnavailableError()
+  })
+  const { run } = setup(profile)
+  const result = await run()
+  expect(result).toMatchObject({ unavailable: true })
+  expect(result).not.toHaveProperty('paused')
+  await run()
   expect(profile).toHaveBeenCalledTimes(2)
 })

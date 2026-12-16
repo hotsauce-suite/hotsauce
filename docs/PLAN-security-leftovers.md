@@ -16,7 +16,7 @@ things as they are (below).
   member to reconnect.
 - S2. A meeting note with a date but no time counts as past or today by the member's own day: the
   Network view sends the browser's time zone, so tomorrow's all-day meeting is never "past" late
-  in the day. Without a zone the old rule (UTC+14) stays; an unknown zone is refused.
+  in the day. Without a zone, or with one the server doesn't know, the old rule (UTC+14) stays.
 - S3. A People profile saved before the single-line rule, with a tab or line break in a field,
   still shows: reading turns those characters into spaces instead of hiding the person.
 - S4. An invitation photo that falls back to JPEG is put on white first, so a see-through picture
@@ -26,11 +26,12 @@ things as they are (below).
 - S6. Web research in People: a check that spent allowance and failed waits a day before that
   person is tried again, instead of spending again on every visit. Another check running for the
   member (or too many at once) answers `busy`, which the page shows as such, never as done or
-  paused. A used-up allowance still pauses without marking anyone checked.
+  paused. A used-up allowance still pauses, and an outage (no answer came back, so nothing was spent) says research isn't reachable; neither marks anyone checked.
 - S7. A teammate's calendar (an address at the instance's domain, or another member's address)
   never offers "All meetings on this calendar", and the server ignores that choice for it. Opening
   the app refreshes an already registered member's saved details (addresses, name) for
-  background calendar sync and member lists, without enrolling anyone new.
+  background calendar sync and member lists, without enrolling anyone new. The sync itself applies the
+  teammate rule too, so an "All meetings" choice saved earlier never takes a colleague's calendar.
 - S8. iPhone: a Voice note Home Screen shortcut that arrives while listening is still starting
   waits and runs once it has started, instead of being dropped on a cold start.
 - S9. History hides the `Hotsauce-Via` trailer only in the last paragraph, where the server writes

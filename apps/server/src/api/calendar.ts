@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { isMemberEmail, memberEmails, type Principal } from '../auth/index.js'
+import { memberEmails, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { findEvent } from '../meetings/calendar/types.js'
 import { coverage, matchMeetEvent, type NoteRef } from '../meetings/index.js'
@@ -43,19 +43,8 @@ export function calendarRoutes(deps: AppDeps) {
 
   const notesByEvent = (principal: Principal) => meetingNotesByEvent(deps, principal)
 
-  // A calendar whose id is a teammate's address (their domain, or another member's address) isn't
-  // the member's second account, so "All meetings" there would take a colleague's whole calendar.
-  const colleague = (principal: Principal, id: string): boolean => {
-    const at = id.lastIndexOf('@')
-    if (at < 1 || isMemberEmail(principal, id)) return false
-    const domain = id.slice(at + 1).toLowerCase()
-    return (
-      deps.config.ALLOWED_EMAIL_DOMAINS.some((d) => d.toLowerCase() === domain) ||
-      (calendarSync?.cache.members() ?? []).some(
-        (m) => m.userId !== principal.userId && isMemberEmail(m, id),
-      )
-    )
-  }
+  const colleague = (principal: Principal, id: string): boolean =>
+    calendarSync?.isColleagueCalendar(principal, id) ?? false
 
   const choices = async (principal: Principal): Promise<CalendarChoice[]> => {
     if (!calendarSync) return [{ id: 'primary', name: 'Calendar', primary: true, selected: true }]
@@ -68,8 +57,11 @@ export function calendarRoutes(deps: AppDeps) {
         name: c.name,
         primary: c.primary,
         selected: c.primary || selected.has(c.id),
-        ...(personal.has(c.id) ? { personal: true } : {}),
-        ...(!c.primary && colleague(principal, c.id) ? { colleague: true } : {}),
+        ...(c.primary || !colleague(principal, c.id)
+          ? personal.has(c.id)
+            ? { personal: true }
+            : {}
+          : { colleague: true }),
         ...(c.color ? { color: c.color } : {}),
       }))
       .sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name))
