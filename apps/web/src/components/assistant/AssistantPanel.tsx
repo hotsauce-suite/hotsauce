@@ -130,7 +130,7 @@ export default function AssistantPanel({
   const [live, setLive] = useState<LiveDictationState | null>(null)
   const [anchor, setAnchor] = useState<LiveAnchor | null>(null)
   const [attach, setAttach] = useState(true)
-  const keepWords = useKeepWords()
+  const keepWords = useKeepWords(open)
   const abort = useRef<AbortController | null>(null)
   // Bumped when the panel switches conversation, so a stopped answer's late events are dropped.
   const generation = useRef(0)

@@ -337,6 +337,19 @@ final class DictationController {
         // Offline, nothing is sent anywhere (A2.6).
         if route == .server, let connection = ConnectionStore.connection() {
             let wantsLive = activeLiveMode != .off
+            let onPartial: (@Sendable (String, String) -> Void)?
+            if wantsLive {
+                onPartial = { [weak self] (committed: String, interim: String) in
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            guard let self else { return }
+                            self.handleLivePartial(take: currentTake, committed: committed, interim: interim)
+                        }
+                    }
+                }
+            } else {
+                onPartial = nil
+            }
             stream = DictationStream(
                 server: connection.server,
                 token: connection.token,
@@ -344,13 +357,7 @@ final class DictationController {
                 appName: target?.localizedName,
                 appBundle: target?.bundleIdentifier,
                 live: wantsLive,
-                onPartial: wantsLive ? { [weak self] committed, interim in
-                    DispatchQueue.main.async {
-                        MainActor.assumeIsolated {
-                            self?.handleLivePartial(take: currentTake, committed: committed, interim: interim)
-                        }
-                    }
-                } : nil
+                onPartial: onPartial
             )
         } else if route == .onDevice, activeLiveMode != .off {
             liveApple = LiveAppleSpeech.Holder()
@@ -378,10 +385,11 @@ final class DictationController {
             return
         }
         // Start on-device live captions off the main thread AFTER the mic is already capturing.
-        apple?.start { [weak self] text in
+        apple?.start { [weak self] (text: String) in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    self?.handleOfflineLivePartial(take: currentTake, text: text)
+                    guard let self else { return }
+                    self.handleOfflineLivePartial(take: currentTake, text: text)
                 }
             }
         }

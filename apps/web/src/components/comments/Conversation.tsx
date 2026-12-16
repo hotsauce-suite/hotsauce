@@ -103,7 +103,7 @@ export function Conversation({
   const [dictateError, setDictateError] = useState<string | null>(null)
   const summary = useThreadSummary(summaryOf, c.comments)
   const box = useRef<HTMLTextAreaElement | null>(null)
-  const keepWords = useKeepWords()
+  const keepWords = useKeepWords(anchor !== null || live !== null)
   const list = useRef<HTMLOListElement | null>(null)
   const reveal = useRef(onReveal)
   reveal.current = onReveal

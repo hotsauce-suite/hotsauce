@@ -177,9 +177,10 @@ export function insertDictation(
 let keepWordsAsk: Promise<ReadonlySet<string>> | null = null
 
 /** The member's and the team's words, asked for once per page load; none until they arrive. */
-export function useKeepWords(): ReadonlySet<string> {
+export function useKeepWords(enabled = true): ReadonlySet<string> {
   const [words, setWords] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => {
+    if (!enabled) return
     let live = true
     keepWordsAsk ??= dictationApi.words().then(
       (w) => new Set([...w.mine, ...w.team]),
@@ -194,6 +195,6 @@ export function useKeepWords(): ReadonlySet<string> {
     return () => {
       live = false
     }
-  }, [])
+  }, [enabled])
   return words
 }
