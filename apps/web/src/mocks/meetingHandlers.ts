@@ -11,6 +11,7 @@ import {
 } from '@hotsauce/format'
 import { type AnyHandler, delay, HttpResponse, http, ws } from 'msw'
 import type {
+  AttachMeetingBody,
   ChatScope,
   CreateSessionBody,
   EnhanceBody,
@@ -482,6 +483,26 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
         )
       }
       if (!result) return error(404, 'not_found', `No file at ${body.path}`)
+      deps.afterCommit(body.space, [body.path])
+      return HttpResponse.json(result)
+    }),
+
+    http.post('/api/meetings/attach', async ({ request }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const body = (await request.json()) as AttachMeetingBody
+      if (!visible(user).includes(body.space)) {
+        return error(403, 'forbidden', 'You cannot open this space')
+      }
+      const result = meetings.attach(
+        body.space,
+        body.path,
+        { eventId: body.eventId, template: body.template },
+        { name: user.name, email: user.email },
+      )
+      if (result === 'not_found') return error(404, 'not_found', `No file at ${body.path}`)
+      if (result === 'event_not_found') return error(404, 'not_found', 'Calendar event not found')
       deps.afterCommit(body.space, [body.path])
       return HttpResponse.json(result)
     }),

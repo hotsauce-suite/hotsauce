@@ -4,6 +4,8 @@
 import type { GranolaMeeting } from '../apps/meetings/granolaExport'
 import { api, HotsauceApiError, request, requestBlob } from './client'
 import type {
+  AttachMeetingBody,
+  AttachMeetingResult,
   ChatAnswer,
   ChatScope,
   CreateSessionBody,
@@ -146,6 +148,10 @@ export const meetingsApi = {
 
   enhance: (body: EnhanceBody) =>
     request<EnhanceResult>(`${BASE}/enhance`, { method: 'POST', json: body }),
+
+  /** Links a voice note (or unattached meeting note) to a calendar event. */
+  attach: (body: AttachMeetingBody) =>
+    request<AttachMeetingResult>(`${BASE}/attach`, { method: 'POST', json: body }),
 
   /** Names speakers ("Speaker 1" → "Priya Shah") in a meeting's transcript and note, in one commit. */
   nameSpeakers: (

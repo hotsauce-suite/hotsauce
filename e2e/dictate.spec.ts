@@ -180,3 +180,33 @@ test('Dictate: a word keeps its “also heard as” spellings', async ({ page })
   await page.reload()
   await expect(page.getByTestId('dictate-words-mine')).toContainText('← Rajeev')
 })
+
+test('Dictate: attach a voice note to a calendar meeting', async ({ page }) => {
+  await page.goto('/dictate/voice')
+  await page.getByTestId('voice-record').click()
+  await expect(page.getByTestId('voice-recording')).toHaveAttribute('data-state', 'recording', {
+    timeout: 5_000,
+  })
+  await page.getByTestId('voice-stop').click()
+  await page.waitForURL((url) => /-voice-note(-\d+)?\.md$/.test(url.pathname), { timeout: 10_000 })
+  await expect(page.getByTestId('attach-to-meeting')).toBeVisible({ timeout: 15_000 })
+
+  await page.getByTestId('attach-to-meeting').click()
+  const dialog = page.getByTestId('attach-meeting-dialog')
+  await expect(dialog).toBeVisible()
+  const acme = dialog.getByTestId('attach-meeting-option').filter({ hasText: 'Acme sync' }).first()
+  await expect(acme).toBeVisible({ timeout: 10_000 })
+  await acme.click()
+
+  await expect(dialog).toBeHidden({ timeout: 10_000 })
+  await expect(page.getByTestId('attach-to-meeting')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.getByTestId('enhance-template')).toHaveValue('general', { timeout: 15_000 })
+  await expect(page.getByTestId('meeting-attendee').filter({ hasText: 'Dana Lee' })).toBeVisible({
+    timeout: 15_000,
+  })
+
+  await page.reload()
+  await expect(page.getByTestId('enhance-template')).toHaveValue('general')
+  await expect(page.getByTestId('attach-to-meeting')).toHaveCount(0)
+  await expect(page.getByTestId('meeting-attendee').filter({ hasText: 'Dana Lee' })).toBeVisible()
+})

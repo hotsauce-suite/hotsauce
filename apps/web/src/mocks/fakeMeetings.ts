@@ -17,6 +17,7 @@ import {
   suggestNote,
 } from '@hotsauce/format'
 import type {
+  AttachMeetingResult,
   Author,
   CalendarChoice,
   CalendarEvent,
@@ -883,6 +884,64 @@ export class FakeMeetings {
     space.commit(new Map([[path, saved]]), author, `meetings: enhance "${title}"`)
     this.enhanced.set(key, blobOid(saved))
     return { path, aiRanges, usage: { input: 1200 + transcript.length * 20, output: 240 } }
+  }
+
+  attach(
+    spaceName: string,
+    path: string,
+    opts: { eventId: string; template?: string | undefined },
+    author: Author,
+  ): AttachMeetingResult | 'not_found' | 'event_not_found' {
+    const space = this.repo.space(spaceName)
+    const text = space.files.get(path)
+    if (text === undefined) return 'not_found'
+    const event = this.events.find((e) => e.id === opts.eventId)
+    if (!event) return 'event_not_found'
+
+    const { data } = parseFrontmatter(text)
+    const currentTemplate = typeof data.template === 'string' ? data.template : undefined
+    const targetTemplate = templateById(
+      opts.template ??
+        (!currentTemplate || currentTemplate === 'voice-note' ? 'general' : currentTemplate),
+    ).id
+    const attendees =
+      event.attendees.length > 0
+        ? event.attendees.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email))
+        : [`${author.name} <${author.email}>`]
+    const companies = [
+      ...new Set(
+        event.attendees
+          .map((a) => a.email.split('@')[1]?.toLowerCase() ?? '')
+          .filter((d) => d && d !== 'hotsauce.example'),
+      ),
+    ]
+    const title = event.title.trim() || (typeof data.title === 'string' ? data.title : 'Meeting')
+    const date = event.start
+
+    const saved = patchFrontmatter(text, {
+      title,
+      date,
+      attendees,
+      companies,
+      template: targetTemplate,
+      calendar_event_id: event.id,
+      calendar_series_id: event.seriesId,
+    })
+    space.commit(new Map([[path, saved]]), author, `meetings: attach "${title}"`)
+    const key = `${spaceName}:${path}`
+    if (this.enhanced.get(key) === blobOid(text)) {
+      this.enhanced.set(key, blobOid(saved))
+    }
+    return {
+      path,
+      title,
+      template: targetTemplate,
+      date,
+      calendarEventId: event.id,
+      ...(event.seriesId ? { calendarSeriesId: event.seriesId } : {}),
+      attendees,
+      companies,
+    }
   }
 
   chat(spaces: string[], question: string, scope: ChatScope): ChatAnswer {

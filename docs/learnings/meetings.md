@@ -74,3 +74,15 @@
   is the only way Settings can explain why one is missing.
 - New per-calendar state went in its own table (`calendar_health`) rather than new columns on
   `sync_state`: `CREATE TABLE IF NOT EXISTS` doesn't add columns to an existing cache file.
+
+## Attach a voice note to a meeting (Dec 16, docs/PLAN-attach-voice-note.md)
+
+- `assertUnedited` in `enhance/note.ts` falls back to checking the latest commit message starts
+  with `meetings: capture ` when a note has never been enhanced yet (`models.enhanced_blob` is
+  absent). A frontmatter-only `meetings: attach` commit must be skipped when walking the log so
+  enhancing a freshly-attached unenhanced note doesn't falsely 409, while still catching manual
+  body edits made before attaching.
+- `enhanceNote` looks up calendar context with `findEvent(..., fm.date)` (±1 day around `fm.date`).
+  Updating `date` to `event.start` on attach ensures calendar context, series ordering, and People
+  timelines all line up even when a voice note was recorded on a different day than the meeting.
+

@@ -3,15 +3,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { HotsauceApiError } from '../../../api/client'
 import { type AudioTrack, meetingsApi } from '../../../api/meetings'
+import type { AttachMeetingResult } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
 import { NEEDS_CONNECTION } from '../../../components/Offline'
 import type { DocumentHandle } from '../../../hooks/useDocument'
 import { useOnline } from '../../../lib/connection'
 import { meetingUrl } from '../../../lib/paths'
+import { useSession } from '../../../state/session'
 import { emailOf, PersonLinks } from '../../people/PersonLinks'
 import { FolderSuggestionChip, MoveToFolderButton } from '../folders/Folders'
 import { suggestionFor, useMeetingFolders } from '../folders/store'
 import { attendeeName, dayLabel, timeLabel } from '../format'
+import { AttachToMeetingButton } from './AttachToMeeting'
 import { TemplateSelect, useTemplates } from './common'
 import { VoiceNoteActions } from './VoiceNoteActions'
 
@@ -22,6 +25,8 @@ export interface MeetingMeta {
   durationMin: number | null
   attendees: string[]
   template: string | null
+  calendarEventId: string | null
+  hasTranscript: boolean
   /** The note has been through Enhance at least once. */
   enhanced: boolean
 }
@@ -38,6 +43,11 @@ export function meetingMeta(text: string): MeetingMeta {
     durationMin: typeof data.duration_min === 'number' ? data.duration_min : null,
     attendees: Array.isArray(data.attendees) ? data.attendees.map(String) : [],
     template: typeof data.template === 'string' ? data.template : null,
+    calendarEventId:
+      typeof data.calendar_event_id === 'string' && data.calendar_event_id
+        ? data.calendar_event_id
+        : null,
+    hasTranscript: typeof data.transcript === 'string' && data.transcript.length > 0,
     enhanced: ranges.length > 0 || 'enhance' in models,
   }
 }
@@ -72,6 +82,7 @@ export function MeetingHeader({
 }) {
   const { state } = doc
   const online = useOnline()
+  const { notify } = useSession()
   const templates = useTemplates()
   // biome-ignore lint/correctness/useExhaustiveDependencies: frontmatter can only change on these.
   const meta = useMemo(
@@ -92,7 +103,7 @@ export function MeetingHeader({
   }
   const follow = (to: string) => navigate(meetingUrl(space, to), { replace: true })
 
-  const enhance = async (force: boolean) => {
+  const enhance = async (force: boolean, templateOverride?: string) => {
     setPhase({ name: 'enhancing' })
     // Read-only until the enhanced note is on screen: no keystroke can race the rewrite, and
     // the refetch below always finds the note clean, whatever was unsaved before.
@@ -107,7 +118,12 @@ export function MeetingHeader({
         })
         return
       }
-      await meetingsApi.enhance({ space, path, template, ...(force ? { force: true } : {}) })
+      await meetingsApi.enhance({
+        space,
+        path,
+        template: templateOverride ?? template,
+        ...(force ? { force: true } : {}),
+      })
       await doc.refetch()
       setPhase({ name: 'idle' })
     } catch (err) {
@@ -120,6 +136,15 @@ export function MeetingHeader({
       }
     } finally {
       onEnhancing(false)
+    }
+  }
+
+  const handleAttached = async (result: AttachMeetingResult) => {
+    await doc.refetch()
+    setPicked(null)
+    notify(`Attached to “${result.title}”. It now counts as that meeting’s notes.`)
+    if (meta.hasTranscript) {
+      await enhance(false, result.template)
     }
   }
 
@@ -187,12 +212,39 @@ export function MeetingHeader({
             beforeMove={saveFirst}
             onMoved={follow}
           />
+          {!meta.calendarEventId && meta.template !== 'voice-note' ? (
+            <AttachToMeetingButton
+              space={space}
+              path={path}
+              noteDate={meta.date}
+              disabled={enhancing}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-ash-strong px-2 text-xs text-ink-soft hover:border-ember hover:text-ink disabled:opacity-50"
+              beforeAttach={saveFirst}
+              onAttached={handleAttached}
+            />
+          ) : null}
           {suggestion && folder === null ? (
             <FolderSuggestionChip suggestion={suggestion} beforeMove={saveFirst} onFiled={follow} />
           ) : null}
         </div>
         {meta.template === 'voice-note' && !enhancing ? (
-          <VoiceNoteActions doc={doc} space={space} path={path} />
+          <VoiceNoteActions
+            doc={doc}
+            space={space}
+            path={path}
+            attach={
+              !meta.calendarEventId ? (
+                <AttachToMeetingButton
+                  space={space}
+                  path={path}
+                  noteDate={meta.date}
+                  disabled={enhancing}
+                  beforeAttach={saveFirst}
+                  onAttached={handleAttached}
+                />
+              ) : null
+            }
+          />
         ) : null}
         {phase.name === 'enhancing' ? (
           <p role="status" className="mt-1.5 text-xs text-ink-faint">

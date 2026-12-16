@@ -1,5 +1,5 @@
 import { parseFrontmatter } from '@hotsauce/format'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { meetingsApi } from '../../../api/meetings'
 import { tasksApi } from '../../../api/tasks'
@@ -14,16 +14,19 @@ const button =
 
 /**
  * A voice note's own buttons, under its header: Copy text, Share (the phone's share sheet),
- * Send to-dos to Tasks, and Delete. Moving it to the team is in the Share menu, as for any note.
+ * Attach to a meeting, Send to-dos to Tasks, and Delete. Moving it to the team is in the Share
+ * menu, as for any note.
  */
 export function VoiceNoteActions({
   doc,
   space,
   path,
+  attach,
 }: {
   doc: DocumentHandle
   space: string
   path: string
+  attach?: ReactNode
 }) {
   const { notify } = useSession()
   const navigate = useNavigate()
@@ -124,6 +127,7 @@ export function VoiceNoteActions({
           Share
         </button>
       ) : null}
+      {attach}
       <button
         type="button"
         data-testid="voice-to-tasks"

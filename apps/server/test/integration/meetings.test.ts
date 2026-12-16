@@ -1327,6 +1327,58 @@ describe('voice notes', () => {
     })
   })
 
+  it('attaches a voice note to a calendar meeting so it gains calendar context, attendees, and meeting template', async () => {
+    const session = await createSession({
+      title: undefined,
+      template: 'voice-note',
+      calendarEventId: undefined,
+    })
+    const socket = await MeetingSocket.connect(session.id)
+    socket.sendAudio(2, ['me'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${session.id}`)).segments).toHaveLength(2),
+    )
+    const saved = await api('POST', `/api/meetings/sessions/${session.id}/stop`, { json: {} })
+    await services.meetings.sessions.settled()
+    await socket.close()
+
+    const now = Date.now()
+    const events: Array<{ id: string; title: string; start: string }> = await api(
+      'GET',
+      `/api/calendar/upcoming?from=${encodeURIComponent(new Date(now - 3600_000).toISOString())}&to=${encodeURIComponent(new Date(now + 4 * 3600_000).toISOString())}`,
+    )
+    const acme = events.find((e) => e.id === 'fake-acme-sync')
+    expect(acme).toBeDefined()
+
+    // Another member cannot attach a note in Alice's personal space.
+    await api('POST', '/api/meetings/attach', {
+      as: BOB,
+      json: { space: 'alice', path: saved.path, eventId: 'fake-acme-sync', at: acme?.start },
+      status: 403,
+    })
+
+    const attached = await api('POST', '/api/meetings/attach', {
+      json: { space: 'alice', path: saved.path, eventId: 'fake-acme-sync', at: acme?.start },
+    })
+    expect(attached).toMatchObject({
+      path: saved.path,
+      title: 'Acme sync',
+      template: 'general',
+      calendarEventId: 'fake-acme-sync',
+      calendarSeriesId: 'fake-acme-series',
+      companies: ['acme.com'],
+    })
+    expect(attached.attendees.join(', ')).toContain('Dana Lee')
+    expect(await lastMessage('alice')).toBe('meetings: attach "Acme sync"')
+
+    // Enhancing after attach uses the calendar event's description as context.
+    respond = scriptedResponse
+    await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: saved.path, template: attached.template },
+    })
+    expect(llm.calls.at(-1)?.messages.at(-1)?.content).toContain('Agenda: SSO timeline')
+  })
+
   it('deleting straight after Stop keeps no audio, even while it is still uploading', async () => {
     const session = await createSession({ template: 'voice-note', calendarEventId: undefined })
     const socket = await MeetingSocket.connect(session.id)
