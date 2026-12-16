@@ -16,6 +16,12 @@ const DEEPGRAM_URL = 'wss://api.deepgram.com/v1/listen'
 // Deepgram closes a stream that has had no audio for about 10 s (a pause, a muted tab).
 const KEEP_ALIVE_MS = 5_000
 const FINISH_TIMEOUT_MS = 10_000
+/**
+ * A dictation's flush gives up sooner: the member is waiting at the key, and the Mac's own wait
+ * for the result starts at 10 s (docs/PLAN-dictate-stalled-server.md, S4). Words still unflushed
+ * then are the last fraction of a second; a stalled Deepgram mustn't cost the whole wait.
+ */
+export const DICTATION_FINISH_TIMEOUT_MS = 3_000
 // After a dropped or refused connection, wait this long before trying again.
 const RETRY_MS = 2_000
 // Audio held while disconnected: 30 s. Older audio goes untranscribed (it is still on disk).
@@ -180,6 +186,7 @@ export class DeepgramTranscriber implements Transcriber {
       log,
       sessionId: opts.sessionId,
       failOnDrop: opts.failOnDrop ?? false,
+      finishTimeoutMs: opts.failOnDrop ? DICTATION_FINISH_TIMEOUT_MS : FINISH_TIMEOUT_MS,
     })
   }
 }
@@ -193,6 +200,8 @@ interface SessionConfig {
   log: (message: string) => void
   /** A connection Deepgram drops before finish() is an error, not a reconnect (dictation). */
   failOnDrop: boolean
+  /** How long finish() waits for Deepgram to close after CloseStream. */
+  finishTimeoutMs: number
 }
 
 class DeepgramSession implements TranscriberSession {
@@ -287,7 +296,7 @@ class TrackStream {
       const timer = setTimeout(() => {
         this.#config.log(`deepgram ${this.#config.sessionId}/${this.#track}: no close after flush`)
         ws.terminate()
-      }, FINISH_TIMEOUT_MS)
+      }, this.#config.finishTimeoutMs)
       ws.once('close', () => {
         clearTimeout(timer)
         resolve()

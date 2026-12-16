@@ -44,9 +44,22 @@ public enum SpeechRouting {
 
     /// How long after key-up the stream waits for the server's text (A2.3). One that never heard
     /// "ready" is almost certainly talking to nobody: give up fast so the device takes over. (When
-    /// "ready" arrives late, the stream moves its deadline to the full 25 seconds.)
-    public static func finishTimeout(streamReady: Bool) -> TimeInterval {
-        streamReady ? 25 : 3
+    /// "ready" arrives late, the stream moves its deadline to the full wait.)
+    /// The full wait (docs/PLAN-dictate-stalled-server.md, S1): a server that is answering sends
+    /// a short dictation back in a second or two, so 6 s plus a tenth of the recording, from 10 s
+    /// to 25 s; Write it out gets at least 20 s, since the writer itself may take 12.
+    public static func finishTimeout(streamReady: Bool, mode: DictationMode = .clean, audioSeconds: TimeInterval = 0) -> TimeInterval {
+        guard streamReady else { return 3 }
+        let wait = max(10, min(25, 6 + audioSeconds / 10))
+        return mode == .voice ? max(20, wait) : wait
+    }
+
+    /// What follows a stream that gave no result (S2). A server that said "ready" and then ran
+    /// out of time is stalled: sending it the whole recording again only doubles the wait, so the
+    /// Mac writes it up itself. A stream that failed (an error, a dropped connection, or one that
+    /// was never ready) goes to the upload, which falls back to the Mac if it can't get through.
+    public static func afterStream(wasReady: Bool, timedOut: Bool) -> SpeechRoute {
+        wasReady && timedOut ? .onDevice : .server
     }
 
     /// The upload's timeout after the stream gave up (A2.3): short when the stream never heard

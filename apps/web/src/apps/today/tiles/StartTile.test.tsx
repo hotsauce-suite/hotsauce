@@ -178,7 +178,9 @@ describe('Getting started on Today', () => {
     renderApp('/today')
     const tile = await screen.findByTestId('today-start')
     await waitFor(() => expect(step('extension')?.dataset.done).toBe('false'))
-    expect(within(tile).getByTestId('today-start-extension')).toHaveAttribute(
+    // data-done reads "false" while the extension's answer is still out too; the link shows once
+    // it has answered "not installed".
+    expect(await within(tile).findByTestId('today-start-extension')).toHaveAttribute(
       'href',
       '/meetings/extension',
     )

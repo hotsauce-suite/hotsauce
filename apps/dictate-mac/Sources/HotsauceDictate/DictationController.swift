@@ -552,6 +552,19 @@ final class DictationController {
         inFlight = Task { @MainActor [weak self] in
             do {
                 let streamed = await stream?.finish()
+                // A server that said "ready" and then ran out of time is stalled: the Mac writes
+                // it up rather than send the whole recording to it again (S2). If the Mac can't,
+                // the upload is still tried.
+                if streamed == nil, let stream,
+                   SpeechRouting.afterStream(wasReady: stream.wasReady, timedOut: stream.timedOut) == .onDevice {
+                    self?.serverFailedAt = Date()
+                    self?.logger.info("dictation stream ran out of time; writing it up on this Mac")
+                    let uploader = client
+                    await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, afterServer: true, aroundTask: aroundTask) { [weak self] in
+                        await self?.upload(request, client: uploader, sentUptime: sentUptime, to: target, samples: samples, dictation: dictation, aroundTask: aroundTask)
+                    }
+                    return
+                }
                 let result: DictationResult
                 if let streamed {
                     result = streamed
@@ -601,12 +614,29 @@ final class DictationController {
         }
     }
 
+    /// The recording sent to the server whole, after a stalled stream the Mac couldn't write up
+    /// itself (S2): the usual upload, its answer pasted, or the failure kept for Retry.
+    private func upload(_ request: DictationRequest, client: DictationClient, sentUptime: TimeInterval, to target: NSRunningApplication?, samples: [Int16], dictation: Int, aroundTask: Task<TextAround.Around?, Never>?) async {
+        var client = client
+        client.timeout = SpeechRouting.uploadTimeout(streamReady: true)
+        do {
+            let result = try await client.transcribe(request)
+            serverFailedAt = nil
+            let timings = record(result, sentUptime: sentUptime, answeredUptime: ProcessInfo.processInfo.systemUptime)
+            deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask)
+        } catch {
+            fail(error as? DictationError ?? .network(error.localizedDescription), request: request, target: target, samples: samples)
+        }
+    }
+
     /// The Mac's own speech recognition (A2.6 to A2.9). If it can't write it up either, the
     /// recording is kept for Retry, which sends it to the server once the connection is back
     /// (or, for a member on "On this Mac only", tries the Mac again).
     /// `tidy`: the member chose "On this Mac only", so text that needs LLM editing goes to the
     /// server (never the audio); plain text from the downloaded Cohere model is tidied locally
     /// with zero network round-trip.
+    /// `orElse`: what to do instead when the Mac can't write it up (S2's upload), in place of
+    /// keeping it for Retry.
     private func writeUpOnDevice(
         _ samples: [Int16],
         request: DictationRequest,
@@ -614,13 +644,15 @@ final class DictationController {
         dictation: Int,
         afterServer: Bool = false,
         tidy: Bool = false,
-        aroundTask: Task<TextAround.Around?, Never>? = nil
+        aroundTask: Task<TextAround.Around?, Never>? = nil,
+        orElse: (@MainActor () async -> Void)? = nil
     ) async {
         let asrStarted = ProcessInfo.processInfo.systemUptime
         do {
             let outcome = try await OnDeviceSpeech.transcribe(samples)
             let text = outcome.text
             if afterServer, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if let orElse { return await orElse() }
                 // The server might have heard what this Mac didn't: keep it for Retry.
                 inFlight = nil
                 slowTimer?.invalidate()
@@ -683,6 +715,7 @@ final class DictationController {
             persistTimings(timings)
             deliver(result, request: request, timings: timings, to: target, dictation: dictation, onDevice: true, aroundTask: aroundTask)
         } catch {
+            if let orElse { return await orElse() }
             inFlight = nil
             slowTimer?.invalidate()
             glow.finish()

@@ -61,7 +61,26 @@ import Testing
 
     @Test func aStreamThatNeverGotReadyGivesUpQuickly() {
         #expect(SpeechRouting.finishTimeout(streamReady: false) <= 3)
-        #expect(SpeechRouting.finishTimeout(streamReady: true) == 25)
+    }
+
+    // docs/PLAN-dictate-stalled-server.md, S1.
+    @Test func aReadyStreamWaitsLongerForLongerDictationsButNeverHalfAMinute() {
+        #expect(SpeechRouting.finishTimeout(streamReady: true) == 10)
+        #expect(SpeechRouting.finishTimeout(streamReady: true, audioSeconds: 5) == 10)
+        #expect(SpeechRouting.finishTimeout(streamReady: true, audioSeconds: 120) == 18)
+        #expect(SpeechRouting.finishTimeout(streamReady: true, audioSeconds: 600) == 25)
+        #expect(SpeechRouting.finishTimeout(streamReady: true, mode: .voice, audioSeconds: 5) == 20)
+        #expect(SpeechRouting.finishTimeout(streamReady: true, mode: .voice, audioSeconds: 600) == 25)
+        #expect(SpeechRouting.finishTimeout(streamReady: false, mode: .voice, audioSeconds: 600) <= 3)
+    }
+
+    // S2: a stalled server isn't sent the recording a second time.
+    @Test func aReadyStreamThatRanOutOfTimeIsWrittenUpOnTheMac() {
+        #expect(SpeechRouting.afterStream(wasReady: true, timedOut: true) == .onDevice)
+        // S3: the server answered with an error, or never got ready: the upload as before.
+        #expect(SpeechRouting.afterStream(wasReady: true, timedOut: false) == .server)
+        #expect(SpeechRouting.afterStream(wasReady: false, timedOut: true) == .server)
+        #expect(SpeechRouting.afterStream(wasReady: false, timedOut: false) == .server)
     }
 
     @Test func anUploadAfterAStreamThatNeverGotReadyGivesUpQuickly() {

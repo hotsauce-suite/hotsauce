@@ -6,6 +6,7 @@ import {
   Dictation,
   modelName,
   skipsCleanup,
+  streamCleanupBudgetMs,
   thinPunctuation,
   withHeardAs,
 } from './service.js'
@@ -367,5 +368,22 @@ describe('Write it out (docs/PLAN-write-it-out.md R8)', () => {
     expect(await service.dictate(MEMBER, voice)).toMatchObject({ text: said, cleaned: false })
     expect(llm.calls).toHaveLength(0)
     expect(logs.some((l) => l.includes('timed out'))).toBe(true)
+  })
+})
+
+// docs/PLAN-dictate-stalled-server.md, S5: the server answers inside the Mac's wait.
+describe('streamCleanupBudgetMs', () => {
+  it('leaves room for the flush and the network inside the Mac’s 10 to 25 s wait', () => {
+    expect(streamCleanupBudgetMs(5_000)).toBe(6_000)
+    expect(streamCleanupBudgetMs(60_000)).toBe(8_000)
+    expect(streamCleanupBudgetMs(600_000)).toBe(21_000)
+    // Write it out: room for the 12 s writer inside the Mac's 20 s.
+    expect(streamCleanupBudgetMs(5_000, 'voice')).toBe(16_000)
+    expect(streamCleanupBudgetMs(5_000, 'voice')).toBeGreaterThan(12_000)
+    expect(streamCleanupBudgetMs(600_000, 'voice')).toBe(21_000)
+    for (const audioMs of [0, 1_000, 30_000, 120_000, 190_000, 600_000]) {
+      const macWait = Math.max(10_000, Math.min(25_000, 6_000 + audioMs / 10))
+      expect(streamCleanupBudgetMs(audioMs) + 3_000).toBeLessThan(macWait)
+    }
   })
 })
