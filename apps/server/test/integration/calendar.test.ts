@@ -264,7 +264,9 @@ describe('calendar sync routes', () => {
     const google = services.meetings.fakeGoogle
     if (!google) throw new Error('Expected fake Google')
     google.addCalendar(ALICE, 'gone@fake', 'Side project', 'owner')
-    await api('PUT', '/api/calendar/calendars', { json: { ids: ['team@fake', 'gone@fake'] } })
+    await api('PUT', '/api/calendar/calendars', {
+      json: { ids: ['team@fake', 'gone@fake'], personal: ['gone@fake'] },
+    })
     google.refuseCalendar(ALICE, 'team@fake', 403)
     google.removeCalendar(ALICE, 'gone@fake')
     const sync = services.meetings.calendarSync
@@ -277,6 +279,7 @@ describe('calendar sync routes', () => {
     expect(byId.get('team@fake')).toMatchObject({ selected: true })
     expect((byId.get('team@fake') as { problem: string }).problem).toMatch(/won.t let/)
     expect(byId.get('gone@fake')).toMatchObject({
+      personal: true,
       selected: true,
       missing: true,
       name: 'gone@fake',

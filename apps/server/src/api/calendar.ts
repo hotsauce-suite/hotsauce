@@ -92,6 +92,8 @@ export function calendarRoutes(deps: AppDeps) {
         primary: false,
         selected: true,
         missing: true,
+        // Kept, so saving another calendar's choice doesn't reset this one's.
+        ...(personal.has(id) ? { personal: true } : {}),
         problem: health.get(id)?.problem ?? unreadable(shownEmailOf(principal), 'not_found'),
       })
     }
