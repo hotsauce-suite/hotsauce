@@ -91,7 +91,7 @@ export function startHerePath(link: string): string | null {
 export function todayRoutes(
   deps: Pick<
     AppDeps,
-    'index' | 'spaces' | 'tasks' | 'notes' | 'meetings' | 'git' | 'syncer' | 'org'
+    'config' | 'index' | 'spaces' | 'tasks' | 'notes' | 'meetings' | 'git' | 'syncer' | 'org'
   >,
 ) {
   const today = new Today({
@@ -100,6 +100,7 @@ export function todayRoutes(
     tasks: deps.tasks.service,
     notes: deps.notes,
     calendar: deps.meetings.calendar,
+    internalDomains: deps.config.ALLOWED_EMAIL_DOMAINS,
   })
   const layouts = new TodayLayouts({ git: deps.git, spaces: deps.spaces, syncer: deps.syncer })
   const weather = new Weather({ version: readVersion() })

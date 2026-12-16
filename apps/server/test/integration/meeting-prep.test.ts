@@ -252,6 +252,70 @@ describe('GET /api/calendar/prep', () => {
     expect(hiring).toMatchObject({ meetings: [], actionItems: [], line: '' })
   })
 
+  it('excludes internal teammates when matching external calls and detecting first meetings', async () => {
+    await write(
+      'team',
+      'meetings/2026/12/intro-haven.md',
+      meetingNote({
+        title: 'Intro call',
+        date: iso(now - 2 * hour),
+        attendees: [ALICE, BOB, 'ben@haven.com'],
+        body: '## Decisions\n- Send Haven deck',
+      }),
+    )
+    const event = upcoming({
+      id: 'ev-intro-acme',
+      title: 'Intro call',
+      attendees: [{ email: ALICE }, { email: BOB }, { email: DANA, name: 'Dana Reyes' }],
+    })
+    calendar.events = [event]
+    const p = await prep(event)
+    expect(p.meetings).toEqual([])
+    expect(p.line).toBe('First meeting with them')
+  })
+
+  it('canonicalizes teammate email aliases and falls back from an empty personal copy to the team copy', async () => {
+    const { useAddressBook } = await import('../../src/auth/index.js')
+    useAddressBook((email) => (email === 'bob@old-domain.test' ? BOB : null))
+    try {
+      const sameDate = iso(now - 24 * hour)
+      await write(
+        'alice',
+        'meetings/2026/12/inv-personal.md',
+        meetingNote({
+          title: 'Inventory tooling',
+          date: sameDate,
+          attendees: [ALICE, 'bob@old-domain.test'],
+          event: 'ev-past-inv',
+          body: 'The transcript captures only the opening greetings, so no meeting content was recorded.',
+        }),
+      )
+      await write(
+        'team',
+        'meetings/2026/12/inv-team.md',
+        meetingNote({
+          title: 'Inventory tooling',
+          date: sameDate,
+          attendees: [ALICE, 'bob@old-domain.test'],
+          event: 'ev-past-inv',
+          body: '## Decisions\n- Migrate barcode API',
+        }),
+      )
+      const event = upcoming({
+        id: 'ev-inv-next',
+        title: 'Inventory tooling meeting',
+        attendees: [{ email: ALICE }, { email: BOB }],
+      })
+      calendar.events = [event]
+      const p = await prep(event)
+      expect(p.meetings.map((m) => [m.space, m.decisions])).toEqual([
+        ['team', ['Migrate barcode API']],
+      ])
+    } finally {
+      useAddressBook(null)
+    }
+  })
+
   it('R4: an outside guest gets a line: company, meetings, last, and their About note', async () => {
     await write(
       'team',
