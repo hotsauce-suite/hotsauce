@@ -6,7 +6,7 @@ import { serveMacDownload } from './mac-download.js'
 
 const DEMO_HOST = 'demo.hotsauce.work'
 const FRAMERS = "frame-ancestors 'self' https://hotsauce.work http://localhost:*"
-// Two years, subdomains included: matches the zone's HSTS setting, which this header overrides.
+// Two years, subdomains included. This header wins over the zone's HSTS setting, whose menu stops at 12 months.
 const HSTS = 'max-age=63072000; includeSubDomains'
 // The install guide, its script and the map for language models (docs/PLAN-one-click-install.md):
 // plain text that curl and agents read inline, always the newest copy.

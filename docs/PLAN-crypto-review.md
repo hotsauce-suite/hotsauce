@@ -10,7 +10,7 @@
   move (F9); no paid secret scanning on private repos (F19 done on the public repo); long-lived CI
   tokens stay for now (F18). Low findings go to a follow-up thread.
 - 2026-12-16: owner steps done. Master key saved, backup key set and saved (Settings shows the
-  last backup encrypted), Cloudflare HSTS 2 years + subdomains and minimum TLS 1.2 (F7), and
+  last backup encrypted), Cloudflare HSTS 12 months (its longest) + subdomains and minimum TLS 1.2 (F7), and
   Chrome reports TLS 1.3 with X25519MLKEM768 (F8). The site worker set its own one-year HSTS
   header over the zone's, so it now sends the same two-year value.
 
