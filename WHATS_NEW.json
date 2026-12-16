@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.116.0",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Dictate: attach a voice note (or any unlinked recording) to a calendar meeting; it becomes that meeting's notes with its title, attendees, prep, and series history, just as if you had recorded it in Meetings."
+        }
+      ]
+    },
+    {
       "version": "0.115.2",
       "date": "2026-12-16",
       "notes": [
