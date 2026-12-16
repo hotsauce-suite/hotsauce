@@ -47,7 +47,7 @@ public enum LocalCleanup {
     )
 
     private static let clauseBreak = try! NSRegularExpression(
-        pattern: "[,;:!?…\\u{2014}]|\\.(?=\\s|$)",
+        pattern: "[,;:!?…\u{2014}]|\\.(?=\\s|$)",
         options: []
     )
 
