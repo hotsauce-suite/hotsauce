@@ -55,6 +55,8 @@ beforeEach(async () => {
     checkinsNow: () => now,
     // Briefcast reads answers since the last briefing, so it needs the same clock.
     briefcastNow: () => now,
+    // The Agent brief reads the last 30 days of answers, so it needs it too.
+    briefNow: () => now,
     chatFetch: async (input, init) => {
       posts.push({ url: String(input), body: JSON.parse(String(init?.body)) })
       return new Response('ok')

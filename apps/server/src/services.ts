@@ -206,6 +206,8 @@ export interface ServiceOverrides {
   briefcastNow?: () => Date
   /** The clock Check-ins and its scheduler read; tests pin it. */
   checkinsNow?: () => Date
+  /** The Agent brief's clock, so a test's windows don't drift with the real date. */
+  briefNow?: () => Date
   /** The clock For you reads (Later's 9 AM), so a test can move time on. */
   forYouNow?: () => Date
   /** Stands in for Web Push; reminders run with it even without VAPID keys. */
@@ -486,6 +488,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     hour: config.BRIEF_HOUR,
     forcedGapMs: config.BRIEF_REFRESH_GAP_SECONDS * 1000,
     nightly: config.LLM_PROVIDER !== 'none',
+    ...(overrides.briefNow ? { now: overrides.briefNow } : {}),
   })
   // Write it out in my voice (docs/PLAN-write-it-out.md): points to a reply, nothing stored.
   const writeOut = new WriteOut({

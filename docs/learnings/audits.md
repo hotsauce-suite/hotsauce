@@ -70,3 +70,4 @@ Learnings from the December review's leftovers (`docs/PLAN-security-leftovers.md
   Use the zone when the server knows it, else the old tolerant rule.
 - **Editing a help page means running `node scripts/update-help-keywords.mjs`.** The site test
   fails otherwise.
+- A test that pins one clock but reads through a service with its own real clock passes until the real date drifts past a window. The check-ins brief test went red exactly 30 days after its pinned Monday. When a test pins time, pass the same clock to every service it reads through.
