@@ -594,6 +594,18 @@ function wordsOf(text: string): string[] {
     .filter(Boolean)
 }
 
+/** Seasonal Year in review entry for Settings search (December 1 through January 31). */
+export function recapSettingEntry(year: number): SettingEntry {
+  return {
+    id: 'year-in-review',
+    title: `${year} in review`,
+    page: 'Help',
+    to: `/meetings/recap?year=${year}`,
+    summary: `Your ${year} in meetings, and the team’s.`,
+    words: ['year in review', 'recap', 'wrapped', 'summary', 'meetings', String(year)],
+  }
+}
+
 /**
  * The sections whose words every typed word starts (S3), members' own only unless `admin` (S6),
  * and Mac-only ones only when `mac`.
@@ -605,13 +617,20 @@ export function searchSettings(
   {
     admin,
     mac = false,
+    recapYear = null,
     index = SETTINGS_INDEX,
-  }: { admin: boolean; mac?: boolean; index?: readonly SettingEntry[] },
+  }: {
+    admin: boolean
+    mac?: boolean
+    recapYear?: number | null
+    index?: readonly SettingEntry[]
+  },
 ): SettingEntry[] {
   const typed = wordsOf(query)
   if (typed.length === 0) return []
+  const entries = recapYear !== null ? [...index, recapSettingEntry(recapYear)] : index
   const scored: { entry: SettingEntry; rank: number; at: number }[] = []
-  index.forEach((entry, at) => {
+  entries.forEach((entry, at) => {
     if ((entry.admin && !admin) || (entry.macOnly && !mac)) return
     const title = wordsOf(entry.title)
     const all = [

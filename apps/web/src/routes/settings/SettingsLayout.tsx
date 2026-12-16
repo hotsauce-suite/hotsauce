@@ -10,6 +10,7 @@ import {
 } from 'react-router'
 import type { Health } from '../../api/types'
 import { MeetingsPageHeader } from '../../apps/meetings/components/common'
+import { recapSeasonYear } from '../../apps/meetings/recap/season'
 import { product } from '../../brand/product'
 import { feedbackLink, useFeedbackEnabled } from '../../components/AppRail'
 import { Icon } from '../../components/Icon'
@@ -40,6 +41,7 @@ export default function SettingsLayout() {
   const isAdmin = useSession().me?.principal.isAdmin === true
   // Inside the Mac app, This Mac comes first (docs/PLAN-one-settings.md R1).
   const mac = hasMacSettings()
+  const recapYear = recapSeasonYear(new Date())
   const { pathname, hash, state, key } = useLocation()
   const navigate = useNavigate()
   // The pages still reach the shell (the shortcuts sheet) through the outlet.
@@ -49,7 +51,7 @@ export default function SettingsLayout() {
   // or a result is chosen. The page stays mounted underneath, so nothing typed into it is lost.
   const [query, setQuery] = useState('')
   const searching = query.trim() !== ''
-  const results = searching ? searchSettings(query, { admin: isAdmin, mac }) : []
+  const results = searching ? searchSettings(query, { admin: isAdmin, mac, recapYear }) : []
   const box = useRef<HTMLInputElement>(null)
   const choose = (entry: SettingEntry | undefined) => {
     if (!entry) return
@@ -159,7 +161,7 @@ export default function SettingsLayout() {
                 </>
               ) : null}
             </nav>
-            <HelpStrip />
+            <HelpStrip recapYear={recapYear} />
           </div>
           <div
             data-testid="settings-page"
@@ -217,7 +219,7 @@ const stripLink =
  * release on their own at a safe moment (lib/appUpdate), so Reload is for doing it right now: it
  * checks for a newer build and reloads the page.
  */
-function HelpStrip() {
+function HelpStrip({ recapYear }: { recapYear: number | null }) {
   const health = useRouteLoaderData('root') as Health | undefined
   const feedbackOn = useFeedbackEnabled()
   const { pathname } = useLocation()
@@ -263,6 +265,17 @@ function HelpStrip() {
       <Link to="/today?start=1" data-testid="settings-getting-started" className={stripLink}>
         Getting started
       </Link>
+      {/* Year in review, offered in Settings December 1 through January 31 (docs/PLAN-year-in-review.md R11). */}
+      {recapYear !== null ? (
+        <Link
+          to={`/meetings/recap?year=${recapYear}`}
+          data-testid="settings-year-in-review"
+          className={stripLink}
+        >
+          {recapYear} in review
+          <Icon name="sparkle" className="size-3.5 text-ember" />
+        </Link>
+      ) : null}
       {feedbackOn ? (
         <Link
           to={feedbackLink(pathname)}

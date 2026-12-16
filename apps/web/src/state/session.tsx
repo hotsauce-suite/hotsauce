@@ -12,6 +12,7 @@ import {
 import { api, HotsauceApiError } from '../api/client'
 import type { Me, RecentItem, Space, StarItem } from '../api/types'
 import { hotsauceSocket } from '../api/ws'
+import { bindRecapBanner, hideBanner } from '../apps/meetings/recap/season'
 import { org } from '../brand/product'
 import { isOnline, onBackOnline } from '../lib/connection'
 import {
@@ -42,6 +43,10 @@ export interface Notice {
 
 export interface Session {
   me: Me | null
+  /** True once the account's recap banner dismissal state is known (from server or cached /api/me). */
+  recapBannerReady: boolean
+  /** Dismisses `year`'s Year in review banner across the member's account. */
+  dismissRecapBanner: (year: number) => void
   /** Their profile photo changed here: show it at once, without asking the server again. */
   setPhoto: (photo: string | null) => void
   /** Keeps `me.settings.deviceCopies` in sync across settings tabs after an admin toggles it. */
@@ -85,6 +90,7 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
   const [store] = useState(() => tree ?? new TreeStore())
   const [me, setMe] = useState<Me | null>(null)
   const meFromServer = useRef(false)
+  const [serverRecapDismissed, setServerRecapDismissed] = useState<number[] | undefined>(undefined)
   const [space, setSpaceState] = useState(storedSpace)
   const [recents, setRecents] = useState<RecentItem[]>([])
   const [stars, setStars] = useState<StarItem[]>([])
@@ -136,6 +142,7 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
             next.spaces.map((s) => s.name),
           )
           askToKeepStorage()
+          setServerRecapDismissed(next.settings.recapBannerDismissedYears ?? [])
           setMe(next)
           // What an offline start opens as (lib/offlineStart): id, name, email, workspace only.
           rememberMember(next.principal, org() || null)
@@ -172,6 +179,9 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
   useLayoutEffect(() => {
     if (userId) return bindSeasonal(userId, seasonal, api.setSeasonal)
   }, [userId, seasonal])
+  useLayoutEffect(() => {
+    if (userId) return bindRecapBanner(userId, serverRecapDismissed, api.dismissRecapBanner)
+  }, [userId, serverRecapDismissed])
 
   // Doc saves that waited on this device for the connection (docs/PLAN-offline.md, A4.4): sent
   // at start and whenever the connection comes back. An open doc sends its own.
@@ -272,6 +282,24 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
       current ? { ...current, settings: { ...current.settings, deviceCopies } } : current,
     )
   }, [])
+  const dismissRecapBanner = useCallback((year: number) => {
+    hideBanner(year)
+    setMe((current) => {
+      if (!current) return current
+      const prev = current.settings.recapBannerDismissedYears ?? []
+      if (prev.includes(year)) return current
+      return {
+        ...current,
+        settings: {
+          ...current.settings,
+          recapBannerDismissedYears: [...prev, year].sort((a, b) => a - b),
+        },
+      }
+    })
+  }, [])
+  const recapBannerReady =
+    me !== null &&
+    (serverRecapDismissed !== undefined || me.settings.recapBannerDismissedYears !== undefined)
   // Wherever this member is shown among others (comments, People), their own change shows at once.
   const myEmail = me?.principal.email
   const myPhoto = me?.photo
@@ -283,6 +311,8 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
   const value = useMemo<Session>(
     () => ({
       me,
+      recapBannerReady,
+      dismissRecapBanner,
       setPhoto,
       setDeviceCopies,
       spaces,
@@ -302,6 +332,8 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
     }),
     [
       me,
+      recapBannerReady,
+      dismissRecapBanner,
       setPhoto,
       setDeviceCopies,
       spaces,

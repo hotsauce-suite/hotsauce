@@ -104,6 +104,16 @@ const MIGRATIONS = [
     choice TEXT NOT NULL CHECK (choice IN ('auto', 'still', 'off'))
   );
   `,
+  `
+  -- Years whose Today Year in review banner a member has dismissed (docs/PLAN-year-in-review.md R11):
+  -- once dismissed on any device, it never shows again for that year.
+  CREATE TABLE recap_banner_dismissed (
+    user         TEXT NOT NULL,
+    year         INTEGER NOT NULL,
+    dismissed_at TEXT NOT NULL,
+    PRIMARY KEY (user, year)
+  );
+  `,
 ]
 
 /** A member's profile photo as stored. */
@@ -254,6 +264,16 @@ export class AccountStore {
   /** Marks the first-run tour seen for `user`; repeating keeps the first time. */
   markTourSeen(user: string, now: Date): void {
     this.#q.markTourSeen.run(user, now.toISOString())
+  }
+
+  /** Years whose Today Year in review banner `user` has dismissed, ascending. */
+  dismissedRecapYears(user: string): number[] {
+    return this.#q.dismissedRecapYears.all(user).map((r) => r.year)
+  }
+
+  /** Marks `year`'s Today Year in review banner dismissed for `user`; repeating keeps the first time. */
+  dismissRecapBanner(user: string, year: number, now: Date): void {
+    this.#q.dismissRecapBanner.run(user, year, now.toISOString())
   }
 
   /** The apps `user` chose for the phone's tab bar, in order; null until they first change them. */
@@ -449,6 +469,12 @@ function prepare(db: Database.Database) {
     tourSeen: db.prepare<[string], { user: string }>('SELECT user FROM tour_seen WHERE user = ?'),
     markTourSeen: db.prepare<[string, string]>(
       'INSERT OR IGNORE INTO tour_seen (user, seen_at) VALUES (?, ?)',
+    ),
+    dismissedRecapYears: db.prepare<[string], { year: number }>(
+      'SELECT year FROM recap_banner_dismissed WHERE user = ? ORDER BY year ASC',
+    ),
+    dismissRecapBanner: db.prepare<[string, number, string]>(
+      'INSERT OR IGNORE INTO recap_banner_dismissed (user, year, dismissed_at) VALUES (?, ?, ?)',
     ),
     listThemes: db.prepare<[string], ThemeRow>(`
       SELECT id, name, prompt, theme, created_at AS createdAt FROM themes

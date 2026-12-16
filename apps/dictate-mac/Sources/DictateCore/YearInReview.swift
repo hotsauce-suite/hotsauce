@@ -6,12 +6,12 @@ public enum YearInReview {
     public static let title = "Year in Review"
     public static let basePath = "/meetings/recap"
 
-    /// This year from December 1, last year until January 15, otherwise nil.
+    /// This year in December, last year through January 31, otherwise nil.
     public static func seasonYear(_ date: Date, calendar: Calendar = .current) -> Int? {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
+        let parts = calendar.dateComponents([.year, .month], from: date)
+        guard let year = parts.year, let month = parts.month else { return nil }
         if month == 12 { return year }
-        if month == 1 && day <= 15 { return year - 1 }
+        if month == 1 { return year - 1 }
         return nil
     }
 

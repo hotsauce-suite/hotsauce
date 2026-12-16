@@ -235,6 +235,7 @@ function createHandlers(
   ]
 
   const seasonal = new Map<string, Me['settings']['seasonal']>()
+  const recapBannerDismissed = new Map<string, Set<number>>()
   const handlers: AnyHandler[] = [
     socketHandler,
 
@@ -298,6 +299,9 @@ function createHandlers(
           idleCommitMs: repo.idleCommitMs,
           deviceCopies,
           seasonal: seasonal.get(user.email) ?? null,
+          recapBannerDismissedYears: [...(recapBannerDismissed.get(user.email) ?? [])].sort(
+            (a, b) => a - b,
+          ),
         },
         photo: mockPhotoUrl(user.email),
       }
@@ -310,6 +314,19 @@ function createHandlers(
       const { choice } = (await request.json()) as { choice: Me['settings']['seasonal'] }
       seasonal.set(user.email, choice)
       return HttpResponse.json({ choice })
+    }),
+
+    http.post('/api/me/recap-banner/dismiss', async ({ request }) => {
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const { year } = (await request.json()) as { year?: unknown }
+      if (typeof year !== 'number' || !Number.isInteger(year) || year < 2000 || year > 2100) {
+        return error(400, 'bad_request', 'Invalid year')
+      }
+      const years = recapBannerDismissed.get(user.email) ?? new Set<number>()
+      years.add(year)
+      recapBannerDismissed.set(user.email, years)
+      return HttpResponse.json({ dismissedYears: [...years].sort((a, b) => a - b) })
     }),
 
     // Profile photos, kept in memory per page (the server keeps them in its account store).

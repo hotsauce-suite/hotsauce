@@ -266,3 +266,42 @@ describe('Settings: the organization’s pages', () => {
     expect(await screen.findByText('There’s no settings page at this address.')).toBeInTheDocument()
   })
 })
+
+describe('Settings: seasonal Year in review link', () => {
+  it('offers the year in review in Settings and Settings search through January 31', async () => {
+    const { vi } = await import('vitest')
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.setSystemTime(new Date(2027, 0, 31, 12))
+      serveOrg({ admin: false })
+      const { router } = renderApp('/settings')
+      const link = await screen.findByTestId('settings-year-in-review')
+      expect(link).toHaveTextContent('2026 in review')
+      expect(link).toHaveAttribute('href', '/meetings/recap?year=2026')
+
+      const search = screen.getByTestId('settings-search-input')
+      await userEvent.type(search, '2026')
+      await userEvent.click(screen.getByRole('button', { name: /2026 in review/ }))
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/meetings/recap')
+        expect(router.state.location.search).toBe('?year=2026')
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('hides the year in review link in Settings on February 1', async () => {
+    const { vi } = await import('vitest')
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.setSystemTime(new Date(2027, 1, 1, 12))
+      serveOrg({ admin: false })
+      renderApp('/settings')
+      await screen.findByTestId('settings-help')
+      expect(screen.queryByTestId('settings-year-in-review')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

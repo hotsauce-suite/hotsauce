@@ -69,6 +69,8 @@ export function accountRoutes(deps: AppDeps) {
           idleCommitMs: config.IDLE_COMMIT_MS,
           // Whether this device may keep a copy for offline (docs/PLAN-offline.md, B10).
           deviceCopies: deviceCopiesAllowed(),
+          // Years whose Today Year in review banner this member already dismissed.
+          recapBannerDismissedYears: account.dismissedRecapYears(principal.email),
         },
       })
     })
@@ -79,6 +81,16 @@ export function accountRoutes(deps: AppDeps) {
         const { choice } = c.req.valid('json')
         account.setSeasonalChoice(c.get('principal').email, choice)
         return c.json({ choice })
+      },
+    )
+    .post(
+      '/me/recap-banner/dismiss',
+      valid('json', z.object({ year: z.number().int().min(2000).max(2100) })),
+      (c) => {
+        const { year } = c.req.valid('json')
+        const email = c.get('principal').email
+        account.dismissRecapBanner(email, year, new Date())
+        return c.json({ dismissedYears: account.dismissedRecapYears(email) })
       },
     )
     .get('/recents', (c) => {

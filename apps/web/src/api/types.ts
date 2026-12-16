@@ -70,6 +70,7 @@ export interface Me {
     idleCommitMs: number
     deviceCopies?: boolean
     seasonal?: 'auto' | 'still' | 'off' | null
+    recapBannerDismissedYears?: number[]
   }
 }
 

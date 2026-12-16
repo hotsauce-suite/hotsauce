@@ -10,7 +10,7 @@ now): each member's recap is private to them and built only from what they can a
 it leads with meetings and adds a few lines from the other apps; cards are meetings and hours,
 people met, who you met most, busiest month and weekday, longest meeting, a quote of yours picked
 by AI and a playful title written by AI; no "top 5%" rank; the quote can be shuffled or hidden;
-it shows on Today from December 1 to January 15 and from Meetings home and ⌘K all year; the
+it shows on Today and in Settings from December 1 to January 31 and from Meetings home and ⌘K all year; the
 Mac app gets the same pages plus a Go menu item and a Dock item in season; the year so far with
 a picker for earlier years; Save as image per card, nothing posted by itself; and a team recap
 built from counts. The idea comes from Granola's "Crunched" (closed source): ideas only, no
@@ -36,10 +36,11 @@ doesn't change each time it opens. The team recap's one-line headline is kept in
 - `apps/server/src/recap/service.ts`: `Recaps` reads the sources, caches numbers for ten
   minutes per member and year, and writes the AI picks.
 - `GET /api/recap?year&tz`, `POST /api/recap/quote { year, action: 'shuffle' | 'hide' | 'show' }`,
-  `GET /api/recap/team?year&tz`.
-- Web: `/meetings/recap` (You and Team tabs), a seasonal banner on Today, a link on Meetings
-  home, a ⌘K command. Mac app: the same pages in its window, Go → Year in Review, and a Dock
-  menu item from December 1 to January 15.
+  `GET /api/recap/team?year&tz`, `POST /api/me/recap-banner/dismiss { year }`.
+- Web: `/meetings/recap` (You and Team tabs), a seasonal banner on Today (dismissed once per
+  account in `account.sqlite`), a seasonal link in Settings and Settings search from December 1 to
+  January 31, a link on Meetings home, a ⌘K command. Mac app: the same pages in its window, Go →
+  Year in Review, and a Dock menu item from December 1 to January 31.
 
 ## Requirements
 
@@ -81,11 +82,13 @@ doesn't change each time it opens. The team recap's one-line headline is kept in
     with You and Team tabs and a year picker. Every card has Save as image, which saves a PNG
     of that card (with the Hotsauce mark and the year, never the member's email). The quote
     card has Shuffle and Hide. Empty years say so plainly.
-11. R11. Today shows a banner "Your 2026 in review" from December 1 to January 15 (the year that
-    just ended, in January), with Open and a close button that hides it for that year on the
-    device. Meetings home has a "Year in review" link all year. ⌘K has "Year in review".
+11. R11. Today shows a banner "Your 2026 in review" from December 1 to January 31 (the year that
+    just ended, in January), with Open and a Dismiss button that hides it permanently for that
+    year across the member's account (`account.sqlite`). Settings (and Settings search) offers a
+    link to the year in review from December 1 to January 31. Meetings home has a "Year in
+    review" link all year. ⌘K has "Year in review".
 12. R12. The Mac app: the page works in its window (Save as image saves to Downloads), Go → Year
-    in Review opens it, and the Dock menu has Year in Review from December 1 to January 15.
+    in Review opens it, and the Dock menu has Year in Review from December 1 to January 31.
 13. R13. The demo (demo.hotsauce.work) shows a full sample recap for both tabs.
 14. R14. Support materials: STATUS.md, ARCHITECTURE, the landing page's Meetings window, the
     help center's Meetings page and README mention it.
