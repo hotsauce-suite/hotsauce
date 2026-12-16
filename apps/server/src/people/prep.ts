@@ -4,6 +4,7 @@
 /** Lines read from one earlier note's decisions. */
 export const MAX_DECISIONS = 3
 const LINE_CHARS = 160
+const PREP_CHARS = 200
 
 /**
  * A heading that starts what a note settled: "Decisions", "What we decided", "Agreed"… and, for
@@ -13,21 +14,136 @@ const DECISIONS_HEADING =
   /^#{1,6}\s+(?:key\s+)?(?:decisions?|decided|what\s+we\s+decided|agreed|agreements|next\s+steps)\b/i
 const HEADING = /^#{1,6}\s/
 const NONE = /^(none|nothing)(\s+(recorded|yet|decided|agreed))?\.?$/i
+const GENERIC_SUBJECT = /^(?:meeting|kickoff|follow up|check in|sync|call|chat|catch up)$/
 
-/** Keep the subject intact. A shared company prefix alone is not a match. */
+/** Keep the subject intact. Bare generic titles and shared company prefixes alone do not match. */
 export function prepSubject(title: string): string {
   const words = title
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
-  return words.replace(/ (?:meeting|kickoff|follow up|check in|sync)$/, '')
+  const cleaned = words.replace(
+    / (?:meeting|kickoff|follow up|check in|sync|call|chat|catch up)$/,
+    '',
+  )
+  return GENERIC_SUBJECT.test(cleaned) ? '' : cleaned
 }
 
 const EMPTY_TRANSCRIPT =
-  /^(?:the |this )?(?:transcript|recording) (?:only (?:captures|contains|covers)|captures only|contains only|is (?:too (?:short|brief|fragmentary)|empty|unavailable)|does not contain)|^no (?:substantive |meaningful )?(?:meeting content|decisions?|transcript|action items?) (?:was |were )?(?:recorded|available|captured|made|provided)\.?$/i
+  /^(?:the |this )?(?:transcript|recording) (?:only (?:captures|contains|covers|includes)|captures only|contains only|covers only|includes only|is (?:too (?:short|brief|fragmentary)|empty|unavailable)|does not contain)|^no (?:substantive |meaningful )?(?:meeting content|decisions?|transcript|action items?) (?:was |were )?(?:recorded|available|captured|made|provided)\.?$/i
 
 export function usefulPrepLine(line: string): boolean {
   return !!line && !NONE.test(line) && !EMPTY_TRANSCRIPT.test(line)
+}
+
+/** The first line of a note's text worth reading: not a heading, comment, quote or empty to-do. */
+export function prepLine(body: string): string {
+  let comment = false
+  for (const raw of body.split(/\r?\n/)) {
+    const trimmed = raw.trim()
+    if (comment || trimmed.startsWith('<!--')) {
+      comment = !trimmed.includes('-->')
+      continue
+    }
+    const line = trimmed
+      .replace(/^([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/, '')
+      .replace(/[*_`]/g, '')
+      .trim()
+    if (!line || trimmed.startsWith('#') || line.startsWith('>') || NONE.test(line)) continue
+    return line.length > PREP_CHARS ? `${line.slice(0, PREP_CHARS - 1)}…` : line
+  }
+  return ''
+}
+
+export interface PrepMeetingCandidate {
+  space: string
+  path: string
+  title: string
+  date: string
+  time: number
+  /** Lowercased attendee emails from the note's frontmatter. */
+  attendees: readonly string[]
+  eventId: string | null
+  seriesId: string | null
+  personal?: boolean
+  /** Pre-computed normalized subject when scanning many events against one file list. */
+  subject?: string
+}
+
+export interface PrepEventInput {
+  id: string
+  title: string
+  start: string
+  seriesId?: string | null | undefined
+  /** Lowercased attendee emails excluding the member's own addresses. */
+  others: readonly string[]
+}
+
+export interface PrepMatchResult<T extends PrepMeetingCandidate> {
+  /** Matching earlier notes: same series first, then newest first (own space first on ties). */
+  candidates: Array<T & { series: boolean }>
+  /**
+   * Whether the member has met the relevant attendee(s) before: any outside guest when the event
+   * includes outside guests, else any other attendee (or any earlier note in the same series).
+   */
+  metBefore: boolean
+}
+
+/**
+ * Selects earlier meeting notes that belong to `event`:
+ * 1. Same calendar series (`seriesId`) always matches first (covers recurring 1:1s and syncs).
+ * 2. Otherwise, skip conflicting series and require a matching non-generic subject plus shared
+ *    attendees:
+ *    - When the event has outside guests (`!isTeam`), at least one outside guest must overlap so
+ *      internal teammates who attend many calls together never cross-match unrelated guest calls.
+ *    - When the event is internal-only, the earlier note must also be internal-only and share at
+ *      least one other teammate.
+ */
+export function matchPrepMeetings<T extends PrepMeetingCandidate>(
+  event: PrepEventInput,
+  notes: readonly T[],
+  isTeam: (email: string) => boolean,
+): PrepMatchResult<T> {
+  const start = Date.parse(event.start)
+  if (Number.isNaN(start)) return { candidates: [], metBefore: false }
+  const allOthers = new Set(event.others.filter(Boolean))
+  const externalOthers = new Set([...allOthers].filter((email) => !isTeam(email)))
+  const hasExternal = externalOthers.size > 0
+  const subject = prepSubject(event.title)
+
+  let metBefore = false
+  const candidates: Array<T & { series: boolean }> = []
+  for (const note of notes) {
+    if (Number.isNaN(note.time) || note.time >= start || note.eventId === event.id) continue
+    const series = Boolean(event.seriesId && note.seriesId === event.seriesId)
+    const sharedExternal =
+      hasExternal && note.attendees.some((email) => Boolean(email) && externalOthers.has(email))
+    const sharedAny =
+      !hasExternal && note.attendees.some((email) => Boolean(email) && allOthers.has(email))
+    if (series || sharedExternal || sharedAny) metBefore = true
+
+    if (!series) {
+      if (event.seriesId && note.seriesId) continue
+      if (!subject) continue
+      const noteSubject = note.subject ?? prepSubject(note.title)
+      if (noteSubject !== subject) continue
+      if (hasExternal) {
+        if (!sharedExternal) continue
+      } else {
+        if (!sharedAny) continue
+        if (note.attendees.some((email) => Boolean(email) && !isTeam(email))) continue
+      }
+    }
+    candidates.push({ ...note, series })
+  }
+
+  candidates.sort(
+    (a, b) =>
+      Number(b.series) - Number(a.series) ||
+      b.time - a.time ||
+      Number(Boolean(b.personal)) - Number(Boolean(a.personal)),
+  )
+  return { candidates, metBefore }
 }
 
 function clip(text: string, max = LINE_CHARS): string {

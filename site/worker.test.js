@@ -62,6 +62,15 @@ describe('demo.hotsauce.work', () => {
 })
 
 describe('hotsauce.work', () => {
+  it('asks browsers for HTTPS for two years, subdomains included', async () => {
+    for (const url of ['https://hotsauce.work/', 'https://demo.hotsauce.work/tasks']) {
+      const res = await get(url, env())
+      expect(res.headers.get('strict-transport-security')).toBe(
+        'max-age=63072000; includeSubDomains',
+      )
+    }
+  })
+
   it('keeps the landing page unframeable', async () => {
     const res = await get('https://hotsauce.work/', env())
     expect(res.headers.get('x-frame-options')).toBe('DENY')

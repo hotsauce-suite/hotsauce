@@ -47,6 +47,14 @@ Learnings from the review of the December hardening work (`docs/PLAN-crypto-revi
   change that encrypts at rest needs a line in the operator docs about keeping the key.
 - **Fail closed, but not at startup for optional features.** An unopenable push key stopped the
   whole server; turning push off with a log line keeps everything else running.
+- **A sync that swallows errors can't confirm anything.** The rotation's "old key can go" message
+  first trusted `StateMirror.sync()`, which logged failed uploads and resolved anyway. Anything
+  that tells an operator it's safe to delete a key must check the copy actually landed.
+- **Flattening a message to one line breaks callers that packed a trailer into it.** Clips built
+  `subject + Via` and passed it as the custom message; pass Via separately. Grep every caller
+  before narrowing an input.
+- **A cloud sandbox can't test TLS.** Its egress proxy terminates TLS (the peer certificate is the
+  proxy's), so handshake checks such as post-quantum key exchange must run in a real browser.
 
 Learnings from the December review's leftovers (`docs/PLAN-security-leftovers.md`, Dec 2026).
 
@@ -62,3 +70,4 @@ Learnings from the December review's leftovers (`docs/PLAN-security-leftovers.md
   Use the zone when the server knows it, else the old tolerant rule.
 - **Editing a help page means running `node scripts/update-help-keywords.mjs`.** The site test
   fails otherwise.
+- A test that pins one clock but reads through a service with its own real clock passes until the real date drifts past a window. The check-ins brief test went red exactly 30 days after its pinned Monday. When a test pins time, pass the same clock to every service it reads through.

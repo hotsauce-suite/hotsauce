@@ -13,7 +13,7 @@ import {
 } from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
 import { z } from 'zod'
-import { isMemberEmail, isTeamOnly, type Principal } from '../auth/index.js'
+import { homeEmail, isMemberEmail, isTeamOnly, type Principal } from '../auth/index.js'
 import { RateLimiter } from '../dictation/rate-limit.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
@@ -27,11 +27,17 @@ import type { Space, SpaceService } from '../spaces/index.js'
 import { TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
 import type { Tasks, TaskView } from '../tasks/index.js'
-import { prepLine } from '../today/service.js'
 import { Enrichment, type Finding } from './enrichment.js'
 import { bestLabel, suggestName } from './names.js'
 import { factsFromAbout, filters, interpret, sentContacts } from './network.js'
-import { decisionsOf, linkedInFor, prepSubject, prepSummary, usefulPrepLine } from './prep.js'
+import {
+  decisionsOf,
+  linkedInFor,
+  matchPrepMeetings,
+  prepLine,
+  prepSummary,
+  usefulPrepLine,
+} from './prep.js'
 import type { MeetingResearch } from './research.js'
 
 const trackingPath = '.hearth/people-tracking.json'
@@ -549,16 +555,30 @@ export class People {
       ...new Set(
         event.attendees
           .map((a) => a.email.trim().toLowerCase())
-          .filter((e) => !isMemberEmail(principal, e)),
+          .filter((e) => e && !isMemberEmail(principal, e)),
       ),
     ]
+    const canonicalOthers = [...new Set(others.map(homeEmail).filter(Boolean))]
     const people = new Set(others)
-    const start = Date.parse(event.start)
-
-    const subject = prepSubject(event.title)
-    let metBefore = false
-    const candidates: Array<
-      MeetingRef & { time: number; series: boolean; eventId: string | null }
+    const canonicalMembers = new Set([...g.members].map(homeEmail))
+    const isTeam = (email: string) => {
+      const canonical = homeEmail(email)
+      return (
+        isMemberEmail(principal, email) ||
+        isMemberEmail(principal, canonical) ||
+        this.#ours.has(domainOf(email)) ||
+        this.#ours.has(domainOf(canonical)) ||
+        canonicalMembers.has(canonical)
+      )
+    }
+    const notes: Array<
+      MeetingRef & {
+        time: number
+        attendees: string[]
+        eventId: string | null
+        seriesId: string | null
+        personal: boolean
+      }
     > = []
     for (const s of g.spaces) {
       for (const file of index.listFiles({ space: s.name, kind: 'meeting' })) {
@@ -566,30 +586,37 @@ export class People {
         if (fm?.type !== 'meeting') continue
         const date = typeof fm.date === 'string' ? fm.date : ''
         const time = Date.parse(date)
-        if (Number.isNaN(time) || time >= start || fm.calendar_event_id === event.id) continue
-        const series = !!event.seriesId && fm.calendar_series_id === event.seriesId
-        const shared = strings(fm.attendees).some((a) => people.has(attendeeEmail(a)))
-        if (shared || series) metBefore = true
-        if (!series) {
-          if (event.seriesId && fm.calendar_series_id) continue
-          if (!shared || !subject || prepSubject(file.title) !== subject) continue
-        }
-        candidates.push({
+        if (Number.isNaN(time)) continue
+        notes.push({
           space: s.name,
           path: file.path,
           title: file.title,
           date,
           time,
-          series,
+          attendees: strings(fm.attendees)
+            .map((a) => homeEmail(attendeeEmail(a)))
+            .filter(Boolean),
           eventId: typeof fm.calendar_event_id === 'string' ? fm.calendar_event_id : null,
+          seriesId: typeof fm.calendar_series_id === 'string' ? fm.calendar_series_id : null,
+          personal: s.kind === 'personal',
         })
       }
     }
+    const { candidates, metBefore } = matchPrepMeetings(
+      {
+        id: event.id,
+        title: event.title,
+        start: event.start,
+        seriesId: event.seriesId,
+        others: canonicalOthers,
+      },
+      notes,
+      isTeam,
+    )
     // Keep series matches first. Only useful notes consume a slot or hide another copy.
     const seen = new Set<string>()
     const meetings: MeetingPrep['meetings'] = []
     const actionItems: MeetingPrep['actionItems'] = []
-    candidates.sort((a, b) => Number(b.series) - Number(a.series) || b.time - a.time)
     for (const m of candidates) {
       if (meetings.length === PREP_MEETINGS) break
       const key = m.eventId ? `event\n${m.eventId}` : `${m.date}\n${m.title}`

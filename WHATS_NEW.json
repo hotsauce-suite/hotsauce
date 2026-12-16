@@ -1,6 +1,27 @@
 {
   "releases": [
     {
+      "version": "0.113.9",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Hotsauce.work and the demo tell browsers to use a secure connection for two years, subdomains included."
+        }
+      ]
+    },
+    {
+      "version": "0.113.8",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Today's Meetings card now uses the same meeting prep matching as Meetings, skipping unrelated teammate calls and greeting-only recordings and showing decisions from the last relevant meeting instead."
+        },
+        {
+          "text": "External meetings no longer pull in earlier calls with different guests just because the same teammates attended both, and first meetings with new outside guests are recognized accurately even when teammates are also invited."
+        }
+      ]
+    },
+    {
       "version": "0.113.7",
       "date": "2026-12-16",
       "notes": [

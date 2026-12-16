@@ -53,7 +53,8 @@ beforeEach(async () => {
     llm,
     pushSender: push,
     checkinsNow: () => now,
-    // Briefcast reads answers since the last briefing, so it needs the same clock.
+    // Agent briefs and Briefcast read recent answers, so they need the same pinned clock.
+    briefNow: () => now,
     briefcastNow: () => now,
     chatFetch: async (input, init) => {
       posts.push({ url: String(input), body: JSON.parse(String(init?.body)) })
