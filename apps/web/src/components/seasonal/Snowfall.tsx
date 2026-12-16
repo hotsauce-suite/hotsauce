@@ -95,6 +95,8 @@ export function FlatSnow({ still, heavy, paused }: Props) {
   }, [still, heavy, paused])
 
   useEffect(() => {
+    // S5: Still always shows full drifts, also when the snow starts out on Still.
+    if (props.current.still) drifts.clear()
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
     // A decoration never breaks the page: no usable canvas, no snow.

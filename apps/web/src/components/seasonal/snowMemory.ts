@@ -8,23 +8,36 @@
 export const REMEMBERED_MAX = 200
 
 const keys = new WeakMap<Element, string>()
+/** Which element on the page holds each key, so two panels on screen never share one pile. */
+const owners = new Map<string, WeakRef<Element>>()
+/** Every store, so tests can start clear. */
+const stores: { clear(): void }[] = []
 
 /** The app part of the address: `/docs/abc` and `/docs/xyz` are both `docs`. */
 function appOf(pathname: string): string {
   return pathname.split('/').find(Boolean) ?? ''
 }
 
-/** Where `el` sits on the page: its place among its siblings, at each level up to the body. */
+/**
+ * Where `el` sits on the page: its place among its siblings, at each level up to the nearest
+ * named ancestor (an `id` or `data-testid`), so bars that come and go higher up the page (offline,
+ * a break, the string lights) don't change it.
+ */
 function placeOf(el: Element): string {
   const parts: string[] = []
   let at: Element | null = el
   while (at && at !== document.body && at.parentElement) {
     const tag: string = at.tagName
-    let i = 0
-    for (let s = at.previousElementSibling; s; s = s.previousElementSibling)
-      if (s.tagName === tag) i++
-    const id = at.getAttribute('data-testid')
-    parts.push(id ? `${tag}#${id}` : `${tag}${i}`)
+    const name = at.getAttribute('data-testid') ?? at.id
+    if (name) {
+      parts.push(`${tag}#${name}`)
+      if (at !== el) break
+    } else {
+      let i = 0
+      for (let s = at.previousElementSibling; s; s = s.previousElementSibling)
+        if (s.tagName === tag) i++
+      parts.push(`${tag}${i}`)
+    }
     at = at.parentElement
   }
   return parts.reverse().join('>')
@@ -37,7 +50,14 @@ function placeOf(el: Element): string {
 export function snowKey(el: Element, pathname = window.location.pathname): string {
   let key = keys.get(el)
   if (key === undefined) {
-    key = `${appOf(pathname)}|${placeOf(el)}`
+    const base = `${appOf(pathname)}|${placeOf(el)}`
+    key = base
+    for (let n = 2; ; n++) {
+      const owner = owners.get(key)?.deref()
+      if (!owner || owner === el || !owner.isConnected) break
+      key = `${base}~${n}`
+    }
+    owners.set(key, new WeakRef(el))
     keys.set(el, key)
   }
   return key
@@ -53,11 +73,11 @@ export interface SnowMemory<T> {
 
 export function snowMemory<T>(): SnowMemory<T> {
   const byKey = new Map<string, T>()
-  return {
+  const store: SnowMemory<T> = {
     get: (el) => byKey.get(snowKey(el)),
     set: (el, value) => {
+      // Set every frame a panel shows, so the oldest is the one seen longest ago.
       const key = snowKey(el)
-      if (byKey.get(key) === value) return
       byKey.delete(key)
       byKey.set(key, value)
       while (byKey.size > REMEMBERED_MAX) {
@@ -71,4 +91,11 @@ export function snowMemory<T>(): SnowMemory<T> {
       return byKey.size
     },
   }
+  stores.push(store)
+  return store
+}
+
+/** Forgets every panel's snow in every store: for tests. */
+export function forgetAllSnow(): void {
+  for (const s of stores) s.clear()
 }

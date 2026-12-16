@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { REMEMBERED_MAX, snowKey, snowMemory } from './snowMemory'
 
+function panelAt(pathname: string, html: string): { el: Element; remove: () => void } {
+  const main = document.createElement('main')
+  main.innerHTML = html
+  document.body.append(main)
+  const el = main.querySelector('[data-snow-ledge]')
+  if (!el) throw new Error('no panel')
+  snowKey(el, pathname)
+  return { el, remove: () => main.remove() }
+}
+
 // docs/PLAN-seasonal-touches.md S17
 
 function panelIn(app: string): { el: Element; remove: () => void } {
@@ -43,6 +53,49 @@ describe('snow kept for the visit', () => {
     if (!sibling) throw new Error('no sibling')
     expect(memory.get(sibling)).toBeUndefined()
     a.remove()
+  })
+
+  it('S17: another page of the same app finds the same panel spot', () => {
+    const memory = snowMemory<string>()
+    const html = '<div data-testid="app"><section><div data-snow-ledge></div></section></div>'
+    const a = panelAt('/docs/one', html)
+    memory.set(a.el, 'deep')
+    a.remove()
+    const b = panelAt('/docs/two', html)
+    expect(memory.get(b.el)).toBe('deep')
+    b.remove()
+  })
+
+  it('S17: a bar that comes and goes above the app does not lose the snow', () => {
+    const memory = snowMemory<string>()
+    const a = panelAt(
+      '/today',
+      '<div data-testid="app"><section><div data-snow-ledge></div></section></div>',
+    )
+    memory.set(a.el, 'deep')
+    a.remove()
+    const b = panelAt(
+      '/today',
+      '<div>offline</div><div data-testid="app"><section><div data-snow-ledge></div></section></div>',
+    )
+    expect(memory.get(b.el)).toBe('deep')
+    b.remove()
+  })
+
+  it('S17: two panels on the page at once never share one pile', () => {
+    const memory = snowMemory<string>()
+    const main = document.createElement('main')
+    main.innerHTML = '<form data-snow-ledge></form>'
+    document.body.append(main)
+    const first = main.querySelector('form')
+    if (!first) throw new Error('no panel')
+    memory.set(first, 'deep')
+    // A new form slides in before it: same spot the first one was keyed by.
+    const second = document.createElement('form')
+    main.prepend(second)
+    expect(memory.get(second)).toBeUndefined()
+    expect(memory.get(first)).toBe('deep')
+    main.remove()
   })
 
   it('S17: clearing forgets every panel, and it never holds more than its limit', () => {

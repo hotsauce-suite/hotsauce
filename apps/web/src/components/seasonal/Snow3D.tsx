@@ -177,6 +177,8 @@ export default function Snow3D({ still, heavy, paused, onFail }: Props) {
   }, [still, heavy, paused])
 
   useEffect(() => {
+    // S5: Still always shows full drifts, also when the snow starts out on Still.
+    if (props.current.still) piles.clear()
     const host = ref.current
     if (!host) return
     // Each mount owns its canvas, so letting go of its 3D context never hands a dead one to the

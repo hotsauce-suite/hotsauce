@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IDLE_MS, Snowfall } from './Snowfall'
+import { forgetAllSnow } from './snowMemory'
 
 // docs/PLAN-seasonal-touches.md S3, S5, S6: the canvas itself, with a stand-in 2D context that
 // counts what is drawn and a frame queue the test runs by hand.
@@ -49,6 +50,7 @@ function runFrames(rounds: number, ms = 40) {
 let ledge: HTMLDivElement
 
 beforeEach(() => {
+  forgetAllSnow()
   calls = {}
   moves = []
   frames = new Map()
