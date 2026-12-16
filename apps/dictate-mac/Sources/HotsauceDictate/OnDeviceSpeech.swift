@@ -219,19 +219,31 @@ enum OnDeviceProbe {
         Task.detached {
             let started = Date()
             do {
-                switch engine {
-                case "apple": report["text"] = try await OnDeviceSpeech.withApple(samples)
-                case "model":
-                    guard let modelDir else { throw OnDeviceSpeech.Failure.failed("--model-dir is needed with --engine model") }
+                let installedFolder = await SpeechModelStore.shared.installedFolder
+                switch OfflineSpeechModel.probePlan(engine: engine, modelDir: modelDir, installedFolder: installedFolder) {
+                case .apple:
+                    report["text"] = try await OnDeviceSpeech.withApple(samples)
+                case .missingModelDir:
+                    throw OnDeviceSpeech.Failure.failed("--model-dir is needed with --engine model")
+                case let .model(folder):
                     // Loaded first, as the app does at launch, so `ms` is the write-up alone.
                     let loading = Date()
-                    await CohereSpeech.shared.warm(modelDir)
+                    await CohereSpeech.shared.warm(folder)
                     report["loadMs"] = Int(Date().timeIntervalSince(loading) * 1000)
                     let writing = Date()
-                    report["text"] = try await OnDeviceSpeech.withModel(samples, folder: modelDir)
+                    report["text"] = try await OnDeviceSpeech.withModel(samples, folder: folder)
                     report["ms"] = Int(Date().timeIntervalSince(writing) * 1000)
-                default:
+                case let .auto(warmFolder):
+                    if let warmFolder {
+                        // Warm first, as `AppDelegate.warmOfflineModel()` does after launch, so
+                        // `ms` measures inference rather than cold model load or `model_not_warm` fallback.
+                        let loading = Date()
+                        await CohereSpeech.shared.warm(warmFolder)
+                        report["loadMs"] = Int(Date().timeIntervalSince(loading) * 1000)
+                    }
+                    let writing = Date()
                     let outcome = try await OnDeviceSpeech.transcribe(samples)
+                    report["ms"] = Int(Date().timeIntervalSince(writing) * 1000)
                     report["text"] = outcome.text
                     report["actualEngine"] = outcome.engine.rawValue
                     if let reason = outcome.fallbackReason { report["fallbackReason"] = reason }

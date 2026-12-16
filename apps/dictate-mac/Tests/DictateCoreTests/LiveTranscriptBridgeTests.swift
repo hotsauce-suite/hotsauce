@@ -1,22 +1,22 @@
 import DictateCore
-import XCTest
+import Testing
 
 /// docs/PLAN-live-transcript.md R9.
-final class LiveTranscriptBridgeTests: XCTestCase {
-    func testMenuItem() {
-        XCTAssertEqual(LiveTranscriptBridge.menuTitle, "Show Transcript")
-        XCTAssertEqual(LiveTranscriptBridge.keyEquivalent, "t")
+@Suite struct LiveTranscriptBridgeTests {
+    @Test func menuItem() {
+        #expect(LiveTranscriptBridge.menuTitle == "Show Transcript")
+        #expect(LiveTranscriptBridge.keyEquivalent == "t")
     }
 
-    func testScriptAsksThePage() {
-        XCTAssertTrue(LiveTranscriptBridge.toggleScript.contains("window.hotsauceLiveTranscript"))
-        XCTAssertTrue(LiveTranscriptBridge.toggleScript.contains("offer.toggle()"))
+    @Test func scriptAsksThePage() {
+        #expect(LiveTranscriptBridge.toggleScript.contains("window.hotsauceLiveTranscript"))
+        #expect(LiveTranscriptBridge.toggleScript.contains("offer.toggle()"))
     }
 
-    func testOnlyARealTrueCounts() {
-        XCTAssertTrue(LiveTranscriptBridge.toggled(true))
-        XCTAssertFalse(LiveTranscriptBridge.toggled(false))
-        XCTAssertFalse(LiveTranscriptBridge.toggled(nil))
-        XCTAssertFalse(LiveTranscriptBridge.toggled("true"))
+    @Test func onlyARealTrueCounts() {
+        #expect(LiveTranscriptBridge.toggled(true))
+        #expect(!LiveTranscriptBridge.toggled(false))
+        #expect(!LiveTranscriptBridge.toggled(nil))
+        #expect(!LiveTranscriptBridge.toggled("true"))
     }
 }

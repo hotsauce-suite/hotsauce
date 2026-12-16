@@ -30,7 +30,7 @@ public actor SpeechModelInstaller {
     public init(
         base: URL,
         files: [OfflineSpeechModel.File] = OfflineSpeechModel.files,
-        url: @escaping @Sendable (OfflineSpeechModel.File) -> URL = OfflineSpeechModel.url(for:),
+        url: @escaping @Sendable (OfflineSpeechModel.File) -> URL = { OfflineSpeechModel.url(for: $0) },
         fetch: @escaping Fetch
     ) {
         self.base = base

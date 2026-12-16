@@ -77,6 +77,8 @@ final class OnboardingModel: ObservableObject {
     /// offered in the second it takes the tap to start.
     private var tapMissingSince: Date?
     @Published var tapStuck = false
+    @Published var offlineModelState: SpeechModelState = .unsupported
+    @Published var offlineModelStarted = false
     private var timer: Timer?
 
     func startWatching() {
@@ -595,7 +597,7 @@ private struct DoneStep: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if model.menuBarHidden { MenuBarHint() }
-            OfflineModelOffer()
+            OfflineModelOffer(model: model)
         }
     }
 }
@@ -604,12 +606,13 @@ private struct DoneStep: View {
 /// on Apple silicon, and only until it's on the Mac; a download started here keeps going after
 /// the window closes, and Dictate → Models shows it too.
 private struct OfflineModelOffer: View {
-    @State private var state = SpeechModelStore.shared.state
-    @State private var started = false
+    @ObservedObject var model: OnboardingModel
+
+    private var state: SpeechModelState { model.offlineModelState }
 
     var body: some View {
         Group {
-            if state.offered(startedHere: started) {
+            if state.offered(startedHere: model.offlineModelStarted) {
                 HStack(spacing: 12) {
                     Image(systemName: state == .installed ? "checkmark.circle.fill" : "arrow.down.circle")
                         .font(.system(size: 18))
@@ -628,8 +631,11 @@ private struct OfflineModelOffer: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor)))
             }
         }
+        .onAppear {
+            model.offlineModelState = SpeechModelStore.shared.state
+        }
         .onReceive(NotificationCenter.default.publisher(for: SpeechModelStore.changed)) { _ in
-            state = SpeechModelStore.shared.state
+            model.offlineModelState = SpeechModelStore.shared.state
         }
     }
 
@@ -664,14 +670,14 @@ private struct OfflineModelOffer: View {
     }
 
     private func start() {
-        started = true
+        model.offlineModelStarted = true
         send(.download)
     }
 
     private func send(_ request: SpeechModelBridge.Request) {
         Task { @MainActor in
             await SpeechModelStore.shared.handle(request)
-            state = SpeechModelStore.shared.state
+            model.offlineModelState = SpeechModelStore.shared.state
         }
     }
 }

@@ -60,6 +60,26 @@ public enum OfflineSpeechModel {
         let code = String(first.split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? "").lowercased()
         return languages.contains(code) ? code : nil
     }
+
+    /// How `--on-device-file` chooses and warms its engine (R9). Default `auto` warms an
+    /// installed model before calling `OnDeviceSpeech.transcribe`, matching the running app
+    /// instead of always falling back to Apple's speech with `model_not_warm` in a cold CLI process.
+    public enum ProbePlan: Equatable, Sendable {
+        case apple
+        case model(URL)
+        case missingModelDir
+        case auto(warmFolder: URL?)
+    }
+
+    public static func probePlan(engine: String?, modelDir: URL?, installedFolder: URL?) -> ProbePlan {
+        switch engine {
+        case "apple": .apple
+        case "model":
+            if let folder = modelDir ?? installedFolder { .model(folder) } else { .missingModelDir }
+        default:
+            .auto(warmFolder: installedFolder)
+        }
+    }
 }
 
 /// Which engine writes an on-device dictation up (R4).

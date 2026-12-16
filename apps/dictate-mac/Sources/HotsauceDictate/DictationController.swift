@@ -574,8 +574,7 @@ final class DictationController {
                     result = try await client.transcribe(request)
                 }
                 self?.serverFailedAt = nil
-                var timings = self?.record(result, sentUptime: sentUptime, answeredUptime: ProcessInfo.processInfo.systemUptime) ?? [:]
-                timings["streamed"] = streamed == nil ? 0 : 1
+                let timings = self?.record(result, sentUptime: sentUptime, answeredUptime: ProcessInfo.processInfo.systemUptime, streamed: streamed != nil) ?? [:]
                 self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask)
             } catch {
                 let dictationError = error as? DictationError ?? .network(error.localizedDescription)
@@ -702,16 +701,18 @@ final class DictationController {
             // The server already wrote these when it tidied the text; offline/local, this Mac does (H6).
             result = DictationResult(text: WordFixes.apply(result.text, WordFixes.cached()), raw: result.raw, cleaned: result.cleaned, durationMs: result.durationMs, ms: result.ms)
             let answeredUptime = ProcessInfo.processInfo.systemUptime
-            var timings: [String: Int] = [
-                "audioMs": samples.count / 16,
-                "onDeviceMs": heardMs,
-                "onDeviceModel": outcome.engine == .model ? 1 : 0,
-                "cleanupSkipped": cleanupSkipped ? 1 : 0,
-                "cleanRoundTripMs": cleanRoundTripMs,
-                "serverLlmMs": result.ms.llm,
-                "keyUpToTextMs": elapsedMs(from: keyUpUptime, to: answeredUptime),
-            ]
-            attachCaptureTimings(&timings)
+            let capture = captureTimings()
+            let timings = DictationTimings.onDevice(
+                audioMs: samples.count / 16,
+                onDeviceMs: heardMs,
+                onDeviceModel: outcome.engine == .model,
+                cleanupSkipped: cleanupSkipped,
+                cleanRoundTripMs: cleanRoundTripMs,
+                serverLlmMs: result.ms.llm,
+                keyUpToTextMs: elapsedMs(from: keyUpUptime, to: answeredUptime),
+                pressToFirstBufferMs: capture.firstBufferMs,
+                pressToUsableAudioMs: capture.usableAudioMs
+            )
             persistTimings(timings)
             deliver(result, request: request, timings: timings, to: target, dictation: dictation, onDevice: true, aroundTask: aroundTask)
         } catch {
@@ -740,11 +741,12 @@ final class DictationController {
         return max(0, Int((end - start) * 1000))
     }
 
-    private func attachCaptureTimings(_ timings: inout [String: Int]) {
-        if let pressedAt {
-            if let firstBufferAt { timings["pressToFirstBufferMs"] = max(0, Int((firstBufferAt - pressedAt) * 1000)) }
-            if let firstUsableAt { timings["pressToUsableAudioMs"] = max(0, Int((firstUsableAt - pressedAt) * 1000)) }
-        }
+    private func captureTimings() -> (firstBufferMs: Int?, usableAudioMs: Int?) {
+        guard let pressedAt else { return (nil, nil) }
+        return (
+            firstBufferAt.map { max(0, Int(($0 - pressedAt) * 1000)) },
+            firstUsableAt.map { max(0, Int(($0 - pressedAt) * 1000)) }
+        )
     }
 
     private func persistTimings(_ timings: [String: Int]) {
@@ -764,18 +766,19 @@ final class DictationController {
         URLSession.shared.dataTask(with: request).resume()
     }
 
-    private func record(_ result: DictationResult, sentUptime: TimeInterval, answeredUptime: TimeInterval) -> [String: Int] {
-        let total = elapsedMs(from: sentUptime, to: answeredUptime)
-        var timings: [String: Int] = [
-            "audioMs": result.durationMs,
-            "keyUpToSendMs": elapsedMs(from: keyUpUptime, to: sentUptime),
-            "roundTripMs": total,
-            "serverAsrMs": result.ms.asr,
-            "serverLlmMs": result.ms.llm,
-            "networkMs": total - result.ms.asr - result.ms.llm,
-            "keyUpToTextMs": elapsedMs(from: keyUpUptime, to: answeredUptime),
-        ]
-        attachCaptureTimings(&timings)
+    private func record(_ result: DictationResult, sentUptime: TimeInterval, answeredUptime: TimeInterval, streamed: Bool? = nil) -> [String: Int] {
+        let capture = captureTimings()
+        let timings = DictationTimings.server(
+            audioMs: result.durationMs,
+            keyUpToSendMs: elapsedMs(from: keyUpUptime, to: sentUptime),
+            roundTripMs: elapsedMs(from: sentUptime, to: answeredUptime),
+            serverAsrMs: result.ms.asr,
+            serverLlmMs: result.ms.llm,
+            keyUpToTextMs: elapsedMs(from: keyUpUptime, to: answeredUptime),
+            streamed: streamed,
+            pressToFirstBufferMs: capture.firstBufferMs,
+            pressToUsableAudioMs: capture.usableAudioMs
+        )
         persistTimings(timings)
         return timings
     }

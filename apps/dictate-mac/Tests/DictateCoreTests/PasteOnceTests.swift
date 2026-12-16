@@ -1,48 +1,61 @@
-import XCTest
+import Testing
 @testable import DictateCore
 
 /// docs/PLAN-dictate-paste-once.md
-final class PasteOnceTests: XCTestCase {
+@Suite struct PasteOnceTests {
     // R1: a finished dictation can't paste twice.
-    func testAFinishedDictationPastesOnlyOnce() {
+    @Test func aFinishedDictationPastesOnlyOnce() {
         var once = PasteOnce()
         let dictation = once.begin()
-        XCTAssertTrue(once.claim(dictation))
-        XCTAssertFalse(once.claim(dictation), "a second paste of the same dictation is refused")
-        XCTAssertFalse(once.claim(dictation))
+        let first = once.claim(dictation)
+        let second = once.claim(dictation)
+        let third = once.claim(dictation)
+        #expect(first)
+        #expect(!second, "a second paste of the same dictation is refused")
+        #expect(!third)
     }
 
-    func testEachNewDictationPastesOnce() {
+    @Test func eachNewDictationPastesOnce() {
         var once = PasteOnce()
         let first = once.begin()
         let second = once.begin()
-        XCTAssertNotEqual(first, second)
-        XCTAssertTrue(once.claim(second))
+        #expect(first != second)
+        let claimSecond = once.claim(second)
         // The earlier one can still land (it was slower), once.
-        XCTAssertTrue(once.claim(first))
-        XCTAssertFalse(once.claim(first))
-        XCTAssertFalse(once.claim(second))
+        let claimFirst = once.claim(first)
+        let replayFirst = once.claim(first)
+        let replaySecond = once.claim(second)
+        #expect(claimSecond)
+        #expect(claimFirst)
+        #expect(!replayFirst)
+        #expect(!replaySecond)
     }
 
-    func testANumberThatWasNeverHandedOutNeverPastes() {
+    @Test func aNumberThatWasNeverHandedOutNeverPastes() {
         var once = PasteOnce()
-        XCTAssertFalse(once.claim(0))
-        XCTAssertFalse(once.claim(1))
+        let zero = once.claim(0)
+        let one = once.claim(1)
         _ = once.begin()
-        XCTAssertFalse(once.claim(2))
+        let two = once.claim(2)
+        #expect(!zero)
+        #expect(!one)
+        #expect(!two)
     }
 
-    func testOldDictationsStayRefusedAfterManyMore() {
+    @Test func oldDictationsStayRefusedAfterManyMore() {
         var once = PasteOnce()
         let first = once.begin()
-        XCTAssertTrue(once.claim(first))
+        let firstClaim = once.claim(first)
+        #expect(firstClaim)
         for _ in 0..<200 {
-            XCTAssertTrue(once.claim(once.begin()))
+            let nextClaim = once.claim(once.begin())
+            #expect(nextClaim)
         }
-        XCTAssertFalse(once.claim(first))
+        let replayFirst = once.claim(first)
+        #expect(!replayFirst)
     }
 
-    func testEveryDictationPastesExactlyOnceHoweverTheTriesInterleave() {
+    @Test func everyDictationPastesExactlyOnceHoweverTheTriesInterleave() {
         var generator = SystemRandomNumberGenerator()
         for _ in 0..<50 {
             var once = PasteOnce()
@@ -51,62 +64,62 @@ final class PasteOnceTests: XCTestCase {
             let tries = (dictations + dictations + dictations).shuffled(using: &generator)
             var pasted: [Int: Int] = [:]
             for dictation in tries where once.claim(dictation) { pasted[dictation, default: 0] += 1 }
-            XCTAssertEqual(pasted, Dictionary(uniqueKeysWithValues: dictations.map { ($0, 1) }))
+            #expect(pasted == Dictionary(uniqueKeysWithValues: dictations.map { ($0, 1) }))
         }
     }
 
     // R2: only one copy of the app listens to the keyboard.
-    func testAloneItRuns() {
-        XCTAssertEqual(OneCopy.decide(me: .init(pid: 10, installed: false), others: []), .run)
+    @Test func aloneItRuns() {
+        #expect(OneCopy.decide(me: .init(pid: 10, installed: false), others: []) == .run)
         // Itself in the list doesn't count.
-        XCTAssertEqual(OneCopy.decide(me: .init(pid: 10, installed: true), others: [.init(pid: 10, installed: true)]), .run)
+        #expect(OneCopy.decide(me: .init(pid: 10, installed: true), others: [.init(pid: 10, installed: true)]) == .run)
     }
 
-    func testTheInstalledCopyQuitsACopyFromTheDiskImage() {
+    @Test func theInstalledCopyQuitsACopyFromTheDiskImage() {
         let decision = OneCopy.decide(me: .init(pid: 10, installed: true), others: [.init(pid: 7, installed: false)])
-        XCTAssertEqual(decision, .quitOthers([7]))
+        #expect(decision == .quitOthers([7]))
     }
 
-    func testACopyFromTheDiskImageGivesWayToTheInstalledOne() {
+    @Test func aCopyFromTheDiskImageGivesWayToTheInstalledOne() {
         let decision = OneCopy.decide(me: .init(pid: 10, installed: false), others: [.init(pid: 7, installed: true)])
-        XCTAssertEqual(decision, .quitSelf(activate: 7))
+        #expect(decision == .quitSelf(activate: 7))
     }
 
-    func testBetweenEqualsTheOneAlreadyRunningStays() {
-        XCTAssertEqual(
-            OneCopy.decide(me: .init(pid: 10, installed: true), others: [.init(pid: 7, installed: true)]),
-            .quitSelf(activate: 7)
+    @Test func betweenEqualsTheOneAlreadyRunningStays() {
+        #expect(
+            OneCopy.decide(me: .init(pid: 10, installed: true), others: [.init(pid: 7, installed: true)])
+                == .quitSelf(activate: 7)
         )
-        XCTAssertEqual(
-            OneCopy.decide(me: .init(pid: 10, installed: false), others: [.init(pid: 7, installed: false)]),
-            .quitSelf(activate: 7)
+        #expect(
+            OneCopy.decide(me: .init(pid: 10, installed: false), others: [.init(pid: 7, installed: false)])
+                == .quitSelf(activate: 7)
         )
     }
 
-    func testANewerInstalledBuildReplacesAnOldInstalledCopy() {
+    @Test func aNewerInstalledBuildReplacesAnOldInstalledCopy() {
         // An old Hearth.app still running at login, and the new Hotsauce.app opened next to it.
-        XCTAssertEqual(
-            OneCopy.decide(me: .init(pid: 10, installed: true, build: 200), others: [.init(pid: 7, installed: true, build: 120)]),
-            .quitOthers([7])
+        #expect(
+            OneCopy.decide(me: .init(pid: 10, installed: true, build: 200), others: [.init(pid: 7, installed: true, build: 120)])
+                == .quitOthers([7])
         )
-        XCTAssertEqual(
-            OneCopy.decide(me: .init(pid: 10, installed: true, build: 120), others: [.init(pid: 7, installed: true, build: 200)]),
-            .quitSelf(activate: 7)
-        )
-    }
-
-    func testInstalledBeatsANewerBuildFromTheDiskImage() {
-        XCTAssertEqual(
-            OneCopy.decide(me: .init(pid: 10, installed: false, build: 300), others: [.init(pid: 7, installed: true, build: 200)]),
-            .quitSelf(activate: 7)
+        #expect(
+            OneCopy.decide(me: .init(pid: 10, installed: true, build: 120), others: [.init(pid: 7, installed: true, build: 200)])
+                == .quitSelf(activate: 7)
         )
     }
 
-    func testAnInstalledCopyIsBroughtForwardBeforeAnyOther() {
+    @Test func installedBeatsANewerBuildFromTheDiskImage() {
+        #expect(
+            OneCopy.decide(me: .init(pid: 10, installed: false, build: 300), others: [.init(pid: 7, installed: true, build: 200)])
+                == .quitSelf(activate: 7)
+        )
+    }
+
+    @Test func anInstalledCopyIsBroughtForwardBeforeAnyOther() {
         let decision = OneCopy.decide(
             me: .init(pid: 10, installed: false),
             others: [.init(pid: 7, installed: false), .init(pid: 8, installed: true)]
         )
-        XCTAssertEqual(decision, .quitSelf(activate: 8))
+        #expect(decision == .quitSelf(activate: 8))
     }
 }
