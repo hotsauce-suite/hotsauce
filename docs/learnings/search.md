@@ -22,6 +22,12 @@ Learnings from search by meaning (`apps/server/src/embed/`, `apps/server/src/sea
 - **Measure on the target box.** Query embedding ~4 ms, a passage ~50 ms on one thread. The worker
   embeds in small batches and rests as long as it worked, so a shared CPU stays responsive while a
   large space fills in.
+- **"Rests as long as it worked" was wrong for one shared core.** On Fly's shared-cpu-1x (Haven, Dec
+  15) a 50% duty cycle spent the CPU allowance within minutes, Fly throttled the whole process, and
+  every request (health, Dictate, sign-in) stalled 10 to 35 s for hours while a backlog drained. A
+  shared core's steady allowance is about 6%, so the worker now picks its rest from the core count
+  (`restFactorFor`: 4% on one core). Look at Fly's CPU steal, not just the app's own CPU use, when a
+  small box is slow.
 - **Integration tests need `-c vitest.integration.config.ts`** when run one file at a time; plain
   `vitest run` ignores `test/integration`.
 - **Adding a server dependency can split vitest in two.** `pnpm install` rewrote the root's vitest
