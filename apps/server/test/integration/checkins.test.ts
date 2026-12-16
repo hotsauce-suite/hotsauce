@@ -56,6 +56,8 @@ beforeEach(async () => {
     // Agent briefs and Briefcast read recent answers, so they need the same pinned clock.
     briefNow: () => now,
     briefcastNow: () => now,
+    // The Agent brief reads the last 30 days of answers, so it needs it too.
+    briefNow: () => now,
     chatFetch: async (input, init) => {
       posts.push({ url: String(input), body: JSON.parse(String(init?.body)) })
       return new Response('ok')
