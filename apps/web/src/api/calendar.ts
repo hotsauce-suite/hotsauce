@@ -3,7 +3,7 @@
 
 import { request } from './client'
 import type {
-  CalendarChoice,
+  CalendarChoices,
   CalendarEvent,
   CalendarMatch,
   CalendarStatus,
@@ -37,10 +37,10 @@ export const calendarApi = {
       method: 'PUT',
       json: { automatic },
     }),
-  calendars: () => request<{ calendars: CalendarChoice[] }>('/api/calendar/calendars'),
+  calendars: () => request<CalendarChoices>('/api/calendar/calendars'),
   /** The extra calendars to sync; primary is implied. */
   setCalendars: (ids: string[], personal?: string[]) =>
-    request<{ calendars: CalendarChoice[] }>('/api/calendar/calendars', {
+    request<CalendarChoices>('/api/calendar/calendars', {
       method: 'PUT',
       json: { ids, personal },
     }),

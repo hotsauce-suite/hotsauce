@@ -232,7 +232,7 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
       await wait()
       const user = principal(request)
       if (user instanceof Response) return user
-      return HttpResponse.json({ calendars: meetings.calendars(user.email) })
+      return HttpResponse.json({ account: user.email, calendars: meetings.calendars(user.email) })
     }),
 
     http.put('/api/calendar/calendars', async ({ request }) => {
