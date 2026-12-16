@@ -12,18 +12,20 @@ enum OutputVolume {
         guard choice != .off, QuietedVolume.saved() == nil, let volume = read(),
               let quiet = choice.quietVolume(from: volume), quiet < volume
         else { return }
-        QuietedVolume(original: volume, quiet: quiet).save()
+        let uid = AudioInputs.defaultOutputUID()
+        QuietedVolume(original: volume, quiet: quiet, deviceUID: uid).save()
         guard write(quiet) else { return QuietedVolume.clear() }
         // Many outputs round to their own steps: remember where it really landed, or the restore
         // would think the member moved it and leave it low.
-        if let landed = read() { QuietedVolume(original: volume, quiet: landed).save() }
+        if let landed = read() { QuietedVolume(original: volume, quiet: landed, deviceUID: uid).save() }
     }
 
     /// Called as the mic stops (finished, sent or cancelled).
     static func restore() {
         guard let quieted = QuietedVolume.saved() else { return }
         QuietedVolume.clear()
-        if let current = read(), let original = quieted.restore(current: current) { _ = write(original) }
+        let currentUID = AudioInputs.defaultOutputUID()
+        if let current = read(), let original = quieted.restore(current: current, currentDeviceUID: currentUID) { _ = write(original) }
     }
 
     /// At launch: a dictation that never finished left the volume low.

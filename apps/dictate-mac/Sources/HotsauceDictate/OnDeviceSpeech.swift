@@ -46,23 +46,42 @@ enum OnDeviceSpeech {
         return SpeechRouting.locale(preferred: Locale.preferredLanguages, onDevice: onDevice, region: Locale.current.region?.identifier)
     }
 
+    struct Outcome: Equatable, Sendable {
+        let text: String
+        let engine: OfflineEngine
+        let language: String?
+        let fallbackReason: String?
+    }
+
     /// The downloaded model when it's on this Mac (docs/PLAN-offline-speech-model.md R4), else, or
     /// if the model fails on this dictation, Apple's speech recognition.
-    static func transcribe(_ samples: [Int16]) async throws -> String {
+    static func transcribe(_ samples: [Int16]) async throws -> Outcome {
+        var fallbackReason: String?
         if let folder = await SpeechModelStore.shared.installedFolder {
             if await CohereSpeech.shared.isReady(folder) {
+                let language = OfflineSpeechModel.language(preferred: Locale.preferredLanguages)
                 do {
-                    return try await withModel(samples, folder: folder)
+                    let text = try await withModel(samples, folder: folder)
+                    return Outcome(text: text, engine: .model, language: language, fallbackReason: nil)
                 } catch {
+                    fallbackReason = "model_error"
                     NSLog("Hotsauce: the offline model failed (%@); using Apple's speech", String(describing: error))
                 }
             } else {
+                let state = await CohereSpeech.shared.loadState
+                switch state {
+                case .loading: fallbackReason = "model_loading"
+                case .failed: fallbackReason = "model_load_failed"
+                case .idle, .ready: fallbackReason = "model_not_warm"
+                }
+                NSLog("Hotsauce: offline model not ready (%@); using Apple's speech while warming", fallbackReason ?? "unknown")
                 // Still loading (just launched, or just downloaded): this one goes to Apple's speech,
                 // the next to the model.
                 Task.detached(priority: .userInitiated) { await CohereSpeech.shared.warm(folder) }
             }
         }
-        return try await withApple(samples)
+        let text = try await withApple(samples)
+        return Outcome(text: text, engine: .apple, language: localeIdentifier(), fallbackReason: fallbackReason)
     }
 
     /// The downloaded model (R5), with the same time limit as Apple's speech.
@@ -211,7 +230,11 @@ enum OnDeviceProbe {
                     let writing = Date()
                     report["text"] = try await OnDeviceSpeech.withModel(samples, folder: modelDir)
                     report["ms"] = Int(Date().timeIntervalSince(writing) * 1000)
-                default: report["text"] = try await OnDeviceSpeech.transcribe(samples)
+                default:
+                    let outcome = try await OnDeviceSpeech.transcribe(samples)
+                    report["text"] = outcome.text
+                    report["actualEngine"] = outcome.engine.rawValue
+                    if let reason = outcome.fallbackReason { report["fallbackReason"] = reason }
                 }
             } catch {
                 report["error"] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

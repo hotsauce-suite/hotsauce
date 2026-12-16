@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import { settingsRowPad } from '../../components/SettingsCard'
 import {
   askSpeechModel,
   formatBytes,
@@ -12,9 +14,9 @@ import { secondaryButton } from '../meetings/components/common'
 export const POLL_MS = 1000
 
 /**
- * Dictate → Models' "Offline speech on this Mac" (docs/PLAN-offline-speech-model.md R7): the Mac
- * app's downloadable model, with Download, progress, Cancel, Remove and Try again. Nothing in a
- * browser, or in a Mac app that predates it.
+ * Dictate → Models' and Settings → This Mac's "Offline speech on this Mac"
+ * (docs/PLAN-offline-speech-model.md R7): the Mac app's downloadable model, with Download,
+ * progress, Cancel, Remove and Try again. Nothing in a browser, or in a Mac app that predates it.
  */
 /** Asks the Mac about its offline model, and keeps asking every second while it downloads. */
 export function useSpeechModel(bridge: SpeechModelBridge | null) {
@@ -30,7 +32,11 @@ export function useSpeechModel(bridge: SpeechModelBridge | null) {
 
   useEffect(() => {
     void ask('get')
-  }, [ask])
+    if (!bridge) return
+    const onFocus = () => void ask('get')
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [ask, bridge])
 
   const downloading = bridge !== null && model?.state === 'downloading'
   useEffect(() => {
@@ -44,8 +50,11 @@ export function useSpeechModel(bridge: SpeechModelBridge | null) {
 
 export function OfflineSpeechModel({
   bridge = speechModelBridge(),
+  compact = false,
 }: {
   bridge?: SpeechModelBridge | null
+  /** Padded row inside Settings → This Mac's Dictation card. */
+  compact?: boolean
 }) {
   const { model, ask } = useSpeechModel(bridge)
 
@@ -56,10 +65,15 @@ export function OfflineSpeechModel({
   return (
     <section
       data-testid="offline-speech-model"
-      className="mt-5"
+      className={compact ? settingsRowPad : 'mt-5'}
       aria-labelledby="offline-model-title"
     >
-      <h3 id="offline-model-title" className="font-display text-base font-semibold text-ink">
+      <h3
+        id="offline-model-title"
+        className={
+          compact ? 'font-medium text-ink' : 'font-display text-base font-semibold text-ink'
+        }
+      >
         Offline speech on this Mac
       </h3>
       {model.state === 'unsupported' ? (
@@ -71,9 +85,19 @@ export function OfflineSpeechModel({
         <>
           <p className="mt-1 text-sm text-ink-soft">
             {model.name} writes your dictations up on this Mac when there’s no connection, and every
-            time if you chose On this Mac only. It is more accurate than Apple’s speech recognition
-            and understands 14 languages. It’s downloaded once ({size}); your voice never leaves the
-            Mac.
+            time if you{' '}
+            {compact ? (
+              <>
+                choose On this Mac only in{' '}
+                <Link to="/dictate/mac#models" className="text-ember underline underline-offset-2">
+                  Dictate → Models
+                </Link>
+              </>
+            ) : (
+              'chose On this Mac only'
+            )}
+            . It is more accurate than Apple’s speech recognition and understands 14 languages. It’s
+            downloaded once ({size}); your voice never leaves the Mac.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
             {model.state === 'installed' ? (

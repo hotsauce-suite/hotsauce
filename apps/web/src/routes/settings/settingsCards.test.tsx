@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { settingsRowPad } from '../../components/SettingsCard'
-import { FakeMac } from '../../test/fakeMac'
+import { FakeMac, FakeSpeechModel } from '../../test/fakeMac'
 import { serveOrg } from '../../test/orgSettings'
 import { renderApp } from '../../test/renderApp'
 import { forgetUnapplied } from '../OrgSettingsRoute'
@@ -66,9 +66,12 @@ describe('Settings: every setting sits in a padded card (R1)', () => {
   it('/settings/mac', { timeout: 15_000 }, async () => {
     serveOrg({ admin: false })
     const mac = new FakeMac()
-    ;(window as { webkit?: unknown }).webkit = { messageHandlers: { hotsauceMacSettings: mac } }
+    ;(window as { webkit?: unknown }).webkit = {
+      messageHandlers: { hotsauceMacSettings: mac, hotsauceSpeechModel: new FakeSpeechModel() },
+    }
     renderApp('/settings/mac')
     await screen.findByTestId('dictate-send-key-space', {}, { timeout: 5000 })
+    await screen.findByTestId('offline-speech-model', {}, { timeout: 5000 })
     expect(loose()).toEqual([])
     expect(unpadded()).toEqual([])
   })

@@ -1,5 +1,6 @@
 import { chordRefusal } from '../lib/macScreenshotShortcut'
 import type { MacSettings, MacSettingsBridge, MacSettingsRequest } from '../lib/macSettings'
+import type { SpeechModelBridge, SpeechModelRequest, SpeechModelState } from '../lib/macSpeechModel'
 
 /**
  * A stand-in for the Mac app's side of `hotsauceMacSettings` (apps/dictate-mac MacSettingsBridge):
@@ -173,7 +174,7 @@ export function defaultMacSettings(): MacSettings {
     menuBarIconHidden: false,
     historyDays: 30,
     quietAudio: 'off',
-    keepMicReady: false,
+    keepMicReady: null,
     needsYouCount: true,
     modes: ['clean', 'literal', 'voice'],
     mouseButton: 'off',
@@ -193,5 +194,40 @@ export function defaultMacSettings(): MacSettings {
       save: true,
       preview: true,
     },
+  }
+}
+
+const SPEECH_MODEL_BYTES = 529_766_194
+
+/**
+ * A stand-in for the Mac app's side of `hotsauceSpeechModel` (apps/dictate-mac SpeechModelBridge).
+ */
+export class FakeSpeechModel implements SpeechModelBridge {
+  requests: SpeechModelRequest['type'][] = []
+  onDownload: 'start' | 'fail' = 'start'
+  state: SpeechModelState
+
+  constructor(initial: Partial<SpeechModelState> = {}) {
+    this.state = {
+      state: 'absent',
+      name: 'Cohere Transcribe 2 Nano',
+      received: 0,
+      total: SPEECH_MODEL_BYTES,
+      error: null,
+      ...initial,
+    }
+  }
+
+  async postMessage(message: SpeechModelRequest): Promise<unknown> {
+    this.requests.push(message.type)
+    if (message.type === 'download') {
+      this.state =
+        this.onDownload === 'fail'
+          ? { ...this.state, state: 'failed', error: 'Not enough free space on this Mac' }
+          : { ...this.state, state: 'downloading', received: this.state.total / 4, error: null }
+    }
+    if (message.type === 'cancel' || message.type === 'remove')
+      this.state = { ...this.state, state: 'absent', received: 0, error: null }
+    return { ...this.state }
   }
 }

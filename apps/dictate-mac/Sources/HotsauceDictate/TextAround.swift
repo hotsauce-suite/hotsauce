@@ -6,7 +6,7 @@ import AppKit
 /// R1). Nil whenever the app won't say (many Electron apps and terminals): the text then goes in
 /// as heard. Never logged; never kept.
 enum TextAround {
-    struct Around {
+    struct Around: Sendable {
         var before: String
         var after: String
     }
