@@ -11,8 +11,9 @@
   tokens stay for now (F18). Low findings go to a follow-up thread.
 - 2026-12-16: owner steps done. Master key saved, backup key set and saved (Settings shows the
   last backup encrypted), Cloudflare HSTS 12 months (its longest) + subdomains and minimum TLS 1.2 (F7), and
-  Chrome reports TLS 1.3 with X25519MLKEM768 (F8). The site worker set its own one-year HSTS
-  header over the zone's, so it now sends the same two-year value.
+  Chrome reports TLS 1.3 with X25519MLKEM768 (F8). Live check after deploying a two-year
+  worker header: hotsauce.work still sends 12 months, because Cloudflare's zone HSTS setting replaces
+  the worker's header. 12 months is what browsers' preload list asks for, so that is final.
 - 2026-12-16: the low-severity leftovers are fixed in `docs/PLAN-security-leftovers.md`.
 
 ## What the review found that needed code
