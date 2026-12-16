@@ -141,7 +141,7 @@ export default function SettingsLayout() {
               are the tabs above the page and the strip below it. */}
           <div
             data-testid="settings-side"
-            className="contents md:sticky md:top-10 md:col-start-1 md:row-start-1 md:flex md:max-h-[calc(100dvh-7rem)] md:flex-col md:self-start"
+            className="contents md:sticky md:top-10 md:col-start-1 md:row-start-1 md:flex md:max-h-[calc(100dvh-12rem)] md:flex-col md:self-start"
           >
             <div className="contents md:block md:shrink-0">
               <SearchBox
