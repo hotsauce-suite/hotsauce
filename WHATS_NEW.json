@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.115.2",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Dismissing the Year in review banner on Today now remembers your choice across your whole account, so it won't pop up again on other browsers or devices."
+        },
+        {
+          "text": "You can open your Year in review from Settings (sidebar and Settings search) through January 31."
+        },
+        {
+          "text": "The Dock menu's Year in Review item now stays available through January 31.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.115.0",
       "date": "2026-12-16",
       "notes": [
