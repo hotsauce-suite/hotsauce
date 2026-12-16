@@ -22,7 +22,7 @@ test('searching Settings opens the section, scrolled into view and marked', asyn
   // On another page: Enter opens the first result there.
   await box.fill('calendars')
   await box.press('Enter')
-  await expect(page).toHaveURL(/\/settings\/connections$/)
+  await expect(page).toHaveURL(/\/settings\/meetings$/)
   await expect(page.getByRole('heading', { name: 'Calendars' })).toBeVisible()
 })
 

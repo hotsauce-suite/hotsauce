@@ -106,7 +106,7 @@ describe('Settings: calendars', () => {
       }),
     )
     const user = userEvent.setup()
-    renderApp('/settings/connections')
+    renderApp('/settings/meetings')
     await waitFor(() => expect(screen.getAllByTestId('calendar-choice')).toHaveLength(3))
     expect(screen.getAllByTestId('calendar-choice').map((el) => el.dataset.calendarId)).toEqual([
       TEST_USER,
@@ -157,14 +157,14 @@ describe('Settings: calendars', () => {
         }),
       ),
     )
-    renderApp('/settings/connections')
+    renderApp('/settings/meetings')
     await waitFor(() => expect(screen.getAllByTestId('calendar-choice')).toHaveLength(2))
     expect(within(choice('sam@example.test')).queryByRole('combobox')).toBeNull()
   })
 
   it('can include a second account’s meetings and resets the choice on removal', async () => {
     const user = userEvent.setup()
-    renderApp('/settings/connections')
+    renderApp('/settings/meetings')
     await waitFor(() => expect(screen.getAllByTestId('calendar-choice')).toHaveLength(3))
     await user.click(box('team@fake'))
     const picker = await screen.findByRole('combobox', {
@@ -193,7 +193,7 @@ describe('Settings: calendars', () => {
       ),
     )
     const user = userEvent.setup()
-    renderApp('/settings/connections')
+    renderApp('/settings/meetings')
     await waitFor(() => expect(screen.getAllByTestId('calendar-choice')).toHaveLength(3))
     await user.click(box('holidays@fake'))
     await waitFor(() => expect(screen.getAllByTestId('calendar-choice')).toHaveLength(2))
@@ -215,7 +215,7 @@ describe('Settings: calendars', () => {
         ),
       ),
     )
-    renderApp('/settings/connections')
+    renderApp('/settings/meetings')
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Google Calendar refused access. Sign in with Google again.',
     )
@@ -232,7 +232,7 @@ describe('Settings: calendars', () => {
       ),
     )
     const user = userEvent.setup()
-    renderApp('/settings/connections')
+    renderApp('/settings/meetings')
     await waitFor(() => expect(screen.getAllByTestId('calendar-choice')).toHaveLength(3))
     await user.click(box('team@fake'))
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -283,7 +283,7 @@ describe('Settings: calendars', () => {
       }),
     )
     const user = userEvent.setup()
-    renderApp('/settings/connections')
+    renderApp('/settings/meetings')
     await waitFor(() => expect(screen.getAllByTestId('calendar-choice')).toHaveLength(5))
 
     expect(choice('side@fake')).toHaveTextContent('Ask its owner to share it.')
@@ -377,6 +377,7 @@ describe('Settings: General, Apps, and the help strip', () => {
     // What moved to other pages isn't here any more.
     for (const gone of [
       'settings-install',
+      'settings-breaks',
       'token-name',
       'calendar-choice',
       'mac-app',
@@ -396,16 +397,13 @@ describe('Settings: General, Apps, and the help strip', () => {
     expect(labels.slice(0, 2)).toEqual(['General', 'Appearance'])
   })
 
-  // G2: calendars first, then AI tools.
-  it('puts Calendars and AI tools on Connections', async () => {
+  // G2: AI tools and connected apps on Connections; Calendars moved to Tools → Meetings.
+  it('puts AI tools on Connections and Calendars on Meetings', async () => {
     renderApp('/settings/connections')
     const page = await screen.findByTestId('settings-connections')
-    await waitFor(() => expect(within(page).getAllByTestId('calendar-choice')).toHaveLength(3))
-    const calendars = within(page).getByRole('heading', { name: 'Calendars' })
     const tools = within(page).getByTestId('settings-ai-tools')
     expect(tools).toHaveAttribute('id', 'ai-tools')
-    expect(calendars.closest('section')).toHaveAttribute('id', 'calendars')
-    expect(calendars.compareDocumentPosition(tools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByTestId('calendar-choice')).toBeNull()
     expect(screen.queryByTestId('settings-account')).toBeNull()
   })
 
@@ -429,10 +427,10 @@ describe('Settings: General, Apps, and the help strip', () => {
   })
 
   // G3: the Mac app, the web app and the Chrome extension.
-  it('puts the Mac app, the web app and the Chrome extension on Apps', async () => {
+  it('puts the Mac app, the web app and the Chrome extension on Hotsauce Apps', async () => {
     renderApp('/settings/apps')
     const install = await screen.findByTestId('settings-install')
-    expect(within(install).getByRole('heading', { level: 2 })).toHaveTextContent('Apps')
+    expect(within(install).getByRole('heading', { level: 2 })).toHaveTextContent('Hotsauce Apps')
     expect(within(install).getByTestId('mac-app')).toHaveAttribute('id', 'mac-app')
     expect(within(install).getByTestId('web-app')).toBeInTheDocument()
     expect(within(install).getByTestId('settings-extension')).toHaveAttribute(

@@ -42,7 +42,7 @@ describe('screen breaks in the page', () => {
   })
 
   it('B9: Settings turns breaks on and changes how often, how long and the look', async () => {
-    renderApp('/settings')
+    renderApp('/settings/breaks')
     const section = await screen.findByTestId('settings-breaks')
     const on = within(section).getByTestId('breaks-on')
     expect(on).not.toBeChecked()
@@ -74,7 +74,7 @@ describe('screen breaks in the page', () => {
   })
 
   it('B9: Take a break now starts one', async () => {
-    renderApp('/settings')
+    renderApp('/settings/breaks')
     await turnOn()
     const section = await screen.findByTestId('settings-breaks')
     await userEvent.click(within(section).getByTestId('breaks-now'))

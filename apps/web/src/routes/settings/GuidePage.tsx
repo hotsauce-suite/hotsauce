@@ -180,7 +180,7 @@ function GuideCard({
 function openLink(entry: GuideEntry, mac: boolean): { to: string; label: string } | null {
   if (entry.id === 'dictate') {
     return mac
-      ? { to: '/settings/mac', label: 'Set up in This Mac' }
+      ? { to: '/settings/dictate', label: 'Set up in Dictate' }
       : { to: MAC_APP_SETTINGS, label: 'Get the Mac app' }
   }
   if (!entry.open) return null

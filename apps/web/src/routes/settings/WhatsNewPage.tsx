@@ -41,7 +41,7 @@ export function WhatsNewPage({ releases = RELEASES }: { releases?: ReleaseNotes[
         ) : (
           'New versions install themselves.'
         )}{' '}
-        Changes marked Mac app arrive when you download the newest Mac app (Settings → Apps).
+        Changes marked Mac app arrive when you update the Mac app (Settings → {product()} Apps).
       </p>
       {releases.length === 0 ? (
         <p className="mt-6 text-ink-soft">No release notes yet.</p>

@@ -686,11 +686,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Dictate on a Mac',
-        body: '1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Apps).\n2. Click into any app, hold the right Option key and talk. Let go and the text appears.\n3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu.',
+        body: '1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Hotsauce Apps).\n2. Click into any app, hold the right Option key and talk. Let go and the text appears.\n3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu.',
       },
       {
         heading: 'Dictate on an iPhone',
-        body: 'Settings → [Apps](/settings/apps) → iPhone dictation connects an iPhone and shows how to make the shortcut (see the Phone guide). The Hotsauce iPhone app adds a keyboard, Hotsauce Dictate, whose mic key types what you say at the cursor (also in the Phone guide).',
+        body: 'Settings → [Hotsauce Apps](/settings/apps) → iPhone dictation connects an iPhone and shows how to make the shortcut (see the Phone guide). The Hotsauce iPhone app adds a keyboard, Hotsauce Dictate, whose mic key types what you say at the cursor (also in the Phone guide).',
       },
       {
         heading: 'Record a voice note',
@@ -872,9 +872,10 @@ export const GUIDE_FILES: GuideFileData[] = [
     slug: 'settings',
     title: 'Settings',
     about:
-      'Settings: your account, notifications, appearance, connections, apps and the organization.',
+      'Settings: your account, notifications, appearance, connections, apps, tools, updates and the organization.',
     help: 'https://hotsauce.work/help/settings.html',
-    intro: 'Settings is where you set things up for yourself. Admins also see Organization.',
+    intro:
+      'Settings is where you set things up for yourself. Tool-specific settings live under Tools, and admins also see Organization.',
     sections: [
       {
         heading: 'Open Settings',
@@ -893,8 +894,12 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '1. Open [Settings → Appearance](/settings/appearance) and find App icon.\n2. Pick Standard, Warm, Dark, Spruce, Plain or Seasonal (it changes with the season where you are).\n3. The browser tab changes at once, and so does the Dock icon in the Mac app. The pick is for this device only. An icon already on a phone’s home screen changes when the phone next checks, or when you add it again.',
       },
       {
+        heading: 'Check for updates',
+        body: 'Click the version block at the bottom left of Settings to open [Updates](/settings/updates), or press **Check for updates** under it to check right away. Updates shows both your Mac app and server versions, whether an update is available, and lets you restart into a ready Mac app update or update the server (admins).',
+      },
+      {
         heading: 'The pages',
-        body: '- [General](/settings): Account and Sign out, Breaks, Notifications, Keyboard (single-key shortcuts on or off) and Weather.\n- [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; the app icon; Today’s sky; seasonal touches. To hear a calm sound when you finish a task, send a comment or clear Needs you, turn on Play a calm sound for small wins (off until you do, kept on this device; it uses your Dictate sound style).\n- [This Mac](/settings/mac): only in the Mac app. The dictation shortcut, microphone, offline speech model, meeting reminders, permissions, dictation history and screenshots.\n- [Connections](/settings/connections): which calendars Meetings reads, and personal tokens to connect an AI tool. For a second account, tick its calendar and choose All meetings on this calendar to see invitations sent to that address. Shared calendars default to meetings you organize, created or are invited to, and a teammate’s calendar only ever shows those. Under a ticked calendar, Settings says how many upcoming meetings it leaves out (click Show all meetings to see them), or why Meetings can’t read it (ask its owner to share it with your sign-in address and choose See all event details, or untick it). A calendar shared as free/busy only is greyed out. A calendar missing from the list isn’t shared with the Google account you sign in with yet.\n- [Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, the Android app and the Chrome extension.\n- [Hotsauce 101](/settings/101): a card and short video for every app.\n- [What’s new](/settings/whats-new): the changes in each release. From December 1 to January 31, the Settings sidebar also links to your [Year in review](/meetings/recap).\n- Organization (admins): people and access, AI, updates, brand and the workspace’s other settings. People and access has **Offline copies**: untick **Keep copies on devices for reading offline** to stop phones and computers keeping a copy of what members read.',
+        body: '- [General](/settings): Account and Sign out, Notifications, Keyboard (single-key shortcuts on or off) and Weather.\n- [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; the app icon; Today’s sky; seasonal touches. To hear a calm sound when you finish a task, send a comment or clear Needs you, turn on Play a calm sound for small wins (off until you do, kept on this device; it uses your Dictate sound style).\n- [This Mac](/settings/mac): only in the Mac app. Open at login, menu bar icon, Needs you badge count and macOS permissions.\n- [Connections](/settings/connections): personal tokens to connect an AI tool, and connecting Claude, ChatGPT or Grok by signing in.\n- [Hotsauce Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, iPhone dictation, the Android app and the Chrome extension.\n- [Hotsauce 101](/settings/101): a card and short video for every app.\n- Tools → [Dictate](/settings/dictate): speech and cleanup models, offline speech model, send key and sounds, and on a Mac: dictation shortcut, microphone, mouse button, mode, edge glow, dictation history and connected account.\n- Tools → [Meetings](/settings/meetings): which Google calendars Meetings reads, the Chrome extension for Google Meet, and on a Mac: meeting reminders and automatic call detection. For a second account, tick its calendar and choose All meetings on this calendar to see invitations sent to that address. Shared calendars default to meetings you organize, created or are invited to, and a teammate’s calendar only ever shows those. Under a ticked calendar, Settings says how many upcoming meetings it leaves out (click Show all meetings to see them), or why Meetings can’t read it (ask its owner to share it with your sign-in address and choose See all event details, or untick it). A calendar shared as free/busy only is greyed out. A calendar missing from the list isn’t shared with the Google account you sign in with yet.\n- Tools → [Screenshots](/settings/screenshots): on a Mac, the screenshot shortcut (⌥⇧4), save folder, clipboard, save and preview choices.\n- Tools → [Breaks](/settings/breaks): screen-break reminders, interval, length, animation, end chime and working hours.\n- [Updates](/settings/updates): Mac app and workspace server versions, update status and Check for updates.\n- [What’s new](/settings/whats-new): the changes in each release. From December 1 to January 31, the Settings sidebar also links to your [Year in review](/meetings/recap).\n- Organization (admins): Workspace, Brand, People and access, AI, Data (storage and backups) and Usage. People and access has **Offline copies**: untick **Keep copies on devices for reading offline** to stop phones and computers keeping a copy of what members read.',
       },
       {
         heading: 'Move to a new address (admins)',
@@ -917,7 +922,7 @@ export const GUIDE_FILES: GuideFileData[] = [
     sections: [
       {
         heading: 'Get the Mac app',
-        body: '1. Click your initials or photo at the bottom of the left bar → **Get the Mac app**, or open Settings → [Apps](/settings/apps).\n2. Open the download and drag Hotsauce into Applications. Sign in with Google when it asks: a small sign-in window opens over Hotsauce and closes itself once you press **Sign in to the Mac app**.\n3. Allow what the setup window lists: microphone, Accessibility, Location and Notifications. Help → Check Permissions… opens it again; Help → Run Setup Again… starts over without signing you out.',
+        body: '1. Click your initials or photo at the bottom of the left bar → **Get the Mac app**, or open Settings → [Hotsauce Apps](/settings/apps).\n2. Open the download and drag Hotsauce into Applications. Sign in with Google when it asks: a small sign-in window opens over Hotsauce and closes itself once you press **Sign in to the Mac app**.\n3. Allow what the setup window lists: microphone, Accessibility, Location and Notifications. Help → Check Permissions… opens it again; Help → Run Setup Again… starts over without signing you out.',
       },
       {
         heading: 'The menu bar menus',
@@ -929,7 +934,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Dictate in any app',
-        body: 'Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → [This Mac](/settings/mac).\n\nTo say a few points and get a finished message in your own voice, pick Mode → Write it out in the bottle’s menu (or Mode in Settings → [This Mac](/settings/mac)). It shapes the message for the app you’re in (a chat, an email) and pastes it at your cursor without sending it. Pick Clean up to go back. It needs AI on your workspace; with tidying set to Off in Dictate → Models you get your words as said.',
+        body: 'Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → Tools → [Dictate](/settings/dictate).\n\nTo say a few points and get a finished message in your own voice, pick Mode → Write it out in the bottle’s menu (or Mode in Settings → Tools → [Dictate](/settings/dictate)). It shapes the message for the app you’re in (a chat, an email) and pastes it at your cursor without sending it. Pick Clean up to go back. It needs AI on your workspace; with tidying set to Off in Dictate → Models you get your words as said.',
       },
       {
         heading: 'Take notes on any call',
@@ -949,7 +954,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Update the Mac app',
-        body: 'It updates itself: press Restart to update when it offers. Hotsauce → Check for Updates… checks now.',
+        body: 'It updates itself: press Restart to update when it offers. Hotsauce → Check for Updates… or the version block at the bottom left of Settings ([Updates](/settings/updates)) checks now.',
       },
       {
         heading: 'Switch task layouts',
@@ -992,7 +997,7 @@ export const GUIDE_FILES: GuideFileData[] = [
     sections: [
       {
         heading: 'Install it on your phone',
-        body: 'Open Hotsauce in your phone’s browser and add it to the Home Screen (Settings → [Apps](/settings/apps) → Web app has an Install button).',
+        body: 'Open Hotsauce in your phone’s browser and add it to the Home Screen (Settings → [Hotsauce Apps](/settings/apps) → Web app has an Install button).',
       },
       {
         heading: 'Find things on a phone',
@@ -1004,15 +1009,15 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Home Screen shortcuts',
-        body: 'The installed web app offers Voice note, New task, Save link, Ask and Ramble. In the Android app, hold the icon for Voice note, New task, Save link or Change server. In the native iPhone app, connect Workspace for Today, Meetings, Tasks and Notes. In Meetings, tap the microphone to record in person with everyone’s agreement, then Stop and save. Open a saved meeting for its notes and transcript. Tap an upcoming meeting for prep. Use + to create tasks and notes, tap a row to edit or the circle to complete a task. More holds People, workspace search, optional alerts, Dictate and disconnect controls. For limited access, use More → Connect Today only. Hold the app icon for Today and New task (native with Workspace), or Voice note and Save link in the browser. Opening the app leaves the microphone off until you tap Start or use the keyboard mic. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.\n\n1. Android: press and hold the Hotsauce icon; drag one onto the Home Screen to keep it.\n2. iPhone: open Settings → [Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.',
+        body: 'The installed web app offers Voice note, New task, Save link, Ask and Ramble. In the Android app, hold the icon for Voice note, New task, Save link or Change server. In the native iPhone app, connect Workspace for Today, Meetings, Tasks and Notes. In Meetings, tap the microphone to record in person with everyone’s agreement, then Stop and save. Open a saved meeting for its notes and transcript. Tap an upcoming meeting for prep. Use + to create tasks and notes, tap a row to edit or the circle to complete a task. More holds People, workspace search, optional alerts, Dictate and disconnect controls. For limited access, use More → Connect Today only. Hold the app icon for Today and New task (native with Workspace), or Voice note and Save link in the browser. Opening the app leaves the microphone off until you tap Start or use the keyboard mic. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.\n\n1. Android: press and hold the Hotsauce icon; drag one onto the Home Screen to keep it.\n2. iPhone: open Settings → [Hotsauce Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.',
       },
       {
         heading: 'Save from the Share button',
-        body: 'On iPhone, make a “Save to Hotsauce” shortcut with the share address from Settings → Apps → Phone shortcuts, then pick it from Safari’s Share button.',
+        body: 'On iPhone, make a “Save to Hotsauce” shortcut with the share address from Settings → Hotsauce Apps → Phone shortcuts, then pick it from Safari’s Share button.',
       },
       {
         heading: 'Dictate on an iPhone',
-        body: 'Tap the back of the iPhone, talk, and paste clean text anywhere, through Apple’s Shortcuts app.\n\n1. On the iPhone, open Settings → [Apps](/settings/apps) → iPhone dictation, tap **Connect an iPhone**, name it and tap **Connect**.\n2. Follow the steps it shows to make a “Dictate” shortcut: Record Audio, Get Contents of URL with the address and key it gives you (each has a **Copy** button; the key is shown once), Get Dictionary Value for text, Copy to Clipboard. Then tap **Done**.\n3. Start it with Back Tap (iPhone Settings → Accessibility → Touch → Back Tap), the Action Button (iPhone 15 Pro and newer) or Control Center.\n4. To stop an iPhone dictating, press **Disconnect** next to it in the same card.',
+        body: 'Tap the back of the iPhone, talk, and paste clean text anywhere, through Apple’s Shortcuts app.\n\n1. On the iPhone, open Settings → [Hotsauce Apps](/settings/apps) → iPhone dictation, tap **Connect an iPhone**, name it and tap **Connect**.\n2. Follow the steps it shows to make a “Dictate” shortcut: Record Audio, Get Contents of URL with the address and key it gives you (each has a **Copy** button; the key is shown once), Get Dictionary Value for text, Copy to Clipboard. Then tap **Done**.\n3. Start it with Back Tap (iPhone Settings → Accessibility → Touch → Back Tap), the Action Button (iPhone 15 Pro and newer) or Control Center.\n4. To stop an iPhone dictating, press **Disconnect** next to it in the same card.',
       },
       {
         heading: 'The Hotsauce iPhone app and its keyboard',

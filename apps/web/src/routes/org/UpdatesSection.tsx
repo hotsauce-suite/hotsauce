@@ -13,24 +13,57 @@ const quiet =
  * Settings → Organization: which release this is, what's newer, the Update button and the
  * automatic-updates switch. Saved on its own and live at once.
  */
-export function UpdatesSection() {
-  const [status, setStatus] = useState<UpdateStatus | null>(null)
+export function UpdatesSection({
+  id,
+  headingId,
+  title = 'Updates',
+  externalStatus,
+  onStatus,
+}: {
+  id?: string
+  headingId?: string
+  title?: string
+  externalStatus?: UpdateStatus | null
+  onStatus?: (status: UpdateStatus) => void
+} = {}) {
+  const [status, setStatus] = useState<UpdateStatus | null>(externalStatus ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [acted, setActed] = useState(false)
 
   useEffect(() => {
-    updatesApi
-      .status()
-      .then(setStatus, (err: unknown) =>
-        setError(err instanceof Error ? err.message : 'Couldn’t check for updates'),
-      )
-  }, [])
+    if (externalStatus !== undefined && externalStatus !== null) setStatus(externalStatus)
+  }, [externalStatus])
+
+  useEffect(() => {
+    // When a parent already loaded the status, skip the duplicate mount fetch.
+    if (externalStatus !== undefined && externalStatus !== null) return
+    let cancelled = false
+    updatesApi.status().then(
+      (next) => {
+        if (cancelled || acted) return
+        setStatus(next)
+        onStatus?.(next)
+      },
+      (err: unknown) => {
+        if (!cancelled && !acted) {
+          setError(err instanceof Error ? err.message : 'Couldn’t check for updates')
+        }
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [externalStatus, onStatus, acted])
 
   const run = async (action: () => Promise<UpdateStatus>) => {
+    setActed(true)
     setBusy(true)
     setError(null)
     try {
-      setStatus(await action())
+      const next = await action()
+      setStatus(next)
+      onStatus?.(next)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'That didn’t work')
     } finally {
@@ -40,9 +73,16 @@ export function UpdatesSection() {
 
   const name = product()
   return (
-    <section data-testid="org-updates" className="flex flex-col gap-4">
+    <section
+      id={id}
+      aria-labelledby={headingId}
+      data-testid="org-updates"
+      className="flex scroll-mt-6 flex-col gap-4"
+    >
       <div>
-        <h2 className={heading}>Updates</h2>
+        <h2 id={headingId} className={heading}>
+          {title}
+        </h2>
         <p className="mt-2 text-ink-soft">
           {status
             ? `This is ${name} ${status.current}.`

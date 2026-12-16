@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { shownEmailOf } from '../auth/index.js'
 import {
   CLEANUP_CHOICES,
   DEVICE_KINDS,
@@ -141,7 +142,8 @@ export function dictationRoutes(deps: AppDeps) {
         },
       )
       .get('/words', (c) => {
-        const { userId, email } = c.get('principal')
+        const principal = c.get('principal')
+        const { userId } = principal
         // `account` lets a Mac show whose Hotsauce it is connecting to.
         return c.json({
           mine: store.words(userId),
@@ -149,7 +151,7 @@ export function dictationRoutes(deps: AppDeps) {
           heardAs: { mine: store.heardAs(userId), team: store.heardAs('team') },
           // Flat, the member's first: what the Mac applies when it writes a dictation up alone (H6).
           fixes: dictation.fixes(userId),
-          account: email,
+          account: shownEmailOf(principal),
         })
       })
       .put(

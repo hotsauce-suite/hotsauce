@@ -6,8 +6,12 @@ import { serveOrg } from '../../test/orgSettings'
 import { renderApp } from '../../test/renderApp'
 import { forgetUnapplied } from '../OrgSettingsRoute'
 import { movedSection, orgPageOf } from './pages'
+import { resetUpdatesStore } from './updatesStore'
 
-beforeEach(forgetUnapplied)
+beforeEach(() => {
+  forgetUnapplied()
+  resetUpdatesStore()
+})
 
 // docs/PLAN-settings-pages.md: the menu (L1–L3), old addresses (G4), and the organization's
 // pages (O1–O6).
@@ -16,22 +20,32 @@ const nav = async () => within(await screen.findByTestId('settings-nav'))
 const page = (id: string) => screen.findByTestId(id)
 
 describe('Settings: the menu', () => {
-  it('gives a member General, Appearance, Connections, Apps and Hotsauce 101, and no organization pages', async () => {
+  it('gives a member top pages and Tools, and no organization pages', async () => {
     serveOrg({ admin: false })
     renderApp('/settings')
     const menu = await nav()
     await screen.findByTestId('settings-account')
+    expect(screen.getByTestId('settings-nav-tools')).toHaveTextContent('Tools')
+    expect(
+      within(menu.getByRole('group', { name: 'Tools' }))
+        .getAllByRole('link')
+        .map((a) => a.textContent),
+    ).toEqual(['Dictate', 'Meetings', 'Screenshots', 'Breaks'])
     expect(menu.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['General', '/settings'],
       ['Appearance', '/settings/appearance'],
       ['Connections', '/settings/connections'],
-      ['Apps', '/settings/apps'],
+      ['Hotsauce Apps', '/settings/apps'],
       ['Hotsauce 101', '/settings/101'],
+      ['Dictate', '/settings/dictate'],
+      ['Meetings', '/settings/meetings'],
+      ['Screenshots', '/settings/screenshots'],
+      ['Breaks', '/settings/breaks'],
     ])
     expect(screen.queryByTestId('settings-nav-org')).toBeNull()
   })
 
-  it('adds the five organization pages for an admin, under one heading', async () => {
+  it('adds the organization pages for an admin, under one heading', async () => {
     serveOrg({ admin: true })
     renderApp('/settings')
     await waitFor(() =>
@@ -43,18 +57,22 @@ describe('Settings: the menu', () => {
       within(menu.getByRole('group', { name: 'Organization' }))
         .getAllByRole('link')
         .map((a) => a.textContent),
-    ).toEqual(['Workspace', 'Brand', 'People and access', 'AI', 'Data and updates', 'Usage'])
+    ).toEqual(['Workspace', 'Brand', 'People and access', 'AI', 'Data', 'Usage'])
     expect(menu.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['General', '/settings'],
       ['Appearance', '/settings/appearance'],
       ['Connections', '/settings/connections'],
-      ['Apps', '/settings/apps'],
+      ['Hotsauce Apps', '/settings/apps'],
       ['Hotsauce 101', '/settings/101'],
+      ['Dictate', '/settings/dictate'],
+      ['Meetings', '/settings/meetings'],
+      ['Screenshots', '/settings/screenshots'],
+      ['Breaks', '/settings/breaks'],
       ['Workspace', '/settings/organization'],
       ['Brand', '/settings/organization/brand'],
       ['People and access', '/settings/organization/people'],
       ['AI', '/settings/organization/ai'],
-      ['Data and updates', '/settings/organization/data'],
+      ['Data', '/settings/organization/data'],
       ['Usage', '/settings/organization/usage'],
     ])
   })
@@ -73,6 +91,11 @@ describe('Settings: the menu', () => {
     expect(current().map((a) => a.textContent)).toEqual(['Connections'])
     expect(screen.queryByTestId('settings-general')).toBeNull()
 
+    await userEvent.click(menu.getByRole('link', { name: 'Breaks' }))
+    await page('settings-breaks')
+    expect(router.state.location.pathname).toBe('/settings/breaks')
+    expect(current().map((a) => a.textContent)).toEqual(['Breaks'])
+
     await userEvent.click(await menu.findByRole('link', { name: 'Brand' }))
     await page('brand-section')
     // Workspace's address is a prefix of Brand's; only Brand is current.
@@ -90,9 +113,19 @@ describe('Settings: the menu', () => {
 describe('Settings: addresses from before the pages', () => {
   it('knows where each old section went', () => {
     expect(movedSection('/settings', '#mac-app')).toBe('/settings/apps#mac-app')
-    expect(movedSection('/settings', '#calendars')).toBe('/settings/connections#calendars')
+    expect(movedSection('/settings', '#calendars')).toBe('/settings/meetings#calendars')
+    expect(movedSection('/settings/connections', '#calendars')).toBe('/settings/meetings#calendars')
     expect(movedSection('/settings', '#ai-tools')).toBe('/settings/connections#ai-tools')
     expect(movedSection('/settings', '#appearance')).toBe('/settings/appearance#appearance')
+    expect(movedSection('/settings', '#breaks')).toBe('/settings/breaks#breaks')
+    expect(movedSection('/settings/mac', '#mac-dictation')).toBe('/settings/dictate#mac-dictation')
+    expect(movedSection('/settings/mac', '#mac-screenshots')).toBe(
+      '/settings/screenshots#mac-screenshots',
+    )
+    expect(movedSection('/settings/mac', '#mac-meetings')).toBe('/settings/meetings#mac-meetings')
+    expect(movedSection('/settings/organization/data', '#updates')).toBe(
+      '/settings/updates#updates-server',
+    )
     // Still on General.
     expect(movedSection('/settings', '#notifications')).toBeNull()
     expect(movedSection('/settings', '#keyboard')).toBeNull()
@@ -101,7 +134,7 @@ describe('Settings: addresses from before the pages', () => {
     expect(movedSection('/settings/apps', '#mac-app')).toBeNull()
   })
 
-  it('opens Apps for /settings#mac-app', async () => {
+  it('opens Hotsauce Apps for /settings#mac-app', async () => {
     serveOrg({ admin: false })
     const { router } = renderApp('/settings#mac-app')
     await page('mac-app')
@@ -110,12 +143,14 @@ describe('Settings: addresses from before the pages', () => {
   })
 
   it.each([
-    ['/settings#calendars', '/settings/connections', '#calendars'],
-    ['/settings#ai-tools', '/settings/connections', '#ai-tools'],
-  ])('opens Connections for %s', async (old, pathname, hash) => {
+    ['/settings#calendars', '/settings/meetings', '#calendars', 'settings-meetings'],
+    ['/settings/connections#calendars', '/settings/meetings', '#calendars', 'settings-meetings'],
+    ['/settings#ai-tools', '/settings/connections', '#ai-tools', 'settings-connections'],
+    ['/settings#breaks', '/settings/breaks', '#breaks', 'settings-breaks'],
+  ])('opens %s on %s', async (old, pathname, hash, readyId) => {
     serveOrg({ admin: false })
     const { router } = renderApp(old)
-    await page('settings-connections')
+    await page(readyId)
     expect(router.state.location.pathname).toBe(pathname)
     expect(router.state.location.hash).toBe(hash)
     expect(document.getElementById(hash.slice(1))).not.toBeNull()
@@ -168,8 +203,8 @@ describe('Settings: the organization’s pages', () => {
     ],
     [
       '/settings/organization/data',
-      ['storage-section', 'org-backups', 'org-updates'],
-      ['org-summary', 'org-people-section', 'brand-section', 'ai-section'],
+      ['storage-section', 'org-backups'],
+      ['org-summary', 'org-people-section', 'brand-section', 'ai-section', 'org-updates'],
     ],
   ]
   it.each(pages)('%s holds its sections, in order, and no others', async (path, has, hasNot) => {

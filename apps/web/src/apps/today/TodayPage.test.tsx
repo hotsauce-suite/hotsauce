@@ -50,7 +50,7 @@ describe('Today', () => {
     // Straight to Calendars, not the top of Settings (docs/PLAN-settings-pages.md, G5).
     expect(within(calendarError).getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
-      '/settings/connections#calendars',
+      '/settings/meetings#calendars',
     )
     expect(screen.getByTestId('today-tasks')).toBeInTheDocument()
     expect(screen.getByTestId('today-docs')).toBeInTheDocument()

@@ -181,7 +181,7 @@ export default function PhoneConnectRoute() {
           : today
             ? 'Disconnect Today any time from the iPhone app.'
             : ios
-              ? 'It can only dictate. You can disconnect it any time from the app or Settings → Apps.'
+              ? `It can only dictate. You can disconnect it any time from the app or Settings → ${product()} Apps.`
               : 'The widgets can only read this summary. You can disconnect the phone any time from the app.'}
       </p>
     </DesktopPage>

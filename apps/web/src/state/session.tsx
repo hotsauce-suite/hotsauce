@@ -76,6 +76,10 @@ export function useSession(): Session {
   return session
 }
 
+export function useOptionalSession(): Session | null {
+  return useContext(SessionContext)
+}
+
 function storedSpace(): string {
   try {
     return localStorage.getItem(SPACE_KEY) ?? 'team'

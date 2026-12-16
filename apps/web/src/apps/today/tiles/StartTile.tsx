@@ -22,7 +22,7 @@ import { extensionVersion } from '../../meetings/audio/extension'
 import { canRunExtension } from '../../meetings/extensionRelease'
 import { Card } from './Card'
 
-const CALENDARS = '/settings/connections#calendars'
+const CALENDARS = '/settings/meetings#calendars'
 const APPS = '/settings/apps'
 const EXTENSION = '/meetings/extension'
 

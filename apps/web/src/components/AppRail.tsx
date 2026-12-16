@@ -32,7 +32,12 @@ import { feedbackLink, openFeedback } from '../feedback/pageShot'
 import { GO_KEYS } from '../keyboard/catalog'
 import { useOnline } from '../lib/connection'
 import { HELP_DOCS } from '../lib/helpLinks'
-import { installedMacAppVersion, macVersionLabel } from '../lib/macAppVersion'
+import {
+  installedMacAppVersion,
+  macAppUpdateState,
+  macVersionLabel,
+  useMacAppLatest,
+} from '../lib/macAppVersion'
 import { shownEmail } from '../lib/myEmails'
 import { chooseTheme, currentTheme, customIdOf, type ThemeChoice } from '../lib/theme'
 import { MusicPanel, musicStatus } from '../music/MusicPanel'
@@ -49,7 +54,7 @@ import { AppsTab } from './AppsSheet'
 import { BrandMark } from './BrandMark'
 import { Icon, type IconName } from './Icon'
 import { LauncherButton } from './Launcher'
-import { MAC_APP_SETTINGS, WHATS_NEW } from './MacApp'
+import { MAC_APP_SETTINGS, useMacUpdate, WHATS_NEW } from './MacApp'
 import { Menu, type MenuAnchor, MenuItem, menuItemClass } from './Menu'
 import { NEEDS_CONNECTION } from './Offline'
 
@@ -631,7 +636,7 @@ function AccountButton({
                 ) : null}
               </HelpGroup>
               <MenuDivider />
-              <Versions onOpen={go(() => navigate('/settings/whats-new'))} />
+              <Versions onOpen={(to) => go(() => navigate(to))()} />
             </div>
           </PhotoPicker.Provider>
         </Menu>
@@ -824,17 +829,25 @@ function HelpGroup({ children }: { children: ReactNode }) {
 }
 
 /** The versions at the foot of the menu: this Hotsauce and, inside the Mac app, the app's own. */
-function Versions({ onOpen }: { onOpen: () => void }) {
+function Versions({ onOpen }: { onOpen: (to: string) => void }) {
   const health = useRouteLoaderData('root') as Health | undefined
   const mac = installedMacAppVersion()
+  const latest = useMacAppLatest(Boolean(mac))
+  const [selfUpdate] = useMacUpdate()
+  const macOutdated =
+    Boolean(mac) &&
+    (selfUpdate?.state === 'ready' ||
+      selfUpdate?.state === 'downloading' ||
+      selfUpdate?.state === 'available' ||
+      macAppUpdateState(mac, latest ?? null) === 'outdated')
   if (!health?.version && !mac) return null
   return (
     <button
       type="button"
       role="menuitem"
       data-testid="menu-versions"
-      title="See what’s new"
-      onClick={onOpen}
+      title={macOutdated ? 'Update available' : 'See what’s new'}
+      onClick={() => onOpen(macOutdated ? '/settings/updates' : '/settings/whats-new')}
       className="flex w-full flex-col gap-0.5 rounded-md px-2.5 py-1.5 text-left text-xs text-ink-faint hover:bg-ember-wash hover:text-ink-soft focus-visible:bg-ember-wash"
     >
       {health?.version ? (
@@ -843,8 +856,19 @@ function Versions({ onOpen }: { onOpen: () => void }) {
         </span>
       ) : null}
       {mac ? (
-        <span data-testid="menu-mac-version">
-          Mac app <span className="font-mono">{macVersionLabel(mac)}</span>
+        <span data-testid="menu-mac-version" className="flex items-center justify-between gap-1.5">
+          <span>
+            Mac app <span className="font-mono">{macVersionLabel(mac)}</span>
+          </span>
+          {macOutdated ? (
+            <span
+              data-testid="menu-mac-update-dot"
+              className="inline-flex items-center gap-1 text-[10px] font-semibold text-ember-strong"
+            >
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-ember" />
+              Update
+            </span>
+          ) : null}
         </span>
       ) : null}
     </button>
