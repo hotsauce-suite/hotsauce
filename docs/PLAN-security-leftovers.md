@@ -6,7 +6,7 @@ things as they are (below).
 
 ## Status
 
-- 2026-12-16: S1–S9 built with tests; one PR.
+- 2026-12-16: S1–S9 built with tests in #382; an independent review's three gaps fixed in the same PR.
 
 ## Requirements
 
