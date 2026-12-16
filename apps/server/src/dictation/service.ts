@@ -204,8 +204,10 @@ export interface DictateRequest {
  * recording (10 s to 25 s, `SpeechRouting.finishTimeout`), and Deepgram's flush may take 3 s of
  * that, so the cleanup gets what is left, less a second for the network.
  */
-export function streamCleanupBudgetMs(audioMs: number): number {
-  const macWaitMs = Math.max(10_000, Math.min(25_000, 6_000 + audioMs / 10))
+export function streamCleanupBudgetMs(audioMs: number, mode: DictationMode = 'clean'): number {
+  const wait = Math.max(10_000, Math.min(25_000, 6_000 + audioMs / 10))
+  // Write it out: the Mac waits at least 20 s, since the writer alone may take 12.
+  const macWaitMs = mode === 'voice' ? Math.max(20_000, wait) : wait
   return macWaitMs - 3_000 - 1_000
 }
 
@@ -527,7 +529,9 @@ export class Dictation {
     if (mode === 'literal' || raw === '') {
       cleanup = { text: raw, cleaned: false, skipped: true }
     } else if (mode === 'voice') {
-      cleanup = await this.#voice(principal, raw, heard, style)
+      // A writer that fails falls back to the cleanup: both inside the budget (S5).
+      const voice = this.#voice(principal, raw, heard, style)
+      cleanup = budgetMs === undefined ? await voice : await this.#within(voice, raw, budgetMs)
     } else {
       speculated = speculation?.transcript === raw
       const pending =

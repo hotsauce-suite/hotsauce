@@ -222,7 +222,7 @@ export class DictationSocketServer {
         speculation,
         // What is left of the Mac's wait once Deepgram has flushed (S5).
         this.#cleanupBudgetMs ??
-          streamCleanupBudgetMs(Math.round(bytes / PCM_BYTES_PER_MS)) -
+          streamCleanupBudgetMs(Math.round(bytes / PCM_BYTES_PER_MS), start.mode) -
             Math.round(performance.now() - finishedAt),
       )
       if (phase !== 'finishing') return

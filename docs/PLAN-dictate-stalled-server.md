@@ -27,7 +27,8 @@ with one slow dependency could use the Mac's whole wait.
   the upload, unchanged.
 - S4 On the server, a dictation's flush to Deepgram gives up after 3 s (meetings keep 10 s).
 - S5 On the server, a streamed dictation's cleanup gets what is left of the Mac's wait after the
-  flush, less a second (`streamCleanupBudgetMs`); past it, the words go back as heard, so the
+  flush, less a second (`streamCleanupBudgetMs`; Write it out, its writer and that writer's
+  fallback cleanup included); past it, the words go back as heard, so the
   server's answer always arrives before the Mac gives up on it.
 
 ## Tests

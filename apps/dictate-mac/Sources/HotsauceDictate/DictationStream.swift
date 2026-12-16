@@ -99,6 +99,8 @@ final class DictationStream: @unchecked Sendable {
                     return
                 case .ready:
                     self.queue.async {
+                        // Too late: the 3 s deadline already gave up on this stream (S3).
+                        guard !self.ranOutOfTime else { return }
                         self.ready = true
                         // Key-up came first and armed the short deadline: give it the full one.
                         if self.waiter != nil { self.arm(self.fullWait(ready: true)) }

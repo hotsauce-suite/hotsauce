@@ -351,6 +351,10 @@ describe('streamCleanupBudgetMs', () => {
     expect(streamCleanupBudgetMs(5_000)).toBe(6_000)
     expect(streamCleanupBudgetMs(60_000)).toBe(8_000)
     expect(streamCleanupBudgetMs(600_000)).toBe(21_000)
+    // Write it out: room for the 12 s writer inside the Mac's 20 s.
+    expect(streamCleanupBudgetMs(5_000, 'voice')).toBe(16_000)
+    expect(streamCleanupBudgetMs(5_000, 'voice')).toBeGreaterThan(12_000)
+    expect(streamCleanupBudgetMs(600_000, 'voice')).toBe(21_000)
     for (const audioMs of [0, 1_000, 30_000, 120_000, 190_000, 600_000]) {
       const macWait = Math.max(10_000, Math.min(25_000, 6_000 + audioMs / 10))
       expect(streamCleanupBudgetMs(audioMs) + 3_000).toBeLessThan(macWait)
