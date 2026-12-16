@@ -62,3 +62,15 @@
   a live meeting: the dev server's dep re-optimizing breaks lazy imports mid-run.
 - `FeedbackScreenshots.test.tsx` S7 can hit its 5 s timeout locally when the whole suite runs at
   once; it passes alone and in CI.
+
+## Extra calendars (Dec 16, docs/PLAN-extra-calendars.md)
+
+- "A second calendar shows nothing" was a filter, not an error: on a non-primary calendar Google's
+  `self` and `organizer` describe the *calendar*, so meetings someone put on their own secondary
+  calendar have only `creator` pointing at them. Check `creator` before blaming the grant.
+- Quietly fixing state behind someone's back (the old auto-untick on 403/404) reads as a bug to
+  them. Keep the choice, store the reason per calendar, and say it where they made the choice.
+- `calendarList` hides free/busy-only calendars unless `minAccessRole=freeBusyReader`; listing them
+  is the only way Settings can explain why one is missing.
+- New per-calendar state went in its own table (`calendar_health`) rather than new columns on
+  `sync_state`: `CREATE TABLE IF NOT EXISTS` doesn't add columns to an existing cache file.

@@ -1,4 +1,4 @@
-import { isMemberEmail, memberEmails, type Principal } from '../../auth/index.js'
+import { isMemberEmail, memberEmails, type Principal, shownEmailOf } from '../../auth/index.js'
 import { HotsauceError } from '../../errors.js'
 import { type CalendarCache, PRIMARY } from './cache.js'
 import {
@@ -150,22 +150,24 @@ export class CalendarSync {
     const { userId } = principal
     try {
       for (const calendarId of this.#cache.calendars(userId)) {
+        const key = `${userId} ${calendarId}`
         try {
           await this.#syncCalendar(principal, calendarId)
+          this.#logged.delete(key)
         } catch (err) {
           // Primary failing is the member's failure. Another calendar failing doesn't stop the
-          // rest; one Google no longer lets them read is dropped from their choices.
+          // rest; one Google won't let them read stays chosen and says why in Settings.
           if (calendarId === PRIMARY) throw err
           if (
             err instanceof HotsauceError &&
             (err.code === 'forbidden' || err.code === 'not_found')
           ) {
-            this.#cache.dropCalendar(userId, calendarId)
-            this.#log(
-              `google calendar for ${principal.email}: dropped ${calendarId} (${err.message})`,
-            )
+            const problem = unreadable(shownEmailOf(principal), err.code)
+            this.#cache.markUnreadable(userId, calendarId, problem)
+            this.#logOnce(principal, `${calendarId}: ${err.message}`, key)
           } else {
-            this.#logOnce(principal, `${calendarId}: ${err instanceof Error ? err.message : err}`)
+            const message = err instanceof Error ? err.message : String(err)
+            this.#logOnce(principal, `${calendarId}: ${message}`, key)
           }
         }
       }
@@ -183,9 +185,10 @@ export class CalendarSync {
     }
   }
 
-  #logOnce(principal: Principal, message: string): void {
-    if (this.#logged.get(principal.userId) === message) return
-    this.#logged.set(principal.userId, message)
+  /** Logs `message` unless it was the last one logged under `key` (the member, or one calendar). */
+  #logOnce(principal: Principal, message: string, key = principal.userId): void {
+    if (this.#logged.get(key) === message) return
+    this.#logged.set(key, message)
     this.#log(`google calendar for ${principal.email}: ${message}`)
   }
 
@@ -228,7 +231,12 @@ export class CalendarSync {
     const events = items
       .map((item) => classifyGoogleEvent(item, addresses))
       .filter((e): e is CalendarEvent => e !== null)
-    this.#cache.replaceEvents(userId, calendarId, events, nextSyncToken, now)
+    // Never counted on a teammate's calendar: nothing beyond the member's own meetings is read.
+    const hidden =
+      addresses && !this.isColleagueCalendar(principal, calendarId)
+        ? hiddenUpcoming(items, addresses, now)
+        : 0
+    this.#cache.replaceEvents(userId, calendarId, events, nextSyncToken, now, hidden)
   }
 
   /** Every page of one list request. */
@@ -247,6 +255,35 @@ export class CalendarSync {
     }
     throw new HotsauceError('host_error', 'Google Calendar returned too many pages')
   }
+}
+
+/** What Settings says under a chosen calendar Google won't let the member read. */
+export function unreadable(email: string, code: 'forbidden' | 'not_found'): string {
+  return code === 'not_found'
+    ? `Google can't find this calendar for ${email} any more. It may have been deleted, or its owner stopped sharing it. Ask them to share it with ${email} again, or untick it.`
+    : `Google won't let ${email} read this calendar. Ask its owner to share it with ${email} and allow "See all event details", or untick it.`
+}
+
+/**
+ * Upcoming meetings on an invited-only calendar that the member has nothing to do with (not a
+ * guest, organizer or creator): the ones Settings offers to show with All meetings.
+ */
+export function hiddenUpcoming(
+  items: GoogleEvent[],
+  addresses: readonly string[],
+  now: number,
+): number {
+  const me = new Set(addresses.map((a) => a.toLowerCase()))
+  const has = (email: string | undefined) => me.has(email?.toLowerCase() ?? '')
+  return items.filter((item) => {
+    const event = classifyGoogleEvent(item)
+    if (!event || Date.parse(event.end) <= now) return false
+    return !(
+      has(item.organizer?.email) ||
+      has(item.creator?.email) ||
+      item.attendees?.some((a) => has(a.email))
+    )
+  }).length
 }
 
 /** An incremental page's items as cache changes: kept events upserted, the rest removed. */

@@ -531,12 +531,17 @@ export class FakeMeetings {
     const picked = this.calendarChoices.get(email) ?? new Set()
     return [
       { id: email, name: email, primary: true, selected: true },
-      ...EXTRA_CALENDARS.map((c) => ({
-        ...c,
-        primary: false,
-        selected: picked.has(c.id),
-        ...(this.personalCalendars.get(email)?.has(c.id) ? { personal: true } : {}),
-      })),
+      ...EXTRA_CALENDARS.map((c) => {
+        const personal = this.personalCalendars.get(email)?.has(c.id) ?? false
+        return {
+          ...c,
+          primary: false,
+          selected: picked.has(c.id),
+          ...(personal ? { personal: true } : {}),
+          // The demo's team calendar has two meetings the member isn't invited to.
+          ...(c.id === 'team@fake' && picked.has(c.id) && !personal ? { hidden: 2 } : {}),
+        }
+      }),
     ]
   }
 

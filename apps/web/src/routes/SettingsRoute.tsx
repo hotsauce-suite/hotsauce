@@ -433,6 +433,7 @@ function ExtensionCard() {
 /** Primary is always on; ticking another calendar saves the whole choice. */
 function CalendarPicker() {
   const [calendars, setCalendars] = useState<CalendarChoice[] | null>(null)
+  const [account, setAccount] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -440,7 +441,9 @@ function CalendarPicker() {
     let cancelled = false
     calendarApi.calendars().then(
       (r) => {
-        if (!cancelled) setCalendars(r.calendars)
+        if (cancelled) return
+        setCalendars(r.calendars)
+        setAccount(r.account ?? null)
       },
       (err: unknown) => {
         if (!cancelled) setError(messageOf(err))
@@ -491,11 +494,13 @@ function CalendarPicker() {
         <ul data-settings-card="" className={settingsCardClass}>
           {calendars.map((c) => (
             <li key={c.id} data-testid="calendar-choice" data-calendar-id={c.id}>
-              <label className={`flex cursor-pointer items-center gap-3 text-sm ${settingsRowPad}`}>
+              <label
+                className={`flex items-center gap-3 text-sm ${settingsRowPad} ${c.freeBusyOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+              >
                 <input
                   type="checkbox"
                   checked={c.primary || c.selected}
-                  disabled={c.primary || saving}
+                  disabled={c.primary || saving || (c.freeBusyOnly && !c.selected)}
                   onChange={() => void toggle(c)}
                   className="accent-ember"
                 />
@@ -506,8 +511,19 @@ function CalendarPicker() {
                 />
                 <span className="min-w-0 flex-1 truncate text-ink">{c.name}</span>
                 {c.primary ? <span className="text-xs text-ink-faint">Always on</span> : null}
+                {c.missing ? (
+                  <span className="text-xs text-ink-faint">No longer shared</span>
+                ) : null}
               </label>
-              {c.selected && !c.primary && !c.colleague ? (
+              {c.problem ? (
+                <p
+                  data-testid="calendar-problem"
+                  className={`mb-3 ml-9 text-sm ${c.freeBusyOnly && !c.selected ? 'text-ink-soft' : 'text-ember-strong'}`}
+                >
+                  {c.problem}
+                </p>
+              ) : null}
+              {c.selected && !c.primary && !c.colleague && !c.missing && !c.problem ? (
                 <select
                   aria-label={`Meetings to include from ${c.name}`}
                   value={c.personal ? 'personal' : 'invited'}
@@ -515,13 +531,35 @@ function CalendarPicker() {
                   onChange={() => void toggle(c, true)}
                   className="mb-3 ml-9 max-w-[85%] rounded border border-ash bg-transparent p-1 text-sm"
                 >
-                  <option value="invited">Only meetings I’m invited to or organize</option>
+                  <option value="invited">Only meetings I’m invited to, organize or created</option>
                   <option value="personal">All meetings on this calendar</option>
                 </select>
+              ) : null}
+              {c.selected && !c.personal && !c.colleague && c.hidden ? (
+                <p className="mb-3 ml-9 text-sm text-ink-soft">
+                  {c.hidden === 1
+                    ? '1 upcoming meeting on this calendar isn’t shown because you’re not invited to it.'
+                    : `${c.hidden} upcoming meetings on this calendar aren’t shown because you’re not invited to them.`}{' '}
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void toggle(c, true)}
+                    className="font-medium text-ember-strong underline-offset-2 hover:underline"
+                  >
+                    Show all meetings
+                  </button>
+                </p>
               ) : null}
             </li>
           ))}
         </ul>
+      ) : null}
+      {calendars && account ? (
+        <p data-testid="calendar-account" className="mt-3 text-sm text-ink-soft">
+          Don’t see a calendar? Meetings lists the calendars in the Google account you sign in with,{' '}
+          {account}. In Google Calendar, share it with that address and choose “See all event
+          details”, then come back here.
+        </p>
       ) : null}
     </section>
   )

@@ -1,7 +1,8 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { memberEmails, type Principal } from '../auth/index.js'
+import { memberEmails, type Principal, shownEmailOf } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
+import { unreadable } from '../meetings/calendar/sync.js'
 import { findEvent } from '../meetings/calendar/types.js'
 import { coverage, matchMeetEvent, type NoteRef } from '../meetings/index.js'
 import type { AppDeps, AppEnv } from './env.js'
@@ -26,7 +27,18 @@ interface CalendarChoice {
   /** Someone else's calendar on the team: only meetings the member is invited to are taken. */
   colleague?: boolean
   color?: string
+  /** Why Google won't let the member read it, in words they can act on. */
+  problem?: string
+  /** Chosen, but Google no longer lists it for the member. */
+  missing?: boolean
+  /** Shared as "See only free/busy": can't be chosen. */
+  freeBusyOnly?: boolean
+  /** Upcoming meetings on an invited-only calendar the member isn't part of. */
+  hidden?: number
 }
+
+const FREE_BUSY_ONLY =
+  'Shared with you as free/busy only, so its meetings can’t be read. Ask its owner to share it with “See all event details”.'
 
 /** ARCHITECTURE §7.2 and §7.8: the member's calendar, read from the sync's cache. */
 export function calendarRoutes(deps: AppDeps) {
@@ -50,21 +62,44 @@ export function calendarRoutes(deps: AppDeps) {
     if (!calendarSync) return [{ id: 'primary', name: 'Calendar', primary: true, selected: true }]
     const selected = new Set(calendarSync.cache.calendars(principal.userId))
     const personal = calendarSync.cache.personalCalendars(principal.userId)
+    const health = calendarSync.cache.calendarHealth(principal.userId)
     const listed = await calendarSync.google.listCalendars(principal)
-    return listed
-      .map((c) => ({
+    const shown: CalendarChoice[] = listed.map((c) => {
+      const chosen = !c.primary && selected.has(c.id)
+      const h = chosen ? health.get(c.id) : undefined
+      const mine = c.primary || !colleague(principal, c.id)
+      return {
         id: c.id,
         name: c.name,
         primary: c.primary,
-        selected: c.primary || selected.has(c.id),
-        ...(c.primary || !colleague(principal, c.id)
-          ? personal.has(c.id)
-            ? { personal: true }
-            : {}
-          : { colleague: true }),
+        selected: c.primary || chosen,
+        ...(mine ? (personal.has(c.id) ? { personal: true } : {}) : { colleague: true }),
         ...(c.color ? { color: c.color } : {}),
-      }))
-      .sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name))
+        ...(h?.problem ? { problem: h.problem } : {}),
+        ...(c.freeBusyOnly ? { freeBusyOnly: true, problem: FREE_BUSY_ONLY } : {}),
+        ...(mine && !c.freeBusyOnly && h && !h.problem && h.hidden > 0 && !personal.has(c.id)
+          ? { hidden: h.hidden }
+          : {}),
+      }
+    })
+    // Chosen calendars Google no longer lists still show, so they can be unticked.
+    const ids = new Set(listed.map((c) => c.id))
+    for (const id of selected) {
+      if (id === 'primary' || ids.has(id)) continue
+      shown.push({
+        id,
+        name: id,
+        primary: false,
+        selected: true,
+        missing: true,
+        // Kept, so saving another calendar's choice doesn't reset this one's.
+        ...(personal.has(id) ? { personal: true } : {}),
+        problem: health.get(id)?.problem ?? unreadable(shownEmailOf(principal), 'not_found'),
+      })
+    }
+    return shown.sort(
+      (a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name),
+    )
   }
 
   return (
@@ -177,9 +212,11 @@ export function calendarRoutes(deps: AppDeps) {
           return c.json({ brief: await deps.research.run(member, event, prep, allowed, guest) })
         },
       )
-      .get('/calendar/calendars', async (c) =>
-        c.json({ calendars: await choices(c.get('principal')) }),
-      )
+      .get('/calendar/calendars', async (c) => {
+        const principal = c.get('principal')
+        // `account`: the Google account whose calendar list this is (Settings names it).
+        return c.json({ account: shownEmailOf(principal), calendars: await choices(principal) })
+      })
       .put(
         '/calendar/calendars',
         valid('json', z.object({ ids: calendarIds, personal: calendarIds.optional() })),
@@ -190,11 +227,23 @@ export function calendarRoutes(deps: AppDeps) {
           const others = new Set(listed.filter((l) => !l.primary).map((l) => l.id))
           const primary = new Set(listed.filter((l) => l.primary).map((l) => l.id))
           const ids = c.req.valid('json').ids.filter((id) => id !== 'primary' && !primary.has(id))
-          const unknown = ids.filter((id) => !others.has(id))
+          // Already chosen but no longer listed: kept as it is, so a click elsewhere doesn't fail.
+          const chosen = new Set(calendarSync.cache.calendars(principal.userId))
+          const unknown = ids.filter((id) => !others.has(id) && !chosen.has(id))
           if (unknown.length > 0) {
             throw new HotsauceError(
               'bad_request',
               `Not one of your calendars: ${unknown.join(', ')}`,
+            )
+          }
+          // Newly ticked only: one already chosen can still be kept (or unticked) as it is.
+          const freeBusy = listed.filter(
+            (l) => l.freeBusyOnly && ids.includes(l.id) && !chosen.has(l.id),
+          )
+          if (freeBusy.length > 0) {
+            throw new HotsauceError(
+              'bad_request',
+              `${freeBusy.map((l) => l.name).join(', ')}: ${FREE_BUSY_ONLY}`,
             )
           }
           calendarSync.cache.register(principal)
@@ -202,7 +251,7 @@ export function calendarRoutes(deps: AppDeps) {
           calendarSync.cache.setCalendars(principal.userId, ids, personal)
           // Fill the newly chosen calendars now; a failure is recorded and retried on the next pass.
           await calendarSync.resync(principal).catch(() => {})
-          return c.json({ calendars: await choices(principal) })
+          return c.json({ account: shownEmailOf(principal), calendars: await choices(principal) })
         },
       )
   )

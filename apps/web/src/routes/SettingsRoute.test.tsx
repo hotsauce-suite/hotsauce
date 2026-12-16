@@ -240,6 +240,70 @@ describe('Settings: calendars', () => {
     )
     expect(box('team@fake')).not.toBeChecked()
   })
+
+  // docs/PLAN-extra-calendars.md X6.
+  it('says why an extra calendar shows nothing, and how to fix it', async () => {
+    const sent: unknown[] = []
+    server.use(
+      http.get('/api/calendar/calendars', () =>
+        HttpResponse.json({
+          account: TEST_USER,
+          calendars: [
+            { id: TEST_USER, name: TEST_USER, primary: true, selected: true },
+            { id: 'team@fake', name: 'Acme team', primary: false, selected: true, hidden: 4 },
+            {
+              id: 'side@fake',
+              name: 'Side project',
+              primary: false,
+              selected: true,
+              problem: 'Google won’t let you read this calendar. Ask its owner to share it.',
+            },
+            {
+              id: 'gone@fake',
+              name: 'gone@fake',
+              primary: false,
+              selected: true,
+              missing: true,
+              problem: 'Google can’t find this calendar any more.',
+            },
+            {
+              id: 'board@fake',
+              name: 'Board',
+              primary: false,
+              selected: false,
+              freeBusyOnly: true,
+              problem: 'Shared with you as free/busy only.',
+            },
+          ],
+        }),
+      ),
+      http.put('/api/calendar/calendars', async ({ request }) => {
+        sent.push(await request.json())
+        return HttpResponse.json({ calendars: [] })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/settings/connections')
+    await waitFor(() => expect(screen.getAllByTestId('calendar-choice')).toHaveLength(5))
+
+    expect(choice('side@fake')).toHaveTextContent('Ask its owner to share it.')
+    expect(choice('gone@fake')).toHaveTextContent('No longer shared')
+    expect(choice('gone@fake')).toHaveTextContent('can’t find this calendar')
+    expect(box('gone@fake')).toBeEnabled()
+    expect(box('board@fake')).toBeDisabled()
+    expect(choice('board@fake')).toHaveTextContent('free/busy only')
+    expect(screen.getByTestId('calendar-account')).toHaveTextContent(TEST_USER)
+
+    expect(choice('team@fake')).toHaveTextContent(
+      '4 upcoming meetings on this calendar aren’t shown because you’re not invited to them.',
+    )
+    await user.click(within(choice('team@fake')).getByRole('button', { name: 'Show all meetings' }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toEqual({
+      ids: ['team@fake', 'side@fake', 'gone@fake'],
+      personal: ['team@fake'],
+    })
+  })
 })
 
 describe('Settings: Mac app', () => {
