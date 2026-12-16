@@ -1,3 +1,4 @@
+import os from 'node:os'
 import type { Index, PendingPassage } from '../index/index.js'
 import { embeddingInput } from '../index/index.js'
 import type { Embedder } from './embedder.js'
@@ -9,12 +10,25 @@ type WorkerIndex = Pick<
 
 export type MeaningState = 'off' | 'loading' | 'indexing' | 'ready' | 'failed'
 
+/**
+ * How long to rest after each batch, as a multiple of the batch's time, on a machine with `cpus`
+ * cores. The model takes a whole core while it runs, so on a one-core machine an even split
+ * starves requests and, on a shared core, spends the CPU allowance until the host throttles the
+ * whole server (Haven, Dec 15: health checks of 10 to 35 s). One core: 1 part in 25 (4%); two:
+ * 1 in 5; more: an even split, as before.
+ */
+export function restFactorFor(cpus: number): number {
+  if (cpus <= 1) return 24
+  if (cpus <= 2) return 4
+  return 1
+}
+
 export interface EmbedWorkerOptions {
   /** Passages per model call. */
   batch?: number
   /**
    * Rest after each batch, as a multiple of the time the batch took: 1 keeps the model to about
-   * half of one core while it catches up, so requests stay quick.
+   * half of one core while it catches up. Defaults to `restFactorFor` this machine's cores.
    */
   restFactor?: number
   /** Wait before trying again after the model failed to load or run. */
@@ -49,7 +63,7 @@ export class EmbedWorker {
     this.#index = index
     this.#embedder = embedder
     this.#batch = opts.batch ?? 8
-    this.#restFactor = opts.restFactor ?? 1
+    this.#restFactor = opts.restFactor ?? restFactorFor(os.availableParallelism())
     this.#retryMs = opts.retryMs ?? 5 * 60_000
     this.#log = opts.log ?? ((message, err) => console.warn(`[search] ${message}`, err ?? ''))
   }
