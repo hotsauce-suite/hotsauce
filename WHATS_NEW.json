@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.117.0",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Live dictation in Ask, Check-ins, and Comments: your words now appear in real time in muted grey right at the cursor as you speak (with a red active mic button), then swap to the cleaned text when you stop."
+        },
+        {
+          "text": "Words now appear live as you dictate, with a new **Live text while dictating** setting in Settings → This Mac to choose between **Floating preview** (default), **Live typing** straight into the app, or **Off**.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.116.1",
       "date": "2026-12-16",
       "notes": [
