@@ -53,3 +53,4 @@
   while older apps keep "Sign in with your browser". Cheaper than comparing versions.
 - **No Swift toolchain in the cloud container.** Swift tests run only on the PR's `Mac app` check
   (macos-latest); write the logic in `DictateCore` so it is tested there.
+- **Clerk can keep a renamed Google account's old address on the linked account.** After a Workspace rename and switching the main address by hand, Clerk's external account still held the old address, so "show what Google has" showed the old one. Don't trust either address alone: show whichever verified address isn't the member's home.

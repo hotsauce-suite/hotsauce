@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.113.9",
+      "date": "2026-12-16",
+      "notes": [
+        {
+          "text": "Hotsauce.work and the demo tell browsers to use a secure connection for two years, subdomains included."
+        }
+      ]
+    },
+    {
       "version": "0.113.8",
       "date": "2026-12-16",
       "notes": [
