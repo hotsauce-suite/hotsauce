@@ -6,6 +6,8 @@ import { serveMacDownload } from './mac-download.js'
 
 const DEMO_HOST = 'demo.hotsauce.work'
 const FRAMERS = "frame-ancestors 'self' https://hotsauce.work http://localhost:*"
+// Two years, subdomains included: matches the zone's HSTS setting, which this header overrides.
+const HSTS = 'max-age=63072000; includeSubDomains'
 // The install guide, its script and the map for language models (docs/PLAN-one-click-install.md):
 // plain text that curl and agents read inline, always the newest copy.
 const PLAIN = {
@@ -53,7 +55,7 @@ async function serveDemo(request, env, url) {
   headers.set('referrer-policy', 'strict-origin-when-cross-origin')
   headers.set('content-security-policy', FRAMERS)
   if (env.SITE_VERSION) headers.set('x-site-version', env.SITE_VERSION)
-  if (url.protocol === 'https:') headers.set('strict-transport-security', 'max-age=31536000')
+  if (url.protocol === 'https:') headers.set('strict-transport-security', HSTS)
   if (url.pathname.startsWith('/assets/')) {
     headers.set('cache-control', 'public, max-age=31536000, immutable')
   } else if (!isFile || url.pathname === '/mockServiceWorker.js') {
@@ -91,7 +93,7 @@ export default {
     headers.set('x-frame-options', 'DENY')
     // The commit GitHub deployed (docs/PLAN-site-deploy.md), so the deploy can check it went live.
     if (env.SITE_VERSION) headers.set('x-site-version', env.SITE_VERSION)
-    if (url.protocol === 'https:') headers.set('strict-transport-security', 'max-age=31536000')
+    if (url.protocol === 'https:') headers.set('strict-transport-security', HSTS)
     if (res.ok && PLAIN[url.pathname]) {
       headers.set('content-type', PLAIN[url.pathname])
       headers.set('content-disposition', 'inline')
