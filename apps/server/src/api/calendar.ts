@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { memberEmails, type Principal } from '../auth/index.js'
+import { memberEmails, type Principal, shownEmailOf } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { unreadable } from '../meetings/calendar/sync.js'
 import { findEvent } from '../meetings/calendar/types.js'
@@ -75,9 +75,11 @@ export function calendarRoutes(deps: AppDeps) {
         selected: c.primary || chosen,
         ...(mine ? (personal.has(c.id) ? { personal: true } : {}) : { colleague: true }),
         ...(c.color ? { color: c.color } : {}),
-        ...(c.freeBusyOnly ? { freeBusyOnly: true, problem: FREE_BUSY_ONLY } : {}),
         ...(h?.problem ? { problem: h.problem } : {}),
-        ...(h && !h.problem && h.hidden > 0 && !personal.has(c.id) ? { hidden: h.hidden } : {}),
+        ...(c.freeBusyOnly ? { freeBusyOnly: true, problem: FREE_BUSY_ONLY } : {}),
+        ...(mine && !c.freeBusyOnly && h && !h.problem && h.hidden > 0 && !personal.has(c.id)
+          ? { hidden: h.hidden }
+          : {}),
       }
     })
     // Chosen calendars Google no longer lists still show, so they can be unticked.
@@ -90,7 +92,7 @@ export function calendarRoutes(deps: AppDeps) {
         primary: false,
         selected: true,
         missing: true,
-        problem: health.get(id)?.problem ?? unreadable(principal.email, 'not_found'),
+        problem: health.get(id)?.problem ?? unreadable(shownEmailOf(principal), 'not_found'),
       })
     }
     return shown.sort(
@@ -211,7 +213,7 @@ export function calendarRoutes(deps: AppDeps) {
       .get('/calendar/calendars', async (c) => {
         const principal = c.get('principal')
         // `account`: the Google account whose calendar list this is (Settings names it).
-        return c.json({ account: principal.email, calendars: await choices(principal) })
+        return c.json({ account: shownEmailOf(principal), calendars: await choices(principal) })
       })
       .put(
         '/calendar/calendars',
@@ -232,7 +234,10 @@ export function calendarRoutes(deps: AppDeps) {
               `Not one of your calendars: ${unknown.join(', ')}`,
             )
           }
-          const freeBusy = listed.filter((l) => l.freeBusyOnly && ids.includes(l.id))
+          // Newly ticked only: one already chosen can still be kept (or unticked) as it is.
+          const freeBusy = listed.filter(
+            (l) => l.freeBusyOnly && ids.includes(l.id) && !chosen.has(l.id),
+          )
           if (freeBusy.length > 0) {
             throw new HotsauceError(
               'bad_request',
@@ -244,7 +249,7 @@ export function calendarRoutes(deps: AppDeps) {
           calendarSync.cache.setCalendars(principal.userId, ids, personal)
           // Fill the newly chosen calendars now; a failure is recorded and retried on the next pass.
           await calendarSync.resync(principal).catch(() => {})
-          return c.json({ account: principal.email, calendars: await choices(principal) })
+          return c.json({ account: shownEmailOf(principal), calendars: await choices(principal) })
         },
       )
   )

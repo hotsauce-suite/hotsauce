@@ -576,7 +576,7 @@ POST /api/calendar/refresh                → CalendarStatus   // syncs unless t
 GET  /api/calendar/match?meet=<code>      → { event: CalendarEvent | null, by: 'meet' | 'now' | null }
 GET  /api/calendar/coverage?from=&to=     → CoverageItem[]   // default the last 14 days up to now, newest first
 GET  /api/calendar/calendars              → { account, calendars: CalendarChoice[] }   // live calendarList (free/busy-only included) plus chosen ones it no longer lists; 403/502 like upcoming
-PUT  /api/calendar/calendars { ids: string[] } → { calendars: CalendarChoice[] }  // extra calendar ids; primary is implied; unknown ids 400
+PUT  /api/calendar/calendars { ids: string[], personal?: string[] } → { account, calendars: CalendarChoice[] }  // extra calendar ids; primary is implied; unknown ids 400 unless already chosen; newly ticking a free/busy-only one 400
 ```
 
 ```ts

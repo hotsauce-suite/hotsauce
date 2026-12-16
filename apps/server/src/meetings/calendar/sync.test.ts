@@ -1,3 +1,7 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Principal } from '../../auth/index.js'
 import { CalendarCache } from './cache.js'
@@ -351,6 +355,47 @@ describe('CalendarSync and CachedCalendar', () => {
     // Unticking it forgets the problem with the rest of its state.
     cache.setCalendars(ALICE.userId, [])
     expect(cache.calendarHealth(ALICE.userId).has(FAKE_TEAM_CALENDAR)).toBe(false)
+  })
+
+  it('logs an unreadable calendar once, and names the address the member goes by', async () => {
+    const moved = {
+      ...ALICE,
+      emails: [ALICE.email, 'alice@new.test'],
+      shownEmail: 'alice@new.test',
+    }
+    cache.register(moved)
+    cache.setCalendars(ALICE.userId, [FAKE_TEAM_CALENDAR])
+    google.refuseCalendar(ALICE.email, FAKE_TEAM_CALENDAR, 403)
+    for (let pass = 0; pass < 3; pass++) await sync.sync(moved)
+    expect(log.mock.calls.filter(([m]) => m.includes(FAKE_TEAM_CALENDAR))).toHaveLength(1)
+    const problem = cache.calendarHealth(ALICE.userId).get(FAKE_TEAM_CALENDAR)?.problem
+    expect(problem).toContain('alice@new.test')
+    expect(problem).not.toContain(ALICE.email)
+  })
+
+  it('syncs extra calendars in full once when an older cache file is opened', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'calendar-cache-'))
+    const file = path.join(dir, 'cache.sqlite')
+    try {
+      const old = new CalendarCache(file)
+      old.setCalendars(ALICE.userId, [FAKE_TEAM_CALENDAR])
+      old.replaceEvents(ALICE.userId, 'primary', [], 'tok-primary', now)
+      old.replaceEvents(ALICE.userId, FAKE_TEAM_CALENDAR, [], 'tok-team', now)
+      old.close()
+      const db = new Database(file)
+      db.exec('DROP TABLE calendar_health')
+      db.close()
+      const upgraded = new CalendarCache(file)
+      expect(upgraded.syncState(ALICE.userId, FAKE_TEAM_CALENDAR).syncToken).toBeNull()
+      expect(upgraded.syncState(ALICE.userId, 'primary').syncToken).toBe('tok-primary')
+      upgraded.replaceEvents(ALICE.userId, FAKE_TEAM_CALENDAR, [], 'tok-again', now)
+      upgraded.close()
+      const reopened = new CalendarCache(file)
+      expect(reopened.syncState(ALICE.userId, FAKE_TEAM_CALENDAR).syncToken).toBe('tok-again')
+      reopened.close()
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('removes a whole series’ instances when the series itself is removed', async () => {

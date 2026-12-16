@@ -95,7 +95,18 @@ export class CalendarCache {
     this.#db.pragma('journal_mode = WAL')
     this.#db.pragma('synchronous = NORMAL')
     this.#db.pragma('busy_timeout = 5000')
+    const before = this.#db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'calendar_health'")
+      .get()
+    const upgrading =
+      !before &&
+      this.#db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sync_state'")
+        .get()
     this.#db.exec(SCHEMA)
+    // A cache from before docs/PLAN-extra-calendars.md: sync extra calendars in full at once, so
+    // meetings the member created there and the hidden counts show without waiting a day.
+    if (upgrading) this.#db.prepare("DELETE FROM sync_state WHERE calendar_id != 'primary'").run()
   }
 
   close(): void {

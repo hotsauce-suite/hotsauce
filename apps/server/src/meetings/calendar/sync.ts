@@ -1,4 +1,4 @@
-import { isMemberEmail, memberEmails, type Principal } from '../../auth/index.js'
+import { isMemberEmail, memberEmails, type Principal, shownEmailOf } from '../../auth/index.js'
 import { HotsauceError } from '../../errors.js'
 import { type CalendarCache, PRIMARY } from './cache.js'
 import {
@@ -150,8 +150,10 @@ export class CalendarSync {
     const { userId } = principal
     try {
       for (const calendarId of this.#cache.calendars(userId)) {
+        const key = `${userId} ${calendarId}`
         try {
           await this.#syncCalendar(principal, calendarId)
+          this.#logged.delete(key)
         } catch (err) {
           // Primary failing is the member's failure. Another calendar failing doesn't stop the
           // rest; one Google won't let them read stays chosen and says why in Settings.
@@ -160,11 +162,12 @@ export class CalendarSync {
             err instanceof HotsauceError &&
             (err.code === 'forbidden' || err.code === 'not_found')
           ) {
-            const problem = unreadable(principal.email, err.code)
+            const problem = unreadable(shownEmailOf(principal), err.code)
             this.#cache.markUnreadable(userId, calendarId, problem)
-            this.#logOnce(principal, `${calendarId}: ${err.message}`)
+            this.#logOnce(principal, `${calendarId}: ${err.message}`, key)
           } else {
-            this.#logOnce(principal, `${calendarId}: ${err instanceof Error ? err.message : err}`)
+            const message = err instanceof Error ? err.message : String(err)
+            this.#logOnce(principal, `${calendarId}: ${message}`, key)
           }
         }
       }
@@ -182,9 +185,10 @@ export class CalendarSync {
     }
   }
 
-  #logOnce(principal: Principal, message: string): void {
-    if (this.#logged.get(principal.userId) === message) return
-    this.#logged.set(principal.userId, message)
+  /** Logs `message` unless it was the last one logged under `key` (the member, or one calendar). */
+  #logOnce(principal: Principal, message: string, key = principal.userId): void {
+    if (this.#logged.get(key) === message) return
+    this.#logged.set(key, message)
     this.#log(`google calendar for ${principal.email}: ${message}`)
   }
 
@@ -227,7 +231,11 @@ export class CalendarSync {
     const events = items
       .map((item) => classifyGoogleEvent(item, addresses))
       .filter((e): e is CalendarEvent => e !== null)
-    const hidden = addresses ? hiddenUpcoming(items, addresses, now) : 0
+    // Never counted on a teammate's calendar: nothing beyond the member's own meetings is read.
+    const hidden =
+      addresses && !this.isColleagueCalendar(principal, calendarId)
+        ? hiddenUpcoming(items, addresses, now)
+        : 0
     this.#cache.replaceEvents(userId, calendarId, events, nextSyncToken, now, hidden)
   }
 

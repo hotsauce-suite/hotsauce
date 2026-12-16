@@ -303,6 +303,43 @@ describe('calendar sync routes', () => {
     expect(refused.error.message).toMatch(/See all event details/)
   })
 
+  it('lets other choices be saved when a chosen calendar is cut to free/busy (X4)', async () => {
+    const google = services.meetings.fakeGoogle
+    if (!google) throw new Error('Expected fake Google')
+    google.addCalendar(ALICE, 'board@fake', 'Board')
+    await api('PUT', '/api/calendar/calendars', { json: { ids: ['board@fake'] } })
+    google.addCalendar(ALICE, 'board@fake', 'Board', 'freeBusyReader')
+    const saved = await api('PUT', '/api/calendar/calendars', {
+      json: { ids: ['board@fake', 'team@fake'] },
+    })
+    const board = saved.calendars.find((c: { id: string }) => c.id === 'board@fake')
+    expect(board).toMatchObject({ selected: true, freeBusyOnly: true })
+    expect(board).not.toHaveProperty('hidden')
+  })
+
+  it('never reports hidden meetings on a teammate’s calendar', async () => {
+    const google = services.meetings.fakeGoogle
+    if (!google) throw new Error('Expected fake Google')
+    google.addCalendar(ALICE, BOB, 'Bob')
+    const start = Date.now() + 3600000
+    google.put(
+      ALICE,
+      {
+        id: 'bobs-call',
+        start: { dateTime: new Date(start).toISOString() },
+        end: { dateTime: new Date(start + 1800000).toISOString() },
+        attendees: [{ email: BOB }, { email: 'client@partner.test' }],
+      },
+      BOB,
+    )
+    const saved = await api('PUT', '/api/calendar/calendars', { json: { ids: [BOB] } })
+    const bob = saved.calendars.find((c: { id: string }) => c.id === BOB)
+    expect(bob).toMatchObject({ selected: true, colleague: true })
+    expect(bob).not.toHaveProperty('hidden')
+    const sync = services.meetings.calendarSync
+    expect(sync?.cache.calendarHealth(`dev:${ALICE}`).get(BOB)?.hidden).toBe(0)
+  })
+
   it('says how many upcoming meetings an invited-only calendar leaves out (X5)', async () => {
     const google = services.meetings.fakeGoogle
     if (!google) throw new Error('Expected fake Google')
@@ -317,12 +354,14 @@ describe('calendar sync routes', () => {
       },
       'team@fake',
     )
+    const team = (r: { calendars: Array<{ id: string }> }) =>
+      r.calendars.find((c) => c.id === 'team@fake')
     const saved = await api('PUT', '/api/calendar/calendars', { json: { ids: ['team@fake'] } })
-    expect(saved.calendars[1]).toMatchObject({ id: 'team@fake', hidden: 1 })
+    expect(team(saved)).toMatchObject({ hidden: 1 })
     const all = await api('PUT', '/api/calendar/calendars', {
       json: { ids: ['team@fake'], personal: ['team@fake'] },
     })
-    expect(all.calendars[1]).not.toHaveProperty('hidden')
+    expect(team(all)).not.toHaveProperty('hidden')
   })
 
   it('lists calendars and adds or drops one, refusing unknown ids', async () => {
