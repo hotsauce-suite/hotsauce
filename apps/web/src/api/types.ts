@@ -326,6 +326,20 @@ export interface CalendarChoice {
   primary: boolean
   selected: boolean
   color?: string
+  /** Why Google won't let the member read it, in words they can act on. */
+  problem?: string
+  /** Chosen, but Google no longer lists it for the member. */
+  missing?: boolean
+  /** Shared as "See only free/busy": can't be chosen. */
+  freeBusyOnly?: boolean
+  /** Upcoming meetings on an invited-only calendar the member isn't part of. */
+  hidden?: number
+}
+
+export interface CalendarChoices {
+  calendars: CalendarChoice[]
+  /** The Google account whose calendar list this is. */
+  account?: string
 }
 
 export interface MeetingTemplate {

@@ -40,6 +40,13 @@ const SCHEMA = `
     calendar_id TEXT NOT NULL,
     PRIMARY KEY (user_id, calendar_id)
   );
+  CREATE TABLE IF NOT EXISTS calendar_health (
+    user_id TEXT NOT NULL,
+    calendar_id TEXT NOT NULL,
+    problem TEXT,                      -- why Google won't let the member read it, or NULL
+    hidden INTEGER NOT NULL DEFAULT 0, -- meetings the last full sync left out (not invited)
+    PRIMARY KEY (user_id, calendar_id)
+  );
   CREATE TABLE IF NOT EXISTS calendar_choices (
     user_id TEXT NOT NULL,
     calendar_id TEXT NOT NULL,
@@ -51,6 +58,14 @@ export interface SyncState {
   syncToken: string | null
   fullSyncedAt: number | null
   syncedAt: number | null
+}
+
+/** How an extra calendar's last sync went (docs/PLAN-extra-calendars.md). */
+export interface CalendarHealth {
+  /** Why Google won't let the member read it, in words they can act on; null when it reads fine. */
+  problem: string | null
+  /** Meetings on it the last full sync left out because the member isn't invited to them. */
+  hidden: number
 }
 
 export interface MemberStatus {
@@ -80,7 +95,18 @@ export class CalendarCache {
     this.#db.pragma('journal_mode = WAL')
     this.#db.pragma('synchronous = NORMAL')
     this.#db.pragma('busy_timeout = 5000')
+    const before = this.#db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'calendar_health'")
+      .get()
+    const upgrading =
+      !before &&
+      this.#db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sync_state'")
+        .get()
     this.#db.exec(SCHEMA)
+    // A cache from before docs/PLAN-extra-calendars.md: sync extra calendars in full at once, so
+    // meetings the member created there and the hidden counts show without waiting a day.
+    if (upgrading) this.#db.prepare("DELETE FROM sync_state WHERE calendar_id != 'primary'").run()
   }
 
   close(): void {
@@ -142,6 +168,9 @@ export class CalendarCache {
           this.#db
             .prepare('DELETE FROM sync_state WHERE user_id = ? AND calendar_id = ?')
             .run(userId, id)
+          this.#db
+            .prepare('DELETE FROM calendar_health WHERE user_id = ? AND calendar_id = ?')
+            .run(userId, id)
         }
         this.#db.prepare('DELETE FROM calendar_choices WHERE user_id = ?').run(userId)
         const insert = this.#db.prepare(
@@ -159,13 +188,32 @@ export class CalendarCache {
       .immediate()
   }
 
-  /** Forget one extra calendar (Google no longer lets the member read it). */
-  dropCalendar(userId: string, calendarId: string): void {
+  /**
+   * Google won't let the member read a chosen calendar: its meetings and sync state go, it stays
+   * chosen, and `problem` is kept until a sync reads it again (docs/PLAN-extra-calendars.md X2).
+   */
+  markUnreadable(userId: string, calendarId: string, problem: string): void {
     if (calendarId === PRIMARY) return
-    this.setCalendars(
-      userId,
-      this.calendars(userId).filter((id) => id !== calendarId),
-    )
+    this.#db
+      .transaction(() => {
+        if (!this.calendars(userId).includes(calendarId)) return
+        this.#db
+          .prepare('DELETE FROM events WHERE user_id = ? AND calendar_id = ?')
+          .run(userId, calendarId)
+        this.#db
+          .prepare('DELETE FROM sync_state WHERE user_id = ? AND calendar_id = ?')
+          .run(userId, calendarId)
+        this.#saveHealth(userId, calendarId, problem, 0)
+      })
+      .immediate()
+  }
+
+  /** Each chosen extra calendar's last sync, by calendar id (none yet: not in the map). */
+  calendarHealth(userId: string): Map<string, CalendarHealth> {
+    const rows = this.#db
+      .prepare('SELECT calendar_id, problem, hidden FROM calendar_health WHERE user_id = ?')
+      .all(userId) as Array<{ calendar_id: string; problem: string | null; hidden: number }>
+    return new Map(rows.map((r) => [r.calendar_id, { problem: r.problem, hidden: r.hidden }]))
   }
 
   syncState(userId: string, calendarId: string): SyncState {
@@ -193,6 +241,8 @@ export class CalendarCache {
     events: CalendarEvent[],
     syncToken: string | null,
     at: number,
+    /** Meetings on it left out because the member isn't invited (extra calendars only). */
+    hidden = 0,
   ): void {
     this.#db
       .transaction(() => {
@@ -203,6 +253,7 @@ export class CalendarCache {
           .run(userId, calendarId)
         for (const event of events) this.#upsert(userId, calendarId, event)
         this.#saveState(userId, calendarId, syncToken, at, at)
+        if (calendarId !== PRIMARY) this.#saveHealth(userId, calendarId, null, hidden)
       })
       .immediate()
   }
@@ -232,6 +283,13 @@ export class CalendarCache {
         for (const event of changes.upserts) this.#upsert(userId, calendarId, event)
         const fullSyncedAt = this.syncState(userId, calendarId).fullSyncedAt
         this.#saveState(userId, calendarId, syncToken, fullSyncedAt, at)
+        if (calendarId !== PRIMARY) {
+          this.#db
+            .prepare(
+              'UPDATE calendar_health SET problem = NULL WHERE user_id = ? AND calendar_id = ?',
+            )
+            .run(userId, calendarId)
+        }
       })
       .immediate()
   }
@@ -313,6 +371,16 @@ export class CalendarCache {
         Date.parse(event.end),
         JSON.stringify(stored),
       )
+  }
+
+  #saveHealth(userId: string, calendarId: string, problem: string | null, hidden: number): void {
+    this.#db
+      .prepare(
+        `INSERT INTO calendar_health (user_id, calendar_id, problem, hidden) VALUES (?, ?, ?, ?)
+         ON CONFLICT (user_id, calendar_id) DO UPDATE SET problem = excluded.problem,
+           hidden = excluded.hidden`,
+      )
+      .run(userId, calendarId, problem, hidden)
   }
 
   #saveState(

@@ -260,6 +260,113 @@ describe('calendar sync routes', () => {
     expect(cache.members().map((m) => [m.email, m.name])).toEqual([[ALICE, alice.name]])
   })
 
+  it('reports a calendar it can’t read, keeps it chosen, and lets it be unticked (X3)', async () => {
+    const google = services.meetings.fakeGoogle
+    if (!google) throw new Error('Expected fake Google')
+    google.addCalendar(ALICE, 'gone@fake', 'Side project', 'owner')
+    await api('PUT', '/api/calendar/calendars', {
+      json: { ids: ['team@fake', 'gone@fake'], personal: ['gone@fake'] },
+    })
+    google.refuseCalendar(ALICE, 'team@fake', 403)
+    google.removeCalendar(ALICE, 'gone@fake')
+    const sync = services.meetings.calendarSync
+    if (!sync) throw new Error('Expected calendar sync')
+    await sync.sync((await api('GET', '/api/me')).principal)
+
+    const listed = await api('GET', '/api/calendar/calendars')
+    expect(listed.account).toBe(ALICE)
+    const byId = new Map(listed.calendars.map((c: { id: string }) => [c.id, c]))
+    expect(byId.get('team@fake')).toMatchObject({ selected: true })
+    expect((byId.get('team@fake') as { problem: string }).problem).toMatch(/won.t let/)
+    expect(byId.get('gone@fake')).toMatchObject({
+      personal: true,
+      selected: true,
+      missing: true,
+      name: 'gone@fake',
+    })
+    expect((byId.get('gone@fake') as { problem: string }).problem).toMatch(/can.t find/)
+    expect((await api('GET', '/api/calendar/status')).error).toBeNull()
+
+    const unticked = await api('PUT', '/api/calendar/calendars', { json: { ids: ['team@fake'] } })
+    expect(unticked.calendars.map((c: { id: string }) => c.id)).not.toContain('gone@fake')
+  })
+
+  it('lists free/busy-only calendars with the reason and refuses choosing them (X4)', async () => {
+    const google = services.meetings.fakeGoogle
+    if (!google) throw new Error('Expected fake Google')
+    google.addCalendar(ALICE, 'busy@fake', 'Board', 'freeBusyReader')
+    const listed = await api('GET', '/api/calendar/calendars')
+    const busy = listed.calendars.find((c: { id: string }) => c.id === 'busy@fake')
+    expect(busy).toMatchObject({ selected: false, freeBusyOnly: true })
+    expect(busy.problem).toMatch(/free\/busy/)
+    const refused = await api('PUT', '/api/calendar/calendars', {
+      json: { ids: ['busy@fake'] },
+      status: 400,
+    })
+    expect(refused.error.message).toMatch(/See all event details/)
+  })
+
+  it('lets other choices be saved when a chosen calendar is cut to free/busy (X4)', async () => {
+    const google = services.meetings.fakeGoogle
+    if (!google) throw new Error('Expected fake Google')
+    google.addCalendar(ALICE, 'board@fake', 'Board')
+    await api('PUT', '/api/calendar/calendars', { json: { ids: ['board@fake'] } })
+    google.addCalendar(ALICE, 'board@fake', 'Board', 'freeBusyReader')
+    const saved = await api('PUT', '/api/calendar/calendars', {
+      json: { ids: ['board@fake', 'team@fake'] },
+    })
+    const board = saved.calendars.find((c: { id: string }) => c.id === 'board@fake')
+    expect(board).toMatchObject({ selected: true, freeBusyOnly: true })
+    expect(board).not.toHaveProperty('hidden')
+  })
+
+  it('never reports hidden meetings on a teammate’s calendar', async () => {
+    const google = services.meetings.fakeGoogle
+    if (!google) throw new Error('Expected fake Google')
+    google.addCalendar(ALICE, BOB, 'Bob')
+    const start = Date.now() + 3600000
+    google.put(
+      ALICE,
+      {
+        id: 'bobs-call',
+        start: { dateTime: new Date(start).toISOString() },
+        end: { dateTime: new Date(start + 1800000).toISOString() },
+        attendees: [{ email: BOB }, { email: 'client@partner.test' }],
+      },
+      BOB,
+    )
+    const saved = await api('PUT', '/api/calendar/calendars', { json: { ids: [BOB] } })
+    const bob = saved.calendars.find((c: { id: string }) => c.id === BOB)
+    expect(bob).toMatchObject({ selected: true, colleague: true })
+    expect(bob).not.toHaveProperty('hidden')
+    const sync = services.meetings.calendarSync
+    expect(sync?.cache.calendarHealth(`dev:${ALICE}`).get(BOB)?.hidden).toBe(0)
+  })
+
+  it('says how many upcoming meetings an invited-only calendar leaves out (X5)', async () => {
+    const google = services.meetings.fakeGoogle
+    if (!google) throw new Error('Expected fake Google')
+    const start = Date.now() + 3600000
+    google.put(
+      ALICE,
+      {
+        id: 'someone-elses',
+        start: { dateTime: new Date(start).toISOString() },
+        end: { dateTime: new Date(start + 1800000).toISOString() },
+        attendees: [{ email: BOB }, { email: 'client@partner.test' }],
+      },
+      'team@fake',
+    )
+    const team = (r: { calendars: Array<{ id: string }> }) =>
+      r.calendars.find((c) => c.id === 'team@fake')
+    const saved = await api('PUT', '/api/calendar/calendars', { json: { ids: ['team@fake'] } })
+    expect(team(saved)).toMatchObject({ hidden: 1 })
+    const all = await api('PUT', '/api/calendar/calendars', {
+      json: { ids: ['team@fake'], personal: ['team@fake'] },
+    })
+    expect(team(all)).not.toHaveProperty('hidden')
+  })
+
   it('lists calendars and adds or drops one, refusing unknown ids', async () => {
     const { calendars } = await api('GET', '/api/calendar/calendars')
     expect(calendars).toEqual([
