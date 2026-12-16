@@ -257,7 +257,7 @@ export class ClerkAuth implements Authenticator {
     this.#absent.delete(member)
     const home = this.#identities.homeOf(member) ?? email.toLowerCase()
     // Another member's home stays theirs, even if this account has verified it since.
-    const addresses = this.#addresses(user, email, (e) => {
+    const addresses = this.#addresses(user, email, home, (e) => {
       const holder = this.#identities.memberWithHome(e)
       return holder === null || holder === member
     })
@@ -281,13 +281,16 @@ export class ClerkAuth implements Authenticator {
   }
 
   /**
-   * The account's verified addresses that could sign in here, and the one to show: the address
-   * the service they sign in with (Google) gives them now, else the main one. When a Workspace is
-   * renamed, Google has the new address before anyone changes the main one by hand.
+   * The account's verified addresses that could sign in here, and the one to show: their newer
+   * address over the one they started with (their home). The main address counts first, then the
+   * one the service they sign in with (Google) has. After a Workspace rename either can be the new
+   * one: Google may have it before anyone switches the main address by hand, or may keep the old
+   * one on the linked account after the main address is switched.
    */
   #addresses(
     user: ClerkUserLike,
     primary: string,
+    home: string,
     mayHave: (email: string) => boolean,
   ): { all: string[]; shown: string } {
     const all = user.emailAddresses
@@ -300,7 +303,8 @@ export class ClerkAuth implements Authenticator {
       .map((a) => a.emailAddress.trim().toLowerCase())
       .find((e) => all.includes(e))
     const main = primary.toLowerCase()
-    return { all, shown: fromService ?? (mayHave(main) ? main : (all[0] ?? '')) }
+    const newer = [main, fromService].find((e) => e && e !== home && all.includes(e))
+    return { all, shown: newer ?? fromService ?? (mayHave(main) ? main : (all[0] ?? '')) }
   }
 }
 

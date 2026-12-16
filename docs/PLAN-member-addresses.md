@@ -11,7 +11,7 @@ A Google Workspace can be renamed (`old.test` to `new.test`). Everyone's address
 ## Decisions
 
 - Each member has a home address: the first address Hotsauce knew them by. `Principal.email` is the home address and never changes, so nothing filed under it moves. The sign-in record (`auth/identities.ts`) keeps it per member, next to their ids. Members recorded before this get their address at the time as home, when the server starts.
-- `Principal.shownEmail` is the address to show and write to: the verified address the service they sign in with (Google) gives them now, else the main one.
+- `Principal.shownEmail` is the address to show and write to: their newer verified address over their home: the main one if it isn't their home, else the one Google has, else the main one.
 - `Principal.emails` is every address that is them: the home address and every verified address on their account that could sign in here (an allowed domain or the invite list). Unverified addresses and addresses outside the lock never count.
 - "Is this address the person asking?" is `isMemberEmail(principal, email)` on the server and `isMyEmail` in the web app. "Are these two addresses the same member?" is `sameMemberEmail(a, b)` (`auth/addresses.ts`), backed by the sign-in record's list of each member's addresses.
 - New records that show or mail the address (e-sign senders and signers) use the shown address. Records Hotsauce files by member (commits, created_by of notes, links, tasks, forms, tables) keep the home address, as before.
@@ -21,7 +21,7 @@ A Google Workspace can be renamed (`old.test` to `new.test`). Everyone's address
 
 - A1: A member's home address stays the same when their account's main address changes, and when the old address is removed from the account. Their member id and handle stay too.
 - A2: A member recorded before this change gets their address at that time as home, kept on the volume, even if the main address is switched before their next sign-in.
-- A3: The shown address is the verified, allowed address Google gives them now; otherwise the main one.
+- A3: The shown address is the verified, allowed address that isn't their home, the main one before Google's; otherwise the main one. (Changed 2026-12-16: Google kept the old address on the linked account after Haven switched the main address, so Google's could not come first.)
 - A4: Every verified, allowed address on the account is theirs; unverified and outside addresses are not. Admin by any of them. A principal with one address is exactly as before.
 - A5: After a change of address the member keeps their personal space and settings.
 - A6: Every feature counts any of their addresses as them: e-sign (waiting on them, signing, sending what they made), booking links (refusing their own address), For you and @mentions, Needs you, Who's waiting, tasks (assigning, mine), meetings and calendars (attended, focus blocks, shared calendars, prep), briefings, year in review, and the "mine" checks in Links, Notes, Files, Check-ins and Today.

@@ -160,7 +160,7 @@ describe('a member with more than one address', () => {
     )
   })
 
-  it('A3: the address shown is the one Google gives them now, else the main one', async () => {
+  it('A3: the address shown is their newer one: the main one, or Google’s, over the address they started with', async () => {
     const identities = new IdentityLedger({ log: () => {} })
     await signIn({ user_ada: account([{ email: 'ada@old.test' }]) }, identities)
     const both = [{ email: 'ada@old.test' }, { email: 'ada@new.test' }]
@@ -189,6 +189,14 @@ describe('a member with more than one address', () => {
       identities,
     )
     expect(shownEmailOf(outside)).toBe('ada@old.test')
+
+    // Google can keep the old address on the linked account after a rename. Once the main
+    // address is switched to the new one, the new one shows.
+    const staleGoogle = await signIn(
+      { user_ada: account(both, { primary: 'ada@new.test', google: 'ada@old.test' }) },
+      identities,
+    )
+    expect(shownEmailOf(staleGoogle)).toBe('ada@new.test')
   })
 
   it('A4: every verified address that could sign in here is theirs; no other address is', async () => {
