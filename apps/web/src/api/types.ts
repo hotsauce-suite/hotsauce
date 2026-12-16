@@ -319,6 +319,8 @@ export interface MeetingPrep {
 /** One of the member's Google calendars; primary is always synced. */
 export interface CalendarChoice {
   personal?: boolean
+  /** A teammate's calendar: only meetings the member is invited to are taken, so no "All meetings". */
+  colleague?: boolean
   id: string
   name: string
   primary: boolean

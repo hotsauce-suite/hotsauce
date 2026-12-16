@@ -127,6 +127,25 @@ export const Profile = z.object({
 })
 type Details = z.infer<typeof Profile>
 
+/** Profiles saved before the single-line rule may hold tabs or line breaks: read them as spaces. */
+function flatten(value: unknown): unknown {
+  if (typeof value === 'string') {
+    let out = ''
+    for (const ch of value) {
+      const code = ch.charCodeAt(0)
+      const control = code < 0x20 || code === 0x7f
+      if (!control) out += ch
+      else if (!out.endsWith(' ')) out += ' '
+    }
+    return out
+  }
+  if (Array.isArray(value)) return value.map(flatten)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, flatten(v)]))
+  }
+  return value
+}
+
 export interface PersonSummary {
   research?: Finding
   inferred?: ReturnType<typeof factsFromAbout>
@@ -269,11 +288,22 @@ function domainOf(email: string): string {
   return email.slice(email.lastIndexOf('@') + 1)
 }
 
-function isPastOrToday(date: string, now: number): boolean {
+/** Today's date (`YYYY-MM-DD`) in `zone`, or undefined when the runtime doesn't know the zone. */
+function dayIn(now: number, zone: string): string | undefined {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(now))
+  } catch {
+    return undefined
+  }
+}
+
+function isPastOrToday(date: string, now: number, today?: string): boolean {
   const parsed = Date.parse(date)
   if (Number.isNaN(parsed)) return false
-  // Date-only notes (`YYYY-MM-DD`) have no timezone; allow up to UTC+14 so "today" counts everywhere.
-  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? parsed <= now + MAX_TZ_AHEAD_MS : parsed <= now
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return parsed <= now
+  // Date-only notes (`YYYY-MM-DD`) have no time zone: compare with the member's own day when we know
+  // it, else allow up to UTC+14 so "today" counts everywhere.
+  return today ? date <= today : parsed <= now + MAX_TZ_AHEAD_MS
 }
 
 /** `Name <email>` → Name; a bare email has none. */
@@ -368,15 +398,20 @@ export class People {
     return interpret(question, this.#deps.networkAI ?? undefined)
   }
 
-  async network(principal: Principal) {
+  /** `zone` is the member's IANA time zone, which their browser reports; it decides date-only days. */
+  async network(principal: Principal, zone?: string) {
     const g = await this.#gather(principal)
     const now = this.#now().getTime()
+    const today = zone === undefined ? undefined : dayIn(now, zone)
+    if (zone !== undefined && !today) {
+      throw new HotsauceError('bad_request', `Unknown time zone: ${zone}`)
+    }
     const isTeam = (email: string) => this.#ours.has(domainOf(email)) || g.members.has(email)
     const membersByMeeting = new Map<MeetingRef, string[]>()
     for (const a of g.byEmail.values()) {
       if (!isTeam(a.email)) continue
       for (const ref of a.history) {
-        if (!isPastOrToday(ref.date, now)) continue
+        if (!isPastOrToday(ref.date, now, today)) continue
         const participants = membersByMeeting.get(ref) ?? []
         const label = a.memberName || a.calendarName || a.noteName || a.email
         if (participants.length < 3) participants.push(label)
@@ -384,7 +419,7 @@ export class People {
       }
     }
     const ranked = [...g.byEmail.values()]
-      .map((a) => ({ a, history: a.history.filter((m) => isPastOrToday(m.date, now)) }))
+      .map((a) => ({ a, history: a.history.filter((m) => isPastOrToday(m.date, now, today)) }))
       .sort(
         (x, y) =>
           (Date.parse(y.history[0]?.date ?? '') || 0) -
@@ -393,7 +428,7 @@ export class People {
     const contacts = ranked.slice(0, MAX_PEOPLE).map(({ a, history }) => {
       const intro = !isTeam(a.email) && history.find((m) => membersByMeeting.has(m))
       return {
-        ...this.#summary(a, g),
+        ...this.#summary(a, g, today),
         meetings: history.length,
         recent: history.filter((m) => Date.parse(m.date) >= now - 90 * DAY_MS).length,
         latest: history[0] ?? null,
@@ -809,7 +844,7 @@ export class People {
     return { text: body.replace(/^\s*\n/, '').replace(/\s+$/, ''), blobOid: row.blobOid }
   }
 
-  #summary(a: Acc, g: Gathered): PersonSummary {
+  #summary(a: Acc, g: Gathered, today?: string): PersonSummary {
     const domain = domainOf(a.email)
     const team = this.#ours.has(domain) || g.members.has(a.email)
     const name = bestLabel(a.profile?.name) ?? bestLabel(a.calendarName, a.noteName, a.memberName)
@@ -832,7 +867,8 @@ export class People {
       team,
       meetings: a.history.length,
       last: a.history[0] ?? null,
-      lastPast: a.history.find((m) => isPastOrToday(m.date, this.#now().getTime()))?.date ?? null,
+      lastPast:
+        a.history.find((m) => isPastOrToday(m.date, this.#now().getTime(), today))?.date ?? null,
       next: a.next,
     }
   }
@@ -868,7 +904,7 @@ export class People {
           if (typeof email !== 'string' || file.path !== aboutPath(email.trim().toLowerCase()))
             continue
           aboutFiles.set(email.trim().toLowerCase(), file.path)
-          const details = Profile.safeParse(file.frontmatter?.profile)
+          const details = Profile.safeParse(flatten(file.frontmatter?.profile))
           if (!details.success) continue
 
           const person = acc(email)

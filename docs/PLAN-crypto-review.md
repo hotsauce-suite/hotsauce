@@ -6,6 +6,7 @@
   as claimed. Fixes below; R1–R5 in the first PR, R6–R8 in the second.
 - 2026-12-15: R1–R5 shipped (#377). R6–R8 in the second PR, which also keeps a clip's Via trailer
   when it is saved as a doc, and leaves an About body untouched on a profile-only save.
+- 2026-12-16: the low-severity leftovers are fixed in `docs/PLAN-security-leftovers.md`.
 - Open, owner-side: save the master key, set `HOTSAUCE_BACKUP_KEY`, Cloudflare HSTS and minimum TLS
   (plan F7), post-quantum check in a browser (F8; this sandbox's proxy terminates TLS, so it can't
   test it).

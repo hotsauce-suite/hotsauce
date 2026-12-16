@@ -110,6 +110,19 @@ export async function buildBrief(
   return { facts, strategy, checkedAt: new Date().toISOString() }
 }
 
+/** Another check is running for this member, or too many run at once; nothing was spent. */
+export class ResearchBusyError extends Error {
+  constructor() {
+    super('Research busy')
+  }
+}
+/** The member's monthly assistant allowance is used up; nothing was spent. */
+export class ResearchAllowanceError extends Error {
+  constructor() {
+    super('Allowance reached')
+  }
+}
+
 export class MeetingResearch {
   readonly #cache = new Map<string, { expires: number; result: Promise<Brief> }>()
   readonly #active = new Set<string>()
@@ -124,8 +137,8 @@ export class MeetingResearch {
   }
 
   async profile(member: Principal, name: string, domain: string) {
-    if (!this.hasBudget || this.#active.has(member.userId) || this.#active.size >= 8)
-      throw new Error('Research unavailable')
+    if (!this.hasBudget) throw new ResearchAllowanceError()
+    if (this.#active.has(member.userId) || this.#active.size >= 8) throw new ResearchBusyError()
     this.#active.add(member.userId)
     try {
       const blocks = await this.request(
@@ -154,7 +167,7 @@ export class MeetingResearch {
 
     const used =
       this.store.usageOf(member.userId, new Date().toISOString().slice(0, 7))?.costUsd ?? 0
-    if (monthlyLimitUsd > 0 && used >= monthlyLimitUsd) throw new Error('Allowance reached')
+    if (monthlyLimitUsd > 0 && used >= monthlyLimitUsd) throw new ResearchAllowanceError()
     const message = await this.client.messages.create(
       {
         model,

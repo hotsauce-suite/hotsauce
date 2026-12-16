@@ -30,7 +30,7 @@ describe('invitationImage', () => {
     const fakeCanvas = {
       width: 0,
       height: 0,
-      getContext: vi.fn(() => ({ drawImage: vi.fn() })),
+      getContext: vi.fn(() => ({ drawImage: vi.fn(), fillRect: vi.fn() })),
       toDataURL: vi.fn((type: string) => (type === 'image/webp' ? OVERSIZED_PNG : VALID_JPEG)),
     }
     const origCreate = document.createElement.bind(document)
@@ -47,12 +47,44 @@ describe('invitationImage', () => {
     expect(close).toHaveBeenCalledOnce()
   })
 
+  it('puts a see-through photo on white before the JPEG fallback, so it never turns black', async () => {
+    stubBitmap(800, 600)
+    const canvases: { ops: string[]; toDataURL: ReturnType<typeof vi.fn> }[] = []
+    const origCreate = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      if (tag !== 'canvas') return origCreate(tag)
+      const ops: string[] = []
+      const context = {
+        set fillStyle(value: string) {
+          ops.push(`fill ${value}`)
+        },
+        fillRect: vi.fn(() => ops.push('fillRect')),
+        drawImage: vi.fn(() => ops.push('draw')),
+      }
+      const canvas = {
+        width: 0,
+        height: 0,
+        getContext: vi.fn(() => context),
+        toDataURL: vi.fn((type: string) => (type === 'image/webp' ? OVERSIZED_PNG : VALID_JPEG)),
+      }
+      canvases.push({ ops, toDataURL: canvas.toDataURL })
+      return canvas as unknown as HTMLCanvasElement
+    }) as typeof document.createElement)
+
+    const file = new File([new Uint8Array(100)], 'logo.png', { type: 'image/png' })
+    expect(await invitationImage(file)).toBe(VALID_JPEG)
+    const jpegCanvas = canvases.find((c) =>
+      c.toDataURL.mock.calls.some(([type]) => type === 'image/jpeg'),
+    )
+    expect(jpegCanvas?.ops).toEqual(['fill #fff', 'fillRect', 'draw'])
+  })
+
   it('prefers WebP when supported and within the 3 MB budget', async () => {
     const { close } = stubBitmap(800, 600)
     const fakeCanvas = {
       width: 0,
       height: 0,
-      getContext: vi.fn(() => ({ drawImage: vi.fn() })),
+      getContext: vi.fn(() => ({ drawImage: vi.fn(), fillRect: vi.fn() })),
       toDataURL: vi.fn(() => VALID_WEBP),
     }
     const origCreate = document.createElement.bind(document)

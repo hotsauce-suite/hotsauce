@@ -140,6 +140,28 @@ describe('Settings: calendars', () => {
     expect(sent).toHaveLength(3)
   })
 
+  it('never offers All meetings on a colleague’s calendar', async () => {
+    server.use(
+      http.get('/api/calendar/calendars', () =>
+        HttpResponse.json({
+          calendars: [
+            { id: TEST_USER, name: TEST_USER, primary: true, selected: true },
+            {
+              id: 'sam@example.test',
+              name: 'Sam',
+              primary: false,
+              selected: true,
+              colleague: true,
+            },
+          ],
+        }),
+      ),
+    )
+    renderApp('/settings/connections')
+    await waitFor(() => expect(screen.getAllByTestId('calendar-choice')).toHaveLength(2))
+    expect(within(choice('sam@example.test')).queryByRole('combobox')).toBeNull()
+  })
+
   it('can include a second account’s meetings and resets the choice on removal', async () => {
     const user = userEvent.setup()
     renderApp('/settings/connections')

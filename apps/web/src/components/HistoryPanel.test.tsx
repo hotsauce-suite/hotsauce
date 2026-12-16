@@ -26,5 +26,12 @@ describe('HistoryPanel', () => {
     )
     expect(withoutVia('docs: edit "Q4"')).toBe('docs: edit "Q4"')
     expect(withoutVia('Hotsauce-Via: kept as a subject')).toBe('Hotsauce-Via: kept as a subject')
+    // A Via line a person typed in the body stays; only the last paragraph holds trailers.
+    expect(
+      withoutVia('Notes\n\nHotsauce-Via: typed by hand\n\nHotsauce-Via: mcp (client "Cursor")'),
+    ).toBe('Notes\n\nHotsauce-Via: typed by hand')
+    expect(withoutVia('Save\n\nHotsauce-Label: v2\nHotsauce-Via: mcp')).toBe(
+      'Save\n\nHotsauce-Label: v2',
+    )
   })
 })

@@ -206,6 +206,38 @@ describe('calendar sync routes', () => {
     expect(await upcoming()).not.toContain(event.id)
   })
 
+  it("offers All meetings only on the member's own extra calendars, never a colleague's", async () => {
+    const google = services.meetings.fakeGoogle
+    if (!google) throw new Error('Expected fake Google')
+    google.addCalendar(ALICE, BOB, 'Bob')
+    const listed = await api('GET', '/api/calendar/calendars')
+    const bob = listed.calendars.find((c: { id: string }) => c.id === BOB)
+    expect(bob).toMatchObject({ colleague: true })
+    expect(listed.calendars.find((c: { id: string }) => c.id === 'team@fake')).not.toHaveProperty(
+      'colleague',
+    )
+    // Asking for every meeting on a colleague's calendar keeps only the ones Alice is invited to.
+    const saved = await api('PUT', '/api/calendar/calendars', {
+      json: { ids: [BOB, 'team@fake'], personal: [BOB, 'team@fake'] },
+    })
+    const byId = new Map(saved.calendars.map((c: { id: string }) => [c.id, c]))
+    expect(byId.get(BOB)).toMatchObject({ selected: true })
+    expect(byId.get(BOB)).not.toHaveProperty('personal')
+    expect(byId.get('team@fake')).toMatchObject({ selected: true, personal: true })
+  })
+
+  it("keeps a member's saved details current when they open the app, without enrolling others", async () => {
+    const cache = services.meetings.calendarSync?.cache
+    if (!cache) throw new Error('Expected calendar sync')
+    await api('GET', '/api/calendar/upcoming')
+    const [alice] = cache.members()
+    if (!alice) throw new Error('Expected Alice registered')
+    cache.register({ ...alice, name: 'Old Name' })
+    await api('GET', '/api/me')
+    await api('GET', '/api/me', { as: BOB })
+    expect(cache.members().map((m) => [m.email, m.name])).toEqual([[ALICE, alice.name]])
+  })
+
   it('lists calendars and adds or drops one, refusing unknown ids', async () => {
     const { calendars } = await api('GET', '/api/calendar/calendars')
     expect(calendars).toEqual([

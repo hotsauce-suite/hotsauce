@@ -46,10 +46,14 @@ export function peopleRoutes(deps: Pick<AppDeps, 'people'>) {
       c.header('Cache-Control', 'private, no-store')
       return c.json(await people.tracking(sessionOnly(c.get('principal')), c.req.valid('json')))
     })
-    .post('/people/network', async (c) => {
-      c.header('Cache-Control', 'private, no-store')
-      return c.json(await people.network(sessionOnly(c.get('principal'))))
-    })
+    .post(
+      '/people/network',
+      valid('json', z.object({ tz: z.string().min(1).max(100).optional() }).default({})),
+      async (c) => {
+        c.header('Cache-Control', 'private, no-store')
+        return c.json(await people.network(sessionOnly(c.get('principal')), c.req.valid('json').tz))
+      },
+    )
     .post('/people/gmail', async (c) => {
       c.header('Cache-Control', 'private, no-store')
       return c.json(await people.gmail(sessionOnly(c.get('principal'))))

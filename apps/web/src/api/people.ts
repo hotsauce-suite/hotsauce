@@ -93,3 +93,12 @@ export function companyUrl(domain: string): string {
 export function displayName(p: Pick<PersonSummary, 'name' | 'email' | 'inferredName'>): string {
   return p.name || p.inferredName || p.email
 }
+
+/** The member's IANA time zone, so the server counts date-only meetings by their own day. */
+export function browserZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+  } catch {
+    return undefined
+  }
+}

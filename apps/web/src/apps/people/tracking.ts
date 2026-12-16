@@ -1,5 +1,5 @@
 import { request } from '../../api/client'
-import type { PersonSummary } from '../../api/people'
+import { browserZone, type PersonSummary } from '../../api/people'
 import { type Connection, type Filters, rank } from './rank'
 
 export type Cadence = 'weekly' | 'monthly' | 'quarterly' | 'yearly'
@@ -69,7 +69,7 @@ export async function matches(searches: Search[]) {
   if (!searches.length) return []
   const { contacts, limited } = await request<{ contacts: Connection[]; limited: boolean }>(
     '/api/people/network',
-    { method: 'POST', json: {} },
+    { method: 'POST', json: { tz: browserZone() } },
   )
   return searches.map((s) => ({
     s,

@@ -7,6 +7,7 @@ type State = {
   enabled: boolean
   checked: number
   paused?: boolean
+  busy?: boolean
   done?: boolean
   found?: boolean
 }
@@ -41,6 +42,10 @@ export function Enrichment({ reload }: { reload: () => void }) {
         if (id !== seq.current) return
         set(result)
         if (result.found) reload()
+        if (result.busy) {
+          show('Another check is already running. Try again in a minute.')
+          return
+        }
         if (result.paused) {
           show('Research paused. Check your assistant allowance or try again later.')
           return

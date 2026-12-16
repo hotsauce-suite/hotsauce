@@ -44,7 +44,7 @@ You can rename a shared contact in their profile. You can’t change their email
 ## Sync recent Gmail contacts
 
 1. In Network, expand Gmail and choose **Sync Gmail**. If asked, allow Google metadata access, then return and sync again. Your admin must have enabled Gmail API access for the Google sign-in app.
-2. This checks up to 50 sent messages for dates and single To recipients. It skips group addresses listed together, subjects and bodies. Results last until you leave Network or choose **Clear results**. Sync again for fresh activity.
+2. This checks up to 50 sent messages for dates and single To recipients. It skips mail with several recipients, Cc or Bcc, and never reads subjects or bodies. If Gmail is busy, wait a few minutes and sync again. Results last until you leave Network or choose **Clear results**. Sync again for fresh activity.
 3. For a new recipient choose **Review team contact**. Check the fields before choosing **Add to team**. Other members can then see those fields. Your mail activity stays private.
 
 ## Keep in touch
@@ -61,6 +61,6 @@ Open **Needs attention** or the People tile on Today for due reminders and curre
 
 The directory fills missing details from attendee names, labeled About lines such as **Role** and Based in, and company names saved for the same work domain. Conflicting company names are skipped. Saved profile fields always take priority.
 
-For optional public lookups, an admin must configure Anthropic, set a positive monthly assistant limit and turn on **Allow web research in People** in **Organization → AI**. Each member can then open **Automatic enrichment** in the directory and choose **Enable web research**. It sends the full name and work domain of external contacts from past meetings to Anthropic. It skips guessed names and recognized personal email domains. Checks count toward your assistant allowance.
+For optional public lookups, an admin must configure Anthropic, set a positive monthly assistant limit and turn on **Allow web research in People** in **Organization → AI**. Each member can then open **Automatic enrichment** in the directory and choose **Enable web research**. It sends the full name and work domain of external contacts from past meetings to Anthropic. It skips guessed names and recognized personal email domains. Checks count toward your assistant allowance. A check that fails waits a day before trying that person again, so revisiting the directory doesn't spend more. If another check is already running, wait a minute and choose **Check next 3**.
 
 Each visit checks up to three eligible profiles. Choose **Check next 3** for another batch. Checks expire after 90 days, including searches without a match. Open a profile to review private suggestions and their sources on the employer’s website. Verify them before adding anything to the shared profile. **Turn off and clear suggestions** stops new lookups and clears current suggestions from personal space. Earlier versions remain in Git history.

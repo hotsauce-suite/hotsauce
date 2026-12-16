@@ -3,7 +3,12 @@ import { expect, it, vi } from 'vitest'
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { Enrichment, identity } from './enrichment.js'
-import { profileFacts } from './research.js'
+import {
+  type MeetingResearch,
+  profileFacts,
+  ResearchAllowanceError,
+  ResearchBusyError,
+} from './research.js'
 import type { PeopleDeps, PersonSummary } from './service.js'
 
 const p: PersonSummary = {
@@ -92,4 +97,67 @@ it('requires opt in, caches once, respects manual edits, and clears on disable',
     return [p]
   })
   expect(profile).toHaveBeenCalledTimes(1)
+})
+
+type Lookup = MeetingResearch['profile']
+function setup(profile: Lookup) {
+  let content = JSON.stringify({ enabled: true, entries: {} })
+  const deps = {
+    spaces: { visibleSpaces: async () => [{ kind: 'personal', name: 'me' }] },
+    git: {
+      readFile: async () => ({ content, blobOid: String(content.length) }),
+      commit: async (_: string, input: { changes: [{ content: string }] }) => {
+        content = input.changes[0].content
+        return { status: 'ok' }
+      },
+    },
+    syncer: { afterHeadChanged: async () => {} },
+  } as unknown as PeopleDeps
+  const service = new Enrichment(deps, () => ({ profile, hasBudget: true }))
+  const me = { userId: 'id', email: 'self@sample.com', name: 'Self' } as Principal
+  return { service, run: () => service.run(me, 'next', async () => [p]) }
+}
+it('a check that spent allowance and failed waits a day instead of spending again on every visit', async () => {
+  const profile = vi.fn<Lookup>(async () => {
+    throw new Error('Web search unavailable')
+  })
+  const { run } = setup(profile)
+  expect(await run()).toMatchObject({ paused: true, checked: 0 })
+  expect(await run()).toMatchObject({ done: true, checked: 0 })
+  expect(profile).toHaveBeenCalledTimes(1)
+  const later = Date.now() + 86_400_000 + 1000
+  vi.spyOn(Date, 'now').mockReturnValue(later)
+  profile.mockResolvedValueOnce({ role: { value: 'CEO', url: 'https://acme.com/team' } })
+  expect(await run()).toMatchObject({ found: true, checked: 1 })
+  expect(profile).toHaveBeenCalledTimes(2)
+  vi.restoreAllMocks()
+})
+it('says busy, not done or paused, while another check runs, and spends nothing', async () => {
+  const profile = vi.fn<Lookup>(async () => {
+    throw new ResearchBusyError()
+  })
+  const { run } = setup(profile)
+  const result = await run()
+  expect(result).toMatchObject({ busy: true })
+  expect(result).not.toHaveProperty('paused')
+  expect(result).not.toHaveProperty('done')
+  await run()
+  expect(profile).toHaveBeenCalledTimes(2)
+  // Two checks at once for one member: the second is busy.
+  let release = () => {}
+  profile.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve({}))))
+  const first = run()
+  await new Promise((r) => setTimeout(r, 0))
+  expect(await run()).toMatchObject({ busy: true })
+  release()
+  await first
+})
+it('pauses without marking the person checked when the allowance is used up', async () => {
+  const profile = vi.fn<Lookup>(async () => {
+    throw new ResearchAllowanceError()
+  })
+  const { run } = setup(profile)
+  expect(await run()).toMatchObject({ paused: true })
+  expect(await run()).toMatchObject({ paused: true })
+  expect(profile).toHaveBeenCalledTimes(2)
 })

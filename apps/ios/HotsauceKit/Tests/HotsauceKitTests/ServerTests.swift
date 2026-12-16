@@ -15,6 +15,21 @@ import Testing
         #expect(shortcuts.take(active: true, connected: true) == nil)
     }
 
+    @MainActor @Test func aShortcutThatCantRunYetWaitsInsteadOfBeingDropped() {
+        let shortcuts = PendingShortcut()
+        shortcuts.pending = .voiceNote
+        var starting = true
+        #expect(shortcuts.take(active: true, connected: true, wait: { $0 == .voiceNote && starting }) == nil)
+        #expect(shortcuts.pending == .voiceNote)
+        starting = false
+        #expect(shortcuts.take(active: true, connected: true, wait: { $0 == .voiceNote && starting }) == .voiceNote)
+        #expect(shortcuts.pending == nil)
+        // Not connected: dropped, as before, whatever the wait says.
+        shortcuts.pending = .voiceNote
+        #expect(shortcuts.take(active: true, connected: false, wait: { _ in true }) == nil)
+        #expect(shortcuts.pending == nil)
+    }
+
     @Test func workspaceActionsUseTheConnectedOrigin() throws {
         let server = try #require(Server.origin("team.example.com:8443"))
         let addresses = WorkspaceAction.allCases.map { $0.url(on: server).absoluteString }

@@ -3,7 +3,7 @@ import type { Principal } from '../auth/index.js'
 import { hash } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage } from '../git/index.js'
-import type { MeetingResearch } from './research.js'
+import { type MeetingResearch, ResearchAllowanceError, ResearchBusyError } from './research.js'
 import type { PeopleDeps, PersonSummary } from './service.js'
 
 const path = '.hearth/people-enrichment.json'
@@ -13,6 +13,8 @@ const fact = z.object({
 })
 const record = z.object({
   checked: z.number(),
+  /** A check that spent allowance and failed: try this person again after this time, not before. */
+  retry: z.number().optional(),
   facts: z.object({
     role: fact.optional(),
     organization: fact.optional(),
@@ -23,6 +25,9 @@ const state = z.object({ enabled: z.boolean(), entries: z.record(z.string(), rec
 type State = z.infer<typeof state>
 export type Finding = z.infer<typeof record>
 const ttl = 90 * 86400000
+const retryAfter = 86400000
+/** A finished check still within 90 days; a failed one counts as neither checked nor found. */
+const fresh = (e: Finding, now: number) => !e.retry && e.checked + ttl > now
 
 export function identity(p: PersonSummary) {
   if (p.team || !p.company || !p.name || !p.lastPast) return null
@@ -65,7 +70,7 @@ export class Enrichment {
     for (const p of people) {
       const id = identity(p)
       const item = id && current.data.entries[id.key]
-      if (!item || item.checked + ttl <= Date.now()) continue
+      if (!item || !fresh(item, Date.now())) continue
       const facts = { ...item.facts }
       for (const k of ['role', 'organization', 'location'] as const)
         if (p.profile?.[k] || p.inferred?.[k]) delete facts[k]
@@ -84,7 +89,7 @@ export class Enrichment {
     const status = () => ({
       allowed,
       enabled: data.enabled,
-      checked: Object.values(data.entries).filter((e) => e.checked + ttl > Date.now()).length,
+      checked: Object.values(data.entries).filter((e) => fresh(e, Date.now())).length,
     })
     if (action === 'status') return status()
     const save = async () => {
@@ -112,14 +117,15 @@ export class Enrichment {
     }
     if (!data.enabled || !provider || !allowed)
       throw new HotsauceError('forbidden', 'Research is off')
-    if (this.active.has(member.userId)) return { ...status(), done: true }
+    if (this.active.has(member.userId)) return { ...status(), busy: true }
     this.active.add(member.userId)
     try {
       const now = Date.now()
       const candidates = await list()
       const target = candidates.flatMap((p) => {
         const id = identity(p)
-        if (!id || (data.entries[id.key]?.checked ?? 0) + ttl > now) return []
+        const entry = id && data.entries[id.key]
+        if (!id || (entry && (entry.retry ? entry.retry > now : fresh(entry, now)))) return []
         if (
           (['role', 'organization', 'location'] as const).every(
             (k) => p.profile?.[k] || p.inferred?.[k],
@@ -132,10 +138,23 @@ export class Enrichment {
       const latest = await this.read(member)
       if (latest.blobOid !== blobOid || !latest.data.enabled) return { ...status(), done: true }
       if (!this.provider()?.hasBudget) throw new HotsauceError('forbidden', 'Research paused')
-      const facts = await provider.profile(member, target.name, target.domain).catch(() => null)
-      if (!facts) return { ...status(), paused: true }
-      for (const [key, v] of Object.entries(data.entries))
-        if (v.checked + ttl <= now) delete data.entries[key]
+      const prune = () => {
+        for (const [key, v] of Object.entries(data.entries))
+          if (v.retry ? v.retry <= now : v.checked + ttl <= now) delete data.entries[key]
+      }
+      let facts: Finding['facts']
+      try {
+        facts = await provider.profile(member, target.name, target.domain)
+      } catch (err) {
+        if (err instanceof ResearchBusyError) return { ...status(), busy: true }
+        if (err instanceof ResearchAllowanceError) return { ...status(), paused: true }
+        // The search ran and was paid for: don't spend again on this person on every visit.
+        prune()
+        data.entries[target.key] = { checked: now, retry: now + retryAfter, facts: {} }
+        await save()
+        return { ...status(), paused: true }
+      }
+      prune()
       data.entries[target.key] = { checked: now, facts }
       await save()
       return { ...status(), found: Object.keys(facts).length > 0 }
