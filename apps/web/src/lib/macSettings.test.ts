@@ -5,6 +5,7 @@ import {
   HISTORY_DAYS,
   HOTKEYS,
   hasMacSettings,
+  LIVE_TEXT_MODES,
   type MacSettings,
   MOUSE_BUTTONS,
   parseMacSettings,
@@ -30,6 +31,7 @@ const settingsArb: fc.Arbitrary<MacSettings> = fc.record({
   quietAudio: fc.option(fc.constantFrom(...QUIET_AUDIO.map((q) => q.id)), { nil: null }),
   keepMicReady: fc.option(fc.boolean(), { nil: null }),
   needsYouCount: fc.option(fc.boolean(), { nil: null }),
+  liveText: fc.option(fc.constantFrom(...LIVE_TEXT_MODES.map((m) => m.id)), { nil: null }),
   modes: fc.option(fc.subarray(['clean' as const, 'literal' as const, 'voice' as const]), {
     nil: null,
   }),

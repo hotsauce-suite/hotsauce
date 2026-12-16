@@ -33,6 +33,14 @@ export const MOUSE_BUTTONS = [
 ] as const
 export type MouseButton = (typeof MOUSE_BUTTONS)[number]['id']
 
+/** How words appear while dictating on the Mac (docs/PLAN-live-dictation.md). */
+export const LIVE_TEXT_MODES = [
+  { id: 'preview', label: 'Floating preview' },
+  { id: 'type', label: 'Live typing' },
+  { id: 'off', label: 'Off' },
+] as const
+export type LiveTextMode = (typeof LIVE_TEXT_MODES)[number]['id']
+
 export type QuietAudio = (typeof QUIET_AUDIO)[number]['id']
 
 /** What the Mac reports. */
@@ -73,6 +81,8 @@ export interface MacSettings {
   mouseButton: MouseButton | null
   /** The Needs you count on the Dock and menu bar (docs/PLAN-needs-you.md R8); null from an app that predates it. */
   needsYouCount: boolean | null
+  /** How words appear while dictating (docs/PLAN-live-dictation.md); null from an app that predates it. */
+  liveText: LiveTextMode | null
   /** The dictation modes this Mac app knows; null from an app that predates the list (clean and literal only). */
   modes: DictationMode[] | null
 }
@@ -108,6 +118,7 @@ export interface MacSettingValues {
   keepMicReady: boolean
   mouseButton: MouseButton
   needsYouCount: boolean
+  liveText: LiveTextMode
 }
 
 export type MacSettingKey = keyof MacSettingValues
@@ -234,6 +245,9 @@ export function parseMacSettings(reply: unknown): MacSettings | null {
       : null,
     keepMicReady: typeof r.keepMicReady === 'boolean' ? r.keepMicReady : null,
     needsYouCount: typeof r.needsYouCount === 'boolean' ? r.needsYouCount : null,
+    liveText: LIVE_TEXT_MODES.some((m) => m.id === r.liveText)
+      ? (r.liveText as LiveTextMode)
+      : null,
     modes: Array.isArray(r.modes)
       ? r.modes.filter((m): m is DictationMode => m === 'clean' || m === 'literal' || m === 'voice')
       : null,

@@ -334,6 +334,21 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['clean up', 'literal', 'filler', 'ums', 'verbatim', 'write it out'],
   },
   {
+    id: 'mac-live-text',
+    title: 'Live text while dictating',
+    ...DICTATE_MAC,
+    summary: 'Choose Floating preview, Live typing straight into the app, or Off.',
+    words: [
+      'live',
+      'real time',
+      'realtime',
+      'floating preview',
+      'live typing',
+      'captions',
+      'dictate',
+    ],
+  },
+  {
     id: 'mac-offline-speech',
     title: 'Offline speech on this Mac',
     ...DICTATE_MAC,

@@ -26,14 +26,24 @@ final class DictationStream: @unchecked Sendable {
     var timedOut: Bool { queue.sync { ranOutOfTime } }
     private var result: DictationResult?
     private var waiter: CheckedContinuation<DictationResult?, Never>?
+    private let onPartial: (@Sendable (String, String) -> Void)?
 
-    init?(server: URL, token: String, mode: DictationMode, appName: String?, appBundle: String?) {
+    init?(
+        server: URL,
+        token: String,
+        mode: DictationMode,
+        appName: String?,
+        appBundle: String?,
+        live: Bool = false,
+        onPartial: (@Sendable (String, String) -> Void)? = nil
+    ) {
         guard let url = StreamProtocol.url(for: server) else { return nil }
         self.mode = mode
+        self.onPartial = onPartial
         task = URLSession.shared.webSocketTask(with: url)
         task.maximumMessageSize = 1 << 20
         task.resume()
-        task.send(.string(StreamProtocol.start(token: token, mode: mode, appName: appName, appBundle: appBundle))) { [weak self] error in
+        task.send(.string(StreamProtocol.start(token: token, mode: mode, appName: appName, appBundle: appBundle, live: live))) { [weak self] error in
             if error != nil { self?.fail() }
         }
         receive()
@@ -105,6 +115,8 @@ final class DictationStream: @unchecked Sendable {
                         // Key-up came first and armed the short deadline: give it the full one.
                         if self.waiter != nil { self.arm(self.fullWait(ready: true)) }
                     }
+                case let .partial(committed, interim):
+                    self.onPartial?(committed, interim)
                 case .unknown:
                     break
                 }

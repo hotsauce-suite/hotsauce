@@ -328,4 +328,66 @@ describe('/ws/dictation', () => {
     const { messages } = await stream((ws) => ws.send(JSON.stringify({ type: 'start', token: t })))
     expect(messages[0]).toMatchObject({ type: 'error', code: 'rate_limited' })
   })
+
+  it('forwards live interim and settled partials when live is true', async () => {
+    const liveServer = new DictationSocketServer({
+      dictation: services.dictation,
+      auth: services.auth,
+      transcriber: new FakeTranscriber({ partials: true }),
+    })
+    const sent: Array<Record<string, unknown>> = []
+    const closed = new Promise<number>((resolve) => {
+      const handlers = liveServer.connect({
+        send: (d) => sent.push(JSON.parse(d)),
+        close: (code) => resolve(code),
+      })
+      handlers.text(JSON.stringify({ type: 'start', token: token(), live: true }))
+      void (async () => {
+        await new Promise((r) => setTimeout(r, 20))
+        // 500 ms triggers interim for segment 1, another 500 ms finalizes segment 1, 500 ms more triggers interim for segment 2.
+        for (const frame of frames(1_500)) handlers.binary(frame)
+        handlers.text(JSON.stringify({ type: 'finish' }))
+      })()
+    })
+    expect(await closed).toBe(1000)
+    expect(sent[0]).toEqual({ type: 'ready' })
+    const partials = sent.filter((m) => m.type === 'partial')
+    expect(partials).toEqual([
+      { type: 'partial', text: '', interim: 'me segment 1' },
+      { type: 'partial', text: 'me segment 1', interim: '' },
+      { type: 'partial', text: 'me segment 1', interim: 'me segment 2' },
+    ])
+    expect(sent.at(-1)).toMatchObject({
+      type: 'result',
+      raw: 'me segment 1 me segment 2',
+    })
+  })
+
+  it('accepts browser session auth (devUser) even when the member uses On this Mac only, and refuses phone/access tokens', async () => {
+    services.dictation.store.setSpeechChoice(`dev:${ALICE}`, 'device')
+    const { messages, close } = await stream((ws) => {
+      ws.send(JSON.stringify({ type: 'start', devUser: ALICE, mode: 'clean', live: true }))
+      for (const frame of frames(1_000)) ws.send(frame)
+      ws.send(JSON.stringify({ type: 'finish' }))
+    })
+    expect(close.code).toBe(1000)
+    expect(messages[0]).toEqual({ type: 'ready' })
+    expect(messages.some((m) => m.type === 'partial' && m.text === 'me segment 1')).toBe(true)
+    expect(messages.at(-1)).toMatchObject({ type: 'result', raw: 'me segment 1' })
+
+    const phoneToken = services.dictation.store.createDevice(
+      { userId: `dev:${ALICE}`, email: ALICE },
+      'Phone',
+      'phone',
+    ).token
+    const phoneRes = await stream((ws) => {
+      ws.send(JSON.stringify({ type: 'start', token: phoneToken, live: true }))
+    })
+    expect(phoneRes.close.code).toBe(WS_DICTATION_UNAUTHORIZED)
+
+    const badDomain = await stream((ws) => {
+      ws.send(JSON.stringify({ type: 'start', devUser: 'stranger@other.test', live: true }))
+    })
+    expect(badDomain.close.code).toBe(WS_DICTATION_UNAUTHORIZED)
+  })
 })

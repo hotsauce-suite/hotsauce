@@ -378,6 +378,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case let .needsYouCount(on):
                     self.settings.needsYouCount = on
                     self.needsYou.apply()
+                case let .liveText(choice):
+                    self.settings.liveText = choice
                 case .screenshotShortcut, .screenshotCopy, .screenshotSave, .screenshotPreview:
                     self.screenshots.apply(change)
                     self.monitor.screenshotShortcut = self.screenshots.shortcut
@@ -451,6 +453,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             snapshot.quietAudio = self.settings.quietAudio
             snapshot.mouseButton = MouseButton.saved()
             snapshot.needsYouCount = self.settings.needsYouCount
+            snapshot.liveText = self.settings.liveText
             done(snapshot)
         }
     }

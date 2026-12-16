@@ -177,6 +177,13 @@
 - **React's development double mount** runs effect cleanups once: a `gone` ref set in a cleanup
   must be set back in the effect, or the dev server (not tests, not production) silently stops
   after the mic opens. The real-browser check against `VITE_MOCK_API=1 vite` caught it.
+- **Live dictation over `/ws/dictation` (Dec 16, docs/PLAN-live-dictation.md):** Deepgram already
+  emits interim and finalized segments on `/ws/dictation`, so gating `{ type: 'partial', text,
+  interim }` behind `live: true` in `{ type: 'start' }` preserves backward compatibility with older
+  Mac apps while letting new web and Mac clients render live words. On the Mac, Unicode
+  `CGEvent.keyboardSetUnicodeString` (20 UTF-16 units per event, marked with `syntheticMarker`)
+  types live phrases without disturbing the clipboard, and **Write it out** automatically falls back
+  to **Floating preview** so raw bullet points aren't typed prematurely into the target app.
 
 ## A slow server, not a dead one (Dec 16 2026, docs/PLAN-dictate-stalled-server.md)
 

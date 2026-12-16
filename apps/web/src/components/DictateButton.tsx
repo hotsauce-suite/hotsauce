@@ -1,8 +1,13 @@
-import { type RefObject, useEffect, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { type DictationSettings, dictationApi, type SendKey } from '../api/dictation'
 import { useLeaveGuard } from '../hooks/useLeaveGuard'
 import { memberChoices } from '../lib/dictateChoices'
 import { playDictateSound } from '../lib/dictateSounds'
+import {
+  type LiveDictationSession,
+  type LiveDictationState,
+  openDictationStream,
+} from '../lib/dictationStream'
 import { Icon } from './Icon'
 
 /** A dictation stops itself after this long. */
@@ -72,25 +77,62 @@ export function isSendKey(
   return true
 }
 
+/** Animated 3-bar active indicator shown inside the red dictation button while listening. */
+function LiveWaveIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-flex items-center justify-center gap-[2px] ${className}`}
+    >
+      <span className="dictate-live-bar h-2 w-[2px] rounded-full bg-current" />
+      <span
+        className="dictate-live-bar h-3.5 w-[2px] rounded-full bg-current"
+        style={{ animationDelay: '140ms' }}
+      />
+      <span
+        className="dictate-live-bar h-2.5 w-[2px] rounded-full bg-current"
+        style={{ animationDelay: '280ms' }}
+      />
+    </span>
+  )
+}
+
 /**
- * Dictate into a text box: press to speak, press again to stop. The recording goes to Dictate's
- * transcribe route (cleaned up, with the member's word lists) and the words come back through
- * `onText`. Nothing is kept on the server.
+ * Dictate into a text box: press to speak, press again to stop. Streams live audio over
+ * `/ws/dictation` so partial words appear in real time via `onLive`, with automatic fallback to
+ * uploading the recording if streaming is unavailable. Nothing is kept on the server.
  */
 export function DictateButton({
   onText,
   onError,
+  onLive,
+  onStart,
+  onNotice,
   testId = 'dictate',
   glow,
+  variant = 'button',
+  disabled = false,
+  active: isActive = true,
 }: {
   onText: (text: string) => void
   onError: (message: string) => void
+  /** Live settled + in-progress words while speaking; called with null when dictation ends. */
+  onLive?: (state: LiveDictationState | null) => void
+  /** Called right when dictation starts (e.g. to snapshot the textarea cursor). */
+  onStart?: () => void
+  /** Optional external notice handler so compact toolbars can display warnings without overflowing. */
+  onNotice?: (message: string | null) => void
   testId?: string
   /** The box the words go into: it glows while Dictate listens and pulses while it writes up. */
   glow?: RefObject<HTMLElement | null>
+  /** `button` shows a text label (Check-ins); `icon` is a compact circular mic/waveform button (Ask, Comments). */
+  variant?: 'button' | 'icon'
+  disabled?: boolean
+  /** When false (e.g. a hidden drawer), any in-progress dictation is cancelled and the mic released. */
+  active?: boolean
 }) {
   const [phase, setPhase] = useState<Phase>('idle')
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNoticeState] = useState<string | null>(null)
   const prefs = useRef<Pick<DictationSettings, 'sendKey' | 'sounds'>>({
     sendKey: 'space',
     sounds: 'soft',
@@ -98,12 +140,28 @@ export function DictateButton({
   // Redraws the label once the member's choices arrive (the send key's name is on it).
   const [, choicesArrived] = useState(0)
   const sent = useRef(false)
+  const cancelled = useRef(false)
   const meter = useRef<{ close: () => void } | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const stream = useRef<MediaStream | null>(null)
+  const liveSession = useRef<LiveDictationSession | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sendTail = useRef<ReturnType<typeof setTimeout> | null>(null)
   const gone = useRef(false)
+  const onTextRef = useRef(onText)
+  onTextRef.current = onText
+  const onErrorRef = useRef(onError)
+  onErrorRef.current = onError
+  const onLiveRef = useRef(onLive)
+  onLiveRef.current = onLive
+  const onStartRef = useRef(onStart)
+  onStartRef.current = onStart
+  const onNoticeRef = useRef(onNotice)
+  onNoticeRef.current = onNotice
+  const setNotice = useCallback((value: string | null) => {
+    setNoticeState(value)
+    onNoticeRef.current?.(value)
+  }, [])
   // Each press that starts a dictation gets a number; a cancel or a newer press moves it on, and a
   // microphone that opens for an older number is let go untouched.
   const attempt = useRef(0)
@@ -136,6 +194,9 @@ export function DictateButton({
       if (timer.current) clearTimeout(timer.current)
       if (sendTail.current) clearTimeout(sendTail.current)
       meter.current?.close()
+      liveSession.current?.cancel()
+      liveSession.current = null
+      cancelled.current = true
       recorder.current?.state === 'recording' && recorder.current.stop()
       for (const t of stream.current?.getTracks() ?? []) t.stop()
     }
@@ -153,9 +214,12 @@ export function DictateButton({
     // Answered at once: the button and the box show the mic opening (R1).
     const id = ++attempt.current
     const current = () => !gone.current && id === attempt.current
+    onStartRef.current?.()
+    onLiveRef.current?.(null)
     setPhase('starting')
     setNotice(null)
     sent.current = false
+    cancelled.current = false
     let media: MediaStream | null = null
     try {
       media = await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -172,10 +236,14 @@ export function DictateButton({
         if (e.data.size > 0) chunks.push(e.data)
       }
       const opened = media
+      let livePromise: Promise<LiveDictationSession | null> | null = null
       rec.onerror = () => {
         letGo(opened)
         meter.current?.close()
         meter.current = null
+        liveSession.current?.cancel()
+        liveSession.current = null
+        onLiveRef.current?.(null)
         if (timer.current) {
           clearTimeout(timer.current)
           timer.current = null
@@ -205,6 +273,15 @@ export function DictateButton({
           sendTail.current = null
         }
         if (gone.current) return
+        if (cancelled.current) {
+          const session = liveSession.current ?? (await livePromise?.catch(() => null))
+          session?.cancel()
+          liveSession.current = null
+          onLiveRef.current?.(null)
+          setPhase('idle')
+          setNotice(null)
+          return
+        }
         playDictateSound(prefs.current.sounds, sent.current ? 'send' : 'stop')
         setPhase('thinking')
         setNotice(null)
@@ -212,12 +289,22 @@ export function DictateButton({
           if (!gone.current) setNotice('Slow connection, still writing it up…')
         }, SLOW_ANSWER_MS)
         try {
-          const blob = new Blob(chunks, { type: rec.mimeType || mimeType || 'audio/webm' })
-          const { text } = await dictationApi.transcribe(blob)
-          if (!gone.current && text.trim()) onText(text.trim())
-          else if (!gone.current) onError('Didn’t catch any words. Try again a little closer.')
+          const session = liveSession.current ?? (await livePromise?.catch(() => null))
+          liveSession.current = null
+          let text: string | null = null
+          if (session) text = await session.finish()
+          if ((!text || !text.trim()) && chunks.length > 0) {
+            const blob = new Blob(chunks, { type: rec.mimeType || mimeType || 'audio/webm' })
+            const res = await dictationApi.transcribe(blob)
+            text = res.text
+          }
+          onLiveRef.current?.(null)
+          if (!gone.current && text?.trim()) onTextRef.current(text.trim())
+          else if (!gone.current)
+            onErrorRef.current('Didn’t catch any words. Try again a little closer.')
         } catch (e) {
-          if (!gone.current) onError(e instanceof Error ? e.message : 'Dictation failed')
+          onLiveRef.current?.(null)
+          if (!gone.current) onErrorRef.current(e instanceof Error ? e.message : 'Dictation failed')
         } finally {
           clearTimeout(slow)
           if (!gone.current) {
@@ -230,6 +317,21 @@ export function DictateButton({
       rec.start()
       playDictateSound(prefs.current.sounds, 'start')
       setPhase('recording')
+      // Start live streaming in parallel; if unavailable, the MediaRecorder upload handles it.
+      if (onLiveRef.current) {
+        livePromise = openDictationStream(media, {
+          onPartial: (state) => {
+            if (current() && !cancelled.current) onLiveRef.current?.(state)
+          },
+        }).then((session) => {
+          if (!current() || cancelled.current || recorder.current !== rec) {
+            session?.cancel()
+            return null
+          }
+          liveSession.current = session
+          return session
+        })
+      }
       meter.current = watchForSilence(media, () => {
         if (!gone.current && recorder.current?.state === 'recording')
           setNotice('No sound from your microphone. Check it’s on and allowed for this site.')
@@ -240,7 +342,8 @@ export function DictateButton({
       // music, the browser's mic light) thinks it's still recording.
       if (recorder.current?.state !== 'recording' || stream.current !== media) letGo(media)
       if (!current()) return
-      onError('Couldn’t use the microphone. Allow it in the browser and try again.')
+      onLiveRef.current?.(null)
+      onErrorRef.current('Couldn’t use the microphone. Allow it in the browser and try again.')
       setPhase('idle')
     }
   }
@@ -253,19 +356,49 @@ export function DictateButton({
     if (recorder.current?.state === 'recording') recorder.current.stop()
   }
 
+  const cancel = useCallback(() => {
+    if (sendTail.current) {
+      clearTimeout(sendTail.current)
+      sendTail.current = null
+    }
+    attempt.current++
+    cancelled.current = true
+    liveSession.current?.cancel()
+    liveSession.current = null
+    onLiveRef.current?.(null)
+    if (recorder.current?.state === 'recording') {
+      playDictateSound(prefs.current.sounds, 'cancel')
+      recorder.current.stop()
+    } else {
+      setPhase('idle')
+      setNotice(null)
+    }
+  }, [setNotice])
+
+  // If the containing drawer/panel hides while dictating, release the mic and keyboard capture immediately.
+  useEffect(() => {
+    if (!isActive && (phase === 'starting' || phase === 'recording')) {
+      cancel()
+    }
+  }, [isActive, phase, cancel])
+
   const press = () => {
     if (phase === 'recording') stop()
-    else if (phase === 'starting') {
-      attempt.current++
-      setPhase('idle')
-    } else if (phase === 'idle') void start()
+    else if (phase === 'starting') cancel()
+    else if (phase === 'idle' && !disabled) void start()
   }
 
   // The send key ends the dictation and adds the words, never submitting anything (R5).
-  // While the mic opens the key does nothing, rather than pressing the focused button (a cancel).
+  // Escape cancels an active dictation without inserting text.
   useEffect(() => {
     if (phase !== 'recording' && phase !== 'starting') return
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        cancel()
+        return
+      }
       if (!isSendKey(prefs.current.sendKey, e)) return
       e.preventDefault()
       e.stopPropagation()
@@ -279,8 +412,9 @@ export function DictateButton({
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [phase])
+  }, [phase, cancel])
 
+  const active = phase === 'starting' || phase === 'recording'
   const label =
     phase === 'starting'
       ? 'Opening the mic…'
@@ -291,28 +425,57 @@ export function DictateButton({
         : phase === 'thinking'
           ? 'Writing it down…'
           : 'Dictate'
+
+  if (variant === 'icon') {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={press}
+          disabled={phase === 'thinking' || (phase === 'idle' && disabled)}
+          aria-pressed={active}
+          aria-label={label}
+          title={label}
+          data-testid={testId}
+          data-phase={phase}
+          className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+            active
+              ? 'bg-ember text-paper shadow-sm hover:bg-ember-strong'
+              : phase === 'thinking'
+                ? 'bg-ember-wash text-ember-strong'
+                : 'border border-ash bg-paper text-ink-soft hover:bg-paper-sunk hover:text-ink'
+          }`}
+        >
+          {active ? <LiveWaveIcon className="size-4" /> : <Icon name="mic" className="size-4" />}
+        </button>
+        {notice && !onNotice ? (
+          <span role="status" data-testid={`${testId}-notice`} className="text-xs text-ink-soft">
+            {notice}
+          </span>
+        ) : null}
+      </span>
+    )
+  }
+
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <button
         type="button"
         onClick={press}
-        disabled={phase === 'thinking'}
-        aria-pressed={phase === 'starting' || phase === 'recording'}
+        disabled={phase === 'thinking' || (phase === 'idle' && disabled)}
+        aria-pressed={active}
         data-testid={testId}
         data-phase={phase}
-        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
-          phase === 'starting' || phase === 'recording'
-            ? 'border-ember bg-ember-wash text-ink'
+        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+          active
+            ? 'border-ember bg-ember text-paper hover:bg-ember-strong'
             : 'border-ash text-ink-soft hover:bg-paper-sunk hover:text-ink'
         }`}
       >
-        <Icon
-          name={phase === 'starting' || phase === 'recording' ? 'stop' : 'mic'}
-          className="size-3.5"
-        />
+        {active ? <LiveWaveIcon className="size-3.5" /> : <Icon name="mic" className="size-3.5" />}
         {label}
       </button>
-      {notice ? (
+      {notice && !onNotice ? (
         <span role="status" data-testid={`${testId}-notice`} className="text-xs text-ink-soft">
           {notice}
         </span>

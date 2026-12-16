@@ -1756,3 +1756,35 @@ select:not([multiple]):not([size]) {
     animation: none;
   }
 }
+
+/* Live dictation preview: hide the textarea's own text and placeholder while LiveDictateField
+   renders committed text + muted grey in-progress words right at the cursor. Unlayered, so it
+   wins over the textarea's utility classes. */
+[data-dictate-live="true"] {
+  color: transparent;
+  caret-color: transparent;
+}
+[data-dictate-live="true"]::placeholder {
+  color: transparent;
+}
+
+@keyframes dictate-bar {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.dictate-live-bar {
+  transform-origin: center;
+  animation: dictate-bar 0.72s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictate-live-bar {
+    animation: none;
+  }
+}

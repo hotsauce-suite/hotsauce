@@ -155,6 +155,110 @@ enum OnDeviceSpeech {
     }
 }
 
+/// Streams live PCM16 samples into Apple's on-device recognizer for real-time captions while
+/// recording offline / "On this Mac only" (docs/PLAN-live-dictation.md). Starts off the main
+/// thread after the microphone opens so it never delays hotkey capture, and runs only if Speech
+/// Recognition is already authorized so it never interrupts recording with a permission prompt.
+final class LiveAppleSpeech: @unchecked Sendable {
+    /// Thread-safe handle allowing `recorder.onSamples` to forward audio as soon as the recognizer
+    /// finishes initializing off the main thread, and cancelling cleanly if stopped early.
+    final class Holder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var speech: LiveAppleSpeech?
+        private var stopped = false
+
+        func start(onPartial: @escaping @Sendable (String) -> Void) {
+            Task.detached(priority: .userInitiated) { [weak self] in
+                guard let self else { return }
+                let created = LiveAppleSpeech(onPartial: onPartial)
+                var cancelCreated = false
+                self.lock.lock()
+                if self.stopped {
+                    cancelCreated = true
+                } else {
+                    self.speech = created
+                }
+                self.lock.unlock()
+                if cancelCreated { created?.stop() }
+            }
+        }
+
+        func append(_ samples: [Int16]) {
+            lock.lock()
+            let current = stopped ? nil : speech
+            lock.unlock()
+            current?.append(samples)
+        }
+
+        func stop() {
+            lock.lock()
+            stopped = true
+            let current = speech
+            speech = nil
+            lock.unlock()
+            current?.stop()
+        }
+    }
+
+    private let lock = NSLock()
+    private let format: AVAudioFormat
+    private let recognizer: SFSpeechRecognizer
+    private let request: SFSpeechAudioBufferRecognitionRequest
+    private var task: SFSpeechRecognitionTask?
+    private var stopped = false
+
+    init?(onPartial: @escaping @Sendable (String) -> Void) {
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized,
+              let id = OnDeviceSpeech.localeIdentifier(),
+              let recognizer = SFSpeechRecognizer(locale: Locale(identifier: id)),
+              recognizer.supportsOnDeviceRecognition,
+              let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)
+        else { return nil }
+        self.format = format
+        self.recognizer = recognizer
+        let req = SFSpeechAudioBufferRecognitionRequest()
+        req.requiresOnDeviceRecognition = true
+        req.shouldReportPartialResults = true
+        req.addsPunctuation = true
+        self.request = req
+        self.task = recognizer.recognitionTask(with: req) { [weak self] result, _ in
+            guard let self, !self.isStopped, let result else { return }
+            let text = result.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { onPartial(text) }
+        }
+    }
+
+    private var isStopped: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return stopped
+    }
+
+    func append(_ samples: [Int16]) {
+        guard !samples.isEmpty else { return }
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        if let channel = buffer.floatChannelData?[0] {
+            for (i, sample) in samples.enumerated() { channel[i] = Float(sample) / 32_768 }
+        }
+        lock.lock()
+        if !stopped { request.append(buffer) }
+        lock.unlock()
+    }
+
+    func stop() {
+        lock.lock()
+        let already = stopped
+        stopped = true
+        let active = task
+        task = nil
+        if !already { request.endAudio() }
+        lock.unlock()
+        guard !already else { return }
+        active?.cancel()
+    }
+}
+
 /// Resumes a continuation once, whichever callback comes first.
 private final class Once<Value>: @unchecked Sendable {
     private let lock = NSLock()

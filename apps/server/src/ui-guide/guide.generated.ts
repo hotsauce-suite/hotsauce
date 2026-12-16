@@ -98,7 +98,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Send a mention',
-        body: 'In a team doc, meeting note or task, write a comment, type @ and a name, pick the person and press Comment.',
+        body: 'In a team doc, meeting note or task, write a comment (or press the mic button beside Comment to dictate live in grey at the cursor), type @ and a name, pick the person and press Comment.',
       },
       {
         heading: 'Write a reply in your own voice',
@@ -570,7 +570,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Answer a check-in',
-        body: 'Open it, type your answer and press Post answer (or {key:checkins.post}). The Dictate button lets you say it instead: the box glows orange while it listens, press Dictate again (or Space) to add the words.\n\nTo write it from a few points, jot them in the box and press **Write it out**: they become a full answer in your own voice, with **Undo** to get your points back. Nothing is posted until you press Post answer.',
+        body: 'Open it, type your answer and press Post answer (or {key:checkins.post}). The Dictate button lets you say it instead: the box glows orange and your words appear live in grey at the cursor while it listens, press Dictate again (or Space) to add the cleaned words.\n\nTo write it from a few points, jot them in the box and press **Write it out**: they become a full answer in your own voice, with **Undo** to get your points back. Nothing is posted until you press Post answer.',
       },
       {
         heading: 'Make a check-in',
@@ -859,6 +859,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: 'With a doc or meeting note open, a chip in the panel shows it, so “summarize this” works. Remove the chip to ask about everything.',
       },
       {
+        heading: 'Dictate a question',
+        body: 'Press the mic button beside Ask and talk: your words appear live in grey at the cursor while the button turns red, then clean up when you stop (or press Escape to cancel).',
+      },
+      {
         heading: 'Recipes',
         body: 'Recipes are saved questions. Click one under the box, or type / to pick one. Press the book button beside a question you asked (Save as recipe) to make one.',
       },
@@ -942,7 +946,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Dictate in any app',
-        body: 'Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → Tools → [Dictate](/settings/dictate).\n\nTo say a few points and get a finished message in your own voice, pick Mode → Write it out in the bottle’s menu (or Mode in Settings → Tools → [Dictate](/settings/dictate)). It shapes the message for the app you’re in (a chat, an email) and pastes it at your cursor without sending it. Pick Clean up to go back. It needs AI on your workspace; with tidying set to Off in Dictate → Models you get your words as said.',
+        body: 'Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → Tools → [Dictate](/settings/dictate).\n\nTo choose how words appear while you speak, open Settings → Tools → [Dictate](/settings/dictate) → Live text while dictating: **Floating preview** (default) shows your words live in the floating bar and pastes the cleaned text when you stop; **Live typing** types each phrase straight into the app as you speak; **Off** shows only the sound meter.\n\nTo say a few points and get a finished message in your own voice, pick Mode → Write it out in the bottle’s menu (or Mode in Settings → Tools → [Dictate](/settings/dictate)). It shapes the message for the app you’re in (a chat, an email) and pastes it at your cursor without sending it. Pick Clean up to go back. It needs AI on your workspace; with tidying set to Off in Dictate → Models you get your words as said.',
       },
       {
         heading: 'Take notes on any call',

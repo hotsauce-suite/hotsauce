@@ -16,6 +16,10 @@ Ask is the AI assistant. It knows what is in your workspace and can do things fo
 
 With a doc or meeting note open, a chip in the panel shows it, so “summarize this” works. Remove the chip to ask about everything.
 
+## Dictate a question
+
+Press the mic button beside Ask and talk: your words appear live in grey at the cursor while the button turns red, then clean up when you stop (or press Escape to cancel).
+
 ## Recipes
 
 Recipes are saved questions. Click one under the box, or type / to pick one. Press the book button beside a question you asked (Save as recipe) to make one.

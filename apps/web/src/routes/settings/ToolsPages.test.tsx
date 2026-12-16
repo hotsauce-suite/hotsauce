@@ -56,6 +56,31 @@ describe('Settings → Tools → Dictate', () => {
     expect(screen.getByTestId('mac-account')).toHaveTextContent('Connected as sam@example.com')
   })
 
+  it('lets the member switch Live text while dictating between Floating preview, Live typing and Off', async () => {
+    const user = userEvent.setup()
+    const mac = new FakeMac()
+    showDictate(mac)
+    await screen.findByTestId('settings-dictate-mac')
+    const select = screen.getByTestId('mac-live-text')
+    expect(select).toHaveValue('preview')
+    expect(screen.getByText(/floating bar as you speak/i)).toBeInTheDocument()
+
+    await user.selectOptions(select, 'type')
+    expect(mac.requests).toContainEqual({ type: 'set', key: 'liveText', value: 'type' })
+    expect(select).toHaveValue('type')
+    expect(screen.getByText(/straight into the app as you speak/i)).toBeInTheDocument()
+
+    await user.selectOptions(select, 'off')
+    expect(mac.requests).toContainEqual({ type: 'set', key: 'liveText', value: 'off' })
+    expect(select).toHaveValue('off')
+  })
+
+  it('hides Live text while dictating for an older Mac app that does not report liveText', async () => {
+    showDictate(new FakeMac({ ...defaultMacSettings(), liveText: null }))
+    await screen.findByTestId('settings-dictate-mac')
+    expect(screen.queryByTestId('mac-live-text')).toBeNull()
+  })
+
   it('shows the member’s current shownEmail when the Mac still holds an older alias', async () => {
     server.use(
       http.get('*/api/me', () =>

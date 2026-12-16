@@ -32,6 +32,8 @@ public enum MacSettingsBridge {
         case mouseButton(MouseButton)
         /// The Needs you count on the Dock and menu bar icons (docs/PLAN-needs-you.md R8).
         case needsYouCount(Bool)
+        /// How words appear while dictating (docs/PLAN-live-dictation.md).
+        case liveText(LiveTextMode)
     }
 
     /// One of the Mac's microphones, as Settings lists it.
@@ -123,6 +125,7 @@ public enum MacSettingsBridge {
         case "quietAudio": return string(value).flatMap(QuietAudio.init(rawValue:)).map(Change.quietAudio)
         case "keepMicReady": return flag(value).map(Change.keepMicReady)
         case "needsYouCount": return flag(value).map(Change.needsYouCount)
+        case "liveText": return string(value).flatMap(LiveTextMode.init(rawValue:)).map(Change.liveText)
         case "mouseButton": return string(value).flatMap(MouseButton.init(rawValue:)).map(Change.mouseButton)
         case "historyDays":
             guard let days = number(value), historyDays.contains(days) else { return nil }
@@ -184,6 +187,8 @@ public enum MacSettingsBridge {
         public var mouseButton: MouseButton = .off
         /// The Needs you count on the Dock and menu bar icons (docs/PLAN-needs-you.md R8).
         public var needsYouCount = true
+        /// How words appear while dictating (docs/PLAN-live-dictation.md).
+        public var liveText: LiveTextMode = .preview
 
         public struct Screenshots: Equatable, Sendable {
             public var shortcut: ScreenshotShortcut
@@ -243,6 +248,7 @@ public enum MacSettingsBridge {
             if let keepMicReady { reply["keepMicReady"] = keepMicReady }
             reply["mouseButton"] = mouseButton.rawValue
             reply["needsYouCount"] = needsYouCount
+            reply["liveText"] = liveText.rawValue
             // The web offers only the modes this app knows (Write it out came in later).
             reply["modes"] = DictationMode.allCases.map(\.rawValue)
             return reply

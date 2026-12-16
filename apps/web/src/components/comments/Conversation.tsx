@@ -1,8 +1,12 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { catchUpApi } from '../../api/catchUp'
 import type { Comment } from '../../api/comments'
+import type { LiveDictationState } from '../../lib/dictationStream'
+import { insertDictation, useKeepWords } from '../../lib/smartSpacing'
 import { PersonFace } from '../../profile/MemberFace'
+import { DictateButton } from '../DictateButton'
 import { Icon } from '../Icon'
+import { type LiveAnchor, LiveDictateField } from '../LiveDictateField'
 import { WriteItOut } from '../WriteItOut'
 import { Composer } from './Composer'
 import { CommentText, commentWhen } from './commentText'
@@ -94,8 +98,12 @@ export function Conversation({
   summaryOf,
 }: ConversationProps) {
   const [showAll, setShowAll] = useState(false)
+  const [live, setLive] = useState<LiveDictationState | null>(null)
+  const [anchor, setAnchor] = useState<LiveAnchor | null>(null)
+  const [dictateError, setDictateError] = useState<string | null>(null)
   const summary = useThreadSummary(summaryOf, c.comments)
   const box = useRef<HTMLTextAreaElement | null>(null)
+  const keepWords = useKeepWords()
   const list = useRef<HTMLOListElement | null>(null)
   const reveal = useRef(onReveal)
   reveal.current = onReveal
@@ -252,29 +260,38 @@ export function Conversation({
             </button>
           </div>
         ) : null}
-        <Composer
+        <LiveDictateField
           value={c.draft.text}
-          onChange={(text) => c.setDraft({ text, quote: c.draft.quote })}
-          onSubmit={() => void c.send()}
-          members={c.members}
-          readOnly={c.busy}
-          placeholder="Add a comment. Type @ to mention someone."
-          label="Add a comment"
-          testId="comment-input"
-          inputRef={box}
-        />
+          live={live}
+          anchor={anchor}
+          keepWords={keepWords}
+          textareaRef={box}
+          overlayClassName="rounded-lg px-3 py-2 text-sm leading-snug md:leading-relaxed"
+        >
+          <Composer
+            value={c.draft.text}
+            onChange={(text) => c.setDraft({ text, quote: c.draft.quote })}
+            onSubmit={() => void c.send()}
+            members={c.members}
+            readOnly={c.busy}
+            placeholder="Add a comment. Type @ to mention someone."
+            label="Add a comment"
+            testId="comment-input"
+            inputRef={box}
+          />
+        </LiveDictateField>
         {c.offline ? (
           <p data-testid="comments-offline" role="status" className="text-sm text-ink-soft">
             You’re offline. Comments need a connection
             {c.draft.text.trim() ? '; your words are kept here until you’re back.' : '.'}
           </p>
         ) : null}
-        {c.error ? (
+        {c.error || dictateError ? (
           <p data-testid="comments-error" role="alert" className="text-sm text-ember-strong">
-            {c.error}
+            {c.error ?? dictateError}
           </p>
         ) : null}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
             data-testid="comment-send"
@@ -283,6 +300,34 @@ export function Conversation({
           >
             {c.busy ? 'Sending…' : 'Comment'}
           </button>
+          <DictateButton
+            variant="icon"
+            testId="comment-dictate"
+            glow={box}
+            disabled={c.busy || c.offline}
+            onStart={() => {
+              setDictateError(null)
+              const el = box.current
+              setAnchor({
+                start: el ? el.selectionStart : c.draft.text.length,
+                end: el ? el.selectionEnd : c.draft.text.length,
+              })
+            }}
+            onLive={setLive}
+            onText={(words) => {
+              const el = box.current
+              const now = el ? el.value : c.draft.text
+              const at = el ? el.selectionStart : now.length
+              const end = el ? el.selectionEnd : now.length
+              const next = insertDictation(now, at, end, words, keepWords)
+              c.setDraft({ text: next.value, quote: c.draft.quote })
+              requestAnimationFrame(() => {
+                el?.focus()
+                el?.setSelectionRange(next.cursor, next.cursor)
+              })
+            }}
+            onError={setDictateError}
+          />
           <WriteItOut
             text={c.draft.text}
             onText={(text) => c.setDraft({ text, quote: c.draft.quote })}

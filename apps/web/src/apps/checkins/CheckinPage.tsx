@@ -15,9 +15,11 @@ import { Dialog } from '../../components/Dialog'
 import { DictateButton } from '../../components/DictateButton'
 import { Icon } from '../../components/Icon'
 import { readingColumn } from '../../components/ItemColumn'
+import { type LiveAnchor, LiveDictateField } from '../../components/LiveDictateField'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
 import { WriteItOut } from '../../components/WriteItOut'
+import type { LiveDictationState } from '../../lib/dictationStream'
 import { insertDictation, useKeepWords } from '../../lib/smartSpacing'
 import { PersonFace } from '../../profile/MemberFace'
 import { inputClass } from '../../routes/org/fields'
@@ -278,6 +280,8 @@ function AnswerBox({
   const [editing, setEditing] = useState(existing === null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [live, setLive] = useState<LiveDictationState | null>(null)
+  const [anchor, setAnchor] = useState<LiveAnchor | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   // Words that keep their capitals mid-sentence (docs/PLAN-dictate-polish.md, R4).
   const keepWords = useKeepWords()
@@ -326,22 +330,31 @@ function AnswerBox({
       <label htmlFor="checkin-answer" className="text-sm font-medium text-ink">
         Your answer for {roundLabel(date)}
       </label>
-      <textarea
-        id="checkin-answer"
-        ref={box}
-        className={`${inputClass} min-h-28`}
+      <LiveDictateField
         value={text}
-        maxLength={10_000}
-        placeholder="Type, or press Dictate and say it"
-        data-testid="checkin-answer"
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault()
-            void submit()
-          }
-        }}
-      />
+        live={live}
+        anchor={anchor}
+        keepWords={keepWords}
+        textareaRef={box}
+        overlayClassName="rounded-lg px-3 py-2"
+      >
+        <textarea
+          id="checkin-answer"
+          ref={box}
+          className={`${inputClass} block min-h-28 py-2`}
+          value={text}
+          maxLength={10_000}
+          placeholder="Type, or press Dictate and say it"
+          data-testid="checkin-answer"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault()
+              void submit()
+            }
+          }}
+        />
+      </LiveDictateField>
       {error ? (
         <p role="alert" className="text-sm text-ember-strong">
           {error}
@@ -351,6 +364,14 @@ function AnswerBox({
         <DictateButton
           testId="checkin-dictate"
           glow={box}
+          onStart={() => {
+            const el = box.current
+            setAnchor({
+              start: el ? el.selectionStart : text.length,
+              end: el ? el.selectionEnd : text.length,
+            })
+          }}
+          onLive={setLive}
           onText={(words) => {
             // At the cursor, fitted to the words around it (docs/PLAN-dictate-polish.md, R7).
             // The box as it is now: the member may have typed while the words were on their way.

@@ -33,6 +33,8 @@ The Mac app puts Hotsauce in its own window and menu bar, dictates into any app,
 
 Hold the right Option key, talk, and let go. Change the key under Hotkey, or in Settings → Tools → [Dictate](/settings/dictate).
 
+To choose how words appear while you speak, open Settings → Tools → [Dictate](/settings/dictate) → Live text while dictating: **Floating preview** (default) shows your words live in the floating bar and pastes the cleaned text when you stop; **Live typing** types each phrase straight into the app as you speak; **Off** shows only the sound meter.
+
 To say a few points and get a finished message in your own voice, pick Mode → Write it out in the bottle’s menu (or Mode in Settings → Tools → [Dictate](/settings/dictate)). It shapes the message for the app you’re in (a chat, an email) and pastes it at your cursor without sending it. Pick Clean up to go back. It needs AI on your workspace; with tidying set to Off in Dictate → Models you get your words as said.
 
 ## Take notes on any call
