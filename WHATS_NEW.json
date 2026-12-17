@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.119.1",
+      "date": "2026-12-17",
+      "notes": [
+        {
+          "text": "About a minute before a calendar meeting, a floating top-right card offers **Join & take notes** (opening the Google Meet, Zoom, or Teams link and starting notes in one click) and **Notes only**, or **Take notes** when there is no link.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.119.0",
       "date": "2026-12-17",
       "notes": [
