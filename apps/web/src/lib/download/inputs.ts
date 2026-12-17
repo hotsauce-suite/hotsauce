@@ -57,7 +57,7 @@ export function wash(hex: string, amount = 0.88): string {
 }
 
 /** A file name from the doc's title: no characters a file system refuses. */
-export function fileName(title: string, ext: 'docx' | 'pdf'): string {
+export function fileName(title: string, ext: 'docx' | 'pdf' | 'pptx'): string {
   const clean = title
     .replace(/[\\/:*?"<>|]/g, ' ')
     // Tabs, newlines and other control characters: a disk refuses those too.

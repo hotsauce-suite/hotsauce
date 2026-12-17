@@ -1,11 +1,11 @@
-//! Reads office files into plain JSON the web app turns into Hotsauce documents.
+//! Reads office files into plain JSON the web app turns into Hotsauce documents and tables, and
+//! writes branded PowerPoint (.pptx) decks from Hotsauce slides Docs.
 //!
-//! One entry point, [`read`], takes a file kind and the file's bytes. Today the only kind is
-//! [`KIND_PPTX`] (PowerPoint, through craft-pptx); spreadsheets (.xls, .ods) and word-processing
-//! files (.doc, .odt, .rtf) can be added as new kinds without changing the WebAssembly interface.
+//! One entry point, [`read_with_password`], takes a file kind, the file's bytes and an optional
+//! password. [`write_pptx`] builds a `.pptx` from JSON.
 //!
-//! The WebAssembly interface is three functions with no glue code: `office_alloc`,
-//! `office_free` and `office_read` (see the bottom of this file).
+//! The WebAssembly interface has no glue code: `office_alloc`, `office_free`, `office_read`,
+//! `office_read_with_password` and `office_write_pptx` (see the bottom of this file).
 
 use std::collections::HashMap;
 
@@ -17,29 +17,139 @@ use craft_pptx::{
 };
 use serde::Serialize;
 
-/// A PowerPoint file (.pptx, .ppsx, .potx).
-pub const KIND_PPTX: u32 = 1;
+mod doc;
+mod pptx_write;
+mod sheet;
 
-/// The result of [`read`], as JSON: `{"ok":true,"deck":…}` or `{"ok":false,"error":"…"}`.
+/// A PowerPoint file (.pptx, .ppsx, .potx), including password-protected OOXML.
+pub const KIND_PPTX: u32 = 1;
+/// A legacy PowerPoint 95/97-2003 binary file (.ppt, .pps, .pot).
+pub const KIND_PPT: u32 = 2;
+/// A Word document (.docx), including password-protected OOXML.
+pub const KIND_DOCX: u32 = 3;
+/// A legacy Word 97-2003 binary document (.doc), including password-protected.
+pub const KIND_DOC: u32 = 4;
+/// A Rich Text Format document (.rtf).
+pub const KIND_RTF: u32 = 5;
+/// An OpenDocument Text file (.odt, .fodt), including password-protected.
+pub const KIND_ODT: u32 = 6;
+/// An Excel workbook (.xlsx, .xlsm, .xlsb), including password-protected OOXML.
+pub const KIND_XLSX: u32 = 7;
+/// A legacy Excel 97-2003 binary workbook (.xls), including password-protected.
+pub const KIND_XLS: u32 = 8;
+/// An OpenDocument spreadsheet (.ods, .ots, .fods), including password-protected.
+pub const KIND_ODS: u32 = 9;
+
+#[derive(Debug)]
+pub(crate) struct OfficeError {
+    pub message: String,
+    pub code: Option<&'static str>,
+}
+
+impl OfficeError {
+    pub fn password_required(msg: impl Into<String>) -> Self {
+        Self { message: msg.into(), code: Some("password_required") }
+    }
+    pub fn wrong_password(msg: impl Into<String>) -> Self {
+        Self { message: msg.into(), code: Some("wrong_password") }
+    }
+    pub fn other(msg: impl Into<String>) -> Self {
+        Self { message: msg.into(), code: None }
+    }
+}
+
+/// The result of [`read`], as JSON: `{"ok":true,"deck"|"doc"|"sheet":…}` or
+/// `{"ok":false,"error":"…","code":…}`.
 pub fn read(kind: u32, bytes: &[u8]) -> String {
+    read_inner(kind, bytes, None, true)
+}
+
+/// Reads `bytes` as `kind`, skipping embedded media extraction/base64 (for server search indexing).
+pub fn read_text_only(kind: u32, bytes: &[u8]) -> String {
+    read_inner(kind, bytes, None, false)
+}
+
+/// Reads `bytes` as `kind`, decrypting with `password` when the file is password-protected.
+pub fn read_with_password(kind: u32, bytes: &[u8], password: Option<&str>) -> String {
+    read_inner(kind, bytes, password, true)
+}
+
+fn read_inner(kind: u32, bytes: &[u8], password: Option<&str>, include_media: bool) -> String {
     let result = match kind {
-        // Serialized straight to text: a deck's pictures can be large, and a `serde_json::Value`
-        // would hold a second copy of them.
-        KIND_PPTX => read_pptx(bytes).and_then(|deck| {
-            serde_json::to_string(&Answer { ok: true, deck }).map_err(|e| e.to_string())
+        // Serialized straight to text: pictures can be large, and a `serde_json::Value` would hold
+        // a second copy of them.
+        KIND_PPTX => read_pptx(bytes, password, include_media).and_then(|deck| {
+            serde_json::to_string(&DeckAnswer { ok: true, deck })
+                .map_err(|e| OfficeError::other(e.to_string()))
         }),
-        _ => Err(format!("unknown file kind {kind}")),
+        KIND_PPT => read_ppt_binary(bytes, include_media).and_then(|deck| {
+            serde_json::to_string(&DeckAnswer { ok: true, deck })
+                .map_err(|e| OfficeError::other(e.to_string()))
+        }),
+        KIND_DOCX => doc::read_docx(bytes, password, include_media).and_then(|doc| {
+            serde_json::to_string(&DocAnswer { ok: true, doc })
+                .map_err(|e| OfficeError::other(e.to_string()))
+        }),
+        KIND_DOC => doc::read_doc_binary(bytes, password, include_media).and_then(|doc| {
+            serde_json::to_string(&DocAnswer { ok: true, doc })
+                .map_err(|e| OfficeError::other(e.to_string()))
+        }),
+        KIND_RTF => doc::read_rtf(bytes).and_then(|doc| {
+            serde_json::to_string(&DocAnswer { ok: true, doc })
+                .map_err(|e| OfficeError::other(e.to_string()))
+        }),
+        KIND_ODT => doc::read_odt(bytes, password, include_media).and_then(|doc| {
+            serde_json::to_string(&DocAnswer { ok: true, doc })
+                .map_err(|e| OfficeError::other(e.to_string()))
+        }),
+        KIND_XLSX => sheet::read_xlsx(bytes, password).and_then(|sheet| {
+            serde_json::to_string(&SheetAnswer { ok: true, sheet })
+                .map_err(|e| OfficeError::other(e.to_string()))
+        }),
+        KIND_XLS => sheet::read_xls(bytes, password).and_then(|sheet| {
+            serde_json::to_string(&SheetAnswer { ok: true, sheet })
+                .map_err(|e| OfficeError::other(e.to_string()))
+        }),
+        KIND_ODS => sheet::read_ods(bytes, password).and_then(|sheet| {
+            serde_json::to_string(&SheetAnswer { ok: true, sheet })
+                .map_err(|e| OfficeError::other(e.to_string()))
+        }),
+        _ => Err(OfficeError::other(format!("unknown file kind {kind}"))),
     };
     match result {
         Ok(value) => value,
+        Err(err) => match err.code {
+            Some(code) => serde_json::json!({ "ok": false, "error": err.message, "code": code }).to_string(),
+            None => serde_json::json!({ "ok": false, "error": err.message }).to_string(),
+        },
+    }
+}
+
+/// Builds a PowerPoint (.pptx) deck from a JSON [`pptx_write::ExportRequest`].
+/// Returns `{"ok":true,"pptx":"<base64>"}` or `{"ok":false,"error":"…"}`.
+pub fn write_pptx(json_bytes: &[u8]) -> String {
+    match pptx_write::build_pptx_base64(json_bytes) {
+        Ok(pptx) => serde_json::json!({ "ok": true, "pptx": pptx }).to_string(),
         Err(error) => serde_json::json!({ "ok": false, "error": error }).to_string(),
     }
 }
 
 #[derive(Serialize)]
-struct Answer<T: Serialize> {
+struct DeckAnswer<T: Serialize> {
     ok: bool,
     deck: T,
+}
+
+#[derive(Serialize)]
+struct DocAnswer<T: Serialize> {
+    ok: bool,
+    doc: T,
+}
+
+#[derive(Serialize)]
+struct SheetAnswer<T: Serialize> {
+    ok: bool,
+    sheet: T,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -111,17 +221,49 @@ pub struct MediaOut {
 // ---------------------------------------------------------------------------------------------
 // PowerPoint.
 
-fn read_pptx(bytes: &[u8]) -> Result<Deck, String> {
-    if !craft_pptx::sniff(bytes) {
-        return Err(if bytes.starts_with(b"PK") {
-            "the file is damaged".into()
+fn read_pptx(bytes: &[u8], password: Option<&str>, include_media: bool) -> Result<Deck, OfficeError> {
+    let owned;
+    let package = if craft_offcrypto::is_encrypted(bytes) {
+        owned = craft_offcrypto::decrypt(bytes, password).map_err(|e| match e {
+            craft_offcrypto::Error::PasswordRequired => {
+                OfficeError::password_required("this presentation is protected with a password")
+            }
+            craft_offcrypto::Error::WrongPassword => {
+                OfficeError::wrong_password("the password is incorrect")
+            }
+            other => OfficeError::other(other.to_string()),
+        })?;
+        owned.as_slice()
+    } else {
+        bytes
+    };
+    if !craft_pptx::sniff(package) {
+        return Err(OfficeError::other(if package.starts_with(b"PK") {
+            "the file is damaged"
         } else {
-            "this isn’t a PowerPoint file".into()
-        });
+            "this isn’t a PowerPoint file"
+        }));
     }
-    let (pres, missing) =
-        craft_pptx::import_checked(bytes, &craft_pptx::Plain).map_err(|e| e.to_string())?;
-    let mut deck = deck_of(&pres);
+    let (pres, missing) = craft_pptx::import_checked(package, &craft_pptx::Plain)
+        .map_err(|e| OfficeError::other(e.to_string()))?;
+    let mut deck = deck_of_opts(&pres, include_media);
+    deck.unreadable = missing.len();
+    Ok(deck)
+}
+
+fn read_ppt_binary(bytes: &[u8], include_media: bool) -> Result<Deck, OfficeError> {
+    if !craft_ppt_binary::sniff(bytes) {
+        return Err(OfficeError::other("this isn’t a PowerPoint file"));
+    }
+    let (pres, missing) = craft_ppt_binary::import_checked(bytes, &craft_pptx::Plain).map_err(|e| {
+        match e {
+            craft_ppt_binary::PptError::Encrypted => OfficeError::other(
+                "password-protected older .ppt files can’t be opened here; save it as .pptx in PowerPoint first",
+            ),
+            other => OfficeError::other(other.to_string()),
+        }
+    })?;
+    let mut deck = deck_of_opts(&pres, include_media);
     deck.unreadable = missing.len();
     Ok(deck)
 }
@@ -132,18 +274,22 @@ const MAX_GROUP_DEPTH: usize = 64;
 /// Pictures used so far: each media id once, in the order slides first use it.
 struct Pictures<'a> {
     pres: &'a Presentation,
+    include_media: bool,
     by_id: HashMap<u32, usize>,
     index: HashMap<u32, usize>,
     out: Vec<MediaOut>,
 }
 
 impl<'a> Pictures<'a> {
-    fn new(pres: &'a Presentation) -> Self {
+    fn new(pres: &'a Presentation, include_media: bool) -> Self {
         let by_id = pres.media.iter().enumerate().map(|(i, m)| (m.id.0, i)).collect();
-        Self { pres, by_id, index: HashMap::new(), out: Vec::new() }
+        Self { pres, include_media, by_id, index: HashMap::new(), out: Vec::new() }
     }
 
     fn add(&mut self, id: craft_pptx::MediaId) -> Option<usize> {
+        if !self.include_media {
+            return None;
+        }
         if let Some(&i) = self.index.get(&id.0) {
             return Some(i);
         }
@@ -164,7 +310,7 @@ impl<'a> Pictures<'a> {
 }
 
 /// Pictures a browser shows. EMF/WMF and TIFF don't render on the web, so they're left out.
-fn is_picture(content_type: &str) -> bool {
+pub(crate) fn is_picture(content_type: &str) -> bool {
     matches!(
         content_type,
         "image/png" | "image/jpeg" | "image/jpg" | "image/gif" | "image/webp" | "image/svg+xml" | "image/bmp"
@@ -207,7 +353,11 @@ impl<'a> Context<'a> {
 }
 
 pub fn deck_of(pres: &Presentation) -> Deck {
-    let mut pictures = Pictures::new(pres);
+    deck_of_opts(pres, true)
+}
+
+fn deck_of_opts(pres: &Presentation, include_media: bool) -> Deck {
+    let mut pictures = Pictures::new(pres, include_media);
     let mut deck = Deck::default();
     for slide in &pres.slides {
         if slide.hidden {
@@ -317,7 +467,7 @@ fn alt_of(shape: &Shape) -> String {
 }
 
 /// Alt text and chart labels go on one line of Markdown, so any line breaks become spaces.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -393,7 +543,7 @@ fn run_of(run: &Run) -> Option<RunOut> {
     })
 }
 
-fn base64(bytes: &[u8]) -> String {
+pub(crate) fn base64(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -407,10 +557,17 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+fn pack_json(payload: String) -> u64 {
+    let json = payload.into_bytes().into_boxed_slice();
+    let out_len = json.len();
+    let out_ptr = Box::into_raw(json) as *mut u8;
+    ((out_ptr as usize as u64) << 32) | out_len as u64
+}
+
 // ---------------------------------------------------------------------------------------------
 // The WebAssembly interface: the caller allocates `len` bytes with `office_alloc`, copies the
-// file in, calls `office_read`, reads the JSON from the returned pointer and length, then frees
-// both buffers with `office_free`.
+// file in, calls `office_read` / `office_read_with_password` / `office_write_pptx`, reads the
+// JSON from the returned pointer and length, then frees the buffers with `office_free`.
 
 /// # Safety
 /// Returns a buffer of `len` bytes the caller must free with `office_free(ptr, len)`.
@@ -439,17 +596,70 @@ pub unsafe extern "C" fn office_free(ptr: *mut u8, len: usize) {
 /// `ptr` must point to `len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn office_read(kind: u32, ptr: *const u8, len: usize) -> u64 {
+    // SAFETY: caller upholds pointer/length validity.
+    unsafe { office_read_with_password(kind, ptr, len, std::ptr::null(), 0) }
+}
+
+/// Reads `len` bytes at `ptr` as a file of `kind`, optionally decrypting with UTF-8 password
+/// bytes at `pw_ptr`/`pw_len`.
+///
+/// # Safety
+/// `ptr` must point to `len` readable bytes, and `pw_ptr` (when non-null) to `pw_len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn office_read_with_password(
+    kind: u32,
+    ptr: *const u8,
+    len: usize,
+    pw_ptr: *const u8,
+    pw_len: usize,
+) -> u64 {
     let payload = if ptr.is_null() && len > 0 {
         serde_json::json!({ "ok": false, "error": "null input buffer" }).to_string()
     } else {
         // SAFETY: the caller copied `len` bytes there (or `len == 0`).
         let bytes = if len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(ptr, len) } };
-        read(kind, bytes)
+        let pw_str = if !pw_ptr.is_null() && pw_len > 0 {
+            // SAFETY: the caller copied `pw_len` UTF-8 bytes there.
+            let pw_bytes = unsafe { std::slice::from_raw_parts(pw_ptr, pw_len) };
+            std::str::from_utf8(pw_bytes).ok()
+        } else {
+            None
+        };
+        read_with_password(kind, bytes, pw_str)
     };
-    let json = payload.into_bytes().into_boxed_slice();
-    let out_len = json.len();
-    let out_ptr = Box::into_raw(json) as *mut u8;
-    ((out_ptr as usize as u64) << 32) | out_len as u64
+    pack_json(payload)
+}
+
+/// Reads `len` bytes at `ptr` as a file of `kind`, skipping embedded pictures (for search indexing).
+///
+/// # Safety
+/// `ptr` must point to `len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn office_read_text_only(kind: u32, ptr: *const u8, len: usize) -> u64 {
+    let payload = if ptr.is_null() && len > 0 {
+        serde_json::json!({ "ok": false, "error": "null input buffer" }).to_string()
+    } else {
+        // SAFETY: the caller copied `len` bytes there (or `len == 0`).
+        let bytes = if len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(ptr, len) } };
+        read_text_only(kind, bytes)
+    };
+    pack_json(payload)
+}
+
+/// Builds a PowerPoint (.pptx) presentation from a UTF-8 JSON request at `ptr`/`len`.
+///
+/// # Safety
+/// `ptr` must point to `len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn office_write_pptx(ptr: *const u8, len: usize) -> u64 {
+    let payload = if ptr.is_null() && len > 0 {
+        serde_json::json!({ "ok": false, "error": "null input buffer" }).to_string()
+    } else {
+        // SAFETY: the caller copied `len` bytes there (or `len == 0`).
+        let bytes = if len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(ptr, len) } };
+        write_pptx(bytes)
+    };
+    pack_json(payload)
 }
 
 #[cfg(test)]

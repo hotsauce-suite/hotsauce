@@ -107,7 +107,71 @@ describe('importing a PowerPoint file', () => {
     )
   })
 
-  it('asks for an older .ppt file to be saved as .pptx', async () => {
-    await expect(convertFile(new File(['x'], 'old.ppt'))).rejects.toThrow('save it as .pptx')
+  it('reports invalid .ppt bytes as not a PowerPoint file', async () => {
+    await expect(convertFile(new File(['x'], 'old.ppt'))).rejects.toThrow('isn’t a PowerPoint file')
+  })
+
+  it('imports an RTF file with headings and bold/italic formatting', async () => {
+    const rtf =
+      '{\\rtf1\\ansi\\pard\\outlinelevel0 Roadmap\\par\\pard Ship {\\b fast} and {\\i clean}.\\par}'
+    const doc = await convertFile(new File([rtf], 'roadmap.rtf'))
+    expect(doc.stem).toBe('roadmap')
+    expect(doc.markdown).toContain('# Roadmap')
+    expect(doc.markdown).toContain('Ship **fast** and *clean*.')
+  })
+})
+
+describe('exporting slides as PowerPoint (.pptx)', () => {
+  it('builds a valid .pptx with brand colours and speaker notes that reads back cleanly', async () => {
+    const { buildPptxRequest } = await import('../download/toPptx')
+    const { writePptx } = await import('./readOffice')
+    const markdown =
+      '# Q4 Launch\n\nTeam review\n\nNotes: Kick off with the timeline.\n\n---\n\n## Goals\n\n- Ship **fast**\n- Keep it *simple*\n\n| Metric | Target |\n| --- | --- |\n| Teams | 250 |\n\nNotes: Call out the target.\n'
+    const inputs = {
+      brand: {
+        orgName: 'Acme',
+        primary: '#c63d19',
+        displayFont: 'Fraunces',
+        uiFont: 'Inter',
+        logo: null,
+      },
+      fonts: { display: {}, ui: {} },
+      images: new Map(),
+      tasks: new Map(),
+    }
+    const req = buildPptxRequest(markdown, 'Q4 Launch', inputs, (h) => h)
+    const pptxBytes = await writePptx(req)
+    expect(pptxBytes[0]).toBe(0x50) // 'P'
+    expect(pptxBytes[1]).toBe(0x4b) // 'K'
+
+    const deck = await readPptx(
+      pptxBytes.buffer.slice(pptxBytes.byteOffset, pptxBytes.byteOffset + pptxBytes.byteLength),
+    )
+    expect(deck.slides).toHaveLength(2)
+    expect(deck.slides[0]?.title.map((r) => r.text).join('')).toBe('Q4 Launch')
+    expect(deck.slides[0]?.notes[0]?.runs.map((r) => r.text).join('')).toBe(
+      'Kick off with the timeline.',
+    )
+    expect(deck.slides[1]?.title.map((r) => r.text).join('')).toBe('Goals')
+    expect(deck.slides[1]?.notes[0]?.runs.map((r) => r.text).join('')).toBe('Call out the target.')
+  })
+})
+
+describe('spreadsheet CSV helper', () => {
+  it('quotes cells and preserves base file name', async () => {
+    const { sheetToCsvFile } = await import('./sheet')
+    const file = sheetToCsvFile(
+      {
+        name: 'Budget',
+        sheetCount: 1,
+        rows: [
+          ['Item', 'Notes', 'Total'],
+          ['Cloud, Inc.', 'Said "hi"', '=B2*2'],
+        ],
+      },
+      'Q1 Budget.ods',
+    )
+    expect(file.name).toBe('Q1 Budget.csv')
+    expect(await file.text()).toBe('Item,Notes,Total\n"Cloud, Inc.","Said ""hi""",=B2*2\n')
   })
 })

@@ -182,15 +182,16 @@ export async function prepareDownload(options: {
   markdown: string
   title: string
   personalSpace: string | null
+  skipFonts?: boolean
 }): Promise<PreparedDownload> {
-  const { space, path, markdown, title, personalSpace } = options
+  const { space, path, markdown, title, personalSpace, skipFonts = false } = options
   const model = docModel(markdown, title, linkResolver(space, path, window.location.origin))
   const brand = await brandLook()
   const [display, ui, images, tasks] = await Promise.all([
-    brand.displayFont === brand.uiFont
+    skipFonts || brand.displayFont === brand.uiFont
       ? Promise.resolve<FontFiles>({})
       : fontFiles(brand.displayFont),
-    fontFiles(brand.uiFont),
+    skipFonts ? Promise.resolve<FontFiles>({}) : fontFiles(brand.uiFont),
     Promise.all(
       imageSources(model).map(async (src) => [src, await image(space, path, src)] as const),
     ),

@@ -623,6 +623,17 @@ export function DocumentView({
                   m.downloadSlidesWithNotice(downloadSource(), notify),
                 ),
             },
+            {
+              id: 'doc-download-slides-pptx',
+              title: 'Download slides as PowerPoint',
+              group: 'page' as const,
+              icon: 'download' as const,
+              keywords: ['export', 'deck', 'presentation', 'pptx', 'powerpoint', 'slides'],
+              run: () =>
+                void import('../lib/download/download').then((m) =>
+                  m.downloadSlidesPptxWithNotice(downloadSource(), notify),
+                ),
+            },
           ]
         : []),
       ...(conversation.canComment

@@ -124,6 +124,7 @@ export function TopBar(props: TopBarProps) {
             path={path}
             beforeShare={props.beforeShare}
             getText={props.getText}
+            showPptx={!!props.onPresent}
           />
           <MoreMenu>
             {(close) => {
@@ -287,6 +288,7 @@ export function TopBar(props: TopBarProps) {
             beforeShare={props.beforeShare}
             getText={props.getText}
             iconOnly={iconOnly}
+            showPptx={!!props.onPresent}
           />
         </div>
       )}

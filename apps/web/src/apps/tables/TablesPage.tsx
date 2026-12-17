@@ -17,10 +17,19 @@ import {
 import { ListCard, listLinkRowClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
 import { MenuItem } from '../../components/Menu'
+import { OfficePasswordDialog } from '../../components/OfficePasswordDialog'
 import { MoreMenu, NewInSpaceButton, PageHeader } from '../../components/PageHeader'
 import { useLoad } from '../../hooks/useLoad'
 import { useSession } from '../../state/session'
 import { day } from '../forms/FormsPage'
+
+const TABLE_IMPORT_ACCEPT =
+  '.csv,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods,.ots,.fods,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.oasis.opendocument.spreadsheet'
+
+function isCompoundHeader(buf: ArrayBuffer): boolean {
+  const b = new Uint8Array(buf, 0, Math.min(4, buf.byteLength))
+  return b.length >= 4 && b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0
+}
 
 /** `/tables`: every table in a space the member can open (ARCHITECTURE §22). */
 export default function TablesPage() {
@@ -33,6 +42,11 @@ export default function TablesPage() {
   const [busy, setBusy] = useState(false)
   const [q, setQ] = useState('')
   const [scope, setScope] = useScope(['all', 'mine', 'team'])
+  const [pwPrompt, setPwPrompt] = useState<{
+    space: string
+    file: File
+    error: string | null
+  } | null>(null)
   const teamSpace = spaces.find((s) => s.kind === 'team')?.name ?? null
   const shown = tables?.filter((t) => inScope(scope, t.space, teamSpace) && matchesName(t.title, q))
   const file = useRef<HTMLInputElement>(null)
@@ -60,8 +74,72 @@ export default function TablesPage() {
     }
   }
 
+  const importSpreadsheet = async (space: string, f: File, password?: string) => {
+    setBusy(true)
+    setError(null)
+    const dot = f.name.lastIndexOf('.')
+    const ext = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : ''
+
+    try {
+      const needsWasm =
+        ext === 'xls' ||
+        ext === 'xlsb' ||
+        ext === 'xlsm' ||
+        ext === 'ods' ||
+        ext === 'ots' ||
+        ext === 'fods' ||
+        (ext === 'xlsx' &&
+          (password !== undefined || isCompoundHeader(await f.slice(0, 4).arrayBuffer())))
+
+      let upload: File = f
+      if (needsWasm) {
+        const [{ readOds, readXls, readXlsx }, { sheetToCsvFile }] = await Promise.all([
+          import('../../lib/office/readOffice'),
+          import('../../lib/office/sheet'),
+        ])
+        const data = await f.arrayBuffer()
+        const sheet =
+          ext === 'xls'
+            ? await readXls(data, password)
+            : ext === 'ods' || ext === 'ots' || ext === 'fods'
+              ? await readOds(data, password)
+              : await readXlsx(data, password)
+        if (sheet.rows.length === 0) {
+          throw new Error('That spreadsheet has no cells to import.')
+        }
+        upload = sheetToCsvFile(sheet, f.name)
+      }
+      setPwPrompt(null)
+      const t = await tablesApi.importFile(space, upload)
+      navigate(`/tables/${encodeURIComponent(t.space)}/${t.id}`)
+    } catch (e) {
+      const errName = e instanceof Error ? e.name : ''
+      if (errName === 'PasswordRequiredError' || errName === 'WrongPasswordError') {
+        setBusy(false)
+        setPwPrompt({
+          space,
+          file: f,
+          error: errName === 'WrongPasswordError' ? 'The password is incorrect. Try again.' : null,
+        })
+        return
+      }
+      setPwPrompt(null)
+      setError(e instanceof Error ? e.message : 'Couldn’t import that file')
+      setBusy(false)
+    }
+  }
+
   return (
     <>
+      {pwPrompt ? (
+        <OfficePasswordDialog
+          fileName={pwPrompt.file.name}
+          error={pwPrompt.error}
+          busy={busy}
+          onSubmit={(pw) => void importSpreadsheet(pwPrompt.space, pwPrompt.file, pw)}
+          onCancel={() => setPwPrompt(null)}
+        />
+      ) : null}
       <PageHeader title="Tables" menu={false}>
         {compact && (!me || busy || spaces.length === 0) ? null : compact ? (
           <MoreMenu>
@@ -99,17 +177,13 @@ export default function TablesPage() {
         <input
           ref={file}
           type="file"
-          accept=".csv,.tsv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          accept={TABLE_IMPORT_ACCEPT}
           className="hidden"
           data-testid="import-table"
           onChange={(e) => {
             const f = e.target.files?.[0]
             e.target.value = ''
-            if (f)
-              void run(
-                () => tablesApi.importFile(importInto.current, f),
-                'Couldn’t import that file',
-              )
+            if (f) void importSpreadsheet(importInto.current, f)
           }}
         />
         <NewInSpaceButton
@@ -148,7 +222,8 @@ export default function TablesPage() {
             {!list.failed && tables && tables.length === 0 ? (
               <EmptyState icon="table" title="No tables yet" testId="tables-empty">
                 Trackers and lists with spreadsheet formulas, kept in {product()} so search and your
-                AI tools can read them. Press New table, or import a .csv or Excel file.
+                AI tools can read them. Press New table, or import a CSV, Excel or OpenDocument
+                file.
               </EmptyState>
             ) : null}
             {!list.failed && tables && tables.length > 0 && shown?.length === 0 ? (

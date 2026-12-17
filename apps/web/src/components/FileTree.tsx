@@ -29,6 +29,7 @@ import { FolderPicker } from './FolderPicker'
 import { Icon } from './Icon'
 import { LoadError } from './LoadError'
 import { Menu, type MenuAnchor, MenuItem } from './Menu'
+import { OfficePasswordDialog } from './OfficePasswordDialog'
 
 const DRAG_TYPE = 'application/x-hotsauce-path'
 
@@ -65,6 +66,25 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
   const [pending, setPending] = useState<Pending>(null)
   const [menu, setMenu] = useState<{ anchor: MenuAnchor; entry: Entry | null } | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
+  const [passwordPrompt, setPasswordPrompt] = useState<{
+    fileName: string
+    error: string | null
+    busy: boolean
+    resolve: ((password: string | null) => void) | null
+  } | null>(null)
+
+  const askPassword = (fileName: string, wrongPassword: boolean): Promise<string | null> =>
+    new Promise((resolve) => {
+      setPasswordPrompt((prev) => {
+        prev?.resolve?.(null)
+        return {
+          fileName,
+          error: wrongPassword ? 'The password is incorrect. Try again.' : null,
+          busy: false,
+          resolve,
+        }
+      })
+    })
 
   // Opening a doc (from search, a link) reveals it in the tree.
   useEffect(() => {
@@ -114,7 +134,17 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
     const dir = importDir.current
     notify(files.length === 1 ? `Importing ${files[0]?.name}…` : `Importing ${files.length} files…`)
     const { importFiles } = await import('../lib/importDoc')
-    const { paths, errors, messages } = await importFiles(files, { space, dir, tree })
+    const { paths, errors, messages } = await importFiles(files, {
+      space,
+      dir,
+      tree,
+      askPassword,
+    }).finally(() => {
+      setPasswordPrompt((prev) => {
+        prev?.resolve?.(null)
+        return null
+      })
+    })
     for (const error of errors) notify(error)
     if (paths.length === 1) for (const message of messages) notify(message)
     if (paths.length > 1) notify(`Imported ${paths.length} docs.`)
@@ -360,7 +390,7 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
           type="button"
           data-testid="import-docs"
           aria-label="Import docs"
-          title="Import Markdown, Word, PowerPoint or HTML files"
+          title="Import Markdown, Word, PowerPoint, OpenDocument, RTF or HTML files"
           onClick={() => chooseImport(activePath ? dirname(activePath) : DOCS_ROOT)}
           className="flex size-8 items-center justify-center rounded-md text-ink-soft hover:bg-paper/70 hover:text-ink"
         >
@@ -502,6 +532,24 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
             </button>
           </div>
         </Dialog>
+      ) : null}
+
+      {passwordPrompt ? (
+        <OfficePasswordDialog
+          fileName={passwordPrompt.fileName}
+          error={passwordPrompt.error}
+          busy={passwordPrompt.busy}
+          onSubmit={(pw) => {
+            const resolve = passwordPrompt.resolve
+            setPasswordPrompt((prev) => (prev ? { ...prev, busy: true, resolve: null } : null))
+            resolve?.(pw)
+          }}
+          onCancel={() => {
+            const resolve = passwordPrompt.resolve
+            setPasswordPrompt(null)
+            resolve?.(null)
+          }}
+        />
       ) : null}
     </div>
   )

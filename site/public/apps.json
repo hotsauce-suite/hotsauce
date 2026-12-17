@@ -66,10 +66,10 @@
       "Full history and saved versions, powered by git",
       "Catch me up: see who changed a doc since your last visit, a two-line summary of what changed, and the changes highlighted",
       "Links between docs that survive renames and moves",
-      "Import Markdown, Word, PowerPoint and HTML files",
-      "Download any doc as Word or PDF, in your team's fonts and colours",
+      "Import Markdown, Word (.doc and .docx), PowerPoint (.ppt and .pptx), RTF, LibreOffice Writer (.odt) and HTML files — including password-protected ones",
+      "Download any doc as Word, PDF or PowerPoint slides, in your team's fonts and colours",
       "Present any doc as slides, with presenter view, speaker notes, a timer and a laser pointer, or bring in a PowerPoint deck to present",
-      "Draft a slide deck from a doc with AI, and download it as a PDF",
+      "Draft a slide deck from a doc with AI, and download it as a PDF or PowerPoint deck",
       "Live task lists dropped into a page",
       "Comments under every team doc, with @mentions that notify a teammate and wait in their For you list; long threads start with a summary",
       "Instant search across every space you can see, by your words and by what you mean"
@@ -274,7 +274,7 @@
       "Columns for text, numbers, dates, checkboxes, choices, people and links",
       "Sort and filter what you see without changing the file",
       "Copy and paste with Google Sheets and Excel",
-      "Import CSV and Excel files, and download either",
+      "Import CSV, Excel (.xlsx, .xls, .xlsb) and LibreOffice Calc (.ods) files — including password-protected ones — and download CSV or Excel",
       "Team tables and your own, kept with their full history",
       "Your AI tools can read and update them"
     ],

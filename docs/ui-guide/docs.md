@@ -64,21 +64,22 @@ There is no Trash screen for docs yet. Press {key:global.assistant} and ask “b
 4. Later, from the same menu: **Copy read-only link** or **Turn off read-only link**; once a link has ended, **Make a new read-only link**.
 5. **Copy as markdown** and **Copy as rich text** copy the text to paste elsewhere.
 
-## Download as Word or PDF
+## Download as Word, PDF or PowerPoint
 
-1. Open the doc → Share → **Download as Word** or **Download as PDF**.
-2. In the Mac app, File → Export… does the same.
+1. Open the doc → Share → **Download as Word**, **Download as PDF** or **Download as PowerPoint**.
+2. In the Mac app, File → Export… does Word and PDF.
 
 ## Present a doc as slides
 
 1. Open the doc → **Present** at the top (on a phone, **More** → **Present**).
 2. Each heading starts a slide. Press Escape to stop.
+3. Share → **Download as PowerPoint** (or {key:global.commandK} → Download slides as PowerPoint) saves an editable `.pptx` deck with your speaker notes.
 
 ## Folders
 
 1. **New folder** at the top of the sidebar, or a folder’s ⋯ → **New folder**.
 2. Rename, move or delete a folder from its ⋯, like a doc.
-3. **Import here…** on a folder’s ⋯ brings in Markdown, Word or text files from your computer. You can also drop files on the sidebar.
+3. **Import here…** on a folder’s ⋯ brings in Markdown, Word (`.docx`, `.doc`), PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF, HTML or text files from your computer — including password-protected Office files. You can also drop files on the sidebar.
 
 ## Attach a file and star a doc
 
