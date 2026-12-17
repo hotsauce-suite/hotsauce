@@ -173,6 +173,13 @@ public struct ReminderPlanner {
         return elapsed >= 0 && elapsed < Self.acceptGrace
     }
 
+    /// The meetings to remind now when reminders are still enabled; returns nothing without
+    /// marking meetings sent if the member turned reminders off while a check was in flight.
+    public mutating func due(_ meetings: [UpcomingMeeting], enabled: Bool, now: Date) -> [UpcomingMeeting] {
+        guard enabled else { return [] }
+        return due(meetings, now: now)
+    }
+
     /// The meetings to remind now; each is remembered so it isn't reminded twice.
     public mutating func due(_ meetings: [UpcomingMeeting], now: Date) -> [UpcomingMeeting] {
         let due = meetings.filter { meeting in

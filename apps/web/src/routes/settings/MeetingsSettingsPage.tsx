@@ -122,7 +122,7 @@ function MacMeetingsSettings({ bridge }: { bridge: MacSettingsBridge }) {
         {notificationsWanted && p.notifications === 'off' ? (
           <MacRow
             label="Notifications are off"
-            hint={`Turn on Allow notifications for ${product()} in System Settings, or these can’t show.`}
+            hint={`Turn on Allow notifications for ${product()} in System Settings for call-end alerts and other notifications.`}
             testId="mac-notifications-off"
           >
             <MacActionButton action="openNotificationSettings" busy={busy} onAct={act}>

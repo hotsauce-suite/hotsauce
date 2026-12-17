@@ -87,10 +87,10 @@ final class CallOffer {
         model.primaryLabel = primaryLabel
         model.secondaryLabel = secondaryLabel?.isEmpty == false ? secondaryLabel : nil
         currentTag = tag
-        let cardWidth: CGFloat = model.secondaryLabel == nil ? 340 : 384
+        let cardWidth: CGFloat = model.secondaryLabel == nil ? 340 : 404
         let cardHeight: CGFloat = model.detail == nil
-            ? (model.secondaryLabel == nil ? 64 : 78)
-            : (model.secondaryLabel == nil ? 100 : 104)
+            ? (model.secondaryLabel == nil ? 64 : 80)
+            : (model.secondaryLabel == nil ? 100 : 106)
         panel.setContentSize(NSSize(width: cardWidth + 16, height: cardHeight + 16))
         self.primaryAction = primaryAction
         self.secondaryAction = secondaryAction
@@ -140,15 +140,15 @@ private struct CallOfferView: View {
     let secondaryAction: () -> Void
     let dismiss: () -> Void
 
-    private var cardWidth: CGFloat { model.secondaryLabel == nil ? 340 : 384 }
+    private var cardWidth: CGFloat { model.secondaryLabel == nil ? 340 : 404 }
     private var cardHeight: CGFloat {
         model.detail == nil
-            ? (model.secondaryLabel == nil ? 64 : 78)
-            : (model.secondaryLabel == nil ? 100 : 104)
+            ? (model.secondaryLabel == nil ? 64 : 80)
+            : (model.secondaryLabel == nil ? 100 : 106)
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.title)
                     .font(.system(size: 13, weight: .semibold))
@@ -167,8 +167,8 @@ private struct CallOfferView: View {
                         .accessibilityIdentifier("call-offer-prep")
                 }
             }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 5) {
+            Spacer(minLength: 10)
+            VStack(alignment: .trailing, spacing: 4) {
                 Button(action: primaryAction) {
                     HStack(spacing: 7) {
                         Image(nsImage: ProductMark.menuBarImage())
@@ -193,6 +193,9 @@ private struct CallOfferView: View {
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(.white.opacity(0.68))
                             .fixedSize()
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 2)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("call-offer-secondary")

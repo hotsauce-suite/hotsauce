@@ -568,7 +568,7 @@ private struct PermissionsStep: View {
                     Divider()
                     Row(
                         title: "Notifications",
-                        detail: "For meeting reminders, and to say when a call you’re taking notes on ends.",
+                        detail: "For alerts when a call ends, daily briefings, and mentions.",
                         granted: model.notifications,
                         button: "Allow"
                     ) {

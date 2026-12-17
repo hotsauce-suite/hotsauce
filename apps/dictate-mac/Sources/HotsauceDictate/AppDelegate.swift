@@ -590,6 +590,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             self.settings.meetingReminders = on
             if on { self.reminders.requestAuthorization { _ in model.reload() } }
+            else { self.reminders.check() }
             model.reload()
         }
         model.setOfferCallNotes = { [weak self] on in

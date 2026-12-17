@@ -95,9 +95,10 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                   let meetings = try? UpcomingMeeting.decodeList(body)
             else { return }
             UserDefaults.standard.set(Date(), forKey: "status.remindersLastChecked")
-            for meeting in planner.due(meetings, now: now) {
+            for meeting in planner.due(meetings, enabled: isEnabled(), now: now) {
                 let prep = await prepLine(meeting)
                 if let prep { prepLines[meeting.id] = prep }
+                guard isEnabled() else { return }
                 notify(meeting, prep: prep)
             }
             authorizationStatus { UserDefaults.standard.set($0.rawValue, forKey: "status.notificationAuthorization") }

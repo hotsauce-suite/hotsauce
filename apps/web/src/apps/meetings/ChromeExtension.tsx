@@ -238,11 +238,11 @@ export default function ChromeExtension() {
               <Link to={MAC_APP_SETTINGS} className="text-ember-strong underline">
                 Mac app
               </Link>{' '}
-              records any call: it offers “Take notes for …?” before calendar meetings that have a
-              link, and shows “Meeting detected” with a Take notes button when any call starts,
-              Google Meet in Chrome included. On a Mac with the app, you don’t need the extension
-              for calls. Use one or the other for a call: if the Mac app is already taking notes,
-              there’s no need to press Take notes in Chrome.
+              records any call: it shows a top-right card with Join &amp; take notes (and Notes
+              only) a minute before calendar meetings, and shows “Meeting detected” with a Take
+              notes button when any call starts, Google Meet in Chrome included. On a Mac with the
+              app, you don’t need the extension for calls. Use one or the other for a call: if the
+              Mac app is already taking notes, there’s no need to press Take notes in Chrome.
             </p>
           </div>
 

@@ -285,4 +285,12 @@ import Testing
         #expect(OfferTag.shouldHide(current: "meeting abc", requested: nil))
         #expect(!OfferTag.shouldHide(current: nil, requested: "call"))
     }
+
+    @Test func disabledRemindersReturnNothingWithoutMarkingSent() {
+        var planner = ReminderPlanner()
+        let standup = meeting("standup", in: 60)
+        #expect(planner.due([standup], enabled: false, now: now).isEmpty)
+        // Turning reminders back on still delivers the meeting because it wasn't marked sent.
+        #expect(planner.due([standup], enabled: true, now: now).map(\.id) == ["standup"])
+    }
 }
