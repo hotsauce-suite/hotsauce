@@ -371,7 +371,7 @@ Design brief:
 - One orchestrated load animation (the shell "warms up": sidebar and editor fade/slide in once, ~400 ms), no scattered micro-animations.
 - Fast above all: no layout shift on load; editor mounts before the tree finishes.
 
-Test IDs (used by e2e, keep stable): `sidebar`, `space-switcher`, `file-tree`, `tree-item` (with `data-path`), `new-doc`, `new-folder`, `editor`, `editor-content`, `save-state` (with `data-state`: dirty|saving|saved|committed|conflict), `save-version`, `history-toggle`, `history-item` (with `data-oid`), `restore`, `reading-toggle`, `reading-view`, `cmdk`, `cmdk-input`, `search-result`, `conflict-banner`, `conflict-resolver`, `resolve-use-mine`, `resolve-use-theirs`, `resolve-save`, `share-menu`, `share-to-team`, `dev-signin-email`, `dev-signin-submit`, `app-rail`, `app-switch-<id>`, `app-link-<id>`, `rail-recording`, `settings-link`, `account-menu`, `account-email`, `sign-out`, `sidebar-app-name`, `cmdk-app-<id>`.
+Test IDs (used by e2e, keep stable): `sidebar`, `space-switcher`, `file-tree`, `tree-item` (with `data-path`), `new-doc`, `new-folder`, `editor`, `editor-content`, `save-state` (with `data-state`: dirty|saving|saved|committed|conflict), `save-version`, `history-toggle`, `history-item` (with `data-oid`), `restore`, `reading-toggle`, `reading-view`, `cmdk`, `cmdk-input`, `search-result`, `conflict-banner`, `conflict-resolver`, `resolve-use-mine`, `resolve-use-theirs`, `resolve-save`, `share-menu`, `share-to-team`, `dev-signin-email`, `dev-signin-submit`, `app-rail`, `app-switch-<id>`, `app-link-<id>`, `rail-live-meeting`, `rail-recording`, `settings-link`, `account-menu`, `account-email`, `sign-out`, `sidebar-app-name`, `cmdk-app-<id>`.
 
 ## 5. Testing strategy
 

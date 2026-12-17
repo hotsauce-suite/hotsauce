@@ -8,7 +8,7 @@ Hotsauce is one suite with many apps. This guide says where each thing is and wh
 
 ## Find your way around
 
-1. The left bar holds your pinned apps. Rest the pointer on one to see its name and shortcut.
+1. The left bar holds your pinned apps. Rest the pointer on one to see its name and shortcut. While a meeting is actively recording (or paused), a highlighted live meeting button stays pinned right under the logo at the top of the left bar so one click always takes you back to it.
 2. The grid button near the bottom of the left bar opens All apps. Type a few letters and press Enter to open one. **Edit pins** changes what is on the bar.
 3. Your initials or photo at the bottom of the left bar open the account menu: **Settings**, **What’s new**, help, **Take the tour**, **Keyboard shortcuts**, **Send feedback**, **Get the Mac app**, light or dark, and music.
 4. The pepper above All apps is just for company. Widen the bar (click the logo at the top) and he stands bigger and dances now and then. Turn him off in Settings → Appearance.

@@ -22,6 +22,8 @@ export interface LiveSnapshot {
   captureMode?: CaptureMode
   /** The Mac app saw the call end: the meeting stops at this time (ms), unless kept. */
   callEndsAt?: number | null
+  /** True for Dictate voice notes (`template === 'voice-note'`), not calendar/call meetings. */
+  voiceNote?: boolean
   error: string | null
 }
 

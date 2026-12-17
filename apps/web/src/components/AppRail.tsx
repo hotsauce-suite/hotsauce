@@ -12,7 +12,9 @@ import { Link, useLocation, useNavigate, useRouteLoaderData } from 'react-router
 import { feedbackEnabled } from '../api/feedback'
 import type { Health } from '../api/types'
 import { forgetForYou, useForYou } from '../apps/for-you/store'
-import { useLive } from '../apps/meetings/live/liveState'
+import { useNow } from '../apps/meetings/components/RecordingIndicator'
+import { formatClock } from '../apps/meetings/format'
+import { type LiveSnapshot, useLive } from '../apps/meetings/live/liveState'
 import { forgetRemindersHere } from '../apps/meetings/reminders'
 import {
   entryId,
@@ -101,6 +103,7 @@ export function AppRail({
   const live = useLive()
   const active = ownerOfPath(location.pathname)?.id ?? null
   const recording = live !== null && (live.state === 'recording' || live.state === 'paused')
+  const liveMeeting = recording && !live.voiceNote ? live : null
   const vertical = orientation === 'vertical'
   const wide = useRailWide() && vertical
   const pins = usePins()
@@ -175,6 +178,16 @@ export function AppRail({
         className="shell-rail flex h-full w-[var(--rail-width)] shrink-0 flex-col items-center overflow-hidden border-r border-ash bg-paper pt-3 pb-2"
       >
         <RailToggle wide={wide} />
+        {liveMeeting ? (
+          <RailLiveMeeting
+            live={liveMeeting}
+            wide={wide}
+            current={
+              location.pathname === `/meetings/live/${encodeURIComponent(liveMeeting.id)}` ||
+              location.pathname === `/meetings/live/${liveMeeting.id}`
+            }
+          />
+        ) : null}
         <RailApps>
           {apps}
           {unpinned ? (
@@ -336,6 +349,73 @@ function RailToggle({ wide }: { wide: boolean }) {
           </span>
         ) : null}
       </button>
+      {tip.node}
+    </>
+  )
+}
+
+/**
+ * Pinned at the top of the desktop rail whenever a meeting is recording or paused, so one click
+ * always jumps straight back to the live meeting without interfering with the Meetings app icon.
+ */
+function RailLiveMeeting({
+  live,
+  wide,
+  current,
+}: {
+  live: LiveSnapshot
+  wide: boolean
+  current: boolean
+}) {
+  const now = useNow()
+  const elapsed = formatClock(now - Date.parse(live.startedAt))
+  const title = live.title.trim() || 'Live meeting'
+  const active = live.state === 'recording'
+  const status = active ? 'Recording' : 'Paused'
+  const href = `/meetings/live/${encodeURIComponent(live.id)}`
+  const tip = useRailTip({
+    title: `Return to ${title}`,
+    about: `${status} · ${elapsed}`,
+  })
+  const dot = <span aria-hidden="true" className={`rec-dot ${active ? 'rec-dot-live' : ''}`} />
+  const tone = current
+    ? 'border-ember/55 bg-ember/15 text-ember-strong'
+    : 'border-ember/35 bg-ember-wash text-ember-strong hover:bg-ember/15'
+  const shape = wide
+    ? 'w-[calc(100%-1rem)] items-center gap-2 px-2.5 py-2 text-left'
+    : 'w-13.5 flex-col items-center justify-center gap-0.5 py-1.5'
+
+  return (
+    <>
+      <Link
+        to={href}
+        data-testid="rail-live-meeting"
+        data-state={live.state}
+        aria-current={current ? 'page' : undefined}
+        aria-label={`Return to ${title} (${status}, ${elapsed})`}
+        {...tip.handlers}
+        className={`mb-2 flex shrink-0 rounded-lg border focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none ${shape} ${tone}`}
+      >
+        {wide ? (
+          <>
+            {dot}
+            <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{title}</span>
+            <span className="shrink-0 font-mono text-xs tabular-nums text-ember-strong">
+              {elapsed}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="flex items-center gap-1.5">
+              {dot}
+              <Icon name="mic" className="size-4" />
+            </span>
+            <span className="font-mono text-[0.625rem] leading-tight font-medium tabular-nums">
+              {elapsed}
+            </span>
+          </>
+        )}
+      </Link>
       {tip.node}
     </>
   )
