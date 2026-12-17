@@ -16,7 +16,7 @@ export const GUIDE_FILES: GuideFileData[] = [
     sections: [
       {
         heading: 'Find your way around',
-        body: '1. The left bar holds your pinned apps. Rest the pointer on one to see its name and shortcut.\n2. The grid button near the bottom of the left bar opens All apps. Type a few letters and press Enter to open one. **Edit pins** changes what is on the bar.\n3. Your initials or photo at the bottom of the left bar open the account menu: **Settings**, **What’s new**, help, **Take the tour**, **Keyboard shortcuts**, **Send feedback**, **Get the Mac app**, light or dark, and music.\n4. The pepper above All apps is just for company. Widen the bar (click the logo at the top) and he stands bigger and dances now and then. Turn him off in Settings → Appearance.\n5. On a phone, the bar at the bottom holds a few apps and Apps opens the rest. At the top of each page, **More** (the three dots) holds what a computer shows in the top bar, such as Share, Download, History and Delete.',
+        body: '1. The left bar holds your pinned apps. Rest the pointer on one to see its name and shortcut. While a meeting is actively recording (or paused), a highlighted live meeting button stays pinned right under the logo at the top of the left bar so one click always takes you back to it.\n2. The grid button near the bottom of the left bar opens All apps. Type a few letters and press Enter to open one. **Edit pins** changes what is on the bar.\n3. Your initials or photo at the bottom of the left bar open the account menu: **Settings**, **What’s new**, help, **Take the tour**, **Keyboard shortcuts**, **Send feedback**, **Get the Mac app**, light or dark, and music.\n4. The pepper above All apps is just for company. Widen the bar (click the logo at the top) and he stands bigger and dances now and then. Turn him off in Settings → Appearance.\n5. On a phone, the bar at the bottom holds a few apps and Apps opens the rest. At the top of each page, **More** (the three dots) holds what a computer shows in the top bar, such as Share, Download, History and Delete.',
       },
       {
         heading: 'Search and jump anywhere',
@@ -192,7 +192,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Start a meeting note',
-        body: '1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).\n2. Pick a template, then Start recording. Type your own notes beside the transcript.\n3. Press Stop when the call ends. The written notes appear about a minute later.\n4. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app offers Take notes when a call starts.',
+        body: '1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).\n2. Pick a template, then Start recording. Type your own notes beside the transcript.\n3. If you switch to another app or meeting while recording, a highlighted live meeting button stays pinned at the top of the left bar (and a banner runs across the top of the screen) so one click takes you straight back to the active recording.\n4. Press Stop when the call ends. The written notes appear about a minute later.\n5. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app offers Take notes when a call starts.',
       },
       {
         heading: 'Watch the live transcript',
