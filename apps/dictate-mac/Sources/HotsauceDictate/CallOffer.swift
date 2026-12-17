@@ -2,25 +2,32 @@ import AppKit
 import DictateCore
 import SwiftUI
 
-/// "Meeting detected" (docs/PLAN-granola-calls.md): a small card at the top right of the screen
-/// when a call starts, with one button. Take notes opens the meeting, which starts listening to
-/// the mic and the Mac's sound at once. It never takes focus from the call, and it leaves by
-/// itself after a while or when the call ends. Nothing records until the button is pressed.
+/// Floating dark card at the top right of the screen (docs/PLAN-granola-calls.md): shown both
+/// proactively a minute before a calendar meeting ("Join & take notes" + subtle "Notes only") and
+/// retroactively when a call starts ("Meeting detected · Take notes"). Never takes focus from the
+/// active app, and leaves by itself after a while or when dismissed/replaced. Nothing records until
+/// a button is pressed.
 @MainActor
 final class CallOffer {
     final class Model: ObservableObject {
         @Published var title = "Meeting detected"
-        @Published var app = ""
-        /// The meeting's prep in one line, when the reminder had one (PLAN-meeting-prep R11).
+        @Published var subtitle = ""
+        /// The meeting's prep in one line, when available (PLAN-meeting-prep R11).
         @Published var detail: String?
+        @Published var primaryLabel = "Take notes"
+        @Published var secondaryLabel: String?
     }
 
     private let model = Model()
     private let panel: NSPanel
     private var hideWork: DispatchWorkItem?
-    private var takeNotes: () -> Void = {}
-    /// How long the card stays when nobody touches it.
-    static let showFor: TimeInterval = 90
+    private var currentTag: String?
+    private var primaryAction: () -> Void = {}
+    private var secondaryAction: (() -> Void)?
+    /// How long an active-call card stays when nobody touches it.
+    nonisolated static let showFor: TimeInterval = 90
+    /// How long a proactive 1-minute-before reminder card stays (covers start time + grace).
+    nonisolated static let reminderShowFor: TimeInterval = 180
 
     /// Whether the card is on screen (for the probe and tests).
     var isShowing: Bool { panel.isVisible }
@@ -43,10 +50,15 @@ final class CallOffer {
         panel.isMovableByWindowBackground = false
         let view = CallOfferView(
             model: model,
-            takeNotes: { [weak self] in
+            primaryAction: { [weak self] in
                 guard let self else { return }
-                // hide() clears the action, so keep it first.
-                let action = self.takeNotes
+                // hide() clears the actions, so keep it first.
+                let action = self.primaryAction
+                self.hide()
+                action()
+            },
+            secondaryAction: { [weak self] in
+                guard let self, let action = self.secondaryAction else { return }
                 self.hide()
                 action()
             },
@@ -55,26 +67,48 @@ final class CallOffer {
         panel.contentView = FirstClickHostingView(rootView: view)
     }
 
-    /// Shows the card for a call in `app`, with the meeting's prep line under it when there is
-    /// one; `takeNotes` runs when its button is pressed.
-    func show(title: String, app: String, detail: String? = nil, takeNotes: @escaping () -> Void) {
+    /// Shows (or updates in place) the floating card at top right, with optional prep detail and
+    /// subtle secondary action.
+    func show(
+        title: String,
+        subtitle: String,
+        detail: String? = nil,
+        primaryLabel: String = "Take notes",
+        secondaryLabel: String? = nil,
+        showFor duration: TimeInterval = CallOffer.showFor,
+        tag: String? = nil,
+        primaryAction: @escaping () -> Void,
+        secondaryAction: (() -> Void)? = nil
+    ) {
         hideWork?.cancel()
         model.title = title
-        model.app = app
+        model.subtitle = subtitle
         model.detail = detail?.isEmpty == false ? detail : nil
-        panel.setContentSize(NSSize(width: 356, height: model.detail == nil ? 80 : 116))
-        self.takeNotes = takeNotes
+        model.primaryLabel = primaryLabel
+        model.secondaryLabel = secondaryLabel?.isEmpty == false ? secondaryLabel : nil
+        currentTag = tag
+        let cardWidth: CGFloat = model.secondaryLabel == nil ? 340 : 384
+        let cardHeight: CGFloat = model.detail == nil
+            ? (model.secondaryLabel == nil ? 64 : 78)
+            : (model.secondaryLabel == nil ? 100 : 104)
+        panel.setContentSize(NSSize(width: cardWidth + 16, height: cardHeight + 16))
+        self.primaryAction = primaryAction
+        self.secondaryAction = secondaryAction
         position()
         panel.orderFrontRegardless()
         let work = DispatchWorkItem { [weak self] in self?.hide() }
         hideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.showFor, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
     }
 
-    func hide() {
+    /// Hides the card unconditionally (`tag == nil`) or only when it carries `tag`.
+    func hide(ifTag tag: String? = nil) {
+        if let tag, !OfferTag.shouldHide(current: currentTag, requested: tag) { return }
         hideWork?.cancel()
         hideWork = nil
-        takeNotes = {}
+        currentTag = nil
+        primaryAction = {}
+        secondaryAction = nil
         panel.orderOut(nil)
     }
 
@@ -102,8 +136,16 @@ private final class FirstClickHostingView<Content: View>: NSHostingView<Content>
 
 private struct CallOfferView: View {
     @ObservedObject var model: CallOffer.Model
-    let takeNotes: () -> Void
+    let primaryAction: () -> Void
+    let secondaryAction: () -> Void
     let dismiss: () -> Void
+
+    private var cardWidth: CGFloat { model.secondaryLabel == nil ? 340 : 384 }
+    private var cardHeight: CGFloat {
+        model.detail == nil
+            ? (model.secondaryLabel == nil ? 64 : 78)
+            : (model.secondaryLabel == nil ? 100 : 104)
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -112,7 +154,7 @@ private struct CallOfferView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                Text(model.app)
+                Text(model.subtitle)
                     .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(1)
@@ -126,25 +168,40 @@ private struct CallOfferView: View {
                 }
             }
             Spacer(minLength: 4)
-            Button(action: takeNotes) {
-                HStack(spacing: 7) {
-                    Image(nsImage: ProductMark.menuBarImage())
-                        .renderingMode(.template)
-                        .resizable()
-                        .frame(width: 13, height: 15)
-                    Text("Take notes").font(.system(size: 13, weight: .semibold))
+            VStack(alignment: .trailing, spacing: 5) {
+                Button(action: primaryAction) {
+                    HStack(spacing: 7) {
+                        Image(nsImage: ProductMark.menuBarImage())
+                            .renderingMode(.template)
+                            .resizable()
+                            .frame(width: 13, height: 15)
+                        Text(model.primaryLabel)
+                            .font(.system(size: 13, weight: .semibold))
+                            .fixedSize()
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(Color(red: 0.78, green: 0.24, blue: 0.10)))
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: 9).fill(Color(red: 0.78, green: 0.24, blue: 0.10)))
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("call-offer-take-notes")
+
+                if let secondary = model.secondaryLabel {
+                    Button(action: secondaryAction) {
+                        Text(secondary)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.68))
+                            .fixedSize()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("call-offer-secondary")
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("call-offer-take-notes")
         }
         .padding(.leading, 16)
         .padding(.trailing, 12)
-        .frame(width: 340, height: model.detail == nil ? 64 : 100)
+        .frame(width: cardWidth, height: cardHeight)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color(red: 0.16, green: 0.13, blue: 0.11).opacity(0.96)))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.08)))
         .overlay(alignment: .topLeading) {

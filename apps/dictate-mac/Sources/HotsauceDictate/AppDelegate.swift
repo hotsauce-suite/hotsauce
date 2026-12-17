@@ -29,7 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var suite = SuiteWindow(server: suiteServer)
     /// Background music in the menus (docs/PLAN-background-music.md M9).
     lazy var musicMenu = MusicMenu(suite: { [unowned self] in self.suite })
-    private lazy var reminders = Reminders(suite: suite) { [weak self] in self?.settings.meetingReminders ?? false }
+    /// Shared top-right floating card for proactive meeting reminders and active-call offers.
+    private let callOffer = CallOffer()
+    private lazy var reminders = Reminders(suite: suite, offer: callOffer) { [weak self] in self?.settings.meetingReminders ?? false }
     /// The suite's own notifications, shown by the app (docs/PLAN-mac-notifications.md).
     private lazy var serverNotices = ServerNoticesPoller(suite: suite) { [weak self] in self?.settings.meetingReminders ?? false }
     /// Needs you's count on the Dock and menu bar, and its items in the menu (docs/PLAN-needs-you.md R8).
@@ -255,7 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         serverNotices.start()
         needsYou.start()
         if #available(macOS 14.2, *) {
-            let detector = CallDetector(suite: suite, reminders: reminders) { [weak self] in self?.settings.offerCallNotes ?? false }
+            let detector = CallDetector(suite: suite, reminders: reminders, offer: callOffer) { [weak self] in self?.settings.offerCallNotes ?? false }
             detector.start()
             callDetector = detector
         }
