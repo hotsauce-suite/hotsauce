@@ -233,4 +233,74 @@ import Testing
         #expect(meeting("abc_123", in: 0).startPath == "/meetings/start?event=abc_123&via=mac-reminder")
         #expect(meeting("a&b=c#d/e", in: 0).startPath == "/meetings/start?event=a%26b%3Dc%23d%2Fe&via=mac-reminder")
     }
+
+    @Test func displayTitleFallsBackWhenBlank() {
+        #expect(UpcomingMeeting(id: "1", title: "  Standup  ", start: now, attendees: []).displayTitle == "Standup")
+        #expect(UpcomingMeeting(id: "2", title: "   \n ", start: now, attendees: []).displayTitle == "Upcoming meeting")
+    }
+
+    @Test func callServiceNameMatchesKnownHostsStrictly() {
+        func service(_ link: String?) -> String? {
+            UpcomingMeeting(id: "1", title: "T", start: now, attendees: [], meetLink: link).callServiceName
+        }
+        #expect(service("https://meet.google.com/abc-defg-hij") == "Google Meet")
+        #expect(service("https://us05web.zoom.us/j/123456") == "Zoom")
+        #expect(service("https://zoom.us/j/123456") == "Zoom")
+        #expect(service("https://teams.microsoft.com/l/meetup-join/1") == "Microsoft Teams")
+        #expect(service("https://teams.live.com/meet/123") == "Microsoft Teams")
+        #expect(service("https://acme.webex.com/meet/alex") == "Webex")
+        #expect(service("https://whereby.com/room") == "Whereby")
+        #expect(service("https://evil-zoom.us/j/1") == nil)
+        #expect(service("https://meet.google.com.evil.example/abc") == nil)
+        #expect(service("zoommtg://zoom.us/join?confno=1") == nil)
+        #expect(service(nil) == nil)
+    }
+
+    @Test func reminderSubtitleIncludesKnownService() {
+        let meet = UpcomingMeeting(id: "1", title: "T", start: now, attendees: [], meetLink: "https://meet.google.com/abc")
+        let custom = UpcomingMeeting(id: "2", title: "T", start: now, attendees: [], meetLink: "https://call.example.com/1")
+        let none = UpcomingMeeting(id: "3", title: "T", start: now, attendees: [.init(email: "a@b.com")])
+        #expect(meet.reminderSubtitle == "Starts in 1 min · Google Meet")
+        #expect(custom.reminderSubtitle == "Starts in 1 min")
+        #expect(none.reminderSubtitle == "Starts in 1 min")
+    }
+
+    @Test func acceptedMeetingSuppressesImmediateCallOffer() {
+        var planner = ReminderPlanner()
+        let standup = meeting("standup", in: 60)
+        _ = planner.due([standup], now: now)
+        #expect(!planner.wasRecentlyAccepted(standup, at: now))
+        planner.markAccepted(standup, at: now)
+        #expect(planner.wasRecentlyAccepted(standup, at: now.addingTimeInterval(30)))
+        #expect(planner.wasRecentlyAccepted(standup, at: now.addingTimeInterval(89)))
+        #expect(!planner.wasRecentlyAccepted(standup, at: now.addingTimeInterval(91)))
+        // A different meeting is unaffected.
+        #expect(!planner.wasRecentlyAccepted(meeting("other", in: 60), at: now.addingTimeInterval(10)))
+    }
+
+    @Test func offerTagMatchingOnlyHidesMatchingOrUnconditional() {
+        #expect(OfferTag.shouldHide(current: "meeting abc", requested: "meeting abc"))
+        #expect(!OfferTag.shouldHide(current: "meeting abc", requested: "call"))
+        #expect(!OfferTag.shouldHide(current: "call", requested: "meeting abc"))
+        #expect(OfferTag.shouldHide(current: "meeting abc", requested: nil))
+        #expect(!OfferTag.shouldHide(current: nil, requested: "call"))
+    }
+
+    @Test func disabledRemindersReturnNothingWithoutMarkingSent() {
+        var planner = ReminderPlanner()
+        let standup = meeting("standup", in: 60)
+        #expect(planner.due([standup], enabled: false, now: now).isEmpty)
+        // Turning reminders back on still delivers the meeting because it wasn't marked sent.
+        #expect(planner.due([standup], enabled: true, now: now).map(\.id) == ["standup"])
+    }
+
+    @Test func withdrawnMeetingPreventsStalePendingReminder() {
+        var planner = ReminderPlanner()
+        let standup = meeting("standup", in: 60)
+        _ = planner.due([standup], now: now)
+        #expect(!planner.wasWithdrawn(standup))
+        planner.markWithdrawn(standup)
+        #expect(planner.wasWithdrawn(standup))
+        #expect(!planner.wasWithdrawn(meeting("other", in: 60)))
+    }
 }

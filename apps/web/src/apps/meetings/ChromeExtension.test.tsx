@@ -76,6 +76,6 @@ describe('Chrome extension page', () => {
     renderApp('/meetings/extension')
     expect(await screen.findByTestId('extension-how')).toHaveTextContent('Start recording')
     expect(screen.getByTestId('extension-trouble')).toHaveTextContent('Chrome asked what to share')
-    expect(screen.getByTestId('extension-mac')).toHaveTextContent('Take notes for')
+    expect(screen.getByTestId('extension-mac')).toHaveTextContent('Join & take notes')
   })
 })

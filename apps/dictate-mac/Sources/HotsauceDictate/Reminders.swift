@@ -2,34 +2,35 @@ import AppKit
 import DictateCore
 import UserNotifications
 
-/// Native meeting reminders: every 30 seconds, the member's upcoming meetings from the suite's
-/// calendar API (asked through the signed-in page, so no other credential is needed), and a
-/// notification a minute before each one with attendees or a call link. Clicking it opens the
-/// call link (when there is one) and starts taking notes for that meeting in the app's window;
-/// "Just take notes" does only the second.
+/// Proactive meeting reminders: every 30 seconds, the member's upcoming meetings from the suite's
+/// calendar API (asked through the signed-in page, so no other credential is needed), shown on the
+/// shared floating top-right `CallOffer` card a minute before each meeting with attendees or a call
+/// link. When there is a call link, "Join & take notes" starts recording and opens the link in the
+/// browser/call app while "Notes only" starts recording only. Also acts as the app's
+/// `UNUserNotificationCenterDelegate` for update alerts, server notices, and call-end alerts.
 @MainActor
 final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     private let suite: SuiteWindow
+    private let offer: CallOffer
     private let isEnabled: () -> Bool
     private var planner = ReminderPlanner()
     private var timer: Timer?
     private var running = false
+    /// Tag of the proactive reminder card currently presented, if any.
+    private var shownTag: String?
     /// Keeps App Nap from stretching the 30 s check past the 90 s lead while no window is seen.
     private var activity: NSObjectProtocol?
     private static let tick: TimeInterval = 30
     /// Each reminded meeting's prep line, by meeting id, for the call card (PLAN-meeting-prep R11).
     private var prepLines: [String: String] = [:]
 
-    init(suite: SuiteWindow, isEnabled: @escaping () -> Bool) {
+    init(suite: SuiteWindow, offer: CallOffer, isEnabled: @escaping () -> Bool) {
         self.suite = suite
+        self.offer = offer
         self.isEnabled = isEnabled
         super.init()
     }
 
-    nonisolated private static let withLink = "meeting-with-link"
-    nonisolated private static let withoutLink = "meeting"
-    nonisolated private static let joinAction = "join"
-    nonisolated private static let notesAction = "notes"
     nonisolated private static let updateCategory = "app-update"
     nonisolated private static let updateAction = "update"
     /// "Restart to update" on the update notification (docs/PLAN-mac-self-update.md U10).
@@ -39,11 +40,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     func start() {
         UNUserNotificationCenter.current().delegate = self
-        let join = UNNotificationAction(identifier: Self.joinAction, title: "Join and take notes", options: [.foreground])
-        let notes = UNNotificationAction(identifier: Self.notesAction, title: "Just take notes", options: [.foreground])
         UNUserNotificationCenter.current().setNotificationCategories([
-            UNNotificationCategory(identifier: Self.withLink, actions: [join, notes], intentIdentifiers: []),
-            UNNotificationCategory(identifier: Self.withoutLink, actions: [notes], intentIdentifiers: []),
             UNNotificationCategory(
                 identifier: Self.updateCategory,
                 actions: [UNNotificationAction(identifier: Self.updateAction, title: "Restart to update", options: [])],
@@ -77,7 +74,14 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     func check() {
         updateActivity()
-        guard isEnabled(), !running else { return }
+        guard isEnabled() else {
+            if let tag = shownTag {
+                offer.hide(ifTag: tag)
+                shownTag = nil
+            }
+            return
+        }
+        guard !running else { return }
         running = true
         Task { @MainActor in
             defer { running = false }
@@ -91,9 +95,11 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                   let meetings = try? UpcomingMeeting.decodeList(body)
             else { return }
             UserDefaults.standard.set(Date(), forKey: "status.remindersLastChecked")
-            for meeting in planner.due(meetings, now: now) {
+            for meeting in planner.due(meetings, enabled: isEnabled(), now: now) {
                 let prep = await prepLine(meeting)
                 if let prep { prepLines[meeting.id] = prep }
+                guard isEnabled() else { return }
+                guard !planner.wasWithdrawn(meeting) else { continue }
                 notify(meeting, prep: prep)
             }
             authorizationStatus { UserDefaults.standard.set($0.rawValue, forKey: "status.notificationAuthorization") }
@@ -103,6 +109,12 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// The meeting a call starting now belongs to, when it was reminded (CallDetector).
     func remindedMeeting(at now: Date) -> UpcomingMeeting? {
         planner.remindedMeeting(at: now)
+    }
+
+    /// Whether the member just accepted the proactive card for `meeting`, so call detection skips
+    /// popping a duplicate offer while the browser opens and recording finishes starting.
+    func wasRecentlyAccepted(_ meeting: UpcomingMeeting, at now: Date) -> Bool {
+        planner.wasRecentlyAccepted(meeting, at: now)
     }
 
     /// The meeting's prep in one line, when the suite has something to say; asked once per
@@ -125,9 +137,12 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         prepLines[meeting.id]
     }
 
-    /// Takes a meeting's reminder out of Notification Center: the call offer replaces it.
+    /// Hides a meeting's proactive reminder card when call detection takes over or recording is running.
     func withdraw(_ meeting: UpcomingMeeting) {
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.identifier(meeting)])
+        planner.markWithdrawn(meeting)
+        let tag = Self.identifier(meeting)
+        if shownTag == tag { shownTag = nil }
+        offer.hide(ifTag: tag)
     }
 
     private static func identifier(_ meeting: UpcomingMeeting) -> String {
@@ -144,24 +159,59 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func notify(_ meeting: UpcomingMeeting, prep: String?) {
-        let content = UNMutableNotificationContent()
-        content.title = "Take notes for “\(meeting.title)”?"
-        content.sound = .default
+        let tag = Self.identifier(meeting)
+        shownTag = tag
+        UserDefaults.standard.set(
+            "shown \(meeting.id) at \(ISO8601DateFormatter().string(from: Date()))",
+            forKey: "status.remindersLastPosted"
+        )
         if let join = meeting.joinURL {
-            content.body = meeting.reminderBody(prep: prep)
-            content.categoryIdentifier = Self.withLink
-            content.userInfo = ["path": meeting.startPath, "join": join.absoluteString]
+            offer.show(
+                title: meeting.displayTitle,
+                subtitle: meeting.reminderSubtitle,
+                detail: prep,
+                primaryLabel: "Join & take notes",
+                secondaryLabel: "Notes only",
+                showFor: CallOffer.reminderShowFor,
+                tag: tag,
+                primaryAction: { [weak self] in
+                    guard let self else { return }
+                    self.planner.markAccepted(meeting, at: Date())
+                    if self.shownTag == tag { self.shownTag = nil }
+                    self.openNotes(path: meeting.startPath, join: join)
+                },
+                secondaryAction: { [weak self] in
+                    guard let self else { return }
+                    self.planner.markAccepted(meeting, at: Date())
+                    if self.shownTag == tag { self.shownTag = nil }
+                    self.openNotes(path: meeting.startPath, join: nil)
+                }
+            )
         } else {
-            content.body = meeting.reminderBody(prep: prep)
-            content.categoryIdentifier = Self.withoutLink
-            content.userInfo = ["path": meeting.startPath]
+            offer.show(
+                title: meeting.displayTitle,
+                subtitle: meeting.reminderSubtitle,
+                detail: prep,
+                primaryLabel: "Take notes",
+                secondaryLabel: nil,
+                showFor: CallOffer.reminderShowFor,
+                tag: tag,
+                primaryAction: { [weak self] in
+                    guard let self else { return }
+                    self.planner.markAccepted(meeting, at: Date())
+                    if self.shownTag == tag { self.shownTag = nil }
+                    self.openNotes(path: meeting.startPath, join: nil)
+                }
+            )
         }
-        let request = UNNotificationRequest(identifier: Self.identifier(meeting), content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request) { error in
-            let outcome = error.map { "failed: \($0.localizedDescription)" } ?? "posted"
-            DispatchQueue.main.async {
-                UserDefaults.standard.set("\(outcome) \(meeting.id) at \(ISO8601DateFormatter().string(from: Date()))", forKey: "status.remindersLastPosted")
-            }
+    }
+
+    private func openNotes(path: String, join: URL?) {
+        suite.show()
+        suite.open(path: path)
+        // The call opens last, so its window (browser, Zoom, Teams) ends up in front.
+        if let join {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSWorkspace.shared.open(join) }
         }
     }
 
@@ -195,14 +245,11 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         }
         let info = response.notification.request.content.userInfo
         let path = info["path"] as? String
-        // A click on the notice itself joins too; "Just take notes" doesn't.
-        let joins = response.actionIdentifier != Self.notesAction
-        let join = joins ? (info["join"] as? String).flatMap(URL.init(string:)) : nil
+        let join = (info["join"] as? String).flatMap(URL.init(string:))
         DispatchQueue.main.async { [weak self] in
             guard let self else { return completionHandler() }
             self.suite.show()
             if let path { self.suite.open(path: path) }
-            // The call opens last, so its window (browser, Zoom, Teams) ends up in front.
             if let join {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSWorkspace.shared.open(join) }
             }

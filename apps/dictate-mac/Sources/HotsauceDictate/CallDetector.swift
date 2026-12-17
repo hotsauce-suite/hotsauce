@@ -13,21 +13,24 @@ import UserNotifications
 final class CallDetector {
     private let suite: SuiteWindow
     private let reminders: Reminders
+    private let offer: CallOffer
     private let isEnabled: () -> Bool
     private var watch = CallWatch()
     /// The app on the current call, for the decision log: when a call ends no app holds the mic.
     private var callApp: String?
     private var timer: Timer?
-    private let offer = CallOffer()
+    /// Tag identifying cards shown by call detection, so hiding never clears a proactive reminder card.
+    private static let offerTag = "call"
     /// Serial background queue for Core Audio and Accessibility IPC so slow browsers never stall UI.
     private let probeQueue = DispatchQueue(label: "dev.hotsauce.dictate.calls", qos: .utility)
     private var probing = false
     /// Every second, so a call is offered about as soon as it takes the mic.
     private static let tick: TimeInterval = 1
 
-    init(suite: SuiteWindow, reminders: Reminders, isEnabled: @escaping () -> Bool) {
+    init(suite: SuiteWindow, reminders: Reminders, offer: CallOffer, isEnabled: @escaping () -> Bool) {
         self.suite = suite
         self.reminders = reminders
+        self.offer = offer
         self.isEnabled = isEnabled
     }
 
@@ -41,7 +44,7 @@ final class CallDetector {
     func check() {
         guard isEnabled() else {
             watch = CallWatch()
-            offer.hide()
+            withdrawOffer()
             return
         }
         guard !probing else { return }
@@ -62,19 +65,25 @@ final class CallDetector {
     private func apply(_ call: (name: String, sure: Bool)?) {
         guard isEnabled() else {
             watch = CallWatch()
-            offer.hide()
+            withdrawOffer()
             return
         }
-        let action = watch.update(micApp: call?.name, recording: suite.recordingMeetingSession, now: Date(), sure: call?.sure ?? false)
+        let now = Date()
+        let action = watch.update(micApp: call?.name, recording: suite.recordingMeetingSession, now: now, sure: call?.sure ?? false)
         switch action {
         case .offerNotes(let name):
             callApp = name
-            if let meeting = reminders.remindedMeeting(at: Date()) {
-                // The calendar reminder for this meeting goes; one offer, named for the meeting.
-                reminders.withdraw(meeting)
+            if let meeting = reminders.remindedMeeting(at: now) {
+                if reminders.wasRecentlyAccepted(meeting, at: now) {
+                    reminders.withdraw(meeting)
+                    record(name, "not offered: reminder already accepted for “\(meeting.title)”")
+                    return
+                }
+                // Replace the proactive reminder card in place with the active-call offer.
                 record(name, "offered for “\(meeting.title)”")
-                offerNotes(title: meeting.title, app: name, detail: reminders.prepLine(for: meeting),
+                offerNotes(title: meeting.displayTitle, app: name, detail: reminders.prepLine(for: meeting),
                            path: meeting.callStartPath(app: name))
+                reminders.withdraw(meeting)
             } else {
                 record(name, "offered")
                 offerNotes(title: "Meeting detected", app: name, path: MicApps.startPath(app: name))
@@ -92,7 +101,7 @@ final class CallDetector {
         case .skipped(let name, .recording):
             callApp = name
             // Already taking notes: the meeting's reminder has nothing left to offer.
-            if let meeting = reminders.remindedMeeting(at: Date()) { reminders.withdraw(meeting) }
+            if let meeting = reminders.remindedMeeting(at: now) { reminders.withdraw(meeting) }
             record(name, "not offered: a meeting was already recording")
         case .skipped(let name, .cooldown):
             callApp = name
@@ -114,7 +123,7 @@ final class CallDetector {
     /// "Meeting detected" with one button, like Granola's (docs/PLAN-granola-calls.md): Take notes
     /// opens the meeting, which starts listening to the mic and the Mac's sound at once.
     private func offerNotes(title: String, app: String, detail: String? = nil, path: String) {
-        offer.show(title: title, app: app, detail: detail) { [weak self] in
+        offer.show(title: title, subtitle: app, detail: detail, tag: Self.offerTag) { [weak self] in
             guard let self else { return }
             self.record(app, "take notes pressed")
             self.suite.show()
@@ -124,7 +133,7 @@ final class CallDetector {
 
     /// An offer left up after its call ended would start listening later.
     private func withdrawOffer() {
-        offer.hide()
+        offer.hide(ifTag: Self.offerTag)
     }
 
     /// Shown through the meeting reminders' notification delegate, which opens `path` on click.

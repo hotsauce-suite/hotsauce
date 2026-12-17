@@ -430,7 +430,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     id: 'mac-reminders',
     title: 'Meeting reminders',
     ...MEETINGS_MAC,
-    summary: 'A notification a minute before each meeting with other people.',
+    summary:
+      'A card at the top of the screen a minute before each meeting, with one click to join and take notes.',
     words: ['reminder', 'notification', 'calendar', 'before meeting'],
   },
   {

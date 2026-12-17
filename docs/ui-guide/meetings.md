@@ -18,7 +18,7 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 2. Pick a template, then Start recording. Type your own notes beside the transcript.
 3. If you switch to another app or meeting while recording, a highlighted live meeting button stays pinned at the top of the left bar (and a banner runs across the top of the screen) so one click takes you straight back to the active recording.
 4. Press Stop when the call ends. The written notes appear about a minute later.
-5. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app offers Take notes when a call starts.
+5. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app shows a top-right card a minute before calendar meetings (**Join & take notes** or **Notes only**) and offers Take notes when any call starts.
 
 ## Watch the live transcript
 

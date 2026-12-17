@@ -192,7 +192,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Start a meeting note',
-        body: '1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).\n2. Pick a template, then Start recording. Type your own notes beside the transcript.\n3. If you switch to another app or meeting while recording, a highlighted live meeting button stays pinned at the top of the left bar (and a banner runs across the top of the screen) so one click takes you straight back to the active recording.\n4. Press Stop when the call ends. The written notes appear about a minute later.\n5. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app offers Take notes when a call starts.',
+        body: '1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).\n2. Pick a template, then Start recording. Type your own notes beside the transcript.\n3. If you switch to another app or meeting while recording, a highlighted live meeting button stays pinned at the top of the left bar (and a banner runs across the top of the screen) so one click takes you straight back to the active recording.\n4. Press Stop when the call ends. The written notes appear about a minute later.\n5. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app shows a top-right card a minute before calendar meetings (**Join & take notes** or **Notes only**) and offers Take notes when any call starts.',
       },
       {
         heading: 'Watch the live transcript',
@@ -950,7 +950,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Take notes on any call',
-        body: 'When a call starts in Zoom, Teams, Slack, Meet or anything else, a Meeting detected card offers Take notes. It records the whole Mac’s audio.',
+        body: 'About a minute before a calendar meeting, a top-right card offers **Join & take notes** (opening the Google Meet, Zoom or Teams link and starting notes in one click) and **Notes only** (or **Take notes** when there is no link). When any call starts in Zoom, Teams, Slack, Meet or anything else, a Meeting detected card offers Take notes. It records the whole Mac’s audio.',
       },
       {
         heading: 'Move a meeting note into a folder',

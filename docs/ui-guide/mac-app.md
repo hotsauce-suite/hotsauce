@@ -39,7 +39,7 @@ To say a few points and get a finished message in your own voice, pick Mode → 
 
 ## Take notes on any call
 
-When a call starts in Zoom, Teams, Slack, Meet or anything else, a Meeting detected card offers Take notes. It records the whole Mac’s audio.
+About a minute before a calendar meeting, a top-right card offers **Join & take notes** (opening the Google Meet, Zoom or Teams link and starting notes in one click) and **Notes only** (or **Take notes** when there is no link). When any call starts in Zoom, Teams, Slack, Meet or anything else, a Meeting detected card offers Take notes. It records the whole Mac’s audio.
 
 ## Move a meeting note into a folder
 
