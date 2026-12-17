@@ -61,4 +61,31 @@ describe('extractText', () => {
       status: 'failed',
     })
   })
+
+  it('extracts searchable text from RTF and OpenDocument spreadsheets and handles corrupt files safely', async () => {
+    const rtf = await tempFile(
+      'memo.rtf',
+      '{\\rtf1\\ansi\\pard\\outlinelevel0 Launch Memo\\par\\pard Ship {\\b everywhere}.\\par}',
+    )
+    expect(await extractText(rtf.file, 'memo.rtf', 'application/rtf', rtf.size)).toEqual({
+      status: 'extracted',
+      text: 'Launch Memo\n\nShip everywhere.',
+    })
+
+    const fods = await tempFile(
+      'budget.fods',
+      '<?xml version="1.0" encoding="UTF-8"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2" office:mimetype="application/vnd.oasis.opendocument.spreadsheet"><office:body><office:spreadsheet><table:table table:name="Q1"><table:table-row><table:table-cell office:value-type="string"><text:p>Revenue</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>42000</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document>',
+    )
+    expect(
+      await extractText(fods.file, 'budget.fods', 'application/octet-stream', fods.size),
+    ).toEqual({
+      status: 'extracted',
+      text: 'Revenue 42000',
+    })
+
+    const brokenDoc = await tempFile('corrupt.doc', 'not an ole2 file')
+    expect(
+      await extractText(brokenDoc.file, 'corrupt.doc', 'application/msword', brokenDoc.size),
+    ).toEqual({ status: 'none' })
+  })
 })

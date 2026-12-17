@@ -12,7 +12,7 @@ Click Tables in the left bar, or press {key:go.tables}. It opens [Tables](/table
 
 ## Make a table
 
-Press New table, or Import to bring in a CSV or Excel file.
+Press New table, or Import to bring in a CSV, Excel (`.xlsx`, `.xls`, `.xlsb`) or OpenDocument (`.ods`) file — including password-protected spreadsheets.
 
 ## Rename a table
 

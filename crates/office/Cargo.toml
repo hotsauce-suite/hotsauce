@@ -4,21 +4,35 @@ version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
-description = "Reads office files (PowerPoint today) into plain JSON for the Hotsauce web app. Built to WebAssembly by scripts/build-office-wasm.sh."
+description = "Reads office files (Word, PowerPoint, Excel, RTF, OpenDocument) into plain JSON and writes PowerPoint decks for Hotsauce. Built to WebAssembly by scripts/build-office-wasm.sh."
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# craft-libs (MIT OR Apache-2.0, used under MIT), pinned to one commit. Bump this rev and the
-# patch's below together, then run scripts/build-office-wasm.sh.
-craft-pptx = { git = "https://github.com/storytold/craft-libs", rev = "f9e5cecc9cf1b701b22f6f24a88719b14456323e" }
+# craft-libs (MIT OR Apache-2.0, used under MIT), pinned to one commit. Bump every rev below
+# together, then run scripts/build-office-wasm.sh.
+craft-doc-binary = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+craft-docx = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+craft-drawingml = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+craft-flow = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+craft-odf = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34", features = ["text"] }
+craft-ods = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+craft-offcrypto = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+craft-ppt-binary = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+craft-pptx = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+craft-rtf = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+craft-sheet = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+craft-wordmodel = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+craft-xls = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+craft-xlsx = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
+kurbo = "0.13"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [patch.crates-io]
 # craft-libs builds against its own copy of kurbo; a git dependency doesn't bring its patches.
-kurbo = { git = "https://github.com/storytold/craft-libs", rev = "f9e5cecc9cf1b701b22f6f24a88719b14456323e" }
+kurbo = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34" }
 
 [profile.release]
 opt-level = "z"

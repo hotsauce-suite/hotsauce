@@ -158,16 +158,16 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '1. Open the doc → Share at the top.\n2. **Copy link** copies a link for people in your organization.\n3. **Share read-only link** → choose who can open it (People in your organization or Anyone with the link) and when the link ends → Make link and copy.\n4. Later, from the same menu: **Copy read-only link** or **Turn off read-only link**; once a link has ended, **Make a new read-only link**.\n5. **Copy as markdown** and **Copy as rich text** copy the text to paste elsewhere.',
       },
       {
-        heading: 'Download as Word or PDF',
-        body: '1. Open the doc → Share → **Download as Word** or **Download as PDF**.\n2. In the Mac app, File → Export… does the same.',
+        heading: 'Download as Word, PDF or PowerPoint',
+        body: '1. Open the doc → Share → **Download as Word**, **Download as PDF** or **Download as PowerPoint**.\n2. In the Mac app, File → Export… does Word and PDF.',
       },
       {
         heading: 'Present a doc as slides',
-        body: '1. Open the doc → **Present** at the top (on a phone, **More** → **Present**).\n2. Each heading starts a slide. Press Escape to stop.',
+        body: '1. Open the doc → **Present** at the top (on a phone, **More** → **Present**).\n2. Each heading starts a slide. Press Escape to stop.\n3. Share → **Download as PowerPoint** (or {key:global.commandK} → Download slides as PowerPoint) saves an editable `.pptx` deck with your speaker notes.',
       },
       {
         heading: 'Folders',
-        body: '1. **New folder** at the top of the sidebar, or a folder’s ⋯ → **New folder**.\n2. Rename, move or delete a folder from its ⋯, like a doc.\n3. **Import here…** on a folder’s ⋯ brings in Markdown, Word or text files from your computer. You can also drop files on the sidebar.',
+        body: '1. **New folder** at the top of the sidebar, or a folder’s ⋯ → **New folder**.\n2. Rename, move or delete a folder from its ⋯, like a doc.\n3. **Import here…** on a folder’s ⋯ brings in Markdown, Word (`.docx`, `.doc`), PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF, HTML or text files from your computer — including password-protected Office files. You can also drop files on the sidebar.',
       },
       {
         heading: 'Attach a file and star a doc',
@@ -462,7 +462,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Make a table',
-        body: 'Press New table, or Import to bring in a CSV or Excel file.',
+        body: 'Press New table, or Import to bring in a CSV, Excel (`.xlsx`, `.xls`, `.xlsb`) or OpenDocument (`.ods`) file — including password-protected spreadsheets.',
       },
       {
         heading: 'Rename a table',

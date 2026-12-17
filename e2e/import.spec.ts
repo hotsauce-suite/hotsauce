@@ -93,3 +93,34 @@ test('importing a PowerPoint file makes a slides doc that presents', async ({ pa
   await page.keyboard.press('End')
   await expect(slide).toContainText('Signups by month')
 })
+
+test('importing an RTF file and downloading a slides doc as PowerPoint works', async ({ page }) => {
+  const id = uid()
+  await page.goto('/docs')
+  const rtf = `{\\rtf1\\ansi\\pard\\outlinelevel0 Launch Brief ${id}\\par\\pard Ship {\\b fast} to every team.\\par}`
+  await page.getByTestId('import-input').setInputFiles({
+    name: 'brief.rtf',
+    mimeType: 'application/rtf',
+    buffer: Buffer.from(rtf),
+  })
+  await expect(page).toHaveURL(new RegExp(`/docs/launch-brief-${id}(-\\d+)?\\.md$`), {
+    timeout: 15_000,
+  })
+  await expect(page.getByTestId('editor-content')).toContainText('Ship fast to every team.')
+
+  // Download as PowerPoint produces a real .pptx ZIP archive.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    (async () => {
+      await page.getByTestId('share-menu').click()
+      await page.getByTestId('download-pptx').click()
+    })(),
+  ])
+  expect(download.suggestedFilename()).toMatch(/\.pptx$/i)
+  const filePath = await download.path()
+  if (!filePath) throw new Error('expected downloaded pptx path')
+  const bytes = readFileSync(filePath)
+  expect(bytes.length).toBeGreaterThan(1000)
+  expect(bytes[0]).toBe(0x50) // 'P'
+  expect(bytes[1]).toBe(0x4b) // 'K'
+})

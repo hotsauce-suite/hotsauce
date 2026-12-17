@@ -61,6 +61,28 @@ export async function buildSlidesPdf(
   }
 }
 
+const PPTX_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+
+/** The doc as an editable PowerPoint (.pptx) deck: 16:9 branded slides with speaker notes. */
+export async function buildSlidesPptx(
+  source: DownloadSource,
+): Promise<{ blob: Blob; name: string }> {
+  const { prepareDownload, linkResolver } = await import('./prepare')
+  const slides = splitSlides(source.markdown)
+  const markdown = slides.length > 0 ? deckMarkdown(slides) : `# ${source.title}\n`
+  const { inputs } = await prepareDownload({ ...source, markdown, skipFonts: true })
+  const link = linkResolver(source.space, source.path, window.location.origin)
+  const { toPptx } = await import('./toPptx')
+  const pptx = await toPptx(source.markdown, source.title, inputs, link)
+  return {
+    blob: new Blob([pptx], { type: PPTX_TYPE }),
+    name: fileName(
+      /\bslides$/i.test(source.title) ? source.title : `${source.title} slides`,
+      'pptx',
+    ),
+  }
+}
+
 /** Builds and saves the slides PDF, saying how it went. */
 export async function downloadSlidesWithNotice(
   source: DownloadSource,
@@ -74,6 +96,22 @@ export async function downloadSlidesWithNotice(
     if (!macSave()) notify(`Downloaded ${name}.`)
   } catch {
     notify('Couldn’t make the slides PDF. Try again in a moment.')
+  }
+}
+
+/** Builds and saves the slides PowerPoint (.pptx) file, saying how it went. */
+export async function downloadSlidesPptxWithNotice(
+  source: DownloadSource,
+  notify: (message: string) => void,
+): Promise<void> {
+  if (!navigator.onLine) return notify('Making the PowerPoint file needs a connection.')
+  notify('Making the PowerPoint file…')
+  try {
+    const { blob, name } = await buildSlidesPptx(source)
+    await saveFile(blob, name)
+    if (!macSave()) notify(`Downloaded ${name}.`)
+  } catch {
+    notify('Couldn’t make the PowerPoint file. Try again in a moment.')
   }
 }
 

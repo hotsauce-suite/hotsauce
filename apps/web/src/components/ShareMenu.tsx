@@ -20,9 +20,18 @@ interface ShareMenuProps {
   /** The text as it is in the editor now, for the copy items. */
   getText: () => string
   iconOnly?: boolean
+  /** Shows Download as PowerPoint (Docs, not meeting notes). */
+  showPptx?: boolean
 }
 
-export function ShareMenu({ space, path, beforeShare, getText, iconOnly = false }: ShareMenuProps) {
+export function ShareMenu({
+  space,
+  path,
+  beforeShare,
+  getText,
+  iconOnly = false,
+  showPptx = false,
+}: ShareMenuProps) {
   const { spaces, notify, tree } = useSession()
   const online = useOnline()
   const navigate = useNavigate()
@@ -37,6 +46,13 @@ export function ShareMenu({ space, path, beforeShare, getText, iconOnly = false 
     const { downloadWithNotice } = await import('../lib/download/download')
     const title = firstHeading(markdown) ?? displayName(path)
     await downloadWithNotice({ space, path, markdown, title, personalSpace }, format, notify)
+  }
+
+  const downloadPptx = async () => {
+    const markdown = getText()
+    const { downloadSlidesPptxWithNotice } = await import('../lib/download/download')
+    const title = firstHeading(markdown) ?? displayName(path)
+    await downloadSlidesPptxWithNotice({ space, path, markdown, title, personalSpace }, notify)
   }
 
   const copyLink = async () => {
@@ -123,6 +139,18 @@ export function ShareMenu({ space, path, beforeShare, getText, iconOnly = false 
             >
               Download as PDF
             </MenuItem>
+            {showPptx ? (
+              <MenuItem
+                icon="download"
+                testId="download-pptx"
+                onSelect={() => {
+                  close()
+                  void downloadPptx()
+                }}
+              >
+                Download as PowerPoint
+              </MenuItem>
+            ) : null}
             {isPersonal ? (
               <MenuItem
                 icon="share"

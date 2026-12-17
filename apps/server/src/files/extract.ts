@@ -27,26 +27,50 @@ const TEXT_TYPES = new Set(['text/plain', 'text/markdown', 'text/csv', 'applicat
 
 const WORKER_URL = new URL('./extract-worker.js', import.meta.url)
 
-function classify(name: string, mime: string, size: number) {
+const OFFICE_WASM_KIND: Record<string, number> = {
+  ppsx: 1,
+  potx: 1,
+  ppt: 2,
+  pps: 2,
+  pot: 2,
+  doc: 4,
+  rtf: 5,
+  odt: 6,
+  fodt: 6,
+  xlsm: 7,
+  xlsb: 7,
+  xls: 8,
+  ods: 9,
+  ots: 9,
+  fods: 9,
+}
+
+type ExtractKind = 'pdf' | 'docx' | 'pptx' | 'xlsx' | 'text' | { wasm: number }
+
+function classify(name: string, mime: string, size: number): ExtractKind | null {
   if (size > MAX_EXTRACT_BYTES) return null
   const ext = fileExtension(name)
-  const kind =
+  const wasmKind = OFFICE_WASM_KIND[ext]
+  const kind: ExtractKind | null =
     mime === 'application/pdf'
       ? 'pdf'
       : ext === 'docx' || ext === 'pptx' || ext === 'xlsx'
         ? ext
-        : TEXT_TYPES.has(mime)
-          ? 'text'
-          : null
+        : wasmKind !== undefined
+          ? { wasm: wasmKind }
+          : TEXT_TYPES.has(mime)
+            ? 'text'
+            : null
   if (kind === null) return null
-  if (kind === 'pdf' && size > MAX_PDF_BYTES) return null
+  if ((kind === 'pdf' || typeof kind === 'object') && size > MAX_PDF_BYTES) return null
   return kind
 }
 
 /**
  * The searchable text of a stored file (ARCHITECTURE §18.3): PDF through pdf.js (unpdf), Word,
- * PowerPoint and Excel by reading their XML, text files as they are. Heavy PDF/Office parses run
- * in a `worker_threads` worker when compiled so they cannot stall the HTTP event loop and can be
+ * PowerPoint and Excel by reading their XML, legacy Office and OpenDocument files through
+ * crates/office (office.wasm), text files as they are. Heavy PDF/Office parses run in a
+ * `worker_threads` worker when compiled so they cannot stall the HTTP event loop and can be
  * terminated cleanly on timeout. Never throws.
  */
 export function extractText(
@@ -120,12 +144,134 @@ export async function readInProcess(
           ? new TextDecoder('utf-8', { fatal: false }).decode(
               bytes.subarray(0, MAX_FILE_TEXT_CHARS * 4),
             )
-          : officeText(bytes, kind)
+          : typeof kind === 'object'
+            ? await officeWasmText(bytes, kind.wasm)
+            : officeText(bytes, kind)
     const trimmed = tidy(text)
     return trimmed ? { status: 'extracted', text: trimmed } : { status: 'none' }
   } catch {
     return { status: 'failed' }
   }
+}
+
+let cachedOfficeModule: Promise<WebAssembly.Module | null> | null = null
+
+function loadOfficeModule(): Promise<WebAssembly.Module | null> {
+  cachedOfficeModule ??= (async () => {
+    const candidates = [
+      new URL('./office.wasm', import.meta.url),
+      new URL('../../../web/src/lib/office/office.wasm', import.meta.url),
+    ]
+    for (const url of candidates) {
+      const p = fileURLToPath(url)
+      if (existsSync(p)) {
+        const bytes = await readFile(p)
+        return WebAssembly.compile(bytes)
+      }
+    }
+    return null
+  })()
+  cachedOfficeModule.catch(() => {
+    cachedOfficeModule = null
+  })
+  return cachedOfficeModule
+}
+
+interface OfficeWasmExports {
+  memory: WebAssembly.Memory
+  office_alloc(len: number): number
+  office_read_text_only(kind: number, ptr: number, len: number): bigint
+}
+
+/** Extracts plain searchable text from legacy Office & OpenDocument files via office.wasm. */
+export async function officeWasmText(bytes: Uint8Array, kind: number): Promise<string> {
+  const module = await loadOfficeModule()
+  if (!module) return ''
+  const imports: Record<string, Record<string, () => never>> = {}
+  for (const { module: from, name } of WebAssembly.Module.imports(module)) {
+    imports[from] ??= {}
+    ;(imports[from] as Record<string, () => never>)[name] = () => {
+      throw new Error(`office reader called ${from}.${name}`)
+    }
+  }
+  const instance = await WebAssembly.instantiate(module, imports)
+  const wasm = instance.exports as unknown as OfficeWasmExports
+  const ptr = wasm.office_alloc(bytes.length)
+  new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes)
+  const packed = BigInt.asUintN(64, wasm.office_read_text_only(kind, ptr, bytes.length))
+  const outPtr = Number(packed >> 32n)
+  const outLen = Number(packed & 0xffffffffn)
+  const json = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, outPtr, outLen))
+  const parsed = JSON.parse(json) as {
+    ok: boolean
+    doc?: { title?: string; blocks?: Array<Record<string, unknown>> }
+    deck?: { slides?: Array<Record<string, unknown>> }
+    sheet?: { rows?: string[][] }
+  }
+  if (!parsed.ok) return ''
+  const parts: string[] = []
+  const runText = (runs: unknown): string =>
+    Array.isArray(runs)
+      ? runs
+          .map((r) =>
+            typeof (r as { text?: unknown }).text === 'string' ? (r as { text: string }).text : '',
+          )
+          .join('')
+      : ''
+
+  if (parsed.doc) {
+    if (parsed.doc.title) parts.push(parsed.doc.title)
+    for (const b of parsed.doc.blocks ?? []) {
+      if (b.type === 'code' && typeof b.text === 'string') parts.push(b.text)
+      else if (b.type === 'table' && Array.isArray(b.rows)) {
+        for (const row of b.rows as unknown[][]) {
+          parts.push(
+            row
+              .map((cell) => runText(cell))
+              .filter(Boolean)
+              .join(' '),
+          )
+        }
+      } else if ('runs' in b) {
+        const line = runText(b.runs)
+        if (line.trim()) parts.push(line)
+      }
+    }
+  } else if (parsed.deck) {
+    for (const [i, slide] of (parsed.deck.slides ?? []).entries()) {
+      const slideLines: string[] = [`Slide ${i + 1}`]
+      const title = runText(slide.title)
+      if (title.trim()) slideLines.push(title)
+      for (const b of (slide.blocks as Array<Record<string, unknown>>) ?? []) {
+        if (b.type === 'text' && Array.isArray(b.paragraphs)) {
+          for (const p of b.paragraphs as Array<{ runs?: unknown }>) {
+            const line = runText(p.runs)
+            if (line.trim()) slideLines.push(line)
+          }
+        } else if (b.type === 'table' && Array.isArray(b.rows)) {
+          for (const row of b.rows as Array<Array<Array<{ runs?: unknown }>>>) {
+            slideLines.push(
+              row
+                .map((cell) => cell.map((p) => runText(p.runs)).join(' '))
+                .filter(Boolean)
+                .join(' '),
+            )
+          }
+        }
+      }
+      for (const p of (slide.notes as Array<{ runs?: unknown }>) ?? []) {
+        const line = runText(p.runs)
+        if (line.trim()) slideLines.push(line)
+      }
+      parts.push(slideLines.join('\n'))
+    }
+  } else if (parsed.sheet) {
+    for (const row of parsed.sheet.rows ?? []) {
+      const line = row.filter(Boolean).join(' ')
+      if (line.trim()) parts.push(line)
+    }
+  }
+  return parts.join('\n\n')
 }
 
 async function pdfText(bytes: Uint8Array): Promise<string> {

@@ -24,9 +24,21 @@ export class UnsupportedImport extends Error {}
 
 const nameWithoutExtension = (name: string) => name.replace(/\.[^.]+$/, '') || 'Imported'
 
-export async function convertFile(file: File): Promise<ConvertedDoc> {
-  const ext = file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase()
+export interface ConvertOptions {
+  password?: string
+}
+
+/** CFB (OLE2) magic bytes: used by encrypted OOXML packages and legacy Office binary files. */
+function isCompoundFile(data: ArrayBuffer): boolean {
+  const b = new Uint8Array(data, 0, Math.min(4, data.byteLength))
+  return b.length >= 4 && b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0
+}
+
+export async function convertFile(file: File, options?: ConvertOptions): Promise<ConvertedDoc> {
+  const dot = file.name.lastIndexOf('.')
+  const ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : ''
   const name = nameWithoutExtension(file.name)
+  const password = options?.password
   let markdown: string
   let images: File[] = []
   let message: string | undefined
@@ -37,17 +49,45 @@ export async function convertFile(file: File): Promise<ConvertedDoc> {
     ;({ markdown, images } = await htmlToMarkdown(await file.text()))
     markdown = withHeading(markdown, name)
   } else if (ext === 'docx') {
-    ;({ markdown, images } = await docxToMarkdown(await file.arrayBuffer()))
-    markdown = withHeading(markdown, name)
+    const data = await file.arrayBuffer()
+    if (isCompoundFile(data)) {
+      ;({ markdown, images } = await officeDocToMarkdown('docx', data, name, password))
+    } else {
+      ;({ markdown, images } = await docxToMarkdown(data))
+      markdown = withHeading(markdown, name)
+    }
+  } else if (ext === 'doc') {
+    ;({ markdown, images } = await officeDocToMarkdown(
+      'doc',
+      await file.arrayBuffer(),
+      name,
+      password,
+    ))
+  } else if (ext === 'rtf') {
+    ;({ markdown, images } = await officeDocToMarkdown('rtf', await file.arrayBuffer(), name))
+  } else if (ext === 'odt' || ext === 'fodt') {
+    ;({ markdown, images } = await officeDocToMarkdown(
+      'odt',
+      await file.arrayBuffer(),
+      name,
+      password,
+    ))
   } else if (ext === 'pptx' || ext === 'ppsx' || ext === 'potx') {
-    ;({ markdown, images, message } = await pptxToMarkdown(await file.arrayBuffer(), name))
-  } else if (ext === 'ppt' || ext === 'pps') {
-    throw new UnsupportedImport(
-      `${file.name} is an older PowerPoint file. Open it in PowerPoint or Keynote and save it as .pptx, then import that.`,
-    )
+    ;({ markdown, images, message } = await deckFileToMarkdown(
+      'pptx',
+      await file.arrayBuffer(),
+      name,
+      password,
+    ))
+  } else if (ext === 'ppt' || ext === 'pps' || ext === 'pot') {
+    ;({ markdown, images, message } = await deckFileToMarkdown(
+      'ppt',
+      await file.arrayBuffer(),
+      name,
+    ))
   } else {
     throw new UnsupportedImport(
-      `${file.name} isn’t a file Docs can import. Use Markdown, Word (.docx), PowerPoint (.pptx) or HTML.`,
+      `${file.name} isn’t a file Docs can import. Use Markdown, Word (.docx, .doc), PowerPoint (.pptx, .ppt), OpenDocument (.odt), RTF or HTML.`,
     )
   }
   const stem = slugify(firstHeading(markdown) ?? name) || 'imported'
@@ -79,16 +119,41 @@ async function docxToMarkdown(data: ArrayBuffer): Promise<{ markdown: string; im
   return { markdown: converted.markdown, images }
 }
 
-/** A PowerPoint deck as a slides doc (docs/PLAN-pptx-import.md), read by crates/office. */
-async function pptxToMarkdown(
+/** Word (.doc, password-protected .docx), RTF or OpenDocument (.odt), read by crates/office. */
+async function officeDocToMarkdown(
+  kind: 'docx' | 'doc' | 'rtf' | 'odt',
   data: ArrayBuffer,
   name: string,
+  password?: string,
+): Promise<{ markdown: string; images: File[] }> {
+  const [{ readDoc, readDocx, readOdt, readRtf }, { flowDocImages, flowDocToMarkdown }] =
+    await Promise.all([import('./office/readOffice'), import('./office/flowDoc')])
+  const doc =
+    kind === 'docx'
+      ? await readDocx(data, password)
+      : kind === 'doc'
+        ? await readDoc(data, password)
+        : kind === 'rtf'
+          ? await readRtf(data)
+          : await readOdt(data, password)
+  return {
+    markdown: flowDocToMarkdown(doc, name, imageToken),
+    images: flowDocImages(doc),
+  }
+}
+
+/** A PowerPoint deck (.pptx or legacy .ppt) as a slides doc, read by crates/office. */
+async function deckFileToMarkdown(
+  kind: 'pptx' | 'ppt',
+  data: ArrayBuffer,
+  name: string,
+  password?: string,
 ): Promise<{ markdown: string; images: File[]; message: string }> {
-  const [{ readPptx }, { deckImages, deckToMarkdown }] = await Promise.all([
+  const [{ readPpt, readPptx }, { deckImages, deckToMarkdown }] = await Promise.all([
     import('./office/readOffice'),
     import('./office/deck'),
   ])
-  const deck = await readPptx(data)
+  const deck = kind === 'pptx' ? await readPptx(data, password) : await readPpt(data)
   const markdown = deckToMarkdown(deck, name, imageToken)
   // As many as Present will show (a slide with nothing on it that Docs can show is left out).
   const count = splitSlides(markdown).length
@@ -201,23 +266,50 @@ export interface ImportResult {
 /**
  * Imports each file as a new doc in `dir`, named from its first heading, never over an existing
  * doc. Images inside it are uploaded as assets first. One file failing doesn't stop the others.
+ * When a file is password-protected and `askPassword` is provided, prompts for the password and
+ * retries in the browser.
  */
 export async function importFiles(
   files: File[],
-  { space, dir, tree }: { space: string; dir: string; tree: TreeStore },
+  {
+    space,
+    dir,
+    tree,
+    askPassword,
+  }: {
+    space: string
+    dir: string
+    tree: TreeStore
+    askPassword?: (fileName: string, wrongPassword: boolean) => Promise<string | null>
+  },
 ): Promise<ImportResult> {
   const result: ImportResult = { paths: [], errors: [], messages: [] }
   for (const file of files) {
-    try {
-      const doc = await convertFile(file)
-      const path = await saveNew(doc, { space, dir, tree, taken: result.paths })
-      result.paths.push(path)
-      if (doc.message) result.messages.push(doc.message)
-    } catch (err) {
-      const why = err instanceof Error && err.message ? err.message : 'it couldn’t be read'
-      result.errors.push(
-        err instanceof UnsupportedImport ? why : `Couldn’t import ${file.name}: ${why}`,
-      )
+    let password: string | undefined
+    let imported = false
+    while (!imported) {
+      try {
+        const doc = await convertFile(file, password === undefined ? undefined : { password })
+        const path = await saveNew(doc, { space, dir, tree, taken: result.paths })
+        result.paths.push(path)
+        if (doc.message) result.messages.push(doc.message)
+        imported = true
+      } catch (err) {
+        const name = err instanceof Error ? err.name : ''
+        if (askPassword && (name === 'PasswordRequiredError' || name === 'WrongPasswordError')) {
+          const entered = await askPassword(file.name, name === 'WrongPasswordError')
+          if (entered === null) {
+            break
+          }
+          password = entered
+          continue
+        }
+        const why = err instanceof Error && err.message ? err.message : 'it couldn’t be read'
+        result.errors.push(
+          err instanceof UnsupportedImport ? why : `Couldn’t import ${file.name}: ${why}`,
+        )
+        break
+      }
     }
   }
   tree.refreshPaths(space, result.paths)
