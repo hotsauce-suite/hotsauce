@@ -113,6 +113,15 @@ export function dictationRoutes(deps: AppDeps) {
         c.header('Cache-Control', 'no-store')
         return c.json(result)
       })
+      // Short-lived scoped ASR token so the Mac app can stream directly to Deepgram's edge.
+      .post('/direct-token', async (c) => {
+        const grant = await dictation.directToken(c.get('principal'))
+        c.header('Cache-Control', 'no-store')
+        if (!grant) {
+          throw new HotsauceError('not_found', 'Direct dictation is not available', { status: 404 })
+        }
+        return c.json(grant)
+      })
       // The models in use and the member's choices (docs/PLAN-dictate-models.md, R1, R2, R7).
       .get('/settings', (c) => c.json(dictation.settings(c.get('principal').userId)))
       .put(

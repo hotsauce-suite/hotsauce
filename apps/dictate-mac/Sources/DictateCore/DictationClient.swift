@@ -211,6 +211,42 @@ public struct DictationClient: Sendable {
         return try Self.decode(status: status, body: body)
     }
 
+    /// Short-lived scoped Deepgram token (`POST /api/dictation/direct-token`) so the Mac can stream
+    /// audio straight to Deepgram's nearest edge. Older servers or non-Deepgram configs answer 404/503.
+    public func urlRequestForDirectToken() -> URLRequest {
+        var request = URLRequest(url: server.appendingPathComponent("api/dictation/direct-token"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        AppVersion.tag(&request)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    public static func decodeDirectToken(status: Int, body: Data) throws -> DirectSpeechGrant? {
+        if status == 401 { throw DictationError.notConnected }
+        if status == 404 || status == 503 || status == 403 { return nil }
+        guard (200..<300).contains(status) else {
+            throw DictationError.server(status: status, message: "\(Brand.name) answered \(status)")
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let string = try container.decode(String.self)
+            let iso = ISO8601DateFormatter()
+            iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let date = iso.date(from: string) { return date }
+            iso.formatOptions = [.withInternetDateTime]
+            if let date = iso.date(from: string) { return date }
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid ISO8601 date")
+        }
+        return try decoder.decode(DirectSpeechGrant.self, from: body)
+    }
+
+    public func directToken(session: URLSession = .shared) async throws -> DirectSpeechGrant? {
+        let (body, status) = try await send(urlRequestForDirectToken(), session: session)
+        return try Self.decodeDirectToken(status: status, body: body)
+    }
+
     /// Whose Hotsauce this token belongs to (`GET /api/dictation/words` names the account).
     public func account(session: URLSession = .shared) async throws -> String {
         var request = URLRequest(url: server.appendingPathComponent("api/dictation/words"), timeoutInterval: 20)

@@ -94,6 +94,52 @@ describe('DeepgramDictationTranscriber', () => {
       code: 'asr_error',
     })
   })
+
+  it('mints a scoped temporary token via /v1/auth/grant and returns null when refused or unreachable', async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ access_token: 'jwt-123', expires_in: 600 }), { status: 200 }),
+    )
+    const asr = new DeepgramDictationTranscriber({
+      apiKey: 'dg-key',
+      fetch: fetch as typeof globalThis.fetch,
+    })
+    const grant = await asr.grantDirectToken({ ttlSeconds: 600 })
+    expect(grant).toEqual({ token: 'jwt-123', expiresIn: 600 })
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://api.deepgram.com/v1/auth/grant')
+    expect(init.method).toBe('POST')
+    expect(init.headers).toEqual({
+      Authorization: 'Token dg-key',
+      'Content-Type': 'application/json',
+    })
+    expect(JSON.parse(String(init.body))).toEqual({ ttl_seconds: 600 })
+
+    const log = vi.fn()
+    const forbidden = new DeepgramDictationTranscriber({
+      apiKey: 'dg-key',
+      log,
+      fetch: (async () =>
+        new Response('{"err_code":"FORBIDDEN"}', { status: 403 })) as typeof fetch,
+    })
+    expect(await forbidden.grantDirectToken({ ttlSeconds: 600 })).toBeNull()
+
+    const unreachable = new DeepgramDictationTranscriber({
+      apiKey: 'dg-key',
+      log,
+      fetch: (async () => {
+        throw new TypeError('network down')
+      }) as unknown as typeof fetch,
+    })
+    expect(await unreachable.grantDirectToken({ ttlSeconds: 600 })).toBeNull()
+
+    const html = new DeepgramDictationTranscriber({
+      apiKey: 'dg-key',
+      log,
+      fetch: (async () => new Response('<html>oops</html>', { status: 200 })) as typeof fetch,
+    })
+    expect(await html.grantDirectToken({ ttlSeconds: 600 })).toBeNull()
+  })
 })
 
 describe('FakeDictationTranscriber', () => {
