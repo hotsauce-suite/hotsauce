@@ -23,6 +23,12 @@ public struct UpcomingMeeting: Decodable, Equatable, Sendable {
         self.meetLink = meetLink
     }
 
+    /// The event's title trimmed for display, falling back when an invite has a blank title.
+    public var displayTitle: String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Upcoming meeting" : trimmed
+    }
+
     /// The call to join from the reminder: only a web link, never another kind of URL a calendar
     /// invite could carry (a file, an app scheme).
     public var joinURL: URL? {
@@ -31,6 +37,28 @@ public struct UpcomingMeeting: Decodable, Equatable, Sendable {
               scheme == "https" || scheme == "http", url.host?.isEmpty == false
         else { return nil }
         return url
+    }
+
+    /// Friendly call service name inferred strictly from `joinURL`'s host, when recognised.
+    public var callServiceName: String? {
+        guard let host = joinURL?.host?.lowercased() else { return nil }
+        func matches(_ domain: String) -> Bool {
+            host == domain || host.hasSuffix("." + domain)
+        }
+        if matches("meet.google.com") { return "Google Meet" }
+        if matches("zoom.us") || matches("zoom.com") { return "Zoom" }
+        if matches("teams.microsoft.com") || matches("teams.live.com") { return "Microsoft Teams" }
+        if matches("webex.com") { return "Webex" }
+        if matches("whereby.com") { return "Whereby" }
+        if matches("slack.com") { return "Slack" }
+        if matches("discord.gg") || matches("discord.com") { return "Discord" }
+        return nil
+    }
+
+    /// Subtitle for the proactive reminder card: when it starts, plus the call service if known.
+    public var reminderSubtitle: String {
+        if let service = callServiceName { return "Starts in 1 min · \(service)" }
+        return "Starts in 1 min"
     }
 
     /// The server's JSON array; ISO timestamps with or without milliseconds.
@@ -114,7 +142,12 @@ public struct ReminderPlanner {
     public private(set) var sent: [String: Date] = [:]
     /// The reminded meetings themselves, so a call that starts can be matched to one.
     private var reminded: [String: UpcomingMeeting] = [:]
+    /// Reminded meetings the member already accepted on the proactive card, keyed by `key(_:)`.
+    private var accepted: [String: Date] = [:]
 
+    /// How long after accepting a proactive reminder card call detection skips re-offering it,
+    /// covering the seconds while the browser opens and the recording page finishes starting.
+    public static let acceptGrace: TimeInterval = 90
     /// A call this long before a reminded meeting's start counts as that meeting (people join early).
     public static let joinEarly: TimeInterval = 5 * 60
     /// A meeting with no end on the invite counts as this long.
@@ -124,6 +157,20 @@ public struct ReminderPlanner {
 
     public static func key(_ meeting: UpcomingMeeting) -> String {
         "\(meeting.id) \(Int(meeting.start.timeIntervalSince1970))"
+    }
+
+    /// Records that the member clicked the proactive reminder for `meeting` so call detection
+    /// doesn't immediately pop up a duplicate offer while the call and recording start.
+    public mutating func markAccepted(_ meeting: UpcomingMeeting, at now: Date) {
+        accepted[Self.key(meeting)] = now
+        accepted = accepted.filter { now.timeIntervalSince($0.value) < Self.acceptGrace }
+    }
+
+    /// Whether `meeting` was accepted on the proactive card within `acceptGrace`.
+    public func wasRecentlyAccepted(_ meeting: UpcomingMeeting, at now: Date) -> Bool {
+        guard let at = accepted[Self.key(meeting)] else { return false }
+        let elapsed = now.timeIntervalSince(at)
+        return elapsed >= 0 && elapsed < Self.acceptGrace
     }
 
     /// The meetings to remind now; each is remembered so it isn't reminded twice.
@@ -153,5 +200,14 @@ public struct ReminderPlanner {
                 return now >= meeting.start.addingTimeInterval(-Self.joinEarly) && now <= end
             }
             .min { abs($0.start.timeIntervalSince(now)) < abs($1.start.timeIntervalSince(now)) }
+    }
+}
+
+/// Tag-matching rule for the shared floating offer card so one caller never dismisses another's card.
+public enum OfferTag {
+    public static func shouldHide(current: String?, requested: String?) -> Bool {
+        guard let current else { return false }
+        guard let requested else { return true }
+        return current == requested
     }
 }
