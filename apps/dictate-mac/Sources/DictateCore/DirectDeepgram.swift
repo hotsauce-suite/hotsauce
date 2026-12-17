@@ -35,11 +35,13 @@ public struct DirectSpeechGrant: Codable, Equatable, Sendable {
 /// Wire helpers for direct `wss://api.deepgram.com/v1/listen` streaming.
 public enum DirectDeepgram {
     public enum Event: Equatable, Sendable {
-        case segment(text: String, start: Double, isFinal: Bool)
+        case segment(text: String, start: Double, isFinal: Bool, fromFinalize: Bool)
+        case finalizeEmpty
         case metadata
         case other
     }
 
+    public static let finalizeMessage = #"{"type":"Finalize"}"#
     public static let closeStreamMessage = #"{"type":"CloseStream"}"#
     public static let keepAliveMessage = #"{"type":"KeepAlive"}"#
 
@@ -53,6 +55,7 @@ public enum DirectDeepgram {
             URLQueryItem(name: "channels", value: "1"),
             URLQueryItem(name: "interim_results", value: "true"),
             URLQueryItem(name: "smart_format", value: "true"),
+            URLQueryItem(name: "endpointing", value: "300"),
             URLQueryItem(name: "model", value: grant.model),
         ]
         if let language, !language.isEmpty {
@@ -75,11 +78,13 @@ public enum DirectDeepgram {
         let type: String
         let start: Double?
         let isFinal: Bool?
+        let fromFinalize: Bool?
         let channel: Channel?
 
         enum CodingKeys: String, CodingKey {
             case type, start, channel
             case isFinal = "is_final"
+            case fromFinalize = "from_finalize"
         }
     }
 
@@ -91,9 +96,17 @@ public enum DirectDeepgram {
         guard message.type == "Results",
               let raw = message.channel?.alternatives.first?.transcript
         else { return .other }
+        let fromFinalize = message.fromFinalize ?? false
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return .other }
-        return .segment(text: trimmed, start: message.start ?? 0, isFinal: message.isFinal ?? false)
+        guard !trimmed.isEmpty else {
+            return fromFinalize ? .finalizeEmpty : .other
+        }
+        return .segment(
+            text: trimmed,
+            start: message.start ?? 0,
+            isFinal: message.isFinal ?? false,
+            fromFinalize: fromFinalize
+        )
     }
 
     public static func assembleTranscript(_ finals: [(start: Double, text: String)]) -> String {

@@ -15,8 +15,10 @@ final class DirectDeepgramStream: @unchecked Sendable {
     private var failed = false
     private var closed = false
     private var finishing = false
+    private var flushSent = false
     private var closeSent = false
-    private var sawMetadata = false
+    private var finalized = false
+    private var finalizedOutcome: Outcome?
     private var finishStartedAt: TimeInterval = 0
     private var lastAudioAt: TimeInterval = ProcessInfo.processInfo.systemUptime
     private var keepAliveTimer: DispatchSourceTimer?
@@ -25,14 +27,17 @@ final class DirectDeepgramStream: @unchecked Sendable {
     private var lastPartial: (String, String)?
     private var waiter: CheckedContinuation<Outcome?, Never>?
     private let onPartial: (@Sendable (String, String) -> Void)?
+    private let onCommitted: (@Sendable (String) -> Void)?
 
     init?(
         grant: DirectSpeechGrant,
         language: String? = nil,
-        onPartial: (@Sendable (String, String) -> Void)? = nil
+        onPartial: (@Sendable (String, String) -> Void)? = nil,
+        onCommitted: (@Sendable (String) -> Void)? = nil
     ) {
         guard let url = DirectDeepgram.listenURL(grant: grant, language: language) else { return nil }
         self.onPartial = onPartial
+        self.onCommitted = onCommitted
         var request = URLRequest(url: url)
         request.setValue("Bearer \(grant.token)", forHTTPHeaderField: "Authorization")
         task = URLSession.shared.webSocketTask(with: request)
@@ -54,40 +59,34 @@ final class DirectDeepgramStream: @unchecked Sendable {
         }
     }
 
-    /// Sends `CloseStream` immediately on key-up (before WAV encoding or Task scheduling) so
-    /// Deepgram begins flushing the final tokens right away.
+    /// Sends `Finalize` immediately on key-up (before WAV encoding or Task scheduling) so Deepgram
+    /// flushes any buffered audio and replies with `from_finalize: true` without waiting for EOF.
     func flush() {
         queue.async { [weak self] in
-            guard let self, !self.failed, !self.closed, !self.closeSent else { return }
+            guard let self, !self.failed, !self.closed, !self.flushSent else { return }
             self.finishing = true
-            self.closeSent = true
+            self.flushSent = true
             self.finishStartedAt = ProcessInfo.processInfo.systemUptime
             self.stopKeepAlive()
-            self.task.send(.string(DirectDeepgram.closeStreamMessage)) { [weak self] error in
-                if error != nil { self?.fail() }
-            }
+            self.sendFinalize()
         }
     }
 
-    /// Waits up to `timeout` (default 3 s) for Deepgram's final words and `Metadata` frame.
+    /// Waits up to `timeout` (default 3 s) for Deepgram's finalized words.
     func finish(timeout: TimeInterval = 3.0) async -> Outcome? {
         await withCheckedContinuation { continuation in
             queue.async { [weak self] in
                 guard let self else { return continuation.resume(returning: nil) }
+                if let outcome = self.finalizedOutcome {
+                    continuation.resume(returning: outcome)
+                    return
+                }
                 if self.failed {
                     continuation.resume(returning: nil)
                     return
                 }
-                if self.sawMetadata {
-                    let asrMs = self.finishStartedAt > 0
-                        ? max(0, Int((ProcessInfo.processInfo.systemUptime - self.finishStartedAt) * 1000))
-                        : 0
-                    let text = DirectDeepgram.assembleTranscript(self.finals)
-                    continuation.resume(returning: Outcome(text: text, asrMs: asrMs))
-                    return
-                }
                 if self.closed {
-                    // Socket closed before Metadata arrived — treat as error so caller falls back.
+                    // Socket closed before finalize/metadata arrived — treat as error so caller falls back.
                     continuation.resume(returning: nil)
                     return
                 }
@@ -97,11 +96,9 @@ final class DirectDeepgramStream: @unchecked Sendable {
                     self.finishStartedAt = ProcessInfo.processInfo.systemUptime
                 }
                 self.waiter = continuation
-                if !self.closeSent {
-                    self.closeSent = true
-                    self.task.send(.string(DirectDeepgram.closeStreamMessage)) { [weak self] error in
-                        if error != nil { self?.fail() }
-                    }
+                if !self.flushSent {
+                    self.flushSent = true
+                    self.sendFinalize()
                 }
                 self.queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
                     guard let self, self.waiter != nil else { return }
@@ -125,6 +122,45 @@ final class DirectDeepgramStream: @unchecked Sendable {
             self.stopKeepAlive()
             self.task.cancel(with: .normalClosure, reason: nil)
             self.resolve(nil)
+        }
+    }
+
+    private func sendFinalize() {
+        task.send(.string(DirectDeepgram.finalizeMessage)) { [weak self] error in
+            if error != nil { self?.fail() }
+        }
+        // Safety net: if Deepgram doesn't send `from_finalize: true` within 1.2 s (e.g. zero new
+        // audio frames), send `CloseStream` so Deepgram flushes and emits `Metadata`.
+        queue.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self, !self.failed, !self.closed, !self.finalized, !self.closeSent else { return }
+            self.closeSent = true
+            self.task.send(.string(DirectDeepgram.closeStreamMessage)) { [weak self] error in
+                if error != nil { self?.fail() }
+            }
+        }
+    }
+
+    private func completeFinalized() {
+        guard !finalized else { return }
+        finalized = true
+        closed = true
+        stopKeepAlive()
+        let asrMs = finishStartedAt > 0
+            ? max(0, Int((ProcessInfo.processInfo.systemUptime - finishStartedAt) * 1000))
+            : 0
+        let assembled = DirectDeepgram.assembleTranscript(finals)
+        let outcome = Outcome(text: assembled, asrMs: asrMs)
+        finalizedOutcome = outcome
+        resolve(outcome)
+        // Tear down politely in the background after the caller already has the text.
+        if !closeSent {
+            closeSent = true
+            let task = self.task
+            task.send(.string(DirectDeepgram.closeStreamMessage)) { _ in
+                task.cancel(with: .normalClosure, reason: nil)
+            }
+        } else {
+            task.cancel(with: .normalClosure, reason: nil)
         }
     }
 
@@ -155,13 +191,20 @@ final class DirectDeepgramStream: @unchecked Sendable {
             case let .success(.string(text)):
                 let event = DirectDeepgram.parseMessage(text)
                 switch event {
-                case let .segment(seg, start, isFinal):
+                case let .segment(seg, start, isFinal, fromFinalize):
                     self.queue.async {
-                        if isFinal {
+                        if isFinal || fromFinalize {
                             self.finals.append((start: start, text: seg))
                             self.interim = ""
                         } else {
                             self.interim = seg
+                        }
+                        if self.finishing, fromFinalize {
+                            self.completeFinalized()
+                            return
+                        }
+                        if isFinal, !self.finishing, let onCommitted = self.onCommitted {
+                            onCommitted(DirectDeepgram.assembleTranscript(self.finals))
                         }
                         if let onPartial = self.onPartial, !self.finishing {
                             let committed = DirectDeepgram.assembleTranscript(self.finals)
@@ -173,18 +216,17 @@ final class DirectDeepgramStream: @unchecked Sendable {
                         }
                     }
                     self.receive()
-                case .metadata:
-                    // Deepgram sends Metadata right after flushing the final Results for CloseStream;
-                    // resolving here avoids waiting for the WebSocket EOF close frame (~10–50 ms).
+                case .finalizeEmpty:
                     self.queue.async {
-                        self.sawMetadata = true
                         if self.finishing {
-                            self.closed = true
-                            self.stopKeepAlive()
-                            let asrMs = max(0, Int((ProcessInfo.processInfo.systemUptime - self.finishStartedAt) * 1000))
-                            let assembled = DirectDeepgram.assembleTranscript(self.finals)
-                            self.task.cancel(with: .normalClosure, reason: nil)
-                            self.resolve(Outcome(text: assembled, asrMs: asrMs))
+                            self.completeFinalized()
+                        }
+                    }
+                    self.receive()
+                case .metadata:
+                    self.queue.async {
+                        if self.finishing {
+                            self.completeFinalized()
                         }
                     }
                 case .other:
@@ -196,13 +238,15 @@ final class DirectDeepgramStream: @unchecked Sendable {
                 self.queue.async {
                     self.closed = true
                     self.stopKeepAlive()
-                    if self.finishing, self.sawMetadata {
-                        let asrMs = max(0, Int((ProcessInfo.processInfo.systemUptime - self.finishStartedAt) * 1000))
+                    if self.finishing, self.finalized {
+                        let asrMs = self.finishStartedAt > 0
+                            ? max(0, Int((ProcessInfo.processInfo.systemUptime - self.finishStartedAt) * 1000))
+                            : 0
                         let assembled = DirectDeepgram.assembleTranscript(self.finals)
                         self.resolve(Outcome(text: assembled, asrMs: asrMs))
-                    } else {
+                    } else if !self.finalized {
                         // Mid-dictation drop, 401/403 handshake rejection, or abrupt disconnect before
-                        // Metadata: fail so the controller clears the grant and falls back cleanly.
+                        // Finalize/Metadata: fail so the controller clears the grant and falls back cleanly.
                         self.failed = true
                         self.resolve(nil)
                     }
@@ -213,7 +257,7 @@ final class DirectDeepgramStream: @unchecked Sendable {
 
     private func fail() {
         queue.async { [weak self] in
-            guard let self else { return }
+            guard let self, !self.finalized else { return }
             self.failed = true
             self.stopKeepAlive()
             self.task.cancel(with: .goingAway, reason: nil)

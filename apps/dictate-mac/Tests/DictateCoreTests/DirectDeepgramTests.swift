@@ -30,6 +30,7 @@ import Testing
         #expect(items.first { $0.name == "channels" }?.value == "1")
         #expect(items.first { $0.name == "interim_results" }?.value == "true")
         #expect(items.first { $0.name == "smart_format" }?.value == "true")
+        #expect(items.first { $0.name == "endpointing" }?.value == "300")
         #expect(items.first { $0.name == "model" }?.value == "nova-3")
         #expect(items.first { $0.name == "language" }?.value == "en")
         #expect(items.filter { $0.name == "keyterm" }.map(\.value) == ["Hotsauce", "Haven"])
@@ -37,12 +38,16 @@ import Testing
 
     @Test func parsesDeepgramResultsAndAssemblesFinalsInOrder() {
         let finalJSON = #"{"type":"Results","start":1.2,"duration":0.8,"is_final":true,"channel":{"alternatives":[{"transcript":"world."}]}}"#
+        let finalizedJSON = #"{"type":"Results","start":2.0,"duration":0.4,"is_final":true,"from_finalize":true,"channel":{"alternatives":[{"transcript":"Done."}]}}"#
+        let finalizeEmptyJSON = #"{"type":"Results","start":2.4,"duration":0.0,"is_final":true,"from_finalize":true,"channel":{"alternatives":[{"transcript":""}]}}"#
         let interimJSON = #"{"type":"Results","start":0.0,"duration":0.5,"is_final":false,"channel":{"alternatives":[{"transcript":"Hello"}]}}"#
         let emptyJSON = #"{"type":"Results","start":2.0,"duration":0.1,"is_final":true,"channel":{"alternatives":[{"transcript":"   "}]}}"#
         let metaJSON = #"{"type":"Metadata","request_id":"abc"}"#
 
-        #expect(DirectDeepgram.parseMessage(finalJSON) == .segment(text: "world.", start: 1.2, isFinal: true))
-        #expect(DirectDeepgram.parseMessage(interimJSON) == .segment(text: "Hello", start: 0.0, isFinal: false))
+        #expect(DirectDeepgram.parseMessage(finalJSON) == .segment(text: "world.", start: 1.2, isFinal: true, fromFinalize: false))
+        #expect(DirectDeepgram.parseMessage(finalizedJSON) == .segment(text: "Done.", start: 2.0, isFinal: true, fromFinalize: true))
+        #expect(DirectDeepgram.parseMessage(finalizeEmptyJSON) == .finalizeEmpty)
+        #expect(DirectDeepgram.parseMessage(interimJSON) == .segment(text: "Hello", start: 0.0, isFinal: false, fromFinalize: false))
         #expect(DirectDeepgram.parseMessage(emptyJSON) == .other)
         #expect(DirectDeepgram.parseMessage(metaJSON) == .metadata)
 
