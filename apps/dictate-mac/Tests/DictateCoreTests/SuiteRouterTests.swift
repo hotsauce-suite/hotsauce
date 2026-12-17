@@ -293,4 +293,14 @@ import Testing
         // Turning reminders back on still delivers the meeting because it wasn't marked sent.
         #expect(planner.due([standup], enabled: true, now: now).map(\.id) == ["standup"])
     }
+
+    @Test func withdrawnMeetingPreventsStalePendingReminder() {
+        var planner = ReminderPlanner()
+        let standup = meeting("standup", in: 60)
+        _ = planner.due([standup], now: now)
+        #expect(!planner.wasWithdrawn(standup))
+        planner.markWithdrawn(standup)
+        #expect(planner.wasWithdrawn(standup))
+        #expect(!planner.wasWithdrawn(meeting("other", in: 60)))
+    }
 }

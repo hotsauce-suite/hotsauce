@@ -144,6 +144,8 @@ public struct ReminderPlanner {
     private var reminded: [String: UpcomingMeeting] = [:]
     /// Reminded meetings the member already accepted on the proactive card, keyed by `key(_:)`.
     private var accepted: [String: Date] = [:]
+    /// Reminded meetings withdrawn by call detection (so an in-flight prep fetch can't overwrite it).
+    private var withdrawn: Set<String> = []
 
     /// How long after accepting a proactive reminder card call detection skips re-offering it,
     /// covering the seconds while the browser opens and the recording page finishes starting.
@@ -173,6 +175,17 @@ public struct ReminderPlanner {
         return elapsed >= 0 && elapsed < Self.acceptGrace
     }
 
+    /// Marks `meeting` as withdrawn (e.g. call detection took over or recording already started)
+    /// so an in-flight prep lookup cannot show a stale proactive card over the active-call offer.
+    public mutating func markWithdrawn(_ meeting: UpcomingMeeting) {
+        withdrawn.insert(Self.key(meeting))
+    }
+
+    /// Whether `meeting` was withdrawn since it became due.
+    public func wasWithdrawn(_ meeting: UpcomingMeeting) -> Bool {
+        withdrawn.contains(Self.key(meeting))
+    }
+
     /// The meetings to remind now when reminders are still enabled; returns nothing without
     /// marking meetings sent if the member turned reminders off while a check was in flight.
     public mutating func due(_ meetings: [UpcomingMeeting], enabled: Bool, now: Date) -> [UpcomingMeeting] {
@@ -195,6 +208,7 @@ public struct ReminderPlanner {
         // Meetings that started over an hour ago can't be due again; forget them.
         sent = sent.filter { $0.value > now.addingTimeInterval(-3_600) }
         reminded = reminded.filter { sent[$0.key] != nil }
+        withdrawn = withdrawn.filter { sent[$0] != nil }
         return due
     }
 

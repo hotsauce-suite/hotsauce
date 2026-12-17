@@ -99,6 +99,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                 let prep = await prepLine(meeting)
                 if let prep { prepLines[meeting.id] = prep }
                 guard isEnabled() else { return }
+                guard !planner.wasWithdrawn(meeting) else { continue }
                 notify(meeting, prep: prep)
             }
             authorizationStatus { UserDefaults.standard.set($0.rawValue, forKey: "status.notificationAuthorization") }
@@ -138,6 +139,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     /// Hides a meeting's proactive reminder card when call detection takes over or recording is running.
     func withdraw(_ meeting: UpcomingMeeting) {
+        planner.markWithdrawn(meeting)
         let tag = Self.identifier(meeting)
         if shownTag == tag { shownTag = nil }
         offer.hide(ifTag: tag)
