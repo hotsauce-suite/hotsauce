@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.121.0",
+      "date": "2026-12-17",
+      "notes": [
+        {
+          "text": "**Files:** PDF tools can now unlock password-protected PDFs right in the browser, protect a copy with AES-256 encryption, edit or strip hidden metadata before sharing, review uncertain OCR text before making a scan searchable, and automatically add bookmarks when combining PDFs."
+        }
+      ]
+    },
+    {
       "version": "0.120.0",
       "date": "2026-12-17",
       "notes": [
