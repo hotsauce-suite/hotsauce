@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.119.0",
+      "date": "2026-12-17",
+      "notes": [
+        {
+          "text": "A highlighted live-meeting button now stays pinned at the top of the left bar while a meeting is recording or paused, so one click always takes you straight back to the active meeting from anywhere in Hotsauce."
+        }
+      ]
+    },
+    {
       "version": "0.118.0",
       "date": "2026-12-17",
       "notes": [
