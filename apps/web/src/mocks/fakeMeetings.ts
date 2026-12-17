@@ -582,7 +582,7 @@ export class FakeMeetings {
         body.title?.trim() ||
         event?.title ||
         `${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} Meeting`,
-      template: templateById(body.template).id,
+      template: body.template === 'voice-note' ? 'voice-note' : templateById(body.template).id,
       ...(event ? { calendarEventId: event.id } : {}),
       ...(body.meetCode ? { meetCode: body.meetCode } : {}),
       startedAt: now.toISOString(),

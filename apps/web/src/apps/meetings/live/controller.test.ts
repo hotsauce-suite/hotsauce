@@ -245,6 +245,16 @@ describe('LiveMeeting', () => {
     expect(getLive()?.id).toBe(second.session.id)
   })
 
+  it('marks voice-note sessions on the live snapshot', async () => {
+    const regular = await meetingsApi.createSession({ title: 'Standup' })
+    beginLive(regular, { ring: new AudioRing({ factory: null }) })
+    expect(getLive()?.voiceNote).toBe(false)
+
+    const voice = await meetingsApi.createSession({ template: 'voice-note' })
+    beginLive(voice, { ring: new AudioRing({ factory: null }) })
+    expect(getLive()?.voiceNote).toBe(true)
+  })
+
   it('lets go of the mic and the kept audio when the meeting is stopped on another device', async () => {
     const recorder = fakeRecorder()
     vi.mocked(startRecorder).mockResolvedValueOnce(recorder)

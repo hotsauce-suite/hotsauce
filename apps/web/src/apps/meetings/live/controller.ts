@@ -119,6 +119,7 @@ export class LiveMeeting {
       link: 'connecting',
       capturing: false,
       lostTrack: null,
+      voiceNote: session.template === 'voice-note',
       error: null,
     })
     this.cleanups.push(
