@@ -165,3 +165,98 @@ test('make a scanned page searchable in the browser', async ({ page, member }) =
   await page.getByTestId('files-search').fill('quarterly')
   await expect(row(page, `scan-${id} (searchable).pdf`)).toBeVisible({ timeout: 20_000 })
 })
+
+test('protect, unlock, edit/strip metadata, and combine PDFs with bookmarks', async ({
+  page,
+  member,
+}) => {
+  const id = uid()
+  const baseName = `brief-${id}.pdf`
+  const extraName = `appendix-${id}.pdf`
+  const basePdf = await PDFDocument.create()
+  basePdf.setTitle('Original Title')
+  basePdf.setAuthor('Old Author')
+  const font = await basePdf.embedFont(StandardFonts.Helvetica)
+  basePdf.addPage([612, 792]).drawText('Brief page 1', { x: 72, y: 700, size: 22, font })
+
+  await uploadAndOpenTools(page, member.personal, baseName, Buffer.from(await basePdf.save()))
+  await expect(page.getByTestId('pdf-page')).toHaveCount(1, { timeout: 15_000 })
+
+  // Combine with a second PDF from the computer -> produces bookmarks in /Outlines.
+  await page.getByTestId('pdf-tools-input').setInputFiles({
+    name: extraName,
+    mimeType: 'application/pdf',
+    buffer: await textPdf(['Appendix page 1']),
+  })
+  await expect(page.getByTestId('pdf-page')).toHaveCount(2, { timeout: 15_000 })
+  await page.getByTestId('pdf-pages-save').click()
+  await expect(page.getByTestId('pdf-tools-saved')).toContainText(`brief-${id} (combined).pdf`, {
+    timeout: 20_000,
+  })
+  const combined = await pdfOf(member.request, member.personal, `brief-${id} (combined).pdf`)
+  expect(combined.getPageCount()).toBe(2)
+  const { PDFName } = await import('pdf-lib')
+  expect(combined.catalog.get(PDFName.of('Outlines'))).toBeDefined()
+
+  // Security & info: edit metadata, strip metadata, and protect with AES-256 password.
+  await page.getByTestId('pdf-tab-security').click()
+  await expect(page.getByTestId('pdf-meta-title')).toHaveValue('Original Title', {
+    timeout: 15_000,
+  })
+  await page.getByTestId('pdf-meta-title').fill('Final Brief')
+  await page.getByTestId('pdf-meta-author').fill('Acme Team')
+  await page.getByTestId('pdf-metadata-save').click()
+  await expect(page.getByTestId('pdf-tools-saved')).toContainText(`brief-${id} (updated).pdf`, {
+    timeout: 20_000,
+  })
+  const updated = await pdfOf(member.request, member.personal, `brief-${id} (updated).pdf`)
+  expect(updated.getTitle()).toBe('Final Brief')
+  expect(updated.getAuthor()).toBe('Acme Team')
+
+  // Strip all metadata.
+  await page.getByTestId('pdf-metadata-strip').click()
+  await expect(page.getByTestId('pdf-tools-saved')).toContainText(`brief-${id} (clean).pdf`, {
+    timeout: 20_000,
+  })
+  const clean = await pdfOf(member.request, member.personal, `brief-${id} (clean).pdf`)
+  expect(clean.getTitle()).toBeUndefined()
+  expect(clean.getAuthor()).toBeUndefined()
+
+  // Lock with AES-256 password.
+  await page.getByTestId('pdf-protect-password').fill('open-sesame')
+  await page.getByTestId('pdf-protect-confirm').fill('open-sesame')
+  await page.getByTestId('pdf-protect-save').click()
+  await expect(page.getByTestId('pdf-tools-saved')).toContainText(`brief-${id} (protected).pdf`, {
+    timeout: 20_000,
+  })
+
+  // Open the newly locked PDF in PDF Tools -> prompts for password, rejects wrong, unlocks on right.
+  await page.keyboard.press('Escape')
+  const protectedName = `brief-${id} (protected).pdf`
+  await expect(row(page, protectedName)).toBeVisible({ timeout: 15_000 })
+  await row(page, protectedName).getByTestId('files-row-menu').click()
+  await page.getByTestId('files-pdf-tools').click()
+  await expect(page.getByTestId('pdf-unlock-form')).toBeVisible({ timeout: 15_000 })
+
+  await page.getByTestId('pdf-unlock-input').fill('wrong-pw')
+  await page.getByTestId('pdf-unlock-submit').click()
+  await expect(page.getByTestId('pdf-unlock-error')).toContainText('incorrect', { timeout: 15_000 })
+
+  await page.getByTestId('pdf-unlock-input').fill('open-sesame')
+  await page.getByTestId('pdf-unlock-submit').click()
+  await expect(page.getByTestId('pdf-unlocked-banner')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('pdf-page')).toHaveCount(1)
+
+  // Save unlocked copy -> opens cleanly without encryption.
+  await page.getByTestId('pdf-save-unlocked').click()
+  await expect(page.getByTestId('pdf-tools-saved')).toContainText(
+    `brief-${id} (protected) (unlocked).pdf`,
+    { timeout: 20_000 },
+  )
+  const unlockedDoc = await pdfOf(
+    member.request,
+    member.personal,
+    `brief-${id} (protected) (unlocked).pdf`,
+  )
+  expect(unlockedDoc.getPageCount()).toBe(1)
+})

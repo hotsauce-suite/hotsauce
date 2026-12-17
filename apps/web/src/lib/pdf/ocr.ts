@@ -39,7 +39,15 @@ export function parseMacLines(answer: unknown): ReadText[] {
     const width = fraction(line.width)
     const height = fraction(line.height)
     if (!text.trim() || x === null || y === null || width === null || height === null) continue
-    out.push({ text, x, y, width, height })
+    const rawConf =
+      typeof line.confidence === 'number' && Number.isFinite(line.confidence)
+        ? line.confidence
+        : null
+    const confidence =
+      rawConf === null
+        ? undefined
+        : Math.max(0, Math.min(100, Math.round(rawConf <= 1 ? rawConf * 100 : rawConf)))
+    out.push({ text, x, y, width, height, ...(confidence !== undefined ? { confidence } : {}) })
   }
   return out
 }
@@ -88,6 +96,7 @@ export async function webReader(): Promise<TextReader> {
               y: b.y0 / height,
               width: (b.x1 - b.x0) / width,
               height: (b.y1 - b.y0) / height,
+              confidence: Math.max(0, Math.min(100, Math.round(line.confidence))),
             })
           }
         }

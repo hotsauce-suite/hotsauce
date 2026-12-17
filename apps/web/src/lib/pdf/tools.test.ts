@@ -4,6 +4,7 @@ import {
   PDFArray,
   type PDFDict,
   PDFDocument,
+  PDFHexString,
   PDFName,
   PDFRawStream,
   type PDFRef,
@@ -454,5 +455,46 @@ describe('shrink (R4)', () => {
     })
     if (!result.smaller) expect(result.bytes).toBe(src)
     else expect(result.bytes.length).toBeLessThan(src.length)
+  })
+})
+
+describe('assemble outline bookmarks', () => {
+  it('adds top-level PDF bookmarks named after each source when combining 2+ files', async () => {
+    const a = await makePdf(['A1'])
+    const b = await makePdf(['B1', 'B2'])
+    const combined = await assemble(
+      [a, b],
+      [
+        { source: 0, index: 0 },
+        { source: 1, index: 0 },
+        { source: 1, index: 1 },
+      ],
+      ['Contract.pdf', 'Appendix A.pdf'],
+    )
+    const doc = await PDFDocument.load(combined)
+    const outlinesRef = doc.catalog.get(PDFName.of('Outlines'))
+    expect(outlinesRef).toBeDefined()
+    const outlines = doc.context.lookup(outlinesRef) as PDFDict
+    expect(outlines.get(PDFName.of('Count'))?.toString()).toBe('2')
+    const first = doc.context.lookup(outlines.get(PDFName.of('First'))) as PDFDict
+    const next = doc.context.lookup(first.get(PDFName.of('Next'))) as PDFDict
+    const decodeTitle = (dict: PDFDict) => {
+      const title = dict.get(PDFName.of('Title'))
+      if (title instanceof PDFHexString || title instanceof PDFString) return title.decodeText()
+      return title?.toString() ?? ''
+    }
+    expect(decodeTitle(first)).toBe('Contract')
+    expect(decodeTitle(next)).toBe('Appendix A')
+    const firstDest = first.get(PDFName.of('Dest')) as PDFArray
+    const nextDest = next.get(PDFName.of('Dest')) as PDFArray
+    expect(String(firstDest.get(0))).toBe(String(doc.getPage(0).ref))
+    expect(String(nextDest.get(0))).toBe(String(doc.getPage(1).ref))
+  })
+
+  it('does not add outlines when assembling pages from a single source', async () => {
+    const a = await makePdf(['A1', 'A2'])
+    const single = await assemble([a], [{ source: 0, index: 0 }], ['Contract.pdf'])
+    const doc = await PDFDocument.load(single)
+    expect(doc.catalog.get(PDFName.of('Outlines'))).toBeUndefined()
   })
 })

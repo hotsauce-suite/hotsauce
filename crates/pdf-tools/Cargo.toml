@@ -1,0 +1,23 @@
+[package]
+name = "hotsauce-pdf-tools"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "PDF encryption (AES-256), decryption, and metadata inspection/editing/stripping for Hotsauce. Built to WebAssembly by scripts/build-pdf-tools-wasm.sh."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# craft-libs (MIT OR Apache-2.0, used under MIT), pinned to the same commit as crates/office.
+craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "6ed339bcb8d39c588227073c6c4901ff0d227b34", default-features = false, features = ["cos"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
