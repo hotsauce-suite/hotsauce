@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.118.0",
+      "date": "2026-12-17",
+      "notes": [
+        {
+          "text": "Meetings opens on Coming up with saved past meeting notes stacked right above it, so you can scroll up to quickly find recent notes, load older ones in chunks, and jump back to Today."
+        }
+      ]
+    },
+    {
       "version": "0.117.2",
       "date": "2026-12-17",
       "notes": [
