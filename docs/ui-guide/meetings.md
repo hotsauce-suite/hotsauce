@@ -10,7 +10,7 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 
 1. Click Meetings in the left bar, or press {key:go.meetings}. It opens [Meetings](/meetings).
 2. The sidebar has New meeting, All meetings, [Ask across meetings](/meetings/ask), [Agent brief](/meetings/brief), [Year in review](/meetings/recap), [Booking links](/meetings/booking), [Chrome extension](/meetings/extension), [Import from Granola](/meetings/import), Recent and Folders.
-3. Coming up, on the Meetings home page, lists your next calendar meetings.
+3. Meetings opens on **Coming up** (your next calendar meetings). Scroll up to browse saved past meeting notes in order (press **Load older meetings** at the top for earlier history, or **Today** to jump back). Search and the space, person, company and folder filters stay pinned at the top.
 
 ## Start a meeting note
 

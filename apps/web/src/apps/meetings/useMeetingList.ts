@@ -14,10 +14,11 @@ export interface MeetingList {
 
 /** `GET /api/meetings`, refetched when a commit touches `meetings/` (a stop, an enhance, a push). */
 export function useMeetingList(filters: MeetingFilters): MeetingList {
-  const [list, setList] = useState<Omit<MeetingList, 'reload'>>({
+  const [list, setList] = useState<Omit<MeetingList, 'reload'> & { loadedKey: string | null }>({
     status: 'loading',
     meetings: [],
     error: null,
+    loadedKey: null,
   })
   const [version, setVersion] = useState(0)
   const key = JSON.stringify(filters)
@@ -27,12 +28,17 @@ export function useMeetingList(filters: MeetingFilters): MeetingList {
     let cancelled = false
     meetingsApi.list(JSON.parse(key) as MeetingFilters).then(
       (meetings) => {
-        if (!cancelled) setList({ status: 'ready', meetings, error: null })
+        if (!cancelled) setList({ status: 'ready', meetings, error: null, loadedKey: key })
       },
       (err: unknown) => {
         if (cancelled) return
         const error = err instanceof HotsauceApiError ? err.message : 'Meetings didn’t load.'
-        setList((current) => ({ ...current, status: 'error', error }))
+        setList((current) => ({
+          meetings: current.loadedKey === key ? current.meetings : [],
+          status: 'error',
+          error,
+          loadedKey: key,
+        }))
       },
     )
     return () => {
@@ -50,5 +56,10 @@ export function useMeetingList(filters: MeetingFilters): MeetingList {
   }, [])
 
   const reload = useCallback(() => setVersion((v) => v + 1), [])
-  return { ...list, reload }
+  // While a new filter key is in flight, report loading synchronously so consumers never anchor
+  // or render against the previous filter's stale list; background refetches keep cached items.
+  if (list.loadedKey !== key) {
+    return { status: 'loading', meetings: [], error: null, reload }
+  }
+  return { status: list.status, meetings: list.meetings, error: list.error, reload }
 }
