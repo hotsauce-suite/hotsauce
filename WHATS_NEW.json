@@ -1,6 +1,24 @@
 {
   "releases": [
     {
+      "version": "0.120.0",
+      "date": "2026-12-17",
+      "notes": [
+        {
+          "text": "Docs can now import older Word (`.doc`) and PowerPoint (`.ppt`), RTF, and LibreOffice Writer (`.odt`) files — including password-protected ones, unlocked right in your browser."
+        },
+        {
+          "text": "Docs slides can now be downloaded as editable PowerPoint (`.pptx`) decks with your team's branding and speaker notes from Share → Download as PowerPoint."
+        },
+        {
+          "text": "Tables can now import older Excel (`.xls`, `.xlsb`, `.xlsm`), LibreOffice Calc (`.ods`), and password-protected spreadsheets."
+        },
+        {
+          "text": "Files search now reads inside `.doc`, `.ppt`, `.xls`, `.xlsb`, `.rtf`, `.odt`, and `.ods` files too."
+        }
+      ]
+    },
+    {
       "version": "0.119.1",
       "date": "2026-12-17",
       "notes": [
