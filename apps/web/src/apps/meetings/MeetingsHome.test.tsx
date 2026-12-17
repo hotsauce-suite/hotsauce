@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { meetingsApi } from '../../api/meetings'
+import type { MeetingSummary } from '../../api/types'
 import { mockApi, server } from '../../test/mockServer'
 import { renderApp } from '../../test/renderApp'
 import { AudioRing } from './audio/ring-buffer'
@@ -13,7 +14,7 @@ afterEach(async () => {
 })
 
 describe('Meetings home', () => {
-  it('shows the calendar with Take notes, then the meetings grouped by day', async () => {
+  it('places saved meetings chronologically above Coming up, and Recent meetings below', async () => {
     renderApp('/meetings')
     expect(await screen.findByTestId('meetings-home')).toBeInTheDocument()
 
@@ -37,12 +38,21 @@ describe('Meetings home', () => {
     const titles = within(list)
       .getAllByTestId('meeting-item')
       .map((el) => el.querySelector('.font-medium')?.textContent)
-    // Newest first: yesterday's two, then the team's from two days ago.
-    expect(titles).toEqual(['Priya 1:1', 'Acme kickoff', 'Pilot debrief'])
+    // Chronological (oldest -> newest) so the most recent note sits right above Coming up.
+    expect(titles).toEqual(['Pilot debrief', 'Acme kickoff', 'Priya 1:1'])
     expect(within(list).getByText('Yesterday')).toBeInTheDocument()
-    const first = within(list).getAllByTestId('meeting-item')[0] as HTMLElement
-    expect(first.dataset.path).toMatch(/^meetings\/\d{4}\/\d{2}\/\d{4}-\d{2}-\d{2}-priya-1-1\.md$/)
-    expect(first).toHaveAttribute('href', `/meetings/ada/${first.dataset.path}`)
+    const latest = within(list).getAllByTestId('meeting-item')[2] as HTMLElement
+    expect(latest.dataset.path).toMatch(/^meetings\/\d{4}\/\d{2}\/\d{4}-\d{2}-\d{2}-priya-1-1\.md$/)
+    expect(latest).toHaveAttribute('href', `/meetings/ada/${latest.dataset.path}`)
+
+    // Past saved notes sit before Coming up; calendar coverage sits after Coming up.
+    expect(list.compareDocumentPosition(acme) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    const coverage = await screen.findByTestId('coverage')
+    expect(acme.compareDocumentPosition(coverage) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
   })
 
   it('filters the list by company through the API', async () => {
@@ -81,6 +91,181 @@ describe('Meetings home', () => {
       expect(kept).toHaveLength(1)
       expect(kept[0]).toHaveTextContent('Acme kickoff')
     })
+  })
+})
+
+function makeManyMeetings(count: number): MeetingSummary[] {
+  const base = Date.UTC(2026, 11, 16, 16, 0, 0)
+  // Server returns newest first: Meeting 25 down to Meeting 1.
+  return Array.from({ length: count }, (_, idx) => {
+    const num = count - idx
+    const date = new Date(base - idx * 3_600_000).toISOString()
+    return {
+      space: 'ada',
+      path: `meetings/2026/12/meeting-${num}.md`,
+      title: `Meeting ${num}`,
+      date,
+      duration_min: 30,
+      attendees: ['Dana Lee <dana@acme.com>'],
+      companies: num === 1 ? ['oldco.com'] : ['acme.com'],
+      template: null,
+      hasTranscript: false,
+      folder: null,
+    }
+  })
+}
+
+describe('scroll-up past meetings timeline', () => {
+  it('loads 20 most recent saved notes chronologically, then loads older chunks on click without jumping', async () => {
+    const many = makeManyMeetings(25)
+    server.use(http.get('/api/meetings', () => HttpResponse.json(many)))
+
+    renderApp('/meetings')
+    const list = await screen.findByTestId('meeting-list')
+    await waitFor(() => expect(within(list).getAllByTestId('meeting-item')).toHaveLength(20))
+
+    const initialTitles = within(list)
+      .getAllByTestId('meeting-item')
+      .map((el) => el.querySelector('.font-medium')?.textContent)
+    // Chronological: oldest of the 20 chunk (Meeting 6) at top, newest (Meeting 25) closest to Coming up.
+    expect(initialTitles[0]).toBe('Meeting 6')
+    expect(initialTitles[19]).toBe('Meeting 25')
+
+    const loadOlder = screen.getByTestId('load-older-meetings')
+    expect(loadOlder).toHaveTextContent('Load older meetings (5 more)')
+
+    // ScrollHeight scales directly with rendered meeting rows (20 * 80 = 1600 -> 25 * 80 = 2000).
+    const scroller = screen.getByTestId('meetings-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', {
+      configurable: true,
+      get: () => within(list).queryAllByTestId('meeting-item').length * 80,
+    })
+    scroller.scrollTop = 100
+    await userEvent.click(loadOlder)
+
+    await waitFor(() => expect(within(list).getAllByTestId('meeting-item')).toHaveLength(25))
+    expect(screen.queryByTestId('load-older-meetings')).toBeNull()
+    const allTitles = within(list)
+      .getAllByTestId('meeting-item')
+      .map((el) => el.querySelector('.font-medium')?.textContent)
+    expect(allTitles[0]).toBe('Meeting 1')
+    expect(allTitles[24]).toBe('Meeting 25')
+    // Scroll compensation: prevScrollTop (100) + delta (400) = 500.
+    expect(scroller.scrollTop).toBe(500)
+  })
+
+  it('searches across all history beyond the initial 20-item chunk, newest first', async () => {
+    const many = makeManyMeetings(25)
+    server.use(http.get('/api/meetings', () => HttpResponse.json(many)))
+
+    renderApp('/meetings')
+    const list = await screen.findByTestId('meeting-list')
+    await waitFor(() => expect(within(list).getAllByTestId('meeting-item')).toHaveLength(20))
+
+    // Meeting 1 is outside the initial 20-item window, but search finds it right away.
+    await userEvent.type(screen.getByTestId('meetings-search'), 'Meeting 1')
+    await waitFor(() => {
+      const titles = within(screen.getByTestId('meeting-list'))
+        .getAllByTestId('meeting-item')
+        .map((el) => el.querySelector('.font-medium')?.textContent)
+      expect(titles).toContain('Meeting 1')
+      // Newest first when searching: Meeting 19 comes before Meeting 1.
+      expect(titles.indexOf('Meeting 19')).toBeLessThan(titles.indexOf('Meeting 1'))
+    })
+  })
+
+  it('anchors to Today on initial load and shows Today jump button when scrolled up', async () => {
+    let releaseMeetings!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseMeetings = resolve
+    })
+    const many = makeManyMeetings(3)
+    server.use(
+      http.get('/api/meetings', async () => {
+        await gate
+        return HttpResponse.json(many)
+      }),
+    )
+
+    renderApp('/meetings')
+    const scroller = await screen.findByTestId('meetings-scroll')
+    const anchor = await screen.findByTestId('meetings-today-anchor')
+
+    vi.spyOn(scroller, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 100, 768, 600),
+    )
+    vi.spyOn(anchor, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 900 - scroller.scrollTop, 768, 300),
+    )
+
+    releaseMeetings()
+    await waitFor(() => expect(screen.getAllByTestId('meeting-item')).toHaveLength(3))
+    // Anchor aligns near top of scroll container (900 - 100 - 16 = 784).
+    await waitFor(() => expect(scroller.scrollTop).toBe(784))
+    expect(screen.queryByTestId('jump-to-today')).toBeNull()
+
+    // User scrolls up to top of past meetings -> anchor is now at y=900 (below viewport bottom 700).
+    scroller.scrollTop = 0
+    fireEvent.scroll(scroller)
+    const jump = await screen.findByTestId('jump-to-today')
+    expect(jump).toHaveTextContent('Today')
+
+    // Clicking Today scrolls right back to the anchor and hides the jump button.
+    await userEvent.click(jump)
+    expect(scroller.scrollTop).toBe(784)
+    fireEvent.scroll(scroller)
+    await waitFor(() => expect(screen.queryByTestId('jump-to-today')).toBeNull())
+  })
+
+  it('does not yank scroll position if the user scrolls manually before meetings finish loading', async () => {
+    let releaseMeetings!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseMeetings = resolve
+    })
+    const many = makeManyMeetings(3)
+    server.use(
+      http.get('/api/meetings', async () => {
+        await gate
+        return HttpResponse.json(many)
+      }),
+    )
+
+    renderApp('/meetings')
+    const scroller = await screen.findByTestId('meetings-scroll')
+    const anchor = await screen.findByTestId('meetings-today-anchor')
+    vi.spyOn(scroller, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 100, 768, 600),
+    )
+    vi.spyOn(anchor, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 900 - scroller.scrollTop, 768, 300),
+    )
+
+    // User interacts/scrolls manually while loading is still in flight.
+    scroller.scrollTop = 42
+    fireEvent.wheel(scroller)
+    fireEvent.scroll(scroller)
+
+    releaseMeetings()
+    await waitFor(() => expect(screen.getAllByTestId('meeting-item')).toHaveLength(3))
+    // Manual scroll position is respected rather than yanked to 784.
+    expect(scroller.scrollTop).toBe(42)
+  })
+
+  it('stays at the top when there are no saved meetings so the empty state is visible', async () => {
+    server.use(http.get('/api/meetings', () => HttpResponse.json([])))
+    renderApp('/meetings')
+    const scroller = await screen.findByTestId('meetings-scroll')
+    expect(await screen.findByTestId('meetings-empty')).toBeInTheDocument()
+    expect(scroller.scrollTop).toBe(0)
+    expect(screen.queryByTestId('jump-to-today')).toBeNull()
+  })
+
+  it('stays at the top when meetings fail to load so the error banner is visible', async () => {
+    server.use(http.get('/api/meetings', () => HttpResponse.error()))
+    renderApp('/meetings')
+    const scroller = await screen.findByTestId('meetings-scroll')
+    expect(await screen.findByText(/Couldn’t load/)).toBeInTheDocument()
+    expect(scroller.scrollTop).toBe(0)
   })
 })
 

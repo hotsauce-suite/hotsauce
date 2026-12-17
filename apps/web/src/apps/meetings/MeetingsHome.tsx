@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { calendarApi } from '../../api/calendar'
 import { HotsauceApiError } from '../../api/client'
@@ -32,6 +32,13 @@ import { useNow } from './components/RecordingIndicator'
 import { FolderSuggestionChip, MoveToFolderButton } from './folders/Folders'
 import { suggestionFor, useMeetingFolders } from './folders/store'
 import { attendeeName, dayKey, dayLabel, startOfDay, timeLabel } from './format'
+import {
+  anchorScrollTop,
+  hasActiveFilters,
+  PAST_CHUNK_SIZE,
+  pastMeetingsWindow,
+  scrollDirectionToAnchor,
+} from './timeline'
 import { useMeetingList } from './useMeetingList'
 
 const CALENDAR_REFRESH_MS = 60_000
@@ -157,7 +164,7 @@ function groupByDay<T>(items: T[], dateOf: (item: T) => Date): Array<{ day: Date
 
 const NO_FILTERS: MeetingFilters = {}
 
-/** `/meetings`: what's coming up, then every meeting by day, with filters. */
+/** `/meetings`: anchored at Today / Coming up, scroll up for past saved notes, with pinned search & filters. */
 export default function MeetingsHome() {
   const { events, failed, status, refreshed } = useUpcoming()
   const coverage = useCoverage(refreshed)
@@ -168,6 +175,8 @@ export default function MeetingsHome() {
   // words in it, the matches are all the page shows.
   const [q, setQ] = useState('')
   const searching = q.trim() !== ''
+  const filtering = !searching && hasActiveFilters(filters)
+  const inTimeline = !searching && !filtering
   // The filters are out of sight while searching, so they don't apply then.
   const list = useMeetingList(searching ? NO_FILTERS : filters)
   const { openSearch } = useShell()
@@ -180,6 +189,104 @@ export default function MeetingsHome() {
         : [],
     [list.meetings, q, searching],
   )
+
+  const [visiblePast, setVisiblePast] = useState(PAST_CHUNK_SIZE)
+  const past = useMemo(
+    () => pastMeetingsWindow(list.meetings, visiblePast),
+    [list.meetings, visiblePast],
+  )
+
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const anchorRef = useRef<HTMLDivElement>(null)
+  const anchoredRef = useRef(false)
+  const userScrolledRef = useRef(false)
+  const programmaticScrollRef = useRef(false)
+  const pendingPrependRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null)
+  const [todayDirection, setTodayDirection] = useState<'down' | 'up' | null>(null)
+
+  const updateTodayDirection = useCallback(() => {
+    const scroller = scrollRef.current
+    const anchor = anchorRef.current
+    if (!inTimeline || !scroller || !anchor || past.items.length === 0) {
+      setTodayDirection(null)
+      return
+    }
+    const sRect = scroller.getBoundingClientRect()
+    if (sRect.height === 0) {
+      setTodayDirection(null)
+      return
+    }
+    const aRect = anchor.getBoundingClientRect()
+    setTodayDirection(scrollDirectionToAnchor(sRect.top, sRect.bottom, aRect.top, aRect.bottom))
+  }, [inTimeline, past.items.length])
+
+  const scrollToToday = useCallback(() => {
+    const scroller = scrollRef.current
+    const anchor = anchorRef.current
+    if (!scroller || !anchor) return
+    const sRect = scroller.getBoundingClientRect()
+    const aRect = anchor.getBoundingClientRect()
+    const target = anchorScrollTop(sRect.top, aRect.top, scroller.scrollTop)
+    programmaticScrollRef.current = true
+    scroller.scrollTop = target
+    queueMicrotask(() => {
+      programmaticScrollRef.current = false
+    })
+  }, [])
+
+  // Returning to search/filters resets to top and arms re-anchoring when back in the timeline.
+  useEffect(() => {
+    if (!inTimeline) {
+      anchoredRef.current = false
+      userScrolledRef.current = false
+      setTodayDirection(null)
+      if (scrollRef.current) scrollRef.current.scrollTop = 0
+    }
+  }, [inTimeline])
+
+  // Keep the visible row fixed when older saved notes prepend above the viewport.
+  useLayoutEffect(() => {
+    const pending = pendingPrependRef.current
+    const scroller = scrollRef.current
+    if (!pending || !scroller) return
+    pendingPrependRef.current = null
+    const delta = scroller.scrollHeight - pending.prevScrollHeight
+    if (delta > 0) {
+      programmaticScrollRef.current = true
+      scroller.scrollTop = pending.prevScrollTop + delta
+      queueMicrotask(() => {
+        programmaticScrollRef.current = false
+      })
+    }
+    updateTodayDirection()
+  }, [visiblePast, updateTodayDirection])
+
+  // Land on Today / Coming up once saved notes are mounted, unless the user already scrolled.
+  useLayoutEffect(() => {
+    if (!inTimeline) return
+    if (list.status !== 'ready' || past.items.length === 0) {
+      setTodayDirection(null)
+      return
+    }
+    if (anchoredRef.current || userScrolledRef.current) {
+      updateTodayDirection()
+      return
+    }
+    scrollToToday()
+    anchoredRef.current = true
+    updateTodayDirection()
+  }, [inTimeline, list.status, past.items.length, scrollToToday, updateTodayDirection])
+
+  const loadOlder = () => {
+    const scroller = scrollRef.current
+    if (scroller) {
+      pendingPrependRef.current = {
+        prevScrollHeight: scroller.scrollHeight,
+        prevScrollTop: scroller.scrollTop,
+      }
+    }
+    setVisiblePast((n) => n + PAST_CHUNK_SIZE)
+  }
 
   useEffect(() => {
     document.title = `${product()} Meetings`
@@ -194,93 +301,85 @@ export default function MeetingsHome() {
           New meeting
         </MainButton>
       </MeetingsPageHeader>
-      <div data-testid="meetings-home" className="min-h-0 flex-1 overflow-y-auto">
-        <ListColumn width="reading">
-          <ListBar
-            search={{
-              value: q,
-              onChange: setQ,
-              label: 'Search meetings',
-              placeholder: 'Search by name or person',
-              testId: 'meetings-search',
-            }}
-          />
-          {searching ? (
-            <>
-              {list.status === 'loading' ? (
-                <p className="text-sm text-ink-faint">Loading meetings…</p>
+      <div data-testid="meetings-home" className="flex min-h-0 flex-1 flex-col">
+        <div className="shrink-0 border-b border-ash/70 bg-paper">
+          <div className="mx-auto w-full max-w-3xl px-4 pt-4 pb-3 md:px-8">
+            <ListBar
+              className="mb-0"
+              search={{
+                value: q,
+                onChange: setQ,
+                label: 'Search meetings',
+                placeholder: 'Search by name or person',
+                testId: 'meetings-search',
+              }}
+            >
+              {inTimeline && todayDirection ? (
+                <button
+                  type="button"
+                  data-testid="jump-to-today"
+                  onClick={() => {
+                    scrollToToday()
+                    updateTodayDirection()
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-ash-strong bg-paper-raised px-3 text-xs font-medium text-ink hover:border-ember"
+                >
+                  <span aria-hidden="true">{todayDirection === 'down' ? '↓' : '↑'}</span>
+                  Today
+                </button>
               ) : null}
-              <MeetingList
-                list={found}
-                status={list.status}
-                onRetry={list.reload}
-                now={now}
-                searching
-              />
-              {/* The row looks at names and people; this opens the search of what was said. */}
-              <button
-                type="button"
-                className={`${secondaryButton} mt-5`}
-                data-testid="meetings-search-inside"
-                onClick={openSearch}
-              >
-                <Icon name="search" />
-                Search inside notes and transcripts
-              </button>
-            </>
-          ) : (
-            <>
-              {unsaved.length > 0 ? (
-                <ul aria-label="Meetings not saved yet" className="mb-8 space-y-2">
-                  {unsaved.map((s) => (
-                    <UnsavedRow key={s.id} session={s} now={now} />
-                  ))}
-                </ul>
-              ) : null}
-              <section aria-labelledby="coming-up">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <h2 id="coming-up" className={listHeading}>
-                    Coming up
-                  </h2>
-                  <ReminderLink />
-                </div>
-                {failed ? (
-                  <p data-testid="calendar-failed" className="mt-2 text-sm text-ink-soft">
-                    {failed} You can still start a meeting yourself.
-                  </p>
-                ) : status?.error ? (
-                  <CalendarStatusLine status={status} error={status.error} now={now} />
+            </ListBar>
+            {!searching ? (
+              <div className="mt-2.5">
+                <Filters filters={filters} onChange={setFilters} />
+              </div>
+            ) : null}
+          </div>
+        </div>
+        <div
+          ref={scrollRef}
+          data-testid="meetings-scroll"
+          onWheel={() => {
+            userScrolledRef.current = true
+          }}
+          onTouchStart={() => {
+            userScrolledRef.current = true
+          }}
+          onScroll={() => {
+            if (!programmaticScrollRef.current) userScrolledRef.current = true
+            updateTodayDirection()
+          }}
+          className="min-h-0 flex-1 overflow-y-auto"
+        >
+          <ListColumn width="reading" className="pt-4">
+            {searching ? (
+              <>
+                {list.status === 'loading' ? (
+                  <p className="text-sm text-ink-faint">Loading meetings…</p>
                 ) : null}
-                {!failed && upcoming.length === 0 ? (
-                  <p className="mt-2 text-sm text-ink-soft">
-                    Nothing else on your calendar this week.
-                  </p>
-                ) : null}
-                {groupByDay(upcoming, (e) => new Date(e.start)).map((group) => (
-                  <div key={dayKey(group.day)} className="mt-4">
-                    <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-ink-faint uppercase">
-                      {dayLabel(group.day, new Date(now))}
-                    </h3>
-                    <ul className="space-y-2">
-                      {group.items.map((event) => (
-                        <EventRow key={event.id} event={event} now={now} />
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </section>
-
-              <RecentMeetings items={coverage} now={now} />
-
-              <ActionItems />
-
-              <section aria-labelledby="past-meetings" className="mt-12">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <h2 id="past-meetings" className={listHeading}>
-                    All meetings
-                  </h2>
-                  <Filters filters={filters} onChange={setFilters} />
-                </div>
+                <MeetingList
+                  list={found}
+                  status={list.status}
+                  onRetry={list.reload}
+                  now={now}
+                  searching
+                />
+                {/* The row looks at names and people; this opens the search of what was said. */}
+                <button
+                  type="button"
+                  className={`${secondaryButton} mt-5`}
+                  data-testid="meetings-search-inside"
+                  onClick={openSearch}
+                >
+                  <Icon name="search" />
+                  Search inside notes and transcripts
+                </button>
+              </>
+            ) : filtering ? (
+              <section aria-labelledby="past-meetings">
+                <h2 id="past-meetings" className={listHeading}>
+                  All meetings
+                </h2>
                 <MeetingList
                   list={list.meetings}
                   status={list.status}
@@ -288,9 +387,85 @@ export default function MeetingsHome() {
                   now={now}
                 />
               </section>
-            </>
-          )}
-        </ListColumn>
+            ) : (
+              <>
+                <section aria-labelledby="past-meetings">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="past-meetings" className={listHeading}>
+                      All meetings
+                    </h2>
+                    {past.remaining > 0 ? (
+                      <button
+                        type="button"
+                        data-testid="load-older-meetings"
+                        onClick={loadOlder}
+                        className={secondaryButton}
+                      >
+                        Load older meetings ({past.remaining} more)
+                      </button>
+                    ) : null}
+                  </div>
+                  <MeetingList
+                    list={past.items}
+                    status={list.status}
+                    onRetry={list.reload}
+                    now={now}
+                  />
+                </section>
+
+                <div
+                  ref={anchorRef}
+                  data-testid="meetings-today-anchor"
+                  className={past.items.length > 0 ? 'mt-10 border-t border-ash/70 pt-8' : 'mt-10'}
+                >
+                  {unsaved.length > 0 ? (
+                    <ul aria-label="Meetings not saved yet" className="mb-8 space-y-2">
+                      {unsaved.map((s) => (
+                        <UnsavedRow key={s.id} session={s} now={now} />
+                      ))}
+                    </ul>
+                  ) : null}
+                  <section aria-labelledby="coming-up">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                      <h2 id="coming-up" className={listHeading}>
+                        Coming up
+                      </h2>
+                      <ReminderLink />
+                    </div>
+                    {failed ? (
+                      <p data-testid="calendar-failed" className="mt-2 text-sm text-ink-soft">
+                        {failed} You can still start a meeting yourself.
+                      </p>
+                    ) : status?.error ? (
+                      <CalendarStatusLine status={status} error={status.error} now={now} />
+                    ) : null}
+                    {!failed && upcoming.length === 0 ? (
+                      <p className="mt-2 text-sm text-ink-soft">
+                        Nothing else on your calendar this week.
+                      </p>
+                    ) : null}
+                    {groupByDay(upcoming, (e) => new Date(e.start)).map((group) => (
+                      <div key={dayKey(group.day)} className="mt-4">
+                        <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-ink-faint uppercase">
+                          {dayLabel(group.day, new Date(now))}
+                        </h3>
+                        <ul className="space-y-2">
+                          {group.items.map((event) => (
+                            <EventRow key={event.id} event={event} now={now} />
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </section>
+                </div>
+
+                <ActionItems />
+
+                <RecentMeetings items={coverage} now={now} />
+              </>
+            )}
+          </ListColumn>
+        </div>
       </div>
       <RecipeAskBar placeholder="Ask anything, or type / for a recipe" />
     </>
