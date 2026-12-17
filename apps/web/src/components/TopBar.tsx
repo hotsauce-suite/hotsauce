@@ -201,6 +201,13 @@ export function TopBar(props: TopBarProps) {
                     History
                   </MenuItem>
                   <MenuItem
+                    icon="sliders"
+                    testId="properties-toggle"
+                    onSelect={pick(() => props.onTogglePanel('properties'))}
+                  >
+                    Properties
+                  </MenuItem>
+                  <MenuItem
                     icon="flag"
                     testId="save-version"
                     onSelect={pick(() => setNaming(true))}
@@ -277,6 +284,7 @@ export function TopBar(props: TopBarProps) {
             <IconButton
               icon="sliders"
               label="Properties"
+              testId="properties-toggle"
               pressed={props.panel === 'properties'}
               onClick={() => props.onTogglePanel('properties')}
             />
