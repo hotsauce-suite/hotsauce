@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.117.1",
+      "date": "2026-12-17",
+      "notes": [
+        {
+          "text": "Online dictation now streams straight to Deepgram when available, cutting out the server hop for much faster responses.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.117.0",
       "date": "2026-12-16",
       "notes": [
