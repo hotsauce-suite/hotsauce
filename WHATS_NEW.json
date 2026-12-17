@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.117.2",
+      "date": "2026-12-17",
+      "notes": [
+        {
+          "text": "Dictation feels noticeably snappier end-to-end with faster Deepgram finalization, speculative cleanup during pauses, instant key-up encoding, and warmed on-device neural inference.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.117.1",
       "date": "2026-12-17",
       "notes": [
