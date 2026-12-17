@@ -14,9 +14,16 @@ export interface TranscribeResult {
   durationMs: number
 }
 
+export interface DirectTokenGrant {
+  token: string
+  expiresIn: number
+}
+
 /** Batch speech-to-text for one dictation (ARCHITECTURE §9.1). */
 export interface DictationTranscriber {
   transcribe(audio: Uint8Array, opts: TranscribeOptions): Promise<TranscribeResult>
+  /** Optional short-lived scoped token so the Mac app can stream directly to the ASR edge. */
+  grantDirectToken?(opts: { ttlSeconds: number }): Promise<DirectTokenGrant | null>
 }
 
 /**
@@ -25,6 +32,7 @@ export interface DictationTranscriber {
  */
 export class FakeDictationTranscriber implements DictationTranscriber {
   readonly calls: TranscribeOptions[] = []
+  grantDirectToken?: (opts: { ttlSeconds: number }) => Promise<DirectTokenGrant | null>
 
   async transcribe(audio: Uint8Array, opts: TranscribeOptions): Promise<TranscribeResult> {
     this.calls.push(opts)
@@ -36,8 +44,15 @@ export class FakeDictationTranscriber implements DictationTranscriber {
 }
 
 const DEEPGRAM_LISTEN_URL = 'https://api.deepgram.com/v1/listen'
+const DEEPGRAM_GRANT_URL = 'https://api.deepgram.com/v1/auth/grant'
 // With the cleanup's 15 s, the whole dictation stays inside the Mac app's 90 s wait.
 const REQUEST_TIMEOUT_MS = 45_000
+const GRANT_TIMEOUT_MS = 5_000
+
+const DeepgramGrantResponse = z.object({
+  access_token: z.string().min(1),
+  expires_in: z.number().positive(),
+})
 
 const DeepgramResponse = z.object({
   metadata: z.object({ duration: z.number() }).partial().optional(),
@@ -77,6 +92,7 @@ export interface DeepgramDictationOptions {
   apiKey: string
   /** Tests point this at a local server. */
   url?: string
+  grantUrl?: string
   fetch?: typeof fetch
   log?: (message: string) => void
 }
@@ -110,5 +126,39 @@ export class DeepgramDictationTranscriber implements DictationTranscriber {
       throw new HotsauceError('asr_error', 'The transcription service refused this audio')
     }
     return mapDeepgramResponse(await res.json())
+  }
+
+  async grantDirectToken(opts: { ttlSeconds: number }): Promise<DirectTokenGrant | null> {
+    if (!this.#opts.apiKey) return null
+    const log = this.#opts.log ?? console.error
+    let res: Response
+    try {
+      res = await (this.#opts.fetch ?? fetch)(this.#opts.grantUrl ?? DEEPGRAM_GRANT_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Token ${this.#opts.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ttl_seconds: opts.ttlSeconds }),
+        signal: AbortSignal.timeout(GRANT_TIMEOUT_MS),
+      })
+    } catch (err) {
+      log(`deepgram grant request failed: ${err instanceof Error ? err.name : 'error'}`)
+      return null
+    }
+    if (!res.ok) {
+      log(`deepgram grant ${res.status}: ${(await res.text()).slice(0, 200)}`)
+      return null
+    }
+    let body: unknown
+    try {
+      body = await res.json()
+    } catch {
+      log('deepgram grant returned non-JSON body')
+      return null
+    }
+    const parsed = DeepgramGrantResponse.safeParse(body)
+    if (!parsed.success) return null
+    return { token: parsed.data.access_token, expiresIn: parsed.data.expires_in }
   }
 }

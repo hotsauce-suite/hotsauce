@@ -747,6 +747,7 @@ describe('an iPhone dictating through Apple Shortcuts (docs/PLAN-iphone-dictatio
       ['PUT', '/api/dictation/words', { json: { scope: 'team', words: ['x'] } }],
       ['PUT', '/api/dictation/words/heard-as', { json: { scope: 'team', word: 'x', heard: [] } }],
       ['POST', '/api/dictation/clean', { json: { text: 'hello' } }],
+      ['POST', '/api/dictation/direct-token'],
     ]
     for (const [method, url, opts] of refused) {
       expect((await call(method, url, { ...opts, token })).status, `${method} ${url}`).toBe(401)
@@ -848,5 +849,47 @@ describe('an iPhone dictating through Apple Shortcuts (docs/PLAN-iphone-dictatio
         })
       ).status,
     ).toBe(401)
+  })
+})
+
+describe('POST /api/dictation/direct-token', () => {
+  it('needs a session or Mac device token', async () => {
+    expect((await call('POST', '/api/dictation/direct-token')).status).toBe(401)
+  })
+
+  it('returns 404 when the transcriber does not support direct streaming', async () => {
+    const mac = await connect()
+    const res = await call('POST', '/api/dictation/direct-token', { token: mac.token })
+    expect(res.status).toBe(404)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+  })
+
+  it('returns a short-lived grant with Cache-Control: no-store for a Mac token', async () => {
+    asr.grantDirectToken = async () => ({
+      token: 'dg_jwt_direct_test',
+      expiresIn: 600,
+    })
+    const mac = await connect()
+    const res = await call('POST', '/api/dictation/direct-token', { token: mac.token })
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    const body = await json<Record<string, unknown>>(res, 200)
+    expect(body).toMatchObject({
+      provider: 'deepgram',
+      token: 'dg_jwt_direct_test',
+      url: 'wss://api.deepgram.com/v1/listen',
+    })
+    expect(typeof body.expiresAt).toBe('string')
+    expect(Number.isNaN(Date.parse(body.expiresAt as string))).toBe(false)
+  })
+
+  it('refuses a Mac token when speech is set to "On this Mac only"', async () => {
+    asr.grantDirectToken = async () => ({
+      token: 'dg_jwt_direct_test',
+      expiresIn: 600,
+    })
+    const mac = await connect()
+    await call('PUT', '/api/dictation/settings', { as: ALICE, json: { speech: 'device' } })
+    const res = await call('POST', '/api/dictation/direct-token', { token: mac.token })
+    expect(res.status).toBe(403)
   })
 })

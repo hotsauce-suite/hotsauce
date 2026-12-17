@@ -387,3 +387,41 @@ describe('streamCleanupBudgetMs', () => {
     }
   })
 })
+
+describe('directToken', () => {
+  it('returns a scoped Deepgram grant with the member’s keyterms, refuses device-only, and returns null when unsupported', async () => {
+    const store = new DictationStore(':memory:')
+    store.setWords(MEMBER.userId, ['Hotsauce'])
+    store.setWords('team', ['Haven'])
+    const withGrant = new Dictation({
+      store,
+      transcriber: {
+        transcribe: async () => ({ text: '', durationMs: 0 }),
+        grantDirectToken: async () => ({ token: 'dg-jwt', expiresIn: 600 }),
+      },
+      llm: new FakeLLM(() => ''),
+      model: 'claude-haiku-5-5',
+    })
+    const grant = await withGrant.directToken(MEMBER)
+    expect(grant).toMatchObject({
+      provider: 'deepgram',
+      token: 'dg-jwt',
+      url: 'wss://api.deepgram.com/v1/listen',
+      model: 'nova-3',
+      keyterms: ['Hotsauce', 'Haven'],
+    })
+    expect(Date.parse(grant?.expiresAt ?? '')).toBeGreaterThan(Date.now() + 500_000)
+
+    store.setSpeechChoice(MEMBER.userId, 'device')
+    await expect(withGrant.directToken(MEMBER)).rejects.toMatchObject({ code: 'forbidden' })
+
+    store.setSpeechChoice(MEMBER.userId, 'online')
+    const noGrant = new Dictation({
+      store,
+      transcriber: { transcribe: async () => ({ text: '', durationMs: 0 }) },
+      llm: new FakeLLM(() => ''),
+      model: 'claude-haiku-5-5',
+    })
+    expect(await noGrant.directToken(MEMBER)).toBeNull()
+  })
+})

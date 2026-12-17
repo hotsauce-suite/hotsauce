@@ -130,6 +130,9 @@ final class DictationController {
         watchFrontApp()
     }
 
+    /// When `refreshChoices()` last started a network sync, to avoid hammering the server on rapid dictations.
+    private var lastChoicesRefreshAt: Date?
+
     /// Asks the server for the member's Dictate choices and remembers them for the next key
     /// press. A failure keeps the last known ones. `newConnection` forgets the old ones first:
     /// they were another account's, and until these are known a dictation stays on the Mac.
@@ -138,13 +141,33 @@ final class DictationController {
             SpeechPreference.forget()
             WordFixes.forget()
             SmartSpacing.forget()
+            directGrant = nil
+            lastChoicesRefreshAt = nil
         }
         guard let connection = ConnectionStore.connection() else { return }
+        if !newConnection,
+           let last = lastChoicesRefreshAt,
+           Date().timeIntervalSince(last) < 30,
+           (SpeechPreference.known()?.keepOnMac == true || directGrant?.isUsable(leeway: 120) == true) {
+            return
+        }
+        lastChoicesRefreshAt = Date()
         let client = DictationClient(server: connection.server, token: connection.token)
-        Task { @MainActor in
+        Task { @MainActor [weak self] in
+            var keepsOnMac = SpeechPreference.known()?.keepOnMac ?? true
             if let choices = try? await client.choices() {
+                guard ConnectionStore.connection()?.token == connection.token else { return }
                 SpeechPreference.set(choices.known)
                 DictatePrefs.remember(sendKey: choices.sendKey, sounds: choices.sounds)
+                keepsOnMac = choices.keepsSpeechOnMac
+            }
+            if keepsOnMac {
+                self?.directGrant = nil
+            } else if self?.directGrant?.isUsable(leeway: 120) != true {
+                if let grant = try? await client.directToken(),
+                   ConnectionStore.connection()?.token == connection.token {
+                    self?.directGrant = grant
+                }
             }
             // Kept for dictations written up without the server (H6).
             if let words = try? await client.words() {
@@ -350,21 +373,28 @@ final class DictationController {
             } else {
                 onPartial = nil
             }
-            stream = DictationStream(
-                server: connection.server,
-                token: connection.token,
-                mode: settings.mode,
-                appName: target?.localizedName,
-                appBundle: target?.bundleIdentifier,
-                live: wantsLive,
-                onPartial: onPartial
-            )
+            if let grant = directGrant, grant.isUsable() {
+                directStream = DirectDeepgramStream(grant: grant, onPartial: onPartial)
+            }
+            if directStream == nil {
+                stream = DictationStream(
+                    server: connection.server,
+                    token: connection.token,
+                    mode: settings.mode,
+                    appName: target?.localizedName,
+                    appBundle: target?.bundleIdentifier,
+                    live: wantsLive,
+                    onPartial: onPartial
+                )
+            }
         } else if route == .onDevice, activeLiveMode != .off {
             liveApple = LiveAppleSpeech.Holder()
         }
         let stream = stream
+        let directStream = directStream
         let apple = liveApple
         recorder.onSamples = { samples in
+            directStream?.send(samples)
             stream?.send(samples)
             apple?.append(samples)
         }
@@ -374,6 +404,8 @@ final class DictationController {
         do {
             startInfo = try recorder.start(lidClosed: isLidClosed)
         } catch {
+            directStream?.cancel()
+            self.directStream = nil
             stream?.cancel()
             self.stream = nil
             liveApple?.stop()
@@ -525,6 +557,8 @@ final class DictationController {
         announced = false
         recorder.cancel()
         recorder.onSamples = nil
+        directStream?.cancel()
+        directStream = nil
         stream?.cancel()
         stream = nil
         liveApple?.stop()
@@ -557,6 +591,8 @@ final class DictationController {
         liveApple = nil
         // Blocks still on their way to main count too: a last-moment "yes" is heard (R11).
         quiet.push(level: recorder.loudest)
+        let directStream = directStream
+        self.directStream = nil
         let stream = stream
         self.stream = nil
         guard Double(samples.count) / 16_000 >= Self.minSeconds else {
@@ -565,6 +601,7 @@ final class DictationController {
                 onTest(.failed(samples.isEmpty ? "No sound came from the microphone" : "Too short: keep holding the key while you speak"))
             }
             sendAfterPaste = false
+            directStream?.cancel()
             stream?.cancel()
             overlay.hide()
             glow.finish()
@@ -575,6 +612,7 @@ final class DictationController {
         if quiet.heardNothing {
             if wasAnnounced { sounds.play(.cancel) }
             sendAfterPaste = false
+            directStream?.cancel()
             stream?.cancel()
             glow.finish()
             status = .idle
@@ -582,6 +620,9 @@ final class DictationController {
             return
         }
         if wasAnnounced { sounds.play(sendAfterPaste ? .send : .stop) }
+        // Flush Deepgram immediately on key-up before WAV encoding or Task scheduling so the
+        // final tokens start arriving while we prepare the fallback buffer and AX context.
+        directStream?.flush()
         let request = DictationRequest(
             audio: WAV.encode(samples: samples),
             mode: settings.mode,
@@ -591,7 +632,7 @@ final class DictationController {
         // Read cursor context concurrently while ASR and cleanup run, hiding up to 250 ms of AX IPC.
         let pid = (target ?? NSWorkspace.shared.frontmostApplication)?.processIdentifier
         let aroundTask = Task { await Inserter.readAround(pid: pid) }
-        self.send(request, to: target, samples: samples, stream: stream, route: route, aroundTask: aroundTask)
+        self.send(request, to: target, samples: samples, stream: stream, directStream: directStream, route: route, aroundTask: aroundTask)
     }
 
     // MARK: Sending
@@ -618,6 +659,7 @@ final class DictationController {
         to target: NSRunningApplication?,
         samples: [Int16],
         stream: DictationStream? = nil,
+        directStream: DirectDeepgramStream? = nil,
         route: SpeechRoute,
         aroundTask: Task<TextAround.Around?, Never>? = nil
     ) {
@@ -650,6 +692,57 @@ final class DictationController {
         let sentUptime = ProcessInfo.processInfo.systemUptime
         inFlight = Task { @MainActor [weak self] in
             do {
+                if let directStream {
+                    if let outcome = await directStream.finish() {
+                        let rawText = outcome.text
+                        var finalText = rawText
+                        var cleaned = false
+                        var llmMs = 0
+                        let tidy = self?.tidyOnMac ?? true
+                        if tidy, request.mode != .literal,
+                           !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            if request.mode == .clean,
+                               LocalCleanup.skipsCleanup(rawText, language: nil, engine: .model) {
+                                finalText = LocalCleanup.tidyShort(
+                                    rawText,
+                                    appName: request.appName,
+                                    appBundle: request.appBundle,
+                                    dictionary: Array(SmartSpacing.keptWords())
+                                )
+                            } else {
+                                var tidied: DictationResult?
+                                do {
+                                    tidied = try await client.clean(rawText, like: request, engine: .model)
+                                } catch let error as DictationError where SpeechRouting.retriesAsCleanUp(after: error, mode: request.mode) {
+                                    var cleanUp = request
+                                    cleanUp.mode = .clean
+                                    tidied = try? await client.clean(rawText, like: cleanUp, engine: .model)
+                                } catch let error as DictationError where error == .notConnected {
+                                    self?.directGrant = nil
+                                } catch {}
+                                if let tidied {
+                                    finalText = tidied.text
+                                    cleaned = tidied.cleaned
+                                    llmMs = tidied.ms.llm
+                                }
+                            }
+                        }
+                        finalText = WordFixes.apply(finalText, WordFixes.cached())
+                        let result = DictationResult(
+                            text: finalText,
+                            raw: rawText,
+                            cleaned: cleaned,
+                            durationMs: samples.count / 16,
+                            ms: .init(asr: outcome.asrMs, llm: llmMs)
+                        )
+                        self?.serverFailedAt = nil
+                        let timings = self?.record(result, sentUptime: sentUptime, answeredUptime: ProcessInfo.processInfo.systemUptime, streamed: true, direct: true) ?? [:]
+                        self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask)
+                        return
+                    }
+                    // Direct stream failed (e.g. token rejected/expired): clear grant and fall back.
+                    self?.directGrant = nil
+                }
                 let streamed = await stream?.finish()
                 // A server that said "ready" and then ran out of time is stalled: the Mac writes
                 // it up rather than send the whole recording to it again (S2). If the Mac can't,
@@ -833,6 +926,9 @@ final class DictationController {
     private var keyUpUptime: TimeInterval?
     /// The live stream of the dictation being recorded, if one could be opened.
     private var stream: DictationStream?
+    /// Direct Mac → Deepgram stream when a short-lived server-minted grant is cached.
+    private var directStream: DirectDeepgramStream?
+    private var directGrant: DirectSpeechGrant?
     /// Live dictation mode chosen for the active recording (docs/PLAN-live-dictation.md).
     private var activeLiveMode: LiveTextMode = .off
     /// Tracks phrases already typed directly into the focused app during live typing.
@@ -875,7 +971,7 @@ final class DictationController {
         URLSession.shared.dataTask(with: request).resume()
     }
 
-    private func record(_ result: DictationResult, sentUptime: TimeInterval, answeredUptime: TimeInterval, streamed: Bool? = nil) -> [String: Int] {
+    private func record(_ result: DictationResult, sentUptime: TimeInterval, answeredUptime: TimeInterval, streamed: Bool? = nil, direct: Bool? = nil) -> [String: Int] {
         let capture = captureTimings()
         let timings = DictationTimings.server(
             audioMs: result.durationMs,
@@ -885,6 +981,7 @@ final class DictationController {
             serverLlmMs: result.ms.llm,
             keyUpToTextMs: elapsedMs(from: keyUpUptime, to: answeredUptime),
             streamed: streamed,
+            direct: direct,
             pressToFirstBufferMs: capture.firstBufferMs,
             pressToUsableAudioMs: capture.usableAudioMs
         )
@@ -1025,6 +1122,7 @@ final class DictationController {
             onTest(.failed("Couldn’t reach \(Brand.name) — Retry is in the menu"))
         } else if dictationError == .notConnected {
             failed = nil
+            directGrant = nil
             ConnectionStore.delete()
             status = .error("Not connected")
             overlay.showMessage("Disconnected — connect again at your workspace’s /dictate page", seconds: 3.5)

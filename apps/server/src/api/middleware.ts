@@ -36,6 +36,8 @@ function deviceTokenMayCall(method: string, path: string): boolean {
     (method === 'GET' && path === '/api/dictation/settings') ||
     // Text a Mac heard itself, for "On this Mac only" (docs/PLAN-dictate-models.md, R8).
     (method === 'POST' && path === '/api/dictation/clean') ||
+    // Short-lived scoped token so the Mac can stream audio straight to Deepgram's edge.
+    (method === 'POST' && path === '/api/dictation/direct-token') ||
     // A Mac disconnecting (or replacing) itself.
     (method === 'DELETE' && path === '/api/dictation/devices/self')
   )

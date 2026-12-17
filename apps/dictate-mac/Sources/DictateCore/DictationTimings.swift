@@ -11,6 +11,7 @@ public enum DictationTimings {
         serverLlmMs: Int,
         keyUpToTextMs: Int,
         streamed: Bool? = nil,
+        direct: Bool? = nil,
         pressToFirstBufferMs: Int? = nil,
         pressToUsableAudioMs: Int? = nil
     ) -> [String: Int] {
@@ -24,6 +25,7 @@ public enum DictationTimings {
             "keyUpToTextMs": keyUpToTextMs,
         ]
         if let streamed { timings["streamed"] = streamed ? 1 : 0 }
+        if let direct { timings["direct"] = direct ? 1 : 0 }
         attachCapture(&timings, firstBufferMs: pressToFirstBufferMs, usableAudioMs: pressToUsableAudioMs)
         return timings
     }

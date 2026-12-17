@@ -5,7 +5,7 @@ import { cleanTranscript } from './cleaner.js'
 import { type DictationStyle, styleForApp } from './prompt.js'
 import { RateLimiter } from './rate-limit.js'
 import type { CleanupChoice, DictationStore, SendKey, SoundTheme, SpeechChoice } from './store.js'
-import type { DictationTranscriber } from './transcriber.js'
+import { DEEPGRAM_DICTATION_MODEL, type DictationTranscriber } from './transcriber.js'
 import { readWav } from './wav.js'
 
 export const MAX_DICTATION_BYTES = 15 * 1024 * 1024
@@ -303,6 +303,7 @@ export class Dictation {
   #writer: VoiceWriter | null = null
   #voiceTimeoutMs = VOICE_TIMEOUT_MS
   readonly #limiter = new RateLimiter(RATE_LIMIT_PER_MINUTE, 60_000)
+  readonly #tokenLimiter = new RateLimiter(15, 60_000)
   readonly #log: (message: string) => void
 
   constructor(opts: {
@@ -364,6 +365,39 @@ export class Dictation {
         'forbidden',
         'Your Dictate is set to “On this Mac only”. Update the Mac app, or change it in Dictate → Models.',
       )
+    }
+  }
+
+  /**
+   * Short-lived scoped ASR token so the Mac app can stream audio straight to Deepgram's nearest
+   * edge without routing through the Hotsauce server. Returns null when direct streaming isn't
+   * supported by the active transcriber or key (the Mac falls back to `/ws/dictation`).
+   */
+  async directToken(principal: Principal): Promise<{
+    provider: 'deepgram'
+    token: string
+    expiresAt: string
+    url: string
+    model: string
+    keyterms: string[]
+  } | null> {
+    this.refuseMacAudio(principal)
+    if (!this.#tokenLimiter.take(principal.email)) {
+      throw new HotsauceError(
+        'rate_limited',
+        'Too many token requests in the last minute; wait a moment',
+      )
+    }
+    if (!this.#transcriber.grantDirectToken) return null
+    const grant = await this.#transcriber.grantDirectToken({ ttlSeconds: 600 })
+    if (!grant) return null
+    return {
+      provider: 'deepgram',
+      token: grant.token,
+      expiresAt: new Date(Date.now() + grant.expiresIn * 1000).toISOString(),
+      url: 'wss://api.deepgram.com/v1/listen',
+      model: DEEPGRAM_DICTATION_MODEL.id,
+      keyterms: this.keyterms(principal),
     }
   }
 
