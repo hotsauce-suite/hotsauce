@@ -195,6 +195,10 @@ export default function MeetingsHome() {
     () => pastMeetingsWindow(list.meetings, visiblePast),
     [list.meetings, visiblePast],
   )
+  // When there are no saved meetings yet (or loading failed), show the empty/error block
+  // visually below Coming up so Coming up stays at the top of the viewport (and clear of
+  // the mobile Ask button) without unmounting MeetingList during load.
+  const pastBelow = list.status === 'error' || (list.status === 'ready' && past.items.length === 0)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const anchorRef = useRef<HTMLDivElement>(null)
@@ -245,6 +249,7 @@ export default function MeetingsHome() {
   }, [inTimeline])
 
   // Keep the visible row fixed when older saved notes prepend above the viewport.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `visiblePast` triggers scroll compensation after prepending.
   useLayoutEffect(() => {
     const pending = pendingPrependRef.current
     const scroller = scrollRef.current
@@ -375,26 +380,17 @@ export default function MeetingsHome() {
                   Search inside notes and transcripts
                 </button>
               </>
-            ) : filtering ? (
-              <section aria-labelledby="past-meetings">
-                <h2 id="past-meetings" className={listHeading}>
-                  All meetings
-                </h2>
-                <MeetingList
-                  list={list.meetings}
-                  status={list.status}
-                  onRetry={list.reload}
-                  now={now}
-                />
-              </section>
             ) : (
-              <>
-                <section aria-labelledby="past-meetings">
+              <div className="flex flex-col">
+                <section
+                  aria-labelledby="past-meetings"
+                  className={!filtering && pastBelow ? 'order-2 mt-12' : 'order-1'}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 id="past-meetings" className={listHeading}>
                       All meetings
                     </h2>
-                    {past.remaining > 0 ? (
+                    {!filtering && past.remaining > 0 ? (
                       <button
                         type="button"
                         data-testid="load-older-meetings"
@@ -406,63 +402,75 @@ export default function MeetingsHome() {
                     ) : null}
                   </div>
                   <MeetingList
-                    list={past.items}
+                    list={filtering ? list.meetings : past.items}
                     status={list.status}
                     onRetry={list.reload}
                     now={now}
                   />
                 </section>
 
-                <div
-                  ref={anchorRef}
-                  data-testid="meetings-today-anchor"
-                  className={past.items.length > 0 ? 'mt-10 border-t border-ash/70 pt-8' : 'mt-10'}
-                >
-                  {unsaved.length > 0 ? (
-                    <ul aria-label="Meetings not saved yet" className="mb-8 space-y-2">
-                      {unsaved.map((s) => (
-                        <UnsavedRow key={s.id} session={s} now={now} />
-                      ))}
-                    </ul>
-                  ) : null}
-                  <section aria-labelledby="coming-up">
-                    <div className="flex flex-wrap items-end justify-between gap-3">
-                      <h2 id="coming-up" className={listHeading}>
-                        Coming up
-                      </h2>
-                      <ReminderLink />
-                    </div>
-                    {failed ? (
-                      <p data-testid="calendar-failed" className="mt-2 text-sm text-ink-soft">
-                        {failed} You can still start a meeting yourself.
-                      </p>
-                    ) : status?.error ? (
-                      <CalendarStatusLine status={status} error={status.error} now={now} />
-                    ) : null}
-                    {!failed && upcoming.length === 0 ? (
-                      <p className="mt-2 text-sm text-ink-soft">
-                        Nothing else on your calendar this week.
-                      </p>
-                    ) : null}
-                    {groupByDay(upcoming, (e) => new Date(e.start)).map((group) => (
-                      <div key={dayKey(group.day)} className="mt-4">
-                        <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-ink-faint uppercase">
-                          {dayLabel(group.day, new Date(now))}
-                        </h3>
-                        <ul className="space-y-2">
-                          {group.items.map((event) => (
-                            <EventRow key={event.id} event={event} now={now} />
+                {!filtering ? (
+                  <>
+                    <div
+                      ref={anchorRef}
+                      data-testid="meetings-today-anchor"
+                      className={
+                        pastBelow
+                          ? 'order-1'
+                          : past.items.length > 0
+                            ? 'order-2 mt-10 border-t border-ash/70 pt-8'
+                            : 'order-2 mt-10'
+                      }
+                    >
+                      {unsaved.length > 0 ? (
+                        <ul aria-label="Meetings not saved yet" className="mb-8 space-y-2">
+                          {unsaved.map((s) => (
+                            <UnsavedRow key={s.id} session={s} now={now} />
                           ))}
                         </ul>
-                      </div>
-                    ))}
-                  </section>
-                </div>
+                      ) : null}
+                      <section aria-labelledby="coming-up">
+                        <div className="flex flex-wrap items-end justify-between gap-3">
+                          <h2 id="coming-up" className={listHeading}>
+                            Coming up
+                          </h2>
+                          <ReminderLink />
+                        </div>
+                        {failed ? (
+                          <p data-testid="calendar-failed" className="mt-2 text-sm text-ink-soft">
+                            {failed} You can still start a meeting yourself.
+                          </p>
+                        ) : status?.error ? (
+                          <CalendarStatusLine status={status} error={status.error} now={now} />
+                        ) : null}
+                        {!failed && upcoming.length === 0 ? (
+                          <p className="mt-2 text-sm text-ink-soft">
+                            Nothing else on your calendar this week.
+                          </p>
+                        ) : null}
+                        {groupByDay(upcoming, (e) => new Date(e.start)).map((group) => (
+                          <div key={dayKey(group.day)} className="mt-4">
+                            <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-ink-faint uppercase">
+                              {dayLabel(group.day, new Date(now))}
+                            </h3>
+                            <ul className="space-y-2">
+                              {group.items.map((event) => (
+                                <EventRow key={event.id} event={event} now={now} />
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </section>
+                    </div>
 
-                <ActionItems />
+                    <div className="order-3">
+                      <ActionItems />
 
-                <RecentMeetings items={coverage} now={now} />
-              </>
+                      <RecentMeetings items={coverage} now={now} />
+                    </div>
+                  </>
+                ) : null}
+              </div>
             )}
           </ListColumn>
         </div>
