@@ -60,4 +60,12 @@ test('lands on Coming up, scrolls up through chunked past notes, and jumps back 
   await jumpToday.click()
   await expect(page.getByRole('heading', { name: 'Coming up' })).toBeInViewport()
   await expect(jumpToday).toHaveCount(0)
+
+  // Search finds a meeting and clearing search re-anchors back to Coming up in a real browser.
+  const search = page.getByTestId('meetings-search')
+  await search.fill(`Sync ${tag} item 1`)
+  await expect(items.filter({ hasText: `Sync ${tag} item 1` }).first()).toBeVisible()
+  await search.fill('')
+  await expect(page.getByRole('heading', { name: 'Coming up' })).toBeInViewport()
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(200)
 })

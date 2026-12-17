@@ -260,12 +260,158 @@ describe('scroll-up past meetings timeline', () => {
     expect(screen.queryByTestId('jump-to-today')).toBeNull()
   })
 
-  it('stays at the top when meetings fail to load so the error banner is visible', async () => {
+  it('stays at the top when meetings fail to load so the error banner is visible above Coming up', async () => {
     server.use(http.get('/api/meetings', () => HttpResponse.error()))
     renderApp('/meetings')
     const scroller = await screen.findByTestId('meetings-scroll')
-    expect(await screen.findByText(/Couldn’t load/)).toBeInTheDocument()
+    const errorBanner = await screen.findByText(/Couldn’t load/)
+    expect(errorBanner).toBeInTheDocument()
     expect(scroller.scrollTop).toBe(0)
+    // Error banner stays above Coming up (never hidden below a busy calendar).
+    const comingUp = await screen.findByRole('heading', { name: 'Coming up' })
+    expect(errorBanner.compareDocumentPosition(comingUp) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    const section = errorBanner.closest('section')
+    expect(section?.className).not.toContain('order-2')
+  })
+
+  it('re-anchors to Today after searching and clearing even when browser scroll events fire async', async () => {
+    let releaseMeetings!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseMeetings = resolve
+    })
+    const many = makeManyMeetings(3)
+    server.use(
+      http.get('/api/meetings', async () => {
+        await gate
+        return HttpResponse.json(many)
+      }),
+    )
+
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.dataset?.testid === 'meetings-scroll') return new DOMRect(0, 100, 768, 600)
+        if (this.dataset?.testid === 'meetings-today-anchor') {
+          const scroller = document.querySelector('[data-testid="meetings-scroll"]')
+          return new DOMRect(0, 900 - (scroller?.scrollTop ?? 0), 768, 300)
+        }
+        return new DOMRect()
+      })
+    try {
+      renderApp('/meetings')
+      const scroller = await screen.findByTestId('meetings-scroll')
+
+      releaseMeetings()
+      await waitFor(() => expect(scroller.scrollTop).toBe(784))
+      // Simulate real-browser async scroll event firing AFTER microtasks complete.
+      await new Promise((r) => setTimeout(r, 0))
+      fireEvent.scroll(scroller)
+
+      // Enter search -> resets scrollTop to 0 and fires async scroll event.
+      const search = screen.getByTestId('meetings-search')
+      await userEvent.type(search, 'Meeting 3')
+      await waitFor(() => expect(scroller.scrollTop).toBe(0))
+      await new Promise((r) => setTimeout(r, 0))
+      fireEvent.scroll(scroller)
+
+      // Clear search -> must re-anchor back to Today (784), not stay stranded at 0.
+      await userEvent.clear(search)
+      await waitFor(() => expect(scroller.scrollTop).toBe(784))
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('waits for unfiltered meetings to load before re-anchoring after clearing a filter', async () => {
+    const many = makeManyMeetings(25)
+    let holdUnfiltered = false
+    const release: { fn?: () => void } = {}
+    server.use(
+      http.get('/api/meetings', async ({ request }) => {
+        const company = new URL(request.url).searchParams.get('company')
+        if (company) {
+          return HttpResponse.json(many.filter((m) => m.companies.includes(company)))
+        }
+        if (holdUnfiltered) {
+          await new Promise<void>((resolve) => {
+            release.fn = resolve
+          })
+        }
+        return HttpResponse.json(many)
+      }),
+    )
+
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.dataset?.testid === 'meetings-scroll') return new DOMRect(0, 100, 768, 600)
+        if (this.dataset?.testid === 'meetings-today-anchor') {
+          const scroller = document.querySelector('[data-testid="meetings-scroll"]')
+          const count = screen.queryAllByTestId('meeting-item').length
+          return new DOMRect(0, 100 + count * 80 - (scroller?.scrollTop ?? 0), 768, 300)
+        }
+        return new DOMRect()
+      })
+    try {
+      renderApp('/meetings')
+      const scroller = await screen.findByTestId('meetings-scroll')
+
+      await waitFor(() => expect(screen.getAllByTestId('meeting-item')).toHaveLength(20))
+      // Filter down to 1 meeting ('oldco.com').
+      await userEvent.selectOptions(screen.getByLabelText('Company'), 'oldco.com')
+      await waitFor(() => expect(screen.getAllByTestId('meeting-item')).toHaveLength(1))
+      expect(scroller.scrollTop).toBe(0)
+
+      // Clear filter while the unfiltered fetch is held in flight: must NOT anchor early on stale 1 item.
+      holdUnfiltered = true
+      await userEvent.selectOptions(screen.getByLabelText('Company'), '')
+      await waitFor(() => expect(release.fn).toBeDefined())
+      expect(scroller.scrollTop).toBe(0)
+      release.fn?.()
+
+      // Once the 20 unfiltered items arrive, scrollTop anchors for all 20 items (100 + 1600 - 100 - 16 = 1584).
+      await waitFor(() => expect(screen.getAllByTestId('meeting-item')).toHaveLength(20))
+      await waitFor(() => expect(scroller.scrollTop).toBe(1584))
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('renders Today jump button outside ListBar and shows ↑ Today when scrolled below Coming up', async () => {
+    let releaseMeetings!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseMeetings = resolve
+    })
+    const many = makeManyMeetings(3)
+    server.use(
+      http.get('/api/meetings', async () => {
+        await gate
+        return HttpResponse.json(many)
+      }),
+    )
+
+    renderApp('/meetings')
+    const scroller = await screen.findByTestId('meetings-scroll')
+    const anchor = await screen.findByTestId('meetings-today-anchor')
+    vi.spyOn(scroller, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 100, 768, 600),
+    )
+    vi.spyOn(anchor, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 900 - scroller.scrollTop, 768, 300),
+    )
+
+    releaseMeetings()
+    await waitFor(() => expect(scroller.scrollTop).toBe(784))
+
+    // Scroll far down past Coming up (anchor bottom = 1200 - 1300 = -100 < containerTop + 40).
+    scroller.scrollTop = 1300
+    fireEvent.scroll(scroller)
+    const jump = await screen.findByTestId('jump-to-today')
+    expect(jump).toHaveTextContent('↑Today')
+    // Must not sit inside ListBar (prevents mobile header height jump).
+    expect(screen.getByTestId('list-bar').contains(jump)).toBe(false)
   })
 })
 
