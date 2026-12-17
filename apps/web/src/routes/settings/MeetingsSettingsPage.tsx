@@ -104,7 +104,7 @@ function MacMeetingsSettings({ bridge }: { bridge: MacSettingsBridge }) {
         <MacSwitchRow
           id="meetingReminders"
           label="Meeting reminders"
-          hint="A notification a minute before each meeting with other people."
+          hint="A card at the top of the screen a minute before each meeting, with one click to join and take notes."
           on={settings.meetingReminders}
           busy={busy}
           onChange={(v) => void change('meetingReminders', v)}
