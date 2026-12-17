@@ -86,6 +86,12 @@ There is no Trash screen for docs yet. Press {key:global.assistant} and ask “b
 - **Attach a file** at the top adds a picture or file into the doc.
 - Add to Starred puts it in Starred in the sidebar.
 
+## Spelling and grammar
+
+1. Docs checks spelling and basic grammar right in your browser (even offline) while skipping code blocks, frontmatter and links. Your personal and team word lists are recognized automatically.
+2. Click or tap an underlined word to pick a suggestion, ignore it for this session, or **Add to word list**.
+3. Open **Properties** at the top (on a phone, **More** → **Properties**) or press {key:global.commandK} to switch English dialect (US, UK, Canada, Australia) or turn checking off.
+
 ## Write faster
 
 - {key:docs.bold} bold, {key:docs.italic} italic, {key:docs.strike} strikethrough, {key:docs.code} inline code.

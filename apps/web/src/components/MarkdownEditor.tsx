@@ -89,6 +89,7 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
       findTargets: (query) => latest.current.findTargets(query),
       currentPath: () => latest.current.path,
       onError: (message) => latest.current.onError(message),
+      onNotify: (message) => latest.current.onNotify?.(message),
       resolveImage: (src) =>
         latest.current.resolveImage?.(src) ?? Promise.reject(new Error('no image resolver')),
       openLink: (href) => latest.current.openLink?.(href),

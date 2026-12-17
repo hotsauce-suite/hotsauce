@@ -62,6 +62,7 @@
     "feats": [
       "Team and personal spaces, folders and stars",
       "A fast, source-first Markdown editor with a clean reading view",
+      "Offline spellcheck and grammar (US, UK, Canada, Australia) that skips code and links and uses your personal and team word lists",
       "Edits from several people merge on save",
       "Full history and saved versions, powered by git",
       "Catch me up: see who changed a doc since your last visit, a two-line summary of what changed, and the changes highlighted",

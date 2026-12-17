@@ -117,14 +117,15 @@ Quick notes and checklists on colored cards, with labels, pins and an archive. I
 
 ### Docs
 
-Markdown documents with a fast, source-first editor. Several people edit at once, every save is a git
-commit with a readable history, links survive renames, and search covers every space you can see.
-Import Markdown, Word (`.docx`, `.doc`), PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF
-and HTML files (including password-protected Office files), drop live task lists into a page,
-download any doc as a Word file, PDF or PowerPoint (`.pptx` slides with speaker notes) in your
-team's fonts, colours and logo, and present any doc as slides (split by `---`, with presenter view,
-speaker notes and a laser pointer; the AI can draft the deck, and an imported PowerPoint file
-becomes one, speaker notes and all).
+Markdown documents with a fast, source-first editor and offline spellcheck and grammar (US, UK, Canada
+and Australia English; skips code, frontmatter and links, and recognizes your personal and team word
+lists automatically). Several people edit at once, every save is a git commit with a readable history,
+links survive renames, and search covers every space you can see. Import Markdown, Word (`.docx`, `.doc`),
+PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF and HTML files (including password-protected
+Office files), drop live task lists into a page, download any doc as a Word file, PDF or PowerPoint
+(`.pptx` slides with speaker notes) in your team's fonts, colours and logo, and present any doc as
+slides (split by `---`, with presenter view, speaker notes and a laser pointer; the AI can draft the
+deck, and an imported PowerPoint file becomes one, speaker notes and all).
 
 Every team doc, meeting note and task has a conversation under it: comment where the work is, quote
 a passage, and @mention a teammate to send them a notification that opens on your comment. Every

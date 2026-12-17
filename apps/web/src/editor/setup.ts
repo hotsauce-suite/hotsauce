@@ -10,6 +10,7 @@ import { tags as t } from '@lezer/highlight'
 import { insertLink, setHeading, toggleCheckbox, toggleList, toggleMarker } from './commands'
 import { imageUpload } from './imagePaste'
 import { type LivePreviewOptions, livePreview } from './livePreview'
+import { proofingExtension } from './proofing'
 import { type LinkTarget, wikiLinkSource } from './wikiLink'
 
 /** Marks transactions that adopt text from the server, so they don't count as user edits. */
@@ -42,6 +43,7 @@ export interface EditorServices extends LivePreviewOptions {
   findTargets: (query: string) => Promise<LinkTarget[]>
   currentPath: () => string
   onError: (message: string) => void
+  onNotify?: ((message: string) => void) | undefined
 }
 
 export function editorExtensions(services: EditorServices): Extension[] {
@@ -81,6 +83,7 @@ export function editorExtensions(services: EditorServices): Extension[] {
       icons: false,
     }),
     livePreview(services),
+    proofingExtension({ onNotify: services.onNotify, onError: services.onError }),
     imageUpload({ upload: services.upload, onError: services.onError }),
     EditorView.updateListener.of((update) => {
       if (!update.docChanged) return

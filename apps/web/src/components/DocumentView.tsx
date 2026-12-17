@@ -41,6 +41,8 @@ import {
   isMarkdown,
   openExternal,
 } from '../lib/paths'
+import { getProofPrefs, setProofEnabled, setProofLang } from '../lib/proof/prefs'
+import { PROOF_LANGS } from '../lib/proof/proofWasm'
 import { offerToMacPresent } from '../slides/mac'
 import type { StartMode } from '../slides/SlideShow'
 import { useSession } from '../state/session'
@@ -283,6 +285,7 @@ export function DocumentView({
         return [...targets.values()].slice(0, 20)
       },
       onError: notify,
+      onNotify: notify,
     }),
     [space, path, app, images, navigate, notify, tree, personalSpace],
   )
@@ -537,9 +540,33 @@ export function DocumentView({
         title: 'Properties',
         group: 'page',
         icon: 'sliders',
-        keywords: ['frontmatter', 'tags', 'metadata'],
+        keywords: ['frontmatter', 'tags', 'metadata', 'spellcheck', 'spelling', 'grammar'],
         run: () => setPanel('properties'),
       },
+      {
+        id: 'doc-toggle-proofing',
+        title: 'Toggle spellcheck & grammar',
+        group: 'page',
+        icon: 'check',
+        keywords: ['spelling', 'grammar', 'proof', 'squiggles', 'offline'],
+        run: () => {
+          const next = !getProofPrefs().enabled
+          setProofEnabled(next)
+          notify(next ? 'Spellcheck & grammar turned on.' : 'Spellcheck & grammar turned off.')
+        },
+      },
+      ...PROOF_LANGS.map((opt) => ({
+        id: `doc-proof-lang-${opt.id}`,
+        title: `Spelling: ${opt.label}`,
+        group: 'page' as const,
+        icon: 'sliders' as const,
+        keywords: ['spellcheck', 'spelling', 'dialect', 'language', opt.label.toLowerCase()],
+        run: () => {
+          setProofEnabled(true)
+          setProofLang(opt.id)
+          notify(`Spelling set to ${opt.label}.`)
+        },
+      })),
       {
         id: 'doc-save-version',
         title: 'Save a version',
