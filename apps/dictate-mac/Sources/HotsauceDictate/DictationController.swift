@@ -97,6 +97,9 @@ final class DictationController {
             self.glow.push(level: level)
             self.firstSound.push(level: level)
             self.quiet.push(level: level)
+            if self.firstSound.heard, !self.announced {
+                self.checkAnnounceReady()
+            }
             if var watch = self.silence {
                 let silent = watch.push(level: level, at: ProcessInfo.processInfo.systemUptime)
                 self.silence = watch
@@ -128,10 +131,72 @@ final class DictationController {
         }
         refreshChoices()
         watchFrontApp()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshChoices() }
+        }
     }
 
     /// When `refreshChoices()` last started a network sync, to avoid hammering the server on rapid dictations.
     private var lastChoicesRefreshAt: Date?
+    /// When `api.deepgram.com` TLS was last prewarmed.
+    private var lastDeepgramPrewarmAt: Date?
+    /// Cursor context read at key-down so paste doesn't wait on AX IPC after fast direct/local ASR.
+    private var keyDownAroundTask: Task<TextAround.Around?, Never>?
+    /// Speculative `client.clean` fired after a 300 ms pause during direct Deepgram streaming.
+    private var directSpeculationTimer: Timer?
+    private var directSpeculation: (transcript: String, task: Task<DictationResult?, Never>)?
+
+    private func clearDirectSpeculation() {
+        directSpeculationTimer?.invalidate()
+        directSpeculationTimer = nil
+        directSpeculation?.task.cancel()
+        directSpeculation = nil
+    }
+
+    private func scheduleDirectSpeculation(
+        take: Int,
+        committed: String,
+        server: URL,
+        token: String,
+        mode: DictationMode,
+        appName: String?,
+        appBundle: String?
+    ) {
+        guard self.take == take, recorder.isRecording, tidyOnMac, mode != .literal else { return }
+        let trimmed = committed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if mode == .clean, LocalCleanup.skipsCleanup(trimmed, language: nil, engine: .model) {
+            clearDirectSpeculation()
+            return
+        }
+        if directSpeculation?.transcript == trimmed { return }
+        clearDirectSpeculation()
+        directSpeculationTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.take == take, self.recorder.isRecording else { return }
+                let client = DictationClient(server: server, token: token)
+                let dummy = DictationRequest(audio: Data(), mode: mode, appName: appName, appBundle: appBundle)
+                let task = Task<DictationResult?, Never> {
+                    try? await client.clean(trimmed, like: dummy, engine: .model)
+                }
+                self.directSpeculation = (transcript: trimmed, task: task)
+            }
+        }
+    }
+
+    private func checkAnnounceReady() {
+        guard recorder.isRecording, !announced else { return }
+        let held = ProcessInfo.processInfo.systemUptime - startedAt
+        if firstSound.ready(heldFor: held, minimumHold: 0) { showPill() }
+        guard firstSound.ready(heldFor: held, minimumHold: machine.minimumHold) else { return }
+        announceTimer?.invalidate()
+        announceTimer = nil
+        announce()
+    }
 
     /// Asks the server for the member's Dictate choices and remembers them for the next key
     /// press. A failure keeps the last known ones. `newConnection` forgets the old ones first:
@@ -348,10 +413,13 @@ final class DictationController {
         liveAround = nil
         liveApple?.stop()
         liveApple = nil
-        if activeLiveMode == .type {
-            let startPid = target?.processIdentifier
+        clearDirectSpeculation()
+        keyDownAroundTask?.cancel()
+        let startPid = target?.processIdentifier
+        keyDownAroundTask = Task { await Inserter.readAround(pid: startPid) }
+        if activeLiveMode == .type, let aroundTask = keyDownAroundTask {
             Task { @MainActor [weak self] in
-                let around = await Inserter.readAround(pid: startPid)
+                let around = await aroundTask.value
                 guard let self, self.take == currentTake else { return }
                 self.liveAround = around
             }
@@ -374,7 +442,25 @@ final class DictationController {
                 onPartial = nil
             }
             if let grant = directGrant, grant.isUsable() {
-                directStream = DirectDeepgramStream(grant: grant, onPartial: onPartial)
+                let mode = settings.mode
+                let appName = target?.localizedName
+                let appBundle = target?.bundleIdentifier
+                let onCommitted: @Sendable (String) -> Void = { [weak self] committed in
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            self?.scheduleDirectSpeculation(
+                                take: currentTake,
+                                committed: committed,
+                                server: connection.server,
+                                token: connection.token,
+                                mode: mode,
+                                appName: appName,
+                                appBundle: appBundle
+                            )
+                        }
+                    }
+                }
+                directStream = DirectDeepgramStream(grant: grant, onPartial: onPartial, onCommitted: onCommitted)
             }
             if directStream == nil {
                 stream = DictationStream(
@@ -406,6 +492,9 @@ final class DictationController {
         } catch {
             directStream?.cancel()
             self.directStream = nil
+            clearDirectSpeculation()
+            keyDownAroundTask?.cancel()
+            keyDownAroundTask = nil
             stream?.cancel()
             self.stream = nil
             liveApple?.stop()
@@ -559,6 +648,9 @@ final class DictationController {
         recorder.onSamples = nil
         directStream?.cancel()
         directStream = nil
+        clearDirectSpeculation()
+        keyDownAroundTask?.cancel()
+        keyDownAroundTask = nil
         stream?.cancel()
         stream = nil
         liveApple?.stop()
@@ -602,6 +694,9 @@ final class DictationController {
             }
             sendAfterPaste = false
             directStream?.cancel()
+            clearDirectSpeculation()
+            keyDownAroundTask?.cancel()
+            keyDownAroundTask = nil
             stream?.cancel()
             overlay.hide()
             glow.finish()
@@ -613,6 +708,9 @@ final class DictationController {
             if wasAnnounced { sounds.play(.cancel) }
             sendAfterPaste = false
             directStream?.cancel()
+            clearDirectSpeculation()
+            keyDownAroundTask?.cancel()
+            keyDownAroundTask = nil
             stream?.cancel()
             glow.finish()
             status = .idle
@@ -629,9 +727,10 @@ final class DictationController {
             appName: target?.localizedName,
             appBundle: target?.bundleIdentifier
         )
-        // Read cursor context concurrently while ASR and cleanup run, hiding up to 250 ms of AX IPC.
+        // Reuse the cursor context already started at key-down (0 ms AX stall after fast ASR).
         let pid = (target ?? NSWorkspace.shared.frontmostApplication)?.processIdentifier
-        let aroundTask = Task { await Inserter.readAround(pid: pid) }
+        let aroundTask = keyDownAroundTask ?? Task { await Inserter.readAround(pid: pid) }
+        keyDownAroundTask = nil
         self.send(request, to: target, samples: samples, stream: stream, directStream: directStream, route: route, aroundTask: aroundTask)
     }
 
@@ -703,6 +802,7 @@ final class DictationController {
                            !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             if request.mode == .clean,
                                LocalCleanup.skipsCleanup(rawText, language: nil, engine: .model) {
+                                self?.clearDirectSpeculation()
                                 finalText = LocalCleanup.tidyShort(
                                     rawText,
                                     appName: request.appName,
@@ -711,21 +811,35 @@ final class DictationController {
                                 )
                             } else {
                                 var tidied: DictationResult?
-                                do {
-                                    tidied = try await client.clean(rawText, like: request, engine: .model)
-                                } catch let error as DictationError where SpeechRouting.retriesAsCleanUp(after: error, mode: request.mode) {
-                                    var cleanUp = request
-                                    cleanUp.mode = .clean
-                                    tidied = try? await client.clean(rawText, like: cleanUp, engine: .model)
-                                } catch let error as DictationError where error == .notConnected {
-                                    self?.directGrant = nil
-                                } catch {}
+                                let trimmedRaw = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                self?.directSpeculationTimer?.invalidate()
+                                self?.directSpeculationTimer = nil
+                                let spec = self?.directSpeculation
+                                self?.directSpeculation = nil
+                                if let spec, spec.transcript == trimmedRaw {
+                                    tidied = await spec.task.value
+                                } else {
+                                    spec?.task.cancel()
+                                }
+                                if tidied == nil {
+                                    do {
+                                        tidied = try await client.clean(rawText, like: request, engine: .model)
+                                    } catch let error as DictationError where SpeechRouting.retriesAsCleanUp(after: error, mode: request.mode) {
+                                        var cleanUp = request
+                                        cleanUp.mode = .clean
+                                        tidied = try? await client.clean(rawText, like: cleanUp, engine: .model)
+                                    } catch let error as DictationError where error == .notConnected {
+                                        self?.directGrant = nil
+                                    } catch {}
+                                }
                                 if let tidied {
                                     finalText = tidied.text
                                     cleaned = tidied.cleaned
                                     llmMs = tidied.ms.llm
                                 }
                             }
+                        } else {
+                            self?.clearDirectSpeculation()
                         }
                         finalText = WordFixes.apply(finalText, WordFixes.cached())
                         let result = DictationResult(
@@ -741,6 +855,7 @@ final class DictationController {
                         return
                     }
                     // Direct stream failed (e.g. token rejected/expired): clear grant and fall back.
+                    self?.clearDirectSpeculation()
                     self?.directGrant = nil
                 }
                 let streamed = await stream?.finish()
@@ -965,10 +1080,24 @@ final class DictationController {
     /// Opens the HTTPS connection while the member is still talking, so the upload doesn't wait
     /// for DNS and TLS. URLSession keeps it alive for the request that follows.
     private func prewarm() {
-        guard let server = ConnectionStore.connection()?.server else { return }
-        var request = URLRequest(url: server.appendingPathComponent("api/health"), timeoutInterval: 5)
-        request.httpMethod = "GET"
-        URLSession.shared.dataTask(with: request).resume()
+        if let server = ConnectionStore.connection()?.server {
+            var request = URLRequest(url: server.appendingPathComponent("api/health"), timeoutInterval: 5)
+            request.httpMethod = "GET"
+            URLSession.shared.dataTask(with: request).resume()
+        }
+        if route == .server, let grant = directGrant, grant.isUsable(),
+           lastDeepgramPrewarmAt.map({ Date().timeIntervalSince($0) >= 45 }) ?? true,
+           var components = URLComponents(url: grant.url, resolvingAgainstBaseURL: false) {
+            components.scheme = "https"
+            components.path = "/"
+            components.query = nil
+            if let httpsURL = components.url {
+                lastDeepgramPrewarmAt = Date()
+                var dgReq = URLRequest(url: httpsURL, timeoutInterval: 5)
+                dgReq.httpMethod = "HEAD"
+                URLSession.shared.dataTask(with: dgReq).resume()
+            }
+        }
     }
 
     private func record(_ result: DictationResult, sentUptime: TimeInterval, answeredUptime: TimeInterval, streamed: Bool? = nil, direct: Bool? = nil) -> [String: Int] {

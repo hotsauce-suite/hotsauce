@@ -1,3 +1,4 @@
+import Accelerate
 import CoreML
 import DictateCore
 import FluidAudio
@@ -21,7 +22,8 @@ actor CohereSpeech {
     private(set) var loadState: LoadState = .idle
     private let pipeline = CoherePipeline()
 
-    /// Loads the model ahead of the first dictation, so that one isn't slow.
+    /// Loads the model ahead of the first dictation (including a tiny dummy inference inside
+    /// `models(_:)` so Core ML compiles the Neural Engine graph before `isReady` becomes true).
     func warm(_ folder: URL) async {
         do {
             _ = try await models(folder)
@@ -61,8 +63,14 @@ actor CohereSpeech {
     /// The text of 16 kHz mono 16-bit samples, clean (no "uh", no repeats). `language` is a code
     /// from `OfflineSpeechModel.language(preferred:)`, or nil to let the model detect it.
     func transcribe(_ samples: [Int16], folder: URL, language: String?) async throws -> String {
+        guard !samples.isEmpty else { return "" }
         let models = try await models(folder)
-        let audio = samples.map { Float($0) / 32_768 }
+        var audio = vDSP.integerToFloatingPoint(samples, floatingPointType: Float.self)
+        var scale: Float = 1.0 / 32_768.0
+        audio.withUnsafeMutableBufferPointer { buf in
+            guard let base = buf.baseAddress else { return }
+            vDSP_vsmul(base, 1, &scale, base, 1, vDSP_Length(buf.count))
+        }
         let result = try await pipeline.transcribeLong(
             audio: audio,
             models: models,
@@ -76,13 +84,24 @@ actor CohereSpeech {
         if let loaded, loaded.folder == folder { return loaded.models }
         if let loading { return try await loading.value }
         loadState = .loading
+        let pipeline = self.pipeline
         let task = Task {
-            try await CoherePipeline.loadModels(
+            let loaded = try await CoherePipeline.loadModels(
                 encoderDir: folder, decoderDir: folder, vocabDir: folder,
                 model: .transcribe2Nano,
                 computeUnits: Self.computeUnits,
                 wordTimestamps: false
             )
+            // Materialize the Neural Engine plan now, before `isReady` becomes true, so the first
+            // dictation doesn't pay ~500 ms+ of cold Core ML compilation or queue behind warmup.
+            let silence = [Float](repeating: 0, count: 1_600)
+            _ = try? await pipeline.transcribeLong(
+                audio: silence,
+                models: loaded,
+                language: .english,
+                transcriptMode: .clean
+            )
+            return loaded
         }
         loading = task
         let started = generation

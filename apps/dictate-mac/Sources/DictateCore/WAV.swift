@@ -20,9 +20,13 @@ public enum WAV {
         data.appendLE(UInt16(16))
         data.append(contentsOf: Array("data".utf8))
         data.appendLE(UInt32(dataBytes))
+        #if _endian(little)
+        samples.withUnsafeBytes { data.append(contentsOf: $0) }
+        #else
         samples.withUnsafeBufferPointer { buffer in
             for sample in buffer { data.appendLE(UInt16(bitPattern: sample)) }
         }
+        #endif
         return data
     }
 }
