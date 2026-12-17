@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.122.0",
+      "date": "2026-12-17",
+      "notes": [
+        {
+          "text": "**Docs:** Added offline spellcheck and grammar checking right in the browser (US, UK, Canada and Australia English). It skips code, frontmatter and links, automatically recognizes your personal and team word lists, and lets you click or tap an underlined word to fix it, ignore it, or add it to your word list."
+        }
+      ]
+    },
+    {
       "version": "0.121.0",
       "date": "2026-12-17",
       "notes": [
