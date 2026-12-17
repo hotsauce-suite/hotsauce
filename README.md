@@ -163,7 +163,7 @@ read into one calm page, a few lines each, grouped by topic, with Archive the re
 | --- | --- |
 | **People** | Everyone you meet with, from your calendar and meeting notes: past and next meetings, open to-dos, and a short note about each person. |
 | **Boards** | Hand-drawn boards the whole team can draw on at once, saved as files you can search. |
-| **Files** | Upload and share files and folders, with previews and search across what's inside them. PDF tools combine, split, turn, shrink, make scans searchable and redact, saving each result beside the original. |
+| **Files** | Upload and share files and folders, with previews and search across what's inside them. PDF tools combine (with bookmarks), split, turn, shrink, make scans searchable (with text review), redact, lock/unlock with AES-256 passwords, and edit or strip hidden metadata, saving each result beside the original. |
 | **Tables** | Trackers with spreadsheet formulas, kept as CSV files in git. |
 | **Forms** | Surveys, sign-ups and requests for your team or anyone with the link. Answers land in Hotsauce, where you can search them. |
 | **Sign** | Send a PDF from Files for signature to people inside or outside the team, all at once or in order. Each signs from their own link with no account, by typing, drawing or a photo of their signature. The signed copy is sealed so any later change shows, and an audit certificate is saved beside it. |

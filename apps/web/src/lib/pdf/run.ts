@@ -22,6 +22,19 @@ const REDACT_SIDE = 2300
 
 export type Progress = (done: number, total: number) => void
 
+export interface OcrPageReview {
+  /** 0-based page index in the PDF. */
+  pageIndex: number
+  lines: ReadText[]
+}
+
+export interface SearchableScanResult {
+  pages: OcrPageReview[]
+  /** Pages that already had text of their own. */
+  skipped: number
+  reader: TextReader['name']
+}
+
 export interface SearchableResult {
   bytes: Uint8Array
   /** Pages read for text. */
@@ -31,38 +44,68 @@ export interface SearchableResult {
   reader: TextReader['name']
 }
 
-/** Make searchable (R5, R6): reads every page with no text of its own and adds its words. */
-export async function makeSearchable(
+/** Reads scanned pages via OCR and returns line-by-line results with confidence for optional review. */
+export async function readSearchablePages(
   bytes: Uint8Array,
   onProgress: Progress,
   pickReader: () => Promise<TextReader> = textReader,
-): Promise<SearchableResult> {
+): Promise<SearchableScanResult> {
   const view = await openView(bytes)
   let reader: TextReader | null = null
   try {
     const total = view.numPages
     const todo: number[] = []
     for (let n = 1; n <= total; n++) if (!(await pageHasText(view, n))) todo.push(n)
-    const found = new Map<number, ReadText[]>()
+    const pages: OcrPageReview[] = []
     onProgress(0, todo.length)
     if (todo.length > 0) {
       reader = await pickReader()
       for (const [i, n] of todo.entries()) {
         const canvas = await drawPage(view, n, READ_SIDE)
-        found.set(n - 1, await reader.read(canvas))
+        pages.push({ pageIndex: n - 1, lines: await reader.read(canvas) })
         canvas.width = 0
         onProgress(i + 1, todo.length)
       }
     }
     return {
-      bytes: todo.length ? await addTextLayer(bytes, found) : bytes,
-      read: todo.length,
+      pages,
       skipped: total - todo.length,
       reader: reader?.name ?? 'web',
     }
   } finally {
     await reader?.close().catch(() => {})
     await view.destroy()
+  }
+}
+
+/** Embeds reviewed OCR lines as an invisible text layer over the scanned PDF pages. */
+export async function applySearchablePages(
+  bytes: Uint8Array,
+  pages: OcrPageReview[],
+): Promise<Uint8Array> {
+  if (pages.length === 0) return bytes
+  const found = new Map<number, ReadText[]>()
+  for (const page of pages) {
+    found.set(
+      page.pageIndex,
+      page.lines.filter((l) => l.text.trim().length > 0),
+    )
+  }
+  return addTextLayer(bytes, found)
+}
+
+/** Make searchable (R5, R6): reads every page with no text of its own and adds its words. */
+export async function makeSearchable(
+  bytes: Uint8Array,
+  onProgress: Progress,
+  pickReader: () => Promise<TextReader> = textReader,
+): Promise<SearchableResult> {
+  const scan = await readSearchablePages(bytes, onProgress, pickReader)
+  return {
+    bytes: scan.pages.length ? await applySearchablePages(bytes, scan.pages) : bytes,
+    read: scan.pages.length,
+    skipped: scan.skipped,
+    reader: scan.reader,
   }
 }
 

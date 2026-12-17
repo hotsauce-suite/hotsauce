@@ -408,7 +408,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'PDFs: sign and edit',
-        body: '- **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).\n- **PDF tools** combines, splits, rotates, compresses or makes a PDF searchable.',
+        body: '- **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).\n- **PDF tools** combines (with automatic bookmarks for each source file), splits, rotates, compresses, makes scanned PDFs searchable (with optional text review before saving), redacts, unlocks password-protected PDFs, protects PDFs with a password (AES-256), and edits or strips hidden metadata in **Security & info**.',
       },
       {
         heading: 'Shared screenshots',

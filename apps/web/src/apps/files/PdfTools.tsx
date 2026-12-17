@@ -5,17 +5,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { type DriveFile, filesApi, formatBytes, uploadFile } from '../../api/files'
 import { Dialog } from '../../components/Dialog'
-import { Icon } from '../../components/Icon'
-import type { ShownBox } from '../../lib/pdf/render'
-import { rangeLabel, resultName, type ShrinkLevel } from '../../lib/pdf/tools'
-import { primaryButton, secondaryButton } from '../meetings/components/common'
+import { rangeLabel, resultName } from '../../lib/pdf/tools'
+import { secondaryButton } from '../meetings/components/common'
 import { filesBus } from './bus'
+import { PdfUnlockPanel, SecurityTab } from './PdfSecurityTab'
 import {
   pdfErrorMessage as message,
   type PageCard,
   PagesTab,
   PdfPicker,
   RedactTab,
+  type SearchableReviewState,
   SearchableTab,
   ShrinkTab,
   type Source,
@@ -31,9 +31,21 @@ const TABS: Array<{ id: PdfTab; label: string }> = [
   { id: 'shrink', label: 'Shrink' },
   { id: 'searchable', label: 'Make searchable' },
   { id: 'redact', label: 'Redact' },
+  { id: 'security', label: 'Security & info' },
 ]
 
 const fetchBytes = (f: DriveFile) => filesApi.pdf(f.space, f.id)
+
+function isLockedError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    (('locked' in err && (err as { locked?: boolean }).locked === true) ||
+      (err instanceof Error && err.name === 'PdfPasswordRequiredError'))
+  )
+}
+
+type LoadAttempt = { status: 'ok'; source: Source; autoUnlocked: boolean } | { status: 'locked' }
 
 async function loadSource(name: string, bytes: Uint8Array): Promise<Source> {
   const [{ openView }, { pageCount }] = await Promise.all([
@@ -43,6 +55,39 @@ async function loadSource(name: string, bytes: Uint8Array): Promise<Source> {
   // pdf-lib first: it says plainly when a file is locked or broken.
   await pageCount(bytes)
   return { name, bytes, view: await openView(bytes) }
+}
+
+/**
+ * Loads a PDF source, falling back to our craft-pdf COS parser whenever pdf-lib
+ * rejects the file. pdf-lib throws a generic parse error on AES-256 (V=5 R=6)
+ * encrypted PDFs instead of EncryptedPDFError, and owner-only encrypted PDFs
+ * open seamlessly with an empty user password.
+ */
+async function tryLoadSource(name: string, raw: Uint8Array): Promise<LoadAttempt> {
+  try {
+    return { status: 'ok', source: await loadSource(name, raw), autoUnlocked: false }
+  } catch (err) {
+    if (isLockedError(err)) return { status: 'locked' }
+    try {
+      const { inspectPdf, unlockPdf } = await import('../../lib/pdf/pdfToolsWasm')
+      const info = await inspectPdf(raw)
+      if (info.encrypted) {
+        // Owner-only password (empty user password): unlock automatically so all tools work.
+        const unlocked = await unlockPdf(raw, '')
+        return { status: 'ok', source: await loadSource(name, unlocked), autoUnlocked: true }
+      }
+    } catch (inspectErr) {
+      if (isLockedError(inspectErr)) return { status: 'locked' }
+    }
+    throw err
+  }
+}
+
+interface LockedEntry {
+  name: string
+  bytes: Uint8Array
+  initial: boolean
+  error: string | null
 }
 
 export function PdfTools({
@@ -64,6 +109,9 @@ export function PdfTools({
   const [sources, setSources] = useState<Source[]>([])
   const [pages, setPages] = useState<PageCard[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [wasLocked, setWasLocked] = useState(false)
+  const [lockedQueue, setLockedQueue] = useState<LockedEntry[]>([])
+  const [ocrReview, setOcrReview] = useState<SearchableReviewState | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<{ files: DriveFile[]; note?: string | undefined } | null>(null)
@@ -72,6 +120,7 @@ export function PdfTools({
   const computer = useRef<HTMLInputElement>(null)
   const sourcesRef = useRef<Source[]>([])
   sourcesRef.current = sources
+  const lockedPrompt = lockedQueue[0] ?? null
 
   const cardsFor = (source: number, count: number): PageCard[] =>
     Array.from({ length: count }, (_, index) => ({
@@ -86,17 +135,30 @@ export function PdfTools({
     let live = true
     let handed = false
     const loaded: Source[] = []
+    const queued: LockedEntry[] = []
+    let autoUnlockedInitial = false
     void (async () => {
       try {
         const all = [file, ...withFiles.filter((f) => f.id !== file.id && isPdfFile(f))]
-        for (const f of all) {
-          const s = await loadSource(f.name, await fetchBytes(f))
-          loaded.push(s)
+        for (const [idx, f] of all.entries()) {
+          const raw = await fetchBytes(f)
+          const attempt = await tryLoadSource(f.name, raw)
+          if (attempt.status === 'locked') {
+            queued.push({ name: f.name, bytes: raw, initial: idx === 0, error: null })
+          } else {
+            if (idx === 0 && attempt.autoUnlocked) autoUnlockedInitial = true
+            loaded.push(attempt.source)
+          }
         }
         if (!live) return
         handed = true
-        setSources(loaded)
-        setPages(loaded.flatMap((s, i) => cardsFor(i, s.view.numPages)))
+        if (autoUnlockedInitial) setWasLocked(true)
+        if (loaded.length > 0) {
+          sourcesRef.current = loaded
+          setSources(loaded)
+          setPages(loaded.flatMap((s, i) => cardsFor(i, s.view.numPages)))
+        }
+        if (queued.length > 0) setLockedQueue(queued)
       } catch (err) {
         if (live) setLoadError(message(err))
       }
@@ -114,13 +176,59 @@ export function PdfTools({
     [],
   )
 
-  const addSource = async (name: string, bytes: Uint8Array) => {
-    const s = await loadSource(name, bytes)
+  const appendLoadedSource = (s: Source) => {
     // Counted here, not from the last render, so two quick adds each get their own place.
     const index = sourcesRef.current.length
     sourcesRef.current = [...sourcesRef.current, s]
     setSources((prev) => [...prev, s])
     setPages((prev) => [...prev, ...cardsFor(index, s.view.numPages)])
+  }
+
+  const prependInitialSource = (s: Source) => {
+    const existing = sourcesRef.current
+    const nextSources = [s, ...existing]
+    sourcesRef.current = nextSources
+    setSources(nextSources)
+    setPages((prev) => [
+      ...cardsFor(0, s.view.numPages),
+      ...prev.map((p) => ({ ...p, source: p.source + 1 })),
+    ])
+  }
+
+  const addSource = async (name: string, bytes: Uint8Array) => {
+    const attempt = await tryLoadSource(name, bytes)
+    if (attempt.status === 'locked') {
+      setLockedQueue((prev) => [...prev, { name, bytes, initial: false, error: null }])
+      return
+    }
+    appendLoadedSource(attempt.source)
+  }
+
+  const handleUnlock = async (password: string) => {
+    if (!lockedPrompt) return
+    setBusy('Unlocking…')
+    setError(null)
+    try {
+      const { unlockPdf } = await import('../../lib/pdf/pdfToolsWasm')
+      const unlocked = await unlockPdf(lockedPrompt.bytes, password)
+      const s = await loadSource(lockedPrompt.name, unlocked)
+      if (lockedPrompt.initial) {
+        setWasLocked(true)
+        prependInitialSource(s)
+      } else {
+        appendLoadedSource(s)
+      }
+      setLockedQueue((prev) => prev.slice(1))
+    } catch (err) {
+      const errName = err instanceof Error ? err.name : ''
+      const msg =
+        errName === 'PdfWrongPasswordError' ? 'The password is incorrect. Try again.' : message(err)
+      setLockedQueue((prev) =>
+        prev.length ? [{ ...(prev[0] as LockedEntry), error: msg }, ...prev.slice(1)] : prev,
+      )
+    } finally {
+      setBusy(null)
+    }
   }
 
   const save = async (results: Array<{ name: string; bytes: Uint8Array }>, note?: string) => {
@@ -150,10 +258,18 @@ export function PdfTools({
 
   const original = sources[0]
 
+  const saveUnlockedCopy = () => {
+    if (!original) return
+    void run('Saving unlocked copy…', async () => {
+      await save([{ name: resultName(file.name, 'unlocked'), bytes: original.bytes }])
+    })
+  }
+
   return (
     <Dialog
       title={`PDF tools: ${file.name}`}
       onClose={busy ? () => {} : onClose}
+      closable={!busy}
       wide
       testId="pdf-tools"
     >
@@ -170,7 +286,7 @@ export function PdfTools({
               role="tab"
               aria-selected={tab === t.id}
               data-testid={`pdf-tab-${t.id}`}
-              disabled={!!busy}
+              disabled={!!busy || !!lockedPrompt}
               onClick={() => {
                 setTab(t.id)
                 setError(null)
@@ -185,7 +301,35 @@ export function PdfTools({
           ))}
         </div>
 
-        {loadError ? (
+        {wasLocked && original && !lockedPrompt && tab !== 'security' ? (
+          <div
+            data-testid="pdf-unlocked-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ash bg-paper-sunk/60 px-3 py-2 text-xs text-ink-soft"
+          >
+            <span>Unlocked in your browser. All PDF tools are ready to use.</span>
+            <button
+              type="button"
+              className={`${secondaryButton} h-10 text-xs sm:h-8`}
+              disabled={!!busy}
+              onClick={saveUnlockedCopy}
+              data-testid="pdf-save-unlocked"
+            >
+              Save unlocked copy
+            </button>
+          </div>
+        ) : null}
+
+        {lockedPrompt ? (
+          <PdfUnlockPanel
+            fileName={lockedPrompt.name}
+            error={lockedPrompt.error}
+            busy={!!busy}
+            onUnlock={(pw) => void handleUnlock(pw)}
+            onCancel={
+              lockedPrompt.initial ? undefined : () => setLockedQueue((prev) => prev.slice(1))
+            }
+          />
+        ) : loadError ? (
           <p
             role="alert"
             className="rounded-lg bg-ember-wash px-3 py-2 text-sm text-ink"
@@ -209,11 +353,13 @@ export function PdfTools({
                 const bytes = await assemble(
                   sources.map((s) => s.bytes),
                   pages.map(({ source, index, rotate }) => ({ source, index, rotate })),
+                  sources.map((s) => s.name),
                 )
                 const used = new Set(pages.map((p) => p.source))
-                await save([
-                  { name: resultName(file.name, used.size > 1 ? 'combined' : 'edited'), bytes },
-                ])
+                await save(
+                  [{ name: resultName(file.name, used.size > 1 ? 'combined' : 'edited'), bytes }],
+                  used.size > 1 ? 'Added bookmarks for each combined PDF.' : undefined,
+                )
               })
             }
           />
@@ -263,6 +409,8 @@ export function PdfTools({
         ) : tab === 'searchable' ? (
           <SearchableTab
             busy={busy}
+            review={ocrReview}
+            onChangeReview={setOcrReview}
             onRun={() =>
               run('Reading the pages…', async () => {
                 const { makeSearchable } = await import('../../lib/pdf/run')
@@ -285,6 +433,75 @@ export function PdfTools({
                   result.skipped
                     ? `Read ${result.read} page${result.read === 1 ? '' : 's'}; ${result.skipped} already had text.`
                     : undefined,
+                )
+              })
+            }
+            onRunReview={() =>
+              run('Reading the pages…', async () => {
+                const { readSearchablePages } = await import('../../lib/pdf/run')
+                const scan = await readSearchablePages(original.bytes, (done, total) =>
+                  setBusy(
+                    total
+                      ? `Reading page ${Math.min(done + 1, total)} of ${total}…`
+                      : 'Checking the pages…',
+                  ),
+                )
+                if (scan.pages.length === 0) {
+                  setSaved({
+                    files: [],
+                    note: 'Every page already has text you can search, so nothing was saved.',
+                  })
+                  return
+                }
+                setOcrReview({ pages: scan.pages, skipped: scan.skipped })
+              })
+            }
+            onSaveReviewed={(reviewedPages) =>
+              run('Adding searchable text…', async () => {
+                const { applySearchablePages } = await import('../../lib/pdf/run')
+                const bytes = await applySearchablePages(original.bytes, reviewedPages)
+                const skipped = ocrReview?.skipped ?? 0
+                await save(
+                  [{ name: resultName(file.name, 'searchable'), bytes }],
+                  skipped
+                    ? `Read ${reviewedPages.length} page${reviewedPages.length === 1 ? '' : 's'}; ${skipped} already had text.`
+                    : undefined,
+                )
+                setOcrReview(null)
+              })
+            }
+            onDiscardReview={() => setOcrReview(null)}
+          />
+        ) : tab === 'security' ? (
+          <SecurityTab
+            bytes={original.bytes}
+            wasLocked={wasLocked}
+            busy={!!busy}
+            onSaveUnlocked={saveUnlockedCopy}
+            onSaveMetadata={(metadata) =>
+              run('Saving details…', async () => {
+                const { updatePdfMetadata } = await import('../../lib/pdf/pdfToolsWasm')
+                const bytes = await updatePdfMetadata(original.bytes, { metadata })
+                await save([{ name: resultName(file.name, 'updated'), bytes }])
+              })
+            }
+            onStripMetadata={() =>
+              run('Stripping metadata…', async () => {
+                const { updatePdfMetadata } = await import('../../lib/pdf/pdfToolsWasm')
+                const bytes = await updatePdfMetadata(original.bytes, { stripAll: true })
+                await save(
+                  [{ name: resultName(file.name, 'clean'), bytes }],
+                  'Removed document properties and hidden XMP metadata.',
+                )
+              })
+            }
+            onProtect={(password) =>
+              run('Encrypting PDF…', async () => {
+                const { protectPdf } = await import('../../lib/pdf/pdfToolsWasm')
+                const bytes = await protectPdf(original.bytes, { userPassword: password })
+                await save(
+                  [{ name: resultName(file.name, 'protected'), bytes }],
+                  'Encrypted with AES-256 right in your browser.',
                 )
               })
             }

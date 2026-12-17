@@ -54,7 +54,7 @@ There is no Trash screen for files yet. Ask Ask (press {key:global.assistant}) �
 ## PDFs: sign and edit
 
 - **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).
-- **PDF tools** combines, splits, rotates, compresses or makes a PDF searchable.
+- **PDF tools** combines (with automatic bookmarks for each source file), splits, rotates, compresses, makes scanned PDFs searchable (with optional text review before saving), redacts, unlocks password-protected PDFs, protects PDFs with a password (AES-256), and edits or strips hidden metadata in **Security & info**.
 
 ## Shared screenshots
 

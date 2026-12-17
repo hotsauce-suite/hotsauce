@@ -383,8 +383,177 @@ export function ShrinkTab({
   )
 }
 
-export function SearchableTab({ busy, onRun }: { busy: string | null; onRun: () => void }) {
+export interface SearchableReviewState {
+  pages: Array<{ pageIndex: number; lines: import('../../lib/pdf/tools').ReadText[] }>
+  skipped: number
+  reviewedKeys?: string[] | undefined
+}
+
+const UNCERTAIN_THRESHOLD = 80
+
+export function SearchableTab({
+  busy,
+  review,
+  onChangeReview,
+  onRun,
+  onRunReview,
+  onSaveReviewed,
+  onDiscardReview,
+}: {
+  busy: string | null
+  review: SearchableReviewState | null
+  onChangeReview: (next: SearchableReviewState) => void
+  onRun: () => void
+  onRunReview: () => void
+  onSaveReviewed: (pages: SearchableReviewState['pages']) => void
+  onDiscardReview: () => void
+}) {
   const onMac = macReader() !== null
+  const [cursor, setCursor] = useState(0)
+  const inputRefs = useRef<Map<string, HTMLInputElement>>(new Map())
+
+  if (review) {
+    const reviewedSet = new Set(review.reviewedKeys ?? [])
+    const uncertainKeys: string[] = []
+    let hasConfidenceScores = false
+    let hasAnyText = false
+    for (const page of review.pages) {
+      for (const [li, line] of page.lines.entries()) {
+        if (line.text.trim().length > 0) hasAnyText = true
+        if (line.confidence !== undefined) {
+          hasConfidenceScores = true
+          const key = `${page.pageIndex}:${li}`
+          if (line.confidence < UNCERTAIN_THRESHOLD && !reviewedSet.has(key)) {
+            uncertainKeys.push(key)
+          }
+        }
+      }
+    }
+    const jumpNextUncertain = () => {
+      if (uncertainKeys.length === 0) return
+      const key = uncertainKeys[cursor % uncertainKeys.length] as string
+      setCursor((c) => c + 1)
+      const el = inputRefs.current.get(key)
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      el?.focus()
+      el?.select()
+    }
+    const updateLine = (pageIndex: number, lineIdx: number, text: string) => {
+      const key = `${pageIndex}:${lineIdx}`
+      const nextReviewed = reviewedSet.has(key)
+        ? review.reviewedKeys
+        : [...(review.reviewedKeys ?? []), key]
+      onChangeReview({
+        ...review,
+        reviewedKeys: nextReviewed,
+        pages: review.pages.map((p) =>
+          p.pageIndex === pageIndex
+            ? {
+                ...p,
+                lines: p.lines.map((l, idx) => (idx === lineIdx ? { ...l, text } : l)),
+              }
+            : p,
+        ),
+      })
+    }
+    return (
+      <div className="flex flex-col gap-3 text-sm" data-testid="pdf-ocr-review">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ash bg-paper-sunk/60 px-3 py-2 text-xs text-ink-soft">
+          <span>
+            Read {review.pages.length} page{review.pages.length === 1 ? '' : 's'}
+            {uncertainKeys.length > 0
+              ? ` · ${uncertainKeys.length} uncertain line${uncertainKeys.length === 1 ? '' : 's'} highlighted`
+              : hasConfidenceScores
+                ? ' · all recognized lines look clear'
+                : ' · review or edit recognized lines below'}
+          </span>
+          {uncertainKeys.length > 0 ? (
+            <button
+              type="button"
+              className={`${secondaryButton} h-10 text-xs sm:h-8`}
+              onClick={jumpNextUncertain}
+              data-testid="pdf-ocr-next-uncertain"
+            >
+              Next uncertain line
+            </button>
+          ) : null}
+        </div>
+        <div className="flex max-h-[48vh] flex-col gap-3 overflow-y-auto rounded-lg border border-ash bg-paper-sunk/40 p-3">
+          {review.pages.map((page) => (
+            <div key={page.pageIndex} className="flex flex-col gap-1.5">
+              <p className="text-xs font-medium text-ink-soft">Page {page.pageIndex + 1}</p>
+              {page.lines.length === 0 ? (
+                <p className="text-xs text-ink-faint">No words found on this page.</p>
+              ) : (
+                page.lines.map((line, li) => {
+                  const key = `${page.pageIndex}:${li}`
+                  const uncertain =
+                    line.confidence !== undefined &&
+                    line.confidence < UNCERTAIN_THRESHOLD &&
+                    !reviewedSet.has(key)
+                  return (
+                    <div key={key} className="flex items-center gap-2">
+                      <input
+                        ref={(el) => {
+                          if (el) inputRefs.current.set(key, el)
+                          else inputRefs.current.delete(key)
+                        }}
+                        type="text"
+                        value={line.text}
+                        disabled={!!busy}
+                        aria-label={`Page ${page.pageIndex + 1}, line ${li + 1}`}
+                        data-testid={uncertain ? 'pdf-ocr-line-uncertain' : 'pdf-ocr-line'}
+                        onChange={(e) => updateLine(page.pageIndex, li, e.target.value)}
+                        className={`h-10 min-w-0 flex-1 rounded-md border px-2.5 text-base text-ink focus:border-ember focus:outline-none sm:h-8 sm:text-sm ${
+                          uncertain ? 'border-ember/60 bg-ember-wash/40' : 'border-ash bg-paper'
+                        }`}
+                      />
+                      {line.confidence !== undefined ? (
+                        <span
+                          className={`w-9 shrink-0 text-right text-xs tabular-nums ${
+                            uncertain ? 'font-medium text-ember-strong' : 'text-ink-faint'
+                          }`}
+                          title={`Recognition confidence: ${line.confidence}%`}
+                        >
+                          {line.confidence}%
+                        </span>
+                      ) : null}
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          ))}
+        </div>
+        {busy ? (
+          <p role="status" className="text-ink-soft" data-testid="pdf-searchable-progress">
+            {busy}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            className={`${secondaryButton} h-10 sm:h-9`}
+            disabled={!!busy}
+            onClick={onDiscardReview}
+          >
+            Start over
+          </button>
+          <button
+            type="button"
+            className={`${primaryButton} h-10 sm:h-9`}
+            disabled={!!busy || !hasAnyText}
+            onClick={() => onSaveReviewed(review.pages)}
+            data-testid="pdf-searchable-save"
+          >
+            <Icon name="check" />
+            Save searchable PDF
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-3 text-sm">
       <p className="text-ink-soft">
@@ -401,7 +570,16 @@ export function SearchableTab({ busy, onRun }: { busy: string | null; onRun: () 
           {busy}
         </p>
       ) : null}
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        <button
+          type="button"
+          className={`${secondaryButton} h-9`}
+          disabled={!!busy}
+          onClick={onRunReview}
+          data-testid="pdf-searchable-review"
+        >
+          Review text first
+        </button>
         <button
           type="button"
           className={`${primaryButton} h-9`}

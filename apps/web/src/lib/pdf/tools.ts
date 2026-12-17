@@ -12,6 +12,7 @@ import {
   PDFDict,
   PDFDocument,
   type PDFFont,
+  PDFHexString,
   PDFName,
   PDFNumber,
   type PDFPage,
@@ -26,16 +27,22 @@ import {
 } from 'pdf-lib'
 
 /** A PDF this tool can't open or change, with words to show the member. */
-export class PdfToolError extends Error {}
+export class PdfToolError extends Error {
+  readonly locked: boolean
+  constructor(message: string, locked = false) {
+    super(message)
+    this.locked = locked
+  }
+}
 
-const LOCKED = 'This PDF is locked with a password, so it can’t be changed here.'
+const LOCKED = 'This PDF is locked with a password.'
 
 /** Opens a PDF for changing, or throws a PdfToolError in plain words. */
 export async function openPdf(bytes: Uint8Array): Promise<PDFDocument> {
   try {
     return await PDFDocument.load(bytes, { updateMetadata: false })
   } catch (err) {
-    if (err instanceof EncryptedPDFError) throw new PdfToolError(LOCKED)
+    if (err instanceof EncryptedPDFError) throw new PdfToolError(LOCKED, true)
     throw new PdfToolError('This file couldn’t be read as a PDF.')
   }
 }
@@ -248,10 +255,48 @@ export interface PagePick {
 const turn = (a: number) => (((Math.round(a / 90) * 90) % 360) + 360) % 360
 
 /**
- * A new PDF of the picked pages, in order (Pages: combine, reorder, rotate, remove; Split). The
- * first source's title carries over.
+ * Adds top-level PDF outline bookmarks pointing to the first output page of each combined source.
  */
-export async function assemble(sources: Uint8Array[], picks: PagePick[]): Promise<Uint8Array> {
+function addCombineOutlines(
+  doc: PDFDocument,
+  entries: Array<{ title: string; pageRef: PDFRef }>,
+): void {
+  if (entries.length < 2) return
+  const ctx = doc.context
+  const outlinesRef = ctx.nextRef()
+  const itemRefs = entries.map(() => ctx.nextRef())
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i] as { title: string; pageRef: PDFRef }
+    const itemRef = itemRefs[i] as PDFRef
+    const dict = ctx.obj({
+      Title: PDFHexString.fromText(entry.title),
+      Parent: outlinesRef,
+      Dest: [entry.pageRef, PDFName.of('Fit')],
+    }) as PDFDict
+    if (i > 0) dict.set(PDFName.of('Prev'), itemRefs[i - 1] as PDFRef)
+    if (i < entries.length - 1) dict.set(PDFName.of('Next'), itemRefs[i + 1] as PDFRef)
+    ctx.assign(itemRef, dict)
+  }
+  const rootDict = ctx.obj({
+    Type: PDFName.of('Outlines'),
+    First: itemRefs[0] as PDFRef,
+    Last: itemRefs[itemRefs.length - 1] as PDFRef,
+    Count: PDFNumber.of(entries.length),
+  })
+  ctx.assign(outlinesRef, rootDict)
+  doc.catalog.set(PDFName.of('Outlines'), outlinesRef)
+}
+
+/**
+ * A new PDF of the picked pages, in order (Pages: combine, reorder, rotate, remove; Split). The
+ * first source's title carries over; when combining 2+ sources with names, top-level bookmarks are
+ * added for each source file.
+ */
+export async function assemble(
+  sources: Uint8Array[],
+  picks: PagePick[],
+  sourceNames?: string[],
+): Promise<Uint8Array> {
   if (picks.length === 0) throw new PdfToolError('Keep at least one page.')
   const docs = await Promise.all(sources.map(openPdf))
   const out = await PDFDocument.create()
@@ -278,6 +323,7 @@ export async function assemble(sources: Uint8Array[], picks: PagePick[]): Promis
     }
   }
   const used = new Set<string>()
+  const firstBySource = new Map<number, PDFRef>()
   for (const p of picks) {
     const key = `${p.source}:${p.index}`
     let page = copied.get(key) as PDFPage
@@ -290,6 +336,15 @@ export async function assemble(sources: Uint8Array[], picks: PagePick[]): Promis
     const extra = turn(p.rotate ?? 0)
     if (extra) page.setRotation(degrees(turn(page.getRotation().angle + extra)))
     out.addPage(page)
+    if (!firstBySource.has(p.source)) firstBySource.set(p.source, page.ref)
+  }
+  if (sourceNames && firstBySource.size > 1) {
+    const outlines = [...firstBySource.entries()].map(([srcIdx, pageRef]) => {
+      const raw = sourceNames[srcIdx] ?? `PDF ${srcIdx + 1}`
+      const clean = raw.replace(/\.pdf$/i, '').trim() || `PDF ${srcIdx + 1}`
+      return { title: clean, pageRef }
+    })
+    addCombineOutlines(out, outlines)
   }
   prune(
     out.context,
@@ -398,6 +453,8 @@ export interface ReadText {
   y: number
   width: number
   height: number
+  /** OCR confidence score (0–100), when reported by the reader. */
+  confidence?: number
 }
 
 /** Helvetica's encoding (WinAnsi) can't hold every letter; others become a close one or "?". */
