@@ -5,18 +5,21 @@ import { api } from '../api/client'
 import { meetingsApi } from '../api/meetings'
 import { AudioRing } from '../apps/meetings/audio/ring-buffer'
 import { beginLive, currentLive } from '../apps/meetings/live/controller'
+import { setLive } from '../apps/meetings/live/liveState'
 import { DEFAULT_PHONE_PINS, DEFAULT_PINS, savePhonePins } from '../apps/pins'
 import { APPS, railLinks } from '../apps/registry'
 import { MOBILE_QUERY } from '../hooks/useMediaQuery'
 import { HELP_DOCS } from '../lib/helpLinks'
 import { chooseTheme, storedTheme } from '../lib/theme'
 import { TIP_DELAY_MS } from '../rail/RailTip'
-import { RAIL_KEY } from '../rail/railWide'
+import { RAIL_KEY, setRailWide } from '../rail/railWide'
 import { renderApp } from '../test/renderApp'
 import { initials } from './AppRail'
 
 afterEach(async () => {
   await currentLive()?.dispose()
+  setLive(null)
+  setRailWide(false)
   vi.restoreAllMocks()
 })
 
@@ -326,6 +329,159 @@ describe('the app rail', () => {
 
     await currentLive()?.dispose()
     await waitFor(() => expect(within(meetings).queryByTestId('rail-recording')).toBeNull())
+  })
+
+  it('pins a live meeting return button at the top of the rail while recording', async () => {
+    const { router } = renderApp('/docs')
+    const rail = await screen.findByTestId('app-rail')
+    expect(within(rail).queryByTestId('rail-live-meeting')).toBeNull()
+
+    const session = await meetingsApi.createSession({ title: 'Acme sync' })
+    beginLive(session, { ring: new AudioRing({ factory: null }) })
+
+    const button = await within(rail).findByTestId('rail-live-meeting')
+    expect(
+      within(within(rail).getByTestId('rail-apps')).queryByTestId('rail-live-meeting'),
+    ).toBeNull()
+    expect(button).toHaveAttribute('href', `/meetings/live/${session.id}`)
+    expect(button).toHaveAttribute('data-state', 'recording')
+    expect(button).not.toHaveAttribute('aria-current')
+    expect(button).toHaveAccessibleName(/Return to Acme sync \(Recording, /)
+    expect(button.querySelector('.rec-dot-live')).not.toBeNull()
+
+    await userEvent.click(button)
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/meetings/live/${session.id}`))
+    await waitFor(() =>
+      expect(within(rail).getByTestId('rail-live-meeting')).toHaveAttribute('aria-current', 'page'),
+    )
+
+    // Navigating to another Meetings sub-page still returns straight to the live meeting.
+    await router.navigate('/meetings/ask')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/meetings/ask'))
+    await userEvent.click(within(rail).getByTestId('rail-live-meeting'))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/meetings/live/${session.id}`))
+
+    await currentLive()?.dispose()
+    await waitFor(() => expect(within(rail).queryByTestId('rail-live-meeting')).toBeNull())
+  })
+
+  it('shows the title, fallback, tooltip, and 1+ hour clock in the wide rail', async () => {
+    setRailWide(true)
+    renderApp('/docs')
+    const rail = await screen.findByTestId('app-rail')
+    expect(rail).toHaveAttribute('data-wide')
+
+    const startedAt = new Date(Date.now() - 65 * 60_000).toISOString()
+    act(() =>
+      setLive({
+        id: 'live-1',
+        title: '   ',
+        startedAt,
+        state: 'recording',
+        link: 'live',
+        capturing: true,
+        lostTrack: null,
+        voiceNote: false,
+        error: null,
+      }),
+    )
+    const button = await within(rail).findByTestId('rail-live-meeting')
+    expect(button).toHaveTextContent('Live meeting')
+    expect(button).toHaveTextContent(/1:05:0\d/)
+
+    act(() =>
+      setLive({
+        id: 'live-1',
+        title: 'Acme sync',
+        startedAt,
+        state: 'recording',
+        link: 'live',
+        capturing: true,
+        lostTrack: null,
+        voiceNote: false,
+        error: null,
+      }),
+    )
+    expect(button).toHaveTextContent('Acme sync')
+    expect(button).not.toHaveAttribute('title')
+    fireEvent.pointerEnter(button, { pointerType: 'mouse' })
+    const tip = await screen.findByRole('tooltip', {}, { timeout: TIP_DELAY_MS + 500 })
+    expect(tip).toHaveTextContent('Return to Acme sync')
+    expect(tip).toHaveTextContent(/Recording · 1:05:0\d/)
+  })
+
+  it('keeps the live meeting button visible when paused, with paused state and muted dot', async () => {
+    renderApp('/docs')
+    const rail = await screen.findByTestId('app-rail')
+    act(() =>
+      setLive({
+        id: 'paused-1',
+        title: 'Design review',
+        startedAt: new Date(Date.now() - 12_000).toISOString(),
+        state: 'paused',
+        link: 'live',
+        capturing: false,
+        lostTrack: null,
+        voiceNote: false,
+        error: null,
+      }),
+    )
+    const button = await within(rail).findByTestId('rail-live-meeting')
+    expect(button).toHaveAttribute('data-state', 'paused')
+    expect(button).toHaveAccessibleName(/Return to Design review \(Paused, /)
+    expect(button.querySelector('.rec-dot')).not.toBeNull()
+    expect(button.querySelector('.rec-dot-live')).toBeNull()
+  })
+
+  it('shows the live meeting button even when Meetings is unpinned', async () => {
+    await api.setPins(['docs', 'tasks'])
+    renderApp('/docs')
+    const rail = await screen.findByTestId('app-rail')
+    await waitFor(() => expect(within(rail).queryByTestId('app-switch-meetings')).toBeNull())
+
+    const session = await meetingsApi.createSession({ title: 'Unpinned call' })
+    beginLive(session, { ring: new AudioRing({ factory: null }) })
+    expect(await within(rail).findByTestId('rail-live-meeting')).toHaveAttribute(
+      'href',
+      `/meetings/live/${session.id}`,
+    )
+  })
+
+  it('does not show the live meeting rail button for Dictate voice notes or on phones', async () => {
+    renderApp('/docs')
+    const rail = await screen.findByTestId('app-rail')
+    const voice = await meetingsApi.createSession({ template: 'voice-note' })
+    beginLive(voice, { ring: new AudioRing({ factory: null }) })
+    await waitFor(() => expect(currentLive()?.session.id).toBe(voice.id))
+    expect(within(rail).queryByTestId('rail-live-meeting')).toBeNull()
+
+    await currentLive()?.dispose()
+    cleanup()
+
+    phone()
+    renderApp('/docs')
+    const phoneRail = await screen.findByTestId('app-rail')
+    const meeting = await meetingsApi.createSession({ title: 'Phone check' })
+    beginLive(meeting, { ring: new AudioRing({ factory: null }) })
+    await waitFor(() => expect(currentLive()?.session.id).toBe(meeting.id))
+    expect(within(phoneRail).queryByTestId('rail-live-meeting')).toBeNull()
+  })
+
+  it('includes the live meeting button in rail arrow-key navigation', async () => {
+    renderApp('/docs')
+    const rail = await screen.findByTestId('app-rail')
+    const session = await meetingsApi.createSession({ title: 'Key nav' })
+    beginLive(session, { ring: new AudioRing({ factory: null }) })
+
+    const toggle = within(rail).getByTestId('rail-toggle')
+    const liveButton = await within(rail).findByTestId('rail-live-meeting')
+    const firstPin = within(rail).getByTestId('app-switch-today')
+
+    toggle.focus()
+    fireEvent.keyDown(rail, { key: 'ArrowDown' })
+    expect(liveButton).toHaveFocus()
+    fireEvent.keyDown(rail, { key: 'ArrowDown' })
+    expect(firstPin).toHaveFocus()
   })
 
   it('is a tab bar of four apps and Apps on a phone, with the sidebar in the drawer', async () => {
