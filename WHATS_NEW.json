@@ -1,6 +1,27 @@
 {
   "releases": [
     {
+      "version": "0.133.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "**Hotsauce Voice edition**: Run a dedicated Meetings + Dictation workspace (`APP_EDITION=voice`) with its own mic-badged app icon, a two-tab mobile bar, one-tap phone recording that skips setup, Team defaults for scheduled meetings and Personal defaults for ad-hoc notes, and Meetings-only MCP access."
+        },
+        {
+          "text": "**Quick Dictate in the browser**: Dictate right at the top of Dictate on phones and desktop browsers in Clean, Fast, or Write it out mode with live streaming preview, automatic clipboard copy, mobile Share sheet, synced recent history (last 50 entries), and an optional personal **How I write** style note in Settings → Dictate."
+        },
+        {
+          "text": "**Upload audio & video recordings**: Drop in or pick an MP3, M4A, WAV, MP4, or MOV file (up to 200 MB) in Meetings → Upload audio to transcribe with speaker labels, keep the audio for playback, and generate structured meeting notes automatically."
+        },
+        {
+          "text": "**Auto-learning dictionary**: Dictate → Words now discovers people, companies, and acronyms from your calendar invites and meeting notes and surfaces them as one-tap suggestions to add to the team dictionary or dismiss."
+        },
+        {
+          "text": "**Flip Team or Personal while recording**: Switch whether a live meeting saves to Team or Personal right from the recording bar before stopping."
+        }
+      ]
+    },
+    {
       "version": "0.132.0",
       "date": "2026-12-18",
       "notes": [
