@@ -217,6 +217,85 @@ describe('Shortcut and sounds (docs/PLAN-dictate-send-and-sounds.md)', () => {
   })
 })
 
+describe('Voice snippets (docs/PLAN-dictate-voice-snippets.md)', () => {
+  it('adds, edits, rejects duplicates, and removes snippets in My snippets and shows Team snippets', async () => {
+    const user = userEvent.setup()
+    renderApp('/dictate')
+    const team = await screen.findByTestId('dictate-snippets-team')
+    expect(screen.getByRole('link', { name: 'Snippets' })).toHaveAttribute(
+      'href',
+      '/dictate/mac#snippets',
+    )
+    expect(await within(team).findByText('“support link”')).toBeInTheDocument()
+    expect(within(team).getByText('https://hotsauce.work/help')).toBeInTheDocument()
+
+    const mine = screen.getByTestId('dictate-snippets-mine')
+    await within(mine).findByText('None yet.')
+    await user.type(
+      within(mine).getByLabelText('Trigger phrase for My snippets'),
+      'my booking link',
+    )
+    await user.type(
+      within(mine).getByLabelText('Replacement text for My snippets'),
+      'https://hotsauce.work/book/ada',
+    )
+    await user.click(within(mine).getByRole('button', { name: 'Add snippet' }))
+    expect(await within(mine).findByText('“my booking link”')).toBeInTheDocument()
+    expect(within(mine).getByText('https://hotsauce.work/book/ada')).toBeInTheDocument()
+
+    // Duplicate trigger rejected
+    await user.type(
+      within(mine).getByLabelText('Trigger phrase for My snippets'),
+      'My Booking Link',
+    )
+    await user.type(within(mine).getByLabelText('Replacement text for My snippets'), 'other')
+    await user.click(within(mine).getByRole('button', { name: 'Add snippet' }))
+    expect(await within(mine).findByRole('alert')).toHaveTextContent('already in this snippet list')
+
+    // Edit snippet
+    await user.click(within(mine).getByRole('button', { name: 'Edit snippet my booking link' }))
+    const editBox = within(mine).getByLabelText('Edit replacement text')
+    await user.clear(editBox)
+    await user.type(editBox, 'https://hotsauce.work/book/ada-new')
+    await user.click(within(mine).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(within(mine).queryByRole('button', { name: 'Save' })).toBeNull())
+    expect(within(mine).getByText('https://hotsauce.work/book/ada-new')).toBeInTheDocument()
+
+    // Remove snippet
+    await user.click(within(mine).getByRole('button', { name: 'Remove snippet my booking link' }))
+    await within(mine).findByText('None yet.')
+  })
+
+  it('preserves a teammate’s concurrent team snippet and rejects angle brackets', async () => {
+    const user = userEvent.setup()
+    renderApp('/dictate')
+    const team = await screen.findByTestId('dictate-snippets-team')
+    await within(team).findByText('“support link”')
+
+    // Reject angle brackets cleanly in the UI.
+    await user.type(within(team).getByLabelText('Trigger phrase for Team snippets'), '<bad>')
+    await user.type(within(team).getByLabelText('Replacement text for Team snippets'), 'nope')
+    await user.click(within(team).getByRole('button', { name: 'Add snippet' }))
+    expect(await within(team).findByRole('alert')).toHaveTextContent('cannot contain < or >')
+
+    // A teammate adds a snippet after this page loaded.
+    await dictationApi.setSnippets('team', [
+      { trigger: 'support link', expansion: 'https://hotsauce.work/help' },
+      { trigger: 'status page', expansion: 'https://status.hotsauce.work' },
+    ])
+    const triggerBox = within(team).getByLabelText('Trigger phrase for Team snippets')
+    await user.clear(triggerBox)
+    await user.type(triggerBox, 'office wifi')
+    const expBox = within(team).getByLabelText('Replacement text for Team snippets')
+    await user.clear(expBox)
+    await user.type(expBox, 'HotsauceGuest')
+    await user.click(within(team).getByRole('button', { name: 'Add snippet' }))
+
+    expect(await within(team).findByText('“office wifi”')).toBeInTheDocument()
+    expect(within(team).getByText('“status page”')).toBeInTheDocument()
+  })
+})
+
 describe('connectLink', () => {
   it('carries the token and server as query parameters', () => {
     const url = new URL(connectLink('hdt_abc', 'https://office.example.com'))

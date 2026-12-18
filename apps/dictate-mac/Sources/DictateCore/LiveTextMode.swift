@@ -38,13 +38,14 @@ public struct LiveTypingTracker: Equatable, Sendable {
         beforeCursor: String?,
         afterCursor: String?,
         keepWords: Set<String> = [],
-        fixes: [WordFix] = []
+        fixes: [WordFix] = [],
+        snippets: [VoiceSnippet] = []
     ) -> String? {
         let normalized = committed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else { return nil }
         guard let delta = suffix(of: normalized, after: typedRaw), !delta.isEmpty else { return nil }
 
-        let fixed = WordFixes.apply(delta, fixes)
+        let fixed = Snippets.apply(WordFixes.apply(delta, fixes), snippets)
         let chunk: String
         if !typedAny {
             // Fit the very first phrase to the text before the cursor; pass nil for `after` so no
@@ -67,13 +68,14 @@ public struct LiveTypingTracker: Equatable, Sendable {
         beforeCursor: String?,
         afterCursor: String?,
         keepWords: Set<String> = [],
-        fixes: [WordFix] = []
+        fixes: [WordFix] = [],
+        snippets: [VoiceSnippet] = []
     ) -> String? {
         guard typedAny else { return nil }
         let normalized = finalRaw.trimmingCharacters(in: .whitespacesAndNewlines)
         var out = ""
         if !normalized.isEmpty, let delta = suffix(of: normalized, after: typedRaw), !delta.isEmpty {
-            let fixed = WordFixes.apply(delta, fixes)
+            let fixed = Snippets.apply(WordFixes.apply(delta, fixes), snippets)
             out = join(previous: typedRaw, next: fixed)
             typedRaw = normalized
         }

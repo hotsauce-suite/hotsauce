@@ -4,7 +4,14 @@ import type { LLM } from '../meetings/llm/types.js'
 import { cleanTranscript } from './cleaner.js'
 import { type DictationStyle, styleForApp } from './prompt.js'
 import { RateLimiter } from './rate-limit.js'
-import type { CleanupChoice, DictationStore, SendKey, SoundTheme, SpeechChoice } from './store.js'
+import type {
+  CleanupChoice,
+  DictationSnippet,
+  DictationStore,
+  SendKey,
+  SoundTheme,
+  SpeechChoice,
+} from './store.js'
 import { DEEPGRAM_DICTATION_MODEL, type DictationTranscriber } from './transcriber.js'
 import { readWav } from './wav.js'
 
@@ -160,6 +167,51 @@ export function applyFixes(text: string, fixes: readonly WordFix[]): string {
     pattern,
     (match) => byKey.get(match.toLowerCase().replace(/\s+/g, ' ')) ?? match,
   )
+}
+
+function absorbsTrailingPeriod(expansion: string): boolean {
+  if (expansion.includes('\n')) return true
+  if (/[.!?:/]$/.test(expansion)) return true
+  return /https?:\/\/\S+$/i.test(expansion)
+}
+
+/**
+ * Expands spoken voice snippet triggers (docs/PLAN-dictate-voice-snippets.md, R3): whole phrases,
+ * any capitals, longest first, in one pass so one expansion never triggers another. A standalone
+ * trigger drops any stray ASR trailing period/comma; an inline multi-line, URL or punctuated
+ * expansion absorbs a stray single period immediately after it.
+ */
+export function applySnippets(text: string, snippets: readonly DictationSnippet[]): string {
+  if (snippets.length === 0 || text === '') return text
+  const byKey = new Map<string, string>()
+  for (const snippet of snippets) {
+    const key = snippet.trigger.replace(/\s+/g, ' ').trim().toLowerCase()
+    if (key !== '' && !byKey.has(key)) byKey.set(key, snippet.expansion)
+  }
+  if (byKey.size === 0) return text
+
+  // Standalone utterance: check exact match first (for triggers ending in `.`/`,`), then without a
+  // single stray ASR trailing period or comma.
+  const trimmed = text.trim()
+  const exact = byKey.get(trimmed.replace(/\s+/g, ' ').toLowerCase())
+  if (exact !== undefined) return exact
+  const stripped = trimmed.replace(/[.,]$/, '').trim().replace(/\s+/g, ' ').toLowerCase()
+  const whole = byKey.get(stripped)
+  if (whole !== undefined) return whole
+
+  const alternatives = [...byKey.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'))
+  const pattern = new RegExp(
+    `(?<![\\p{L}\\p{N}])(${alternatives.join('|')})(?![\\p{L}\\p{N}])(\\.(?=\\s|$))?`,
+    'giu',
+  )
+  return text.replace(pattern, (full, phrase: string, trailingDot?: string) => {
+    const expansion = byKey.get(phrase.toLowerCase().replace(/\s+/g, ' '))
+    if (expansion === undefined) return full
+    if (trailingDot === '.' && absorbsTrailingPeriod(expansion)) return expansion
+    return trailingDot ? `${expansion}${trailingDot}` : expansion
+  })
 }
 
 /** Dictionary entries for the cleanup prompt, each naming its heard-as spellings (H4). */
@@ -458,6 +510,21 @@ export class Dictation {
     return out
   }
 
+  /** Voice snippets for a member: theirs first, then the team's (personal wins on a clash). */
+  snippets(userId: string): DictationSnippet[] {
+    const seen = new Set<string>()
+    const out: DictationSnippet[] = []
+    for (const scope of [userId, 'team']) {
+      for (const s of this.store.snippets(scope)) {
+        const key = s.trigger.replace(/\s+/g, ' ').trim().toLowerCase()
+        if (key === '' || seen.has(key)) continue
+        seen.add(key)
+        out.push(s)
+      }
+    }
+    return out
+  }
+
   /** Counts one dictation against the member's 30 a minute; rate_limited past it. */
   takeSlot(principal: Principal): void {
     if (!this.#limiter.take(principal.email)) {
@@ -580,7 +647,10 @@ export class Dictation {
     // What the member waited for: with a speculation, only what was left of it after key-up.
     const llmMs = cleanup.skipped ? 0 : Math.round(performance.now() - llmStart)
     const result: DictateResult = {
-      text: applyFixes(cleanup.text, this.fixes(principal.userId)),
+      text: applySnippets(
+        applyFixes(cleanup.text, this.fixes(principal.userId)),
+        this.snippets(principal.userId),
+      ),
       raw,
       cleaned: cleanup.cleaned,
       durationMs: heard.durationMs,
@@ -631,7 +701,10 @@ export class Dictation {
     const writer = this.#writer
     if (writer) {
       const place = style === 'chat' ? 'chat' : style === 'email' ? 'email' : 'comment'
-      const spellings = withHeardAs(this.dictionary(principal.userId), this.fixes(principal.userId))
+      const spellings = [
+        ...withHeardAs(this.dictionary(principal.userId), this.fixes(principal.userId)),
+        ...this.snippets(principal.userId).map((s) => s.trigger),
+      ]
       let timer: ReturnType<typeof setTimeout> | undefined
       const timedOut = Symbol('timed out')
       try {
@@ -679,7 +752,10 @@ export class Dictation {
       transcript: raw,
       style,
       appName: context.appName,
-      dictionary: withHeardAs(dictionary, this.fixes(principal.userId)),
+      dictionary: [
+        ...withHeardAs(dictionary, this.fixes(principal.userId)),
+        ...this.snippets(principal.userId).map((s) => s.trigger),
+      ],
     })
     return { ...cleaned, skipped: false }
   }

@@ -1,7 +1,13 @@
 // MSW routes for `/api/dictation` (ARCHITECTURE §9.2): devices, word lists and models, in memory.
 
 import { type AnyHandler, HttpResponse, http } from 'msw'
-import type { CleanupChoice, DictationDevice, SendKey, SpeechChoice } from '../api/dictation'
+import type {
+  CleanupChoice,
+  DictationDevice,
+  DictationSnippet,
+  SendKey,
+  SpeechChoice,
+} from '../api/dictation'
 import { SOUND_THEMES, type SoundTheme } from '../lib/dictateSounds'
 import type { FakeUser } from './fakeRepo'
 
@@ -26,6 +32,9 @@ export function dictationHandlers(opts: {
   const words = new Map<string, string[]>([['team', [...TEAM_SEED]]])
   // "Also heard as" spellings, by list then word (docs/PLAN-dictate-punctuation-and-fixes.md).
   const heard = new Map<string, Record<string, string[]>>([['team', { Ember: ['Amber'] }]])
+  const snippets = new Map<string, DictationSnippet[]>([
+    ['team', [{ trigger: 'support link', expansion: 'https://hotsauce.work/help' }]],
+  ])
   const cleanup = new Map<string, CleanupChoice>()
   const speech = new Map<string, SpeechChoice>()
   const sendKeys = new Map<string, SendKey>()
@@ -157,8 +166,42 @@ export function dictationHandlers(opts: {
           mine: words.get(user.email) ?? [],
           team: words.get('team') ?? [],
           heardAs: { mine: heard.get(user.email) ?? {}, team: heard.get('team') ?? {} },
+          snippets: { mine: snippets.get(user.email) ?? [], team: snippets.get('team') ?? [] },
         }),
       ),
+    ),
+    http.put(
+      '/api/dictation/snippets',
+      authed(async ({ request, user }) => {
+        const body = (await request.json()) as {
+          scope: 'mine' | 'team'
+          snippets: DictationSnippet[]
+        }
+        const seen = new Set<string>()
+        const list: DictationSnippet[] = []
+        for (const s of body.snippets) {
+          const trigger = s.trigger.replace(/\s+/g, ' ').trim()
+          const expansion = s.expansion.replace(/\r\n/g, '\n').trim()
+          if (!trigger || !expansion) continue
+          const key = trigger.toLowerCase()
+          if (seen.has(key)) {
+            return HttpResponse.json(
+              {
+                error: {
+                  code: 'bad_request',
+                  message: `“${trigger}” is already in this snippet list`,
+                },
+              },
+              { status: 400 },
+            )
+          }
+          seen.add(key)
+          list.push({ trigger, expansion })
+        }
+        const key = body.scope === 'team' ? 'team' : user.email
+        snippets.set(key, list)
+        return HttpResponse.json({ scope: body.scope, snippets: list })
+      }),
     ),
     http.put(
       '/api/dictation/words/heard-as',

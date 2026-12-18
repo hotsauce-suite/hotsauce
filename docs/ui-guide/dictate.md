@@ -9,7 +9,7 @@ Dictate turns speech into clean text: hold a key on a Mac and talk into any app,
 ## Find Dictate
 
 1. Click Dictate in the left bar, or press {key:go.dictate}. It opens [Dictate](/dictate).
-2. On a computer it shows [the Mac page](/dictate/mac): your word counts, recent dictations, Shortcut and sounds, Models, Words and Connected Macs.
+2. On a computer it shows [the Mac page](/dictate/mac): your word counts, recent dictations, Shortcut and sounds, Models, Words, Snippets and Connected Macs.
 3. On a phone it shows [Voice notes](/dictate/voice).
 
 ## Dictate on a Mac
@@ -50,6 +50,10 @@ Open it → Delete → OK. It removes the note, its transcript and any kept audi
 ## Add words it should spell your way
 
 Open Dictate → Words, add names and terms to your list or the team’s, and add the ways each gets misheard.
+
+## Expand spoken phrases with Snippets
+
+Open Dictate → **Snippets** and add a spoken phrase (such as “my booking link”) and the full single- or multi-line text to paste into **My snippets** or **Team snippets**. Saying the phrase expands it everywhere you dictate, including offline on a Mac; your own snippets win on a clash.
 
 ## What you can't do here
 

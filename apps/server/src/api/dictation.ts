@@ -6,6 +6,9 @@ import {
   DEVICE_KINDS,
   DICTATION_MIME_TYPES,
   MAX_HEARD_AS_PER_WORD,
+  MAX_SNIPPET_EXPANSION_LENGTH,
+  MAX_SNIPPET_TRIGGER_LENGTH,
+  MAX_SNIPPETS_PER_LIST,
   MAX_WORD_LENGTH,
   MAX_WORDS_PER_LIST,
   SEND_KEYS,
@@ -25,6 +28,23 @@ const WordList = z
       .refine((w) => !/[\r\n<>]/.test(w), 'a word has no line breaks or angle brackets'),
   )
   .max(MAX_WORDS_PER_LIST)
+
+const SnippetList = z
+  .array(
+    z.strictObject({
+      trigger: z
+        .string()
+        .trim()
+        .min(1)
+        .max(MAX_SNIPPET_TRIGGER_LENGTH)
+        .refine(
+          (t) => !/[\r\n<>]/.test(t),
+          'a trigger phrase has no line breaks or angle brackets',
+        ),
+      expansion: z.string().trim().min(1).max(MAX_SNIPPET_EXPANSION_LENGTH),
+    }),
+  )
+  .max(MAX_SNIPPETS_PER_LIST)
 
 // A long dictation is a few thousand words; anything far longer isn't one.
 const MAX_CLEAN_TEXT = 40_000
@@ -160,9 +180,33 @@ export function dictationRoutes(deps: AppDeps) {
           heardAs: { mine: store.heardAs(userId), team: store.heardAs('team') },
           // Flat, the member's first: what the Mac applies when it writes a dictation up alone (H6).
           fixes: dictation.fixes(userId),
+          snippets: { mine: store.snippets(userId), team: store.snippets('team') },
+          // Flat, the member's first: what the Mac applies offline (docs/PLAN-dictate-voice-snippets.md R4).
+          snippetList: dictation.snippets(userId),
           account: shownEmailOf(principal),
         })
       })
+      .put(
+        '/snippets',
+        valid(
+          'json',
+          z.strictObject({
+            scope: z.enum(['mine', 'team']),
+            snippets: SnippetList,
+          }),
+        ),
+        (c) => {
+          const body = c.req.valid('json')
+          const { userId, email } = c.get('principal')
+          const saved = store.setSnippets(body.scope === 'team' ? 'team' : userId, body.snippets)
+          if (body.scope === 'team') {
+            console.log(
+              `dictation team snippets edited by ${email}${c.get('deviceId') ? ` (device ${c.get('deviceId')})` : ''}`,
+            )
+          }
+          return c.json({ scope: body.scope, snippets: saved })
+        },
+      )
       .put(
         '/words/heard-as',
         valid(

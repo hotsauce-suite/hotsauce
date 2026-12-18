@@ -11,6 +11,7 @@ export {
 } from './prompt.js'
 export { RateLimiter } from './rate-limit.js'
 export {
+  applySnippets,
   DICTATION_MIME_TYPES,
   type DictateRequest,
   type DictateResult,
@@ -37,10 +38,14 @@ export {
   DEVICE_TOKEN_PREFIX,
   type DeviceKind,
   type DictationDevice,
+  type DictationSnippet,
   DictationStore,
   deviceTokenFrom,
   hashDeviceToken,
   MAX_HEARD_AS_PER_WORD,
+  MAX_SNIPPET_EXPANSION_LENGTH,
+  MAX_SNIPPET_TRIGGER_LENGTH,
+  MAX_SNIPPETS_PER_LIST,
   MAX_WORD_LENGTH,
   MAX_WORDS_PER_LIST,
   macAppVersionFrom,
