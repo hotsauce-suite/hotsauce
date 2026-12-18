@@ -73,7 +73,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSLocationUsageDescription</key><string>${APP_NAME} shows the weather where you are on Today. Your position is rounded to about a kilometre and used only to look up the weather.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>${APP_NAME} shows the weather where you are on Today. Your position is rounded to about a kilometre and used only to look up the weather.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>With no connection to your workspace, ${APP_NAME} writes up what you dictate with this Mac’s own speech recognition. The audio stays on this Mac.</string>
-  <key>NSCameraUsageDescription</key><string>${APP_NAME} uses the camera when you record a clip with your camera on.</string>
+  <key>NSCameraUsageDescription</key><string>${APP_NAME} uses the camera when you record a clip with your camera on. When you dictate with a webcam whose microphone stays asleep until its camera is on, it turns that camera on just for the dictation. Nothing the camera sees is shown, kept or sent.</string>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>

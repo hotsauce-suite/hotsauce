@@ -129,6 +129,14 @@ final class DictationController {
             self?.overlay.showHint(message)
             self?.onTest(.failed(message))
         }
+        // A webcam's mic that sleeps until its camera is on (docs/PLAN-webcam-mic-wake.md).
+        recorder.onWakingCamera = { [weak self] in
+            self?.overlay.showHint(WebcamMic.wakingHint)
+        }
+        recorder.onCameraBlocked = { [weak self] in
+            self?.overlay.showHint(WebcamMic.blockedHint)
+            self?.onTest(.failed(WebcamMic.blockedHint))
+        }
         refreshChoices()
         watchFrontApp()
         NSWorkspace.shared.notificationCenter.addObserver(
