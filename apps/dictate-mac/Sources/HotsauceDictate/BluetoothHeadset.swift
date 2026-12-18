@@ -10,14 +10,29 @@ import os
 // the undocumented property codes, the dictionary `btfo` takes, and the zero-stream IOProc that
 // holds the mic link ready without reading any audio.
 //
-// Copyright (c) 2026 Kaeden Murphy. Permission is hereby granted, free of charge, to any person
-// obtaining a copy of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights to use, copy,
-// modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
-// permit persons to whom the Software is furnished to do so, subject to the following conditions:
-// The above copyright notice and this permission notice shall be included in all copies or
-// substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
-// KIND, EXPRESS OR IMPLIED.
+// Airband's licence (also in Resources/ThirdPartyNotices.txt, shipped in the app):
+//
+// MIT License
+//
+// Copyright (c) 2026 Kaeden Murphy
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
 
 enum BluetoothHeadset {
     /// `'shsp'`: the headset can do stereo call mode.
@@ -57,6 +72,21 @@ enum BluetoothHeadset {
         return nil
     }
 
+    /// The headset whose output device has this UID (for putting right a leftover call mode).
+    static func pair(outputUID: String) -> Pair? {
+        guard let output = deviceID(uid: outputUID) else { return nil }
+        for related in relatedDevices(output) where streams(related, scope: kAudioObjectPropertyScopeInput) > 0 {
+            if AudioInputs.isBluetooth(related), let uid = AudioInputs.uid(related) {
+                return Pair(output: output, input: related, inputUID: uid)
+            }
+        }
+        if outputUID.hasSuffix(":output") {
+            let inputUID = String(outputUID.dropLast(":output".count)) + ":input"
+            if let input = deviceID(uid: inputUID) { return Pair(output: output, input: input, inputUID: inputUID) }
+        }
+        return nil
+    }
+
     static func state(_ pair: Pair) -> HeadsetState {
         let raw = uint32(pair.output, profile)
         let mode: HeadsetState.Profile = raw == profileMusic ? .music : raw == profileCall ? .call : .other
@@ -66,7 +96,8 @@ enum BluetoothHeadset {
             formatSettable: settable(pair.output, format),
             profile: mode,
             sampleRate: sampleRate(pair.output),
-            inputRunning: uint32(pair.input, kAudioDevicePropertyDeviceIsRunningSomewhere) == 1
+            inputRunning: isRunning(pair.input),
+            outputRunning: pair.output != pair.input && isRunning(pair.output)
         )
     }
 
@@ -179,7 +210,9 @@ final class InputKeeper {
 
     @discardableResult
     func hold(_ input: AudioDeviceID) -> Bool {
-        if device == input, proc != nil { return true }
+        // Still holding a live link: nothing to do. A headset that went back in its case and
+        // returned keeps its ID but not our IO, so hold it again.
+        if device == input, proc != nil, BluetoothHeadset.isAlive(input), BluetoothHeadset.isRunning(input) { return true }
         release()
         var id: AudioDeviceIOProcID?
         guard AudioDeviceCreateIOProcIDWithBlock(&id, input, nil, { _, _, _, _, _ in }) == noErr, let id else { return false }
@@ -222,25 +255,28 @@ final class InputKeeper {
 
 /// Keeps newer AirPods in stereo call mode between dictations so their mic starts at once, and
 /// puts them back in music mode after `StereoCallMode.holdFor` of quiet, on sleep and on quit.
+/// Every `prepare` is matched by one `dictationEnded` (the recorder's teardown).
 final class HeadsetReady: @unchecked Sendable {
     static let shared = HeadsetReady()
 
     /// What the last start did, for `defaults read dev.hotsauce.dictate timings`.
     struct LastStart {
         /// 0 opened as it was (not a headset, unsupported, or another app's call), 1 was already
-        /// ready, 2 switched into stereo call mode now.
+        /// ready, 2 switched into stereo call mode now, 3 asked but the switch timed out.
         let step: Int
         let ms: Int
     }
+
+    /// The headset this app left in call mode, so a crash or force-quit is put right at the next launch.
+    private static let leftoverKey = "headsetHeldOutputUID"
 
     private let queue = DispatchQueue(label: "dev.hotsauce.dictate.headset", qos: .userInteractive)
     private let keeper = InputKeeper()
     private let logger = Logger(subsystem: "dev.hotsauce.dictate", category: "headset")
     private let lock = NSLock()
     private var _lastStart: LastStart?
-    /// Queue-confined.
+    /// Queue-confined from here.
     private var engaged: BluetoothHeadset.Pair?
-    private var savedVolumes: [Float] = []
     private var lastUse: TimeInterval = 0
     private var recording = false
     private var releaseTimer: DispatchSourceTimer?
@@ -251,8 +287,8 @@ final class HeadsetReady: @unchecked Sendable {
         return _lastStart
     }
 
-    /// Before opening a mic: when it's a headset that can do stereo call mode, make sure it's in
-    /// it and held ready. Blocks the caller (the recorder's control queue) for at most about
+    /// Before opening a headset's mic: when it can do stereo call mode, make sure it's in it and
+    /// held ready. Blocks the caller (the recorder's control queue) for at most about
     /// `StereoCallMode.enterTimeout` the first time, and not at all once ready.
     func prepare(inputUID: String) {
         let started = ProcessInfo.processInfo.systemUptime
@@ -261,9 +297,9 @@ final class HeadsetReady: @unchecked Sendable {
             lastUse = ProcessInfo.processInfo.systemUptime
             guard let pair = BluetoothHeadset.pair(inputUID: inputUID) else { return 0 }
             // A different headset than the one held ready: put that one back in music mode first.
-            if let held = engaged, held != pair { releaseOnQueue() }
-            let state = BluetoothHeadset.state(pair)
-            switch StereoCallMode.step(for: state) {
+            if let held = engaged, held != pair { releaseOnQueue(force: true) }
+            let ours = engaged == pair
+            switch StereoCallMode.step(for: BluetoothHeadset.state(pair), ours: ours) {
             case .unsupported, .leaveAlone:
                 return 0
             case .hold:
@@ -271,11 +307,14 @@ final class HeadsetReady: @unchecked Sendable {
                 keeper.hold(pair.input)
                 return 1
             case .resetThenEnter:
+                // The driver ignores the switch while the mic has IO running, ours included.
+                keeper.release()
+                _ = wait(0.3, until: { !BluetoothHeadset.isRunning(pair.input) })
                 BluetoothHeadset.setFormat(pair.output, stereoCall: false)
                 guard wait(StereoCallMode.leaveTimeout, until: { BluetoothHeadset.isMusic(pair.output) }) else { return 0 }
-                return enter(pair) ? 2 : 0
+                return enter(pair)
             case .enter:
-                return enter(pair) ? 2 : 0
+                return enter(pair)
             }
         }
         let ms = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
@@ -285,7 +324,7 @@ final class HeadsetReady: @unchecked Sendable {
         logger.log("headset step \(step, privacy: .public) in \(ms, privacy: .public) ms")
     }
 
-    /// The dictation's mic closed: start the quiet-spell countdown.
+    /// The mic opened by the matching `prepare` closed: start the quiet-spell countdown.
     func dictationEnded() {
         queue.async { [self] in
             recording = false
@@ -297,43 +336,74 @@ final class HeadsetReady: @unchecked Sendable {
 
     /// Back to music mode now (sleep, quit). `wait` blocks until done, for quitting.
     func releaseNow(wait: Bool = false) {
-        let work = { [self] in releaseOnQueue() }
-        if wait { queue.sync(execute: work) } else { queue.async(execute: work) }
+        if wait {
+            queue.sync { releaseOnQueue(force: true) }
+        } else {
+            queue.async { [self] in releaseOnQueue(force: true) }
+        }
+    }
+
+    /// At launch: a headset this app left in call mode (it crashed or was force-quit) goes back
+    /// to music mode, unless another app is using its mic.
+    func releaseLeftover() {
+        guard let uid = UserDefaults.standard.string(forKey: Self.leftoverKey) else { return }
+        queue.async { [self] in
+            UserDefaults.standard.removeObject(forKey: Self.leftoverKey)
+            guard engaged == nil, let pair = BluetoothHeadset.pair(outputUID: uid),
+                  BluetoothHeadset.isCall(pair.output), !BluetoothHeadset.isRunning(pair.input)
+            else { return }
+            BluetoothHeadset.setFormat(pair.output, stereoCall: false)
+            logger.log("headset left in call mode last time, back to music mode")
+        }
     }
 
     // MARK: Queue-confined
 
-    private func enter(_ pair: BluetoothHeadset.Pair) -> Bool {
-        savedVolumes = BluetoothHeadset.volumes(pair.output)
-        guard BluetoothHeadset.setFormat(pair.output, stereoCall: true) == noErr else { return false }
+    /// 2 when in stereo call mode and held, 3 when the switch was asked for but didn't land in time,
+    /// 0 when the driver refused it.
+    private func enter(_ pair: BluetoothHeadset.Pair) -> Int {
+        let before = BluetoothHeadset.volumes(pair.output)
+        guard BluetoothHeadset.setFormat(pair.output, stereoCall: true) == noErr else { return 0 }
         engaged = pair
+        remember(pair)
         guard wait(StereoCallMode.enterTimeout, until: { BluetoothHeadset.isCall(pair.output) }) else {
             logger.log("headset didn't reach call mode in time")
-            return true
+            return 3
         }
-        restoreVolumes(pair.output)
+        holdVolumes(before, on: pair)
         // The driver finishes reconfiguring just after it reports call mode.
         usleep(60_000)
         keeper.hold(pair.input)
-        return true
+        return 2
     }
 
-    private func releaseOnQueue() {
+    /// `force` (sleep, quit, another headset): switch back even if another app has the mic open.
+    /// Otherwise wait for it to finish, because the driver ignores the switch while the mic has IO.
+    private func releaseOnQueue(force: Bool) {
         releaseTimer?.cancel()
         releaseTimer = nil
         keeper.release()
         guard let pair = engaged else { return }
+        guard BluetoothHeadset.isAlive(pair.output) else {
+            engaged = nil
+            forget()
+            return
+        }
+        let idle = wait(0.3, until: { !BluetoothHeadset.isRunning(pair.input) })
+        if !idle, !force {
+            // Another app (a call, a meeting recording) has the mic: try again later.
+            scheduleRelease(after: 30)
+            return
+        }
         engaged = nil
-        guard BluetoothHeadset.isAlive(pair.output) else { return }
-        // The driver ignores the switch back while the mic still has IO running.
-        _ = wait(0.3, until: { !BluetoothHeadset.isRunning(pair.input) })
+        forget()
         usleep(60_000)
-        if savedVolumes.isEmpty { savedVolumes = BluetoothHeadset.volumes(pair.output) }
+        // Whatever the volume is now, including changes made while held, carries back to music.
+        let before = BluetoothHeadset.volumes(pair.output)
         BluetoothHeadset.setFormat(pair.output, stereoCall: false)
         if wait(StereoCallMode.leaveTimeout, until: { BluetoothHeadset.isMusic(pair.output) }) {
-            restoreVolumes(pair.output)
+            holdVolumes(before, on: nil, output: pair.output)
         }
-        savedVolumes = []
         logger.log("headset back in music mode")
     }
 
@@ -343,20 +413,42 @@ final class HeadsetReady: @unchecked Sendable {
         timer.schedule(deadline: .now() + seconds)
         timer.setEventHandler { [weak self] in
             guard let self else { return }
-            if StereoCallMode.shouldRelease(lastUse: self.lastUse, now: ProcessInfo.processInfo.systemUptime, recording: self.recording) {
-                self.releaseOnQueue()
-            } else if !self.recording {
-                self.scheduleRelease(after: max(1, StereoCallMode.holdFor - (ProcessInfo.processInfo.systemUptime - self.lastUse)))
+            self.releaseTimer = nil
+            guard !self.recording else { return } // dictationEnded schedules it again
+            let quietFor = ProcessInfo.processInfo.systemUptime - self.lastUse
+            if StereoCallMode.shouldRelease(lastUse: self.lastUse, now: ProcessInfo.processInfo.systemUptime, recording: false) {
+                self.releaseOnQueue(force: false)
+            } else {
+                self.scheduleRelease(after: max(1, StereoCallMode.holdFor - quietFor))
             }
         }
         releaseTimer = timer
         timer.resume()
     }
 
-    private func restoreVolumes(_ output: AudioDeviceID) {
-        if let values = StereoCallMode.volumesToRestore(saved: savedVolumes, now: BluetoothHeadset.volumes(output)) {
-            BluetoothHeadset.setVolumes(output, values)
+    /// Puts `saved` back now and again as the driver settles (it can push its own cached call
+    /// level a little after switching): at 0.25, 0.6 and 0.95 s. `on`: only while that headset
+    /// is still the one held.
+    private func holdVolumes(_ saved: [Float], on pair: BluetoothHeadset.Pair?, output: AudioDeviceID? = nil) {
+        guard let output = output ?? pair?.output else { return }
+        let restore = { [self] in
+            if let pair, engaged != pair { return }
+            if let values = StereoCallMode.volumesToRestore(saved: saved, now: BluetoothHeadset.volumes(output)) {
+                BluetoothHeadset.setVolumes(output, values)
+            }
         }
+        restore()
+        for delay in [0.25, 0.6, 0.95] {
+            queue.asyncAfter(deadline: .now() + delay, execute: restore)
+        }
+    }
+
+    private func remember(_ pair: BluetoothHeadset.Pair) {
+        if let uid = AudioInputs.uid(pair.output) { UserDefaults.standard.set(uid, forKey: Self.leftoverKey) }
+    }
+
+    private func forget() {
+        UserDefaults.standard.removeObject(forKey: Self.leftoverKey)
     }
 
     private func wait(_ timeout: TimeInterval, until done: () -> Bool) -> Bool {

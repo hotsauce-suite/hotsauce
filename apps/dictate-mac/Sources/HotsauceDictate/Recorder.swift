@@ -60,6 +60,8 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
 
     /// Owned exclusively by `control` queue.
     private var controlSession: AVCaptureSession?
+    /// `HeadsetReady.prepare` ran for the current session (control queue only).
+    private var headsetPrepared = false
     private var controlObservers: [NSObjectProtocol] = []
 
     /// All fields below are guarded by `lock`.
@@ -169,12 +171,11 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
 
         // Newer AirPods: switch to stereo call mode (or find it already held ready) before
         // AVCaptureSession opens the mic, which would otherwise pick the slow, muffled call mode.
+        // Ended by teardownControlSession, which stop() always queues, whichever way this returns.
         if info.transport == .bluetooth {
             HeadsetReady.shared.prepare(inputUID: info.uid)
-            guard isGenerationActive(gen) else {
-                HeadsetReady.shared.dictationEnded()
-                return
-            }
+            headsetPrepared = true
+            guard isGenerationActive(gen) else { return }
         }
 
         guard let captureDevice = AVCaptureDevice(uniqueID: info.uid) else {
@@ -244,10 +245,15 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private func teardownControlSession() {
         controlObservers.forEach(NotificationCenter.default.removeObserver)
         controlObservers = []
+        defer {
+            if headsetPrepared {
+                headsetPrepared = false
+                HeadsetReady.shared.dictationEnded()
+            }
+        }
         guard let session = controlSession else { return }
         controlSession = nil
         session.stopRunning()
-        HeadsetReady.shared.dictationEnded()
         onShutdown?()
     }
 

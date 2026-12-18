@@ -35,14 +35,21 @@ public struct HeadsetState: Equatable, Sendable {
     public var sampleRate: Double
     /// Some app (this one's keeper included) has the headset's mic running.
     public var inputRunning: Bool
+    /// Something is playing through the headset. Asking for stereo call mode then gets 24 kHz
+    /// instead of 48 kHz.
+    public var outputRunning: Bool
 
-    public init(stereoSupported: Bool, stereoAllowed: Bool?, formatSettable: Bool, profile: Profile, sampleRate: Double, inputRunning: Bool) {
+    public init(
+        stereoSupported: Bool, stereoAllowed: Bool?, formatSettable: Bool, profile: Profile, sampleRate: Double,
+        inputRunning: Bool, outputRunning: Bool = false
+    ) {
         self.stereoSupported = stereoSupported
         self.stereoAllowed = stereoAllowed
         self.formatSettable = formatSettable
         self.profile = profile
         self.sampleRate = sampleRate
         self.inputRunning = inputRunning
+        self.outputRunning = outputRunning
     }
 
     /// Stereo call mode can be used now.
@@ -76,13 +83,17 @@ public enum StereoCallMode {
         case unsupported
     }
 
-    public static func step(for state: HeadsetState) -> Step {
+    /// `ours`: this app put the headset in call mode and is holding it ready.
+    public static func step(for state: HeadsetState, ours: Bool = false) -> Step {
         guard state.canUseStereo else { return .unsupported }
         switch state.profile {
         case .music:
             return .enter
         case .call:
             if state.isStereoCall { return .hold }
+            // Ours at 24 kHz (music was playing when it switched): go up to 48 kHz once nothing
+            // plays, otherwise keep it as it is, still ready.
+            if ours { return state.outputRunning ? .hold : .resetThenEnter }
             return state.inputRunning ? .leaveAlone : .resetThenEnter
         case .other:
             return .unsupported

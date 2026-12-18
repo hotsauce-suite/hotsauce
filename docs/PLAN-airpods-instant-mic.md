@@ -35,10 +35,19 @@ and muffled music meanwhile. The three-minute warm mic hid this until #383 (0.11
     (`putsMusicVolumeAndBalanceBack`)
 11. It also goes back to music mode when the Mac sleeps and when the app quits, and a different
     headset releases the one held before. (Mac app wiring; real-Mac check in todo.md)
-12. Timings record `headsetStep` (0 as is, 1 already ready, 2 switched now) and `headsetMs`.
+12. Timings record `headsetStep` (0 as is, 1 already ready, 2 switched now, 3 switch timed out)
+    and `headsetMs`.
+13. Ours at 24 kHz (music was playing at the switch) goes up to 48 kHz on a later dictation once
+    nothing plays. (`upgradesOurOwnLowStereoOnceNothingPlays`)
+14. The quiet-spell release waits while another app has the headset's mic open (retries every
+    30 s); volume changes made while held carry back to music mode; a call mode left by a crash or
+    force-quit is put right at the next launch.
 
 ## Not done
 - The web can't do stereo call mode: browsers keep using the Mac's own mic for any Bluetooth headset.
 - Meeting recording still follows the Mac's default mic.
-- No device-gone listener: if the AirPods disconnect while held, the keeper's IOProc is released at
-  the next release or dictation (Core Audio stops a dead device's IO itself).
+- No device-gone listener: if the AirPods disconnect while held, the keeper is re-made at the next
+  dictation and released at the next release (Core Audio stops a dead device's IO itself).
+- While held, other apps can see the AirPods mic as in use, and it may keep the Mac from idle
+  sleep (check `pmset -g assertions` on a real Mac). The hold lasts at most 10 quiet minutes.
+- A 48 kHz call mode another app set up is adopted and later released by us.

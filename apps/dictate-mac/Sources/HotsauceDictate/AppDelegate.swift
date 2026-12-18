@@ -82,6 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A volume left lowered by a dictation that never finished (a crash) is put back (R12).
         OutputVolume.restoreLeftover()
+        // AirPods left in call mode by a crash or force-quit go back to music mode.
+        HeadsetReady.shared.releaseLeftover()
         warmOfflineModel()
         NSApp.mainMenu = makeMainMenu()
         // The Dock icon the member picked last time (docs/PLAN-app-icon.md I6).
@@ -228,12 +230,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.checkForUpdate()
             }
         }
-        // Timers don't count sleep, so a Mac that sleeps every night could go days without a
-        // check; check again a minute after waking (the network is back by then) when it's due.
         // AirPods held ready for dictation go back to music mode before the Mac sleeps.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
             HeadsetReady.shared.releaseNow()
         }
+        // Timers don't count sleep, so a Mac that sleeps every night could go days without a
+        // check; check again a minute after waking (the network is back by then) when it's due.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(60))
