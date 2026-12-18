@@ -167,6 +167,41 @@ describe('MeetingSessions.stop', () => {
     expect(repo.files.get(saved.path)).toContain('\nthe last words typed\n')
   })
 
+  it('renamed while recording, saves the note under the new title', async () => {
+    const session = await sessions.create(ALICE, { tz: 'UTC' })
+    const renamed = await sessions.setTitle(session.id, '  Acme   pricing\ncall ')
+    expect(renamed.title).toBe('Acme pricing call')
+    expect(sessions.get(session.id, ALICE).title).toBe('Acme pricing call')
+    // Survives a restart: the title is in the session's meta, not only in memory.
+    await sessions.close()
+    sessions = openSessions()
+    await sessions.recover()
+    expect(sessions.get(session.id, ALICE).title).toBe('Acme pricing call')
+    await expect(sessions.setTitle(session.id, '   ')).rejects.toMatchObject({
+      code: 'bad_request',
+    })
+    await expect(sessions.setTitle(session.id, 'x'.repeat(201))).rejects.toMatchObject({
+      code: 'bad_request',
+    })
+
+    const stopping = sessions.stop(session.id)
+    await expect(sessions.setTitle(session.id, 'Too late')).rejects.toMatchObject({
+      code: 'conflict',
+    })
+    const saved = await stopping
+    expect(saved.path).toMatch(/-acme-pricing-call\.md$/)
+    expect(parseFrontmatter(repo.files.get(saved.path) ?? '').data.title).toBe('Acme pricing call')
+  })
+
+  it('takes the title Stop carries, when the rename never reached the server', async () => {
+    const session = await sessions.create(ALICE, { title: 'Meeting', tz: 'UTC' })
+    const saved = await sessions.stop(session.id, { title: ' Board  prep ' })
+    expect(saved.path).toMatch(/-board-prep\.md$/)
+    // A blank one changes nothing.
+    const other = await sessions.create(ALICE, { title: 'Standup', tz: 'UTC' })
+    expect((await sessions.stop(other.id, { title: '  ' })).path).toMatch(/-standup\.md$/)
+  })
+
   it('refuses notes, pause and audio once stopped, and is owner-only', async () => {
     const session = await sessions.create(ALICE, { tz: 'UTC' })
     expect(session.title).toMatch(/^\d{1,2}:\d{2} [AP]M Meeting$/)

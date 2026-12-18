@@ -318,6 +318,16 @@ export function meetingRoutes(deps: AppDeps) {
           return c.json(await sessions.setKeepAudio(id, c.req.valid('json').keep))
         },
       )
+      .put(
+        '/sessions/:id/title',
+        valid('param', SessionId),
+        valid('json', z.object({ title: z.string() })),
+        async (c) => {
+          const { id } = c.req.valid('param')
+          sessions.get(id, c.get('principal'))
+          return c.json(await sessions.setTitle(id, c.req.valid('json').title))
+        },
+      )
       .post('/sessions/:id/pause', valid('param', SessionId), async (c) => {
         const { id } = c.req.valid('param')
         sessions.get(id, c.get('principal'))
@@ -337,6 +347,8 @@ export function meetingRoutes(deps: AppDeps) {
             keepAudio: z.boolean().optional(),
             /** The raw notes as last typed; they replace what the session holds. */
             notes: z.string().optional(),
+            /** The title as last shown; it replaces the session's, as Rename would. */
+            title: z.string().optional(),
           }),
         ),
         async (c) => {

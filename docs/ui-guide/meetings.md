@@ -20,6 +20,12 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 4. Press Stop when the call ends. The written notes appear about a minute later.
 5. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app shows a top-right card a minute before calendar meetings (**Join & take notes** or **Notes only**) and offers Take notes when any call starts.
 
+## Rename a meeting while it records
+
+1. Click the meeting's title at the top of the live page (a pencil shows when you point at it).
+2. Type the new name and press Enter, or click away. Escape keeps the old name.
+3. The saved meeting note, its file name, the browser tab and the Mac app's window all take the new name. A meeting that has stopped is renamed from its note instead.
+
 ## Watch the live transcript
 
 1. While a meeting records, press **Transcript** under the meeting's title, or press {key:recording.transcript}. The whole transcript so far shows in place of your notes, grouped by who spoke, with the time each person started.

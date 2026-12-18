@@ -86,3 +86,14 @@
   Updating `date` to `event.start` on attach ensures calendar context, series ordering, and People
   timelines all line up even when a voice note was recorded on a different day than the meeting.
 
+
+## Rename while recording (Dec 18, docs/PLAN-rename-while-recording.md)
+
+- The live session's title lives only in `SessionMeta` until Stop; the note's path, frontmatter and
+  commit message all read `meta.title` at save time, so a rename is just a meta write plus
+  `writeMeta` for restart safety. No path is chosen earlier.
+- Like the notes, the title rides along on the Stop request (only when renamed on that page), so a
+  rename lost to a flaky connection still lands. Controller tests assert the exact Stop body, so
+  sending it unconditionally would change that contract for no gain.
+- The Mac app's window title observes `webView.title`, which `useRecordingTitle` sets from the live
+  snapshot: patching the snapshot's title is enough for the Mac app.

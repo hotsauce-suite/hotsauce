@@ -196,6 +196,56 @@ describe('Live meeting page', () => {
     expect(currentLive()).toBeNull()
   })
 
+  it('renames the meeting while it records: click the title, type, Enter; the note keeps it', async () => {
+    const session = await startLive('10:02 AM Meeting')
+    const { router } = renderApp(`/meetings/live/${session.id}`)
+    await userEvent.click(await screen.findByTestId('meeting-title'))
+    const input = screen.getByTestId('meeting-title-input')
+    expect(input).toHaveValue('10:02 AM Meeting')
+    // Escape puts the old title back.
+    await userEvent.type(input, 'nope{Escape}')
+    expect(screen.getByTestId('meeting-title')).toHaveTextContent('10:02 AM Meeting')
+
+    await userEvent.click(screen.getByTestId('meeting-title'))
+    await userEvent.clear(screen.getByTestId('meeting-title-input'))
+    await userEvent.type(screen.getByTestId('meeting-title-input'), 'Acme renewal{Enter}')
+    expect(screen.getByTestId('meeting-title')).toHaveTextContent('Acme renewal')
+    // The tab (and the Mac app's window, which follows it) says so at once.
+    expect(document.title).toBe('● Recording · Acme renewal')
+    await waitFor(() =>
+      expect(mockApi().meetings.sessions.get(session.id)?.title).toBe('Acme renewal'),
+    )
+
+    // A blank title changes nothing.
+    await userEvent.click(screen.getByTestId('meeting-title'))
+    await userEvent.clear(screen.getByTestId('meeting-title-input'))
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByTestId('meeting-title')).toHaveTextContent('Acme renewal')
+
+    await userEvent.click(screen.getByTestId('stop'))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toMatch(/^\/meetings\/ada\/.*acme-renewal/),
+    )
+  })
+
+  it('Stop carries the shown title, so a rename the server missed still lands', async () => {
+    const session = await startLive('Meeting')
+    renderApp(`/meetings/live/${session.id}`)
+    const setTitle = vi.spyOn(meetingsApi, 'setTitle').mockRejectedValueOnce(new TypeError('offline'))
+    const stop = vi.spyOn(meetingsApi, 'stop')
+    await userEvent.click(await screen.findByTestId('meeting-title'))
+    await userEvent.clear(screen.getByTestId('meeting-title-input'))
+    await userEvent.type(screen.getByTestId('meeting-title-input'), 'Board prep{Enter}')
+    await waitFor(() => expect(setTitle).toHaveBeenCalled())
+    expect(screen.getByTestId('meeting-title')).toHaveTextContent('Board prep')
+    await userEvent.click(screen.getByTestId('stop'))
+    await waitFor(() =>
+      expect(stop).toHaveBeenCalledWith(session.id, expect.objectContaining({ title: 'Board prep' })),
+    )
+    setTitle.mockRestore()
+    stop.mockRestore()
+  })
+
   it('Stop keeps the audio when the member ticks Keep audio', async () => {
     const session = await startLive('Keep it')
     const stop = vi.spyOn(meetingsApi, 'stop')

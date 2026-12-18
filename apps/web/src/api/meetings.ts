@@ -114,6 +114,10 @@ export const meetingsApi = {
   setKeepAudio: (id: string, keep: boolean) =>
     request<MeetingSession>(`${session(id)}/keep-audio`, { method: 'PUT', json: { keep } }),
 
+  /** Renames a meeting that is still recording; the saved note takes the new title. */
+  setTitle: (id: string, title: string) =>
+    request<MeetingSession>(`${session(id)}/title`, { method: 'PUT', json: { title } }),
+
   pause: (id: string) =>
     request<MeetingSession>(`${session(id)}/pause`, { method: 'POST', json: {} }),
 
@@ -121,7 +125,7 @@ export const meetingsApi = {
     request<MeetingSession>(`${session(id)}/resume`, { method: 'POST', json: {} }),
 
   /** `notes`, when given, replaces the session's raw notes before it is saved. */
-  stop: (id: string, opts: { keepAudio?: boolean; notes?: string } = {}) =>
+  stop: (id: string, opts: { keepAudio?: boolean; notes?: string; title?: string } = {}) =>
     request<StopResult>(`${session(id)}/stop`, { method: 'POST', json: opts }),
 
   /** Deletes a meeting note with its transcript, raw notes and kept audio, in one commit. */

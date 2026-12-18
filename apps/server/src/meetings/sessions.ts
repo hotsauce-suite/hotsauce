@@ -96,6 +96,8 @@ const SWEEP_INTERVAL_MS = 60_000
 const AUDIO_RETRY_MS = 10 * 60_000
 /** At shutdown, uploads in flight get this long to finish (fly.toml kill_timeout is longer). */
 const SHUTDOWN_UPLOAD_WAIT_MS = 20_000
+/** The longest title a meeting can be given while it records. */
+export const MAX_TITLE_LENGTH = 200
 /** Meetings one member can have recording or paused at once. */
 export const MAX_OPEN_SESSIONS = 3
 /**
@@ -400,6 +402,27 @@ export class MeetingSessions {
     return toSession(live)
   }
 
+  /**
+   * Renames a meeting that is still open, so the saved note, its file name and its commit carry
+   * the new title. A blank title is refused rather than falling back to a made-up one.
+   */
+  async setTitle(id: string, title: string): Promise<MeetingSession> {
+    const live = this.#require(id)
+    this.#assertOpen(live)
+    // Stop already wrote the note under the old title.
+    if (live.stopping) throw new HotsauceError('conflict', 'This meeting is being saved')
+    const next = oneLine(title)
+    if (!next) throw new HotsauceError('bad_request', 'A meeting needs a title')
+    if (next.length > MAX_TITLE_LENGTH) {
+      throw new HotsauceError('bad_request', `Keep the title under ${MAX_TITLE_LENGTH} characters`)
+    }
+    if (next !== live.meta.title) {
+      live.meta.title = next
+      await this.#store.writeMeta(live.meta)
+    }
+    return toSession(live)
+  }
+
   async pause(id: string): Promise<MeetingSession> {
     const live = this.#require(id)
     this.#assertOpen(live)
@@ -424,7 +447,10 @@ export class MeetingSessions {
    * so a `notes` frame still queued behind audio can't overtake them (it arrives after the stop
    * began, and is refused like any other change to a stopped session).
    */
-  stop(id: string, opts: { keepAudio?: boolean; notes?: string } = {}): Promise<SavedMeeting> {
+  stop(
+    id: string,
+    opts: { keepAudio?: boolean; notes?: string; title?: string } = {},
+  ): Promise<SavedMeeting> {
     const live = this.#require(id)
     if (live.meta.saved) return Promise.resolve(live.meta.saved)
     if (opts.keepAudio && !this.canKeepAudio) {
@@ -436,6 +462,9 @@ export class MeetingSessions {
       // A stop that says is the member's latest choice; it's kept with the session, so a retry
       // after a failed save (Save it now, the idle sweep) still honours it.
       if (opts.keepAudio !== undefined) live.meta.keepAudio = opts.keepAudio
+      // The title as last shown on the live page, in case its rename never got through.
+      const title = oneLine(opts.title)
+      if (title && title.length <= MAX_TITLE_LENGTH) live.meta.title = title
       const keep = live.meta.keepAudio ?? this.#opts.keepAudio
       live.stopping = this.#stop(live, keep, opts.notes).finally(() => {
         live.stopping = null
