@@ -17,10 +17,17 @@ export function MeetingTitle({
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  /** Enter or Escape closed the box: keyboard focus goes back to the title, not the page. */
+  const refocus = useRef(false)
   const editing = editable && draft !== null
 
   useEffect(() => {
     if (editing) input.current?.select()
+    else if (refocus.current) {
+      refocus.current = false
+      button.current?.focus()
+    }
   }, [editing])
 
   // Escape unmounts the input, and a browser may then send it a blur: only the first finish counts.
@@ -50,12 +57,16 @@ export function MeetingTitle({
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => finish(true)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            // Keys that finish an IME conversion (WebKit sends keyCode 229) aren't ours.
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
+            if (e.key === 'Enter') {
               e.preventDefault()
+              refocus.current = true
               finish(true)
             } else if (e.key === 'Escape') {
               e.preventDefault()
               e.stopPropagation()
+              refocus.current = true
               finish(false)
             }
           }}
@@ -68,6 +79,7 @@ export function MeetingTitle({
   return (
     <h1 className={`${heading} flex`}>
       <button
+        ref={button}
         type="button"
         data-testid="meeting-title"
         title="Rename this meeting"

@@ -436,7 +436,8 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
       const { title } = (await request.json()) as { title: string }
       const next = title.replace(/\s+/g, ' ').trim()
       if (!next) return error(400, 'bad_request', 'A meeting needs a title')
-      if (next.length > 200) return error(400, 'bad_request', 'Keep the title under 200 characters')
+      if (next.length > 200)
+        return error(400, 'bad_request', 'Keep the title to 200 characters or fewer')
       found.session.title = next
       return HttpResponse.json(meetings.view(found.session))
     }),

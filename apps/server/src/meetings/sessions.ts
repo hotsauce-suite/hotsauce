@@ -414,7 +414,10 @@ export class MeetingSessions {
     const next = oneLine(title)
     if (!next) throw new HotsauceError('bad_request', 'A meeting needs a title')
     if (next.length > MAX_TITLE_LENGTH) {
-      throw new HotsauceError('bad_request', `Keep the title under ${MAX_TITLE_LENGTH} characters`)
+      throw new HotsauceError(
+        'bad_request',
+        `Keep the title to ${MAX_TITLE_LENGTH} characters or fewer`,
+      )
     }
     if (next !== live.meta.title) {
       live.meta.title = next

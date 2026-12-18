@@ -18,4 +18,4 @@ A meeting started from New meeting, or by the Mac app right after its sound chec
 The Mac app shows this same web page, so the title is clickable there too. Its window title already follows the page's tab title ("● Recording · <name>"), so it updates with no Swift change.
 
 ## Out of scope
-Renaming a saved meeting (its note page already does that). Renaming from a second tab shows there after a reload.
+Renaming a saved meeting (its note page already does that). Renaming from a second tab shows there after a reload. A rename made while offline lives on the page until Stop sends it; reloading the page first, or the server saving an abandoned meeting, keeps the old name.

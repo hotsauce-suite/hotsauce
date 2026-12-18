@@ -2,6 +2,7 @@ import { EditorView } from '@codemirror/view'
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { HotsauceApiError } from '../../api/client'
 import { meetingsApi } from '../../api/meetings'
 import type { MeetingSession } from '../../api/types'
 import { mockApi } from '../../test/mockServer'
@@ -249,6 +250,27 @@ describe('Live meeting page', () => {
     )
     setTitle.mockRestore()
     stop.mockRestore()
+  })
+
+  it('a rename the server refuses puts the old title back and says why, unless Stop overtook it', async () => {
+    const session = await startLive('Standup')
+    renderApp(`/meetings/live/${session.id}`)
+    await screen.findByTestId('meeting-title')
+    const meeting = currentLive()
+    if (!meeting) throw new Error('no live meeting')
+    const setTitle = vi
+      .spyOn(meetingsApi, 'setTitle')
+      .mockRejectedValueOnce(new HotsauceApiError('bad_request', 'Too long', 400))
+    await meeting.rename('Way too long')
+    expect(screen.getByTestId('meeting-title')).toHaveTextContent('Standup')
+
+    // Stop reached the server first: the save already carries the new name, so it stays.
+    setTitle.mockRejectedValueOnce(
+      new HotsauceApiError('conflict', 'This meeting has been stopped', 409),
+    )
+    await meeting.rename('Daily standup')
+    expect(screen.getByTestId('meeting-title')).toHaveTextContent('Daily standup')
+    setTitle.mockRestore()
   })
 
   it('Stop keeps the audio when the member ticks Keep audio', async () => {

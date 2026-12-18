@@ -376,8 +376,9 @@ export class LiveMeeting {
       await meetingsApi.setTitle(this.session.id, next)
     } catch (err) {
       const status = err instanceof HotsauceApiError ? err.status : 0
-      // No answer: keep the new title; Stop carries it.
-      if (status === 0 || status >= 500) return
+      // No answer: keep the new title; Stop carries it. Stopped meanwhile (409, or this page's
+      // Stop already under way): Stop sent the new title, so keep it for a retried Stop too.
+      if (status === 0 || status >= 500 || status === 409 || this.stopping) return
       if (this.session.title === next) {
         this.session = { ...this.session, title: before }
         this.patch({ title: before, error: err instanceof Error ? err.message : null })
