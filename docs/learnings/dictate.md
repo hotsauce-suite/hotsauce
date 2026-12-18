@@ -198,3 +198,13 @@
   gives asrMs/llmMs per dictation; an asrMs far above the audio length on a stream means the
   process itself was slow (on Dec 16: shared-cpu-1x throttled by Search by meaning indexing),
   not Deepgram.
+
+## AirPods delay: don't open the headset's mic at all (Dec 18)
+- Removing the warm mic (#383) brought back the 1 to 3 s Bluetooth call-mode switch on every
+  press. Neither keeping the mic open nor pre-roll fixes it well: the first keeps AirPods in muffled
+  call mode, and pre-roll can't hold audio that doesn't exist yet. The fix that costs nothing is to
+  dictate with the Mac's own mic (or a USB webcam with the lid closed) when the default is
+  Bluetooth, and leave the headset as speakers. Opening a different mic never switches the headset.
+- In a browser, transport isn't exposed. Chrome's labels carry "(Bluetooth)" and "(Built-in)";
+  WebKit's (Safari, the Mac app) don't, so also match names (AirPods, Beats, Bose…). Labels are
+  empty until mic permission is granted, so the first-ever press uses the default.

@@ -57,13 +57,29 @@ public enum InputPolicy {
             }
             return .unavailable(message: pinnedUnavailableMessage)
         }
-        // Intentional "Mac's default": honor the system default input (even if Bluetooth).
+        // "Mac's default". When that default is a Bluetooth headset (AirPods), opening its mic
+        // switches it into call mode, which stalls every start by 1 to 3 seconds and makes music
+        // sound muffled. Dictate with a mic that opens at once instead (the Mac's own with the
+        // lid open, else a USB mic such as a webcam) and leave the headset as speakers. With no
+        // other mic, the headset is used. Picking the headset in Settings still uses it (above).
         if let defaultUID, let def = available.first(where: { $0.uid == defaultUID }) {
+            if def.transport == .bluetooth, let instant = instantMic(in: available, lidClosed: lidClosed) {
+                return .selected(instant)
+            }
             return .selected(def)
         }
-        if let first = available.first {
+        if let first = instantMic(in: available, lidClosed: lidClosed) ?? available.first {
             return .selected(first)
         }
         return .unavailable(message: noMicrophoneMessage)
+    }
+
+    /// A mic that starts at once, with no Bluetooth mode switch: the Mac's built-in mic while the
+    /// lid is open (closed, it hears little), then a USB mic. Nil when there's neither.
+    static func instantMic(in available: [AudioDeviceInfo], lidClosed: Bool) -> AudioDeviceInfo? {
+        if !lidClosed, let builtIn = available.first(where: { $0.transport == .builtIn }) {
+            return builtIn
+        }
+        return available.first(where: { $0.transport == .usb })
     }
 }

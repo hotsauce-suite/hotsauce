@@ -694,7 +694,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Dictate on a Mac',
-        body: '1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Hotsauce Apps).\n2. Click into any app, hold the right Option key and talk. Let go and the text appears.\n3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu.',
+        body: '1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Hotsauce Apps).\n2. Click into any app, hold the right Option key and talk. Let go and the text appears.\n3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu.\n4. With AirPods or another Bluetooth headset as the Mac’s mic, Dictate records with the Mac’s own mic so it starts at once. To dictate through the headset, pick it in Settings → [Dictate](/settings/dictate) → Microphone for dictation.',
       },
       {
         heading: 'Dictate on an iPhone',

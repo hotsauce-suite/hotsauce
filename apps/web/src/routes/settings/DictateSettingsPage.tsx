@@ -142,7 +142,7 @@ function MacDictationSettings({ bridge }: { bridge: MacSettingsBridge }) {
             settings.microphoneChoice &&
             !settings.microphones.some((m) => m.id === settings.microphoneChoice)
               ? 'The one you picked isn’t connected. Reconnect it or pick another so dictation doesn’t switch to a Bluetooth headset.'
-              : 'Meeting recording in the Mac app follows the Mac’s default microphone.'
+              : 'Mac’s default skips AirPods and other Bluetooth headset mics, which take a few seconds to start, and uses the Mac’s own mic. Pick the headset here to dictate through it anyway. Meeting recording follows the Mac’s default microphone.'
           }
         >
           <select
