@@ -9,6 +9,8 @@ export interface Health {
   publicUrl?: string
   /** A fresh instance: only the setup wizard works until it's finished. */
   setupRequired?: boolean
+  /** Which edition the server runs: full suite or standalone Voice (Meetings + Dictate). */
+  edition?: 'full' | 'voice'
   productName?: string
   orgName?: string
   clerkPublishableKey?: string | null
@@ -234,6 +236,8 @@ export interface CreateSessionBody {
   tz?: string
   /** Continue recording onto an existing finished meeting note. */
   resume?: { space: string; path: string }
+  /** Optional target space kind (Voice edition defaults scheduled calls to team, ad-hoc to personal). */
+  space?: 'team' | 'personal'
 }
 
 export interface StopResult {

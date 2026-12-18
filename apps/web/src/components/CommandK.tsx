@@ -7,7 +7,8 @@ import { memberTimeZone, tasksApi } from '../api/tasks'
 import type { ChatSearchHit, SearchResult } from '../api/types'
 import { checkinFileUrl } from '../apps/checkins/manifest'
 import { usePins } from '../apps/pins'
-import { APPS, type AppId, appForFile, railLinks } from '../apps/registry'
+import { type AppId, appForFile, railLinks, visibleApps } from '../apps/registry'
+import { isVoiceEdition } from '../brand/product'
 import { GO_KEYS, type GoTarget, SHORTCUTS } from '../keyboard/catalog'
 import {
   type Command as Action,
@@ -120,7 +121,7 @@ interface Jump {
  */
 function jumpsFor(query: string, pins: readonly string[]): Jump[] {
   const all: Jump[] = [
-    ...APPS.map((app) => ({
+    ...visibleApps().map((app) => ({
       id: app.id,
       name: app.name,
       icon: app.icon,
@@ -201,20 +202,26 @@ export default function CommandK({
   const spaces = useMemo(() => session.spaces.map((s) => s.name), [session.spaces])
   const online = useOnline()
 
+  const voice = isVoiceEdition()
   useEffect(() => {
     const q = query.trim()
     if (!q) return
     let live = true
     const timer = setTimeout(() => {
-      api.chatSearch(q).then(
-        (hits) => live && setChatHits({ query: q, hits }),
-        () => live && setChatHits({ query: q, hits: [] }),
-      )
+      if (!voice) {
+        api.chatSearch(q).then(
+          (hits) => live && setChatHits({ query: q, hits }),
+          () => live && setChatHits({ query: q, hits: [] }),
+        )
+      }
       api.search(q, spaces).then(
         (hits) => {
           if (!live) return
           setError(false)
-          setResults({ query: q, hits })
+          setResults({
+            query: q,
+            hits: voice ? hits.filter((h) => h.path.startsWith('meetings/')) : hits,
+          })
         },
         () => live && setError(true),
       )
@@ -223,7 +230,7 @@ export default function CommandK({
       live = false
       clearTimeout(timer)
     }
-  }, [query, spaces])
+  }, [query, spaces, voice])
 
   const { titles, fullText } = useMemo(() => {
     const q = query.trim()
@@ -231,6 +238,7 @@ export default function CommandK({
     const seen = new Set<string>()
     const titleHits: Hit[] = []
     const add = (hit: Hit, list: Hit[]) => {
+      if (voice && !hit.path.startsWith('meetings/')) return
       const key = `${hit.space}:${hit.path}`
       if (seen.has(key)) return
       seen.add(key)
@@ -255,7 +263,7 @@ export default function CommandK({
     const bodyHits: Hit[] = []
     for (const hit of server) add(hit, bodyHits)
     return { titles: titleHits.slice(0, MAX_TITLES), fullText: bodyHits }
-  }, [query, results, session.recents, session.stars, session.tree])
+  }, [query, results, session.recents, session.stars, session.tree, voice])
 
   const openDoc = (hit: { space: string; path: string }) => {
     onOpenChange(false)
@@ -329,20 +337,22 @@ export default function CommandK({
   ) : null
 
   const searching = query.trim() !== '' && results?.query !== query.trim() && !error
-  const chatFound = chatHits?.query === query.trim() ? chatHits.hits.slice(0, 8) : []
+  const chatFound = !voice && chatHits?.query === query.trim() ? chatHits.hits.slice(0, 8) : []
   const openChat = (hit: ChatSearchHit) => {
     close()
     if (hit.url) window.open(hit.url, '_blank', 'noopener,noreferrer')
   }
-  const recent = session.recents.slice(0, 6)
+  const recent = (
+    voice ? session.recents.filter((r) => r.path.startsWith('meetings/')) : session.recents
+  ).slice(0, 6)
 
   // Keep the top row selected as results arrive: the app jumps render at once and the doc
   // results a moment later, above them, and Enter should open the best doc, not an app.
   const topHit = query.trim() === '' ? recent[0] : (titles[0] ?? fullText[0])
   // A pasted link saves; "task …" adds a task. Either goes first and is highlighted.
   const typed = query.trim()
-  const pastedUrl = URL_RE.test(typed) ? typed : null
-  const taskMatch = TASK_RE.exec(typed)
+  const pastedUrl = !voice && URL_RE.test(typed) ? typed : null
+  const taskMatch = voice ? null : TASK_RE.exec(typed)
   const taskText = taskMatch?.[2]?.trim() || null
   // "task: …" always means a new task. "task list" may be a search for a doc called that, so
   // it is only highlighted once the search is back and found nothing by that title.

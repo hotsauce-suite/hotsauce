@@ -45,6 +45,7 @@ function start(health: Health, brand: PublicBrand | null): Health {
     productName: health.productName ?? null,
     orgName: health.orgName ?? null,
     chatUrl: health.chatUrl ?? null,
+    edition: health.edition ?? 'full',
   })
   applyBrand(brand)
   // Settles the browser's bar colour on whichever look is now in effect.

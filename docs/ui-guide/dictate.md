@@ -52,7 +52,13 @@ Open it → Delete → OK. It removes the note, its transcript and any kept audi
 
 ## Add words it should spell your way
 
-Open Dictate → Words, add names and terms to your list or the team’s, and add the ways each gets misheard.
+Open Dictate → Words, add names and terms to your list or the team’s, approve one-tap suggestions discovered from your meetings and calendar, and add the ways each gets misheard.
+
+## Quick dictate in the browser
+
+1. Open [Dictate](/dictate) and pick **Clean**, **Fast**, or **Write it out**.
+2. Press **Tap to dictate**, speak, and press **Stop & finish**. The cleaned text copies automatically and syncs to your recent dictations list; on phones, press **Share** to send it to any app.
+3. Set an optional **How I write** note in Settings → Dictate to guide Write it out’s tone.
 
 ## Expand spoken phrases with Snippets
 

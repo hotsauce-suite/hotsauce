@@ -505,6 +505,7 @@ describe('word lists', () => {
       fixes: [],
       snippets: { mine: [], team: [] },
       snippetList: [],
+      suggestions: expect.any(Array),
     })
     expect(
       await json(
@@ -531,6 +532,7 @@ describe('word lists', () => {
       fixes: [],
       snippets: { mine: [], team: [] },
       snippetList: [],
+      suggestions: expect.any(Array),
     })
 
     // Personal snippets stay private, team snippets are shared, and personal wins in snippetList.

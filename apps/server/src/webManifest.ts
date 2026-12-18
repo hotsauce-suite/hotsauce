@@ -10,17 +10,46 @@ export function manifestFor(
   productName: string,
   look: string | undefined,
   hasLook: (look: string) => boolean,
+  edition: 'full' | 'voice' = 'full',
 ): Record<string, unknown> {
+  const voice = edition === 'voice'
   const manifest: Record<string, unknown> = {
     ...built,
     name: productName,
     short_name: productName,
-    description: `${productName}: docs, meetings and more for the team.`,
+    description: voice
+      ? `${productName}: bot-free meeting notes and dictation.`
+      : `${productName}: docs, meetings and more for the team.`,
+    ...(voice
+      ? {
+          start_url: '/meetings?launch=home',
+          shortcuts: [
+            {
+              name: 'Record now',
+              short_name: 'Record',
+              description: 'Start recording a meeting or ad-hoc note',
+              url: '/meetings/start?instant=1',
+            },
+            {
+              name: 'Quick dictate',
+              short_name: 'Dictate',
+              description: 'Speak and copy clean text',
+              url: '/dictate?record=1',
+            },
+          ],
+        }
+      : {}),
   }
-  if (look && /^[a-z]+$/.test(look) && hasLook(look) && Array.isArray(built.icons)) {
+  const effectiveLook = look ?? (voice && hasLook('voice') ? 'voice' : undefined)
+  if (
+    effectiveLook &&
+    /^[a-z]+$/.test(effectiveLook) &&
+    hasLook(effectiveLook) &&
+    Array.isArray(built.icons)
+  ) {
     manifest.icons = (built.icons as { src: string }[]).map((icon) => ({
       ...icon,
-      src: icon.src.replace(/^\//, `/icons/${look}/`),
+      src: icon.src.replace(/^\//, `/icons/${effectiveLook}/`),
     }))
   }
   return manifest

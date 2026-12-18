@@ -277,6 +277,13 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['sound', 'chime', 'click', 'beep', 'pop', 'theme', 'mute', 'silent', 'dictate'],
   },
   {
+    id: 'dictate-style',
+    title: 'How I write',
+    ...DICTATE,
+    summary: 'Optional writing style note used by Write it out mode.',
+    words: ['style', 'tone', 'voice', 'write', 'writing', 'dictate', 'email', 'message'],
+  },
+  {
     id: 'mac-account',
     title: 'Dictate on this Mac',
     ...DICTATE_MAC,

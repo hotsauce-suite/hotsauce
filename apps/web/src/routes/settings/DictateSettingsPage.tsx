@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { dictationApi } from '../../api/dictation'
 import { DictateModels } from '../../apps/dictate/DictateModels'
 import { DictateShortcuts } from '../../apps/dictate/DictateShortcuts'
 import { product } from '../../brand/product'
@@ -75,6 +76,23 @@ export default function DictateSettingsPage({
         </SettingsCard>
       </section>
 
+      <section
+        id="dictate-style"
+        aria-labelledby="dictate-style-title"
+        className="mt-12 scroll-mt-6"
+      >
+        <h2 id="dictate-style-title" className={settingsSectionTitle}>
+          How I write
+        </h2>
+        <p className="mt-2 text-ink-soft">
+          Optional note describing your tone for Write it out mode (for example: direct, short
+          paragraphs, casual sign-off). Yours only, kept in your personal space.
+        </p>
+        <SettingsCard>
+          <WritingStyleSection />
+        </SettingsCard>
+      </section>
+
       {bridge ? (
         <MacDictationSettings bridge={bridge} />
       ) : (
@@ -84,6 +102,76 @@ export default function DictateSettingsPage({
           description={`Global dictation shortcut, microphone, dictation history and offline speech are set in the ${product()} Mac app.`}
         />
       )}
+    </div>
+  )
+}
+
+function WritingStyleSection() {
+  const [style, setStyle] = useState('')
+  const [saved, setSaved] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    dictationApi.writingStyle().then(
+      ({ style: current }) => {
+        if (!alive) return
+        setStyle(current)
+        setSaved(current)
+        setLoading(false)
+      },
+      () => {
+        if (alive) setLoading(false)
+      },
+    )
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const save = async () => {
+    setSaving(true)
+    setNotice(null)
+    try {
+      const { style: next } = await dictationApi.setWritingStyle(style)
+      setStyle(next)
+      setSaved(next)
+      setNotice('Saved')
+      window.setTimeout(() => setNotice(null), 2000)
+    } catch {
+      setNotice('Couldn’t save right now. Try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3 p-4">
+      <textarea
+        data-testid="dictate-writing-style"
+        aria-label="How I write"
+        rows={3}
+        maxLength={1500}
+        disabled={loading || saving}
+        value={style}
+        onChange={(e) => setStyle(e.target.value)}
+        placeholder="Example: Warm and concise. Short paragraphs. Skip corporate jargon. Sign off emails with 'Best, Morgan'."
+        className="w-full resize-y rounded-lg border border-ash bg-paper p-3 text-sm text-ink placeholder:text-ink-faint focus:border-ember focus:outline-none disabled:opacity-60"
+      />
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          data-testid="dictate-writing-style-save"
+          disabled={loading || saving || style.trim() === saved.trim()}
+          onClick={() => void save()}
+          className="inline-flex h-9 items-center rounded-lg bg-ember px-3.5 text-sm font-medium text-paper-raised hover:bg-ember-strong disabled:opacity-50"
+        >
+          {saving ? 'Saving…' : 'Save style'}
+        </button>
+        {notice ? <span className="text-xs text-ink-soft">{notice}</span> : null}
+      </div>
     </div>
   )
 }

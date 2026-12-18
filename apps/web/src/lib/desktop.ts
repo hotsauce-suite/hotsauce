@@ -4,6 +4,8 @@
 // checks the nonce is the one it sent, then opens /desktop/finish in its own window, which asks the
 // app for the ticket over a script bridge: never from its URL, so no link can supply a ticket.
 
+import { isVoiceEdition } from '../brand/product'
+
 /** The Mac app's URL scheme (apps/dictate-mac/Sources/DictateCore/Brand.swift). */
 export const DESKTOP_SCHEME = 'hearth'
 
@@ -70,7 +72,8 @@ export async function connectDictateAfterSignIn(
 
 /** A sign-in page to return to after signing in: a path on this site, nothing else. */
 export function safeReturnPath(from: string | undefined): string {
-  return from?.startsWith('/') && !from.startsWith('//') && !from.includes('\\') ? from : '/today'
+  const fallback = isVoiceEdition() ? '/meetings' : '/today'
+  return from?.startsWith('/') && !from.startsWith('//') && !from.includes('\\') ? from : fallback
 }
 
 /** The bridge the Mac app adds to its window: present only inside the app. */

@@ -255,6 +255,25 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
     setKeepAudio(keep)
     meeting.setKeepAudio(keep)
   }
+  const teamSpace = session.spaces.find((s) => s.kind === 'team')
+  const [spaceKind, setSpaceKind] = useState<'team' | 'personal'>(() =>
+    teamSpace && meeting.session.space === teamSpace.name ? 'team' : 'personal',
+  )
+  const [flippingSpace, setFlippingSpace] = useState(false)
+  const toggleSpace = async () => {
+    if (!teamSpace || flippingSpace || stopping || ended) return
+    const next: 'team' | 'personal' = spaceKind === 'team' ? 'personal' : 'team'
+    setFlippingSpace(true)
+    try {
+      const updated = await meetingsApi.setSessionSpace(meeting.session.id, next)
+      meeting.session.space = updated.space
+      setSpaceKind(next)
+    } catch {
+      session.notify('Couldn’t change where this meeting saves. Try again.')
+    } finally {
+      setFlippingSpace(false)
+    }
+  }
   const [initialNotes] = useState(() => meeting.notesText)
   const event = useSessionEvent(meeting.session.calendarEventId, meeting.session.startedAt)
 
@@ -377,6 +396,22 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
             <span className="hidden sm:inline">Pause</span>
           </button>
         )}
+        {teamSpace && !shell.compact ? (
+          <button
+            type="button"
+            data-testid="live-space-toggle"
+            onClick={() => void toggleSpace()}
+            disabled={stopping || ended || flippingSpace}
+            title={
+              spaceKind === 'team'
+                ? 'Saves to Team (shared). Click to make Personal.'
+                : 'Saves to Personal (private). Click to share with Team.'
+            }
+            className={`${secondaryButton} h-9 px-2.5 text-xs`}
+          >
+            {spaceKind === 'team' ? 'Team' : 'Personal'}
+          </button>
+        ) : null}
         {keepAudio !== null ? (
           <label
             className="flex items-center gap-1.5 text-sm text-ink-soft"
@@ -403,6 +438,25 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           {stopping ? 'Saving…' : 'Stop'}
         </button>
       </header>
+      {teamSpace && shell.compact ? (
+        <div className="flex items-center justify-between border-b border-ash/70 bg-paper px-4 py-1.5 text-xs text-ink-soft">
+          <span>
+            Saving to{' '}
+            <strong className="font-medium text-ink">
+              {spaceKind === 'team' ? 'Team' : 'Personal'}
+            </strong>
+          </span>
+          <button
+            type="button"
+            data-testid="live-space-toggle"
+            onClick={() => void toggleSpace()}
+            disabled={stopping || ended || flippingSpace}
+            className="font-medium text-ember-strong underline underline-offset-2 disabled:opacity-50"
+          >
+            Switch to {spaceKind === 'team' ? 'Personal' : 'Team'}
+          </button>
+        </div>
+      ) : null}
 
       {event ? <EventContext event={event} me={myEmails(session.me?.principal)} /> : null}
 

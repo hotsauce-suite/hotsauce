@@ -47,6 +47,7 @@ import {
 } from './clips/index.js'
 import { Comments } from './comments/index.js'
 import type { Config } from './config.js'
+import { readWritingStyle } from './dictation/history.js'
 import {
   authenticateDevice,
   DEEPGRAM_DICTATION_MODEL,
@@ -84,6 +85,7 @@ import {
 import { type Mailer, mailerFor } from './mail/index.js'
 import {
   DeepgramRetranscriber,
+  FakeRetranscriber,
   type MeetingRetranscriber,
   TranscriptCleanup,
 } from './meetings/cleanup/index.js'
@@ -516,9 +518,10 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   const writeOut = new WriteOut({
     llm: overrides.llm || config.LLM_PROVIDER !== 'none' ? llm : null,
     model: config.CLEANUP_MODEL,
-    briefs,
+    briefs: config.APP_EDITION === 'voice' ? null : briefs,
     index,
-    checkins,
+    checkins: config.APP_EDITION === 'voice' ? null : checkins,
+    customStyle: (principal) => readWritingStyle({ git, spaces }, principal),
   })
   dictation.setVoiceWriter(
     writeOut.enabled
@@ -989,15 +992,19 @@ function createMeetingServices(
   const templates = new MeetingTemplates({ git, spaces })
   const audioStore =
     overrides.audioStore !== undefined ? overrides.audioStore : createAudioStore(config)
+  const retranscriber =
+    overrides.retranscriber !== undefined
+      ? overrides.retranscriber
+      : config.ASR_PROVIDER === 'deepgram'
+        ? new DeepgramRetranscriber({ apiKey: config.DEEPGRAM_API_KEY ?? '' })
+        : null
+  const uploadRetranscriber =
+    retranscriber ??
+    (config.ASR_PROVIDER === 'fake' ? new FakeRetranscriber({ speakers: 2 }) : null)
   const cleanup = new TranscriptCleanup({
     git,
     afterCommit: (space) => syncer.afterHeadChanged(space),
-    retranscriber:
-      overrides.retranscriber !== undefined
-        ? overrides.retranscriber
-        : config.ASR_PROVIDER === 'deepgram'
-          ? new DeepgramRetranscriber({ apiKey: config.DEEPGRAM_API_KEY ?? '' })
-          : null,
+    retranscriber,
     llm: overrides.llm || config.LLM_PROVIDER !== 'none' ? llm : null,
     model: config.CLEANUP_MODEL,
   })
@@ -1010,6 +1017,7 @@ function createMeetingServices(
     calendar,
     spaces,
     internalDomains: config.ALLOWED_EMAIL_DOMAINS,
+    defaultScheduledSpace: config.APP_EDITION === 'voice' ? 'team' : 'personal',
     keepAudio: config.KEEP_AUDIO,
     audioStore,
     idleStopMs: config.SESSION_IDLE_STOP_MINUTES * 60_000,
@@ -1033,6 +1041,7 @@ function createMeetingServices(
     fakeGoogle,
     googleGrant,
     audioStore,
+    uploadRetranscriber,
     ...reminderServices(
       config,
       calendar,

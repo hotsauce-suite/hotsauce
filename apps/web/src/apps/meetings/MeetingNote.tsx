@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
+import { isVoiceEdition } from '../../brand/product'
 import { DocumentView, type ExtraPanel } from '../../components/DocumentView'
 import { PANES_QUERY, useMediaQuery } from '../../hooks/useMediaQuery'
 import { ChatPanel } from './components/ChatPanel'
@@ -79,13 +80,17 @@ function MeetingDocument({ space, path }: { space: string; path: string }) {
           }
         />
       )}
-      footer={() => (
-        <ChatPanel
-          variant="dock"
-          scope={{ space, meetingPath: path }}
-          placeholder="Ask about this meeting"
-        />
-      )}
+      {...(isVoiceEdition()
+        ? {}
+        : {
+            footer: () => (
+              <ChatPanel
+                variant="dock"
+                scope={{ space, meetingPath: path }}
+                placeholder="Ask about this meeting"
+              />
+            ),
+          })}
     />
   )
 }

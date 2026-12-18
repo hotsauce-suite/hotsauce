@@ -192,7 +192,7 @@ export const GUIDE_FILES: GuideFileData[] = [
     sections: [
       {
         heading: 'Find Meetings',
-        body: '1. Click Meetings in the left bar, or press {key:go.meetings}. It opens [Meetings](/meetings).\n2. The sidebar has New meeting, All meetings, [Ask across meetings](/meetings/ask), [Agent brief](/meetings/brief), [Year in review](/meetings/recap), [Booking links](/meetings/booking), [Chrome extension](/meetings/extension), [Import from Granola](/meetings/import), Recent and Folders.\n3. Meetings opens on **Coming up** (your next calendar meetings). Scroll up to browse saved past meeting notes in order (press **Load older meetings** at the top for earlier history, or **Today** to jump back). Search and the space, person, company and folder filters stay pinned at the top.',
+        body: '1. Click Meetings in the left bar, or press {key:go.meetings}. It opens [Meetings](/meetings).\n2. The sidebar has New meeting, All meetings, [Ask across meetings](/meetings/ask), [Agent brief](/meetings/brief), [Year in review](/meetings/recap), [Booking links](/meetings/booking), [Upload audio](/meetings/upload), [Chrome extension](/meetings/extension), [Import from Granola](/meetings/import), Recent and Folders.\n3. Meetings opens on **Coming up** (your next calendar meetings). Scroll up to browse saved past meeting notes in order (press **Load older meetings** at the top for earlier history, or **Today** to jump back). Search and the space, person, company and folder filters stay pinned at the top.',
       },
       {
         heading: 'Start a meeting note',
@@ -249,6 +249,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Ask across your meetings',
         body: 'Open [Ask across meetings](/meetings/ask) and type a question, like “what did we decide about pricing?”. The answer links the meetings it used.',
+      },
+      {
+        heading: 'Upload an audio or video recording',
+        body: '1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.\n2. Drop in or choose an MP3, M4A, WAV, MP4, or MOV file (up to 200 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**.',
       },
       {
         heading: 'Import from Granola',
@@ -773,7 +777,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Add words it should spell your way',
-        body: 'Open Dictate → Words, add names and terms to your list or the team’s, and add the ways each gets misheard.',
+        body: 'Open Dictate → Words, add names and terms to your list or the team’s, approve one-tap suggestions discovered from your meetings and calendar, and add the ways each gets misheard.',
+      },
+      {
+        heading: 'Quick dictate in the browser',
+        body: '1. Open [Dictate](/dictate) and pick **Clean**, **Fast**, or **Write it out**.\n2. Press **Tap to dictate**, speak, and press **Stop & finish**. The cleaned text copies automatically and syncs to your recent dictations list; on phones, press **Share** to send it to any app.\n3. Set an optional **How I write** note in Settings → Dictate to guide Write it out’s tone.',
       },
       {
         heading: 'Expand spoken phrases with Snippets',
