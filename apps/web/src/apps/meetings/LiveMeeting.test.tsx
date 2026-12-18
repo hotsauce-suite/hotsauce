@@ -231,7 +231,9 @@ describe('Live meeting page', () => {
   it('Stop carries the shown title, so a rename the server missed still lands', async () => {
     const session = await startLive('Meeting')
     renderApp(`/meetings/live/${session.id}`)
-    const setTitle = vi.spyOn(meetingsApi, 'setTitle').mockRejectedValueOnce(new TypeError('offline'))
+    const setTitle = vi
+      .spyOn(meetingsApi, 'setTitle')
+      .mockRejectedValueOnce(new TypeError('offline'))
     const stop = vi.spyOn(meetingsApi, 'stop')
     await userEvent.click(await screen.findByTestId('meeting-title'))
     await userEvent.clear(screen.getByTestId('meeting-title-input'))
@@ -240,7 +242,10 @@ describe('Live meeting page', () => {
     expect(screen.getByTestId('meeting-title')).toHaveTextContent('Board prep')
     await userEvent.click(screen.getByTestId('stop'))
     await waitFor(() =>
-      expect(stop).toHaveBeenCalledWith(session.id, expect.objectContaining({ title: 'Board prep' })),
+      expect(stop).toHaveBeenCalledWith(
+        session.id,
+        expect.objectContaining({ title: 'Board prep' }),
+      ),
     )
     setTitle.mockRestore()
     stop.mockRestore()
