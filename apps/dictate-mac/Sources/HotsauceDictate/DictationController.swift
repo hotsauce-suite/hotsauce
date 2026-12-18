@@ -213,6 +213,7 @@ final class DictationController {
         if newConnection {
             SpeechPreference.forget()
             WordFixes.forget()
+            Snippets.forget()
             SmartSpacing.forget()
             directGrant = nil
             lastChoicesRefreshAt = nil
@@ -242,15 +243,16 @@ final class DictationController {
                     self?.directGrant = grant
                 }
             }
-            // Kept for dictations written up without the server (H6).
+            // Kept for dictations written up without the server (H6) and voice snippets (R4).
             if let words = try? await client.words() {
+                guard ConnectionStore.connection()?.token == connection.token else { return }
                 if let fixes = words.fixes { WordFixes.save(fixes) }
+                if let snippetList = words.snippetList { Snippets.save(snippetList) }
                 // Words that keep their capitals mid-sentence (docs/PLAN-dictate-polish.md, R4).
                 SmartSpacing.remember(words: words.mine + words.team)
                 // Keep the shown email current if the member changed domain/address.
                 if let account = words.account, !account.isEmpty,
                    var current = ConnectionStore.connection(),
-                   current.token == connection.token,
                    current.account != account {
                     current.account = account
                     ConnectionStore.setConnection(current)
@@ -628,7 +630,8 @@ final class DictationController {
                    beforeCursor: liveAround?.before,
                    afterCursor: liveAround?.after,
                    keepWords: SmartSpacing.keptWords(),
-                   fixes: WordFixes.cached()
+                   fixes: WordFixes.cached(),
+                   snippets: Snippets.cached()
                ) {
                 if !Inserter.typeLive(chunk, into: target) { liveTypedFailed = true }
             }
@@ -805,6 +808,7 @@ final class DictationController {
                         var finalText = rawText
                         var cleaned = false
                         var llmMs = 0
+                        var serverExpanded = false
                         let tidy = self?.tidyOnMac ?? true
                         if tidy, request.mode != .literal,
                            !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -844,12 +848,16 @@ final class DictationController {
                                     finalText = tidied.text
                                     cleaned = tidied.cleaned
                                     llmMs = tidied.ms.llm
+                                    serverExpanded = true
                                 }
                             }
                         } else {
                             self?.clearDirectSpeculation()
                         }
-                        finalText = WordFixes.apply(finalText, WordFixes.cached())
+                        if !serverExpanded {
+                            finalText = WordFixes.apply(finalText, WordFixes.cached())
+                            finalText = Snippets.apply(finalText, Snippets.cached())
+                        }
                         let result = DictationResult(
                             text: finalText,
                             raw: rawText,
@@ -981,6 +989,7 @@ final class DictationController {
             var result = DictationResult(text: text, raw: text, cleaned: false, durationMs: samples.count / 16, ms: .init(asr: heardMs, llm: 0))
             var cleanupSkipped = true
             var cleanRoundTripMs = 0
+            var serverExpanded = false
             if tidy, request.mode != .literal,
                !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if request.mode == .clean,
@@ -1010,11 +1019,15 @@ final class DictationController {
                     cleanRoundTripMs = max(0, Int((ProcessInfo.processInfo.systemUptime - cleanStarted) * 1000))
                     if let tidied {
                         result = DictationResult(text: tidied.text, raw: text, cleaned: tidied.cleaned, durationMs: samples.count / 16, ms: .init(asr: heardMs, llm: tidied.ms.llm))
+                        serverExpanded = true
                     }
                 }
             }
-            // The server already wrote these when it tidied the text; offline/local, this Mac does (H6).
-            result = DictationResult(text: WordFixes.apply(result.text, WordFixes.cached()), raw: result.raw, cleaned: result.cleaned, durationMs: result.durationMs, ms: result.ms)
+            // The server already applied word fixes and snippets when it tidied the text; offline/local, this Mac does.
+            if !serverExpanded {
+                let applied = Snippets.apply(WordFixes.apply(result.text, WordFixes.cached()), Snippets.cached())
+                result = DictationResult(text: applied, raw: result.raw, cleaned: result.cleaned, durationMs: result.durationMs, ms: result.ms)
+            }
             let answeredUptime = ProcessInfo.processInfo.systemUptime
             let capture = captureTimings()
             let timings = DictationTimings.onDevice(
@@ -1160,7 +1173,8 @@ final class DictationController {
                 beforeCursor: startAround?.before,
                 afterCursor: startAround?.after,
                 keepWords: SmartSpacing.keptWords(),
-                fixes: WordFixes.cached()
+                fixes: WordFixes.cached(),
+                snippets: Snippets.cached()
             )
             var ok = true
             if let tail, !tail.isEmpty {
@@ -1175,7 +1189,7 @@ final class DictationController {
                 overlay.showMessage("Copied remaining — press ⌘V")
                 onTest(.failed("Your remaining words were copied: click in the box, then press ⌘V"))
             }
-            let recordedText = WordFixes.apply(result.raw.isEmpty ? result.text : result.raw, WordFixes.cached())
+            let recordedText = Snippets.apply(WordFixes.apply(result.raw.isEmpty ? result.text : result.raw, WordFixes.cached()), Snippets.cached())
             history.add(DictationRecord(
                 date: Date(),
                 text: recordedText,

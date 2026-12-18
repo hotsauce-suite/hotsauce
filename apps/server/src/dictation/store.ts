@@ -33,7 +33,16 @@ export const TEAM_WORDS_SEED = ['Hotsauce', 'Clerk', 'Deepgram', 'Anthropic', 'C
 export const MAX_WORDS_PER_LIST = 200
 export const MAX_WORD_LENGTH = 60
 export const MAX_HEARD_AS_PER_WORD = 10
+export const MAX_SNIPPETS_PER_LIST = 100
+export const MAX_SNIPPET_TRIGGER_LENGTH = 80
+export const MAX_SNIPPET_EXPANSION_LENGTH = 2000
 const MAX_DEVICES_PER_MEMBER = 20
+
+/** One spoken trigger phrase and the text (single- or multi-line) it expands into. */
+export interface DictationSnippet {
+  trigger: string
+  expansion: string
+}
 
 export function newDeviceToken(kind: DeviceKind = 'mac'): string {
   const prefix = kind === 'phone' ? PHONE_TOKEN_PREFIX : DEVICE_TOKEN_PREFIX
@@ -119,6 +128,15 @@ const MIGRATIONS = [
     dictations INTEGER NOT NULL,
     words INTEGER NOT NULL,
     PRIMARY KEY (email, day)
+  );`,
+  // Voice snippets: spoken trigger phrase -> full text (docs/PLAN-dictate-voice-snippets.md, R1).
+  `CREATE TABLE IF NOT EXISTS dictation_snippets (
+    scope TEXT NOT NULL,            -- 'team' or a member's user id
+    trigger_key TEXT NOT NULL,      -- normalized trigger, lowercased in JS
+    trigger TEXT NOT NULL,
+    expansion TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (scope, trigger_key)
   );`,
 ]
 
@@ -502,6 +520,61 @@ export class DictationStore {
     const drop = this.#db.prepare('DELETE FROM dictation_heard_as WHERE scope = ? AND word_key = ?')
     for (const { word_key } of stale) if (!keys.has(word_key)) drop.run(scope, word_key)
     return list
+  }
+
+  /** Voice snippets for a scope ('team' or a member's user id), in display order. */
+  snippets(scope: 'team' | string): DictationSnippet[] {
+    const rows = this.#db
+      .prepare(
+        'SELECT trigger, expansion FROM dictation_snippets WHERE scope = ? ORDER BY position',
+      )
+      .all(scope) as Array<{ trigger: string; expansion: string }>
+    return rows.map((r) => ({ trigger: r.trigger, expansion: r.expansion }))
+  }
+
+  /** Replaces a scope's voice snippets, deduplicating trigger phrases case-insensitively. */
+  setSnippets(scope: 'team' | string, snippets: readonly DictationSnippet[]): DictationSnippet[] {
+    return this.#db.transaction(() => {
+      const seen = new Set<string>()
+      const list: Array<{ key: string; trigger: string; expansion: string }> = []
+      for (const s of snippets) {
+        const trigger = s.trigger.replace(/\s+/g, ' ').trim()
+        const expansion = s.expansion.replace(/\r\n/g, '\n').trim()
+        if (trigger === '' || expansion === '') continue
+        if (trigger.length > MAX_SNIPPET_TRIGGER_LENGTH) {
+          throw new HotsauceError(
+            'bad_request',
+            `A snippet trigger can be at most ${MAX_SNIPPET_TRIGGER_LENGTH} characters`,
+          )
+        }
+        if (expansion.length > MAX_SNIPPET_EXPANSION_LENGTH) {
+          throw new HotsauceError(
+            'bad_request',
+            `A snippet can be at most ${MAX_SNIPPET_EXPANSION_LENGTH} characters`,
+          )
+        }
+        const key = trigger.toLowerCase()
+        if (seen.has(key)) {
+          throw new HotsauceError('bad_request', `“${trigger}” is already in this snippet list`)
+        }
+        seen.add(key)
+        list.push({ key, trigger, expansion })
+      }
+      if (list.length > MAX_SNIPPETS_PER_LIST) {
+        throw new HotsauceError(
+          'bad_request',
+          `A snippet list holds at most ${MAX_SNIPPETS_PER_LIST} snippets`,
+        )
+      }
+      this.#db.prepare('DELETE FROM dictation_snippets WHERE scope = ?').run(scope)
+      const insert = this.#db.prepare(
+        'INSERT INTO dictation_snippets (scope, trigger_key, trigger, expansion, position) VALUES (?, ?, ?, ?, ?)',
+      )
+      for (const [i, item] of list.entries()) {
+        insert.run(scope, item.key, item.trigger, item.expansion, i)
+      }
+      return list.map(({ trigger, expansion }) => ({ trigger, expansion }))
+    })()
   }
 }
 

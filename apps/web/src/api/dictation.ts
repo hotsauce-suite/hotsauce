@@ -19,11 +19,18 @@ export interface DictationDevice {
   kind?: DeviceKind
 }
 
+export interface DictationSnippet {
+  trigger: string
+  expansion: string
+}
+
 export interface DictationWords {
   mine: string[]
   team: string[]
   /** Each word's "also heard as" spellings, by list (docs/PLAN-dictate-punctuation-and-fixes.md). */
   heardAs?: { mine: Record<string, string[]>; team: Record<string, string[]> }
+  /** Spoken trigger phrases that expand into full text (docs/PLAN-dictate-voice-snippets.md). */
+  snippets?: { mine: DictationSnippet[]; team: DictationSnippet[] }
 }
 
 export type WordScope = 'mine' | 'team'
@@ -106,6 +113,11 @@ export const dictationApi = {
     request<{ scope: WordScope; words: string[] }>('/api/dictation/words', {
       method: 'PUT',
       json: { scope, words },
+    }),
+  setSnippets: (scope: WordScope, snippets: DictationSnippet[]) =>
+    request<{ scope: WordScope; snippets: DictationSnippet[] }>('/api/dictation/snippets', {
+      method: 'PUT',
+      json: { scope, snippets },
     }),
 }
 

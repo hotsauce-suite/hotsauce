@@ -733,7 +733,7 @@ export const GUIDE_FILES: GuideFileData[] = [
     sections: [
       {
         heading: 'Find Dictate',
-        body: '1. Click Dictate in the left bar, or press {key:go.dictate}. It opens [Dictate](/dictate).\n2. On a computer it shows [the Mac page](/dictate/mac): your word counts, recent dictations, Shortcut and sounds, Models, Words and Connected Macs.\n3. On a phone it shows [Voice notes](/dictate/voice).',
+        body: '1. Click Dictate in the left bar, or press {key:go.dictate}. It opens [Dictate](/dictate).\n2. On a computer it shows [the Mac page](/dictate/mac): your word counts, recent dictations, Shortcut and sounds, Models, Words, Snippets and Connected Macs.\n3. On a phone it shows [Voice notes](/dictate/voice).',
       },
       {
         heading: 'Dictate on a Mac',
@@ -770,6 +770,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Add words it should spell your way',
         body: 'Open Dictate → Words, add names and terms to your list or the team’s, and add the ways each gets misheard.',
+      },
+      {
+        heading: 'Expand spoken phrases with Snippets',
+        body: 'Open Dictate → **Snippets** and add a spoken phrase (such as “my booking link”) and the full single- or multi-line text to paste into **My snippets** or **Team snippets**. Saying the phrase expands it everywhere you dictate, including offline on a Mac; your own snippets win on a clash.',
       },
       {
         heading: "What you can't do here",

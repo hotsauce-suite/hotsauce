@@ -277,6 +277,8 @@ public struct DictationClient: Sendable {
         public var account: String?
         /// The heard-as spellings, the member's first; nil from a server before them.
         public var fixes: [WordFix]?
+        /// The voice snippets, the member's first; nil from a server before them.
+        public var snippetList: [VoiceSnippet]?
     }
 
     public enum WordScope: String, Sendable { case mine, team }

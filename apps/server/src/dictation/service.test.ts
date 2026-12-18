@@ -3,6 +3,7 @@ import type { Principal } from '../auth/index.js'
 import { FakeLLM } from '../meetings/llm/fake.js'
 import {
   applyFixes,
+  applySnippets,
   Dictation,
   modelName,
   skipsCleanup,
@@ -423,5 +424,87 @@ describe('directToken', () => {
       model: 'claude-haiku-5-5',
     })
     expect(await noGrant.directToken(MEMBER)).toBeNull()
+  })
+})
+
+describe('Voice snippets (docs/PLAN-dictate-voice-snippets.md)', () => {
+  const list = [
+    { trigger: 'my booking link', expansion: 'https://hotsauce.work/book/morgan' },
+    { trigger: 'office address', expansion: '123 Main St\nSan Francisco, CA' },
+    { trigger: 'my name', expansion: 'Morgan Holland' },
+  ]
+
+  it('expands standalone triggers and drops stray ASR period/comma', () => {
+    expect(applySnippets('My booking link.', list)).toBe('https://hotsauce.work/book/morgan')
+    expect(applySnippets('office  address,', list)).toBe('123 Main St\nSan Francisco, CA')
+    expect(applySnippets('My booking link .', list)).toBe('https://hotsauce.work/book/morgan')
+    expect(applySnippets('Send it to office address. .env', list)).toBe(
+      'Send it to 123 Main St\nSan Francisco, CA .env',
+    )
+    const punctuated = [
+      { trigger: 'inc', expansion: 'Incorporated' },
+      { trigger: 'inc.', expansion: 'Inc. (LLC)' },
+    ]
+    expect(applySnippets('inc.', punctuated)).toBe('Inc. (LLC)')
+    expect(applySnippets('nothing here', [])).toBe('nothing here')
+  })
+
+  it('expands inline, absorbs stray period only for URLs/multi-line/punctuated expansions, and never chains', () => {
+    expect(applySnippets('Grab a time here: my booking link.', list)).toBe(
+      'Grab a time here: https://hotsauce.work/book/morgan',
+    )
+    expect(applySnippets('Send it to office address. Thanks!', list)).toBe(
+      'Send it to 123 Main St\nSan Francisco, CA Thanks!',
+    )
+    expect(applySnippets('Tell them it is from my name.', list)).toBe(
+      'Tell them it is from Morgan Holland.',
+    )
+    const chained = [
+      { trigger: 'booking', expansion: 'short' },
+      { trigger: 'my booking link', expansion: 'https://hotsauce.work/book/booking' },
+    ]
+    expect(applySnippets('Use my booking link or booking', chained)).toBe(
+      'Use https://hotsauce.work/book/booking or short',
+    )
+  })
+
+  it('persists snippets in DictationStore with personal winning over team and applies on dictate/cleanText', async () => {
+    const store = new DictationStore(':memory:')
+    store.setSnippets('team', [
+      { trigger: 'booking link', expansion: 'https://team.example/book' },
+      { trigger: 'support link', expansion: 'https://team.example/help' },
+    ])
+    store.setSnippets(MEMBER.userId, [
+      { trigger: 'Booking Link', expansion: 'https://morgan.example/book' },
+    ])
+    expect(() =>
+      store.setSnippets(MEMBER.userId, [
+        { trigger: 'dup', expansion: 'one' },
+        { trigger: 'DUP', expansion: 'two' },
+      ]),
+    ).toThrow(/already in this snippet list/)
+
+    const service = new Dictation({
+      store,
+      transcriber: {
+        transcribe: async () => ({
+          text: 'Use booking link or support link.',
+          durationMs: 900,
+        }),
+      },
+      llm: new FakeLLM(() => '<cleaned>Use booking link or support link.</cleaned>'),
+      model: 'm',
+    })
+    // Personal wins on booking link; team applies on support link.
+    const res = await service.dictate(MEMBER, { ...req, appName: 'Notes' })
+    expect(res.text).toBe('Use https://morgan.example/book or https://team.example/help')
+
+    // Also applies in literal mode and cleanText (on-device text path).
+    const lit = await service.cleanText(MEMBER, {
+      text: 'Booking link.',
+      mode: 'literal',
+      appName: 'Notes',
+    })
+    expect(lit.text).toBe('https://morgan.example/book')
   })
 })

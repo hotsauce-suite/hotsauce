@@ -4,6 +4,7 @@ import { HotsauceApiError } from '../../api/client'
 import {
   connectLink,
   type DictationDevice,
+  type DictationSnippet,
   type DictationWords,
   dictationApi,
   type WordScope,
@@ -204,6 +205,30 @@ export default function DictatePage() {
                 heardAs={words?.heardAs?.team ?? {}}
                 onSaved={(list) => setWords((w) => withList(w, 'team', list))}
                 onHeardAsSaved={(heard) => setWords((w) => withHeard(w, 'team', heard))}
+              />
+            </div>
+          </section>
+
+          <section id="snippets" aria-labelledby="snippets-title" className="mt-14">
+            <SectionTitle id="snippets-title" title="Snippets">
+              Say a short phrase and Dictate pastes the full text — links, addresses, or sign-offs.
+              Use a distinct phrase like “my booking link” so it won’t fire by accident. Yours apply
+              to your dictations; the team’s apply to everyone’s, and yours win on a clash.
+            </SectionTitle>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <SnippetEditor
+                scope="mine"
+                title="My snippets"
+                hint="Only you"
+                snippets={words?.snippets?.mine ?? (words ? [] : null)}
+                onSaved={(list) => setWords((w) => withSnippets(w, 'mine', list))}
+              />
+              <SnippetEditor
+                scope="team"
+                title="Team snippets"
+                hint={org() ? `Everyone at ${org()}` : 'Everyone on the team'}
+                snippets={words?.snippets?.team ?? (words ? [] : null)}
+                onSaved={(list) => setWords((w) => withSnippets(w, 'team', list))}
               />
             </div>
           </section>
@@ -771,6 +796,324 @@ function HeardAsEditor({
           {error}
         </p>
       ) : null}
+    </div>
+  )
+}
+
+function withSnippets(
+  words: DictationWords | null,
+  scope: WordScope,
+  list: DictationSnippet[],
+): DictationWords | null {
+  if (!words) return null
+  const current = words.snippets ?? { mine: [], team: [] }
+  return { ...words, snippets: { ...current, [scope]: list } }
+}
+
+const MAX_SNIPPETS = 100
+
+function validateSnippet(trigger: string, expansion: string): string | null {
+  if (!trigger || !expansion) return 'Enter both a trigger phrase and replacement text.'
+  if (/[<>]/.test(trigger)) return 'Trigger phrases cannot contain < or >.'
+  return null
+}
+
+export function SnippetEditor({
+  scope,
+  title,
+  hint,
+  snippets,
+  onSaved,
+}: {
+  scope: WordScope
+  title: string
+  hint: string
+  snippets: DictationSnippet[] | null
+  onSaved: (snippets: DictationSnippet[]) => void
+}) {
+  const [trigger, setTrigger] = useState('')
+  const [expansion, setExpansion] = useState('')
+  const [editingKey, setEditingKey] = useState<string | null>(null)
+  const [editTrigger, setEditTrigger] = useState('')
+  const [editExpansion, setEditExpansion] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [editError, setEditError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const editInputRef = useRef<HTMLInputElement | null>(null)
+  const editButtons = useRef<Map<string, HTMLButtonElement>>(new Map())
+
+  useEffect(() => {
+    if (editingKey !== null) editInputRef.current?.focus()
+  }, [editingKey])
+
+  const latestList = async (): Promise<DictationSnippet[]> => {
+    try {
+      const fresh = await dictationApi.words()
+      return fresh.snippets?.[scope] ?? snippets ?? []
+    } catch {
+      return snippets ?? []
+    }
+  }
+
+  const save = async (next: DictationSnippet[], target: 'add' | 'edit' = 'add') => {
+    setSaving(true)
+    setError(null)
+    setEditError(null)
+    try {
+      const result = await dictationApi.setSnippets(scope, next)
+      onSaved(result.snippets)
+      return true
+    } catch (err) {
+      const msg = messageOf(err)
+      if (target === 'edit') setEditError(msg)
+      else setError(msg)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const onAdd = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!snippets) return
+    const cleanTrigger = trigger.replace(/\s+/g, ' ').trim()
+    const cleanExpansion = expansion.replace(/\r\n/g, '\n').trim()
+    const invalid = validateSnippet(cleanTrigger, cleanExpansion)
+    if (invalid) {
+      setError(invalid)
+      return
+    }
+    setSaving(true)
+    setError(null)
+    const current = await latestList()
+    if (current.some((s) => s.trigger.toLowerCase() === cleanTrigger.toLowerCase())) {
+      setSaving(false)
+      setError(`“${cleanTrigger}” is already in this snippet list.`)
+      return
+    }
+    if (current.length >= MAX_SNIPPETS) {
+      setSaving(false)
+      setError(`Up to ${MAX_SNIPPETS} snippets fit in each list. Remove one to add another.`)
+      return
+    }
+    if (await save([...current, { trigger: cleanTrigger, expansion: cleanExpansion }], 'add')) {
+      setTrigger('')
+      setExpansion('')
+    }
+  }
+
+  const startEdit = (item: DictationSnippet) => {
+    setError(null)
+    setEditError(null)
+    setEditingKey(item.trigger.toLowerCase())
+    setEditTrigger(item.trigger)
+    setEditExpansion(item.expansion)
+  }
+
+  const cancelEdit = (restoreKey?: string) => {
+    const key = restoreKey ?? editingKey
+    setEditingKey(null)
+    setEditError(null)
+    if (key) {
+      requestAnimationFrame(() => editButtons.current.get(key)?.focus())
+    }
+  }
+
+  const onSaveEdit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (editingKey === null || !snippets) return
+    const cleanTrigger = editTrigger.replace(/\s+/g, ' ').trim()
+    const cleanExpansion = editExpansion.replace(/\r\n/g, '\n').trim()
+    const invalid = validateSnippet(cleanTrigger, cleanExpansion)
+    if (invalid) {
+      setEditError(invalid)
+      return
+    }
+    setSaving(true)
+    setEditError(null)
+    const current = await latestList()
+    const nextKey = cleanTrigger.toLowerCase()
+    if (
+      current.some(
+        (s) => s.trigger.toLowerCase() !== editingKey && s.trigger.toLowerCase() === nextKey,
+      )
+    ) {
+      setSaving(false)
+      setEditError(`“${cleanTrigger}” is already in this snippet list.`)
+      return
+    }
+    const found = current.some((s) => s.trigger.toLowerCase() === editingKey)
+    const next = found
+      ? current.map((s) =>
+          s.trigger.toLowerCase() === editingKey
+            ? { trigger: cleanTrigger, expansion: cleanExpansion }
+            : s,
+        )
+      : [...current, { trigger: cleanTrigger, expansion: cleanExpansion }]
+    if (await save(next, 'edit')) {
+      cancelEdit(nextKey)
+    }
+  }
+
+  const onRemove = async (triggerToRemove: string) => {
+    if (!snippets) return
+    const key = triggerToRemove.toLowerCase()
+    setSaving(true)
+    setError(null)
+    const current = await latestList()
+    const next = current.filter((s) => s.trigger.toLowerCase() !== key)
+    if (await save(next, 'add')) {
+      if (editingKey === key) setEditingKey(null)
+    }
+  }
+
+  return (
+    <div
+      data-testid={`dictate-snippets-${scope}`}
+      className="flex flex-col rounded-xl border border-ash bg-paper-raised/60 p-4"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h4 className="font-display text-base font-semibold text-ink">{title}</h4>
+        <span className="text-xs text-ink-faint">{hint}</span>
+      </div>
+      <form onSubmit={(e) => void onAdd(e)} className="mt-3 space-y-2">
+        <input
+          type="text"
+          value={trigger}
+          onChange={(e) => setTrigger(e.target.value)}
+          disabled={snippets === null || saving}
+          maxLength={80}
+          placeholder="When I say… (e.g. my booking link)"
+          aria-label={`Trigger phrase for ${title}`}
+          className="h-9 w-full rounded-lg border border-ash-strong bg-paper-raised px-3 text-sm"
+        />
+        <textarea
+          value={expansion}
+          onChange={(e) => setExpansion(e.target.value)}
+          disabled={snippets === null || saving}
+          maxLength={2000}
+          rows={2}
+          placeholder="Paste this text…"
+          aria-label={`Replacement text for ${title}`}
+          className="w-full rounded-lg border border-ash-strong bg-paper-raised px-3 py-2 text-sm"
+        />
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={snippets === null || saving || !trigger.trim() || !expansion.trim()}
+            className={`${secondaryButton} h-8 px-3`}
+          >
+            Add snippet
+          </button>
+        </div>
+      </form>
+      {error ? (
+        <p role="alert" className="mt-2 text-xs text-ember-strong">
+          {error}
+        </p>
+      ) : null}
+      {snippets === null ? (
+        <p className="mt-3 text-xs text-ink-faint">Loading…</p>
+      ) : snippets.length === 0 ? (
+        <p className="mt-3 text-xs text-ink-faint">None yet.</p>
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {snippets.map((item) => {
+            const key = item.trigger.toLowerCase()
+            return (
+              <li key={key} className="rounded-lg border border-ash bg-paper/70 p-2.5 text-sm">
+                {editingKey === key ? (
+                  <form
+                    onSubmit={(e) => void onSaveEdit(e)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.preventDefault()
+                        cancelEdit()
+                      }
+                    }}
+                    className="space-y-2"
+                  >
+                    <input
+                      ref={editInputRef}
+                      type="text"
+                      value={editTrigger}
+                      onChange={(e) => setEditTrigger(e.target.value)}
+                      disabled={saving}
+                      maxLength={80}
+                      aria-label="Edit trigger phrase"
+                      className="h-8 w-full rounded-md border border-ash-strong bg-paper-raised px-2.5 text-sm"
+                    />
+                    <textarea
+                      value={editExpansion}
+                      onChange={(e) => setEditExpansion(e.target.value)}
+                      disabled={saving}
+                      maxLength={2000}
+                      rows={2}
+                      aria-label="Edit replacement text"
+                      className="w-full rounded-md border border-ash-strong bg-paper-raised px-2.5 py-1.5 text-sm"
+                    />
+                    {editError ? (
+                      <p role="alert" className="text-xs text-ember-strong">
+                        {editError}
+                      </p>
+                    ) : null}
+                    <div className="flex justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => cancelEdit()}
+                        disabled={saving}
+                        className={`${secondaryButton} h-7 px-2.5 text-xs`}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={saving || !editTrigger.trim() || !editExpansion.trim()}
+                        className={`${primaryButton} h-7 px-2.5 text-xs`}
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words font-medium text-ink">“{item.trigger}”</p>
+                      <p className="mt-0.5 break-words text-xs whitespace-pre-wrap text-ink-soft">
+                        {item.expansion}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <button
+                        ref={(el) => {
+                          if (el) editButtons.current.set(key, el)
+                          else editButtons.current.delete(key)
+                        }}
+                        type="button"
+                        aria-label={`Edit snippet ${item.trigger}`}
+                        onClick={() => startEdit(item)}
+                        disabled={saving}
+                        className="rounded p-1.5 text-ink-faint hover:bg-paper-sunk hover:text-ink"
+                      >
+                        <Icon name="pencil" className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove snippet ${item.trigger}`}
+                        onClick={() => void onRemove(item.trigger)}
+                        disabled={saving}
+                        className="rounded p-1.5 text-ink-faint hover:bg-paper-sunk hover:text-ember-strong"
+                      >
+                        <Icon name="close" className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }

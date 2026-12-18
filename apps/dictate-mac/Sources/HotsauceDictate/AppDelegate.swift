@@ -1031,6 +1031,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // A Mac that learnt its workspace from this connection keeps it.
         if settings.suiteServer == nil { settings.suiteServer = connection.server }
         ConnectionStore.delete()
+        WordFixes.forget()
+        Snippets.forget()
         updateIcon()
         controller.showMessage("Disconnected")
         Task { await DictationClient(server: connection.server, token: connection.token).revokeSelf() }

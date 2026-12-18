@@ -503,6 +503,8 @@ describe('word lists', () => {
       team: ['Hotsauce', 'Clerk', 'Deepgram', 'Anthropic', 'Claude'],
       heardAs: { mine: {}, team: {} },
       fixes: [],
+      snippets: { mine: [], team: [] },
+      snippetList: [],
     })
     expect(
       await json(
@@ -527,6 +529,42 @@ describe('word lists', () => {
       team: ['Acme', 'Biosafety'],
       heardAs: { mine: {}, team: {} },
       fixes: [],
+      snippets: { mine: [], team: [] },
+      snippetList: [],
+    })
+
+    // Personal snippets stay private, team snippets are shared, and personal wins in snippetList.
+    await json(
+      await call('PUT', '/api/dictation/snippets', {
+        as: ALICE,
+        json: {
+          scope: 'team',
+          snippets: [{ trigger: 'booking link', expansion: 'https://team.example/book' }],
+        },
+      }),
+    )
+    await json(
+      await call('PUT', '/api/dictation/snippets', {
+        as: ALICE,
+        json: {
+          scope: 'mine',
+          snippets: [{ trigger: 'booking link', expansion: 'https://alice.example/book' }],
+        },
+      }),
+    )
+    expect(await json(await call('GET', '/api/dictation/words', { as: ALICE }))).toMatchObject({
+      snippets: {
+        mine: [{ trigger: 'booking link', expansion: 'https://alice.example/book' }],
+        team: [{ trigger: 'booking link', expansion: 'https://team.example/book' }],
+      },
+      snippetList: [{ trigger: 'booking link', expansion: 'https://alice.example/book' }],
+    })
+    expect(await json(await call('GET', '/api/dictation/words', { as: BOB }))).toMatchObject({
+      snippets: {
+        mine: [],
+        team: [{ trigger: 'booking link', expansion: 'https://team.example/book' }],
+      },
+      snippetList: [{ trigger: 'booking link', expansion: 'https://team.example/book' }],
     })
     await json(
       await call('PUT', '/api/dictation/words', {
