@@ -27,6 +27,7 @@ import { DictateModels } from './DictateModels'
 import { DictateShortcuts } from './DictateShortcuts'
 import { MacDictations } from './MacDictations'
 import { openAppLink } from './openAppLink'
+import { QuickDictatePad } from './QuickDictatePad'
 
 const kbd =
   'rounded-md border border-ash-strong/70 bg-paper-raised px-1.5 py-0.5 font-mono text-[0.8em] text-ink shadow-[0_1px_0_var(--ash-strong)]'
@@ -93,6 +94,7 @@ export default function DictatePage() {
       <MeetingsPageHeader title="Dictate" />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 pt-8 pb-24 md:px-8 md:pt-12">
+          <QuickDictatePad />
           <MacDictations />
           <section id="get-it" aria-labelledby="dictate-title" className="dictate-hero">
             <div className="grid items-center gap-8 md:grid-cols-[1fr_auto]">
@@ -187,6 +189,37 @@ export default function DictatePage() {
               your dictations; the team’s apply to everyone’s. Pick a word to add the ways it gets
               misheard (Rajeev for Rajiv), and Dictate writes those as the word.
             </SectionTitle>
+            {words?.suggestions && words.suggestions.length > 0 ? (
+              <WordSuggestions
+                suggestions={words.suggestions}
+                onAdd={async (word) => {
+                  const res = await dictationApi.addWords('team', [word])
+                  setWords((cur) => {
+                    const next = withList(cur, 'team', res.words)
+                    if (!next) return cur
+                    return {
+                      ...next,
+                      suggestions: (cur?.suggestions ?? []).filter(
+                        (s) => s.toLowerCase() !== word.toLowerCase(),
+                      ),
+                    }
+                  })
+                }}
+                onDismiss={async (word) => {
+                  setWords((cur) =>
+                    cur
+                      ? {
+                          ...cur,
+                          suggestions: (cur.suggestions ?? []).filter(
+                            (s) => s.toLowerCase() !== word.toLowerCase(),
+                          ),
+                        }
+                      : cur,
+                  )
+                  await dictationApi.dismissSuggestion(word).catch(() => {})
+                }}
+              />
+            ) : null}
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               <WordEditor
                 scope="mine"
@@ -257,6 +290,68 @@ export default function DictatePage() {
         </div>
       </div>
     </>
+  )
+}
+
+function WordSuggestions({
+  suggestions,
+  onAdd,
+  onDismiss,
+}: {
+  suggestions: string[]
+  onAdd: (word: string) => Promise<void>
+  onDismiss: (word: string) => Promise<void>
+}) {
+  const [busyWord, setBusyWord] = useState<string | null>(null)
+  return (
+    <div
+      data-testid="dictate-word-suggestions"
+      className="mt-4 rounded-xl border border-ash bg-paper-raised/70 p-3.5"
+    >
+      <p className="text-xs font-semibold tracking-wide text-ink-faint uppercase">
+        Suggested from your meetings &amp; calendar
+      </p>
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        {suggestions.map((word) => {
+          const busy = busyWord === word
+          return (
+            <span
+              key={word}
+              data-testid="dictate-suggestion-chip"
+              className="inline-flex items-center gap-1 rounded-full border border-ash-strong bg-paper px-2.5 py-1 text-sm text-ink"
+            >
+              <span>{word}</span>
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={`Add ${word} to team dictionary`}
+                title="Add to Team words"
+                onClick={() => {
+                  setBusyWord(word)
+                  void onAdd(word).finally(() => setBusyWord(null))
+                }}
+                className="ml-0.5 rounded-full p-0.5 text-moss hover:bg-paper-sunk disabled:opacity-50"
+              >
+                <Icon name="check" className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={`Dismiss ${word}`}
+                title="Dismiss"
+                onClick={() => {
+                  setBusyWord(word)
+                  void onDismiss(word).finally(() => setBusyWord(null))
+                }}
+                className="rounded-full p-0.5 text-ink-faint hover:bg-paper-sunk hover:text-ink disabled:opacity-50"
+              >
+                <Icon name="close" className="size-3.5" />
+              </button>
+            </span>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 

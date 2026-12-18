@@ -118,6 +118,10 @@ export const meetingsApi = {
   setTitle: (id: string, title: string) =>
     request<MeetingSession>(`${session(id)}/title`, { method: 'PUT', json: { title } }),
 
+  /** Flips where a live recording saves (team or personal space) before stopping. */
+  setSessionSpace: (id: string, space: 'team' | 'personal') =>
+    request<{ space: string }>(`${session(id)}/space`, { method: 'PUT', json: { space } }),
+
   pause: (id: string) =>
     request<MeetingSession>(`${session(id)}/pause`, { method: 'POST', json: {} }),
 
@@ -175,6 +179,26 @@ export const meetingsApi = {
       method: 'POST',
       json: { meetings, tz },
     }),
+
+  /** Uploads a pre-recorded audio/video file, transcribes with speaker labels, and generates notes. */
+  uploadAudio: (
+    file: File,
+    opts: { title?: string; space?: 'personal' | 'team'; template?: string; tz?: string } = {},
+  ) => {
+    const form = new FormData()
+    form.set('file', file)
+    if (opts.title?.trim()) form.set('title', opts.title.trim())
+    if (opts.space) form.set('space', opts.space)
+    if (opts.template) form.set('template', opts.template)
+    if (opts.tz) form.set('tz', opts.tz)
+    return request<{
+      id: string
+      space: string
+      path: string
+      transcriptPath: string
+      enhanced: boolean
+    }>(`${BASE}/upload`, { method: 'POST', form })
+  },
 
   chat: (question: string, scope: ChatScope) =>
     request<ChatAnswer>(`${BASE}/chat`, { method: 'POST', json: { question, scope } }),

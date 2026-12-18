@@ -41,6 +41,7 @@ export function publicRoutes(deps: AppDeps) {
           authMode: config.AUTH_MODE,
           // What the web app needs before sign-in: who this is for, and how to sign in.
           setupRequired: config.AUTH_MODE === 'setup',
+          edition: config.APP_EDITION,
           productName: config.PRODUCT_NAME,
           orgName: config.ORG_NAME,
           clerkPublishableKey: config.CLERK_PUBLISHABLE_KEY ?? null,

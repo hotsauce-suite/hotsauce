@@ -144,6 +144,8 @@ export interface MeetingSessionsOptions {
   spaces: Pick<SpaceService, 'visibleSpaces'>
   /** Email domains of the company itself; the others become the note's `companies`. */
   internalDomains: readonly string[]
+  /** Default space kind for scheduled calendar meetings (team in Voice edition, personal in full). */
+  defaultScheduledSpace?: 'team' | 'personal'
   /** KEEP_AUDIO: keep the audio after a save unless the stop request says otherwise. */
   keepAudio: boolean
   /** Where kept audio goes (AUDIO_STORE); null when keeping it isn't offered. */
@@ -261,12 +263,17 @@ export class MeetingSessions {
       meetCode?: string
       tz?: string
       resume?: { space: string; path: string }
+      space?: 'team' | 'personal'
     },
   ): Promise<MeetingSession> {
     const visible = await this.#opts.spaces.visibleSpaces(principal)
+    const preferredKind: 'team' | 'personal' =
+      input.space ??
+      (input.calendarEventId ? (this.#opts.defaultScheduledSpace ?? 'personal') : 'personal')
     const space = input.resume
       ? visible.find((s) => s.name === input.resume?.space)
-      : visible.find((s) => s.kind === 'personal')
+      : (visible.find((s) => s.kind === preferredKind) ??
+        visible.find((s) => s.kind === 'personal'))
     if (!space) {
       throw new HotsauceError(
         'forbidden',
@@ -533,6 +540,29 @@ export class MeetingSessions {
       await this.#store.writeMeta(live.meta)
     }
     return toSession(live)
+  }
+
+  async setSpace(
+    id: string,
+    principal: Principal,
+    kind: 'team' | 'personal',
+  ): Promise<{ space: string }> {
+    const live = this.#require(id)
+    this.#assertOpen(live)
+    if (live.meta.resumeTarget) {
+      throw new HotsauceError('bad_request', 'This resumed recording stays in its existing space')
+    }
+    if (live.meta.owner !== principal.email.toLowerCase()) {
+      throw new HotsauceError('forbidden', 'Only the owner can change where this meeting saves')
+    }
+    const visible = await this.#opts.spaces.visibleSpaces(principal)
+    const target = visible.find((s) => s.kind === kind)
+    if (!target) {
+      throw new HotsauceError('not_found', `No ${kind} space is available`)
+    }
+    live.meta.space = target.name
+    await this.#store.writeMeta(live.meta)
+    return { space: target.name }
   }
 
   async pause(id: string): Promise<MeetingSession> {

@@ -9,7 +9,7 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 ## Find Meetings
 
 1. Click Meetings in the left bar, or press {key:go.meetings}. It opens [Meetings](/meetings).
-2. The sidebar has New meeting, All meetings, [Ask across meetings](/meetings/ask), [Agent brief](/meetings/brief), [Year in review](/meetings/recap), [Booking links](/meetings/booking), [Chrome extension](/meetings/extension), [Import from Granola](/meetings/import), Recent and Folders.
+2. The sidebar has New meeting, All meetings, [Ask across meetings](/meetings/ask), [Agent brief](/meetings/brief), [Year in review](/meetings/recap), [Booking links](/meetings/booking), [Upload audio](/meetings/upload), [Chrome extension](/meetings/extension), [Import from Granola](/meetings/import), Recent and Folders.
 3. Meetings opens on **Coming up** (your next calendar meetings). Scroll up to browse saved past meeting notes in order (press **Load older meetings** at the top for earlier history, or **Today** to jump back). Search and the space, person, company and folder filters stay pinned at the top.
 
 ## Start a meeting note
@@ -83,6 +83,11 @@ Ask Ask (press {key:global.assistant}) “bring back the meeting note I deleted 
 ## Ask across your meetings
 
 Open [Ask across meetings](/meetings/ask) and type a question, like “what did we decide about pricing?”. The answer links the meetings it used.
+
+## Upload an audio or video recording
+
+1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.
+2. Drop in or choose an MP3, M4A, WAV, MP4, or MOV file (up to 200 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**.
 
 ## Import from Granola
 

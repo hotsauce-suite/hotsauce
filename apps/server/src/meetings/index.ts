@@ -116,6 +116,17 @@ export type {
 
 /** Everything the Meetings API and WebSocket are built from. */
 import type { GoogleGrantSource } from './calendar/google.js'
+import type { MeetingRetranscriber } from './cleanup/retranscriber.js'
+
+export {
+  defaultTitleFromFilename,
+  isSupportedMediaFilename,
+  MAX_UPLOAD_BYTES,
+  type UploadMeetingDeps,
+  type UploadMeetingInput,
+  type UploadMeetingResult,
+  uploadMeetingRecording,
+} from './upload.js'
 
 export interface MeetingServices {
   sessions: MeetingSessions
@@ -132,6 +143,8 @@ export interface MeetingServices {
   googleGrant: GoogleGrantSource | null
   /** Where kept audio lives; null when keeping it isn't offered. */
   audioStore: AudioStore | null
+  /** Pre-recorded transcriber for uploaded audio/video recordings; null when ASR is off. */
+  uploadRetranscriber?: MeetingRetranscriber | null
   reminderStore: ReminderStore
   /** With `PUSH_SENDER=record` (test only): every reminder push, for e2e. */
   recordedPushes: FakePushSender | null

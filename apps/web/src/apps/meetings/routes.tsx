@@ -32,6 +32,10 @@ export const meetingsRoutes: RouteObject[] = [
     lazy: async () => ({ Component: (await import('./recap/YearInReview')).default }),
   },
   {
+    path: 'upload',
+    lazy: async () => ({ Component: (await import('./UploadAudio')).default }),
+  },
+  {
     path: 'import',
     lazy: async () => ({ Component: (await import('./ImportGranola')).default }),
   },

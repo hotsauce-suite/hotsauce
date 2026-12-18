@@ -22,6 +22,7 @@ export function DictateSidebar() {
   }, [])
   return (
     <nav aria-label="Dictate" className="mt-1 px-2">
+      <Item href="/dictate/mac#quick-dictate" icon="mic" label="Quick dictate" />
       {onMac ? <Item href="/dictate/mac#dictations" icon="laptop" label="On this Mac" /> : null}
       <Item href="/dictate/voice" icon="mic" label="Voice notes" />
       <Item href="/dictate/mac#get-it" icon="check" label="Connect this Mac" />

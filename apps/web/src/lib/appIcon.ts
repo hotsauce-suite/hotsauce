@@ -6,7 +6,15 @@ import { useSyncExternalStore } from 'react'
 
 export type AppIconChoice = 'standard' | 'warm' | 'dark' | 'spruce' | 'plain' | 'seasonal'
 /** A picture that exists: `public/icons/<look>/` (Standard keeps the files at the root). */
-export type AppIconLook = 'standard' | 'warm' | 'dark' | 'spruce' | 'plain' | 'autumn' | 'winter'
+export type AppIconLook =
+  | 'standard'
+  | 'warm'
+  | 'dark'
+  | 'spruce'
+  | 'plain'
+  | 'autumn'
+  | 'winter'
+  | 'voice'
 
 export const APP_ICON_KEY = 'hotsauce:app-icon'
 /** Sent on `window` when the choice changes. */
@@ -29,6 +37,7 @@ export const APP_ICON_LOOKS: readonly AppIconLook[] = [
   'plain',
   'autumn',
   'winter',
+  'voice',
 ]
 
 export function isAppIconChoice(value: unknown): value is AppIconChoice {
@@ -43,7 +52,13 @@ export function isAppIconLook(value: unknown): value is AppIconLook {
  * I3: the picture for a choice right now. Seasonal by the local calendar: winter Dec–Feb, spring
  * Mar–May, summer Jun–Aug, autumn Sep–Nov north of the equator, six months on south of it.
  */
-export function lookFor(choice: AppIconChoice, now: Date, lat: number | null): AppIconLook {
+export function lookFor(
+  choice: AppIconChoice,
+  now: Date,
+  lat: number | null,
+  voice = false,
+): AppIconLook {
+  if (voice && choice === 'standard') return 'voice'
   if (choice !== 'seasonal') return choice
   const south = lat !== null && lat < 0
   const month = (now.getMonth() + (south ? 6 : 0)) % 12

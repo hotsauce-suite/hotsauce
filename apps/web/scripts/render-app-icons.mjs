@@ -33,6 +33,7 @@ export const LOOKS = {
   plain: { tile: '#fff4e2', glow: null, outline: null },
   autumn: { tile: '#e2a740', glow: ['#a94e26', 0.5], outline: null },
   winter: { tile: '#16262d', glow: ['#a94e26', 0.55], outline: '#0b1418', snow: true },
+  voice: { tile: '#fff4e2', glow: ['#f3a061', 0.9], outline: null, micBadge: true },
 }
 
 /** The look as one SVG on a 64 unit square: `radius` rounds the tile, `mark` sizes the bottle. */
@@ -43,7 +44,7 @@ export function tileSvg(name, { radius = 14, mark = 0.9 } = {}) {
     : bottle
   const k = mark
   const parts = [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Hotsauce</title>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>${look.micBadge ? 'Hotsauce Voice' : 'Hotsauce'}</title>`,
     `<defs><clipPath id="t"><rect width="64" height="64" rx="${radius}"/></clipPath>`,
   ]
   if (look.glow) {
@@ -62,10 +63,24 @@ export function tileSvg(name, { radius = 14, mark = 0.9 } = {}) {
       '<path d="M0 0H64V9C60 11 58 8 55 10C52 12 51 15 49 12C46 9 42 11 38 10C34 9 33 13 30 11C27 9 23 10 20 11C17 12 16 16 14 12C12 9 9 11 6 10C3 9 2 11 0 10Z" fill="#f7faff" stroke="#788caa" stroke-opacity=".43" stroke-width=".4"/>',
     )
   }
+  const offset = look.micBadge ? 'translate(-4 -3) ' : ''
+  const scale = look.micBadge ? k * 0.88 : k
   parts.push(
-    `<g transform="translate(32 32) scale(${k}) translate(-32 -32)">${art}</g>`,
-    '</g></svg>',
+    `<g transform="${offset}translate(32 32) scale(${scale}) translate(-32 -32)">${art}</g>`,
   )
+  if (look.micBadge) {
+    // Crisp deep-ink badge with a white microphone so Voice is unmistakable on phone home screens.
+    parts.push(
+      '<g transform="translate(46 46)">',
+      '<circle r="13.5" fill="#16262d" stroke="#fff4e2" stroke-width="2.4"/>',
+      '<rect x="-3.2" y="-7.5" width="6.4" height="10.2" rx="3.2" fill="#fff4e2"/>',
+      '<path d="M-6 0.2a6 6 0 0 0 12 0" fill="none" stroke="#fff4e2" stroke-width="2" stroke-linecap="round"/>',
+      '<line x1="0" y1="6.2" x2="0" y2="9.2" stroke="#fff4e2" stroke-width="2" stroke-linecap="round"/>',
+      '<line x1="-3.4" y1="9.2" x2="3.4" y2="9.2" stroke="#fff4e2" stroke-width="2" stroke-linecap="round"/>',
+      '</g>',
+    )
+  }
+  parts.push('</g></svg>')
   return parts.join('')
 }
 

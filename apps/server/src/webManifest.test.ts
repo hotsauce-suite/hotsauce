@@ -34,4 +34,23 @@ describe('install manifest', () => {
       expect(manifestFor(built, 'Acme', look, (l) => looks.has(l)).icons).toEqual(built.icons)
     }
   })
+
+  it('Voice edition sets start_url to /meetings, voice shortcuts, and defaults to voice icon', () => {
+    const withVoice = new Set([...looks, 'voice'])
+    const m = manifestFor(built, 'Hotsauce Voice', undefined, (l) => withVoice.has(l), 'voice')
+    expect(m).toMatchObject({
+      name: 'Hotsauce Voice',
+      short_name: 'Hotsauce Voice',
+      start_url: '/meetings?launch=home',
+      description: 'Hotsauce Voice: bot-free meeting notes and dictation.',
+    })
+    expect(m.icons).toEqual([
+      { src: '/icons/voice/icon-192.png', sizes: '192x192' },
+      { src: '/icons/voice/icon-maskable-512.png', sizes: '512x512', purpose: 'maskable' },
+    ])
+    expect(m.shortcuts).toEqual([
+      expect.objectContaining({ name: 'Record now', url: '/meetings/start?instant=1' }),
+      expect.objectContaining({ name: 'Quick dictate', url: '/dictate?record=1' }),
+    ])
+  })
 })

@@ -26,10 +26,10 @@ import { useLive } from '../apps/meetings/live/liveState'
 import { useRecordingTitle } from '../apps/meetings/live/useRecordingTitle'
 import { MeetingsSidebar } from '../apps/meetings/MeetingsSidebar'
 import { NotesSidebar } from '../apps/notes/NotesSidebar'
-import { appForPath, ownerOfPath } from '../apps/registry'
+import { appForPath, isAppEnabled, ownerOfPath } from '../apps/registry'
 import { TasksSidebar } from '../apps/tasks/TasksSidebar'
 import { useAuthState } from '../auth/AuthContext'
-import { product } from '../brand/product'
+import { isVoiceEdition, product } from '../brand/product'
 import { BreakOverlay } from '../breaks/BreakOverlay'
 import { breaks } from '../breaks/breaks'
 import { loadBreakSettings } from '../breaks/settings'
@@ -82,6 +82,24 @@ export function useShell(): ShellContext {
  * routed page, Cmd-K, notices, and the recording indicator while a meeting is live. One
  * layout route wraps all apps, so switching apps keeps the session and the socket.
  */
+const VOICE_HIDDEN_PREFIXES = [
+  '/meetings/ask',
+  '/meetings/brief',
+  '/meetings/recap',
+  '/meetings/booking',
+  '/pages',
+  '/settings/101',
+  '/settings/screenshots',
+  '/settings/breaks',
+]
+
+function isVoiceBlockedPath(pathname: string): boolean {
+  if (!isVoiceEdition()) return false
+  if (VOICE_HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return true
+  const owner = ownerOfPath(pathname)
+  return owner !== undefined && !isAppEnabled(owner.id)
+}
+
 export default function AppShell() {
   const auth = useAuthState()
   const location = useLocation()
@@ -91,6 +109,9 @@ export default function AppShell() {
     return (
       <Navigate to="/sign-in" replace state={{ from: `${location.pathname}${location.search}` }} />
     )
+  }
+  if (isVoiceBlockedPath(location.pathname)) {
+    return <Navigate to="/meetings" replace />
   }
   return (
     <SessionProvider>
@@ -332,8 +353,8 @@ function ShellLayout() {
       </button>
       <InstallBar />
       <OfflineBar />
-      <BreakOverlay />
-      <SeasonalTouches />
+      {isVoiceEdition() ? null : <BreakOverlay />}
+      {isVoiceEdition() ? null : <SeasonalTouches />}
       <AppIconSync />
       <div className="flex min-h-0 flex-1">
         {compact ? (
@@ -387,14 +408,16 @@ function ShellLayout() {
 
       {compact ? <AppRail orientation="horizontal" /> : null}
 
-      <AssistantHost
-        compact={compact}
-        page={
-          activeSpace && activePath
-            ? { space: activeSpace, path: activePath, title: displayName(activePath) }
-            : null
-        }
-      />
+      {isVoiceEdition() ? null : (
+        <AssistantHost
+          compact={compact}
+          page={
+            activeSpace && activePath
+              ? { space: activeSpace, path: activePath, title: displayName(activePath) }
+              : null
+          }
+        />
+      )}
 
       {searchLoaded ? (
         <Suspense fallback={null}>
