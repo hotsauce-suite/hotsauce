@@ -199,6 +199,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).\n2. Pick a template, then Start recording. Type your own notes beside the transcript.\n3. If you switch to another app or meeting while recording, a highlighted live meeting button stays pinned at the top of the left bar (and a banner runs across the top of the screen) so one click takes you straight back to the active recording.\n4. Press Stop when the call ends. The written notes appear about a minute later.\n5. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app shows a top-right card a minute before calendar meetings (**Join & take notes** or **Notes only**) and offers Take notes when any call starts.',
       },
       {
+        heading: 'Rename a meeting while it records',
+        body: "1. Click the meeting's title at the top of the live page (it has a small pencil beside it).\n2. Type the new name and press Enter, or click away. Escape keeps the old name.\n3. The saved meeting note, its file name, the browser tab and the Mac app's window all take the new name. A meeting that has stopped is renamed from its note instead.",
+      },
+      {
         heading: 'Watch the live transcript',
         body: "1. While a meeting records, press **Transcript** under the meeting's title, or press {key:recording.transcript}. The whole transcript so far shows in place of your notes, grouped by who spoke, with the time each person started.\n2. Your own lines are labelled with your name's mic; the call's side is Speaker 1, Speaker 2 when voices are told apart, or Call audio.\n3. The search button finds words in it; the copy button copies it all.\n4. Press **Notes** to go back to typing. On the Notes view, the latest line said sits at the bottom; click it to open the transcript.\n5. In the Mac app, View → Show Transcript does the same.",
       },

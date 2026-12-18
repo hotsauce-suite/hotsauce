@@ -30,6 +30,7 @@ import { supportsMacCapture } from './audio/mac'
 import type { MeetingSocket } from './audio/socket'
 import { primaryButton, secondaryButton } from './components/common'
 import { LiveTranscript } from './components/LiveTranscript'
+import { MeetingTitle } from './components/MeetingTitle'
 import { RecordingIndicator } from './components/RecordingIndicator'
 import {
   TranscriptTools,
@@ -311,9 +312,11 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           <IconButton icon="menu" label="Open sidebar" onClick={shell.openDrawer} />
         ) : null}
         <RecordingIndicator live={live} variant="inline" />
-        <h1 className="min-w-0 flex-1 truncate font-display text-lg font-semibold tracking-tight">
-          {live.title}
-        </h1>
+        <MeetingTitle
+          title={live.title}
+          editable={!stopping && !ended}
+          onRename={(title) => void meeting.rename(title)}
+        />
         {live.link === 'reconnecting' ? (
           <span role="status" className="hidden text-xs text-ink-faint sm:inline">
             Reconnecting… audio is kept on this device
