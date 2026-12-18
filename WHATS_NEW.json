@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.124.3",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "The Mac app's one-minute meeting reminder now shows up even after you press ⌘Q to put Hotsauce away. The same goes for the \"Meeting detected\" card, the dictation pill and its messages, the recording glow, break reminders and screenshot previews."
+        }
+      ]
+    },
+    {
       "version": "0.124.1",
       "date": "2026-12-18",
       "notes": [
