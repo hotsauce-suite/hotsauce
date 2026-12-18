@@ -17,7 +17,7 @@ final class DictationStream: @unchecked Sendable {
     private var ranOutOfTime = false
     /// Audio sent so far, in samples (on `queue`): a longer dictation gets a longer wait (S1).
     private var samplesSent = 0
-    private let mode: DictationMode
+    private var mode: DictationMode
 
     /// Whether the server ever said "ready" (A2.3: a stream that didn't means a server that isn't
     /// answering, so the upload after it gets a short timeout).
@@ -65,7 +65,7 @@ final class DictationStream: @unchecked Sendable {
     /// The server's result, or nil to fall back to the upload. Waits at most `timeout`; by
     /// default 10 to 25 seconds by the dictation's length (S1), or 3 when the server never said
     /// "ready" (docs/PLAN-offline.md, A2.3).
-    func finish(timeout: TimeInterval? = nil) async -> DictationResult? {
+    func finish(mode finalMode: DictationMode? = nil, timeout: TimeInterval? = nil) async -> DictationResult? {
         await withCheckedContinuation { continuation in
             queue.async { [weak self] in
                 guard let self else { return continuation.resume(returning: nil) }
@@ -73,8 +73,10 @@ final class DictationStream: @unchecked Sendable {
                     continuation.resume(returning: self.result)
                     return
                 }
+                let changed = finalMode != nil && finalMode != self.mode
+                if let finalMode { self.mode = finalMode }
                 self.waiter = continuation
-                self.task.send(.string(StreamProtocol.finish)) { [weak self] error in
+                self.task.send(.string(StreamProtocol.finish(mode: changed ? finalMode : nil))) { [weak self] error in
                     if error != nil { self?.fail() }
                 }
                 self.arm(timeout ?? self.fullWait(ready: self.ready))

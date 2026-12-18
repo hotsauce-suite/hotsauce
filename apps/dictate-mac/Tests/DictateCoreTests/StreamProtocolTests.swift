@@ -16,6 +16,8 @@ import Testing
         let liveObject = try JSONSerialization.jsonObject(with: Data(liveText.utf8)) as? [String: Any]
         #expect(liveObject?["live"] as? Bool == true)
         #expect(StreamProtocol.finish == #"{"type":"finish"}"#)
+        #expect(StreamProtocol.finish(mode: nil) == #"{"type":"finish"}"#)
+        #expect(StreamProtocol.finish(mode: .voice) == #"{"mode":"voice","type":"finish"}"#)
     }
 
     @Test func parsesServerMessages() {

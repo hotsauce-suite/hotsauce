@@ -327,6 +327,14 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['mouse', 'side button', 'back button', 'forward button', 'hotkey', 'shortcut'],
   },
   {
+    id: 'mac-write-out-hotkey',
+    title: 'Write it out key',
+    ...DICTATE_MAC,
+    summary:
+      'Optional second key for a single Write it out dictation without changing your default mode.',
+    words: ['write it out', 'shortcut', 'hotkey', 'second key', 'one-off', 'dictate'],
+  },
+  {
     id: 'mac-mode',
     title: 'Mode',
     ...DICTATE_MAC,
