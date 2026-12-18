@@ -1,8 +1,10 @@
 # Plan: Dictate starts at once with AirPods
 
 ## Status
-Built Dec 18 2026. Mac logic tested in DictateCore (`InputPolicyTests`), web in `dictationMic.test.ts`.
-Needs a real-Mac check with AirPods (todo.md).
+Built Dec 18 2026. Mac logic tested in DictateCore (`InputPolicyTests`, `StereoCallModeTests`), web
+in `dictationMic.test.ts`. Before numbers from Morgan's Mac (AirPods Pro 2, USB-C, macOS 27.2):
+0.4–0.5 s to first sound through the AirPods mic (once 1.4 s to usable sound), about 0.07 s through
+the built-in mic. After numbers: measured on his Mac once released (todo.md).
 
 ## Problem
 With AirPods (or any Bluetooth headset) as the Mac's default mic, every dictation opened the
@@ -21,6 +23,22 @@ and muffled music meanwhile. The three-minute warm mic hid this until #383 (0.11
    the default mic is opened if the picked one fails. (`dictationMic.test.ts`)
 6. Settings → Dictate's microphone hint, the help page, STATUS and the UI guide say so.
 
+### Stereo call mode for newer AirPods (Morgan yes, Dec 18)
+7. A Bluetooth headset that publishes stereo call mode (`shsp`, `btfo` settable, not blocked by
+   `shal`) is used on "Mac's default". (`macsDefaultStereoReadyHeadsetIsUsed`)
+8. Before opening its mic: music mode → enter stereo call mode; already 48 kHz call mode → just hold;
+   another app's plain call → leave alone; idle plain call mode → back to music, then enter;
+   unsupported → open as is. (`StereoCallModeTests` step tests)
+9. It goes back to music mode after 10 minutes without dictating, never mid-dictation.
+   (`goesBackToMusicModeAfterTenQuietMinutes`)
+10. Music volume and left/right balance come back as they were after each switch.
+    (`putsMusicVolumeAndBalanceBack`)
+11. It also goes back to music mode when the Mac sleeps and when the app quits, and a different
+    headset releases the one held before. (Mac app wiring; real-Mac check in todo.md)
+12. Timings record `headsetStep` (0 as is, 1 already ready, 2 switched now) and `headsetMs`.
+
 ## Not done
-- No "keep the mic ready" option (pending Morgan's answer, Q2 in the thread).
+- The web can't do stereo call mode: browsers keep using the Mac's own mic for any Bluetooth headset.
 - Meeting recording still follows the Mac's default mic.
+- No device-gone listener: if the AirPods disconnect while held, the keeper's IOProc is released at
+  the next release or dictation (Core Audio stops a dead device's IO itself).

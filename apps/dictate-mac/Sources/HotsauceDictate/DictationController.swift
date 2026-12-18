@@ -1070,6 +1070,13 @@ final class DictationController {
     }
 
     private func persistTimings(_ timings: [String: Int]) {
+        var timings = timings
+        // AirPods: whether stereo call mode was already held ready (1) or switched to now (2), and
+        // how long that took (docs/PLAN-airpods-instant-mic.md).
+        if recorder.inputTransport == .bluetooth, let headset = HeadsetReady.shared.lastStart {
+            timings["headsetStep"] = headset.step
+            timings["headsetMs"] = headset.ms
+        }
         logger.log("dictation \(String(describing: timings.sorted { $0.key < $1.key }), privacy: .public)")
         // The last few, for `defaults read dev.hotsauce.dictate timings`.
         var recent = UserDefaults.standard.array(forKey: "timings") as? [[String: Int]] ?? []

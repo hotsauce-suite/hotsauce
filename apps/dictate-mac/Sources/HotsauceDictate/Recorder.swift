@@ -167,6 +167,16 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         teardownControlSession()
         guard isGenerationActive(gen) else { return }
 
+        // Newer AirPods: switch to stereo call mode (or find it already held ready) before
+        // AVCaptureSession opens the mic, which would otherwise pick the slow, muffled call mode.
+        if info.transport == .bluetooth {
+            HeadsetReady.shared.prepare(inputUID: info.uid)
+            guard isGenerationActive(gen) else {
+                HeadsetReady.shared.dictationEnded()
+                return
+            }
+        }
+
         guard let captureDevice = AVCaptureDevice(uniqueID: info.uid) else {
             DispatchQueue.main.async { [weak self] in self?.reportNoAudio(generation: gen) }
             return
@@ -237,6 +247,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         guard let session = controlSession else { return }
         controlSession = nil
         session.stopRunning()
+        HeadsetReady.shared.dictationEnded()
         onShutdown?()
     }
 

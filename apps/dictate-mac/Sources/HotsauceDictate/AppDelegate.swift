@@ -230,6 +230,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         // Timers don't count sleep, so a Mac that sleeps every night could go days without a
         // check; check again a minute after waking (the network is back by then) when it's due.
+        // AirPods held ready for dictation go back to music mode before the Mac sleeps.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+            HeadsetReady.shared.releaseNow()
+        }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(60))
@@ -610,6 +614,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         historyStore.flush()
         // Quitting mid-dictation: put other apps' sound back now, not at the next launch.
         OutputVolume.restore()
+        // AirPods held ready for dictation go back to music mode.
+        HeadsetReady.shared.releaseNow(wait: true)
     }
 
     /// Opening the app while it runs (Finder, Spotlight, the Dock) shows the suite.

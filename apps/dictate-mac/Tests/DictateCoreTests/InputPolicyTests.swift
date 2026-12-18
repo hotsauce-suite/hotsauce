@@ -70,6 +70,29 @@ import Testing
         )
     }
 
+    // Newer AirPods are kept ready in stereo call mode, so their own mic starts at once.
+    @Test func macsDefaultStereoReadyHeadsetIsUsed() {
+        let airPods = AudioDeviceInfo(uid: "bt-airpods", name: "AirPods Pro", transport: .bluetooth)
+        #expect(
+            InputPolicy.resolve(
+                preferredUID: nil,
+                available: [airPods, builtIn],
+                defaultUID: airPods.uid,
+                lidClosed: false,
+                stereoReadyUIDs: [airPods.uid]
+            ) == .selected(airPods)
+        )
+        #expect(
+            InputPolicy.resolve(
+                preferredUID: nil,
+                available: [bose, airPods, builtIn],
+                defaultUID: bose.uid,
+                lidClosed: false,
+                stereoReadyUIDs: [airPods.uid]
+            ) == .selected(builtIn)
+        )
+    }
+
     @Test func macsDefaultNonBluetoothMicIsHonored() {
         #expect(
             InputPolicy.resolve(preferredUID: nil, available: [bose, brio, builtIn], defaultUID: brio.uid, lidClosed: false)

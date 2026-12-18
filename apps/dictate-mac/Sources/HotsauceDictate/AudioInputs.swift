@@ -45,7 +45,17 @@ enum AudioInputs {
     static func resolveInput(preferredUID: String?, lidClosed: Bool) -> InputResolution {
         let available = availableInputs()
         let defaultUID = defaultInput().flatMap { string($0, kAudioDevicePropertyDeviceUID) }
-        return InputPolicy.resolve(preferredUID: preferredUID, available: available, defaultUID: defaultUID, lidClosed: lidClosed)
+        // Newer AirPods can switch to stereo call mode, which `HeadsetReady` keeps ready between
+        // dictations, so the Mac's default headset is worth using (docs/PLAN-airpods-instant-mic.md).
+        let stereoReady = BluetoothHeadset.stereoReadyInputUIDs(available)
+        return InputPolicy.resolve(
+            preferredUID: preferredUID, available: available, defaultUID: defaultUID, lidClosed: lidClosed, stereoReadyUIDs: stereoReady
+        )
+    }
+
+    /// A device's UID, which stays the same across restarts.
+    static func uid(_ id: AudioDeviceID) -> String? {
+        string(id, kAudioDevicePropertyDeviceUID)
     }
 
     /// The device with this UID, while it's connected.
