@@ -20,7 +20,11 @@ pub struct SheetOut {
     pub rows: Vec<Vec<String>>,
 }
 
-pub fn read_xlsx(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, OfficeError> {
+pub fn read_xlsx(
+    bytes: &[u8],
+    password: Option<&str>,
+    for_import: bool,
+) -> Result<SheetOut, OfficeError> {
     let owned;
     let package_bytes = if craft_offcrypto::is_encrypted(bytes) {
         owned = craft_offcrypto::decrypt(bytes, password).map_err(|e| match e {
@@ -76,7 +80,7 @@ pub fn read_xlsx(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Offic
             let is_date = styles
                 .as_ref()
                 .is_some_and(|st| is_xlsx_date_style(st, cell.style));
-            let text = if let Some(formula) = &cell.formula {
+            let text = if let Some(formula) = cell.formula.as_ref().filter(|_| for_import) {
                 if formula.kind == craft_xlsx::FormulaKind::Shared {
                     let at = CellRef::new(row.index, cell.at.col);
                     if let Some(group) = formula.shared_index {
@@ -209,7 +213,11 @@ pub fn read_xls(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Office
     })
 }
 
-pub fn read_ods(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, OfficeError> {
+pub fn read_ods(
+    bytes: &[u8],
+    password: Option<&str>,
+    for_import: bool,
+) -> Result<SheetOut, OfficeError> {
     let without_bom = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     let trimmed = without_bom
         .iter()
@@ -267,7 +275,14 @@ pub fn read_ods(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Office
         if r >= MAX_ROWS || c >= MAX_COLS || cell.covered {
             continue;
         }
-        let text = if let Some(formula) = &cell.formula {
+        // Files indexes the displayed value even when Tables cannot translate the formula.
+        let text = if !for_import {
+            if cell.text.is_empty() {
+                ods_value(cell)
+            } else {
+                cell.text.clone()
+            }
+        } else if let Some(formula) = &cell.formula {
             open_formula(formula).ok_or_else(|| OfficeError::other(format!(
                 "Tables can’t convert the formula in {pos}. Save a copy as .xlsx and check that it uses only the first sheet."
             )))?
@@ -559,6 +574,12 @@ fn shifted_formula(formula: &str, from: CellRef, to: CellRef) -> String {
                         }
                         out.push_str(&(row + 1).to_string());
                     }
+                } else if (rest.trim_start().starts_with(':') || out.trim_end().ends_with(':'))
+                    && !word.starts_with('$')
+                    && !rest.starts_with('!')
+                    && let Some(shifted) = shift_axis(word, from, to)
+                {
+                    out.push_str(&shifted);
                 } else {
                     out.push_str(word);
                 }
@@ -569,6 +590,31 @@ fn shifted_formula(formula: &str, from: CellRef, to: CellRef) -> String {
         rest = &rest[ch.len_utf8()..];
     }
     out
+}
+
+// A:A and 1:1 are relative references too. Parse a temporary cell to apply
+// the same column and row limits as an ordinary two-axis reference.
+fn shift_axis(word: &str, from: CellRef, to: CellRef) -> Option<String> {
+    if word.len() <= 3 && word.bytes().all(|c| c.is_ascii_alphabetic()) {
+        let cell = CellRef::parse(&format!("{word}1"))?;
+        let col = cell.col as i64 + to.col as i64 - from.col as i64;
+        if !(0..craft_sheet::MAX_COLS as i64).contains(&col) {
+            return Some("#REF!".into());
+        }
+        let mut name = String::new();
+        craft_sheet::push_col(&mut name, col as u32);
+        Some(name)
+    } else if word.len() <= 7 && word.bytes().all(|c| c.is_ascii_digit()) {
+        let cell = CellRef::parse(&format!("A{word}"))?;
+        let row = cell.row as i64 + to.row as i64 - from.row as i64;
+        Some(if (0..craft_sheet::MAX_ROWS as i64).contains(&row) {
+            (row + 1).to_string()
+        } else {
+            "#REF!".into()
+        })
+    } else {
+        None
+    }
 }
 
 fn is_word(c: char) -> bool {
@@ -588,6 +634,18 @@ mod tests {
                 CellRef::new(2, 1)
             ),
             r#"=SUM(B3:$B4)+LOG10(B$3)+$B$4&"A1"&'Page 1'!C4"#
+        );
+    }
+
+    #[test]
+    fn translates_whole_axes_but_preserves_absolute_endpoints() {
+        assert_eq!(
+            shifted_formula(
+                "=SUM(A:A,$A:B,1:1,$2:3)",
+                CellRef::new(1, 1),
+                CellRef::new(3, 2)
+            ),
+            "=SUM(B:B,$A:C,3:3,$2:5)"
         );
     }
 
@@ -638,7 +696,7 @@ mod tests {
         let mut pkg = craft_odf::PackageWriter::new(craft_odf::mime::SPREADSHEET);
         pkg.file("content.xml", "text/xml", xml.as_bytes());
         let encrypted = craft_odf::crypt::encrypt(&pkg.finish().unwrap(), "pepper").unwrap();
-        let sheet = read_ods(&encrypted, Some("pepper")).unwrap();
+        let sheet = read_ods(&encrypted, Some("pepper"), true).unwrap();
         assert_eq!(sheet.rows[0], ["2.545", "=A1*3", "=SUM(A1:B1)"]);
     }
 }
