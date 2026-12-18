@@ -56,6 +56,7 @@ final class ScreenshotPreview {
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
+        panel.canHide = false // Still shown after ⌘Q or Paste hide the app (learnings/mac-app-calls.md).
         panel.isReleasedWhenClosed = false
         panel.becomesKeyOnlyIfNeeded = true
         panel.isMovableByWindowBackground = false

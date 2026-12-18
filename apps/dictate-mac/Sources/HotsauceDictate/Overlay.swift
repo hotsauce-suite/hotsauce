@@ -71,6 +71,7 @@ final class Overlay {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
+        panel.canHide = false // Still shown after ⌘Q or Paste hide the app (learnings/mac-app-calls.md).
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false

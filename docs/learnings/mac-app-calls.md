@@ -60,3 +60,9 @@ Learnings from "Take notes on this Zoom call?" (`DictateCore/CallWatch.swift`, `
   starting phase, not just its first tick, or the 30 s cache hides the Meet title that arrives a
   second later. Known gap: any window showing Meet makes the browser sure, even if the mic is on
   another tab.
+- **A hidden app hides its floating cards too.** ⌘Q (the soft quit) and Paste call `NSApp.hide`,
+  and a hidden app's windows stay hidden even after `orderFrontRegardless`. The reminder card
+  (Dec 18) was "shown" a minute early with nothing on screen, because Morgan had pressed ⌘Q
+  earlier. Every overlay that must appear while the app is in the background needs
+  `canHide = false`. `status.remindersLastPosted` now records `visible=` and `appHidden=` so the
+  next "no reminder" can be read straight from `defaults read dev.hotsauce.dictate`.
