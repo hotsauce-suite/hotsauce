@@ -48,7 +48,7 @@ export interface SearchableResult {
 export async function readSearchablePages(
   bytes: Uint8Array,
   onProgress: Progress,
-  pickReader: () => Promise<TextReader> = textReader,
+  pickReader: () => Promise<TextReader> = () => textReader(true),
 ): Promise<SearchableScanResult> {
   const view = await openView(bytes)
   let reader: TextReader | null = null

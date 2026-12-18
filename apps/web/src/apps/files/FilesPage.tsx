@@ -179,7 +179,7 @@ export default function FilesPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per file and address
   useEffect(() => {
     if (!open || !toolsParam || !isPdfFile(open)) return
-    const tab = (['pages', 'split', 'shrink', 'searchable', 'redact'] as const).find(
+    const tab = (['pages', 'split', 'shrink', 'searchable', 'redact', 'security'] as const).find(
       (t) => t === toolsParam,
     )
     let live = true

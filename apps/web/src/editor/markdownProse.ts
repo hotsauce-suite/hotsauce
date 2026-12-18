@@ -4,102 +4,55 @@
 // image embeds, link URLs, HTML tags, and inline LaTeX math while leaving visible link text and
 // HTML-wrapped prose checkable.
 
+import { parser } from '@lezer/markdown'
 import type { ProofSegment } from '../lib/proof/proofWasm'
 
-const FENCE_RE = /^(\s*(?:>\s?)*)\s*(`{3,}|~{3,})(.*)$/
 const HR_RE = /^\s{0,3}(?:[-*_]\s*){3,}$/
-const TABLE_SEP_RE = /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/
+const TABLE_SEP_RE = /^\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?$/
 const HEADING_RE = /^(\s{0,3}#{1,6}\s+)/
 const BLOCKQUOTE_RE = /^(\s{0,3}(?:>\s?)+)/
 const LIST_RE = /^(\s*(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+))/
 
-/** Masks `[start, end)` in `units` with spaces (preserving exact UTF-16 length) and records the range. */
-function maskSpan(
-  units: string[],
-  masked: Array<[number, number]>,
-  start: number,
-  end: number,
-): void {
-  if (end <= start) return
-  for (let i = start; i < end; i++) units[i] = ' '
-  masked.push([start, end])
+type Mask = [number, number]
+
+// Use the editor's Markdown grammar for nested syntax. A list can open a fence
+// on the same line as its marker, and links can contain inline code in the label.
+// Collect just the outermost non-prose spans, in document order.
+const NON_PROSE = new Set([
+  'FencedCode',
+  'CodeBlock',
+  'InlineCode',
+  'Image',
+  'HTMLTag',
+  'Autolink',
+  'LinkMark',
+  'LinkTitle',
+  'LinkLabel',
+  'LinkReference',
+  'URL',
+])
+
+function syntaxMasks(doc: string, start: number): Mask[] {
+  const ranges: Mask[] = []
+  parser.parse(doc.slice(start)).iterate({
+    enter(node) {
+      if (!NON_PROSE.has(node.name)) return
+      ranges.push([start + node.from, start + node.to])
+      return false
+    },
+  })
+  return ranges
 }
 
-/**
- * Masks inline Markdown syntax inside a single prose line while keeping exact UTF-16 length.
- * Uses spaces (not digits) so words touching `[text](url)` or `<b>word</b>` are never glued to
- * digits; Rust's `touches_masked` suppresses whitespace/adjacent grammar noise on `maskedRanges`.
- */
-function maskInlineMarkdown(line: string): { text: string; maskedRanges: Array<[number, number]> } {
-  const units: string[] = new Array(line.length)
-  for (let i = 0; i < line.length; i++) units[i] = line[i] ?? ''
-  const masked: Array<[number, number]> = []
-
-  // 1. Inline code spans (`code` or ``code``)
-  let i = 0
-  while (i < line.length) {
-    if (line[i] === '`') {
-      let ticks = 1
-      while (i + ticks < line.length && line[i + ticks] === '`') ticks++
-      const delim = '`'.repeat(ticks)
-      const close = line.indexOf(delim, i + ticks)
-      if (close !== -1) {
-        maskSpan(units, masked, i, close + ticks)
-        i = close + ticks
-        continue
-      }
-      i += ticks
-      continue
-    }
-    i++
-  }
-
-  const runOnUnmasked = (re: RegExp, handler: (m: RegExpExecArray) => void) => {
-    re.lastIndex = 0
-    for (let m = re.exec(line); m !== null; m = re.exec(line)) {
-      const start = m.index
-      const end = start + m[0].length
-      if (masked.some(([ms, me]) => start < me && end > ms)) continue
-      handler(m)
-    }
-  }
-
-  // 2. Images: ![alt](url) -> mask entire image syntax
-  runOnUnmasked(/!\[[^\]]*\]\([^)\n]+\)/g, (m) => {
-    maskSpan(units, masked, m.index, m.index + m[0].length)
-  })
-
-  // 3. Wikilinks: [[target]] or [[target|label]] -> mask entire wikilink
-  runOnUnmasked(/\[\[[^\]\n]+\]\]/g, (m) => {
-    maskSpan(units, masked, m.index, m.index + m[0].length)
-  })
-
-  // 4. Markdown links: [label](url) -> keep `label` checkable, mask `[` and `](url)`
-  runOnUnmasked(/\[([^\]\n]+)\]\(([^)\n]+)\)/g, (m) => {
-    const label = m[1] ?? ''
-    const start = m.index
-    maskSpan(units, masked, start, start + 1)
-    maskSpan(units, masked, start + 1 + label.length, start + m[0].length)
-  })
-
-  // 5. Autolinks and inline HTML tags: <https://...>, <br>, <span class="...">
-  runOnUnmasked(/<\/?[A-Za-z][^>\n]*>|<(?:https?:\/\/|mailto:)[^>\s]+>/g, (m) => {
-    maskSpan(units, masked, m.index, m.index + m[0].length)
-  })
-
-  // 6. Bare URLs and emails
-  runOnUnmasked(/https?:\/\/[^\s)<>]+|www\.[^\s)<>]+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, (m) => {
-    maskSpan(units, masked, m.index, m.index + m[0].length)
-  })
-
-  // 7. Inline LaTeX math ($...$) following Pandoc/KaTeX rules: no whitespace immediately inside
-  // delimiters and closing `$` not followed by a digit (avoids swallowing "$5 ... and $10").
-  runOnUnmasked(/(?<!\\)\$(?!\s)(?:[^$\n]*?[^\s$\\])\$(?!\d)/g, (m) => {
-    maskSpan(units, masked, m.index, m.index + m[0].length)
-  })
-
-  return { text: units.join(''), maskedRanges: masked }
-}
+// Bare URLs and email addresses, wikilinks, inline math, and tags inside HTML blocks.
+// Only start testing for an email once per token. Starting at every character of a
+// long token (including base64) made this scan quadratic.
+const EXTRA_MASKS = [
+  /\[\[[^[\]\n]+\]\]/g,
+  /<\/?[A-Za-z][^<>\n]*>/g,
+  /https?:\/\/[^\s)<>]+|www\.[^\s)<>]+|(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g,
+  /(?<!\\)\$(?!\s)(?:[^$\n]*?[^\s$\\])\$(?!\d)/g,
+]
 
 /**
  * Scans a Markdown document into prose segments ready for `checkProof()`.
@@ -129,35 +82,16 @@ export function extractMarkdownProse(doc: string): ProofSegment[] {
     }
   }
 
-  let fenceChar: string | null = null
-  let fenceLen = 0
+  const masks = syntaxMasks(doc, pos)
+  let next = 0
 
   for (; lineIdx < lines.length; lineIdx++) {
     const rawLine = lines[lineIdx] ?? ''
     const lineStart = pos
     pos += rawLine.length + 1
 
-    const fenceMatch = FENCE_RE.exec(rawLine)
-    if (fenceMatch) {
-      const marker = fenceMatch[2] ?? ''
-      const rest = fenceMatch[3] ?? ''
-      if (fenceChar === null) {
-        // CommonMark: backtick fence info strings cannot contain backticks (prevents ```inline``` from opening a fence).
-        const ch = marker[0] ?? '`'
-        if (ch !== '`' || !rest.includes('`')) {
-          fenceChar = ch
-          fenceLen = marker.length
-          continue
-        }
-      } else if (marker[0] === fenceChar && marker.length >= fenceLen && rest.trim() === '') {
-        fenceChar = null
-        fenceLen = 0
-        continue
-      }
-    }
-    if (fenceChar !== null) continue
-
-    if (!rawLine.trim() || HR_RE.test(rawLine) || TABLE_SEP_RE.test(rawLine)) continue
+    const trimmed = rawLine.trim()
+    if (!trimmed || HR_RE.test(rawLine) || TABLE_SEP_RE.test(trimmed)) continue
 
     let lead = 0
     let listItem = false
@@ -186,10 +120,40 @@ export function extractMarkdownProse(doc: string): ProofSegment[] {
       listItem = true
     }
 
-    const { text, maskedRanges } = maskInlineMarkdown(prose)
+    const offset = lineStart + lead
+    const end = offset + prose.length
+    while (next < masks.length && (masks[next]?.[1] ?? 0) <= offset) next++
+    const maskedRanges: Mask[] = []
+    for (let i = next; i < masks.length; i++) {
+      const span = masks[i]
+      if (!span || span[0] >= end) break
+      maskedRanges.push([Math.max(0, span[0] - offset), Math.min(end, span[1]) - offset])
+    }
+    const syntaxCount = maskedRanges.length
+    if (maskedRanges[0]?.[0] === 0 && maskedRanges[0][1] === prose.length) continue
+
+    // Don't let a URL or tag starting inside code hide prose after the closing backtick.
+    // Both the syntax spans and matches arrive in order, so each pass is linear.
+    for (const pattern of EXTRA_MASKS) {
+      let cursor = 0
+      for (const m of prose.matchAll(pattern)) {
+        while (cursor < syntaxCount && (maskedRanges[cursor]?.[1] ?? 0) <= m.index) cursor++
+        if (cursor < syntaxCount && (maskedRanges[cursor]?.[0] ?? 0) <= m.index) continue
+        maskedRanges.push([m.index, m.index + m[0].length])
+      }
+    }
+
+    // Replace syntax with spaces so UTF-16 offsets remain exact, including around emoji.
+    let text = prose
+    if (maskedRanges.length) {
+      const units = prose.split('')
+      for (const [from, to] of maskedRanges) units.fill(' ', from, to)
+      text = units.join('')
+      if (!text.trim()) continue
+    }
     segments.push({
       text,
-      offset: lineStart + lead,
+      offset,
       listItem,
       ...(maskedRanges.length > 0 ? { maskedRanges } : {}),
     })

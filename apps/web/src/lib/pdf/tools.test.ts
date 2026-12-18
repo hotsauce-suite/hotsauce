@@ -24,7 +24,6 @@ import {
   resultName,
   shrink,
   toPagePoint,
-  winAnsi,
 } from './tools'
 
 /** A PDF whose page n says "Page n" (or the given words), sized A4 or as given. */
@@ -326,11 +325,6 @@ describe('addTextLayer (R5)', () => {
     const all = await everyStream(out)
     expect(all).toContain(hex('Invoice 42'))
     expect(all).toMatch(/\b3 Tr\b/)
-  })
-
-  it('turns letters Helvetica can’t hold into close ones', () => {
-    expect(winAnsi('“Hi” – café…')).toBe('"Hi" - café...')
-    expect(winAnsi('日本')).toBe('??')
   })
 })
 

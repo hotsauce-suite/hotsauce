@@ -247,6 +247,24 @@ test('protect, unlock, edit/strip metadata, and combine PDFs with bookmarks', as
   await expect(page.getByTestId('pdf-unlocked-banner')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('pdf-page')).toHaveCount(1)
 
+  // Editing and stripping an unlocked input must never send a readable copy to Files.
+  await page.getByTestId('pdf-tab-security').click()
+  await expect(page.getByTestId('pdf-meta-title')).toBeEnabled()
+  await expect(page.getByTestId('pdf-meta-title')).toHaveValue('')
+  await page.getByTestId('pdf-meta-title').fill('Private revision')
+  for (const [action, suffix] of [
+    ['save', 'updated'],
+    ['strip', 'clean'],
+  ] as const) {
+    await page.getByTestId(`pdf-metadata-${action}`).click()
+    const name = `brief-${id} (protected) (${suffix}).pdf`
+    await expect(page.getByTestId('pdf-tools-saved')).toContainText(name, { timeout: 20_000 })
+    const bytes = await bytesOf(member.request, member.personal, name)
+    expect(Buffer.from(bytes).toString('latin1')).toMatch(/\/Encrypt\b/)
+    expect(Buffer.from(bytes).includes('Private revision')).toBe(false)
+  }
+  await page.getByTestId('pdf-tab-pages').click()
+
   // Save unlocked copy -> opens cleanly without encryption.
   await page.getByTestId('pdf-save-unlocked').click()
   await expect(page.getByTestId('pdf-tools-saved')).toContainText(

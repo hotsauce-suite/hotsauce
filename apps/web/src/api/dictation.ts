@@ -48,6 +48,17 @@ export interface DictationSettings {
   models: { speech: string; offline: string; fast: string; careful: string }
 }
 
+export const DICTATION_WORDS_CHANGED = 'hotsauce:dictation-words-changed'
+
+async function saveWords(scope: WordScope, change: { add: string[] } | { words: string[] }) {
+  const result = await request<{ scope: WordScope; words: string[] }>('/api/dictation/words', {
+    method: 'PUT',
+    json: { scope, ...change },
+  })
+  window.dispatchEvent(new Event(DICTATION_WORDS_CHANGED))
+  return result
+}
+
 export const dictationApi = {
   /** The member's Macs, their phones with `'phone'` (PLAN-android R5), or their iPhones. */
   devices: (kind: DeviceKind = 'mac') =>
@@ -97,16 +108,8 @@ export const dictationApi = {
       json: { scope, word, heard },
     }),
   /** Adds to the list as it is now on the server, so nobody else's new words are lost. */
-  addWords: (scope: WordScope, add: string[]) =>
-    request<{ scope: WordScope; words: string[] }>('/api/dictation/words', {
-      method: 'PUT',
-      json: { scope, add },
-    }),
-  setWords: (scope: WordScope, words: string[]) =>
-    request<{ scope: WordScope; words: string[] }>('/api/dictation/words', {
-      method: 'PUT',
-      json: { scope, words },
-    }),
+  addWords: (scope: WordScope, add: string[]) => saveWords(scope, { add }),
+  setWords: (scope: WordScope, words: string[]) => saveWords(scope, { words }),
 }
 
 /** The link the Mac app opens to connect itself; also the code to paste when it isn't installed. */

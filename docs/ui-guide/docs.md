@@ -66,20 +66,21 @@ There is no Trash screen for docs yet. Press {key:global.assistant} and ask “b
 
 ## Download as Word, PDF or PowerPoint
 
-1. Open the doc → Share → **Download as Word**, **Download as PDF** or **Download as PowerPoint**.
+1. While online, open the doc → Share → **Download as Word**, **Download as PDF** or **Download as PowerPoint**.
 2. In the Mac app, File → Export… does Word and PDF.
 
 ## Present a doc as slides
 
-1. Open the doc → **Present** at the top (on a phone, **More** → **Present**).
-2. Each heading starts a slide. Press Escape to stop.
-3. Share → **Download as PowerPoint** (or {key:global.commandK} → Download slides as PowerPoint) saves an editable `.pptx` deck with your speaker notes.
+1. Put `---` on its own line between slides. Leave a blank line before it so it doesn’t underline the previous paragraph. Without separators, each `##` heading starts a slide.
+2. Choose **Present** at the top (on a phone, **More** → **Present**). Press Escape to stop.
+3. While online, Share → **Download as PowerPoint** (or {key:global.commandK} → Download slides as PowerPoint) saves an editable `.pptx` deck with your speaker notes.
 
 ## Folders
 
 1. **New folder** at the top of the sidebar, or a folder’s ⋯ → **New folder**.
 2. Rename, move or delete a folder from its ⋯, like a doc.
-3. **Import here…** on a folder’s ⋯ brings in Markdown, Word (`.docx`, `.doc`), PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF, HTML or text files from your computer — including password-protected Office files. You can also drop files on the sidebar.
+3. **Import here…** on a folder’s ⋯ brings in Markdown, Word (`.docx`, `.doc`), PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF, HTML or text files from your computer. You can also drop files on the sidebar.
+4. Enter the password in your browser for protected Word, `.pptx` or `.odt` files. Save a protected `.ppt` as `.pptx` in PowerPoint first. The new doc follows the space’s access rules.
 
 ## Attach a file and star a doc
 
@@ -88,7 +89,7 @@ There is no Trash screen for docs yet. Press {key:global.assistant} and ask “b
 
 ## Spelling and grammar
 
-1. Docs checks spelling and basic grammar right in your browser (even offline) while skipping code blocks, frontmatter and links. Your personal and team word lists are recognized automatically.
+1. Docs checks spelling and basic grammar in your browser, skipping code, frontmatter and link addresses. Once Hotsauce finishes loading its dictionary online, checking works offline with any personal and team word lists saved on this device.
 2. Click or tap an underlined word to pick a suggestion, ignore it for this session, or **Add to word list**.
 3. Open **Properties** at the top (on a phone, **More** → **Properties**) or press {key:global.commandK} to switch English dialect (US, UK, Canada, Australia) or turn checking off.
 

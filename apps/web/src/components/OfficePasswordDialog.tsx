@@ -22,10 +22,9 @@ export function OfficePasswordDialog({
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (error && !busy) {
-      setPassword('')
-      inputRef.current?.focus()
-    }
+    if (busy) return
+    if (error) setPassword('')
+    inputRef.current?.focus()
   }, [error, busy])
 
   return (
@@ -39,7 +38,9 @@ export function OfficePasswordDialog({
         className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!busy && password) onSubmit(password)
+          if (busy || !password) return
+          setPassword('')
+          onSubmit(password)
         }}
       >
         <p className="text-sm text-ink-soft">

@@ -16,7 +16,7 @@ import Testing
 
     @Test func turnsVisionBoxesToFractionsFromTheTopLeft() {
         let answer = TextReading.answer([
-            .init(text: " Invoice 42 ", box: CGRect(x: 0.1, y: 0.7, width: 0.3, height: 0.05)),
+            .init(text: " Invoice 42 ", box: CGRect(x: 0.1, y: 0.7, width: 0.3, height: 0.05), confidence: 0.625),
             .init(text: "  ", box: CGRect(x: 0, y: 0, width: 0.1, height: 0.1)),
             .init(text: "Edge", box: CGRect(x: -0.1, y: 0.95, width: 0.2, height: 0.1)),
         ])
@@ -24,6 +24,8 @@ import Testing
         let lines = answer["lines"] as? [[String: Any]] ?? []
         #expect(lines.count == 2)
         #expect(lines[0]["text"] as? String == "Invoice 42")
+        #expect(lines[0]["confidence"] as? Double == 0.625)
+        #expect(lines[1]["confidence"] == nil)
         #expect(abs((lines[0]["x"] as? Double ?? -1) - 0.1) < 1e-9)
         #expect(abs((lines[0]["y"] as? Double ?? -1) - 0.25) < 1e-9)
         #expect(abs((lines[0]["height"] as? Double ?? -1) - 0.05) < 1e-9)

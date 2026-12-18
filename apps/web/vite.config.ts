@@ -244,6 +244,9 @@ export default defineConfig(({ mode, command }) => ({
             globPatterns: [
               'index.html',
               'assets/**/*.{js,css,woff2}',
+              // Prepare the dictionary even when the first document is opened offline.
+              // Office and PDF binaries remain on demand.
+              'assets/proof-*.wasm',
               '*.{svg,png}',
               'icons/*/tile.svg',
             ],

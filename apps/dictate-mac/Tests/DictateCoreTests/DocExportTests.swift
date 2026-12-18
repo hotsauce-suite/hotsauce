@@ -28,6 +28,16 @@ import Testing
         #expect(p == .file(name: "Plan.pdf", data: pdf))
     }
 
+    @Test func acceptsPostedDeckWithoutAddingItToExportPicker() {
+        let deck = docx + Data("ppt/presentation.xml".utf8)
+        let message = ["name": "Q3/Review.PPTX", "base64": deck.base64EncodedString()]
+        #expect(DocExport.parse(message) == .file(name: "Q3 Review.pptx", data: deck))
+        #expect(DocExport.Format.pickerChoices == [.word, .pdf])
+        #expect(DocExport.initialFormat(saved: "pptx") == .word)
+        let wrong = ["name": "Slides.pptx", "base64": docx.base64EncodedString()]
+        #expect(DocExport.parse(wrong) == .failed("Couldn’t make the file. Try again in a moment."))
+    }
+
     @Test func refusesBytesThatAreNotTheFormatTheyClaim() {
         let answer = DocExport.parse(["name": "Plan.pdf", "base64": docx.base64EncodedString()] as [String: Any])
         #expect(answer == .failed("Couldn’t make the file. Try again in a moment."))

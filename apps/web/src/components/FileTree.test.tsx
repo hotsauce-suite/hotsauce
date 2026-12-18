@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mockApi } from '../test/mockServer'
 import { renderWithSession } from '../test/renderWithSession'
 import { FileTree } from './FileTree'
@@ -126,6 +126,47 @@ describe('FileTree', () => {
       expect(mockApi().repo.read('team', 'docs/archive/team-rituals.md')).not.toBeNull(),
     )
     expect(mockApi().repo.read('team', 'docs/team-rituals.md')).toBeNull()
+  })
+
+  it('asks from scratch for each locked file and skips only the canceled one', async () => {
+    const office = await import('../lib/office/readOffice')
+    const read = vi
+      .spyOn(office, 'readDoc')
+      .mockRejectedValueOnce(new office.PasswordRequiredError())
+      .mockResolvedValueOnce({
+        title: 'First',
+        blocks: [{ type: 'heading', level: 1, runs: [{ text: 'First' }] }],
+        media: [],
+      })
+      .mockRejectedValueOnce(new office.PasswordRequiredError())
+      .mockRejectedValueOnce(new office.PasswordRequiredError())
+
+    const user = userEvent.setup()
+    const { router } = renderTree()
+    const files = [
+      new File(['a'], 'report.doc'),
+      new File(['b'], 'report.doc'),
+      new File(['c'], 'report.doc'),
+      new File(['# Last'], 'last.md'),
+    ]
+    fireEvent.change(screen.getByTestId('import-input'), { target: { files } })
+    const input = await screen.findByTestId('office-password-input')
+    await user.type(input, 'secret')
+    await user.click(screen.getByTestId('office-password-submit'))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(screen.getByTestId('office-password-input')).toHaveFocus())
+    expect(screen.getByTestId('office-password-input')).toHaveValue('')
+    expect(screen.getByTestId('office-password-submit')).toBeDisabled()
+    await user.type(screen.getByTestId('office-password-input'), 'abandoned')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(4))
+    await waitFor(() => expect(screen.getByTestId('office-password-input')).toHaveFocus())
+    expect(screen.getByTestId('office-password-input')).toHaveValue('')
+    expect(screen.getByTestId('office-password-submit')).toBeDisabled()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/docs/team/docs/last.md'))
+    expect(mockApi().repo.read('team', 'docs/first.md')?.content).toContain('# First')
+    expect(read).toHaveBeenCalledTimes(4)
   })
 
   it('imports files dropped onto a folder from the computer into that folder', async () => {

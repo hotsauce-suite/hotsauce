@@ -4,7 +4,9 @@
 
 import {
   columnName,
+  MAX_CELL_CHARS,
   MAX_TABLE_COLUMNS,
+  MAX_TABLE_CSV_BYTES,
   MAX_TABLE_ROWS,
   normalizeCells,
   parseA1,
@@ -55,6 +57,7 @@ export function readXlsx(bytes: Uint8Array): string[][] {
 
   const grid: string[][] = []
   const masters = new Map<string, { formula: string; row: number; column: number }>()
+  const copies: Array<{ group: string; row: number; column: number }> = []
   for (const cell of elements(sheet, 'c')) {
     const attrs = cell.attrs
     const inner = cell.inner
@@ -69,14 +72,17 @@ export function readXlsx(bytes: Uint8Array): string[][] {
       const fAttrs = f.attrs
       const text = decodeXml(f.inner)
       const si = attr(fAttrs, 'si')
-      if (attr(fAttrs, 't') === 'shared' && si !== null) {
-        if (text) masters.set(si, { formula: text, row: at.row, column: at.column })
-        const master = masters.get(si)
-        input = master
-          ? `=${shiftFormula(master.formula, at.row - master.row, at.column - master.column)}`
-          : v !== undefined
-            ? decodeXml(v)
-            : ''
+      if (attr(fAttrs, 't') === 'shared') {
+        if (text) {
+          if (text.length > MAX_CELL_CHARS) throw new XlsxError('An Excel formula is too long')
+          if (si !== null) masters.set(si, { formula: text, ...at })
+          input = `=${text}`
+        } else {
+          if (si === null) throw new XlsxError('This spreadsheet has an incomplete shared formula')
+          while (grid.length <= at.row) grid.push([])
+          copies.push({ group: si, ...at })
+          continue
+        }
       } else if (text) input = `=${text}`
     }
     if (!input) {
@@ -93,6 +99,19 @@ export function readXlsx(bytes: Uint8Array): string[][] {
     const row = grid[at.row] as string[]
     while (row.length <= at.column) row.push('')
     row[at.column] = input
+  }
+  // A shared formula can appear after its copies. A cached value is not an editable formula.
+  let remaining = MAX_TABLE_CSV_BYTES
+  for (const { group, row, column } of copies) {
+    const master = masters.get(group)
+    if (!master)
+      throw new XlsxError(`Cell ${columnName(column)}${row + 1} has an incomplete shared formula`)
+    const input = `=${shiftFormula(master.formula, row - master.row, column - master.column)}`
+    remaining -= input.length
+    if (remaining < 0) throw new XlsxError('This table is too big (2 MB at most)')
+    const dest = grid[row] as string[]
+    while (dest.length <= column) dest.push('')
+    dest[column] = input
   }
   return normalizeCells(grid)
 }

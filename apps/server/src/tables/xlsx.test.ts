@@ -63,6 +63,19 @@ describe('.xlsx', () => {
     ])
   })
 
+  it('resolves cached and uncached copies before the shared formula, or reports a missing source', () => {
+    const book = (source: string) =>
+      zipSync({
+        'xl/worksheets/sheet1.xml': strToU8(`<worksheet><sheetData>
+        <row r="2"><c r="B2"><f t="shared" si="0"/><v>9</v></c><c r="C2"><f t="shared" si="0"/></c></row>
+        ${source}
+      </sheetData></worksheet>`),
+      })
+    const source = '<row r="1"><c r="B1"><f t="shared" ref="B1:C2" si="0">SUM(A:A)+A1</f></c></row>'
+    expect(readXlsx(book(source))[1]).toEqual(['', '=SUM(A:A)+A2', '=SUM(B:B)+B2'])
+    expect(() => readXlsx(book(''))).toThrow(/B2.*incomplete shared formula/)
+  })
+
   it('reads a hostile sheet of unclosed cells quickly', () => {
     const sheet = `<worksheet><sheetData>${'<c r="A1">'.repeat(200_000)}<si>${'<t>'.repeat(50_000)}</sheetData></worksheet>`
     const bytes = zipSync({

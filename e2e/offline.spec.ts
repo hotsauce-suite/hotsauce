@@ -55,6 +55,26 @@ test('a doc edited offline is kept on the device, survives a reload, and is save
   expect((await api.readFile(user.team, file))?.content).toContain(more)
 })
 
+test('the first proofing check works offline after installation', async ({
+  page,
+  context,
+  api,
+  user,
+}) => {
+  const path = `docs/proof-offline-${uid()}.md`
+  await api.writeFile(user.personal, path, '# Draft\n\nThis documnt is ready.\n')
+  // Don't allow an earlier online check to warm the worker or the dictionary.
+  await page.addInitScript(() => localStorage.setItem('hotsauce.proof.enabled', 'false'))
+  await page.goto(docUrl(user.personal, path))
+  await expect(docText(page)).toContainText('This documnt')
+  await offlineReady(page)
+  await context.setOffline(true)
+  await expect(page.getByTestId('offline-bar')).toBeVisible()
+  await page.getByTestId('properties-toggle').click()
+  await page.getByTestId('proof-toggle').check()
+  await expect(page.locator('[data-proof-word="documnt"]')).toBeVisible({ timeout: 15_000 })
+})
+
 test('a screen never opened before still opens offline (A1.2, A3.4)', async ({ page, context }) => {
   await page.goto('/docs')
   await offlineReady(page)

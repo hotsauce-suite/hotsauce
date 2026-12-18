@@ -159,15 +159,15 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Download as Word, PDF or PowerPoint',
-        body: '1. Open the doc → Share → **Download as Word**, **Download as PDF** or **Download as PowerPoint**.\n2. In the Mac app, File → Export… does Word and PDF.',
+        body: '1. While online, open the doc → Share → **Download as Word**, **Download as PDF** or **Download as PowerPoint**.\n2. In the Mac app, File → Export… does Word and PDF.',
       },
       {
         heading: 'Present a doc as slides',
-        body: '1. Open the doc → **Present** at the top (on a phone, **More** → **Present**).\n2. Each heading starts a slide. Press Escape to stop.\n3. Share → **Download as PowerPoint** (or {key:global.commandK} → Download slides as PowerPoint) saves an editable `.pptx` deck with your speaker notes.',
+        body: '1. Put `---` on its own line between slides. Leave a blank line before it so it doesn’t underline the previous paragraph. Without separators, each `##` heading starts a slide.\n2. Choose **Present** at the top (on a phone, **More** → **Present**). Press Escape to stop.\n3. While online, Share → **Download as PowerPoint** (or {key:global.commandK} → Download slides as PowerPoint) saves an editable `.pptx` deck with your speaker notes.',
       },
       {
         heading: 'Folders',
-        body: '1. **New folder** at the top of the sidebar, or a folder’s ⋯ → **New folder**.\n2. Rename, move or delete a folder from its ⋯, like a doc.\n3. **Import here…** on a folder’s ⋯ brings in Markdown, Word (`.docx`, `.doc`), PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF, HTML or text files from your computer — including password-protected Office files. You can also drop files on the sidebar.',
+        body: '1. **New folder** at the top of the sidebar, or a folder’s ⋯ → **New folder**.\n2. Rename, move or delete a folder from its ⋯, like a doc.\n3. **Import here…** on a folder’s ⋯ brings in Markdown, Word (`.docx`, `.doc`), PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF, HTML or text files from your computer. You can also drop files on the sidebar.\n4. Enter the password in your browser for protected Word, `.pptx` or `.odt` files. Save a protected `.ppt` as `.pptx` in PowerPoint first. The new doc follows the space’s access rules.',
       },
       {
         heading: 'Attach a file and star a doc',
@@ -175,7 +175,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Spelling and grammar',
-        body: '1. Docs checks spelling and basic grammar right in your browser (even offline) while skipping code blocks, frontmatter and links. Your personal and team word lists are recognized automatically.\n2. Click or tap an underlined word to pick a suggestion, ignore it for this session, or **Add to word list**.\n3. Open **Properties** at the top (on a phone, **More** → **Properties**) or press {key:global.commandK} to switch English dialect (US, UK, Canada, Australia) or turn checking off.',
+        body: '1. Docs checks spelling and basic grammar in your browser, skipping code, frontmatter and link addresses. Once Hotsauce finishes loading its dictionary online, checking works offline with any personal and team word lists saved on this device.\n2. Click or tap an underlined word to pick a suggestion, ignore it for this session, or **Add to word list**.\n3. Open **Properties** at the top (on a phone, **More** → **Properties**) or press {key:global.commandK} to switch English dialect (US, UK, Canada, Australia) or turn checking off.',
       },
       {
         heading: 'Write faster',
@@ -376,7 +376,7 @@ export const GUIDE_FILES: GuideFileData[] = [
     about: 'Upload, organize, share and delete files (PDFs, decks, pictures) in Files.',
     help: 'https://hotsauce.work/help/files.html',
     intro:
-      'Files keeps uploaded files such as PDFs, decks, spreadsheets and pictures, with their text searchable.',
+      'Files keeps uploaded files such as PDFs, decks, spreadsheets and pictures, with their text searchable. Search covers only the first sheet of `.ods`, `.xls`, `.xlsb` and `.xlsm` workbooks. It can find text across sheets in `.xlsx` files.',
     sections: [
       {
         heading: 'Find Files',
@@ -416,7 +416,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'PDFs: sign and edit',
-        body: '- **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).\n- **PDF tools** combines (with automatic bookmarks for each source file), splits, rotates, compresses, makes scanned PDFs searchable (with optional text review before saving), redacts, unlocks password-protected PDFs, protects PDFs with a password (AES-256), and edits or strips hidden metadata in **Security & info**.',
+        body: '- **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).\n- While online, open **PDF tools** to combine PDFs with bookmarks, split, rotate, shrink or redact pages. **Make searchable** → **Review text first** lets you correct uncertain lines in scans.\n- Under **Security & info**, edit document details, use **Strip all metadata** to remove document properties and embedded XMP, or set an AES-256 password.\n- Passwords stay on this device. Each save uploads a new copy to the original folder. Copies keep the opening password by default. If files have different passwords or restrictions without an opening password, choose protection before saving.\n- Anyone with access to that folder can read a copy made with **Save unlocked copy** or **Save without a password**. In Team files, that includes the whole team.',
       },
       {
         heading: 'Shared screenshots',
@@ -470,7 +470,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Make a table',
-        body: 'Press New table, or Import to bring in a CSV, Excel (`.xlsx`, `.xls`, `.xlsb`) or OpenDocument (`.ods`) file — including password-protected spreadsheets.',
+        body: '1. Press New table, or Import to bring in a CSV, TSV, Excel (`.xlsx`, `.xlsm`, `.xls`, `.xlsb`) or OpenDocument (`.ods`) file.\n2. For a protected workbook, enter the password in your browser. The new table follows the space’s access rules.\n3. Tables imports one sheet. Put the sheet you need first and check formulas against the original. References to other sheets won’t work.',
       },
       {
         heading: 'Rename a table',

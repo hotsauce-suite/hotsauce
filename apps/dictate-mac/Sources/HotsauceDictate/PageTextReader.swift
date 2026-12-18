@@ -25,8 +25,9 @@ enum PageTextReader {
             return nil
         }
         return (request.results ?? []).compactMap { observation in
-            guard let text = observation.topCandidates(1).first?.string else { return nil }
-            return TextReading.Line(text: text, box: observation.boundingBox)
+            guard let candidate = observation.topCandidates(1).first else { return nil }
+            return TextReading.Line(text: candidate.string, box: observation.boundingBox,
+                                    confidence: candidate.confidence)
         }
     }
 }

@@ -26,6 +26,7 @@ test('offline spellcheck and grammar: fix typo, add word to word list, switch di
   // Wait for offline WASM proofing underlines to appear.
   const spellingTypo = page.locator('[data-proof-kind="spelling"][data-proof-word="documnt"]')
   await expect(spellingTypo).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('editor-content')).toHaveAttribute('spellcheck', 'false')
   await expect(page.locator('[data-proof-kind="spelling"][data-proof-word="colour"]')).toBeVisible()
   const grammarMark = page.locator('[data-proof-kind="grammar"][data-proof-word="a"]')
   await expect(grammarMark).toBeVisible()
@@ -69,4 +70,5 @@ test('offline spellcheck and grammar: fix typo, add word to word list, switch di
   // Turn off spellcheck & grammar -> all underlines clear immediately.
   await page.getByTestId('proof-toggle').uncheck()
   await expect(page.locator('[data-proof-kind]')).toHaveCount(0)
+  await expect(page.getByTestId('editor-content')).toHaveAttribute('spellcheck', 'true')
 })

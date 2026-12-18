@@ -44,9 +44,12 @@ public enum TextReading {
     public struct Line: Equatable, Sendable {
         public var text: String
         public var box: CGRect
-        public init(text: String, box: CGRect) {
+        /// Vision reports a fraction in 0...1. Older callers may have no score.
+        public var confidence: Float?
+        public init(text: String, box: CGRect, confidence: Float? = nil) {
             self.text = text
             self.box = box
+            self.confidence = confidence
         }
     }
 
@@ -58,13 +61,17 @@ public enum TextReading {
             "lines": lines.compactMap { line -> [String: Any]? in
                 let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !text.isEmpty, line.box.width > 0, line.box.height > 0 else { return nil }
-                return [
+                var result: [String: Any] = [
                     "text": text,
                     "x": clamp(line.box.minX),
                     "y": clamp(1 - line.box.maxY),
                     "width": clamp(line.box.width),
                     "height": clamp(line.box.height),
                 ]
+                if let confidence = line.confidence, confidence.isFinite {
+                    result["confidence"] = Double(min(1, max(0, confidence)))
+                }
+                return result
             },
         ]
     }

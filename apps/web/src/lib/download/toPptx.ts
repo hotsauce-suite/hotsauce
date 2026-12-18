@@ -2,7 +2,7 @@
 
 import { splitSlides } from '@hotsauce/format'
 import type { DownloadInputs, ReadyImage } from './inputs'
-import { type Block, docModel, type Inline, type LinkResolver, type ListEntry } from './model'
+import { type Block, docModel, type Inline, type LinkResolver } from './model'
 
 export interface PptxRun {
   text: string
@@ -88,33 +88,50 @@ function runsFromInlines(inlines: Inline[]): {
   return { runs, images }
 }
 
-function flattenList(
-  items: ListEntry[],
-  ordered: boolean,
-  level: number,
-  out: PptxPara[],
-  imagesOut: { src: string; alt: string }[],
-): void {
-  const listKind: 'bullet' | 'number' = ordered ? 'number' : 'bullet'
-  for (const entry of items) {
-    const prefix = entry.checked === true ? '☑ ' : entry.checked === false ? '☐ ' : ''
-    let usedPrefix = false
-    for (const block of entry.blocks) {
-      if (block.t === 'para') {
-        const { runs, images } = runsFromInlines(block.inlines)
-        imagesOut.push(...images)
-        if (prefix && !usedPrefix) {
-          runs.unshift({ text: prefix })
-          usedPrefix = true
+interface BodyContext {
+  quoted: boolean
+  list: PptxPara['list']
+  level: number
+  prefix?: string
+}
+
+// The writer uses fixed 18pt body text with 8pt paragraph spacing and at least
+// 24pt per table row. Keep large blocks editable on continuation slides.
+function paginate(slide: PptxSlide): PptxSlide[] {
+  const pages: PptxSlide[] = []
+  let pending: PptxBlock[] = []
+  const emit = (blocks: PptxBlock[]) => {
+    const first = pages.length === 0
+    pages.push({
+      title: slide.title,
+      subtitle: first ? slide.subtitle : [],
+      blocks,
+      notes: first ? slide.notes : [],
+    })
+  }
+  for (const block of slide.blocks) {
+    if (block.type === 'table' && block.rows.length > 12) {
+      if (pending.length) emit(pending)
+      pending = []
+      const [header, ...rows] = block.rows
+      if (header) {
+        for (let i = 0; i < rows.length; i += 11) {
+          emit([{ type: 'table', rows: [header, ...rows.slice(i, i + 11)] }])
         }
-        if (runs.some((r) => r.text.trim())) {
-          out.push({ level: Math.min(level, 5), list: listKind, runs })
-        }
-      } else if (block.t === 'list') {
-        flattenList(block.items, block.ordered, level + 1, out, imagesOut)
       }
+    } else if ((block.type === 'text' || block.type === 'quote') && block.paragraphs.length > 10) {
+      if (pending.length) emit(pending)
+      pending = []
+      for (let i = 0; i < block.paragraphs.length; i += 10) {
+        emit([{ type: block.type, paragraphs: block.paragraphs.slice(i, i + 10) }])
+      }
+    } else {
+      pending.push(block)
     }
   }
+  if (!pages.length) return [slide]
+  if (pending.length) emit(pending)
+  return pages
 }
 
 function plainText(runs: PptxRun[]): string {
@@ -162,100 +179,93 @@ export function buildPptxRequest(
   const rawSlides = splitSlides(markdown)
   const slideEntries = rawSlides.length > 0 ? rawSlides : [{ body: `# ${title}`, notes: '' }]
 
-  const slides: PptxSlide[] = slideEntries.map((entry, slideIdx) => {
+  const slides: PptxSlide[] = slideEntries.flatMap((entry, slideIdx) => {
     const parsed = docModel(entry.body, title, link)
     let slideTitle: PptxRun[] = []
     let subtitle: PptxRun[] = []
     const blocks: PptxBlock[] = []
-    let pendingParas: PptxPara[] = []
-
-    const flushParas = () => {
-      if (pendingParas.length > 0) {
-        blocks.push({ type: 'text', paragraphs: pendingParas })
-        pendingParas = []
-      }
+    const addParagraph = (runs: PptxRun[], context?: BodyContext) => {
+      const type = context?.quoted ? 'quote' : 'text'
+      const para: PptxPara = { level: context?.level ?? 0, list: context?.list ?? 'none', runs }
+      const previous = blocks.at(-1)
+      if (previous?.type === type) previous.paragraphs.push(para)
+      else blocks.push({ type, paragraphs: [para] })
     }
 
     const emitImages = (images: { src: string; alt: string }[]) => {
       for (const img of images) {
         const id = registerImage(img.src)
         if (id !== null) {
-          flushParas()
           blocks.push({ type: 'image', media: id, alt: img.alt })
         } else if (img.alt) {
-          pendingParas.push({ level: 0, list: 'none', runs: [{ text: img.alt, italic: true }] })
+          addParagraph([{ text: img.alt, italic: true }])
         }
       }
     }
 
-    const addBlock = (block: Block, isFirstBlock: boolean) => {
+    // Visit nested blocks in place. Only top-level headings can become slide titles.
+    const addBlock = (block: Block, context?: BodyContext) => {
       switch (block.t) {
-        case 'heading': {
-          const { runs, images } = runsFromInlines(block.inlines)
-          if (slideTitle.length === 0 && (block.level <= 2 || isFirstBlock)) {
-            slideTitle = runs
-          } else if (slideIdx === 0 && subtitle.length === 0 && block.level <= 3) {
-            subtitle = runs
-          } else if (plainText(runs)) {
-            pendingParas.push({
-              level: 0,
-              list: 'none',
-              runs: runs.map((r) => ({ ...r, bold: true })),
-            })
-          }
-          emitImages(images)
-          break
-        }
+        case 'heading':
         case 'para': {
           const { runs, images } = runsFromInlines(block.inlines)
           const hasText = plainText(runs).length > 0
+          if (context?.prefix) runs.unshift({ text: context.prefix })
           if (
+            !context &&
+            block.t === 'heading' &&
+            !slideTitle.length &&
+            (block.level <= 2 || block === parsed.blocks[0])
+          ) {
+            slideTitle = runs
+          } else if (
+            !context &&
             slideIdx === 0 &&
-            slideTitle.length > 0 &&
-            subtitle.length === 0 &&
-            blocks.length === 0 &&
-            pendingParas.length === 0 &&
-            images.length === 0 &&
-            hasText &&
-            parsed.blocks.length <= 2
+            !subtitle.length &&
+            (block.t === 'heading'
+              ? block.level <= 3
+              : slideTitle.length > 0 &&
+                !blocks.length &&
+                !images.length &&
+                hasText &&
+                parsed.blocks.length <= 2)
           ) {
             subtitle = runs
-          } else if (hasText) {
-            pendingParas.push({ level: 0, list: 'none', runs })
+          } else if (hasText || context?.prefix) {
+            addParagraph(
+              block.t === 'heading' ? runs.map((r) => ({ ...r, bold: true })) : runs,
+              context,
+            )
           }
           emitImages(images)
           break
         }
         case 'list': {
-          const listImages: { src: string; alt: string }[] = []
-          flattenList(block.items, block.ordered, 0, pendingParas, listImages)
-          emitImages(listImages)
+          const level = context && context.list !== 'none' ? Math.min(context.level + 1, 5) : 0
+          for (const item of block.items) {
+            const checkbox = item.checked === true ? '☑ ' : item.checked === false ? '☐ ' : ''
+            for (const [i, child] of item.blocks.entries()) {
+              addBlock(child, {
+                quoted: context?.quoted ?? false,
+                level,
+                list: block.ordered ? 'number' : 'bullet',
+                prefix: i === 0 ? checkbox : '',
+              })
+            }
+          }
           break
         }
         case 'quote': {
-          flushParas()
-          const quoteParas: PptxPara[] = []
-          const quoteImages: { src: string; alt: string }[] = []
           for (const inner of block.blocks) {
-            if (inner.t === 'para') {
-              const { runs, images } = runsFromInlines(inner.inlines)
-              quoteImages.push(...images)
-              if (plainText(runs)) quoteParas.push({ level: 0, list: 'none', runs })
-            } else if (inner.t === 'list') {
-              flattenList(inner.items, inner.ordered, 0, quoteParas, quoteImages)
-            }
+            addBlock(inner, { quoted: true, list: 'none', level: 0 })
           }
-          if (quoteParas.length > 0) blocks.push({ type: 'quote', paragraphs: quoteParas })
-          emitImages(quoteImages)
           break
         }
         case 'code': {
-          flushParas()
           if (block.text.trim()) blocks.push({ type: 'code', text: block.text })
           break
         }
         case 'table': {
-          flushParas()
           const tableImages: { src: string; alt: string }[] = []
           const rows = block.rows.map((row) =>
             row.map((cell) => {
@@ -271,11 +281,7 @@ export function buildPptxRequest(
         case 'tasks': {
           const lines = inputs.tasks.get(block.source) ?? []
           for (const task of lines) {
-            pendingParas.push({
-              level: 0,
-              list: 'none',
-              runs: [{ text: `${task.done ? '☑' : '☐'} ${task.title}` }],
-            })
+            addParagraph([{ text: `${task.done ? '☑' : '☐'} ${task.title}` }], context)
           }
           break
         }
@@ -284,15 +290,14 @@ export function buildPptxRequest(
       }
     }
 
-    for (const [i, b] of parsed.blocks.entries()) addBlock(b, i === 0)
-    flushParas()
+    for (const block of parsed.blocks) addBlock(block)
 
     const notes = entry.notes
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter(Boolean)
 
-    return { title: slideTitle, subtitle, blocks, notes }
+    return paginate({ title: slideTitle, subtitle, blocks, notes })
   })
 
   return {

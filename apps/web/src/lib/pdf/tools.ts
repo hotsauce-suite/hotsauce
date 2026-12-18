@@ -25,6 +25,7 @@ import {
   setTextRenderingMode,
   TextRenderingMode,
 } from 'pdf-lib'
+import { unicodeText } from './ocrFont'
 
 /** A PDF this tool can't open or change, with words to show the member. */
 export class PdfToolError extends Error {
@@ -457,18 +458,6 @@ export interface ReadText {
   confidence?: number
 }
 
-/** Helvetica's encoding (WinAnsi) can't hold every letter; others become a close one or "?". */
-export function winAnsi(text: string): string {
-  return text
-    .normalize('NFC')
-    .replace(/[‘’‚′]/g, "'")
-    .replace(/[“”„″]/g, '"')
-    .replace(/[–—−]/g, '-')
-    .replace(/…/g, '...')
-    .replace(/[\t\n\r ]/g, ' ')
-    .replace(/[^\x20-\x7E¡-ÿ]/g, '?')
-}
-
 function drawInvisible(page: PDFPage, font: PDFFont, words: ReadText[]): void {
   // The page's own drawing may leave its coordinates changed; fence it in so the words land
   // where they're meant to.
@@ -480,17 +469,25 @@ function drawInvisible(page: PDFPage, font: PDFFont, words: ReadText[]): void {
   const box = pageBox(page)
   const shown = shownSize(box)
   page.pushOperators(pushGraphicsState(), setTextRenderingMode(TextRenderingMode.Invisible))
-  for (const word of words) {
-    const text = winAnsi(word.text).trim()
+  const lines = words.map((word) => word.text.replace(/[\t\n\r]/g, ' ').trim())
+  const nonAscii = lines.filter((text) => /[^ -~]/.test(text))
+  const drawUnicode = nonAscii.length ? unicodeText(page, nonAscii, box.rotation) : null
+  for (const [i, word] of words.entries()) {
+    const text = lines[i]
     if (!text) continue
     const height = word.height * shown.height
     const width = word.width * shown.width
-    const unit = font.widthOfTextAtSize(text, 1)
-    if (unit <= 0 || height <= 0 || width <= 0) continue
-    // As wide as the word on the picture, so selecting it highlights the right place.
-    const size = Math.max(1, Math.min(width / unit, height * 1.5))
+    if (height <= 0 || width <= 0) continue
     // The baseline sits a little above the bottom of the box.
     const at = toPagePoint(box, word.x, word.y + word.height * 0.82)
+    if (drawUnicode && /[^ -~]/.test(text)) {
+      drawUnicode(text, at.x, at.y, width, height)
+      continue
+    }
+    const unit = font.widthOfTextAtSize(text, 1)
+    if (unit <= 0) continue
+    // As wide as the word on the picture, so selecting it highlights the right place.
+    const size = Math.max(1, Math.min(width / unit, height * 1.5))
     page.drawText(text, { x: at.x, y: at.y, size, font, rotate: degrees(box.rotation) })
   }
   page.pushOperators(popGraphicsState())

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A Doc downloaded as Word or PDF (docs/PLAN-doc-download.md R10). The page builds the file; the
+/// A Doc downloaded as Word, PDF or PowerPoint (docs/PLAN-doc-download.md R10). The page builds the file; the
 /// app only shows the Mac's save window and writes the bytes. Two ways in:
 /// - File → Export… (⌘⇧E): the app asks the open doc's page for its title
 ///   (`window.hotsauceDocExport`, apps/web/src/lib/download/download.ts), shows the save window
@@ -17,11 +17,16 @@ public enum DocExport {
     public enum Format: String, CaseIterable, Sendable {
         case word = "docx"
         case pdf
+        case powerPoint = "pptx"
+
+        /// The web page can post a finished deck, but File → Export only builds Word and PDF.
+        public static let pickerChoices: [Format] = [.word, .pdf]
 
         public var title: String {
             switch self {
             case .word: return "Word Document (.docx)"
             case .pdf: return "PDF"
+            case .powerPoint: return "PowerPoint Presentation (.pptx)"
             }
         }
 
@@ -30,7 +35,7 @@ public enum DocExport {
 
     /// The Format the save window starts on: the last one picked, Word the first time.
     public static func initialFormat(saved: String?) -> Format {
-        saved.flatMap(Format.init(rawValue:)) ?? .word
+        Format.pickerChoices.first { $0.rawValue == saved } ?? .word
     }
 
     /// `name` with its extension swapped for the format's (the page's title plus `.docx`/`.pdf`).
@@ -70,16 +75,19 @@ public enum DocExport {
               base64.count <= maxBytes / 3 * 4 + 4,
               let data = Data(base64Encoded: base64), !data.isEmpty
         else { return .failed("Couldn’t make the file. Try again in a moment.") }
-        let format = Format.allCases.first { name.lowercased().hasSuffix(".\($0.fileExtension)") } ?? .pdf
-        guard looksLike(data, format) else { return .failed("Couldn’t make the file. Try again in a moment.") }
+        guard let format = Format.allCases.first(where: { name.lowercased().hasSuffix(".\($0.fileExtension)") }),
+              looksLike(data, format)
+        else { return .failed("Couldn’t make the file. Try again in a moment.") }
         return .file(name: fileName(name, format: format), data: data)
     }
 
-    /// A Word file is a zip, a PDF starts with `%PDF`: the app writes nothing else to disk.
+    /// Office files are ZIPs. Only a deck contains the PowerPoint presentation part.
     static func looksLike(_ data: Data, _ format: Format) -> Bool {
         let head = [UInt8](data.prefix(4))
         switch format {
         case .word: return head == [0x50, 0x4B, 0x03, 0x04]
+        case .powerPoint:
+            return head == [0x50, 0x4B, 0x03, 0x04] && data.range(of: Data("ppt/presentation.xml".utf8)) != nil
         case .pdf: return head == [0x25, 0x50, 0x44, 0x46]
         }
     }
