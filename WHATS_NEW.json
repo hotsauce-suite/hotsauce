@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.125.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Send: share PDF decks outside your organization with per-recipient links, optional email and passcode gates, expiration dates, download controls, and page-by-page viewing time analytics."
+        },
+        {
+          "text": "Files: choose Share with tracking on any PDF to create a tracked deck in Send."
+        }
+      ]
+    },
+    {
       "version": "0.124.3",
       "date": "2026-12-18",
       "notes": [
