@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.127.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Dictate now supports personal and team voice snippets under **Dictate → Snippets** (**My snippets** and **Team snippets**): say a short trigger phrase to drop in a link, address, or multi-line template across web, Mac, and iPhone (personal snippets win on a clash)."
+        },
+        {
+          "text": "Voice snippets are cached on your Mac so spoken trigger phrases expand online, offline, and during live typing too.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.126.0",
       "date": "2026-12-18",
       "notes": [
