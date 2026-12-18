@@ -55,6 +55,10 @@ Open Dictate → Words, add names and terms to your list or the team’s, and ad
 
 Open Dictate → **Snippets** and add a spoken phrase (such as “my booking link”) and the full single- or multi-line text to paste into **My snippets** or **Team snippets**. Saying the phrase expands it everywhere you dictate, including offline on a Mac; your own snippets win on a clash.
 
+## Try a recent Mac dictation again
+
+Under Dictate → On this Mac → **Recent dictations**, click **Try again** on any entry to re-run it as **Clean up (Careful)**, **Write it out** (shaped for the app it came from), or **As spoken** without re-dictating. The entry updates in place so **Copy** and **Paste** use the new version right away, and **Switch back** returns to what was originally saved.
+
 ## What you can't do here
 
 Your Mac dictations stay on your Mac: you can’t rename, move or restore them, and Dictation history in the Mac app’s Settings clears them.

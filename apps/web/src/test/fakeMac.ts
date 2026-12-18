@@ -67,6 +67,20 @@ export class FakeMac implements MacSettingsBridge {
       ;(request.action === 'copy' ? this.copied : this.pasted).push(found.text)
       return { ok: true }
     }
+    if (request.type === 'updateDictation') {
+      const found = this.dictations?.find((d) => d.id === request.id)
+      if (!found || this.refuse.has('updateDictation')) return null
+      if (found.originalText && found.originalText === request.text) {
+        found.originalText = null
+        found.originalCleaned = null
+      } else if (!found.originalText && found.text !== request.text) {
+        found.originalText = found.text
+        found.originalCleaned = found.cleaned
+      }
+      found.text = request.text
+      found.cleaned = request.cleaned
+      return { ok: true }
+    }
     return request.type === 'hello' ? null : structuredClone(this.settings)
   }
 
@@ -122,6 +136,9 @@ export interface FakeDictation {
   id: string
   date: number
   text: string
+  raw?: string | null
+  originalText?: string | null
+  originalCleaned?: boolean | null
   app: string | null
   bundle: string | null
   cleaned: boolean
@@ -135,6 +152,7 @@ export function sampleDictations(now = Date.now()): FakeDictation[] {
       id: 'a1',
       date: now - 2 * 3_600_000,
       text: 'Shipping Dictate to the team today',
+      raw: 'uh shipping dictate to the team today',
       app: 'Slack',
       bundle: 'com.tinyspeck.slackmacgap',
       cleaned: true,

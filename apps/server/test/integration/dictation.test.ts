@@ -739,6 +739,22 @@ describe('"On this Mac only" (docs/PLAN-dictate-models.md, R7, R8)', () => {
       await json(await call('POST', '/api/dictation/clean', { token, json: { text } })),
     ).toMatchObject({ text, cleaned: false })
     expect(llm.calls).toHaveLength(1)
+    // Explicit "Try again as…" overrides cleanup=off and picks the careful model.
+    const forced = await json(
+      await call('POST', '/api/dictation/clean', {
+        as: ALICE,
+        json: { text, mode: 'clean', cleanup: 'careful', force: true, app_name: 'Slack' },
+      }),
+    )
+    expect(forced).toMatchObject({ cleaned: true, raw: text })
+    expect(llm.calls[1]?.model).toBe('claude-sonnet-5-5')
+    await json(
+      await call('POST', '/api/dictation/clean', {
+        as: ALICE,
+        json: { text, cleanup: 'off' },
+      }),
+      400,
+    )
     await json(
       await call('POST', '/api/dictation/clean', { token, json: { text: 'x'.repeat(40_001) } }),
       400,

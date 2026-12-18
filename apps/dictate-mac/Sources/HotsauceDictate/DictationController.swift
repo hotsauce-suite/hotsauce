@@ -1189,6 +1189,7 @@ final class DictationController {
                 overlay.showMessage("Copied remaining — press ⌘V")
                 onTest(.failed("Your remaining words were copied: click in the box, then press ⌘V"))
             }
+            let rawText = result.raw.trimmingCharacters(in: .whitespacesAndNewlines)
             let recordedText = Snippets.apply(WordFixes.apply(result.raw.isEmpty ? result.text : result.raw, WordFixes.cached()), Snippets.cached())
             history.add(DictationRecord(
                 date: Date(),
@@ -1198,7 +1199,8 @@ final class DictationController {
                 appBundle: request.appBundle,
                 audioMs: result.durationMs,
                 timings: timings,
-                onDevice: nil
+                onDevice: nil,
+                raw: rawText.isEmpty ? nil : rawText
             ))
             onHistoryChange()
             return
@@ -1245,6 +1247,7 @@ final class DictationController {
             }
         }
         // While the paste is fitted, so writing history never delays the text.
+        let rawText = result.raw.trimmingCharacters(in: .whitespacesAndNewlines)
         history.add(DictationRecord(
             date: Date(),
             text: text,
@@ -1253,7 +1256,8 @@ final class DictationController {
             appBundle: request.appBundle,
             audioMs: result.durationMs,
             timings: timings,
-            onDevice: onDevice ? true : nil
+            onDevice: onDevice ? true : nil,
+            raw: rawText.isEmpty ? nil : rawText
         ))
         onHistoryChange()
     }

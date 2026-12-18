@@ -25,6 +25,11 @@ export interface MacDictation {
   /** Milliseconds since 1970. */
   date: number
   text: string
+  /** Spoken transcript before cleanup/rewrite, present on new dictations (docs/PLAN-dictate-try-again.md). */
+  raw?: string | null
+  /** Original saved version before "Try again as…" replaced it in place. */
+  originalText?: string | null
+  originalCleaned?: boolean | null
   app: string | null
   bundle: string | null
   /** Whether the cleanup pass ran; false shows "as spoken". */
@@ -95,10 +100,21 @@ export function parseMacDictations(reply: unknown): MacDictations | null {
     if (!isObject(r) || !text(r.id) || !finite(r.date) || !text(r.text)) return null
     if (!textOrNull(r.app) || !textOrNull(r.bundle)) return null
     if (typeof r.cleaned !== 'boolean' || typeof r.onDevice !== 'boolean') return null
+    if (r.raw !== undefined && !textOrNull(r.raw)) return null
+    if (r.originalText !== undefined && !textOrNull(r.originalText)) return null
+    if (
+      r.originalCleaned !== undefined &&
+      r.originalCleaned !== null &&
+      typeof r.originalCleaned !== 'boolean'
+    )
+      return null
     list.push({
       id: r.id,
       date: r.date,
       text: r.text,
+      raw: r.raw ?? null,
+      originalText: r.originalText ?? null,
+      originalCleaned: r.originalCleaned ?? null,
       app: r.app,
       bundle: r.bundle,
       cleaned: r.cleaned,
@@ -161,6 +177,27 @@ export async function actOnDictation(
   if (!bridge) return false
   try {
     const reply = await bridge.postMessage({ type: 'dictation', id, action })
+    return isObject(reply) && reply.ok === true
+  } catch {
+    return false
+  }
+}
+
+/** Updates one dictation's text in place on this Mac ("Try again as…"); whether the Mac did. */
+export async function updateMacDictation(
+  id: string,
+  nextText: string,
+  cleaned: boolean,
+  bridge: MacSettingsBridge | null = macSettingsBridge(),
+): Promise<boolean> {
+  if (!bridge) return false
+  try {
+    const reply = await bridge.postMessage({
+      type: 'updateDictation',
+      id,
+      text: nextText,
+      cleaned,
+    })
     return isObject(reply) && reply.ok === true
   } catch {
     return false

@@ -145,6 +145,7 @@ export type MacSettingsRequest =
   | { type: 'helloDictations' }
   | { type: 'dictations'; range: 'week' | 'month' | 'all'; search: string }
   | { type: 'dictation'; id: string; action: 'copy' | 'paste' }
+  | { type: 'updateDictation'; id: string; text: string; cleaned: boolean }
 
 export interface MacSettingsBridge {
   postMessage(message: MacSettingsRequest): Promise<unknown> | undefined

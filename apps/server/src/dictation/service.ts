@@ -286,6 +286,10 @@ export const VOICE_TIMEOUT_MS = 12_000
 
 export interface CleanupContext {
   mode: DictationMode
+  /** Explicit per-request cleanup model override (docs/PLAN-dictate-try-again.md). */
+  cleanup?: 'fast' | 'careful' | undefined
+  /** Force cleanup/writer even when default cleanup is Off or short-utterance skip applies, without double-counting Year in Review words. */
+  force?: boolean | undefined
   language?: string | undefined
   appName?: string | undefined
   appBundle?: string | undefined
@@ -468,6 +472,8 @@ export class Dictation {
       asrMs: 0,
       bytes: 0,
       mode: req.mode,
+      cleanup: req.cleanup,
+      force: req.force,
       appName: req.appName,
       appBundle: req.appBundle,
       language: req.language,
@@ -476,9 +482,10 @@ export class Dictation {
     })
   }
 
-  /** Literal when the request asks for it or the member turned cleanup off (R3). */
-  #modeFor(principal: Principal, mode: DictationMode): DictationMode {
-    if (mode === 'literal' || this.store.cleanupChoice(principal.userId) === 'off') return 'literal'
+  /** Literal when the request asks for it or the member turned cleanup off (R3), unless forced. */
+  #modeFor(principal: Principal, mode: DictationMode, force = false): DictationMode {
+    if (mode === 'literal' || (!force && this.store.cleanupChoice(principal.userId) === 'off'))
+      return 'literal'
     return mode === 'voice' && this.#writer ? 'voice' : 'clean'
   }
 
@@ -631,7 +638,16 @@ export class Dictation {
     const llmStart = performance.now()
     let cleanup: { text: string; cleaned: boolean; skipped: boolean }
     let speculated = false
-    const mode = this.#modeFor(principal, heard.mode)
+    const force = Boolean(heard.force || heard.cleanup !== undefined)
+    if (heard.force && heard.mode !== 'literal') {
+      if (!this.#cleanupAvailable) {
+        throw new HotsauceError('not_configured', 'AI cleanup isn’t set up on this server.')
+      }
+      if (heard.mode === 'voice' && !this.#writer) {
+        throw new HotsauceError('not_configured', 'Write it out isn’t available on this server.')
+      }
+    }
+    const mode = this.#modeFor(principal, heard.mode, force)
     if (mode === 'literal' || raw === '') {
       cleanup = { text: raw, cleaned: false, skipped: true }
     } else if (mode === 'voice') {
@@ -657,12 +673,15 @@ export class Dictation {
       ms: { asr: heard.asrMs, llm: llmMs },
     }
     // Year in review's count of words (docs/PLAN-year-in-review.md R9); never the text.
-    try {
-      this.store.tally(principal.email, wordCount(result.text))
-    } catch (err) {
-      this.#log(
-        `dictation: couldn't count words: ${err instanceof Error ? err.message : String(err)}`,
-      )
+    // Re-running an existing dictation (force: true) doesn't double-count words.
+    if (!heard.force) {
+      try {
+        this.store.tally(principal.email, wordCount(result.text))
+      } catch (err) {
+        this.#log(
+          `dictation: couldn't count words: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
     }
     // Timings only: never the audio or the text.
     this.#log(
@@ -741,13 +760,14 @@ export class Dictation {
       { name: context.appName, bundle: context.appBundle },
       { chatNames: this.#chatNames },
     )
-    if (skipsCleanup(raw, context.language, context.source)) {
+    const force = Boolean(context.force || context.cleanup !== undefined)
+    if (!force && skipsCleanup(raw, context.language, context.source)) {
       // Deepgram has punctuated it already and there's nothing to fix: the model would only add
       // latency (it was most of the wait).
       return { text: tidyShort(raw, style, dictionary), cleaned: false, skipped: true }
     }
-    const model =
-      this.store.cleanupChoice(principal.userId) === 'careful' ? this.#carefulModel : this.#model
+    const choice = context.cleanup ?? this.store.cleanupChoice(principal.userId)
+    const model = choice === 'careful' ? this.#carefulModel : this.#model
     const cleaned = await cleanTranscript(this.#llm, model, {
       transcript: raw,
       style,
