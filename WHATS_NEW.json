@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.128.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Dictate → On this Mac → **Recent dictations** now has a **Try again** menu on every row (**Clean up (Careful)**, **Write it out**, **As spoken**, and **Switch back**) that updates the dictation in place so Copy and Paste immediately use the new version."
+        },
+        {
+          "text": "New dictations keep the raw spoken transcript locally alongside the final text (never audio) so **Try again** re-processes from what you actually said and updates history in place.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.127.0",
       "date": "2026-12-18",
       "notes": [
