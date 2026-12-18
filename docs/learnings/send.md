@@ -9,9 +9,11 @@ docs/PLAN-send.md), 2026-12-18.
   `docs/ui-guide/<app>.md` + `order.json` (then refresh `guide.generated.ts`), `docs/STATUS.md`,
   `docs/ARCHITECTURE.md`, `e2e/consistency.spec.ts`, the Mac Go menu in
   `apps/dictate-mac/Sources/DictateCore/Brand.swift` `railShortcuts` (checked by
-  `macRail.test.ts`), the Hotsauce 101 card in `site/public/apps.json`, the matching order in
-  `apps/web/src/guide/guideNames.ts`, and a loop + poster at `site/public/video/apps/<id>.{mp4,jpg}`
-  (checked by `appGuide.test.ts`). Run the whole web vitest project, not only the files you touched.
+  `macRail.test.ts`), the Hotsauce 101 card in `site/public/apps.json`, the matching card in
+  `site/public/index.html` (then run `node site/sync-apps.mjs`, checked by `site/apps.test.js`),
+  the matching order in `apps/web/src/guide/guideNames.ts`, and a loop + poster at
+  `site/public/video/apps/<id>.{mp4,jpg}` (checked by `appGuide.test.ts`). Run `pnpm test:unit`,
+  not only the files you touched.
 - **Touching `Brand.swift` ships a Mac build.** Any change under `apps/dictate-mac/` makes the
   release build and publish the Mac app too; that is expected for a new app in the Go menu.
 - **A quick loop without the full tour pipeline.** Start the mock web app
