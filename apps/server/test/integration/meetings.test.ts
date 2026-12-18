@@ -1016,6 +1016,7 @@ describe('the audio socket', () => {
     const routes: Array<[string, string, unknown?]> = [
       ['GET', `/api/meetings/sessions/${id}`],
       ['PUT', `/api/meetings/sessions/${id}/notes`, { text: 'mine now' }],
+      ['PUT', `/api/meetings/sessions/${id}/title`, { title: 'Mine now' }],
       ['POST', `/api/meetings/sessions/${id}/pause`],
       ['POST', `/api/meetings/sessions/${id}/resume`],
       ['POST', `/api/meetings/sessions/${id}/stop`, {}],
@@ -1029,6 +1030,25 @@ describe('the audio socket', () => {
     expect(await api('GET', `/api/meetings/sessions/${id}`)).toMatchObject({
       rawNotes: '',
       state: 'recording',
+      title: 'Acme sync',
+    })
+  })
+
+  it('renames a meeting while it records, and the saved note carries the new title', async () => {
+    const session = await createSession({ calendarEventId: undefined, title: 'Meeting' })
+    const renamed = await api('PUT', `/api/meetings/sessions/${session.id}/title`, {
+      json: { title: 'Acme renewal' },
+    })
+    expect(renamed.title).toBe('Acme renewal')
+    await api('PUT', `/api/meetings/sessions/${session.id}/title`, {
+      json: { title: ' ' },
+      status: 400,
+    })
+    const saved = await api('POST', `/api/meetings/sessions/${session.id}/stop`, { json: {} })
+    expect(saved.path).toMatch(/-acme-renewal\.md$/)
+    await api('PUT', `/api/meetings/sessions/${session.id}/title`, {
+      json: { title: 'Later' },
+      status: 409,
     })
   })
 })

@@ -59,7 +59,7 @@ export interface LiveMeetingOptions {
 export const CALL_END_MS = 30_000
 
 export class LiveMeeting {
-  readonly session: MeetingSession
+  session: MeetingSession
   readonly socket: MeetingSocket
   private readonly ring: AudioRing
   private capture: Capture | null = null
@@ -93,6 +93,8 @@ export class LiveMeeting {
   /** The member's Keep audio choice; undefined until they make one (the server's default). */
   keepAudio: boolean | undefined
   private keepAudioSending = false
+  /** Renamed on this page: Stop sends the title, in case the rename didn't reach the server. */
+  private renamed = false
   /** Sees every chunk of PCM as it's sent (the voice notes page draws its sound wave from it). */
   onAudio: ((track: Track, pcm: Uint8Array) => void) | null = null
   /** The live page's own Stop (it opens the note); without the page, the controller stops. */
@@ -359,6 +361,32 @@ export class LiveMeeting {
   }
 
   /**
+   * Renames the meeting: the tab, the window and the live page show it at once, and the server
+   * saves the note under it. Stop sends the title too, so a rename that never got through still
+   * lands. A refusal (blank, too long, already stopped) puts the old title back and says why.
+   */
+  async rename(title: string): Promise<void> {
+    const next = title.replace(/\s+/g, ' ').trim()
+    const before = this.session.title
+    if (!next || next === before || this.stopping || this.disposed) return
+    this.session = { ...this.session, title: next }
+    this.renamed = true
+    this.patch({ title: next })
+    try {
+      await meetingsApi.setTitle(this.session.id, next)
+    } catch (err) {
+      const status = err instanceof HotsauceApiError ? err.status : 0
+      // No answer: keep the new title; Stop carries it. Stopped meanwhile (409, or this page's
+      // Stop already under way): Stop sent the new title, so keep it for a retried Stop too.
+      if (status === 0 || status >= 500 || status === 409 || this.stopping) return
+      if (this.session.title === next) {
+        this.session = { ...this.session, title: before }
+        this.patch({ title: before, error: err instanceof Error ? err.message : null })
+      }
+    }
+  }
+
+  /**
    * Releases the microphone and tab capture immediately so hardware is never held while waiting on
    * the network, then flushes notes and already-captured audio to the server and commits the
    * meeting. On failure the socket and ring stay intact so Stop can be retried without losing
@@ -390,6 +418,7 @@ export class LiveMeeting {
       result = await meetingsApi.stop(this.session.id, {
         ...(keepAudio === undefined ? {} : { keepAudio }),
         notes: text,
+        ...(this.renamed ? { title: this.session.title } : {}),
       })
     } catch (err) {
       this.stopping = false

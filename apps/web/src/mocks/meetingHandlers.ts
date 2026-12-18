@@ -427,6 +427,21 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
       return HttpResponse.json(meetings.view(found.session))
     }),
 
+    http.put('/api/meetings/sessions/:id/title', async ({ request, params }) => {
+      const found = await owned(request, params.id)
+      if (found instanceof Response) return found
+      if (found.session.state === 'stopped' || found.session.state === 'saved') {
+        return error(409, 'conflict', 'This meeting has been stopped')
+      }
+      const { title } = (await request.json()) as { title: string }
+      const next = title.replace(/\s+/g, ' ').trim()
+      if (!next) return error(400, 'bad_request', 'A meeting needs a title')
+      if (next.length > 200)
+        return error(400, 'bad_request', 'Keep the title to 200 characters or fewer')
+      found.session.title = next
+      return HttpResponse.json(meetings.view(found.session))
+    }),
+
     http.post('/api/meetings/sessions/:id/pause', async ({ request, params }) => {
       const found = await owned(request, params.id)
       if (found instanceof Response) return found
@@ -445,8 +460,10 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
       const found = await owned(request, params.id)
       if (found instanceof Response) return found
       if (found.session.state === 'saved') return error(409, 'conflict', 'Already stopped')
-      const body = (await request.json().catch(() => ({}))) as { notes?: unknown }
+      const body = (await request.json().catch(() => ({}))) as { notes?: unknown; title?: unknown }
       if (typeof body.notes === 'string') found.session.rawNotes = body.notes
+      const title = typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim() : ''
+      if (title && title.length <= 200) found.session.title = title
       // Like the server: `stopped` goes out before the files are written, and stays if they fail.
       if (found.session.state !== 'stopped') setState(found.session, 'stopped')
       if (meetings.failStop) {
