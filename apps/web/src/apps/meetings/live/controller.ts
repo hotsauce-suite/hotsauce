@@ -95,6 +95,7 @@ export class LiveMeeting {
   private keepAudioSending = false
   /** Renamed on this page: Stop sends the title, in case the rename didn't reach the server. */
   private renamed = false
+  private titleQueue: Promise<void> = Promise.resolve()
   /** Sees every chunk of PCM as it's sent (the voice notes page draws its sound wave from it). */
   onAudio: ((track: Track, pcm: Uint8Array) => void) | null = null
   /** The live page's own Stop (it opens the note); without the page, the controller stops. */
@@ -372,6 +373,15 @@ export class LiveMeeting {
     this.session = { ...this.session, title: next }
     this.renamed = true
     this.patch({ title: next })
+    // One rename request at a time, so an older one can't reach the server after a newer one.
+    const turn = this.titleQueue.then(() => this.sendTitle(next, before))
+    this.titleQueue = turn
+    await turn
+  }
+
+  private async sendTitle(next: string, before: string): Promise<void> {
+    // Renamed again while this one waited: only the latest name needs sending.
+    if (this.session.title !== next || this.stopping || this.disposed) return
     try {
       await meetingsApi.setTitle(this.session.id, next)
     } catch (err) {
