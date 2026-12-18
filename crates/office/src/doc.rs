@@ -175,33 +175,36 @@ pub fn read_rtf(bytes: &[u8]) -> Result<DocOut, OfficeError> {
                 }
             }
             craft_rtf::Block::Table(t) => {
-                let mut rows = Vec::new();
-                let mut padding_left = craft_flow::MAX_TABLE_CELLS;
-                for row in &t.rows {
-                    let mut cells = Vec::new();
-                    for cell in row {
-                        let mut runs = Vec::new();
-                        if !cell.covered {
-                            for (bi, cb) in cell.blocks.iter().enumerate() {
-                                if bi > 0 && !runs.is_empty() {
-                                    runs.push(DocRun { text: " ".into(), ..Default::default() });
+                let rows: Vec<Vec<Vec<DocRun>>> = t
+                    .rows
+                    .iter()
+                    .map(|row| {
+                        row.iter()
+                            .map(|cell| {
+                                let mut runs = Vec::new();
+                                for (pi, p) in cell.paras.iter().enumerate() {
+                                    if pi > 0 && !runs.is_empty() {
+                                        runs.push(DocRun { text: " ".into(), ..Default::default() });
+                                    }
+                                    for r in &p.runs {
+                                        let cleaned = clean_rtf_text(&r.text, true);
+                                        if !cleaned.is_empty() {
+                                            runs.push(DocRun {
+                                                text: cleaned,
+                                                bold: r.fmt.bold,
+                                                italic: r.fmt.italic,
+                                                strike: r.fmt.strike,
+                                                code: false,
+                                                link: None,
+                                            });
+                                        }
+                                    }
                                 }
-                                if let FBlock::Para(cp) = cb {
-                                    collect_inlines(&cp.inlines, &mut runs, None, &mut out.media);
-                                }
-                            }
-                        }
-                        cells.push(runs);
-                        // Flow represents horizontal merges by colspan, vertical ones by covered
-                        // cells. Match its grid width clamp and bound expansion for hostile spans.
-                        let extra = (cell.colspan.clamp(1, 63) as usize - 1).min(padding_left);
-                        cells.resize_with(cells.len() + extra, Vec::new);
-                        padding_left -= extra;
-                    }
-                    if !cells.is_empty() {
-                        rows.push(cells);
-                    }
-                }
+                                runs
+                            })
+                            .collect()
+                    })
+                    .collect();
                 if !rows.is_empty() {
                     out.blocks.push(DocBlock::Table { rows });
                 }
@@ -241,32 +244,33 @@ fn flow_to_out(flow: &Flow, include_media: bool) -> DocOut {
             }
             FBlock::Table(t) => {
                 flush_code(&mut code_lines, &mut out.blocks);
-                let rows: Vec<Vec<Vec<DocRun>>> = t
-                    .rows
-                    .iter()
-                    .map(|row| {
-                        row.iter()
-                            .map(|cell| {
-                                // Markdown cannot span cells. Keep the slot beneath a merge so
-                                // subsequent values still line up with their column headings.
-                                if cell.covered {
-                                    return Vec::new();
+                let mut rows = Vec::new();
+                let mut padding_left = craft_flow::MAX_TABLE_CELLS;
+                for row in &t.rows {
+                    let mut cells = Vec::new();
+                    for cell in row {
+                        let mut runs = Vec::new();
+                        if !cell.covered {
+                            for (bi, cb) in cell.blocks.iter().enumerate() {
+                                if bi > 0 && !runs.is_empty() {
+                                    runs.push(DocRun { text: " ".into(), ..Default::default() });
                                 }
-                                let mut runs = Vec::new();
-                                for (bi, cb) in cell.blocks.iter().enumerate() {
-                                    if bi > 0 && !runs.is_empty() {
-                                        runs.push(DocRun { text: " ".into(), ..Default::default() });
-                                    }
-                                    if let FBlock::Para(cp) = cb {
-                                        collect_inlines(&cp.inlines, &mut runs, None, &mut out.media);
-                                    }
+                                if let FBlock::Para(cp) = cb {
+                                    collect_inlines(&cp.inlines, &mut runs, None, &mut out.media);
                                 }
-                                runs
-                            })
-                            .collect()
-                    })
-                    .filter(|row: &Vec<Vec<DocRun>>| !row.is_empty())
-                    .collect();
+                            }
+                        }
+                        cells.push(runs);
+                        // Flow represents horizontal merges by colspan, vertical ones by covered
+                        // cells. Match its grid width clamp and bound expansion for hostile spans.
+                        let extra = (cell.colspan.clamp(1, 63) as usize - 1).min(padding_left);
+                        cells.resize_with(cells.len() + extra, Vec::new);
+                        padding_left -= extra;
+                    }
+                    if !cells.is_empty() {
+                        rows.push(cells);
+                    }
+                }
                 if !rows.is_empty() {
                     out.blocks.push(DocBlock::Table { rows });
                 }
