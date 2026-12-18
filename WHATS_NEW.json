@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.126.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Meetings: mute just your own microphone during a live Mac or Meet-tab call (⌥⌘M) so side conversations stay off the transcript while everyone else keeps recording."
+        }
+      ]
+    },
+    {
       "version": "0.125.0",
       "date": "2026-12-18",
       "notes": [
