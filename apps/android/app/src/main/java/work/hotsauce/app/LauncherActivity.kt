@@ -26,13 +26,23 @@ class LauncherActivity : Activity() {
             return
         }
         val connected = TokenVault(this).token != null
+        val requestedAction = intent?.getStringExtra(EXTRA_ACTION)
+        if (connected && requestedAction == "voice-note") {
+            startActivity(
+                Intent(this, work.hotsauce.app.recording.RecorderActivity::class.java)
+                    .putExtra(work.hotsauce.app.recording.RecorderActivity.EXTRA_MODE, "voice-note")
+                    .putExtra(work.hotsauce.app.recording.RecorderActivity.EXTRA_AUTO_START, true),
+            )
+            finish()
+            return
+        }
         val askToConnect = !connected && (intent?.getBooleanExtra(EXTRA_CONNECT, false) == true || !store.offeredConnect)
         val path = if (askToConnect) {
             store.offeredConnect = true
             "/phone/connect?state=${store.nonce.start()}"
         } else {
-            QuickActions.pathFor(intent?.getStringExtra(EXTRA_ACTION))
-                ?: intent?.getStringExtra(EXTRA_PATH)?.takeIf { SAFE_PATH.matches(it) } ?: "/"
+            QuickActions.pathFor(requestedAction)
+                ?: intent?.getStringExtra(EXTRA_PATH)?.takeIf(::isSafePath) ?: "/"
         }
         if (connected) RefreshWorker.now(this)
         launcher = TwaLauncher(this).also { it.launch(Uri.parse(origin + path)) }
@@ -58,6 +68,13 @@ class LauncherActivity : Activity() {
         const val EXTRA_ACTION = "action"
         /** Ask to connect the widgets even if the app asked before. */
         const val EXTRA_CONNECT = "connect"
-        private val SAFE_PATH = Regex("^/[A-Za-z0-9/_-]*$")
+        private val SAFE_PATH = Regex("^/(?:[A-Za-z0-9/_.-]|%[0-9A-Fa-f]{2})*$")
+        private val BLOCKED_ENCODED = Regex("%(?:2e|2f|5c)", RegexOption.IGNORE_CASE)
+
+        internal fun isSafePath(path: String): Boolean =
+            SAFE_PATH.matches(path) &&
+                !path.contains("..") &&
+                !path.contains("//") &&
+                !BLOCKED_ENCODED.containsMatchIn(path)
     }
 }

@@ -19,6 +19,7 @@ final class Account {
         return WorkspaceClient(server: server, key: workspaceKey)
     }
     var newTask = false
+    var voiceNote = false
     var hasServer: Bool { server != nil && (key != nil || todayKey != nil || workspaceKey != nil) }
     enum Tab { case today, meetings, tasks, notes, dictate }
     var tab = Tab.today
@@ -59,6 +60,7 @@ final class Account {
         workspaceKey = nil
         tab = .today
         newTask = false
+        voiceNote = false
         _ = try? await api?.write(["tokens","iphone","self"], method: "DELETE")
     }
 
@@ -105,9 +107,9 @@ enum Keychain {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: workspace ? "workspace-key" : today ? "today-key" : account,
-            // Readable once the phone has been unlocked after a restart, so dictating works with
-            // the app in the background.
-            kSecAttrAccessible as String: workspace ? kSecAttrAccessibleWhenUnlockedThisDeviceOnly : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            // Readable once the phone has been unlocked after a restart, so dictating and
+            // screen-off background recording keep working while the phone is locked.
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
             kSecValueData as String: Data(value.utf8),
         ]
         return SecItemAdd(query as CFDictionary, nil) == errSecSuccess

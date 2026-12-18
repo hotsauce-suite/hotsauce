@@ -400,7 +400,7 @@ function StartForm() {
               testId="capture-mic-only"
               icon="mic"
               title="Mic only"
-              body="In person, or a call on speaker. On a phone, keep the screen on while you record."
+              body={`In person, or a call on speaker. On a phone, lock-screen controls stay active; for screen-off pocket recording, use the ${product()} phone app.`}
               selected={mode === 'mic-only'}
               disabled={state.step === 'starting'}
               onClick={() => void choose('mic-only')}

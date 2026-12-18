@@ -25,6 +25,7 @@ struct MeetingHistory: View {
     @State private var calendarProblem: String?
     @State private var loading = true
     @State private var showRecording = false
+    @State private var showVoiceNote = false
 
     var body: some View {
         List {
@@ -72,10 +73,14 @@ struct MeetingHistory: View {
         .navigationTitle("Meetings").searchable(text: $query)
         .toolbar {
             if person == nil {
-                Button { showRecording = true } label: { Label("Record meeting", systemImage: "mic.circle") }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button { showVoiceNote = true } label: { Label("Voice note", systemImage: "waveform") }
+                    Button { showRecording = true } label: { Label("Record meeting", systemImage: "mic.circle") }
+                }
             }
         }
-        .sheet(isPresented: $showRecording, onDismiss: { Task { await load() } }) { CaptureView(api: api, event: nil) }
+        .sheet(isPresented: $showRecording, onDismiss: { Task { await load() } }) { CaptureView(api: api, mode: .meeting(nil)) }
+        .sheet(isPresented: $showVoiceNote, onDismiss: { Task { await load() } }) { CaptureView(api: api, mode: .voiceNote) }
         .task { await load() }.refreshable { await load() }
     }
 

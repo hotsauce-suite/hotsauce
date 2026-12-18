@@ -149,11 +149,12 @@ export default function PhoneConnectRoute() {
           </>
         ) : email ? (
           <>
-            Let this phone’s widgets show your next meeting, today’s tasks and the weather for{' '}
+            Let this phone’s widgets show your next meeting, today’s tasks and the weather, and
+            record voice notes and in-person meetings with the screen off for{' '}
             <span className="font-medium text-ink">{email}</span>.
           </>
         ) : (
-          'Let this phone’s widgets show your next meeting, today’s tasks and the weather.'
+          'Let this phone’s widgets show your next meeting, today’s tasks and the weather, and record voice notes and in-person meetings with the screen off.'
         )}
       </p>
       <button
@@ -182,7 +183,7 @@ export default function PhoneConnectRoute() {
             ? 'Disconnect Today any time from the iPhone app.'
             : ios
               ? `It can only dictate. You can disconnect it any time from the app or Settings → ${product()} Apps.`
-              : 'The widgets can only read this summary. You can disconnect the phone any time from the app.'}
+              : 'The phone can only show widgets, tick tasks, and record voice notes or meetings — never read your docs or notes. You can disconnect it any time from the app.'}
       </p>
     </DesktopPage>
   )
