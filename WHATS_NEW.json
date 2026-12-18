@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.129.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Dictate: assign an optional second key in Settings → Dictate to hold or double-tap for a one-off Write it out dictation without changing your default mode."
+        },
+        {
+          "text": "Switching Dictate's mode from the menu bar or clicking the mode badge on the floating pill now applies to that dictation only and automatically reverts to your default mode afterward.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.128.0",
       "date": "2026-12-18",
       "notes": [
