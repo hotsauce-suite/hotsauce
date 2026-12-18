@@ -1578,6 +1578,159 @@ describe('action items', () => {
     expect(after).toContain('- [x] first\n- [x] second\n')
     expect(await api('GET', '/api/spaces/alice/conflicts')).toEqual([])
   })
+
+  it('continues recording on a finished meeting, auto-enhancing when unedited and asking on manual edits', async () => {
+    const first = await createSession({ title: 'Drop test', calendarEventId: undefined })
+    const sock1 = await MeetingSocket.connect(first.id)
+    sock1.sendAudio(2, ['me'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${first.id}`)).segments).toHaveLength(2),
+    )
+    const saved = await api('POST', `/api/meetings/sessions/${first.id}/stop`, {
+      json: { notes: 'First note' },
+    })
+    await services.meetings.sessions.settled()
+    await sock1.close()
+
+    // Another member cannot continue a note in Alice's personal space.
+    await api('POST', '/api/meetings/sessions', {
+      as: BOB,
+      json: { resume: { space: 'alice', path: saved.path }, tz: 'UTC' },
+      status: 403,
+    })
+
+    // First enhance on the unedited note.
+    respond = scriptedResponse
+    await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: saved.path, template: 'general' },
+    })
+
+    // Continue recording on the already-enhanced (unedited) note.
+    const second = await api('POST', '/api/meetings/sessions', {
+      json: { resume: { space: 'alice', path: saved.path }, tz: 'UTC' },
+    })
+    expect(second.resuming).toEqual({ space: 'alice', path: saved.path })
+    const sock2 = await MeetingSocket.connect(second.id)
+    sock2.sendAudio(2, ['me'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${second.id}`)).segments).toHaveLength(2),
+    )
+    const saved2 = await api('POST', `/api/meetings/sessions/${second.id}/stop`, {
+      json: { notes: 'Second note' },
+    })
+    await sock2.close()
+    expect(saved2).toEqual(saved)
+    expect(await lastMessage('alice')).toBe('meetings: continue "Drop test"')
+    expect(await readRemote('alice', saved.transcriptPath)).toContain('--- Resumed ---')
+
+    // Because the note body was untouched, Enhance without force succeeds automatically.
+    await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: saved.path, template: 'general' },
+    })
+    expect(llm.calls.at(-1)?.messages.at(-1)?.content).toContain('Second note')
+
+    // Now manually edit the note body, then continue recording again: Enhance without force returns 409.
+    const file = await api('GET', `/api/spaces/alice/file?path=${encodeURIComponent(saved.path)}`)
+    await api('PUT', '/api/spaces/alice/file', {
+      json: {
+        path: saved.path,
+        content: `${file.content}\nMy manual summary edit.\n`,
+        baseBlobOid: file.blobOid,
+      },
+    })
+    const third = await api('POST', '/api/meetings/sessions', {
+      json: { resume: { space: 'alice', path: saved.path }, tz: 'UTC' },
+    })
+    const sock3 = await MeetingSocket.connect(third.id)
+    sock3.sendAudio(1, ['me'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${third.id}`)).segments).toHaveLength(1),
+    )
+    await api('POST', `/api/meetings/sessions/${third.id}/stop`, { json: {} })
+    await sock3.close()
+
+    await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: saved.path, template: 'general' },
+      status: 409,
+    })
+
+    // Speaker naming preserves --- Resumed --- dividers intact.
+    const rawTranscript = await readRemote('alice', saved.transcriptPath)
+    expect(rawTranscript).toContain('--- Resumed ---')
+  })
+
+  it('allows auto-enhance after continuing a never-enhanced note and refuses with 409 if manually edited', async () => {
+    const first = await createSession({ title: 'Never enhanced', calendarEventId: undefined })
+    const sock1 = await MeetingSocket.connect(first.id)
+    sock1.sendAudio(1, ['them'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${first.id}`)).segments).toHaveLength(1),
+    )
+    const saved = await api('POST', `/api/meetings/sessions/${first.id}/stop`, { json: {} })
+    await services.meetings.sessions.settled()
+    await sock1.close()
+
+    // Continue before the note was ever enhanced.
+    const second = await api('POST', '/api/meetings/sessions', {
+      json: { resume: { space: 'alice', path: saved.path }, tz: 'UTC' },
+    })
+    const sock2 = await MeetingSocket.connect(second.id)
+    sock2.sendAudio(1, ['them'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${second.id}`)).segments).toHaveLength(1),
+    )
+    await api('POST', `/api/meetings/sessions/${second.id}/stop`, { json: {} })
+    await sock2.close()
+
+    // Speaker rename keeps the --- Resumed --- divider in place.
+    await api('POST', '/api/meetings/speakers', {
+      json: { space: 'alice', path: saved.path, names: { Them: 'Dana Lee' } },
+    })
+    const renamedTranscript = await readRemote('alice', saved.transcriptPath)
+    expect(renamedTranscript).toContain('--- Resumed ---')
+    expect(renamedTranscript).toContain('**Dana Lee:**')
+
+    // Never-enhanced note with only meetings: continue commits still auto-enhances without force.
+    respond = scriptedResponse
+    await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: saved.path, template: 'general' },
+    })
+
+    // A never-enhanced note that WAS manually edited before continuing refuses without force (409).
+    const edited = await createSession({
+      title: 'Edited before enhance',
+      calendarEventId: undefined,
+    })
+    const savedEdited = await api('POST', `/api/meetings/sessions/${edited.id}/stop`, { json: {} })
+    await services.meetings.sessions.settled()
+    const file = await api(
+      'GET',
+      `/api/spaces/alice/file?path=${encodeURIComponent(savedEdited.path)}`,
+    )
+    await api('PUT', '/api/spaces/alice/file', {
+      json: {
+        path: savedEdited.path,
+        content: `${file.content}\nHand-typed edit before any enhance.\n`,
+        baseBlobOid: file.blobOid,
+      },
+    })
+    const contEdited = await api('POST', '/api/meetings/sessions', {
+      json: { resume: { space: 'alice', path: savedEdited.path }, tz: 'UTC' },
+    })
+    const sockE = await MeetingSocket.connect(contEdited.id)
+    sockE.sendAudio(1, ['me'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${contEdited.id}`)).segments).toHaveLength(
+        1,
+      ),
+    )
+    await api('POST', `/api/meetings/sessions/${contEdited.id}/stop`, { json: {} })
+    await sockE.close()
+    await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: savedEdited.path, template: 'general' },
+      status: 409,
+    })
+  })
 })
 
 describe('configuration', () => {

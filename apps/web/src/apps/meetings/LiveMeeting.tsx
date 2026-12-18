@@ -237,8 +237,10 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   const [stopping, setStopping] = useState(false)
   const [stopError, setStopError] = useState<string | null>(null)
   // null until the server says whether audio can be kept; then the member's choice.
+  const isResuming = Boolean(meeting.session.resuming)
   const [keepAudio, setKeepAudio] = useState<boolean | null>(null)
   useEffect(() => {
+    if (isResuming) return
     let live = true
     meetingsApi.settings().then(
       ({ keepAudio }) =>
@@ -248,7 +250,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
     return () => {
       live = false
     }
-  }, [meeting])
+  }, [meeting, isResuming])
   const chooseKeepAudio = (keep: boolean) => {
     setKeepAudio(keep)
     meeting.setKeepAudio(keep)
@@ -268,7 +270,10 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
     setStopError(null)
     try {
       const saved = await meeting.stop(keepAudio === null ? {} : { keepAudio })
-      navigate(meetingUrl(saved.space, saved.path), { replace: true, state: { enhance: true } })
+      navigate(meetingUrl(saved.space, saved.path), {
+        replace: true,
+        state: saved.unchanged ? null : { enhance: true },
+      })
     } catch (err) {
       setStopError(err instanceof Error ? err.message : 'The meeting didn’t stop. Try again.')
       setStopping(false)
@@ -326,7 +331,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
         <RecordingIndicator live={live} variant="inline" />
         <MeetingTitle
           title={live.title}
-          editable={!stopping && !ended}
+          editable={!stopping && !ended && !isResuming}
           onRename={(title) => void meeting.rename(title)}
         />
         {live.link === 'reconnecting' ? (

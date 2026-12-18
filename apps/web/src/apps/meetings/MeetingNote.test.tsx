@@ -406,4 +406,26 @@ describe('Meeting note page', () => {
     const meetings = new Set(citations.map((c) => c.getAttribute('href')?.split('#')[0]))
     expect(meetings.size).toBeGreaterThan(1)
   })
+
+  it('Continue recording navigates to StartMeeting in resume mode and renders Resumed dividers', async () => {
+    const path = await acmeKickoff()
+    const transcriptPath = path.replace(/\.md$/, '.transcript.md')
+    const space = mockApi().repo.space('ada')
+    const prev = space.files.get(transcriptPath) ?? ''
+    space.files.set(
+      transcriptPath,
+      `${prev.replace(/\n+$/, '')}\n\n--- Resumed ---\n\n[00:15:00] **Me:** Back on the line!\n`,
+    )
+
+    const { router } = renderApp(`/meetings/ada/${path}`)
+    expect(await screen.findByTestId('transcript-resumed')).toHaveTextContent('Resumed')
+    expect(screen.getByText('Back on the line!')).toBeInTheDocument()
+
+    const continueBtn = await screen.findByTestId('continue-recording')
+    await userEvent.click(continueBtn)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/meetings/start'))
+    expect(await screen.findByTestId('resume-meeting-title')).toHaveTextContent('Acme kickoff')
+    expect(screen.queryByTestId('start-template')).not.toBeInTheDocument()
+  })
 })

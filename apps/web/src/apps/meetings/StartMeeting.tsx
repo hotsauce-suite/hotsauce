@@ -7,6 +7,7 @@ import type { CalendarEvent, Track } from '../../api/types'
 import { product } from '../../brand/product'
 import { Icon, type IconName } from '../../components/Icon'
 import { isMyEmail } from '../../lib/myEmails'
+import { meetingUrl } from '../../lib/paths'
 import { useSession } from '../../state/session'
 import {
   audioArrived,
@@ -111,10 +112,12 @@ export default function StartMeeting() {
   const [liveAtOpen] = useState(getLive)
   const live = useLive()
   const { search } = useLocation()
+  const searchParams = new URLSearchParams(search)
+  const isResumeRequest = Boolean(searchParams.get('resumeSpace') && searchParams.get('resumePath'))
   if (live && live.id === liveAtOpen?.id) {
     return (
       <>
-        <MeetingsPageHeader title="New meeting" />
+        <MeetingsPageHeader title={isResumeRequest ? 'Continue recording' : 'New meeting'} />
         <div className="mx-auto w-full max-w-xl px-4 py-12">
           <h2 className="font-display text-2xl font-semibold">A meeting is being recorded</h2>
           <p className="mt-2 text-ink-soft">
@@ -135,7 +138,12 @@ function StartForm() {
   const navigate = useNavigate()
   const session = useSession()
   const [params] = useSearchParams()
-  const eventId = params.get('event')
+  const resumeSpace = params.get('resumeSpace')
+  const resumePath = params.get('resumePath')
+  const resumeTitle = params.get('title')?.trim() || ''
+  const isResuming = Boolean(resumeSpace && resumePath)
+  const backTo = resumeSpace && resumePath ? meetingUrl(resumeSpace, resumePath) : '/meetings'
+  const eventId = isResuming ? null : params.get('event')
   // Opened by the extension's "Take notes" on a Meet call.
   const viaExtension = params.get('via') === 'extension'
   const meet = params.get('meet')
@@ -144,13 +152,15 @@ function StartForm() {
   // Opened by the Mac app's "Take notes for <meeting>?" calendar reminder.
   const viaMacReminder = params.get('via') === 'mac-reminder'
   // Either Mac notice: the member already said "take notes", so listen and start at once.
-  const fromMacNotice = Boolean(callApp) || viaMacReminder
-  const { event, settled: eventSettled } = useCalendarEvent(eventId, meet)
+  const fromMacNotice = !isResuming && (Boolean(callApp) || viaMacReminder)
+  const { event, settled: eventSettled } = useCalendarEvent(eventId, isResuming ? null : meet)
   // The Meet call this meeting is for, so the extension hands over that tab and no other.
   const call = meet ?? meetCallCode(event?.meetLink)
   const extension = useExtensionVersion()
   const templates = useTemplates()
-  const [title, setTitle] = useState(() => (callApp ? `${callApp} call` : ''))
+  const [title, setTitle] = useState(() =>
+    isResuming ? resumeTitle : callApp ? `${callApp} call` : '',
+  )
   const [placeholder] = useState(() => defaultMeetingTitle())
   const [template, setTemplate] = useState('general')
   const [state, dispatch] = useReducer(startReducer, INITIAL_START)
@@ -161,8 +171,8 @@ function StartForm() {
   const titleTouched = useRef(false)
 
   useEffect(() => {
-    document.title = `New meeting · ${product()} Meetings`
-  }, [])
+    document.title = `${isResuming ? 'Continue recording' : 'New meeting'} · ${product()} Meetings`
+  }, [isResuming])
 
   // A calendar event names the meeting, unless the person already typed a title.
   useEffect(() => {
@@ -270,13 +280,21 @@ function StartForm() {
     starting.current = true
     dispatch({ type: 'start' })
     try {
-      const created = await meetingsApi.createSession({
-        title: title.trim() || event?.title || placeholder,
-        template,
-        ...(event ? { calendarEventId: event.id } : {}),
-        ...(call ? { meetCode: call } : {}),
-        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      })
+      const created = await meetingsApi.createSession(
+        resumeSpace && resumePath
+          ? {
+              resume: { space: resumeSpace, path: resumePath },
+              ...(call ? { meetCode: call } : {}),
+              tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            }
+          : {
+              title: title.trim() || event?.title || placeholder,
+              template,
+              ...(event ? { calendarEventId: event.id } : {}),
+              ...(call ? { meetCode: call } : {}),
+              tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            },
+      )
       // The capture now belongs to the live meeting; leaving this page must not stop it.
       handedOff.current = true
       const meeting = beginLive(created)
@@ -323,8 +341,8 @@ function StartForm() {
   return (
     <>
       <MeetingsPageHeader
-        title={event ? 'Take notes' : 'New meeting'}
-        back={{ to: '/meetings', label: 'Meetings' }}
+        title={isResuming ? 'Continue recording' : event ? 'Take notes' : 'New meeting'}
+        back={{ to: backTo, label: isResuming ? 'Back to note' : 'Meetings' }}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-2xl px-4 pt-6 pb-32 md:px-6 md:pt-10">
@@ -339,26 +357,42 @@ function StartForm() {
                 : null}
             </p>
           ) : null}
-          <input
-            data-testid="start-title"
-            aria-label="Title"
-            value={title}
-            placeholder={placeholder}
-            onChange={(e) => {
-              titleTouched.current = true
-              setTitle(e.target.value)
-            }}
-            className="w-full border-0 bg-transparent p-0 font-display text-[2rem] leading-tight font-semibold tracking-tight text-ink placeholder:text-ink-faint focus-visible:shadow-none md:text-[2.4rem]"
-          />
-          <div className="mt-3 flex items-center gap-2 text-sm text-ink-soft">
-            <span>Template</span>
-            <TemplateSelect
-              templates={templates}
-              value={template}
-              onChange={setTemplate}
-              testId="start-template"
-            />
-          </div>
+          {isResuming ? (
+            <>
+              <h1
+                data-testid="resume-meeting-title"
+                className="font-display text-[2rem] leading-tight font-semibold tracking-tight text-ink md:text-[2.4rem]"
+              >
+                {resumeTitle || 'Continue meeting'}
+              </h1>
+              <p className="mt-2 text-sm text-ink-soft">
+                New transcript lines and notes will be appended to this meeting.
+              </p>
+            </>
+          ) : (
+            <>
+              <input
+                data-testid="start-title"
+                aria-label="Title"
+                value={title}
+                placeholder={placeholder}
+                onChange={(e) => {
+                  titleTouched.current = true
+                  setTitle(e.target.value)
+                }}
+                className="w-full border-0 bg-transparent p-0 font-display text-[2rem] leading-tight font-semibold tracking-tight text-ink placeholder:text-ink-faint focus-visible:shadow-none md:text-[2.4rem]"
+              />
+              <div className="mt-3 flex items-center gap-2 text-sm text-ink-soft">
+                <span>Template</span>
+                <TemplateSelect
+                  templates={templates}
+                  value={template}
+                  onChange={setTemplate}
+                  testId="start-template"
+                />
+              </div>
+            </>
+          )}
 
           <h2 className="mt-8 mb-3 text-sm font-semibold text-ink-soft">
             How should {product()} listen?
@@ -498,7 +532,7 @@ function StartForm() {
 
       <div className="sticky bottom-0 border-t border-ash/70 bg-paper/90 px-4 py-3 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-2xl items-center justify-end gap-3 md:px-2">
-          <Link to="/meetings" className={secondaryButton}>
+          <Link to={backTo} className={secondaryButton}>
             Cancel
           </Link>
           <button

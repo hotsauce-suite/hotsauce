@@ -388,7 +388,15 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
       const user = principal(request)
       if (user instanceof Response) return user
       const body = (await request.json().catch(() => ({}))) as CreateSessionBody
-      return HttpResponse.json(meetings.view(meetings.create(user, body)))
+      if (body.resume && body.resume.space !== 'team' && body.resume.space !== user.handle) {
+        return error(403, 'forbidden', `You don't have access to the space "${body.resume.space}"`)
+      }
+      try {
+        return HttpResponse.json(meetings.view(meetings.create(user, body)))
+      } catch (err) {
+        const e = err as Error & { status?: number; code?: string }
+        return error(e.status ?? 404, e.code ?? 'not_found', e.message || 'Meeting note not found')
+      }
     }),
 
     http.get('/api/meetings/sessions', async ({ request }) => {
@@ -433,6 +441,9 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
       if (found.session.state === 'stopped' || found.session.state === 'saved') {
         return error(409, 'conflict', 'This meeting has been stopped')
       }
+      if (found.session.resumeTarget) {
+        return error(400, 'bad_request', 'Rename this meeting from its note instead')
+      }
       const { title } = (await request.json()) as { title: string }
       const next = title.replace(/\s+/g, ' ').trim()
       if (!next) return error(400, 'bad_request', 'A meeting needs a title')
@@ -463,7 +474,7 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
       const body = (await request.json().catch(() => ({}))) as { notes?: unknown; title?: unknown }
       if (typeof body.notes === 'string') found.session.rawNotes = body.notes
       const title = typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim() : ''
-      if (title && title.length <= 200) found.session.title = title
+      if (!found.session.resumeTarget && title && title.length <= 200) found.session.title = title
       // Like the server: `stopped` goes out before the files are written, and stays if they fail.
       if (found.session.state !== 'stopped') setState(found.session, 'stopped')
       if (meetings.failStop) {

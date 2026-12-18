@@ -20,6 +20,7 @@ import { VoiceNoteActions } from './VoiceNoteActions'
 
 export interface MeetingMeta {
   id: string | null
+  title: string | null
   isMeeting: boolean
   date: Date | null
   durationMin: number | null
@@ -38,6 +39,7 @@ export function meetingMeta(text: string): MeetingMeta {
   const models = typeof data.models === 'object' && data.models !== null ? data.models : {}
   return {
     id: typeof data.id === 'string' ? data.id : null,
+    title: typeof data.title === 'string' && data.title.trim() ? data.title.trim() : null,
     isMeeting: data.type === 'meeting',
     date: date && !Number.isNaN(date.getTime()) ? date : null,
     durationMin: typeof data.duration_min === 'number' ? data.duration_min : null,
@@ -92,6 +94,7 @@ export function MeetingHeader({
   const [picked, setPicked] = useState<string | null>(null)
   const template = picked ?? meta.template ?? 'general'
   const [phase, setPhase] = useState<Phase>({ name: 'idle' })
+  const [continuing, setContinuing] = useState(false)
   const navigate = useNavigate()
   const { suggestions } = useMeetingFolders()
   const suggestion = suggestionFor(suggestions, space, path)
@@ -102,6 +105,29 @@ export function MeetingHeader({
     return saved !== 'conflict' && saved !== 'error'
   }
   const follow = (to: string) => navigate(meetingUrl(space, to), { replace: true })
+
+  const continueRecording = async () => {
+    if (enhancing || continuing || !online) return
+    setContinuing(true)
+    try {
+      const ok = await saveFirst()
+      if (!ok) {
+        setPhase({
+          name: 'error',
+          message: 'Your latest edits aren’t saved yet. Save or resolve them before continuing.',
+        })
+        return
+      }
+      const query = new URLSearchParams({
+        resumeSpace: space,
+        resumePath: path,
+        ...(meta.title ? { title: meta.title } : {}),
+      })
+      navigate(`/meetings/start?${query.toString()}`)
+    } finally {
+      setContinuing(false)
+    }
+  }
 
   const enhance = async (force: boolean, templateOverride?: string) => {
     setPhase({ name: 'enhancing' })
@@ -204,6 +230,17 @@ export function MeetingHeader({
           </div>
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-2" data-testid="meeting-folder-row">
+          <button
+            type="button"
+            data-testid="continue-recording"
+            disabled={enhancing || continuing || !online}
+            {...(online ? {} : { title: NEEDS_CONNECTION })}
+            onClick={() => void continueRecording()}
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-ash-strong px-2 text-xs text-ink-soft hover:border-ember hover:text-ink disabled:opacity-50"
+          >
+            <Icon name="mic" className="size-3.5" />
+            Continue recording
+          </button>
           <MoveToFolderButton
             space={space}
             path={path}

@@ -156,6 +156,32 @@ export function transcriptText(title: string, segments: TranscriptSegment[]): st
   return `# ${title}: transcript\n\n${lines.join('\n')}${lines.length > 0 ? '\n' : ''}`
 }
 
+/**
+ * Appends a resumed take's final segments onto an existing transcript under a `--- Resumed ---`
+ * divider, shifting timestamps by `timeOffsetMs` so the combined transcript stays monotonic.
+ */
+export function appendTranscriptLines(
+  existing: string | null,
+  title: string,
+  segments: TranscriptSegment[],
+  timeOffsetMs: number,
+): string {
+  const lines = dropEchoes(segments.filter((s) => s.final))
+    .sort((a, b) => a.at - b.at)
+    .map((s) =>
+      formatTranscriptLine({
+        at: (s.at + timeOffsetMs) / 1000,
+        speaker: s.speaker,
+        text: s.text,
+      }),
+    )
+  if (lines.length === 0) return existing ?? transcriptText(title, [])
+  if (!existing || existing.trim() === '') {
+    return `# ${title}: transcript\n\n${lines.join('\n')}\n`
+  }
+  return `${existing.replace(/\n+$/, '')}\n\n--- Resumed ---\n\n${lines.join('\n')}\n`
+}
+
 /** "Dana Lee <dana@acme.com>", or the bare address when there's no name. */
 export function attendeeLabel(a: { email: string; name?: string | undefined }): string {
   return a.name ? `${a.name} <${a.email}>` : a.email

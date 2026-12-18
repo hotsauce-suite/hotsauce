@@ -575,4 +575,22 @@ describe('Live meeting page', () => {
     )
     expect(screen.getByTestId('mute-mic')).toHaveAttribute('aria-pressed', 'false')
   })
+
+  it('hides Keep audio and disables inline title rename when continuing a finished meeting', async () => {
+    const list = await meetingsApi.list({ space: 'ada' })
+    const note = list.find((m) => m.title === 'Acme kickoff')
+    expect(note).toBeDefined()
+    if (!note) return
+
+    const session = await meetingsApi.createSession({
+      resume: { space: 'ada', path: note.path },
+      tz: 'UTC',
+    })
+    beginLive(session, { ring: new AudioRing({ factory: null }) })
+    renderApp(`/meetings/live/${session.id}`)
+
+    expect(await screen.findByTestId('live-notepad')).toBeInTheDocument()
+    expect(screen.queryByTestId('keep-audio')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Rename/i })).not.toBeInTheDocument()
+  })
 })

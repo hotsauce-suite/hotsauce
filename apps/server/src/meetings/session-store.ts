@@ -11,6 +11,8 @@ export interface SavedMeeting {
   space: string
   path: string
   transcriptPath: string
+  /** True when stopping a continued meeting committed no new audio, transcript lines, or notes. */
+  unchanged?: boolean
 }
 
 const SessionMeta = z.object({
@@ -39,6 +41,17 @@ const SessionMeta = z.object({
   audioPending: z.boolean().optional(),
   /** Words to bias recognition toward (attendee names, then the member's and team's word lists). */
   vocabulary: z.array(z.string()).optional(),
+  /** Existing meeting note being continued (docs/PLAN-meeting-continue-recording.md). */
+  resumeTarget: z
+    .object({
+      space: z.string(),
+      path: z.string(),
+      transcriptPath: z.string(),
+      noteId: z.string(),
+      priorDurationMin: z.number(),
+      timeOffsetMs: z.number(),
+    })
+    .optional(),
 })
 export type SessionMeta = z.infer<typeof SessionMeta>
 
