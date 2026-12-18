@@ -44,10 +44,18 @@ test('Quick Dictate pad, How I write style, and auto-learned dictionary suggesti
   await expect(suggestions).toBeVisible({ timeout: 10_000 })
   const firstChip = suggestions.locator('span').first()
   const label = (await firstChip.textContent()) ?? ''
-  await suggestions
-    .getByRole('button', { name: /Dismiss/ })
-    .first()
-    .click()
+  await Promise.all([
+    page.waitForResponse(
+      (res) =>
+        res.url().includes('/api/dictation/suggestions/dismiss') &&
+        res.request().method() === 'POST' &&
+        res.ok(),
+    ),
+    suggestions
+      .getByRole('button', { name: /Dismiss/ })
+      .first()
+      .click(),
+  ])
   await page.reload()
   if (label) {
     await expect(page.getByTestId('dictate-word-suggestions')).not.toContainText(label)
