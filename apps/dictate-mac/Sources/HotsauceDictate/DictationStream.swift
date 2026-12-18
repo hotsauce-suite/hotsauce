@@ -62,6 +62,24 @@ final class DictationStream: @unchecked Sendable {
         }
     }
 
+    func pause() {
+        queue.async { [weak self] in
+            guard let self, !self.failed, self.waiter == nil else { return }
+            self.task.send(.string(StreamProtocol.pause)) { [weak self] error in
+                if error != nil { self?.fail() }
+            }
+        }
+    }
+
+    func resume() {
+        queue.async { [weak self] in
+            guard let self, !self.failed, self.waiter == nil else { return }
+            self.task.send(.string(StreamProtocol.resume)) { [weak self] error in
+                if error != nil { self?.fail() }
+            }
+        }
+    }
+
     /// The server's result, or nil to fall back to the upload. Waits at most `timeout`; by
     /// default 10 to 25 seconds by the dictation's length (S1), or 3 when the server never said
     /// "ready" (docs/PLAN-offline.md, A2.3).

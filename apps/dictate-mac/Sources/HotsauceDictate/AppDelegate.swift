@@ -808,6 +808,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch controller.status {
         case .idle: break
         case .recording: tint = Self.accent
+        case .paused: tint = .systemYellow
         case .processing: tint = .systemOrange
         case .error: image = Self.errorImage
         }
@@ -840,6 +841,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch controller.status {
         case .idle: return "Ready — hold \(settings.hotkey.title)"
         case .recording: return "Listening…"
+        case .paused: return "Paused — tap \(settings.hotkey.shortName) to finish"
         case .processing: return "Writing it up…"
         case let .error(message): return message
         }

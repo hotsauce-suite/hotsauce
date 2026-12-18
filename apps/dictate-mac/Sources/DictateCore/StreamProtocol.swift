@@ -23,6 +23,8 @@ public enum StreamProtocol {
         return json(["type": "finish", "mode": mode.rawValue])
     }
     public static let cancel = json(["type": "cancel"])
+    public static let pause = json(["type": "pause"])
+    public static let resume = json(["type": "resume"])
 
     public enum ServerMessage: Equatable {
         case ready

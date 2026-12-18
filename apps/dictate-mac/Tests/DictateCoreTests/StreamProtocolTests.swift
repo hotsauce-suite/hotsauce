@@ -18,6 +18,8 @@ import Testing
         #expect(StreamProtocol.finish == #"{"type":"finish"}"#)
         #expect(StreamProtocol.finish(mode: nil) == #"{"type":"finish"}"#)
         #expect(StreamProtocol.finish(mode: .voice) == #"{"mode":"voice","type":"finish"}"#)
+        #expect(StreamProtocol.pause == #"{"type":"pause"}"#)
+        #expect(StreamProtocol.resume == #"{"type":"resume"}"#)
     }
 
     @Test func parsesServerMessages() {

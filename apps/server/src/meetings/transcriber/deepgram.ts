@@ -361,7 +361,7 @@ class TrackStream {
 
   #keepAliveTick(ws: WebSocket): void {
     if (ws.readyState !== WebSocket.OPEN) return
-    if (Date.now() - this.#lastSentAt >= this.#config.keepAliveMs) {
+    if (Date.now() - this.#lastSentAt >= Math.floor(this.#config.keepAliveMs * 0.9)) {
       ws.send(JSON.stringify({ type: 'KeepAlive' }))
     }
   }

@@ -1,11 +1,12 @@
 import Foundation
 
 /// Links that start and stop dictation, for Apple Shortcuts, Raycast, a Stream Deck or a web page
-/// (docs/PLAN-dictate-polish.md, R14): `hotsauce://dictate/start`, `/stop`, `/toggle`, `/cancel`.
+/// (docs/PLAN-dictate-polish.md, R14; docs/PLAN-dictate-pause-resume.md, R1):
+/// `hotsauce://dictate/start`, `/stop`, `/toggle`, `/cancel`, `/pause`.
 /// A dictation started by a link is hands-free: it runs until a link, the dictation key or the
 /// send key ends it.
 public enum DictateLink: String, CaseIterable, Sendable {
-    case start, stop, toggle, cancel
+    case start, stop, toggle, cancel, pause
 
     /// The schemes the app answers: its own name, and the one older builds registered.
     public static let schemes: Set<String> = ["hotsauce", Brand.urlScheme]
@@ -45,6 +46,8 @@ extension HotkeyStateMachine {
         case (.cancel, true):
             reset()
             return .cancel
+        case (.pause, true):
+            return togglePause()
         default:
             return .none
         }

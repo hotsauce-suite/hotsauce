@@ -9,6 +9,7 @@ final class DictationController {
     enum Status: Equatable {
         case idle
         case recording
+        case paused
         case processing
         case error(String)
     }
@@ -26,6 +27,8 @@ final class DictationController {
     private var machine = HotkeyStateMachine() { didSet { publishArmed() } }
     private var target: NSRunningApplication?
     private var maxTimer: Timer?
+    private var remainingMaxSeconds: TimeInterval = DictationController.maxSeconds
+    private var segmentStartedAt: TimeInterval = 0
     private var inFlight: Task<Void, Never>?
     /// Each dictation's words go in once, whichever path writes them up (docs/PLAN-dictate-paste-once.md, R1).
     private var pasteOnce = PasteOnce()
@@ -111,9 +114,9 @@ final class DictationController {
             self.firstBufferAt = ProcessInfo.processInfo.systemUptime
         }
         recorder.onFirstUsableAudio = { [weak self] mic in
-            guard let self else { return }
+            guard let self, self.firstUsableAt == nil else { return }
             let now = ProcessInfo.processInfo.systemUptime
-            if self.firstUsableAt == nil { self.firstUsableAt = now }
+            self.firstUsableAt = now
             guard let pressedAt = self.pressedAt else { return }
             let ms = max(0, Int((now - pressedAt) * 1000))
             self.onTest(.listening(mic: mic, ms: ms))
@@ -140,6 +143,7 @@ final class DictationController {
         refreshChoices()
         watchFrontApp()
         overlay.onCycleMode = { [weak self] in self?.cycleOverlayMode() }
+        overlay.onTogglePause = { [weak self] in self?.togglePauseFromOverlay() }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification,
             object: nil,
@@ -166,12 +170,12 @@ final class DictationController {
     }
 
     func setOneOffMode(_ mode: DictationMode) {
-        if recorder.isRecording && liveTracker.typedAny {
+        if recorder.isActive && liveTracker.typedAny {
             overlay.showHint("Already live-typing")
             return
         }
         modeOverride.setOneOff(mode, defaultMode: settings.mode)
-        if recorder.isRecording {
+        if recorder.isActive {
             clearDirectSpeculation()
             // Only downgrade Live Typing to preview before any words are typed; never upgrade
             // preview to live typing mid-recording because liveAround wasn't captured up front.
@@ -189,7 +193,7 @@ final class DictationController {
     }
 
     private func cycleOverlayMode() {
-        guard recorder.isRecording else { return }
+        guard recorder.isActive else { return }
         if liveTracker.typedAny {
             overlay.showHint("Already live-typing")
             return
@@ -200,6 +204,11 @@ final class DictationController {
             activeLiveMode = .preview
         }
         overlay.setMode(next, isOverride: modeOverride.isOverriding(defaultMode: settings.mode))
+    }
+
+    private func togglePauseFromOverlay() {
+        let action = machine.togglePause()
+        perform(action)
     }
 
     /// When `refreshChoices()` last started a network sync, to avoid hammering the server on rapid dictations.
@@ -321,7 +330,7 @@ final class DictationController {
     var onArmedChange: (_ recording: Bool, _ sendReady: Bool) -> Void = { _, _ in }
 
     private func publishArmed() {
-        onArmedChange(machine.isRecording, machine.isRecording && announced)
+        onArmedChange(machine.isRecording, machine.isRecording && announced && !machine.isPaused)
     }
 
     /// The choices for this key press. Not known yet (a new connection the server hasn't
@@ -428,12 +437,18 @@ final class DictationController {
         case .finish: finishRecording()
         case .cancel: cancelRecording(consumed: explicitCancel)
         case .send: sendAfterTail()
+        case .pause: pauseRecording()
+        case .resume: resumeRecording()
         }
     }
 
     /// The send key: keep listening a moment for the word it was pressed on, then send.
     private func sendAfterTail() {
-        guard recorder.isRecording, finishingSend == nil else { return }
+        guard recorder.isActive, finishingSend == nil else { return }
+        if recorder.isPaused {
+            finishRecording(send: true, checkShift: false)
+            return
+        }
         finishingSend = Timer.scheduledTimer(withTimeInterval: SendKey.tailSeconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.finishRecording(send: true, checkShift: false) }
         }
@@ -596,6 +611,8 @@ final class DictationController {
         // Prewarm DNS/TLS for online streaming AND for on-device dictations that may still tidy on the server.
         if route == .server || (keptOnMac && tidyOnMac) { prewarm() }
         startedAt = ProcessInfo.processInfo.systemUptime
+        segmentStartedAt = startedAt
+        remainingMaxSeconds = Self.maxSeconds
         firstBufferAt = nil
         firstUsableAt = nil
         activeMicName = startInfo.device.name
@@ -623,7 +640,8 @@ final class DictationController {
                         onDevice: self.pillOnDevice,
                         label: self.pillLabel,
                         mode: self.effectiveMode,
-                        isModeOverride: self.modeOverride.isOverriding(defaultMode: self.settings.mode)
+                        isModeOverride: self.modeOverride.isOverriding(defaultMode: self.settings.mode),
+                        isHandsFree: self.machine.isHandsFree
                     )
                     if let fallbackHint = self.fallbackHint { self.overlay.showHint(fallbackHint) }
                     self.onTest(.connecting(mic: self.activeMicName))
@@ -634,14 +652,112 @@ final class DictationController {
                 self.announce()
             }
         }
+        scheduleMaxTimer(seconds: remainingMaxSeconds)
+    }
+
+    private func scheduleMaxTimer(seconds: TimeInterval) {
         maxTimer?.invalidate()
         // Timers fire on the main run loop.
-        maxTimer = Timer.scheduledTimer(withTimeInterval: Self.maxSeconds, repeats: false) { [weak self] _ in
+        maxTimer = Timer.scheduledTimer(withTimeInterval: max(1, seconds), repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.machine.reset()
                 self?.finishRecording(checkShift: false)
             }
         }
+    }
+
+    private func pauseRecording() {
+        guard recorder.isRecording else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        remainingMaxSeconds = max(1, remainingMaxSeconds - max(0, now - segmentStartedAt))
+        maxTimer?.invalidate()
+        maxTimer = nil
+        announceTimer?.invalidate()
+        announceTimer = nil
+        silence = nil
+        pressedAt = nil
+        announced = true
+        OutputVolume.restore()
+        recorder.pause()
+        stream?.pause()
+        liveApple?.stop()
+        liveApple = nil
+        pillShown = true
+        overlay.showPaused(
+            onDevice: pillOnDevice,
+            label: pillLabel,
+            mode: effectiveMode,
+            isModeOverride: modeOverride.isOverriding(defaultMode: settings.mode)
+        )
+        glow.finish()
+        status = .paused
+    }
+
+    private func resumeRecording() {
+        guard recorder.isPaused else { return }
+        let isLidClosed = Lid.isClosed
+        // Resume stream, music hold, and offline live captions BEFORE reopening the mic so the
+        // first resumed PCM frames are never dropped on /ws/dictation or missed by liveApple.
+        willRecord()
+        stream?.resume()
+        let resumedApple: LiveAppleSpeech.Holder?
+        if route == .onDevice, activeLiveMode != .off {
+            let apple = LiveAppleSpeech.Holder()
+            liveApple = apple
+            resumedApple = apple
+            let stream = stream
+            let directStream = directStream
+            recorder.onSamples = { samples in
+                directStream?.send(samples)
+                stream?.send(samples)
+                apple.append(samples)
+            }
+        } else {
+            resumedApple = nil
+        }
+        let startInfo: Recorder.StartInfo
+        do {
+            startInfo = try recorder.resume(lidClosed: isLidClosed)
+        } catch {
+            stream?.pause()
+            if let resumedApple {
+                resumedApple.stop()
+                liveApple = nil
+                let stream = stream
+                let directStream = directStream
+                recorder.onSamples = { samples in
+                    directStream?.send(samples)
+                    stream?.send(samples)
+                }
+            }
+            machine.restorePaused()
+            overlay.showHint(error.localizedDescription)
+            onChange()
+            return
+        }
+        if let resumedApple {
+            let currentTake = take
+            resumedApple.start { [weak self] (text: String) in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.handleOfflineLivePartial(take: currentTake, text: text)
+                    }
+                }
+            }
+        }
+        OutputVolume.quiet(settings.quietAudio)
+        segmentStartedAt = ProcessInfo.processInfo.systemUptime
+        silence = SilenceWatch(startedAt: segmentStartedAt)
+        scheduleMaxTimer(seconds: remainingMaxSeconds)
+        overlay.showResumed()
+        if QuietRecording.lidWarning(lidClosed: isLidClosed, builtIn: startInfo.device.transport == .builtIn) {
+            overlay.showHint(QuietRecording.lidMessage)
+        } else if let fallbackReason = startInfo.fallbackReason {
+            overlay.showHint(fallbackReason)
+        }
+        if settings.edgeGlow { glow.listen(pid: target?.processIdentifier) }
+        status = .recording
     }
 
     /// The recording pill, once sound really comes in, so a Bluetooth mic still waking up never
@@ -653,7 +769,8 @@ final class DictationController {
             onDevice: pillOnDevice,
             label: pillLabel,
             mode: effectiveMode,
-            isModeOverride: modeOverride.isOverriding(defaultMode: settings.mode)
+            isModeOverride: modeOverride.isOverriding(defaultMode: settings.mode),
+            isHandsFree: machine.isHandsFree
         )
         if lidClosed {
             overlay.showHint(QuietRecording.lidMessage)
@@ -665,13 +782,13 @@ final class DictationController {
     /// The press has lasted long enough to be a dictation: the start sound, then other apps are
     /// quieted (after the sound, so it is heard), and a check on the connection.
     private func announce() {
-        guard recorder.isRecording else { return }
+        guard recorder.isRecording, !machine.isPaused else { return }
         announced = true
         sounds.play(.start)
         let quiet = settings.quietAudio
         let take = take
         DispatchQueue.main.asyncAfter(deadline: .now() + sounds.length(.start) + 0.05) { [weak self] in
-            guard let self, self.recorder.isRecording, self.take == take else { return }
+            guard let self, self.recorder.isRecording, !self.machine.isPaused, self.take == take else { return }
             OutputVolume.quiet(quiet)
         }
         let stream = stream
@@ -692,24 +809,37 @@ final class DictationController {
     }
 
     private func handleLivePartial(take: Int, committed: String, interim: String) {
-        guard self.take == take, recorder.isRecording else { return }
-        if !pillShown, !committed.isEmpty || !interim.isEmpty { showPill() }
+        guard self.take == take, recorder.isActive else { return }
+        if !pillShown, recorder.isRecording, !committed.isEmpty || !interim.isEmpty { showPill() }
         switch activeLiveMode {
         case .off:
             return
         case .preview:
             overlay.showLive(committed: committed, interim: interim)
         case .type:
-            if !liveTypedFailed,
-               let chunk = liveTracker.nextChunk(
-                   committed: committed,
-                   beforeCursor: liveAround?.before,
-                   afterCursor: liveAround?.after,
-                   keepWords: SmartSpacing.keptWords(),
-                   fixes: WordFixes.cached(),
-                   snippets: Snippets.cached()
-               ) {
-                if !Inserter.typeLive(chunk, into: target) { liveTypedFailed = true }
+            // While paused the member may have switched to another tab/app: show preview instead
+            // of trying to type or latching `liveTypedFailed`, and never advance `liveTracker`
+            // unless `Inserter.typeLive` actually typed the chunk.
+            if recorder.isPaused {
+                overlay.showLive(committed: committed, interim: interim)
+                return
+            }
+            if !liveTypedFailed {
+                var nextTracker = liveTracker
+                if let chunk = nextTracker.nextChunk(
+                    committed: committed,
+                    beforeCursor: liveAround?.before,
+                    afterCursor: liveAround?.after,
+                    keepWords: SmartSpacing.keptWords(),
+                    fixes: WordFixes.cached(),
+                    snippets: Snippets.cached()
+                ) {
+                    if Inserter.typeLive(chunk, into: target) {
+                        liveTracker = nextTracker
+                    } else {
+                        liveTypedFailed = true
+                    }
+                }
             }
             if liveTypedFailed {
                 overlay.showLive(committed: committed, interim: interim)
@@ -727,7 +857,8 @@ final class DictationController {
 
     private func cancelRecording(consumed: Bool = false) {
         maxTimer?.invalidate()
-        guard recorder.isRecording else {
+        maxTimer = nil
+        guard recorder.isActive else {
             if consumed { modeOverride.end(consumed: true) }
             activeHotkey = nil
             return
@@ -759,11 +890,12 @@ final class DictationController {
     /// `send`: the send key ended it. `checkShift`: ⇧ held as it finished sends it too (R10).
     private func finishRecording(send: Bool = false, checkShift: Bool = true) {
         maxTimer?.invalidate()
+        maxTimer = nil
         // The send key was pressed and something else (the time limit) ends it first: still a send.
         let sendPressed = send || finishingSend != nil
         finishingSend?.invalidate()
         finishingSend = nil
-        guard recorder.isRecording else { return }
+        guard recorder.isActive else { return }
         let finalMode = effectiveMode
         let usedHotkey = activeHotkey ?? settings.hotkey
         activeHotkey = nil

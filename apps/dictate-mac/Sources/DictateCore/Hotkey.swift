@@ -71,6 +71,11 @@ public enum HotkeyAction: Equatable, Sendable {
     case cancel
     /// Stop recording, paste it and press Return (docs/PLAN-dictate-send-and-sounds.md, R8).
     case send
+    /// Pause a hands-free dictation, releasing the microphone while keeping buffered audio
+    /// (docs/PLAN-dictate-pause-resume.md, R1).
+    case pause
+    /// Resume a paused hands-free dictation.
+    case resume
 }
 
 /// Hold to talk, double-tap for hands-free, Esc to cancel. Pure: times come in with the events,
@@ -84,6 +89,8 @@ public struct HotkeyStateMachine: Equatable, Sendable {
         case awaitingSecondTap(tapEndedAt: TimeInterval)
         /// Recording until the key is pressed again.
         case handsFree
+        /// Hands-free dictation paused (mic released; tap key to finish, Esc to cancel, or resume).
+        case paused
     }
 
     /// Presses shorter than this aren't dictations.
@@ -96,10 +103,19 @@ public struct HotkeyStateMachine: Equatable, Sendable {
 
     public var isRecording: Bool {
         switch state {
-        case .holding, .handsFree: true
+        case .holding, .handsFree, .paused: true
         case .idle, .awaitingSecondTap: false
         }
     }
+
+    public var isHandsFree: Bool {
+        switch state {
+        case .handsFree, .paused: true
+        case .idle, .holding, .awaitingSecondTap: false
+        }
+    }
+
+    public var isPaused: Bool { state == .paused }
 
     public mutating func keyDown(at time: TimeInterval) -> HotkeyAction {
         switch state {
@@ -115,7 +131,7 @@ public struct HotkeyStateMachine: Equatable, Sendable {
             return .start
         case .holding:
             return .none
-        case .handsFree:
+        case .handsFree, .paused:
             state = .idle
             return .finish
         }
@@ -140,7 +156,7 @@ public struct HotkeyStateMachine: Equatable, Sendable {
         case .awaitingSecondTap:
             state = .idle
             return .none
-        case .idle, .handsFree:
+        case .idle, .handsFree, .paused:
             return .none
         }
     }
@@ -157,6 +173,25 @@ public struct HotkeyStateMachine: Equatable, Sendable {
         guard isRecording else { return .none }
         state = .idle
         return .cancel
+    }
+
+    /// Pause or resume a hands-free recording (docs/PLAN-dictate-pause-resume.md, R1).
+    public mutating func togglePause() -> HotkeyAction {
+        switch state {
+        case .handsFree:
+            state = .paused
+            return .pause
+        case .paused:
+            state = .handsFree
+            return .resume
+        case .idle, .holding, .awaitingSecondTap:
+            return .none
+        }
+    }
+
+    /// Re-enter paused if resuming failed (e.g. mic unplugged while paused), preserving buffered audio.
+    public mutating func restorePaused() {
+        if state == .handsFree { state = .paused }
     }
 
     /// The recording ended for another reason (too long, an error): back to idle.
