@@ -64,6 +64,10 @@ Open the note. If someone else changed it since you last opened it, a strip at t
 
 Open the note → **History** → pick a version → Restore.
 
+## Continue recording a finished meeting
+
+Open any finished meeting note or voice note → **Continue recording** → pick how Hotsauce should listen and press Start recording. New transcript lines append under a Resumed divider, any notes you type are added to your raw notes, and an unedited summary refreshes automatically when you press Stop (if you already edited the note, Hotsauce asks before replacing your edits).
+
 ## Attach a voice note or unlinked recording to a meeting
 
 Open any voice note or unlinked meeting note → **Attach to a meeting** → pick the calendar meeting. It gets the meeting’s title, attendees, and template, re-enhances with that meeting’s context, and counts as that meeting’s notes.

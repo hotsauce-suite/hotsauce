@@ -281,14 +281,30 @@ export function meetingRoutes(deps: AppDeps) {
               .optional(),
             /** The owner's IANA time zone; the note is dated in it. */
             tz: z.string().min(1).optional(),
+            /** Continue recording onto an existing finished meeting note. */
+            resume: z
+              .object({
+                space: z.string().min(1),
+                path: PathParam,
+              })
+              .optional(),
           }),
         ),
         async (c) => {
+          const principal = c.get('principal')
           const body = c.req.valid('json')
-          const session = await sessions.create(c.get('principal'), withoutUndefined(body))
+          let resume: { space: string; path: string } | undefined
+          if (body.resume) {
+            assertAccess(principal, body.resume.space)
+            resume = { space: body.resume.space, path: writablePath(body.resume.path) }
+          }
+          const session = await sessions.create(principal, {
+            ...withoutUndefined(body),
+            ...(resume ? { resume } : {}),
+          })
           // Taking notes enrols the member for the nightly agent brief (ARCHITECTURE §13.2).
           await deps.briefs
-            .touch(c.get('principal'), body.tz)
+            .touch(principal, body.tz)
             .catch((err: unknown) => console.error(`brief: couldn't enrol a member: ${err}`))
           return c.json(session)
         },

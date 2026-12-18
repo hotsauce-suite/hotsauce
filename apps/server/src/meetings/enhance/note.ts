@@ -164,6 +164,7 @@ export function hasPlaceholderTitle(title: string): boolean {
  * its latest commit is the capture.
  */
 const ATTACH_PREFIX = 'meetings: attach '
+const CONTINUE_PREFIX = 'meetings: continue '
 
 async function assertUnedited(
   git: EnhanceNoteDeps['git'],
@@ -177,9 +178,9 @@ async function assertUnedited(
   if (enhanced) {
     edited = blobOidOf(body) !== enhanced
   } else {
-    // `meetings: attach` only patches frontmatter, so skip it when looking for body edits.
+    // `meetings: attach` and `meetings: continue` only patch frontmatter, so skip them when looking for body edits.
     const latestBodyCommit = (await git.log(space, { path })).find(
-      (c) => !c.message.startsWith(ATTACH_PREFIX),
+      (c) => !c.message.startsWith(ATTACH_PREFIX) && !c.message.startsWith(CONTINUE_PREFIX),
     )
     edited = !latestBodyCommit?.message.startsWith(CAPTURE_PREFIX)
   }

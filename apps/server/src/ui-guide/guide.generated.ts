@@ -231,6 +231,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: 'Open the note → **History** → pick a version → Restore.',
       },
       {
+        heading: 'Continue recording a finished meeting',
+        body: 'Open any finished meeting note or voice note → **Continue recording** → pick how Hotsauce should listen and press Start recording. New transcript lines append under a Resumed divider, any notes you type are added to your raw notes, and an unedited summary refreshes automatically when you press Stop (if you already edited the note, Hotsauce asks before replacing your edits).',
+      },
+      {
         heading: 'Attach a voice note or unlinked recording to a meeting',
         body: 'Open any voice note or unlinked meeting note → **Attach to a meeting** → pick the calendar meeting. It gets the meeting’s title, attendees, and template, re-enhances with that meeting’s context, and counts as that meeting’s notes.',
       },
