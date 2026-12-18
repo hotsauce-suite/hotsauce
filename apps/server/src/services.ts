@@ -522,8 +522,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   })
   dictation.setVoiceWriter(
     writeOut.enabled
-      ? async (principal, points, place, spellings) =>
-          (await writeOut.write(principal, { points, place, spellings })).text
+      ? async (principal, points, place, spellings, context) =>
+          (await writeOut.write(principal, { points, place, spellings, context })).text
       : null,
   )
   // Briefcast (docs/plans/2026-11-12-briefcast.md): a spoken briefing each weekday morning.

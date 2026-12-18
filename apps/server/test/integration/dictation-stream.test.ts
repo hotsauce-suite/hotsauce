@@ -456,4 +456,20 @@ describe('/ws/dictation', () => {
       text: 'me segment 1',
     })
   })
+
+  it('passes selected_text sent on finish to the cleanup prompt', async () => {
+    const { messages, close } = await stream((ws) => {
+      ws.send(JSON.stringify({ type: 'start', token: token(), mode: 'clean' }))
+      for (const frame of frames(1_000)) ws.send(frame)
+      ws.send(
+        JSON.stringify({
+          type: 'finish',
+          selected_text: 'Please revise this draft paragraph.',
+        }),
+      )
+    })
+    expect(close.code).toBe(1000)
+    expect(messages.at(-1)).toMatchObject({ type: 'result', cleaned: true })
+    expect(llm.calls.at(-1)?.messages[0]?.content).toContain('Please revise this draft paragraph.')
+  })
 })

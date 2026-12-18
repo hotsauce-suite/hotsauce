@@ -947,3 +947,49 @@ describe('POST /api/dictation/direct-token', () => {
     expect(res.status).toBe(403)
   })
 })
+
+describe('selected text + dictate (docs/PLAN-dictate-selected-text.md)', () => {
+  it('accepts X-Hotsauce-Selected-Text base64 header on /clean and JSON selected_text', async () => {
+    const mac = await connect()
+    const selected = 'We should probably consider moving the launch to next Friday.'
+    const encoded = Buffer.from(selected, 'utf8').toString('base64')
+    const headerRes = await app.request('/api/dictation/clean', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${mac.token}`,
+        'content-type': 'application/json',
+        'x-hotsauce-selected-text': encoded,
+      },
+      body: JSON.stringify({ text: 'Make this shorter.', mode: 'clean' }),
+    })
+    const headerBody = await json<{ text: string; cleaned: boolean }>(headerRes, 200)
+    expect(headerBody.cleaned).toBe(true)
+    expect(llm.calls.at(-1)?.messages[0]?.content).toContain(selected)
+
+    const jsonRes = await call('POST', '/api/dictation/clean', {
+      as: ALICE,
+      json: {
+        text: 'Turn into bullets.',
+        mode: 'clean',
+        selected_text: 'Alpha and beta and gamma.',
+      },
+    })
+    const jsonBody = await json<{ text: string; cleaned: boolean }>(jsonRes, 200)
+    expect(jsonBody.cleaned).toBe(true)
+    expect(llm.calls.at(-1)?.messages[0]?.content).toContain('Alpha and beta and gamma.')
+
+    const transcribeSelected = 'Original draft paragraph for upload path.'
+    const transcribeRes = await app.request('/api/dictation/transcribe?mode=clean', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${mac.token}`,
+        'content-type': 'audio/wav',
+        'x-hotsauce-selected-text': Buffer.from(transcribeSelected, 'utf8').toString('base64'),
+      },
+      body: Buffer.from(wav(500)),
+    })
+    const transcribeBody = await json<{ text: string; cleaned: boolean }>(transcribeRes, 200)
+    expect(transcribeBody.cleaned).toBe(true)
+    expect(llm.calls.at(-1)?.messages[0]?.content).toContain(transcribeSelected)
+  })
+})

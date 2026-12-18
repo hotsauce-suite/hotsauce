@@ -3,6 +3,7 @@ export { authenticateDevice } from './device-auth.js'
 export {
   buildCleanupPrompt,
   CLEANUP_SYSTEM,
+  CLEANUP_WITH_SELECTION_SYSTEM,
   type CleanupInput,
   type DictationStyle,
   extractCleaned,
@@ -21,6 +22,7 @@ export {
   MAX_DICTATION_BYTES,
   MAX_DICTATION_MS,
   MAX_KEYTERMS,
+  MAX_SELECTED_TEXT,
   modelName,
 } from './service.js'
 export {

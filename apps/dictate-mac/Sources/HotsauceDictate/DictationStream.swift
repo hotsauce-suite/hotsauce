@@ -18,6 +18,7 @@ final class DictationStream: @unchecked Sendable {
     /// Audio sent so far, in samples (on `queue`): a longer dictation gets a longer wait (S1).
     private var samplesSent = 0
     private var mode: DictationMode
+    private var hasSelection = false
 
     /// Whether the server ever said "ready" (A2.3: a stream that didn't means a server that isn't
     /// answering, so the upload after it gets a short timeout).
@@ -83,7 +84,7 @@ final class DictationStream: @unchecked Sendable {
     /// The server's result, or nil to fall back to the upload. Waits at most `timeout`; by
     /// default 10 to 25 seconds by the dictation's length (S1), or 3 when the server never said
     /// "ready" (docs/PLAN-offline.md, A2.3).
-    func finish(mode finalMode: DictationMode? = nil, timeout: TimeInterval? = nil) async -> DictationResult? {
+    func finish(mode finalMode: DictationMode? = nil, selectedText: String? = nil, timeout: TimeInterval? = nil) async -> DictationResult? {
         await withCheckedContinuation { continuation in
             queue.async { [weak self] in
                 guard let self else { return continuation.resume(returning: nil) }
@@ -93,8 +94,13 @@ final class DictationStream: @unchecked Sendable {
                 }
                 let changed = finalMode != nil && finalMode != self.mode
                 if let finalMode { self.mode = finalMode }
+                self.hasSelection = selectedText != nil
                 self.waiter = continuation
-                self.task.send(.string(StreamProtocol.finish(mode: changed ? finalMode : nil))) { [weak self] error in
+                let message = StreamProtocol.finish(
+                    mode: changed ? finalMode : nil,
+                    selectedText: selectedText
+                )
+                self.task.send(.string(message)) { [weak self] error in
                     if error != nil { self?.fail() }
                 }
                 self.arm(timeout ?? self.fullWait(ready: self.ready))
@@ -160,7 +166,12 @@ final class DictationStream: @unchecked Sendable {
 
     /// On `queue`: how long to wait after key-up for the server's text (S1).
     private func fullWait(ready: Bool) -> TimeInterval {
-        SpeechRouting.finishTimeout(streamReady: ready, mode: mode, audioSeconds: Double(samplesSent) / 16_000)
+        SpeechRouting.finishTimeout(
+            streamReady: ready,
+            mode: mode,
+            audioSeconds: Double(samplesSent) / 16_000,
+            hasSelection: hasSelection
+        )
     }
 
     /// On `queue`: fails the stream after `seconds` unless a later deadline replaces this one.
