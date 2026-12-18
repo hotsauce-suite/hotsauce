@@ -1,40 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { formatBytes } from '../../../api/files'
-import { type MeetingSettings, meetingsApi } from '../../../api/meetings'
+import {
+  defaultTitleFromFilename,
+  isTranscribableMediaFilename,
+  type MeetingSettings,
+  meetingsApi,
+  TRANSCRIBABLE_MEDIA_EXTENSIONS,
+  UPLOAD_MAX_BYTES,
+} from '../../../api/meetings'
 import { Dialog } from '../../../components/Dialog'
 import { Icon } from '../../../components/Icon'
 import { meetingUrl } from '../../../lib/paths'
 import { useSession } from '../../../state/session'
 import { primaryButton, secondaryButton } from './common'
-
-export const TRANSCRIBABLE_MEDIA_EXTENSIONS = [
-  '.m4a',
-  '.mp3',
-  '.wav',
-  '.ogg',
-  '.webm',
-  '.mp4',
-  '.mov',
-] as const
-
-export const UPLOAD_MAX_BYTES = 500 * 1024 * 1024
-
-export function isTranscribableMediaFilename(name: string): boolean {
-  const lower = name.trim().toLowerCase()
-  return TRANSCRIBABLE_MEDIA_EXTENSIONS.some(
-    (ext) => lower.length > ext.length && lower.endsWith(ext),
-  )
-}
-
-function defaultTitleFromFilename(name: string): string {
-  const base = name
-    .replace(/\.[^.]+$/, '')
-    .replace(/[_]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return base || 'Uploaded recording'
-}
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : 'Something went wrong while uploading that recording.'

@@ -1000,8 +1000,10 @@ function createMeetingServices(
         ? new DeepgramRetranscriber({ apiKey: config.DEEPGRAM_API_KEY ?? '' })
         : null
   const uploadRetranscriber =
-    retranscriber ??
-    (config.ASR_PROVIDER === 'fake' ? new FakeRetranscriber({ speakers: 2 }) : null)
+    overrides.retranscriber !== undefined
+      ? overrides.retranscriber
+      : (retranscriber ??
+        (config.ASR_PROVIDER === 'fake' ? new FakeRetranscriber({ speakers: 2 }) : null))
   const cleanup = new TranscriptCleanup({
     git,
     afterCommit: (space) => syncer.afterHeadChanged(space),
@@ -1026,14 +1028,6 @@ function createMeetingServices(
     keyterms,
     cleanup,
   })
-  const uploadRetranscriber =
-    overrides.retranscriber !== undefined
-      ? overrides.retranscriber
-      : config.ASR_PROVIDER === 'deepgram'
-        ? new DeepgramRetranscriber({ apiKey: config.DEEPGRAM_API_KEY ?? '' })
-        : config.ASR_PROVIDER === 'fake'
-          ? new FakeRetranscriber({ speakers: 2 })
-          : null
   const uploads = new MeetingUploads({
     dataDir: config.DATA_DIR,
     git,

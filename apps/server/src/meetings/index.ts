@@ -115,7 +115,7 @@ export type {
   TranscriptSegment,
 } from './transcriber/types.js'
 export {
-  MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_BYTES as MAX_CHUNKED_UPLOAD_BYTES,
   MeetingUploads,
   type MeetingUploadsOptions,
   SUPPORTED_MEDIA_EXTENSIONS,

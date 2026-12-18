@@ -19,8 +19,9 @@ import { Icon } from '../../components/Icon'
 import { ListBar, ListColumn, listHeading, matchesName } from '../../components/ListBar'
 import { listCardClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
+import { MenuItem } from '../../components/Menu'
 import { needsConnection } from '../../components/Offline'
-import { MainButton, secondaryHeaderButton } from '../../components/PageHeader'
+import { MainButton, MoreMenu, secondaryHeaderButton } from '../../components/PageHeader'
 import { RecipeAskBar } from '../../components/recipes/RecipeAskBar'
 import { useListKeys } from '../../keyboard/listKeys'
 import { useOnline } from '../../lib/connection'
@@ -377,6 +378,23 @@ export default function MeetingsHome() {
           >
             <Icon name="upload" className="size-4" />
           </Link>
+        ) : compact ? (
+          online ? (
+            <MoreMenu>
+              {(close) => (
+                <MenuItem
+                  icon="upload"
+                  testId="upload-recording"
+                  onSelect={() => {
+                    close()
+                    setUploadOpen(true)
+                  }}
+                >
+                  Upload recording
+                </MenuItem>
+              )}
+            </MoreMenu>
+          ) : null
         ) : (
           <button
             type="button"

@@ -10,6 +10,7 @@ import {
   transcriptPathFor,
 } from '@hotsauce/format'
 import { type AnyHandler, delay, HttpResponse, http, ws } from 'msw'
+import { isTranscribableMediaFilename, UPLOAD_MAX_BYTES } from '../api/meetings'
 import type {
   AttachMeetingBody,
   ChatScope,
@@ -21,10 +22,6 @@ import type {
   MeetingState,
 } from '../api/types'
 import { decodeAudioFrame } from '../apps/meetings/audio/socket'
-import {
-  isTranscribableMediaFilename,
-  UPLOAD_MAX_BYTES,
-} from '../apps/meetings/components/UploadRecordingDialog'
 import type { FakeMeetings, FakeSession } from './fakeMeetings'
 import type { FakeRepo, FakeUser } from './fakeRepo'
 import type { FakeFiles } from './fileHandlers'

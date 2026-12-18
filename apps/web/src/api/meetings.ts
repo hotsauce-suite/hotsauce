@@ -45,6 +45,34 @@ function toSummary(row: MeetingRow): MeetingSummary {
   }
 }
 
+export const TRANSCRIBABLE_MEDIA_EXTENSIONS = [
+  '.m4a',
+  '.mp3',
+  '.wav',
+  '.ogg',
+  '.webm',
+  '.mp4',
+  '.mov',
+] as const
+
+export const UPLOAD_MAX_BYTES = 500 * 1024 * 1024
+
+export function isTranscribableMediaFilename(name: string): boolean {
+  const lower = name.trim().toLowerCase()
+  return TRANSCRIBABLE_MEDIA_EXTENSIONS.some(
+    (ext) => lower.length > ext.length && lower.endsWith(ext),
+  )
+}
+
+export function defaultTitleFromFilename(name: string): string {
+  const base = name
+    .replace(/\.[^.]+$/, '')
+    .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return base || 'Uploaded recording'
+}
+
 export interface MeetingSettings {
   /** Whether a meeting's audio can be kept (the server has somewhere to put it), and if by default. */
   keepAudio: { available: boolean; byDefault: boolean }
