@@ -139,6 +139,7 @@ final class DictationController {
         }
         refreshChoices()
         watchFrontApp()
+        overlay.onCycleMode = { [weak self] in self?.cycleOverlayMode() }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification,
             object: nil,
@@ -146,6 +147,59 @@ final class DictationController {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshChoices() }
         }
+    }
+
+    /// One-off mode override from menu bar, floating pill badge, or Write it out key
+    /// (docs/PLAN-dictate-mode-shortcut.md). Reverts to `settings.mode` after one dictation.
+    private var modeOverride = ModeOverride()
+    /// True when the pending keyDown came from `settings.writeOutHotkey`.
+    private var pendingWriteOutKey = false
+    /// Which modifier key started the active recording (so `rightShift` as Write it out key
+    /// doesn't self-trigger Shift-to-Send).
+    private var activeHotkey: Hotkey?
+
+    var effectiveMode: DictationMode { modeOverride.effective(defaultMode: settings.mode) }
+    var oneOffMode: DictationMode? { modeOverride.next }
+    var activeOverrideMode: DictationMode? {
+        guard let active = modeOverride.active, active != settings.mode else { return nil }
+        return active
+    }
+
+    func setOneOffMode(_ mode: DictationMode) {
+        if recorder.isRecording && liveTracker.typedAny {
+            overlay.showHint("Already live-typing")
+            return
+        }
+        modeOverride.setOneOff(mode, defaultMode: settings.mode)
+        if recorder.isRecording {
+            clearDirectSpeculation()
+            // Only downgrade Live Typing to preview before any words are typed; never upgrade
+            // preview to live typing mid-recording because liveAround wasn't captured up front.
+            if activeLiveMode == .type && settings.liveText.effective(for: effectiveMode) != .type {
+                activeLiveMode = .preview
+            }
+            overlay.setMode(effectiveMode, isOverride: modeOverride.isOverriding(defaultMode: settings.mode))
+        }
+        onChange()
+    }
+
+    func clearOneOffMode() {
+        modeOverride.clearOneOff()
+        onChange()
+    }
+
+    private func cycleOverlayMode() {
+        guard recorder.isRecording else { return }
+        if liveTracker.typedAny {
+            overlay.showHint("Already live-typing")
+            return
+        }
+        let next = modeOverride.cycleActive(defaultMode: settings.mode)
+        clearDirectSpeculation()
+        if activeLiveMode == .type && settings.liveText.effective(for: next) != .type {
+            activeLiveMode = .preview
+        }
+        overlay.setMode(next, isOverride: modeOverride.isOverriding(defaultMode: settings.mode))
     }
 
     /// When `refreshChoices()` last started a network sync, to avoid hammering the server on rapid dictations.
@@ -156,7 +210,7 @@ final class DictationController {
     private var keyDownAroundTask: Task<TextAround.Around?, Never>?
     /// Speculative `client.clean` fired after a 300 ms pause during direct Deepgram streaming.
     private var directSpeculationTimer: Timer?
-    private var directSpeculation: (transcript: String, task: Task<DictationResult?, Never>)?
+    private var directSpeculation: (transcript: String, mode: DictationMode, task: Task<DictationResult?, Never>)?
 
     private func clearDirectSpeculation() {
         directSpeculationTimer?.invalidate()
@@ -181,7 +235,7 @@ final class DictationController {
             clearDirectSpeculation()
             return
         }
-        if directSpeculation?.transcript == trimmed { return }
+        if directSpeculation?.transcript == trimmed, directSpeculation?.mode == mode { return }
         clearDirectSpeculation()
         directSpeculationTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -191,7 +245,7 @@ final class DictationController {
                 let task = Task<DictationResult?, Never> {
                     try? await client.clean(trimmed, like: dummy, engine: .model)
                 }
-                self.directSpeculation = (transcript: trimmed, task: task)
+                self.directSpeculation = (transcript: trimmed, mode: mode, task: task)
             }
         }
     }
@@ -322,7 +376,7 @@ final class DictationController {
         if action != .none, NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier {
             lastOtherApp?.activate()
         }
-        perform(action)
+        perform(action, explicitCancel: true)
     }
 
     /// Dictation history on this Mac (never uploaded); the main window reads it too.
@@ -338,10 +392,12 @@ final class DictationController {
 
     func handle(_ event: HotkeyMonitor.Event) -> Bool {
         let action: HotkeyAction
+        var explicitCancel = false
         switch event {
-        case let .keyDown(time):
+        case let .keyDown(time, writeOut):
             action = machine.keyDown(at: time)
             if action == .start {
+                pendingWriteOutKey = writeOut
                 // When main handled it, on the same clock as `onFirstAudio` (event timestamps
                 // aren't nanoseconds since boot on every Mac).
                 pressedAt = ProcessInfo.processInfo.systemUptime
@@ -350,23 +406,27 @@ final class DictationController {
         case let .keyUp(time):
             action = machine.keyUp(at: time)
             if action == .finish { onTest(.released) }
-        case .otherKey: action = machine.otherKeyDown()
-        case .escape: action = machine.escape()
-        case .send: action = machine.send()
+        case .otherKey:
+            action = machine.otherKeyDown()
+        case .escape:
+            action = machine.escape()
+            explicitCancel = true
+        case .send:
+            action = machine.send()
         }
-        perform(action)
+        perform(action, explicitCancel: explicitCancel)
         // Whether Esc or the send key did something; when not, the tap puts the key back.
         if case .escape = event { return action == .cancel }
         if case .send = event { return action == .send }
         return false
     }
 
-    private func perform(_ action: HotkeyAction) {
+    private func perform(_ action: HotkeyAction, explicitCancel: Bool = false) {
         switch action {
         case .none: break
         case .start: startRecording()
         case .finish: finishRecording()
-        case .cancel: cancelRecording()
+        case .cancel: cancelRecording(consumed: explicitCancel)
         case .send: sendAfterTail()
         }
     }
@@ -383,6 +443,8 @@ final class DictationController {
         // Only this start was asked for by a link; a refused one leaves nothing for the next press.
         let byLink = startedByLink
         startedByLink = false
+        let usedWriteOutKey = pendingWriteOutKey
+        pendingWriteOutKey = false
         // The last one is still catching its final word before it sends.
         guard finishingSend == nil else {
             machine.reset()
@@ -417,7 +479,9 @@ final class DictationController {
         refreshChoices()
         take += 1
         let currentTake = take
-        activeLiveMode = settings.liveText.effective(for: settings.mode)
+        let mode = modeOverride.begin(defaultMode: settings.mode, forcedMode: usedWriteOutKey ? .voice : nil)
+        activeHotkey = (usedWriteOutKey ? settings.writeOutHotkey : nil) ?? settings.hotkey
+        activeLiveMode = settings.liveText.effective(for: mode)
         liveTracker = LiveTypingTracker()
         liveTypedFailed = false
         liveAround = nil
@@ -452,18 +516,18 @@ final class DictationController {
                 onPartial = nil
             }
             if let grant = directGrant, grant.isUsable() {
-                let mode = settings.mode
                 let appName = target?.localizedName
                 let appBundle = target?.bundleIdentifier
                 let onCommitted: @Sendable (String) -> Void = { [weak self] committed in
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
-                            self?.scheduleDirectSpeculation(
+                            guard let self else { return }
+                            self.scheduleDirectSpeculation(
                                 take: currentTake,
                                 committed: committed,
                                 server: connection.server,
                                 token: connection.token,
-                                mode: mode,
+                                mode: self.effectiveMode,
                                 appName: appName,
                                 appBundle: appBundle
                             )
@@ -476,7 +540,7 @@ final class DictationController {
                 stream = DictationStream(
                     server: connection.server,
                     token: connection.token,
-                    mode: settings.mode,
+                    mode: mode,
                     appName: target?.localizedName,
                     appBundle: target?.bundleIdentifier,
                     live: wantsLive,
@@ -509,6 +573,8 @@ final class DictationController {
             self.stream = nil
             liveApple?.stop()
             liveApple = nil
+            modeOverride.end(consumed: false)
+            activeHotkey = nil
             machine.reset()
             status = .error(error.localizedDescription)
             overlay.showMessage(error.localizedDescription)
@@ -553,7 +619,12 @@ final class DictationController {
                 let held = ProcessInfo.processInfo.systemUptime - self.startedAt
                 if !self.firstSound.heard, self.firstSound.isConnecting(heldFor: held), !self.connectingShown {
                     self.connectingShown = true
-                    self.overlay.showConnecting(onDevice: self.pillOnDevice, label: self.pillLabel)
+                    self.overlay.showConnecting(
+                        onDevice: self.pillOnDevice,
+                        label: self.pillLabel,
+                        mode: self.effectiveMode,
+                        isModeOverride: self.modeOverride.isOverriding(defaultMode: self.settings.mode)
+                    )
                     if let fallbackHint = self.fallbackHint { self.overlay.showHint(fallbackHint) }
                     self.onTest(.connecting(mic: self.activeMicName))
                 }
@@ -578,7 +649,12 @@ final class DictationController {
     private func showPill() {
         guard (!pillShown || overlay.model.connecting), recorder.isRecording else { return }
         pillShown = true
-        overlay.showRecording(onDevice: pillOnDevice, label: pillLabel)
+        overlay.showRecording(
+            onDevice: pillOnDevice,
+            label: pillLabel,
+            mode: effectiveMode,
+            isModeOverride: modeOverride.isOverriding(defaultMode: settings.mode)
+        )
         if lidClosed {
             overlay.showHint(QuietRecording.lidMessage)
         } else if let fallbackHint {
@@ -649,10 +725,16 @@ final class DictationController {
         overlay.showLive(committed: "", interim: text)
     }
 
-    private func cancelRecording() {
+    private func cancelRecording(consumed: Bool = false) {
         maxTimer?.invalidate()
-        guard recorder.isRecording else { return }
+        guard recorder.isRecording else {
+            if consumed { modeOverride.end(consumed: true) }
+            activeHotkey = nil
+            return
+        }
         endRecording()
+        modeOverride.end(consumed: consumed)
+        activeHotkey = nil
         if announced { sounds.play(.cancel) }
         announced = false
         recorder.cancel()
@@ -682,8 +764,11 @@ final class DictationController {
         finishingSend?.invalidate()
         finishingSend = nil
         guard recorder.isRecording else { return }
+        let finalMode = effectiveMode
+        let usedHotkey = activeHotkey ?? settings.hotkey
+        activeHotkey = nil
         endRecording()
-        let shift = checkShift && shiftSends(shiftHeld: NSEvent.modifierFlags.contains(.shift), hotkey: settings.hotkey)
+        let shift = checkShift && shiftSends(shiftHeld: NSEvent.modifierFlags.contains(.shift), hotkey: usedHotkey)
         sendAfterPaste = sendPressed || shift
         let wasAnnounced = announced
         announced = false
@@ -699,6 +784,7 @@ final class DictationController {
         let stream = stream
         self.stream = nil
         guard Double(samples.count) / 16_000 >= Self.minSeconds else {
+            modeOverride.end(consumed: wasAnnounced)
             if wasAnnounced {
                 sounds.play(.cancel)
                 onTest(.failed(samples.isEmpty ? "No sound came from the microphone" : "Too short: keep holding the key while you speak"))
@@ -714,6 +800,7 @@ final class DictationController {
             status = .idle
             return
         }
+        modeOverride.end(consumed: true)
         // Nothing but the room: sent, the speech service would only guess ("Thank you.") (R11).
         if quiet.heardNothing {
             if wasAnnounced { sounds.play(.cancel) }
@@ -734,7 +821,7 @@ final class DictationController {
         directStream?.flush()
         let request = DictationRequest(
             audio: WAV.encode(samples: samples),
-            mode: settings.mode,
+            mode: finalMode,
             appName: target?.localizedName,
             appBundle: target?.bundleIdentifier
         )
@@ -828,7 +915,7 @@ final class DictationController {
                                 self?.directSpeculationTimer = nil
                                 let spec = self?.directSpeculation
                                 self?.directSpeculation = nil
-                                if let spec, spec.transcript == trimmedRaw {
+                                if let spec, spec.transcript == trimmedRaw, spec.mode == request.mode {
                                     tidied = await spec.task.value
                                 } else {
                                     spec?.task.cancel()
@@ -874,7 +961,7 @@ final class DictationController {
                     self?.clearDirectSpeculation()
                     self?.directGrant = nil
                 }
-                let streamed = await stream?.finish()
+                let streamed = await stream?.finish(mode: request.mode)
                 // A server that said "ready" and then ran out of time is stalled: the Mac writes
                 // it up rather than send the whole recording to it again (S2). If the Mac can't,
                 // the upload is still tried.

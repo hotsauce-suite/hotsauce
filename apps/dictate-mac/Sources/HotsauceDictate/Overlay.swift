@@ -26,6 +26,12 @@ final class OverlayModel: ObservableObject {
     /// in-progress words in soft grey.
     @Published var liveCommitted = ""
     @Published var liveInterim = ""
+    /// Mode for this dictation, shown as a clickable badge on the floating pill
+    /// (docs/PLAN-dictate-mode-shortcut.md, R2).
+    @Published var mode: DictationMode = .clean
+    @Published var isModeOverride = false
+    /// Called when the member clicks the mode badge on the floating pill (no focus stolen).
+    var onCycleMode: () -> Void = {}
     /// Recent levels, oldest first, for the meter.
     @Published var levels: [Float] = Array(repeating: 0, count: 18)
 
@@ -49,15 +55,25 @@ private final class NonActivatingPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// First click reaches the pill's controls even though the panel never becomes key and the app is inactive.
+private final class FirstClickOverlayHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 /// The floating pill: live level + live captions while recording, a spinner while Hotsauce works,
 /// or a short message.
 final class Overlay {
-    private static let compactSize = NSSize(width: 340, height: 44)
+    private static let compactSize = NSSize(width: 480, height: 44)
     private static let liveSize = NSSize(width: 560, height: 108)
 
     let model = OverlayModel()
     private let panel: NSPanel
     private var hideWork: DispatchWorkItem?
+
+    var onCycleMode: () -> Void {
+        get { model.onCycleMode }
+        set { model.onCycleMode = newValue }
+    }
 
     init() {
         panel = NonActivatingPanel(
@@ -67,6 +83,7 @@ final class Overlay {
             defer: true
         )
         panel.isFloatingPanel = true
+        panel.becomesKeyOnlyIfNeeded = true
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.ignoresMouseEvents = true
@@ -75,27 +92,37 @@ final class Overlay {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.contentView = NSHostingView(rootView: OverlayView(model: model))
+        panel.isMovableByWindowBackground = false
+        panel.contentView = FirstClickOverlayHostingView(rootView: OverlayView(model: model))
     }
 
-    func showConnecting(onDevice: Bool = false, label: String = "Offline: on-device") {
+    func showConnecting(onDevice: Bool = false, label: String = "Offline: on-device", mode: DictationMode = .clean, isModeOverride: Bool = false) {
         model.levels = Array(repeating: 0, count: model.levels.count)
         model.onDevice = onDevice
         model.onDeviceLabel = label
+        model.mode = mode
+        model.isModeOverride = isModeOverride
         model.connecting = true
         model.hint = nil
         model.clearLive()
         show(.recording, hideAfter: nil)
     }
 
-    func showRecording(onDevice: Bool = false, label: String = "Offline: on-device") {
+    func showRecording(onDevice: Bool = false, label: String = "Offline: on-device", mode: DictationMode = .clean, isModeOverride: Bool = false) {
         model.levels = Array(repeating: 0, count: model.levels.count)
         model.onDevice = onDevice
         model.onDeviceLabel = label
+        model.mode = mode
+        model.isModeOverride = isModeOverride
         model.connecting = false
         model.hint = nil
         model.clearLive()
         show(.recording, hideAfter: nil)
+    }
+
+    func setMode(_ mode: DictationMode, isOverride: Bool) {
+        model.mode = mode
+        model.isModeOverride = isOverride
     }
 
     /// Updates live captions while recording (settled words in white, interim words in muted grey).
@@ -138,12 +165,14 @@ final class Overlay {
     func hide() {
         hideWork?.cancel()
         model.clearLive()
+        panel.ignoresMouseEvents = true
         panel.orderOut(nil)
     }
 
     private func show(_ phase: OverlayModel.Phase, hideAfter seconds: TimeInterval?) {
         hideWork?.cancel()
         model.phase = phase
+        panel.ignoresMouseEvents = (phase != .recording)
         resizeAndPosition(live: phase == .recording && model.hasLiveText)
         // orderFrontRegardless shows it without activating Hotsauce Dictate.
         panel.orderFrontRegardless()
@@ -211,6 +240,7 @@ struct OverlayView: View {
                                 .fixedSize()
                         }
                     }
+                    modeBadge
                 case .processing:
                     ProgressView().controlSize(.small).colorScheme(.dark)
                     Text(model.processingText).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.85))
@@ -224,6 +254,26 @@ struct OverlayView: View {
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+    }
+
+    private var modeBadge: some View {
+        Button(action: { model.onCycleMode() }) {
+            Text(model.mode.title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(model.isModeOverride ? Color(red: 1, green: 0.85, blue: 0.72) : .white.opacity(0.78))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule().fill(
+                        model.isModeOverride
+                            ? Color(red: 0.93, green: 0.42, blue: 0.24).opacity(0.32)
+                            : Color.white.opacity(0.10)
+                    )
+                )
+        }
+        .buttonStyle(.plain)
+        .help("Switch mode for this dictation only")
+        .fixedSize()
     }
 
     private var liveCaptionView: some View {

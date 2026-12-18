@@ -81,6 +81,35 @@ describe('Settings → Tools → Dictate', () => {
     expect(screen.queryByTestId('mac-live-text')).toBeNull()
   })
 
+  it('configures an optional Write it out key without colliding with the main dictation shortcut', async () => {
+    const user = userEvent.setup()
+    const mac = new FakeMac()
+    showDictate(mac)
+    await screen.findByTestId('settings-dictate-mac')
+    const writeOut = screen.getByTestId('mac-write-out-hotkey')
+    expect(writeOut).toHaveValue('off')
+    // Main hotkey (rightOption) is excluded from the Write it out key choices.
+    expect(within(writeOut).queryByRole('option', { name: 'Right Option (⌥)' })).toBeNull()
+
+    await user.selectOptions(writeOut, 'rightCommand')
+    expect(mac.requests).toContainEqual({
+      type: 'set',
+      key: 'writeOutHotkey',
+      value: 'rightCommand',
+    })
+    expect(writeOut).toHaveValue('rightCommand')
+
+    // Moving the main dictation shortcut onto the Write it out key resets Write it out key to Off.
+    await user.selectOptions(screen.getByTestId('mac-hotkey'), 'rightCommand')
+    expect(writeOut).toHaveValue('off')
+  })
+
+  it('hides Write it out key for an older Mac app that does not report writeOutHotkey', async () => {
+    showDictate(new FakeMac({ ...defaultMacSettings(), writeOutHotkey: null }))
+    await screen.findByTestId('settings-dictate-mac')
+    expect(screen.queryByTestId('mac-write-out-hotkey')).toBeNull()
+  })
+
   it('shows the member’s current shownEmail when the Mac still holds an older alias', async () => {
     server.use(
       http.get('*/api/me', () =>

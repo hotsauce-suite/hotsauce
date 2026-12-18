@@ -37,6 +37,19 @@ export class FakeMac implements MacSettingsBridge {
           | 'save'
           | 'preview'
         this.settings.screenshots = { ...shots, [field]: request.value as boolean }
+      } else if (request.key === 'hotkey') {
+        const nextHotkey = request.value as MacSettings['hotkey']
+        this.settings = {
+          ...this.settings,
+          hotkey: nextHotkey,
+          ...(this.settings.writeOutHotkey === nextHotkey ? { writeOutHotkey: 'off' } : {}),
+        }
+      } else if (request.key === 'writeOutHotkey') {
+        const nextWo = request.value as MacSettings['writeOutHotkey']
+        this.settings = {
+          ...this.settings,
+          writeOutHotkey: nextWo === this.settings.hotkey ? 'off' : nextWo,
+        }
       } else this.settings = { ...this.settings, [request.key]: request.value }
     }
     if (request.type === 'action') {
@@ -195,6 +208,7 @@ export function defaultMacSettings(): MacSettings {
     keepMicReady: null,
     needsYouCount: true,
     liveText: 'preview',
+    writeOutHotkey: 'off',
     modes: ['clean', 'literal', 'voice'],
     mouseButton: 'off',
     microphoneChoice: null,

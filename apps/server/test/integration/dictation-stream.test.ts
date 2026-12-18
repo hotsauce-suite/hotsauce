@@ -390,4 +390,19 @@ describe('/ws/dictation', () => {
     })
     expect(badDomain.close.code).toBe(WS_DICTATION_UNAUTHORIZED)
   })
+
+  it('honors a mode override sent on finish when the user switched mode mid-dictation', async () => {
+    const { messages, close } = await stream((ws) => {
+      ws.send(JSON.stringify({ type: 'start', token: token(), mode: 'clean' }))
+      for (const frame of frames(1_000)) ws.send(frame)
+      ws.send(JSON.stringify({ type: 'finish', mode: 'literal' }))
+    })
+    expect(close.code).toBe(1000)
+    expect(messages.at(-1)).toMatchObject({
+      type: 'result',
+      cleaned: false,
+      raw: 'me segment 1',
+      text: 'me segment 1',
+    })
+  })
 })

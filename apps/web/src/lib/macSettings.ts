@@ -13,6 +13,7 @@ export const HOTKEYS = [
 ] as const
 
 export type HotkeyId = (typeof HOTKEYS)[number]['id']
+export type WriteOutHotkey = HotkeyId | 'off'
 export type DictationMode = 'clean' | 'literal' | 'voice'
 export type HistoryDays = 7 | 30 | 90
 export type NotificationsPermission = 'on' | 'off' | 'undecided'
@@ -83,6 +84,8 @@ export interface MacSettings {
   needsYouCount: boolean | null
   /** How words appear while dictating (docs/PLAN-live-dictation.md); null from an app that predates it. */
   liveText: LiveTextMode | null
+  /** Optional second modifier key for a single Write it out dictation (docs/PLAN-dictate-mode-shortcut.md); null on older Mac apps. */
+  writeOutHotkey: WriteOutHotkey | null
   /** The dictation modes this Mac app knows; null from an app that predates the list (clean and literal only). */
   modes: DictationMode[] | null
 }
@@ -102,6 +105,7 @@ export interface MacScreenshotSettings {
 /** The settings the page can change, and what each takes. */
 export interface MacSettingValues {
   hotkey: HotkeyId
+  writeOutHotkey: WriteOutHotkey
   mode: DictationMode
   edgeGlow: boolean
   meetingReminders: boolean
@@ -249,6 +253,10 @@ export function parseMacSettings(reply: unknown): MacSettings | null {
     liveText: LIVE_TEXT_MODES.some((m) => m.id === r.liveText)
       ? (r.liveText as LiveTextMode)
       : null,
+    writeOutHotkey:
+      r.writeOutHotkey === 'off' || HOTKEYS.some((h) => h.id === r.writeOutHotkey)
+        ? (r.writeOutHotkey as WriteOutHotkey)
+        : null,
     modes: Array.isArray(r.modes)
       ? r.modes.filter((m): m is DictationMode => m === 'clean' || m === 'literal' || m === 'voice')
       : null,

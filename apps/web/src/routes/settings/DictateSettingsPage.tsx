@@ -16,6 +16,7 @@ import {
   macSettingsBridge,
   QUIET_AUDIO,
   type QuietAudio,
+  type WriteOutHotkey,
 } from '../../lib/macSettings'
 import { type SpeechModelBridge, speechModelBridge } from '../../lib/macSpeechModel'
 import { isMyEmail, shownEmail } from '../../lib/myEmails'
@@ -136,6 +137,28 @@ function MacDictationSettings({ bridge }: { bridge: MacSettingsBridge }) {
             ))}
           </select>
         </MacRow>
+        {settings.writeOutHotkey ? (
+          <MacRow
+            label="Write it out key"
+            hint="Optional second key to hold or double-tap for a single Write it out dictation without changing your default mode."
+          >
+            <select
+              aria-label="Write it out key"
+              data-testid="mac-write-out-hotkey"
+              value={settings.writeOutHotkey}
+              aria-disabled={busy}
+              onChange={(e) => void change('writeOutHotkey', e.target.value as WriteOutHotkey)}
+              className="h-9 rounded-lg border border-ash-strong bg-paper-raised px-2 text-sm"
+            >
+              <option value="off">Off</option>
+              {HOTKEYS.filter((h) => h.id !== settings.hotkey).map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.label}
+                </option>
+              ))}
+            </select>
+          </MacRow>
+        ) : null}
         <MacRow
           label="Microphone for dictation"
           hint={
@@ -199,11 +222,19 @@ function MacDictationSettings({ bridge }: { bridge: MacSettingsBridge }) {
         <MacRow
           label="Mode"
           hint={
-            settings.mode === 'clean'
-              ? 'Clean up tidies your words the way you chose in Models above (Fast, Careful or Off).'
-              : settings.mode === 'voice'
-                ? 'Write it out turns the points you say into a finished message in your own voice, shaped for the app it goes into. Nothing is sent: it lands at your cursor.'
-                : 'Literal types exactly what you said.'
+            <>
+              <span>
+                {settings.mode === 'clean'
+                  ? 'Clean up tidies your words the way you chose in Models above (Fast, Careful or Off).'
+                  : settings.mode === 'voice'
+                    ? 'Write it out turns the points you say into a finished message in your own voice, shaped for the app it goes into. Nothing is sent: it lands at your cursor.'
+                    : 'Literal types exactly what you said.'}
+              </span>{' '}
+              <span>
+                This sets your default; switching from the menu bar or floating bar applies to the
+                next dictation only.
+              </span>
+            </>
           }
         >
           <select

@@ -34,6 +34,8 @@ public enum MacSettingsBridge {
         case needsYouCount(Bool)
         /// How words appear while dictating (docs/PLAN-live-dictation.md).
         case liveText(LiveTextMode)
+        /// Optional second modifier key for a single Write it out dictation (docs/PLAN-dictate-mode-shortcut.md).
+        case writeOutHotkey(Hotkey?)
     }
 
     /// One of the Mac's microphones, as Settings lists it.
@@ -141,6 +143,10 @@ public enum MacSettingsBridge {
         case "keepMicReady": return flag(value).map(Change.keepMicReady)
         case "needsYouCount": return flag(value).map(Change.needsYouCount)
         case "liveText": return string(value).flatMap(LiveTextMode.init(rawValue:)).map(Change.liveText)
+        case "writeOutHotkey":
+            if value is NSNull { return .writeOutHotkey(nil) }
+            if let s = string(value), s == "off" { return .writeOutHotkey(nil) }
+            return string(value).flatMap(Hotkey.init(rawValue:)).map { .writeOutHotkey($0) }
         case "mouseButton": return string(value).flatMap(MouseButton.init(rawValue:)).map(Change.mouseButton)
         case "historyDays":
             guard let days = number(value), historyDays.contains(days) else { return nil }
@@ -204,6 +210,8 @@ public enum MacSettingsBridge {
         public var needsYouCount = true
         /// How words appear while dictating (docs/PLAN-live-dictation.md).
         public var liveText: LiveTextMode = .preview
+        /// Optional second modifier key for a single Write it out dictation (docs/PLAN-dictate-mode-shortcut.md).
+        public var writeOutHotkey: Hotkey? = nil
 
         public struct Screenshots: Equatable, Sendable {
             public var shortcut: ScreenshotShortcut
@@ -264,6 +272,7 @@ public enum MacSettingsBridge {
             reply["mouseButton"] = mouseButton.rawValue
             reply["needsYouCount"] = needsYouCount
             reply["liveText"] = liveText.rawValue
+            reply["writeOutHotkey"] = writeOutHotkey?.rawValue ?? "off"
             // The web offers only the modes this app knows (Write it out came in later).
             reply["modes"] = DictationMode.allCases.map(\.rawValue)
             return reply

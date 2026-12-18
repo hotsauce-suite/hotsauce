@@ -54,7 +54,10 @@ const Start = z.union([
   z.object({ ...StartBase, token: z.string().min(1) }),
   z.object({ ...StartBase, devUser: z.string().min(1) }),
 ])
-const Control = z.object({ type: z.enum(['finish', 'cancel']) })
+const Control = z.object({
+  type: z.enum(['finish', 'cancel']),
+  mode: z.enum(['clean', 'literal', 'voice']).optional(),
+})
 
 /** Close codes, so the Mac can tell "connect again" from "try the upload instead". */
 export const WS_DICTATION_UNAUTHORIZED = 4401
@@ -344,6 +347,12 @@ export class DictationSocketServer {
           void session?.finish().catch(() => {})
           socket.close(1000, 'cancelled')
           return
+        }
+        if (phase === 'starting' || phase === 'streaming') {
+          if (control.data.mode && start && control.data.mode !== start.mode) {
+            start = { ...start, mode: control.data.mode }
+            speculation = null
+          }
         }
         if (phase === 'starting') {
           finishRequested = true

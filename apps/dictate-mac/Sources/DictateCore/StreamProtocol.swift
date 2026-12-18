@@ -18,6 +18,10 @@ public enum StreamProtocol {
     }
 
     public static let finish = json(["type": "finish"])
+    public static func finish(mode: DictationMode?) -> String {
+        guard let mode else { return finish }
+        return json(["type": "finish", "mode": mode.rawValue])
+    }
     public static let cancel = json(["type": "cancel"])
 
     public enum ServerMessage: Equatable {

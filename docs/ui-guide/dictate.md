@@ -16,7 +16,8 @@ Dictate turns speech into clean text: hold a key on a Mac and talk into any app,
 
 1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Hotsauce Apps).
 2. Click into any app, hold the right Option key and talk. Let go and the text appears.
-3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu.
+3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu. You can also set an optional **Write it out key** in Settings → Dictate to hold or double-tap for a single Write it out dictation without changing your default mode.
+4. Settings → Dictate → **Mode** sets your default; switching modes from the Mac menu bar or clicking the mode badge on the floating bar applies to the next dictation only and snaps back afterward.
 
 ## Dictate on an iPhone
 
