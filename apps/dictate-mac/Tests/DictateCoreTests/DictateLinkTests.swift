@@ -79,4 +79,23 @@ import Testing
         _ = m.link(.start)
         #expect(m.keyDown(at: 5) == .finish)
     }
+
+    @Test func pauseLinkTogglesHandsFreeAndAllowsStopOrCancel() {
+        #expect(DictateLink.parse(url("hotsauce://dictate/pause")) == .pause)
+        #expect(DictateLink.parse(url("HOTSAUCE://Dictate/Pause")) == .pause)
+        var m = HotkeyStateMachine()
+        #expect(m.link(.pause) == .none) // idle
+        #expect(m.link(.start) == .start)
+        #expect(m.link(.pause) == .pause)
+        #expect(m.state == .paused)
+        #expect(m.link(.pause) == .resume)
+        #expect(m.state == .handsFree)
+        #expect(m.link(.pause) == .pause)
+        #expect(m.link(.stop) == .finish)
+        #expect(m.state == .idle)
+        #expect(m.link(.start) == .start)
+        #expect(m.link(.pause) == .pause)
+        #expect(m.link(.cancel) == .cancel)
+        #expect(m.state == .idle)
+    }
 }

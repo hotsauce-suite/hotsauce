@@ -405,4 +405,55 @@ describe('/ws/dictation', () => {
       text: 'me segment 1',
     })
   })
+
+  it('keeps a paused stream alive past the idle timeout and combines audio across resume', async () => {
+    const pausable = new DictationSocketServer({
+      dictation: services.dictation,
+      auth: services.auth,
+      transcriber: new FakeTranscriber(),
+      idleMs: 120,
+      pauseMs: 2_000,
+    })
+    const sent: Array<Record<string, unknown>> = []
+    const t = token()
+    const closed = new Promise<number>((resolve) => {
+      const handlers = pausable.connect({
+        send: (d) => sent.push(JSON.parse(d) as Record<string, unknown>),
+        close: (code) => resolve(code),
+      })
+      handlers.text(JSON.stringify({ type: 'start', token: t, mode: 'literal' }))
+      void (async () => {
+        await new Promise((r) => setTimeout(r, 30))
+        for (const frame of frames(1_000)) handlers.binary(frame)
+        handlers.text(JSON.stringify({ type: 'pause' }))
+        // Wait well past idleMs (120 ms): paused stream must stay open, and stray frames are ignored.
+        await new Promise((r) => setTimeout(r, 220))
+        for (const frame of frames(1_000)) handlers.binary(frame)
+        handlers.text(JSON.stringify({ type: 'resume' }))
+        for (const frame of frames(1_000)) handlers.binary(frame)
+        handlers.text(JSON.stringify({ type: 'finish' }))
+      })()
+    })
+    expect(await closed).toBe(1000)
+    expect(sent.at(-1)).toMatchObject({
+      type: 'result',
+      raw: 'me segment 1 me segment 2',
+      text: 'me segment 1 me segment 2',
+    })
+  })
+
+  it('flushes and returns the transcript when finished while paused', async () => {
+    const { messages, close } = await stream((ws) => {
+      ws.send(JSON.stringify({ type: 'start', token: token(), mode: 'literal' }))
+      for (const frame of frames(1_000)) ws.send(frame)
+      ws.send(JSON.stringify({ type: 'pause' }))
+      ws.send(JSON.stringify({ type: 'finish' }))
+    })
+    expect(close.code).toBe(1000)
+    expect(messages.at(-1)).toMatchObject({
+      type: 'result',
+      raw: 'me segment 1',
+      text: 'me segment 1',
+    })
+  })
 })

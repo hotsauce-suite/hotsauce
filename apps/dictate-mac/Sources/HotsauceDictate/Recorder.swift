@@ -73,6 +73,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private let lock = NSLock()
     private var generation: UInt64 = 0
     private var recording = false
+    private var paused = false
     private var activeOutput: AVCaptureOutput?
     private var deviceInfo: AudioDeviceInfo?
     private var resampler: StreamingResampler?
@@ -102,6 +103,19 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         lock.lock()
         defer { lock.unlock() }
         return recording
+    }
+
+    var isPaused: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return paused
+    }
+
+    /// True while either actively capturing or paused mid-take with buffered audio.
+    var isActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return recording || paused
     }
 
     /// The loudest block of the last recording, including blocks main hasn't seen yet (R11).
@@ -141,7 +155,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     /// Never falls back silently to a Bluetooth headset when an explicitly pinned mic is disconnected.
     @discardableResult
     func start(lidClosed: Bool = false) throws -> StartInfo {
-        if isRecording { cancel() }
+        if isActive { cancel() }
         let resolution = AudioInputs.resolveInput(preferredUID: preferredInput(), lidClosed: lidClosed)
         let info: AudioDeviceInfo
         let fallbackReason: String?
@@ -165,6 +179,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         resampler = nil
         peak = 0
         recording = true
+        paused = false
         heardBuffer = false
         heardUsable = false
         toldNoAudio = false
@@ -439,20 +454,102 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         if tell { onNoAudio?(kind) }
     }
 
-    /// Stops immediately, releases the microphone, and returns everything recorded.
-    func stop() -> [Int16] {
+    /// Releases the microphone hardware immediately while preserving all buffered samples and peak level
+    /// so the dictation can resume seamlessly (docs/PLAN-dictate-pause-resume.md, R2).
+    func pause() {
         lock.lock()
-        guard recording else {
+        guard recording, !paused else {
             lock.unlock()
-            return []
+            return
         }
         recording = false
+        paused = true
         generation &+= 1
         activeOutput = nil
         let tail = resampler?.finish() ?? []
         resampler = nil
-        _onSamples?(tail)
-        samples.append(contentsOf: tail)
+        if !tail.isEmpty {
+            _onSamples?(tail)
+            samples.append(contentsOf: tail)
+        }
+        lock.unlock()
+
+        control.async { [weak self] in
+            self?.teardownControlSession()
+        }
+    }
+
+    /// Re-opens the microphone after `pause()` and continues appending to the buffered recording.
+    @discardableResult
+    func resume(lidClosed: Bool = false) throws -> StartInfo {
+        let resolution = AudioInputs.resolveInput(preferredUID: preferredInput(), lidClosed: lidClosed)
+        let info: AudioDeviceInfo
+        let fallbackReason: String?
+        switch resolution {
+        case let .selected(device):
+            info = device
+            fallbackReason = nil
+        case let .fallback(device, reason):
+            info = device
+            fallbackReason = reason
+        case let .unavailable(message):
+            throw RecorderError.unavailable(message)
+        }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock()
+        guard paused else {
+            lock.unlock()
+            throw RecorderError.unavailable("Dictation is not paused")
+        }
+        generation &+= 1
+        let gen = generation
+        paused = false
+        recording = true
+        resampler = nil
+        heardBuffer = false
+        heardUsable = false
+        toldNoAudio = false
+        wakeCamera = nil
+        wakeUntil = nil
+        woke = false
+        wakeTried = false
+        takeStart = now
+        activeOutput = nil
+        deviceInfo = info
+        lock.unlock()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.noAudioAfter) { [weak self] in
+            self?.reportNoAudio(generation: gen, allowWake: true)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + WebcamMic.wakeAfter) { [weak self] in
+            self?.wakeIfSilent(generation: gen, atNoAudioTimeout: false)
+        }
+
+        control.async { [weak self] in
+            self?.startOnControl(device: info, generation: gen)
+        }
+
+        return StartInfo(device: info, fallbackReason: fallbackReason)
+    }
+
+    /// Stops immediately, releases the microphone, and returns everything recorded.
+    func stop() -> [Int16] {
+        lock.lock()
+        guard recording || paused else {
+            lock.unlock()
+            return []
+        }
+        recording = false
+        paused = false
+        generation &+= 1
+        activeOutput = nil
+        let tail = resampler?.finish() ?? []
+        resampler = nil
+        if !tail.isEmpty {
+            _onSamples?(tail)
+            samples.append(contentsOf: tail)
+        }
         let out = samples
         samples = []
         lock.unlock()

@@ -30,8 +30,14 @@ final class OverlayModel: ObservableObject {
     /// (docs/PLAN-dictate-mode-shortcut.md, R2).
     @Published var mode: DictationMode = .clean
     @Published var isModeOverride = false
+    /// Hands-free recordings expose a Pause/Resume button on the floating pill
+    /// (docs/PLAN-dictate-pause-resume.md, R3).
+    @Published var isHandsFree = false
+    @Published var isPaused = false
     /// Called when the member clicks the mode badge on the floating pill (no focus stolen).
     var onCycleMode: () -> Void = {}
+    /// Called when the member clicks Pause/Resume on the floating pill (no focus stolen).
+    var onTogglePause: () -> Void = {}
     /// Recent levels, oldest first, for the meter.
     @Published var levels: [Float] = Array(repeating: 0, count: 18)
 
@@ -63,7 +69,7 @@ private final class FirstClickOverlayHostingView<Content: View>: NSHostingView<C
 /// The floating pill: live level + live captions while recording, a spinner while Hotsauce works,
 /// or a short message.
 final class Overlay {
-    private static let compactSize = NSSize(width: 480, height: 44)
+    private static let compactSize = NSSize(width: 500, height: 44)
     private static let liveSize = NSSize(width: 560, height: 108)
 
     let model = OverlayModel()
@@ -73,6 +79,11 @@ final class Overlay {
     var onCycleMode: () -> Void {
         get { model.onCycleMode }
         set { model.onCycleMode = newValue }
+    }
+
+    var onTogglePause: () -> Void {
+        get { model.onTogglePause }
+        set { model.onTogglePause = newValue }
     }
 
     init() {
@@ -96,27 +107,70 @@ final class Overlay {
         panel.contentView = FirstClickOverlayHostingView(rootView: OverlayView(model: model))
     }
 
-    func showConnecting(onDevice: Bool = false, label: String = "Offline: on-device", mode: DictationMode = .clean, isModeOverride: Bool = false) {
+    func showConnecting(
+        onDevice: Bool = false,
+        label: String = "Offline: on-device",
+        mode: DictationMode = .clean,
+        isModeOverride: Bool = false,
+        isHandsFree: Bool = false
+    ) {
         model.levels = Array(repeating: 0, count: model.levels.count)
         model.onDevice = onDevice
         model.onDeviceLabel = label
         model.mode = mode
         model.isModeOverride = isModeOverride
+        model.isHandsFree = isHandsFree
+        model.isPaused = false
         model.connecting = true
         model.hint = nil
         model.clearLive()
         show(.recording, hideAfter: nil)
     }
 
-    func showRecording(onDevice: Bool = false, label: String = "Offline: on-device", mode: DictationMode = .clean, isModeOverride: Bool = false) {
+    func showRecording(
+        onDevice: Bool = false,
+        label: String = "Offline: on-device",
+        mode: DictationMode = .clean,
+        isModeOverride: Bool = false,
+        isHandsFree: Bool = false
+    ) {
         model.levels = Array(repeating: 0, count: model.levels.count)
         model.onDevice = onDevice
         model.onDeviceLabel = label
         model.mode = mode
         model.isModeOverride = isModeOverride
+        model.isHandsFree = isHandsFree
+        model.isPaused = false
         model.connecting = false
         model.hint = nil
         model.clearLive()
+        show(.recording, hideAfter: nil)
+    }
+
+    func showPaused(
+        onDevice: Bool = false,
+        label: String = "Offline: on-device",
+        mode: DictationMode = .clean,
+        isModeOverride: Bool = false
+    ) {
+        model.levels = Array(repeating: 0, count: model.levels.count)
+        model.onDevice = onDevice
+        model.onDeviceLabel = label
+        model.mode = mode
+        model.isModeOverride = isModeOverride
+        model.isHandsFree = true
+        model.isPaused = true
+        model.connecting = false
+        model.hint = nil
+        show(.recording, hideAfter: nil)
+    }
+
+    func showResumed() {
+        model.levels = Array(repeating: 0, count: model.levels.count)
+        model.isHandsFree = true
+        model.isPaused = false
+        model.connecting = false
+        model.hint = nil
         show(.recording, hideAfter: nil)
     }
 
@@ -140,6 +194,8 @@ final class Overlay {
 
     func showProcessing() {
         model.connecting = false
+        model.isPaused = false
+        model.isHandsFree = false
         model.clearLive()
         model.processingText = "Writing it up…"
         show(.processing, hideAfter: nil)
@@ -158,12 +214,16 @@ final class Overlay {
     }
 
     func showMessage(_ text: String, seconds: TimeInterval = 2.5) {
+        model.isPaused = false
+        model.isHandsFree = false
         model.clearLive()
         show(.message(text), hideAfter: seconds)
     }
 
     func hide() {
         hideWork?.cancel()
+        model.isPaused = false
+        model.isHandsFree = false
         model.clearLive()
         panel.ignoresMouseEvents = true
         panel.orderOut(nil)
@@ -212,7 +272,15 @@ struct OverlayView: View {
             HStack(spacing: 10) {
                 switch model.phase {
                 case .recording:
-                    if model.connecting {
+                    if model.isPaused {
+                        Circle().fill(Color(red: 0.96, green: 0.72, blue: 0.25)).frame(width: 8, height: 8)
+                        Text(model.hint ?? "Paused")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        pauseResumeButton
+                    } else if model.connecting {
                         ProgressView().controlSize(.small).colorScheme(.dark)
                         Text(model.hint ?? "Connecting microphone…")
                             .font(.system(size: 12, weight: .medium))
@@ -239,6 +307,9 @@ struct OverlayView: View {
                                 .foregroundStyle(.white.opacity(0.7))
                                 .fixedSize()
                         }
+                        if model.isHandsFree {
+                            pauseResumeButton
+                        }
                     }
                     modeBadge
                 case .processing:
@@ -254,6 +325,33 @@ struct OverlayView: View {
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+    }
+
+    private var pauseResumeButton: some View {
+        Button(action: { model.onTogglePause() }) {
+            HStack(spacing: 4) {
+                Image(systemName: model.isPaused ? "play.fill" : "pause.fill")
+                    .font(.system(size: 9, weight: .semibold))
+                if model.isPaused {
+                    Text("Resume")
+                        .font(.system(size: 11, weight: .medium))
+                }
+            }
+            .foregroundStyle(model.isPaused ? Color(red: 1, green: 0.9, blue: 0.74) : .white.opacity(0.85))
+            .padding(.horizontal, model.isPaused ? 9 : 7)
+            .padding(.vertical, 4)
+            .background(
+                Capsule().fill(
+                    model.isPaused
+                        ? Color(red: 0.93, green: 0.42, blue: 0.24).opacity(0.35)
+                        : Color.white.opacity(0.12)
+                )
+            )
+        }
+        .buttonStyle(.plain)
+        .help(model.isPaused ? "Resume dictation" : "Pause dictation")
+        .accessibilityLabel(model.isPaused ? "Resume dictation" : "Pause dictation")
+        .fixedSize()
     }
 
     private var modeBadge: some View {
