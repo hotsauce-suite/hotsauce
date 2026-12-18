@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.123.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Rename a meeting while it records: click its title at the top of the live page, type a name and press Enter. The saved note keeps the new name."
+        },
+        {
+          "text": "Meetings that start recording on their own after the sound check can be named the same way, and the window title follows.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.122.0",
       "date": "2026-12-17",
       "notes": [
