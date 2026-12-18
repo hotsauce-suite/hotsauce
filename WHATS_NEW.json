@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.124.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Record voice notes and in-person meetings with your phone screen off or locked in the Android and iPhone apps, with Pause, Resume and Stop controls on the lock screen, a 5-minute offline audio buffer, and automatic reconnects across Wi-Fi and cell handoffs."
+        },
+        {
+          "text": "In the phone web app (PWA), lock-screen Pause and Stop controls stay active while recording, suspended microphones recover automatically on unlock, and mic-only meetings show a one-tap Resume microphone banner if the browser interrupts the mic."
+        }
+      ]
+    },
+    {
       "version": "0.123.0",
       "date": "2026-12-18",
       "notes": [
