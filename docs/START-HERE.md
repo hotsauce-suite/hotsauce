@@ -237,6 +237,7 @@ file format and one sign-in. Closed-source products and GPL/AGPL projects gave i
 | **Omnivore** (AGPL, ideas only) | Clean page copy, reading position, highlights and notes, PDFs and papers | Links (`PLAN-links-*`) |
 | **Puter Office** (Sheets, Slides, PDF apps are AGPL, ideas only) | Word/PDF download, slides from a doc, PDF tools | Docs, Files (`PLAN-doc-download`, `PLAN-slides`, `PLAN-pdf-tools`) |
 | **SignuDoc** by NYLLON-SOFTWARE (MIT, code vendored) | The e-signing engine: sealing, audit certificate, page geometry; later upstream fixes brought across | Sign (`PLAN-sign`, `docs/learnings/sign.md`, `packages/sign/README.md`) |
+| **DocSend** (closed) | Tracked deck links: one link per recipient, passcode, expiry, email gate, download switch; who viewed and time on each page. Later slices: data rooms, NDA gate, live alerts | Send (`PLAN-send`, `docs/learnings/send.md`) |
 | **Storytold / ArtCraft craft-libs** (MIT OR Apache-2.0) | craft-pptx for PowerPoint import (code); autocraft's duplicate check (idea) | Docs imports, Send feedback (`PLAN-pptx-import`, `PLAN-feedback-duplicates`) |
 | **Loom; Cap** (Cap is AGPL, ideas only) | Screen + camera clips; trimming UX | Clips |
 | **Shottr; omasnap** (omasnap MIT, behaviour only) | Shortcut, corner preview, annotate and redact | Mac app Screenshots (`PLAN-screenshots`) |
