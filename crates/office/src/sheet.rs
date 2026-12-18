@@ -1,7 +1,9 @@
 //! Reads spreadsheet files (.xlsx, .xlsm, .xlsb, .xls, .ods, .ots, .fods) into a plain 2D grid
 //! of cell strings for Hotsauce Tables, preserving formulas and resolving Excel/ODF dates.
 
-use craft_sheet::{Value, Visibility};
+use std::collections::BTreeMap;
+
+use craft_sheet::{CellRef, Value, Visibility};
 use serde::Serialize;
 
 use crate::OfficeError;
@@ -49,11 +51,14 @@ pub fn read_xlsx(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Offic
         .ok_or_else(|| OfficeError::other("this spreadsheet has no sheets"))?;
 
     let mut grid: Vec<Vec<String>> = Vec::new();
-    let mut row_limit_hit = false;
+    // XLSX/XLSM store a shared formula once. Resolve followers after the whole sheet
+    // so even a cached result or a follower preceding its master keeps a live formula.
+    let mut masters = BTreeMap::new();
+    let mut followers = Vec::new();
+    let mut missing_group = false;
 
     pkg.sheet(first, |row| {
         if row.index as usize >= MAX_ROWS {
-            row_limit_hit = true;
             return Ok(());
         }
         let r = row.index as usize;
@@ -68,6 +73,18 @@ pub fn read_xlsx(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Offic
             }
             let is_date = styles.as_ref().is_some_and(|st| is_xlsx_date_style(st, cell.style));
             let text = if let Some(formula) = &cell.formula {
+                if formula.kind == craft_xlsx::FormulaKind::Shared {
+                    let at = CellRef::new(row.index, cell.at.col);
+                    if let Some(group) = formula.shared_index {
+                        if formula.text.is_empty() {
+                            followers.push((at, group));
+                            continue;
+                        }
+                        masters.insert(group, (at, format_formula(&formula.text)));
+                    } else if formula.text.is_empty() {
+                        missing_group = true;
+                    }
+                }
                 if !formula.text.trim().is_empty() {
                     format_formula(&formula.text)
                 } else {
@@ -88,7 +105,29 @@ pub fn read_xlsx(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Offic
     })
     .map_err(|e| OfficeError::other(e.to_string()))?;
 
-    let _ = row_limit_hit;
+    if missing_group {
+        return Err(OfficeError::other(
+            "This spreadsheet has an incomplete shared formula. Save a new copy in Excel and try again.",
+        ));
+    }
+    // Bound amplification when a single long formula is shared across a large range.
+    let mut remaining = 2 * 1024 * 1024usize;
+    for (at, group) in followers {
+        let (from, formula) = masters.get(&group).ok_or_else(|| {
+            OfficeError::other(format!(
+                "Cell {at} has an incomplete shared formula. Save a new copy in Excel and try again."
+            ))
+        })?;
+        let input = shifted_formula(formula, *from, at);
+        remaining = remaining
+            .checked_sub(input.len())
+            .ok_or_else(|| OfficeError::other("This table is too big (2 MB at most)"))?;
+        let row = &mut grid[at.row as usize];
+        if row.len() <= at.col as usize {
+            row.resize_with(at.col as usize + 1, String::new);
+        }
+        row[at.col as usize] = input;
+    }
     trim_grid(&mut grid);
     Ok(SheetOut { name: first.name.clone(), sheet_count: wb.sheets.len(), rows: grid })
 }
@@ -103,9 +142,7 @@ pub fn read_xls(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Office
         craft_xls::Error::Encrypted => {
             OfficeError::password_required("this spreadsheet is protected with a password")
         }
-        craft_xls::Error::WrongPassword => {
-            OfficeError::wrong_password("the password is incorrect")
-        }
+        craft_xls::Error::WrongPassword => OfficeError::wrong_password("the password is incorrect"),
         other => OfficeError::other(other.to_string()),
     })?;
     let wb = &read.workbook;
@@ -165,13 +202,13 @@ pub fn read_ods(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Office
             craft_odf::mime::SPREADSHEET,
             &craft_odf::Limits::DEFAULT,
         )
-        .map_err(|e| OfficeError::other(format!("this isn’t a readable OpenDocument spreadsheet ({e})")))?;
+        .map_err(|e| {
+            OfficeError::other(format!("this isn’t a readable OpenDocument spreadsheet ({e})"))
+        })?;
         owned.as_slice()
     } else if craft_odf::crypt::is_encrypted(bytes) {
         let Some(pw) = password.filter(|p| !p.is_empty()) else {
-            return Err(OfficeError::password_required(
-                "this spreadsheet is protected with a password",
-            ));
+            return Err(OfficeError::password_required("this spreadsheet is protected with a password"));
         };
         owned = craft_odf::crypt::decrypt(bytes, pw).map_err(|e| match e {
             craft_odf::crypt::CryptError::WrongPassword => {
@@ -191,10 +228,7 @@ pub fn read_ods(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Office
         }
         other => OfficeError::other(other.to_string()),
     })?;
-    let first = wb
-        .sheets
-        .first()
-        .ok_or_else(|| OfficeError::other("this spreadsheet has no sheets"))?;
+    let first = wb.sheets.first().ok_or_else(|| OfficeError::other("this spreadsheet has no sheets"))?;
 
     let mut grid: Vec<Vec<String>> = Vec::new();
     for (pos, cell) in &first.cells {
@@ -203,23 +237,12 @@ pub fn read_ods(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Office
         if r >= MAX_ROWS || c >= MAX_COLS || cell.covered {
             continue;
         }
-        let text = match cell.value_type {
-            Some(craft_ods::ValueType::Date) => {
-                if let Some(raw) = cell.raw.as_deref().filter(|s| !s.is_empty()) {
-                    raw.split('T').next().unwrap_or(raw).to_string()
-                } else {
-                    cell.text.clone()
-                }
-            }
-            _ => {
-                if !cell.text.is_empty() {
-                    cell.text.clone()
-                } else if let Some(val) = cell.value() {
-                    format_value(&val, false, false)
-                } else {
-                    String::new()
-                }
-            }
+        let text = if let Some(formula) = &cell.formula {
+            open_formula(formula).ok_or_else(|| OfficeError::other(format!(
+                "Tables can’t convert the formula in {pos}. Save a copy as .xlsx and check that it uses only the first sheet."
+            )))?
+        } else {
+            ods_value(cell)
         };
         if text.is_empty() {
             continue;
@@ -245,7 +268,7 @@ fn format_formula(raw: &str) -> String {
 fn format_value(value: &Value, is_date: bool, date_1904: bool) -> String {
     match value {
         Value::Empty => String::new(),
-        Value::Text(s) => s.to_string(),
+        Value::Text(s) => literal_text(s),
         Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
         Value::Error(e) => e.as_str().to_string(),
         Value::Number(n) => {
@@ -254,11 +277,7 @@ fn format_value(value: &Value, is_date: bool, date_1904: bool) -> String {
                     return iso;
                 }
             }
-            if n.fract() == 0.0 && n.abs() < 1e15 {
-                format!("{}", *n as i64)
-            } else {
-                n.to_string()
-            }
+            if n.fract() == 0.0 && n.abs() < 1e15 { format!("{}", *n as i64) } else { n.to_string() }
         }
     }
 }
@@ -321,9 +340,11 @@ fn is_date_format_code(code: &str) -> bool {
     has_ymd
 }
 
-/// Converts an Excel serial day number to `YYYY-MM-DD` (Howard Hinnant's civil-from-days).
+/// Converts an Excel serial day number to a date with optional time (Howard Hinnant's civil-from-days).
 fn serial_to_iso_date(serial: f64, date_1904: bool) -> Option<String> {
-    let days = serial.floor() as i64;
+    let total_ms = (serial * 86_400_000.0).round() as i64;
+    let days = total_ms.div_euclid(86_400_000);
+    let ms = total_ms.rem_euclid(86_400_000);
     // Days since 1970-01-01:
     // 1900 epoch: 1899-12-31 is -25568; Excel's 1900 leap-year bug shifts days >= 60 by -1.
     // 1904 epoch: 1904-01-01 is -24107.
@@ -346,7 +367,17 @@ fn serial_to_iso_date(serial: f64, date_1904: bool) -> Option<String> {
     if !(1..=9999).contains(&year) {
         return None;
     }
-    Some(format!("{year:04}-{m:02}-{d:02}"))
+    let mut result = format!("{year:04}-{m:02}-{d:02}");
+    if ms != 0 {
+        result.push_str(&format!(" {:02}:{:02}", ms / 3_600_000, ms / 60_000 % 60));
+        if ms % 60_000 != 0 {
+            result.push_str(&format!(":{:02}", ms / 1_000 % 60));
+            if ms % 1_000 != 0 {
+                result.push_str(&format!(".{:03}", ms % 1_000));
+            }
+        }
+    }
+    Some(result)
 }
 
 fn trim_grid(grid: &mut Vec<Vec<String>>) {
@@ -357,5 +388,184 @@ fn trim_grid(grid: &mut Vec<Vec<String>>) {
     }
     while grid.last().is_some_and(Vec::is_empty) {
         grid.pop();
+    }
+}
+
+// A literal starting with "=" must not become a formula in the CSV passed to Tables.
+fn literal_text(s: &str) -> String {
+    if s.starts_with('=') { format!("'{s}") } else { s.to_string() }
+}
+
+fn ods_value(cell: &craft_ods::Cell) -> String {
+    use craft_ods::ValueType::*;
+    // The displayed paragraph is often rounded, localized or currency-formatted.
+    if let Some(raw) = cell.raw.as_deref().filter(|s| !s.is_empty()) {
+        match cell.value_type {
+            Some(Date) => return raw.replacen('T', " ", 1),
+            Some(Float | Currency | Percentage) if cell.value().is_some() => return raw.to_owned(),
+            Some(String) => return literal_text(raw),
+            _ => {}
+        }
+    }
+    match cell.value() {
+        Some(value) => format_value(&value, false, false),
+        None => literal_text(&cell.text),
+    }
+}
+
+/// Convert local OpenFormula A1 references and argument separators. Quoted strings,
+/// including doubled quotes, are literal. Never substitute an unrelated cached value.
+fn open_formula(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let formula = raw.strip_prefix("of:").or_else(|| raw.strip_prefix("oooc:")).unwrap_or(raw);
+    if !formula.starts_with('=') || formula.len() <= 1 {
+        return None;
+    }
+    let mut out = String::new();
+    let mut quoted = false;
+    let mut rest = formula;
+    while let Some(ch) = rest.chars().next() {
+        rest = &rest[ch.len_utf8()..];
+        match ch {
+            '"' => {
+                quoted = !quoted;
+                out.push(ch);
+            }
+            '[' if !quoted => {
+                let (range, after) = rest.split_once(']')?;
+                for (i, end) in range.split(':').enumerate() {
+                    if i > 1 {
+                        return None;
+                    }
+                    if i == 1 {
+                        out.push(':');
+                    }
+                    let address = end.strip_prefix('.')?;
+                    CellRef::parse(address)?;
+                    out.push_str(address);
+                }
+                rest = after;
+            }
+            ';' if !quoted => out.push(','),
+            '{' | '}' | ']' if !quoted => return None,
+            _ => out.push(ch),
+        }
+    }
+    (!quoted).then_some(out)
+}
+
+/// Copy a shared formula by its row and column delta. Absolute axes, quoted names,
+/// string literals, structured references, functions (e.g. LOG10) and sheet names stay put.
+fn shifted_formula(formula: &str, from: CellRef, to: CellRef) -> String {
+    let mut out = String::with_capacity(formula.len());
+    let mut rest = formula;
+    let mut quote = None;
+    let mut brackets = 0usize;
+    while let Some(ch) = rest.chars().next() {
+        if quote.is_some() {
+            if quote == Some(ch) {
+                quote = None;
+            }
+        } else if ch == '[' {
+            brackets += 1;
+        } else if ch == ']' {
+            brackets = brackets.saturating_sub(1);
+        } else if brackets == 0 {
+            if ch == '"' || ch == '\'' {
+                quote = Some(ch);
+            } else if is_word(ch) {
+                let n = rest.find(|c| !is_word(c)).unwrap_or(rest.len());
+                let word = &rest[..n];
+                rest = &rest[n..];
+                if !rest.starts_with(['(', '!'])
+                    && let Some(cell) = CellRef::parse(word)
+                {
+                    let fixed_col = word.starts_with('$');
+                    let fixed_row = word.trim_start_matches('$').contains('$');
+                    let col =
+                        cell.col as i64 + if fixed_col { 0 } else { to.col as i64 - from.col as i64 };
+                    let row =
+                        cell.row as i64 + if fixed_row { 0 } else { to.row as i64 - from.row as i64 };
+                    if !(0..craft_sheet::MAX_COLS as i64).contains(&col)
+                        || !(0..craft_sheet::MAX_ROWS as i64).contains(&row)
+                    {
+                        out.push_str("#REF!");
+                    } else {
+                        if fixed_col {
+                            out.push('$');
+                        }
+                        craft_sheet::push_col(&mut out, col as u32);
+                        if fixed_row {
+                            out.push('$');
+                        }
+                        out.push_str(&(row + 1).to_string());
+                    }
+                } else {
+                    out.push_str(word);
+                }
+                continue;
+            }
+        }
+        out.push(ch);
+        rest = &rest[ch.len_utf8()..];
+    }
+    out
+}
+
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '$' | '_' | '.')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moves_only_relative_axes_in_a_shared_formula() {
+        assert_eq!(
+            shifted_formula(
+                r#"=SUM(A1:$B2)+LOG10(A$3)+$B$4&"A1"&'Page 1'!B2"#,
+                CellRef::new(0, 0),
+                CellRef::new(2, 1)
+            ),
+            r#"=SUM(B3:$B4)+LOG10(B$3)+$B$4&"A1"&'Page 1'!C4"#
+        );
+    }
+
+    #[test]
+    fn preserves_excel_time_and_epoch() {
+        assert_eq!(serial_to_iso_date(46357.5, false).as_deref(), Some("2026-12-01 12:00"));
+        assert_eq!(serial_to_iso_date(1.0, true).as_deref(), Some("1904-01-02"));
+        assert_eq!(
+            serial_to_iso_date(1.0 + 1.25 / 86400.0, true).as_deref(),
+            Some("1904-01-02 00:00:01.250")
+        );
+    }
+
+    #[test]
+    fn translates_only_local_open_formula_addresses_and_leaves_literals_alone() {
+        assert_eq!(
+            open_formula(r#"of:=IF([.A2];SUM([.B2:.$C$4]);"a;b[.A1]")"#).as_deref(),
+            Some(r#"=IF(A2,SUM(B2:$C$4),"a;b[.A1]")"#)
+        );
+        assert!(open_formula("of:=[OtherTab.A1]").is_none());
+    }
+
+    #[test]
+    fn encrypted_ods_keeps_precise_values_and_uncached_formulas() {
+        let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+          xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+          xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+          xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+          <office:body><office:spreadsheet><table:table table:name="Budget"><table:table-row>
+            <table:table-cell office:value-type="currency" office:currency="USD" office:value="2.545"><text:p>$2.55</text:p></table:table-cell>
+            <table:table-cell table:formula="of:=[.A1]*3" office:value-type="float" office:value="7.635"><text:p>7.64</text:p></table:table-cell>
+            <table:table-cell table:formula="of:=SUM([.A1:.B1])"/>
+          </table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"#;
+        let mut pkg = craft_odf::PackageWriter::new(craft_odf::mime::SPREADSHEET);
+        pkg.file("content.xml", "text/xml", xml.as_bytes());
+        let encrypted = craft_odf::crypt::encrypt(&pkg.finish().unwrap(), "pepper").unwrap();
+        let sheet = read_ods(&encrypted, Some("pepper")).unwrap();
+        assert_eq!(sheet.rows[0], ["2.545", "=A1*3", "=SUM(A1:B1)"]);
     }
 }

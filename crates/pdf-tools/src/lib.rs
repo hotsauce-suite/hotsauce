@@ -168,18 +168,58 @@ fn read_metadata(doc: &Document) -> (PdfMetadata, bool) {
     (meta, has_info)
 }
 
-fn has_xmp_metadata(doc: &Document) -> bool {
-    let Some(root_ref) = doc.root() else {
-        return false;
-    };
-    let root = doc.get(root_ref);
-    let Object::Dict(d) = root.as_ref() else {
-        return false;
-    };
-    match d.get(b"Metadata") {
-        Some(v) => !matches!(doc.resolve(v).as_ref(), Object::Null),
-        None => false,
+// Indirect references are visited once by the bounded COS reader, using their actual
+// generation. Inspect direct dictionaries too (e.g. a page's inline resource dictionaries).
+fn contains_metadata(value: &Object) -> bool {
+    if let Object::Array(items) = value {
+        return items.iter().any(contains_metadata);
     }
+    value.as_dict().is_some_and(|dict| {
+        dict.contains(b"Metadata")
+            || dict.name(b"Type") == Some(b"Metadata".as_slice())
+            || dict.iter().any(|(_, child)| contains_metadata(child))
+    })
+}
+
+fn remove_metadata(value: &mut Object) {
+    if let Object::Array(items) = value {
+        for item in items {
+            remove_metadata(item);
+        }
+        return;
+    }
+    let Some(dict) = value.as_dict_mut() else {
+        return;
+    };
+    if dict.name(b"Type") == Some(b"Metadata".as_slice()) {
+        // A stream can have a second reference outside a /Metadata entry.
+        *value = Object::Null;
+        return;
+    }
+    dict.remove(b"Metadata");
+    let nested: Vec<_> = dict.iter()
+        .filter(|(_, child)| contains_metadata(child))
+        .map(|(key, _)| key.clone())
+        .collect();
+    for key in nested {
+        if let Some(child) = dict.get_mut(&key) {
+            remove_metadata(child);
+        }
+    }
+}
+
+fn metadata_error(e: CosError) -> ToolError {
+    ToolError::other(format!("Couldn’t check all the metadata in this PDF ({e})."))
+}
+
+fn has_xmp_metadata(doc: &Document) -> Result<bool, ToolError> {
+    let reachable = craft_pdf::cos::reachable_objects(doc).map_err(metadata_error)?;
+    for (_, object) in doc.scan_objects_subset(reachable.into_iter().collect()) {
+        if contains_metadata(object.map_err(metadata_error)?.as_ref()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn strip_catalog_xmp(doc: &mut Document) {
@@ -192,25 +232,17 @@ fn strip_catalog_xmp(doc: &mut Document) {
     }
 }
 
-fn strip_all_metadata_streams(doc: &mut Document) {
-    strip_catalog_xmp(doc);
-    for num in doc.object_numbers() {
-        let obj_ref = craft_pdf::cos::ObjRef { num, generation: 0 };
-        let obj = doc.get(obj_ref);
-        match obj.as_ref() {
-            Object::Dict(d) if d.get(b"Metadata").is_some() => {
-                let mut cloned = d.clone();
-                cloned.remove(b"Metadata");
-                doc.set(obj_ref, Object::Dict(cloned));
-            }
-            Object::Stream(s) if s.dict.get(b"Metadata").is_some() => {
-                let mut cloned = s.clone();
-                cloned.dict.remove(b"Metadata");
-                doc.set(obj_ref, Object::Stream(cloned));
-            }
-            _ => {}
+fn strip_all_metadata_streams(doc: &mut Document) -> Result<(), ToolError> {
+    let reachable = craft_pdf::cos::reachable_objects(doc).map_err(metadata_error)?;
+    for (reference, item) in doc.scan_objects_subset(reachable.into_iter().collect()) {
+        let object = item.map_err(metadata_error)?;
+        if contains_metadata(&object) {
+            let mut clean = object.as_ref().clone();
+            remove_metadata(&mut clean);
+            doc.set_existing(reference, clean).map_err(metadata_error)?;
         }
     }
+    Ok(())
 }
 
 fn save_opts(entropy: &[u8]) -> SaveOptions {
@@ -241,7 +273,7 @@ fn inspect_inner(bytes: &[u8], password: Option<&str>) -> Result<PdfInspectInfo,
     Ok(PdfInspectInfo {
         version: doc.version().to_string(),
         encrypted: doc.security().is_some(),
-        has_xmp: has_xmp_metadata(&doc),
+        has_xmp: has_xmp_metadata(&doc)?,
         has_info,
         metadata,
     })
@@ -333,7 +365,7 @@ fn update_metadata_inner(bytes: &[u8], req_json: &[u8]) -> Result<Vec<u8>, ToolE
 
     if req.strip_all {
         doc.trailer_mut().remove(b"Info");
-        strip_all_metadata_streams(&mut doc);
+        strip_all_metadata_streams(&mut doc)?;
         doc.require_full_save_with_new_id();
     } else if let Some(meta) = req.metadata {
         let existing_info_ref = match doc.trailer().get(b"Info") {
