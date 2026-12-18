@@ -174,6 +174,35 @@ describe('frames → recorder', () => {
     ])
     capture.stop()
   })
+
+  it('silences only me frames when mic is muted while preserving byte length and them audio', async () => {
+    const bridge = fakeBridge()
+    const capture = await captureMac(bridge)
+    const sent: Array<[string, Uint8Array]> = []
+    const recorder = frameRecorder(framesOf(capture), (track, bytes) =>
+      sent.push([track, new Uint8Array(bytes)]),
+    )
+    send({ session: 's1', type: 'frames', me: b64(pcm(1200, -1200)), them: b64(pcm(2400, -2400)) })
+    recorder.setMicMuted(true)
+    send({ session: 's1', type: 'frames', me: b64(pcm(3000, -3000)), them: b64(pcm(4000, -4000)) })
+    recorder.setMicMuted(false)
+    send({ session: 's1', type: 'frames', me: b64(pcm(5000, -5000)) })
+    await recorder.stop()
+    capture.stop()
+
+    expect(sent).toHaveLength(5)
+    // Before mute: me has audio
+    expect(pcmPeak(sent[0]![1])).toBeGreaterThan(0)
+    // While muted: me keeps exact 4-byte length (no timestamp drift) with zero amplitude; them keeps audio
+    expect(sent[2]![0]).toBe('me')
+    expect(sent[2]![1].byteLength).toBe(4)
+    expect(pcmPeak(sent[2]![1])).toBe(0)
+    expect(sent[3]![0]).toBe('them')
+    expect(pcmPeak(sent[3]![1])).toBeGreaterThan(0)
+    // After unmute: me has audio again
+    expect(sent[4]![0]).toBe('me')
+    expect(pcmPeak(sent[4]![1])).toBeGreaterThan(0)
+  })
 })
 
 describe('is sound arriving', () => {

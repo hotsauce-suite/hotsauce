@@ -11,6 +11,8 @@ export interface Recorder {
   setPaused: (paused: boolean) => void
   /** Resumes the AudioContext if the phone browser suspended or interrupted it. */
   ensureRunning?: () => Promise<void>
+  /** While muted, `me` sends silent frames of the same length so timestamps stay aligned with `them`. */
+  setMicMuted?: (muted: boolean) => void
   stop: () => Promise<void>
 }
 
@@ -51,6 +53,7 @@ export async function startRecorder(
   sink.connect(context.destination)
 
   let paused = false
+  let micMuted = false
   let stopped = false
 
   const ensureRunning = async () => {
@@ -87,7 +90,12 @@ export async function startRecorder(
       channelInterpretation: 'speakers',
     })
     node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-      if (!paused) onFrame(track, new Uint8Array(event.data))
+      if (paused) return
+      if (track === 'me' && micMuted) {
+        onFrame(track, new Uint8Array(event.data.byteLength))
+        return
+      }
+      onFrame(track, new Uint8Array(event.data))
     }
     sources[i]?.connect(node)
     node.connect(sink)
@@ -100,6 +108,12 @@ export async function startRecorder(
       if (!paused) void ensureRunning()
     },
     ensureRunning,
+    setMicMuted: (next) => {
+      micMuted = next
+      for (const t of capture.streams.me?.getAudioTracks?.() ?? []) {
+        t.enabled = !next
+      }
+    },
     stop: async () => {
       stopped = true
       context.removeEventListener('statechange', onStateChange)

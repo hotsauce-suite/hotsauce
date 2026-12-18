@@ -289,6 +289,20 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   const togglePause = () => void (live.state === 'paused' ? meeting.resume() : meeting.pause())
   useShortcut('recording.pause', togglePause, live.state === 'recording' || live.state === 'paused')
 
+  const ended = live.state === 'saved' || live.state === 'stopped'
+  const canMuteMic =
+    live.capturing && (live.captureMode === 'mac' || live.captureMode === 'meet-tab') && !ended
+  const toggleMicMuted = () => {
+    meeting.toggleMicMuted()
+    return undefined
+  }
+  useShortcut(
+    'recording.muteMic',
+    toggleMicMuted,
+    canMuteMic && !stopping && (live.state === 'recording' || live.state === 'paused'),
+  )
+  const muteShortcutLabel = formatSpec(shortcut('recording.muteMic').keys[0] ?? '').join('')
+
   const resumeCapture = async (mode: CaptureMode) => {
     try {
       const call = meeting.session.meetCode ?? meetCallCode(event?.meetLink)
@@ -302,8 +316,6 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
       })
     }
   }
-
-  const ended = live.state === 'saved' || live.state === 'stopped'
 
   return (
     <>
@@ -321,6 +333,21 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           <span role="status" className="hidden text-xs text-ink-faint sm:inline">
             Reconnecting… audio is kept on this device
           </span>
+        ) : null}
+        {canMuteMic ? (
+          <button
+            type="button"
+            data-testid="mute-mic"
+            aria-pressed={Boolean(live.micMuted)}
+            aria-label="Mute mic"
+            title={`${live.micMuted ? 'Unmute mic' : 'Mute mic'} (${muteShortcutLabel})`}
+            onClick={toggleMicMuted}
+            disabled={stopping || ended}
+            className={`${secondaryButton} h-9 shrink-0 whitespace-nowrap px-3 aria-pressed:border-ember/50 aria-pressed:bg-ember-wash aria-pressed:text-ember-strong`}
+          >
+            <Icon name={live.micMuted ? 'micOff' : 'mic'} />
+            <span className="hidden sm:inline">{live.micMuted ? 'Unmute mic' : 'Mute mic'}</span>
+          </button>
         ) : null}
         {live.state === 'paused' ? (
           <button
@@ -373,6 +400,24 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
       </header>
 
       {event ? <EventContext event={event} me={myEmails(session.me?.principal)} /> : null}
+
+      {canMuteMic && live.micMuted && live.state === 'recording' ? (
+        <Banner>
+          <span data-testid="mic-muted-banner" className="flex-1">
+            {live.lostTrack === 'them'
+              ? 'Mic muted — the other side also stopped, so nothing is being recorded.'
+              : 'Mic muted — still recording others.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => meeting.setMicMuted(false)}
+            disabled={stopping || ended}
+            className="underline"
+          >
+            Unmute mic
+          </button>
+        </Banner>
+      ) : null}
 
       {!live.capturing && !ended ? (
         <Banner>
@@ -439,8 +484,12 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
         <Banner>
           <span className="flex-1">
             {live.captureMode === 'mac'
-              ? `${product()} stopped hearing this Mac’s other apps. It is still hearing your microphone.`
-              : `The Meet tab stopped sharing. ${product()} is still hearing your microphone.`}
+              ? live.micMuted
+                ? `${product()} stopped hearing this Mac’s other apps. Your microphone is muted.`
+                : `${product()} stopped hearing this Mac’s other apps. It is still hearing your microphone.`
+              : live.micMuted
+                ? 'The Meet tab stopped sharing. Your microphone is muted.'
+                : `The Meet tab stopped sharing. ${product()} is still hearing your microphone.`}
           </span>
           <button
             type="button"

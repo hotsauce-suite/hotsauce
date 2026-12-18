@@ -232,6 +232,11 @@ export const SHORTCUTS = def({
     label: 'Pause or resume recording',
     section: 'recording',
   },
+  'recording.muteMic': {
+    keys: ['alt+mod+m'],
+    label: 'Mute or unmute your microphone',
+    section: 'recording',
+  },
   'recording.transcript': {
     keys: ['alt+mod+t'],
     label: 'Switch between notes and the live transcript',

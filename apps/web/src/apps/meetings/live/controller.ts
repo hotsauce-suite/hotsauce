@@ -91,6 +91,8 @@ export class LiveMeeting {
   private intent: 'recording' | 'paused'
   /** The intent went out (or couldn't) and no `state` has confirmed it yet. */
   private intentPending = false
+  /** Only the member's mic is muted while the other side of the call still records. */
+  private micMuted = false
   /** Set when the server ended the meeting while this page had it open (stopped elsewhere). */
   endedElsewhere: string | null = null
   /** The member's Keep audio choice; undefined until they make one (the server's default). */
@@ -220,7 +222,9 @@ export class LiveMeeting {
     }
     this.recorder = recorder
     const paused = this.snapshot?.state !== 'recording'
+    if (capture.mode === 'mic-only') this.micMuted = false
     recorder.setPaused(paused)
+    recorder.setMicMuted?.(this.micMuted)
     if (capture.mode !== 'mac') {
       this.keepAlive = startBackgroundKeepAlive({
         title: this.session.title,
@@ -237,7 +241,12 @@ export class LiveMeeting {
         },
       })
     }
-    this.patch({ capturing: true, lostTrack: null, captureMode: capture.mode })
+    this.patch({
+      capturing: true,
+      lostTrack: null,
+      captureMode: capture.mode,
+      micMuted: this.micMuted,
+    })
     void this.keepScreenOn()
   }
 
@@ -316,6 +325,18 @@ export class LiveMeeting {
 
   resume(): Promise<void> {
     return this.choose('recording')
+  }
+
+  /** Silences only the member's own mic while keeping the other side of the call recording. */
+  setMicMuted(muted: boolean): void {
+    if (this.capture?.mode === 'mic-only') return
+    this.micMuted = muted
+    this.recorder?.setMicMuted?.(muted)
+    this.patch({ micMuted: muted })
+  }
+
+  toggleMicMuted(): void {
+    this.setMicMuted(!this.micMuted)
   }
 
   /**

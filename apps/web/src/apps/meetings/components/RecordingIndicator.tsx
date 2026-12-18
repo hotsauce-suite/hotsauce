@@ -63,6 +63,14 @@ export function RecordingIndicator({
     >
       {dot}
       <span className="font-medium text-ember-strong">{stateLabel(live)}</span>
+      {live.capturing && live.micMuted && live.state === 'recording' ? (
+        <span
+          data-testid="strip-mic-muted"
+          className="shrink-0 whitespace-nowrap text-xs font-medium text-ink-soft"
+        >
+          · Mic muted
+        </span>
+      ) : null}
       <Elapsed startedAt={live.startedAt} />
       <span className="min-w-0 truncate text-ink-soft">{live.title}</span>
       <span className="ml-auto shrink-0 text-ember-strong">Back to notes</span>
