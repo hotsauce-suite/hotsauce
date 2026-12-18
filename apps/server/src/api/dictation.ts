@@ -52,6 +52,8 @@ const MAX_CLEAN_TEXT = 40_000
 const CleanBody = z.strictObject({
   text: z.string().max(MAX_CLEAN_TEXT),
   mode: z.enum(['clean', 'literal', 'voice']).default('clean'),
+  cleanup: z.enum(['fast', 'careful']).optional(),
+  force: z.boolean().optional(),
   app_name: z.string().max(200).optional(),
   app_bundle: z.string().max(200).optional(),
   language: z
@@ -125,6 +127,8 @@ export function dictationRoutes(deps: AppDeps) {
         const result = await dictation.cleanText(c.get('principal'), {
           text: body.text,
           mode: body.mode,
+          cleanup: body.cleanup,
+          force: body.force,
           appName: body.app_name,
           appBundle: body.app_bundle,
           language: body.language,

@@ -119,6 +119,19 @@ export const dictationApi = {
       method: 'PUT',
       json: { scope, snippets },
     }),
+  /** Re-runs cleanup or Write it out on an existing transcript (docs/PLAN-dictate-try-again.md). */
+  clean: (body: {
+    text: string
+    mode: 'clean' | 'literal' | 'voice'
+    cleanup?: 'fast' | 'careful'
+    force?: boolean
+    app_name?: string
+    app_bundle?: string
+  }) =>
+    request<{ text: string; raw: string; cleaned: boolean }>('/api/dictation/clean', {
+      method: 'POST',
+      json: body,
+    }),
 }
 
 /** The link the Mac app opens to connect itself; also the code to paste when it isn't installed. */

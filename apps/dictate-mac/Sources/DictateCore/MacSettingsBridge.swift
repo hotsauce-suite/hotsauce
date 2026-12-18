@@ -63,6 +63,8 @@ public enum MacSettingsBridge {
         case dictations(DictationRange, search: String)
         /// Copy or paste one dictation (R3).
         case dictation(UUID, DictationAction)
+        /// Replace one dictation's text in place ("Try again as…", docs/PLAN-dictate-try-again.md).
+        case updateDictation(UUID, text: String, cleaned: Bool)
     }
 
     public enum DictationAction: String, CaseIterable, Sendable {
@@ -71,6 +73,9 @@ public enum MacSettingsBridge {
 
     /// The longest search the page may send.
     public static let searchLimit = 200
+
+    /// The longest replacement text the page may send (matches server MAX_CLEAN_TEXT).
+    public static let updateTextLimit = 40_000
 
     /// How long dictation history can be kept, as Settings has always offered.
     public static let historyDays = [7, 30, 90]
@@ -99,6 +104,16 @@ public enum MacSettingsBridge {
                   let action = (message["action"] as? String).flatMap(DictationAction.init(rawValue:))
             else { return nil }
             return .dictation(id, action)
+        case "updateDictation":
+            guard message.count == 4,
+                  let id = (message["id"] as? String).flatMap(UUID.init(uuidString:)),
+                  let text = message["text"] as? String,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  text.count <= updateTextLimit,
+                  let cleanedValue = message["cleaned"],
+                  let cleaned = flag(cleanedValue)
+            else { return nil }
+            return .updateDictation(id, text: text, cleaned: cleaned)
         default: return nil
         }
     }

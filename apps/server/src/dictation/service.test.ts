@@ -508,3 +508,89 @@ describe('Voice snippets (docs/PLAN-dictate-voice-snippets.md)', () => {
     expect(lit.text).toBe('https://morgan.example/book')
   })
 })
+
+describe('Try again overrides (docs/PLAN-dictate-try-again.md)', () => {
+  it('runs Careful cleanup and Write it out even when default cleanup is Off without double-counting words', async () => {
+    const store = new DictationStore(':memory:')
+    store.setCleanupChoice(MEMBER.userId, 'off')
+    const models: string[] = []
+    const service = new Dictation({
+      store,
+      transcriber: { transcribe: async () => ({ text: '', durationMs: 0 }) },
+      llm: new FakeLLM((req) => {
+        models.push(req.model)
+        return '<cleaned>Cleaned carefully.</cleaned>'
+      }),
+      model: 'fast-model',
+      carefulModel: 'careful-model',
+    })
+    service.setVoiceWriter(async (_p, points, place) => `[${place}] ${points}`)
+
+    const careful = await service.cleanText(MEMBER, {
+      text: 'Short note.',
+      mode: 'clean',
+      cleanup: 'careful',
+      force: true,
+      appName: 'Notes',
+    })
+    expect(careful.cleaned).toBe(true)
+    expect(careful.text).toBe('Cleaned carefully.')
+    expect(models).toEqual(['careful-model'])
+
+    const voice = await service.cleanText(MEMBER, {
+      text: 'tell alex we ship tomorrow',
+      mode: 'voice',
+      force: true,
+      appName: 'Mail',
+    })
+    expect(voice.cleaned).toBe(true)
+    expect(voice.text).toBe('[email] tell alex we ship tomorrow')
+
+    // Re-running an existing dictation (force: true) never double-counts words in Year in Review.
+    expect(store.tallyForYear(new Date().getUTCFullYear())).toEqual([])
+  })
+
+  it('bypasses skipsCleanup on short punctuated text and fails clearly when AI or Write it out is unavailable', async () => {
+    const store = new DictationStore(':memory:')
+    const llmCalls: string[] = []
+    const withAi = new Dictation({
+      store,
+      transcriber: { transcribe: async () => ({ text: '', durationMs: 0 }) },
+      llm: new FakeLLM((req) => {
+        llmCalls.push(req.model)
+        return '<cleaned>Hello there, friend.</cleaned>'
+      }),
+      model: 'fast-model',
+      carefulModel: 'careful-model',
+    })
+    const res = await withAi.cleanText(MEMBER, {
+      text: 'Hello there.',
+      mode: 'clean',
+      cleanup: 'careful',
+      force: true,
+      source: 'speech',
+    })
+    expect(res.cleaned).toBe(true)
+    expect(llmCalls).toEqual(['careful-model'])
+
+    await expect(
+      withAi.cleanText(MEMBER, { text: 'Hello there.', mode: 'voice', force: true }),
+    ).rejects.toThrow(/Write it out isn’t available/)
+
+    const noAi = new Dictation({
+      store,
+      transcriber: { transcribe: async () => ({ text: '', durationMs: 0 }) },
+      llm: new FakeLLM(() => ''),
+      model: 'fast-model',
+      cleanupAvailable: false,
+    })
+    await expect(
+      noAi.cleanText(MEMBER, {
+        text: 'Hello there.',
+        mode: 'clean',
+        cleanup: 'careful',
+        force: true,
+      }),
+    ).rejects.toThrow(/AI cleanup isn’t set up/)
+  })
+})

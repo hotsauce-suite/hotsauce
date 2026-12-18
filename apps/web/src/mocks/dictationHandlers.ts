@@ -203,6 +203,38 @@ export function dictationHandlers(opts: {
         return HttpResponse.json({ scope: body.scope, snippets: list })
       }),
     ),
+    http.post(
+      '/api/dictation/clean',
+      authed(async ({ request }) => {
+        const body = (await request.json()) as {
+          text?: string
+          mode?: 'clean' | 'literal' | 'voice'
+          cleanup?: 'fast' | 'careful'
+          app_name?: string
+        }
+        const raw = (body.text ?? '').trim()
+        if (body.mode === 'literal') {
+          return HttpResponse.json({ text: raw, raw, cleaned: false })
+        }
+        if (body.mode === 'voice') {
+          const place = body.app_name ? ` for ${body.app_name}` : ''
+          return HttpResponse.json({
+            text: `Written out${place}: ${raw}`,
+            raw,
+            cleaned: true,
+          })
+        }
+        const cleaned =
+          raw.length > 0
+            ? `${raw.charAt(0).toUpperCase()}${raw.slice(1)}${/[.!?]$/.test(raw) ? '' : '.'}`
+            : ''
+        return HttpResponse.json({
+          text: body.cleanup === 'careful' ? `${cleaned} (careful)` : cleaned,
+          raw,
+          cleaned: true,
+        })
+      }),
+    ),
     http.put(
       '/api/dictation/words/heard-as',
       authed(async ({ request, user }) => {

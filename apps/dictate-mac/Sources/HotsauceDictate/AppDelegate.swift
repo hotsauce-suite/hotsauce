@@ -353,6 +353,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case .paste: model.paste(record.text)
                 }
                 reply(["ok": true])
+            case let .updateDictation(id, text, cleaned):
+                guard self.historyStore.update(id: id, text: text, cleaned: cleaned) != nil else { return reply(nil) }
+                if self.mainWindow.isVisible { self.mainWindow.model.reloadRecords() }
+                self.suite.dictationsChanged()
+                reply(["ok": true])
             case let .set(change):
                 switch change {
                 case let .hotkey(hotkey): model.setHotkey(hotkey)

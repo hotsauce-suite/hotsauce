@@ -73,6 +73,86 @@ import Testing
         #expect(DictationRecord.wordCount("") == 0)
         #expect(DictationRecord.wordCount("我们发布") == 4)
     }
+
+    @Test func updatesInPlaceKeepingRawAndOriginalForSwitchBack() throws {
+        let url = tempURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = HistoryStore(url: url)
+        let initial = DictationRecord(
+            date: Date(),
+            text: "Ship it tomorrow.",
+            cleaned: true,
+            appName: "Slack",
+            appBundle: "com.tinyspeck.slackmacgap",
+            audioMs: 2_500,
+            raw: "uh ship it tomorrow"
+        )
+        store.add(initial)
+
+        let rewritten = try #require(store.update(id: initial.id, text: "Hey team, we are shipping tomorrow!", cleaned: true))
+        #expect(rewritten.text == "Hey team, we are shipping tomorrow!")
+        #expect(rewritten.raw == "uh ship it tomorrow")
+        #expect(rewritten.originalText == "Ship it tomorrow.")
+        #expect(rewritten.originalCleaned == true)
+        #expect(rewritten.words == 6)
+        #expect(store.records.count == 1)
+
+        // Switching again to raw keeps the first originalText intact.
+        let asSpoken = try #require(store.update(id: initial.id, text: "uh ship it tomorrow", cleaned: false))
+        #expect(asSpoken.cleaned == false)
+        #expect(asSpoken.originalText == "Ship it tomorrow.")
+        #expect(asSpoken.originalCleaned == true)
+
+        // Switching back to originalText clears originalText/originalCleaned.
+        let reverted = try #require(store.update(id: initial.id, text: "Ship it tomorrow.", cleaned: true))
+        #expect(reverted.originalText == nil)
+        #expect(reverted.originalCleaned == nil)
+
+        // Unknown id returns nil without changing anything.
+        #expect(store.update(id: UUID(), text: "nope", cleaned: false) == nil)
+
+        store.flush()
+        let reopened = HistoryStore(url: url)
+        #expect(reopened.records.first?.raw == "uh ship it tomorrow")
+        #expect(reopened.records.first?.text == "Ship it tomorrow.")
+
+        // Starting from an uncleaned ("as spoken") record preserves originalCleaned = false on switch-back.
+        let uncleaned = DictationRecord(
+            date: Date(),
+            text: "draft the hiring plan",
+            cleaned: false,
+            appName: "Notes",
+            appBundle: "com.apple.Notes",
+            audioMs: 2_000,
+            raw: "draft the hiring plan"
+        )
+        store.add(uncleaned)
+        let cleanedUp = try #require(store.update(id: uncleaned.id, text: "Draft the hiring plan.", cleaned: true))
+        #expect(cleanedUp.cleaned == true)
+        #expect(cleanedUp.originalText == "draft the hiring plan")
+        #expect(cleanedUp.originalCleaned == false)
+        let backToRaw = try #require(store.update(id: uncleaned.id, text: "draft the hiring plan", cleaned: false))
+        #expect(backToRaw.cleaned == false)
+        #expect(backToRaw.originalText == nil)
+        #expect(backToRaw.originalCleaned == nil)
+    }
+
+    @Test func decodesOlderHistoryWithoutRawOrOriginalFields() throws {
+        let url = tempURL()
+        let dir = url.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let legacyJSON = """
+        [{"id":"6F1C2E9A-1B2C-4D5E-8F90-123456789ABC","date":"2026-11-17T12:00:00Z","text":"Legacy entry","cleaned":true,"appName":"Slack","appBundle":"com.tinyspeck.slackmacgap","audioMs":1500,"words":2,"timings":{}}]
+        """
+        try Data(legacyJSON.utf8).write(to: url)
+        let store = HistoryStore(url: url)
+        #expect(store.records.count == 1)
+        #expect(store.records[0].text == "Legacy entry")
+        #expect(store.records[0].raw == nil)
+        #expect(store.records[0].originalText == nil)
+        #expect(store.records[0].originalCleaned == nil)
+    }
 }
 
 @Suite struct StatsTests {

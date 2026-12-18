@@ -1,7 +1,8 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import fc from 'fast-check'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { dictationApi } from '../../api/dictation'
 import { DICTATIONS_CHANGED, parseMacDictations } from '../../lib/macDictations'
 import { FakeMac, sampleDictations } from '../../test/fakeMac'
 import { duration, MacDictations, RECENT_KEY } from './MacDictations'
@@ -112,6 +113,79 @@ describe('Dictate → On this Mac', () => {
     })
     expect(await screen.findByTestId('mac-dictations-empty')).toBeInTheDocument()
   })
+
+  it('retries a dictation in place as Clean up (Careful), Write it out, As spoken, and Switch back', async () => {
+    const user = userEvent.setup()
+    const mac = withHistory()
+    render(<MacDictations bridge={mac} />)
+    await screen.findByTestId('mac-dictations-list')
+
+    const tryBtn = screen.getAllByRole('button', { name: 'Try again for Slack' })[0]!
+    await user.click(tryBtn)
+    await user.click(screen.getByRole('menuitem', { name: 'Write it out' }))
+
+    // Updates in place from the saved raw transcript, shaped for Slack.
+    expect(
+      await screen.findByText('Written out for Slack: uh shipping dictate to the team today'),
+    ).toBeInTheDocument()
+    // Copy immediately copies the updated version.
+    await user.click(screen.getAllByRole('button', { name: 'Copy dictation from Slack' })[0]!)
+    expect(mac.copied).toEqual(['Written out for Slack: uh shipping dictate to the team today'])
+
+    // Try Clean up (Careful) from raw.
+    await user.click(screen.getAllByRole('button', { name: 'Try again for Slack' })[0]!)
+    await user.click(screen.getByRole('menuitem', { name: 'Clean up (Careful)' }))
+    expect(
+      await screen.findByText('Uh shipping dictate to the team today. (careful)'),
+    ).toBeInTheDocument()
+
+    // Switch to As spoken locally without hitting the server.
+    await user.click(screen.getAllByRole('button', { name: 'Try again for Slack' })[0]!)
+    await user.click(screen.getByRole('menuitem', { name: 'As spoken' }))
+    expect(await screen.findByText('uh shipping dictate to the team today')).toBeInTheDocument()
+
+    // Switch back to what was originally saved.
+    await user.click(screen.getAllByRole('button', { name: 'Try again for Slack' })[0]!)
+    await user.click(screen.getByRole('menuitem', { name: 'Switch back' }))
+    expect(await screen.findByText('Shipping Dictate to the team today')).toBeInTheDocument()
+
+    // Older row without raw hides "As spoken" and still offers Clean up (Careful) / Write it out.
+    await user.click(screen.getByRole('button', { name: 'Try again for Notes' }))
+    expect(screen.queryByRole('menuitem', { name: 'As spoken' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Clean up (Careful)' })).toBeInTheDocument()
+  })
+
+  it('shows a clear alert when the Mac refuses to update a retried dictation', async () => {
+    const user = userEvent.setup()
+    const mac = withHistory()
+    mac.refuse.add('updateDictation')
+    render(<MacDictations bridge={mac} />)
+    await screen.findByTestId('mac-dictations-list')
+    await user.click(screen.getAllByRole('button', { name: 'Try again for Slack' })[0]!)
+    await user.click(screen.getByRole('menuitem', { name: 'As spoken' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t update')
+  })
+
+  it('keeps the existing row untouched if the server returns an uncleaned fallback on retry', async () => {
+    const user = userEvent.setup()
+    const spy = vi.spyOn(dictationApi, 'clean').mockResolvedValueOnce({
+      text: 'uh shipping dictate',
+      raw: 'uh shipping dictate',
+      cleaned: false,
+    })
+    try {
+      const mac = withHistory()
+      render(<MacDictations bridge={mac} />)
+      await screen.findByTestId('mac-dictations-list')
+      await user.click(screen.getAllByRole('button', { name: 'Try again for Slack' })[0]!)
+      await user.click(screen.getByRole('menuitem', { name: 'Clean up (Careful)' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t clean that up')
+      expect(screen.getByText('Shipping Dictate to the team today')).toBeInTheDocument()
+      expect(mac.requests.some((r) => r.type === 'updateDictation')).toBe(false)
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })
 
 describe('parseMacDictations', () => {
@@ -159,6 +233,9 @@ describe('parseMacDictations', () => {
       [['month', 'leadingBlanks'], 7],
       [['month', 'days'], [{ words: 1, level: 5 }]],
       [['records'], [{ id: 'x' }]],
+      [['records', '0', 'raw'], 42],
+      [['records', '0', 'originalText'], 42],
+      [['records', '0', 'originalCleaned'], 'yes'],
       [['icons'], []],
     ]
     for (const [path, value] of paths) {
