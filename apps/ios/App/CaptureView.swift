@@ -584,7 +584,9 @@ final class MeetingCapture {
                 try await withThrowingTaskGroup(of: Void.self) { group in
                     group.addTask { [weak self] in
                         guard let self else { return }
-                        while !Task.isCancelled && (await self.shouldKeepStreaming) {
+                        while !Task.isCancelled {
+                            let keepGoing = await self.shouldKeepStreaming
+                            if !keepGoing { break }
                             try await self.drainRing(ws: socket)
                             await self.wakeup.wait()
                         }
@@ -751,7 +753,7 @@ struct CaptureView: View {
                             capture.interrupted ? "Paused by call" : capture.phase == .paused ? "Paused" : "Recording",
                             systemImage: capture.phase == .paused ? "pause.circle" : "record.circle"
                         )
-                        .foregroundStyle(capture.phase == .paused ? .secondary : .red)
+                        .foregroundStyle(capture.phase == .paused ? Color.secondary : Color.red)
                         Spacer()
                         Text(capture.started, style: .timer).monospacedDigit()
                     }
