@@ -71,7 +71,73 @@ export function meetingRoutes(deps: AppDeps) {
       .get('/settings', (c) =>
         c.json({
           keepAudio: { available: sessions.canKeepAudio, byDefault: sessions.keepsAudioByDefault },
+          upload: { available: meetings.uploads.available },
         }),
+      )
+      .post(
+        '/uploads',
+        valid(
+          'json',
+          z.object({
+            filename: z.string().min(1).max(300),
+            size: z.number().int().positive(),
+            space: z.string().min(1).optional(),
+            title: z.string().max(200).optional(),
+            keepAudio: z.boolean().optional(),
+            tz: z.string().min(1).optional(),
+          }),
+        ),
+        async (c) => {
+          const body = c.req.valid('json')
+          return c.json(await meetings.uploads.start(c.get('principal'), body), 201)
+        },
+      )
+      .put(
+        '/uploads/:id/chunk',
+        valid('param', SessionId),
+        valid('query', z.object({ index: z.coerce.number().int().min(0) })),
+        async (c) => {
+          const { id } = c.req.valid('param')
+          const { index } = c.req.valid('query')
+          await meetings.uploads.putChunk(
+            c.get('principal'),
+            id,
+            index,
+            new Uint8Array(await c.req.arrayBuffer()),
+          )
+          return c.body(null, 204)
+        },
+      )
+      .post('/uploads/:id/complete', valid('param', SessionId), async (c) => {
+        const principal = c.get('principal')
+        const saved = await meetings.uploads.complete(principal, c.req.valid('param').id)
+        return c.json(saved)
+      })
+      .delete('/uploads/:id', valid('param', SessionId), async (c) => {
+        await meetings.uploads.abort(c.get('principal'), c.req.valid('param').id)
+        return c.body(null, 204)
+      })
+      .post(
+        '/transcribe-file',
+        valid(
+          'json',
+          z.object({
+            space: z.string().min(1),
+            id: z.string().regex(/^[0-9A-Z]{26}$/),
+            tz: z.string().min(1).optional(),
+          }),
+        ),
+        async (c) => {
+          const principal = c.get('principal')
+          const body = c.req.valid('json')
+          assertAccess(principal, body.space)
+          const saved = await meetings.uploads.transcribeFile(
+            principal,
+            body,
+            (p, space, id, opts) => deps.files.openMedia(p, space, id, opts),
+          )
+          return c.json(saved)
+        },
       )
       /** A meeting's kept audio, one track as WAV, for anyone who can see the space it's in. */
       .get(

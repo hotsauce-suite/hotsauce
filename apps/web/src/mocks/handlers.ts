@@ -692,6 +692,7 @@ function createHandlers(
   const meetingRoutes = meetingHandlers({
     repo,
     meetings,
+    files: work.files,
     latencyMs,
     principal,
     afterCommit,

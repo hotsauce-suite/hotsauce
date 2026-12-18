@@ -133,6 +133,9 @@ async function main(): Promise<void> {
   // Meetings that were recording when the server last stopped carry on where they were.
   const recovered = await meetings.sessions.recover()
   if (recovered > 0) console.log(`Recovered ${recovered} unsaved meeting session(s)`)
+  // Clean up any orphaned recording upload temp directories left behind by a crash/deploy.
+  const sweptUploads = await meetings.uploads.recover()
+  if (sweptUploads > 0) console.log(`Cleaned up ${sweptUploads} abandoned recording upload(s)`)
   // Clips that were being processed or transcribed when the server stopped carry on.
   const clipsResumed = services.clips.recover()
   if (clipsResumed > 0) console.log(`Resuming ${clipsResumed} clip job(s)`)

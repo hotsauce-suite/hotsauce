@@ -868,6 +868,7 @@ describe('the audio socket', () => {
   it('keeps the audio on request: a WAV per track, a pointer in Git, served to the owner only', async () => {
     expect(await api('GET', '/api/meetings/settings')).toEqual({
       keepAudio: { available: true, byDefault: false },
+      upload: { available: false },
     })
     const session = await createSession({ calendarEventId: undefined, title: 'Keep it' })
     const socket = await MeetingSocket.connect(session.id)
@@ -1730,6 +1731,119 @@ describe('action items', () => {
       json: { space: 'alice', path: savedEdited.path, template: 'general' },
       status: 409,
     })
+  })
+})
+
+describe('uploaded recordings and transcribing Files', () => {
+  function wav16kMono(seconds = 2): Buffer {
+    const pcmBytes = seconds * 32_000
+    const header = Buffer.alloc(44)
+    header.write('RIFF', 0)
+    header.writeUInt32LE(36 + pcmBytes, 4)
+    header.write('WAVE', 8)
+    header.write('fmt ', 12)
+    header.writeUInt32LE(16, 16)
+    header.writeUInt16LE(1, 20)
+    header.writeUInt16LE(1, 22)
+    header.writeUInt32LE(16_000, 24)
+    header.writeUInt32LE(32_000, 28)
+    header.writeUInt16LE(2, 32)
+    header.writeUInt16LE(16, 34)
+    header.write('data', 36)
+    header.writeUInt32LE(pcmBytes, 40)
+    return Buffer.concat([header, Buffer.alloc(pcmBytes, 0x05)])
+  }
+
+  beforeEach(async () => {
+    await stop()
+    retranscriber = new FakeRetranscriber({ speakers: 2 })
+    await start()
+  })
+
+  it('uploads a WAV recording in chunks, creates a diarized meeting note, and enhances it', async () => {
+    const settings = await api('GET', '/api/meetings/settings')
+    expect(settings.upload).toEqual({ available: true })
+
+    const wav = wav16kMono(2)
+    const started = await api('POST', '/api/meetings/uploads', {
+      json: {
+        filename: 'Founders_Sync.wav',
+        size: wav.length,
+        title: 'Founders Sync',
+        tz: 'UTC',
+      },
+      status: 201,
+    })
+    expect(started.id).toBeTruthy()
+    expect(started.chunkSize).toBeGreaterThan(0)
+
+    const mid = Math.floor(wav.length / 2)
+    for (const [index, part] of [wav.subarray(0, mid), wav.subarray(mid)].entries()) {
+      const res = await fetch(
+        `http://${base}/api/meetings/uploads/${started.id}/chunk?index=${index}`,
+        {
+          method: 'PUT',
+          headers: {
+            'x-hearth-dev-user': ALICE,
+            'content-type': 'application/octet-stream',
+          },
+          body: new Uint8Array(part),
+        },
+      )
+      expect(res.status).toBe(204)
+    }
+
+    const saved = await api('POST', `/api/meetings/uploads/${started.id}/complete`)
+    expect(saved.space).toBe('alice')
+    expect(saved.path).toMatch(/^meetings\/\d{4}\/\d{2}\/\d{4}-\d{2}-\d{2}-founders-sync\.md$/)
+
+    const transcript = await readRemote('alice', saved.transcriptPath)
+    expect(transcript).toContain('**Speaker 1:**')
+    expect(transcript).toContain('**Speaker 2:**')
+
+    const enhanced = await api('POST', '/api/meetings/enhance', {
+      json: { space: saved.space, path: saved.path },
+    })
+    expect(enhanced.path).toBe(saved.path)
+  })
+
+  it('transcribes an audio file stored in Files into a meeting note without touching the original file', async () => {
+    const wav = wav16kMono(2)
+    const upload = await api('POST', '/api/files/uploads', {
+      json: {
+        space: 'team',
+        folder: '',
+        name: 'Q4_Review.wav',
+        size: wav.length,
+        mime: 'audio/wav',
+      },
+      status: 201,
+    })
+    const putRes = await fetch(`http://${base}/api/files/uploads/${upload.id}/chunks/0`, {
+      method: 'PUT',
+      headers: {
+        'x-hearth-dev-user': ALICE,
+        'content-type': 'application/octet-stream',
+      },
+      body: new Uint8Array(wav),
+    })
+    expect(putRes.status).toBe(204)
+    const uploaded = await api('POST', `/api/files/uploads/${upload.id}/complete`)
+
+    const saved = await api('POST', '/api/meetings/transcribe-file', {
+      json: { space: uploaded.space, id: uploaded.id, tz: 'UTC' },
+    })
+    expect(saved.space).toBe('team')
+    expect(saved.path).toMatch(/^meetings\/\d{4}\/\d{2}\/\d{4}-\d{2}-\d{2}-q4-review\.md$/)
+
+    const transcript = await readRemote('team', saved.transcriptPath)
+    expect(transcript).toContain('**Speaker 1:**')
+    expect(transcript).toContain('**Speaker 2:**')
+
+    // The original file in Files is completely untouched.
+    const stillThere = await api('GET', `/api/files/item/${uploaded.space}/${uploaded.id}`)
+    expect(stillThere.name).toBe('Q4_Review.wav')
+    expect(stillThere.size).toBe(wav.length)
   })
 })
 
