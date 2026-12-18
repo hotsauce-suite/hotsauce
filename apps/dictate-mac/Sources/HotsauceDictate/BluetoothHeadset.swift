@@ -6,7 +6,7 @@ import os
 // Core Audio access to Apple's Bluetooth audio driver (BTAudioHALPlugin) for stereo call mode
 // (docs/PLAN-airpods-instant-mic.md, DictateCore/StereoCallMode.swift).
 //
-// Adapted from Airband by Kaeden Murphy, MIT licence (https://tangled.org/kaeden.codes/airband):
+// Adapted from Airband by Kaeden Murphy, MIT licence (where to find it: Resources/ThirdPartyNotices.txt):
 // the undocumented property codes, the dictionary `btfo` takes, and the zero-stream IOProc that
 // holds the mic link ready without reading any audio.
 //

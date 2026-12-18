@@ -10,7 +10,7 @@ import Foundation
 // read, no orange dot), and switches back to music mode after a quiet spell.
 //
 // The approach and Apple's undocumented property codes come from Airband by Kaeden Murphy
-// (MIT, https://tangled.org/kaeden.codes/airband). This file is the testable decisions; the Core
+// (MIT; where to find it is in Resources/ThirdPartyNotices.txt). This file is the testable decisions; the Core
 // Audio calls live in HotsauceDictate/BluetoothHeadset.swift.
 
 /// What a Bluetooth headset reports about itself, read from Apple's Bluetooth audio driver.
