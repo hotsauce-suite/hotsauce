@@ -1,0 +1,31 @@
+name: Build the corrected document readers
+on:
+  push:
+    branches: ['codex/office-pdf-proofing-fixes']
+    paths:
+      - 'crates/office/**'
+      - 'crates/pdf-tools/**'
+      - '.github/workflows/qa-readers.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  readers:
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [office, pdf-tools]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup target add wasm32-unknown-unknown
+      - run: bash scripts/build-${{ matrix.crate }}-wasm.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.crate }}
+          retention-days: 1
+          path: apps/web/src/lib/*/${{ matrix.crate }}.wasm*

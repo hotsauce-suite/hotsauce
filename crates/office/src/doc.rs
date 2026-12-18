@@ -249,8 +249,12 @@ fn flow_to_out(flow: &Flow, include_media: bool) -> DocOut {
                     .iter()
                     .map(|row| {
                         row.iter()
-                            .filter(|c| !c.covered)
                             .map(|cell| {
+                                // Markdown cannot span cells. Keep the slot beneath a merge so
+                                // subsequent values still line up with their column headings.
+                                if cell.covered {
+                                    return Vec::new();
+                                }
                                 let mut runs = Vec::new();
                                 for (bi, cb) in cell.blocks.iter().enumerate() {
                                     if bi > 0 && !runs.is_empty() {
@@ -365,4 +369,35 @@ fn collect_inlines(
             _ => {}
         }
     }
+}
+
+#[test]
+fn keeps_the_cost_column_after_a_merged_odt_cell() {
+    let xml = br#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+  xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+  xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.text">
+  <office:body><office:text>
+    <table:table table:name="Budget">
+    <table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>Vendor</text:p></table:table-cell>
+        <table:table-cell office:value-type="string"><text:p>Item</text:p></table:table-cell>
+        <table:table-cell office:value-type="string"><text:p>Cost</text:p></table:table-cell>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-spanned="2" office:value-type="string"><text:p>Monthly fee</text:p></table:table-cell>
+        <table:covered-table-cell/>
+        <table:table-cell office:value-type="string"><text:p>500</text:p></table:table-cell>
+      </table:table-row>
+    </table:table>
+  </office:text></office:body>
+</office:document>"#;
+    let doc = read_odt(xml, None, false).expect("read flat OpenDocument");
+    let DocBlock::Table { rows } = &doc.blocks[0] else {
+        panic!("expected a table");
+    };
+    assert_eq!(rows[1].len(), 3);
+    assert!(rows[1][1].is_empty());
+    assert_eq!(rows[1][2][0].text, "500");
 }
