@@ -48,6 +48,7 @@ import {
 import { Comments } from './comments/index.js'
 import type { Config } from './config.js'
 import {
+  authenticateDevice,
   DEEPGRAM_DICTATION_MODEL,
   DeepgramDictationTranscriber,
   Dictation,
@@ -363,6 +364,23 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       syncer,
       tokens,
       keyterms: (p) => dictation.keyterms(p),
+      authenticatePhone: async (token) => {
+        try {
+          const { principal, deviceId } = await authenticateDevice(
+            auth,
+            dictation.store,
+            token,
+            null,
+            'phone',
+          )
+          return {
+            ...principal,
+            via: { kind: 'token', tokenId: deviceId, tokenName: 'Android phone', phone: true },
+          }
+        } catch {
+          return null
+        }
+      },
     },
     { ...overrides, llm },
   )
@@ -938,10 +956,11 @@ function createMeetingServices(
     syncer: Syncer
     tokens: TokenStore
     keyterms: (principal: Principal) => string[]
+    authenticatePhone: (token: string) => Promise<Principal | null>
   },
   overrides: ServiceOverrides,
 ): MeetingServices {
-  const { git, index, search, auth, identities, spaces, syncer, keyterms } = deps
+  const { git, index, search, auth, identities, spaces, syncer, keyterms, authenticatePhone } = deps
   const transcriber =
     overrides.transcriber ??
     (config.ASR_PROVIDER === 'deepgram'
@@ -986,7 +1005,12 @@ function createMeetingServices(
   })
   return {
     sessions,
-    sockets: new MeetingSocketServer({ auth, sessions, publicUrl: config.PUBLIC_URL }),
+    sockets: new MeetingSocketServer({
+      auth,
+      sessions,
+      publicUrl: config.PUBLIC_URL,
+      authenticatePhone,
+    }),
     templates,
     enhancer: new Enhancer(llm, { model: config.ENHANCE_MODEL }),
     chat: new MeetingChat(index, git, llm, { model: config.CHAT_MODEL, spaces, search }),

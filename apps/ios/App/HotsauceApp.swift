@@ -63,6 +63,10 @@ struct HotsauceApp: App {
         if action == .voiceNote {
             guard listener.canOpenVoiceNote else { return }
             if listener.status == .ready { listener.stop() }
+            if account.workspaceKey != nil {
+                account.voiceNote = true
+                return
+            }
         }
         openURL(action.url(on: server))
     }

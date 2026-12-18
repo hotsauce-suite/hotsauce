@@ -9,6 +9,8 @@ import workletUrl from './worklet.ts?worker&url'
 export interface Recorder {
   /** While paused, frames are dropped here and never reach the server. */
   setPaused: (paused: boolean) => void
+  /** Resumes the AudioContext if the phone browser suspended or interrupted it. */
+  ensureRunning?: () => Promise<void>
   stop: () => Promise<void>
 }
 
@@ -49,6 +51,32 @@ export async function startRecorder(
   sink.connect(context.destination)
 
   let paused = false
+  let stopped = false
+
+  const ensureRunning = async () => {
+    if (stopped || paused) return
+    if (context.state !== 'running') {
+      await context.resume().catch(() => {})
+    }
+  }
+
+  const onStateChange = () => {
+    // Phone browsers set state to 'suspended' or 'interrupted' on lock/calls; resume when allowed.
+    if (!stopped && !paused && context.state !== 'running') {
+      void context.resume().catch(() => {})
+    }
+  }
+  context.addEventListener('statechange', onStateChange)
+
+  const trackCleanups: Array<() => void> = []
+  for (const [, stream] of tracks) {
+    for (const mediaTrack of stream.getAudioTracks()) {
+      const onUnmute = () => void ensureRunning()
+      mediaTrack.addEventListener('unmute', onUnmute)
+      trackCleanups.push(() => mediaTrack.removeEventListener('unmute', onUnmute))
+    }
+  }
+
   const nodes = tracks.map(([track], i) => {
     const node = new AudioWorkletNode(context, PCM_PROCESSOR, {
       numberOfInputs: 1,
@@ -69,8 +97,13 @@ export async function startRecorder(
   return {
     setPaused: (next) => {
       paused = next
+      if (!paused) void ensureRunning()
     },
+    ensureRunning,
     stop: async () => {
+      stopped = true
+      context.removeEventListener('statechange', onStateChange)
+      for (const cleanup of trackCleanups.splice(0)) cleanup()
       for (const node of nodes) {
         node.port.onmessage = null
         node.disconnect()

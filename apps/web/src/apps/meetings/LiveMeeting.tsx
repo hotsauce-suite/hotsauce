@@ -274,11 +274,13 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
     }
   }
 
-  // While this page is open, the call-end countdown stops through it, so it opens the note.
+  // While this page is open, call-end and lock-screen stops run through it so it opens the note.
   useEffect(() => {
     meeting.onCallEndStop = stop
+    meeting.onLockScreenStop = stop
     return () => {
       if (meeting.onCallEndStop === stop) meeting.onCallEndStop = null
+      if (meeting.onLockScreenStop === stop) meeting.onLockScreenStop = null
     }
   })
 
@@ -413,6 +415,20 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           </span>
           <button type="button" onClick={() => void resumeCapture('mac')} className="underline">
             Listen again
+          </button>
+        </Banner>
+      ) : null}
+      {live.lostTrack === 'me' && live.capturing && live.captureMode === 'mic-only' ? (
+        <Banner>
+          <span className="flex-1">
+            {product()} stopped hearing your microphone. Everything recorded up to now is safe.
+          </span>
+          <button
+            type="button"
+            onClick={() => void resumeCapture('mic-only')}
+            className="underline"
+          >
+            Resume microphone
           </button>
         </Banner>
       ) : null}

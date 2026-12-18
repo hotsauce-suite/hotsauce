@@ -296,6 +296,13 @@ function Recording({ meeting, live }: { meeting: LiveMeeting; live: LiveSnapshot
     }
   }
 
+  useEffect(() => {
+    meeting.onLockScreenStop = stop
+    return () => {
+      if (meeting.onLockScreenStop === stop) meeting.onLockScreenStop = null
+    }
+  })
+
   return (
     <section
       aria-label="Recording a voice note"
@@ -307,8 +314,9 @@ function Recording({ meeting, live }: { meeting: LiveMeeting; live: LiveSnapshot
         role="status"
         className="w-full rounded-lg bg-ember-wash px-3 py-2 text-center text-xs leading-relaxed text-ink"
       >
-        Keep this screen open while you record. Locking your phone or switching apps stops the
-        microphone; everything recorded up to then is kept.
+        Keep this screen open in iPhone Safari — lock-screen Pause and Stop controls are active, and
+        for full screen-off recording use the {product()} phone app. Everything recorded up to any
+        interruption is kept.
       </p>
       <p className="mt-8 flex items-center gap-2 text-sm font-medium text-ink-soft">
         <span aria-hidden="true" className={`rec-dot ${paused ? '' : 'rec-dot-live'}`} />

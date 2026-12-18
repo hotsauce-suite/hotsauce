@@ -513,6 +513,8 @@ describe('a meeting from capture to chat', () => {
     await vi.waitFor(() => expect(socket.ready).toBeDefined())
     socket.sendAudio(1, ['me'])
     await vi.waitFor(() => expect(socket.finals()).toHaveLength(1))
+    await api('POST', `/api/meetings/sessions/${id}/pause`, { headers })
+    await api('POST', `/api/meetings/sessions/${id}/resume`, { headers })
     const saved = await api('POST', `/api/meetings/sessions/${id}/stop`, { headers, json: {} })
     const file = await api(
       'GET',
@@ -523,6 +525,49 @@ describe('a meeting from capture to chat', () => {
     await api('DELETE', '/api/tokens/iphone/self', { headers, status: 204 })
     const denied = await MeetingSocket.open(id)
     denied.ws.send(JSON.stringify({ type: 'auth', token }))
+    expect((await denied.closed).code).toBe(WS_UNAUTHORIZED)
+  })
+
+  it('records a voice note or in-person meeting from an Android phone token and refuses after revoke', async () => {
+    const phone = await api('POST', '/api/dictation/devices', {
+      json: { name: 'Pixel 9', kind: 'phone' },
+      status: 201,
+    })
+    const headers = { authorization: `Bearer ${phone.token}` }
+    const { id } = await api('POST', '/api/meetings/sessions', {
+      headers,
+      json: { template: 'voice-note', tz: 'UTC' },
+    })
+    const socket = await MeetingSocket.open(id)
+    socket.ws.send(JSON.stringify({ type: 'auth', token: phone.token }))
+    await vi.waitFor(() => expect(socket.ready).toBeDefined())
+    socket.sendAudio(1, ['me'])
+    await vi.waitFor(() => expect(socket.finals()).toHaveLength(1))
+    await api('POST', `/api/meetings/sessions/${id}/pause`, { headers })
+    await api('POST', `/api/meetings/sessions/${id}/resume`, { headers })
+    const saved = await api('POST', `/api/meetings/sessions/${id}/stop`, { headers, json: {} })
+    expect(saved.space).toBe('alice')
+    // A phone token can record, never read back files or transcripts.
+    await api(
+      'GET',
+      `/api/spaces/${saved.space}/file?path=${encodeURIComponent(saved.transcriptPath)}`,
+      { headers, status: 401 },
+    )
+    // Alice's own session reads the transcript that the Android phone streamed.
+    const file = await api(
+      'GET',
+      `/api/spaces/${saved.space}/file?path=${encodeURIComponent(saved.transcriptPath)}`,
+    )
+    expect(file.content).toContain('me segment 1')
+    // Revoking the phone immediately locks out /ws/meetings and session creation.
+    await api('DELETE', '/api/dictation/devices/self', { headers, status: 204 })
+    await api('POST', '/api/meetings/sessions', {
+      headers,
+      json: { template: 'voice-note', tz: 'UTC' },
+      status: 401,
+    })
+    const denied = await MeetingSocket.open(id)
+    denied.ws.send(JSON.stringify({ type: 'auth', token: phone.token }))
     expect((await denied.closed).code).toBe(WS_UNAUTHORIZED)
   })
 
