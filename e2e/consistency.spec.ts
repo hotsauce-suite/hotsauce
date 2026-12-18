@@ -104,6 +104,13 @@ const APPS: AppList[] = [
     says: 'your documents',
     empty: none('envelopes'),
   },
+  {
+    name: 'Send',
+    url: '/send',
+    api: '/api/send',
+    says: 'your decks',
+    empty: none('decks'),
+  },
 ]
 
 /** Answers the app's list request with `answer` until the returned switch is turned off. */

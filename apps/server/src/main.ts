@@ -319,6 +319,7 @@ async function main(): Promise<void> {
     services.clips.close()
     services.clips.store.close()
     services.shareLinks.close()
+    services.sendStore.close()
     services.links.close()
     services.assistant.store.close()
     meetings.calendarSync?.cache.close()

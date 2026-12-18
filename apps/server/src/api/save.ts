@@ -11,6 +11,7 @@ import {
   parseFrontmatter,
   patchFrontmatter,
   SAVED_SIGNATURE_PATH,
+  SEND_FOLDER,
   SIGN_FOLDER,
   SPACE_LAYOUT,
   TABLES_FOLDER,
@@ -231,6 +232,10 @@ export function writablePath(rawPath: string): string {
       'forbidden',
       'Sign envelopes and saved signatures change only in the Sign app',
     )
+  }
+  // Tracked decks carry link tokens and passcode hashes: only Send writes them.
+  if (isAtOrUnder(path, SEND_FOLDER) || isAtOrUnder(SEND_FOLDER, path)) {
+    throw new HotsauceError('forbidden', 'Tracked decks change only in the Send app')
   }
   // Saved links and their highlights change only through the Links app or its MCP tools (PLAN-links-ai-saves R8).
   if (isAtOrUnder(path, LINKS_FOLDER) || isAtOrUnder(LINKS_FOLDER, path)) {

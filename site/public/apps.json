@@ -418,6 +418,29 @@
     "demo": "/sign"
   },
   {
+    "id": "send",
+    "app": "send",
+    "name": "Send",
+    "instead": "instead of DocSend",
+    "line": "Share a PDF through a tracked link and see who opened it and which pages they read.",
+    "how": "Open Send and upload a deck, or pick a PDF in Files and choose Share with tracking. Make a link for each person or company you send it to, with an optional passcode, an expiry date, a required email, and downloads on or off. Whoever opens the link reads the deck in their browser with no account. Back in Send you see every visit: who it was, when, how long they spent, and a chart of time on each page, so you know what landed before you follow up.",
+    "feats": [
+      "Upload a PDF deck or share one straight from Files",
+      "One link per recipient, so you can tell who looked",
+      "Optional passcode, expiry date, required email and download switch on each link",
+      "Turn a link off at any time and it stops working right away",
+      "Visitors read the deck in their browser, no account or app",
+      "See each visit: who, when, how long, and how far they got",
+      "A chart of time spent on each page, across all visits",
+      "Decks and their stats are private to you"
+    ],
+    "needs": "Nothing extra.",
+    "video": "send",
+    "open": "/send",
+    "requires": [],
+    "demo": "/send"
+  },
+  {
     "id": "checkins",
     "app": "checkins",
     "name": "Check-ins",

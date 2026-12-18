@@ -108,6 +108,12 @@ export function signFileUrl(space: string, path: string): string | null {
   return m ? `/sign/${encodeURIComponent(space)}/${m[1]}` : null
 }
 
+/** A tracked deck opens in Send (docs/PLAN-send.md); anything else null. */
+export function sendFileUrl(space: string, path: string): string | null {
+  const m = /^send\/([0-9A-HJKMNP-TV-Z]{26})\.md$/.exec(path)
+  return m ? `/send/${encodeURIComponent(space)}/${m[1]}` : null
+}
+
 /** A table opens in Tables (ARCHITECTURE §22); anything else null. */
 export function tableFileUrl(space: string, path: string): string | null {
   const m = /^tables\/([0-9A-Z]{26})\.md$/.exec(path)

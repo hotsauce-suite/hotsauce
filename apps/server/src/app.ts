@@ -46,6 +46,8 @@ import {
   recapRoutes,
   recipeRoutes,
   searchRoutes,
+  sendRoutes,
+  sendViewRoutes,
   setupRoutes,
   shareRoutes,
   signLinkRoutes,
@@ -122,6 +124,8 @@ export function createApp(deps: AppDeps) {
     .route('/api', formRoutes(deps))
     .route('/api', signRoutes(deps))
     .route('/api', signLinkRoutes(deps))
+    .route('/api', sendRoutes(deps))
+    .route('/api', sendViewRoutes(deps))
     .route('/api', formFillRoutes(deps))
     .route('/api', tableRoutes(deps))
     .route('/api', linkRoutes(deps))

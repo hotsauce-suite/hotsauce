@@ -19,6 +19,7 @@ export const GUIDE_NAMES: readonly { id: string; name: string }[] = [
   { id: 'booking', name: 'Booking links' },
   { id: 'forms', name: 'Forms' },
   { id: 'sign', name: 'Sign' },
+  { id: 'send', name: 'Send' },
   { id: 'checkins', name: 'Check-ins' },
   { id: 'links', name: 'Links' },
 ]

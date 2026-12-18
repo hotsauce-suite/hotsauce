@@ -17,6 +17,7 @@ import { linksApp } from './links/manifest'
 import { meetingsApp } from './meetings/manifest'
 import { notesApp } from './notes/manifest'
 import { peopleApp } from './people/manifest'
+import { sendApp } from './send/manifest'
 import { signApp } from './sign/manifest'
 import { tablesApp } from './tables/manifest'
 import { tasksApp } from './tasks/manifest'
@@ -36,6 +37,7 @@ export type AppId =
   | 'files'
   | 'forms'
   | 'sign'
+  | 'send'
   | 'tables'
   | 'links'
   | 'briefcast'
@@ -96,6 +98,7 @@ export const APPS: readonly AppManifest[] = [
   filesApp,
   formsApp,
   signApp,
+  sendApp,
   checkinsApp,
   tablesApp,
   linksApp,

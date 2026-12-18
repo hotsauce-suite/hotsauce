@@ -146,6 +146,7 @@ import {
   Turnstile,
 } from './scheduling/index.js'
 import { Search } from './search/index.js'
+import { Send, SendStore } from './send/index.js'
 import { assertOwnShare, LinkStore, Shares } from './shares/index.js'
 import { Sign } from './sign/index.js'
 import { SlideDrafter } from './slides/index.js'
@@ -293,6 +294,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   const brandFonts = new BrandFonts(overrides.fontFetch ? { fetch: overrides.fontFetch } : {})
   // Who each read-only link is for and when it ends (docs/PLAN-outside-links.md).
   const shareLinks = new LinkStore(path.join(config.DATA_DIR, 'links.sqlite'))
+  // Viewer sessions and slide-by-slide stats for tracked decks (docs/PLAN-send.md).
+  const sendStore = new SendStore(path.join(config.DATA_DIR, 'send.sqlite'))
   const allowAnyone = () => org.settings().publicShareLinks
   // Who each member is, whatever id the sign-in provider gives them (auth/identities.ts).
   const identities = new IdentityLedger({ dataDir: config.DATA_DIR })
@@ -767,6 +770,17 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       publicUrl: config.PUBLIC_URL.replace(/\/+$/, ''),
       log: (m) => console.warn(m),
     }),
+    // Send: tracked decks in Git, PDFs in Files, viewer analytics in send.sqlite (docs/PLAN-send.md).
+    send: new Send({
+      git,
+      index,
+      spaces,
+      syncer,
+      files,
+      store: sendStore,
+      orgName: config.ORG_NAME || config.PRODUCT_NAME,
+    }),
+    sendStore,
     // Tables: a CSV block in Git, formulas by IronCalc (§22).
     tables: new Tables({ git, index, spaces, syncer, forms }),
     links,

@@ -20,7 +20,7 @@ describe('the All apps groups (docs/PLAN-app-groups.md)', () => {
       ['Your day', ['today', 'for-you', 'briefcast']],
       ['Make', ['docs', 'notes', 'tables', 'boards', 'forms']],
       ['Talk and record', ['meetings', 'chat', 'checkins', 'clips', 'dictate']],
-      ['Organize', ['tasks', 'people', 'files', 'links', 'sign']],
+      ['Organize', ['tasks', 'people', 'files', 'links', 'sign', 'send']],
     ])
     const listed = APP_GROUPS.flatMap((g) => g.ids)
     expect(new Set(listed).size).toBe(listed.length)

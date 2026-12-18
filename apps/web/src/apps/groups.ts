@@ -21,7 +21,7 @@ export const APP_GROUPS: readonly AppGroup[] = [
     name: 'Talk and record',
     ids: ['meetings', 'chat', 'checkins', 'clips', 'dictate'],
   },
-  { id: 'organize', name: 'Organize', ids: ['tasks', 'people', 'files', 'links', 'sign'] },
+  { id: 'organize', name: 'Organize', ids: ['tasks', 'people', 'files', 'links', 'sign', 'send'] },
 ]
 
 /** The colour of a group's icons, as a CSS variable from tokens.css. */

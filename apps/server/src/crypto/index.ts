@@ -6,6 +6,7 @@ import {
   hkdfSync,
   randomBytes as nodeRandomBytes,
   randomUUID,
+  scryptSync,
   sign,
   timingSafeEqual,
 } from 'node:crypto'
@@ -461,4 +462,26 @@ export function verifyToken(token: string, keyOrRing: KeyMaterial | KeyRing): Bu
 /** Apple provider JWTs require the fixed-width P-256 signature rather than DER. */
 export function signAppleToken(data: string, key: string): Buffer {
   return sign('sha256', Buffer.from(data), { key, dsaEncoding: 'ieee-p1363' })
+}
+
+/** Salted scrypt hash for user-chosen secrets such as link passcodes (`scrypt:<salt>:<hex>`). */
+export function hashSecret(secret: string): string {
+  const salt = randomBytes(16).toString('hex')
+  const derived = scryptSync(secret, salt, 32).toString('hex')
+  return `scrypt:${salt}:${derived}`
+}
+
+/** Constant-time verification of a secret against a hash produced by `hashSecret()`. */
+export function verifySecret(secret: string, stored: string): boolean {
+  const parts = stored.split(':')
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false
+  const [, salt, hashHex] = parts
+  if (!salt || !hashHex || !/^[0-9a-f]+$/i.test(hashHex)) return false
+  try {
+    const expected = Buffer.from(hashHex, 'hex')
+    const actual = scryptSync(secret, salt, expected.length)
+    return expected.length === actual.length && timingSafeEqual(expected, actual)
+  } catch {
+    return false
+  }
 }

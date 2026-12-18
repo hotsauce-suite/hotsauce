@@ -416,7 +416,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'PDFs: sign and edit',
-        body: '- **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).\n- **PDF tools** combines (with automatic bookmarks for each source file), splits, rotates, compresses, makes scanned PDFs searchable (with optional text review before saving), redacts, unlocks password-protected PDFs, protects PDFs with a password (AES-256), and edits or strips hidden metadata in **Security & info**.',
+        body: '- **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).\n- **Share with tracking** on a PDF’s ⋯ (or open PDF) creates a tracked deck with per-recipient links and slide analytics (see Send).\n- **PDF tools** combines (with automatic bookmarks for each source file), splits, rotates, compresses, makes scanned PDFs searchable (with optional text review before saving), redacts, unlocks password-protected PDFs, protects PDFs with a password (AES-256), and edits or strips hidden metadata in **Security & info**.',
       },
       {
         heading: 'Shared screenshots',
@@ -561,6 +561,45 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: "What you can't do here",
         body: 'You can’t rename or move a signing request; it keeps the PDF’s name. To restore a deleted one, ask Ask (press {key:global.assistant}). Copy to a new draft starts a fresh request from an old one.',
+      },
+    ],
+  },
+  {
+    slug: 'send',
+    title: 'Send',
+    about:
+      'Share PDF decks with tracked per-recipient links, access controls, and slide-by-slide viewing analytics in Send.',
+    help: 'https://hotsauce.work/help/files.html',
+    intro:
+      'Send shares PDF decks outside your organization with per-recipient links, email or passcode gates, and page-by-page viewing time stats.',
+    sections: [
+      {
+        heading: 'Find Send',
+        body: 'Click Send in the left bar (or All apps → Organize → Send), or press {key:go.send}. It opens [Send](/send).',
+      },
+      {
+        heading: 'Send a deck',
+        body: '1. Open [Send](/send) and press **New deck** (or press {key:global.create}).\n2. Choose **Upload PDF** to upload a PDF up to 50 MB, or **Pick from Files** to use an existing PDF.\n3. Or from Files, hover a PDF → ⋯ → **Share with tracking** (or open the PDF → **Share with tracking**).',
+      },
+      {
+        heading: 'Share links and access controls',
+        body: '1. Open a deck in Send and press **New link** to create a named link (for example, one per investor or customer).\n2. Choose whether to **Require email to view**, set an optional **Passcode**, pick when the link **Expires**, and toggle **Allow PDF download** (off by default).\n3. Press **Copy link** to copy the `/d/…` address, **Edit** to change its rules, or **Turn off** to stop it immediately.',
+      },
+      {
+        heading: 'View slide analytics',
+        body: 'Open any deck to see total views, unique viewers, average time, average completion, a **Time per page** bar chart, and the **Visits** list. Click any visit row to see that reader’s exact time on each page.',
+      },
+      {
+        heading: 'Rename, move, or delete a deck',
+        body: '1. Open the deck → ⋯ (Deck actions) → **Rename deck** to change its title.\n2. Open ⋯ → **Move to Team** (or **Move to Personal**) to share management and analytics with teammates; visit history moves with the deck.\n3. Open ⋯ → **Delete deck** to move the deck to the trash and stop all of its links immediately. The original PDF stays in Files.',
+      },
+      {
+        heading: 'Restore a deleted deck',
+        body: 'There is no Trash screen for Send yet. Ask Ask (press {key:global.assistant}) to restore the deleted file from `.trash/`.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'Live version swaps, Docs/Slides snapshots, dynamic watermarks, verified email codes, NDA gates, and Data Rooms are planned for later slices of Send.',
       },
     ],
   },
@@ -1359,6 +1398,10 @@ export const GUIDE_KEYS: Record<string, { mac: string; other: string }> = {
   'go.sign': {
     mac: 'g then w',
     other: 'g then w',
+  },
+  'go.send': {
+    mac: 'g then k',
+    other: 'g then k',
   },
   'go.tables': {
     mac: 'g then e',
