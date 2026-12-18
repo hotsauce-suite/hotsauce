@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.131.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Meetings: **Continue recording** on any finished meeting note or voice note appends new audio and notes to the same meeting under a Resumed divider and automatically refreshes unedited summaries."
+        }
+      ]
+    },
+    {
       "version": "0.130.0",
       "date": "2026-12-18",
       "notes": [
