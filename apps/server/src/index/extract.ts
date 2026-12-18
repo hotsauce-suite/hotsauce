@@ -35,6 +35,7 @@ export type FileKind =
   | 'checkin-answer'
   | 'comment'
   | 'envelope'
+  | 'deck'
   | 'other'
 
 export interface ExtractedDoc {
@@ -75,6 +76,7 @@ export function kindOf(path: string): FileKind {
   if (top === 'tables') return 'table'
   if (top === 'links') return 'link'
   if (top === 'sign') return 'envelope'
+  if (top === 'send') return 'deck'
   if (top === 'checkins') return path.split('/').length > 2 ? 'checkin-answer' : 'checkin'
   if (top === 'forms') return path.split('/').length > 2 ? 'form-answer' : 'form'
   if (top !== 'meetings') return 'other'

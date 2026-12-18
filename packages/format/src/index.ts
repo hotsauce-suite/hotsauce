@@ -348,6 +348,28 @@ export {
 } from './saved-links.js'
 export { DocFrontmatter, MeetingFrontmatter, SpaceConfig } from './schemas.js'
 export {
+  DeckFrontmatter,
+  DeckLink,
+  DeckPage,
+  DeckVersion,
+  deckIdOf,
+  deckPath,
+  isDeckId,
+  isDeckLinkExpired,
+  latestDeckVersion,
+  MAX_DECK_LINKS,
+  MAX_DECK_TITLE,
+  MAX_DECK_VERSIONS,
+  MAX_LINK_NAME,
+  MAX_PASSCODE,
+  MAX_SEND_PAGES,
+  MAX_SEND_PDF_BYTES,
+  MAX_TRACK_CHUNK_MS,
+  SEND_EMAIL,
+  SEND_FOLDER,
+  SEND_TOKEN,
+} from './send.js'
+export {
   AUDIT_EVENTS,
   AuditEntry,
   ENVELOPE_STATUSES,

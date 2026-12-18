@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMatches, useNavigate, useParams, useSearchParams } from 'react-router'
 import { type DriveFile, type FolderListing, filesApi, formatBytes } from '../../api/files'
+import { sendApi } from '../../api/send'
 import { signApi } from '../../api/sign'
 import { product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
@@ -228,6 +229,16 @@ export default function FilesPage() {
     try {
       const env = await signApi.create(file.space, file.id)
       navigate(`/sign/${encodeURIComponent(env.space)}/${env.id}`)
+    } catch (err) {
+      setToast(message(err))
+    }
+  }
+
+  /** Send (docs/PLAN-send.md R1): a tracked deck for this PDF, opened to manage links & stats. */
+  const shareWithTracking = async (file: DriveFile) => {
+    try {
+      const deck = await sendApi.createFromFile({ fileSpace: file.space, fileId: file.id })
+      navigate(`/send/${encodeURIComponent(deck.space)}/${deck.id}`)
     } catch (err) {
       setToast(message(err))
     }
@@ -515,6 +526,7 @@ export default function FilesPage() {
             onDelete={(file) => setDialog({ kind: 'delete', file })}
             onShare={copyShare}
             onSign={(file) => void sendForSignature(file)}
+            onSend={(file) => void shareWithTracking(file)}
             onTools={(file) => setDialog({ kind: 'pdf-tools', file })}
             online={online}
             onMoveSpace={(file, to) =>
@@ -557,6 +569,7 @@ export default function FilesPage() {
           onClose={closeFile}
           onShare={copyShare}
           onSign={(file) => void sendForSignature(file)}
+          onSend={(file) => void shareWithTracking(file)}
           onTools={(file) => setDialog({ kind: 'pdf-tools', file })}
           online={online}
           onKeep={(file) => void keep(file)}
@@ -722,6 +735,7 @@ function FileMenuItems({
   onDelete,
   onShare,
   onSign,
+  onSend,
   onTools,
   online,
   onMoveSpace,
@@ -736,6 +750,7 @@ function FileMenuItems({
   onDelete: (f: DriveFile) => void
   onShare: (f: DriveFile) => void
   onSign: (f: DriveFile) => void
+  onSend: (f: DriveFile) => void
   onMoveSpace: (f: DriveFile, to: string) => void
 }) {
   const run = (fn: () => void) => () => {
@@ -754,6 +769,11 @@ function FileMenuItems({
       {isPdf(file) ? (
         <MenuItem icon="sign" testId="files-send-for-signature" onSelect={run(() => onSign(file))}>
           Send for signature
+        </MenuItem>
+      ) : null}
+      {isPdf(file) ? (
+        <MenuItem icon="send" testId="files-share-with-tracking" onSelect={run(() => onSend(file))}>
+          Share with tracking
         </MenuItem>
       ) : null}
       {isPdf(file) && online ? (
@@ -785,6 +805,7 @@ function FileDialog({
   onClose,
   onShare,
   onSign,
+  onSend,
   onTools,
   online,
   onKeep,
@@ -799,6 +820,7 @@ function FileDialog({
   onClose: () => void
   onShare: (f: DriveFile) => void
   onSign: (f: DriveFile) => void
+  onSend: (f: DriveFile) => void
   /** Stops a file that was going to delete itself. */
   onKeep: (f: DriveFile) => void
   /** The file as the server returned it after its link changed. */
@@ -889,6 +911,17 @@ function FileDialog({
             >
               <Icon name="sign" />
               Send for signature
+            </button>
+          ) : null}
+          {isPdf(file) ? (
+            <button
+              type="button"
+              className={`${secondaryButton} h-9`}
+              onClick={() => onSend(file)}
+              data-testid="file-share-with-tracking"
+            >
+              <Icon name="send" />
+              Share with tracking
             </button>
           ) : null}
           {isPdf(file) ? (

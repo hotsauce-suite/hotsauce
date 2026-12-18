@@ -34,6 +34,7 @@ import type { MeetingResearch } from '../people/research.js'
 import type { Recaps } from '../recap/index.js'
 import type { Bookings } from '../scheduling/index.js'
 import type { Search } from '../search/index.js'
+import type { Send, SendStore } from '../send/index.js'
 import type { LinkStore, Shares } from '../shares/index.js'
 import type { Sign } from '../sign/index.js'
 import type { SlideDrafter } from '../slides/index.js'
@@ -93,6 +94,9 @@ export interface AppDeps {
   forms: Forms
   /** Sign: envelopes in Git, the PDFs in Files (docs/PLAN-sign.md). */
   sign: Sign
+  /** Send: tracked decks in Git, PDFs in Files, viewer stats in send.sqlite (docs/PLAN-send.md). */
+  send: Send
+  sendStore: SendStore
   chatRooms: ChatRooms
   /** The copy of the chat rooms read for context (docs/PLAN-chat-context.md). */
   chatReader: ChatReader

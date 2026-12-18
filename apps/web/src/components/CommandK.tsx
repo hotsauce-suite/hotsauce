@@ -24,6 +24,7 @@ import {
   fileUrl,
   linkFileUrl,
   meetingFileKind,
+  sendFileUrl,
   signFileUrl,
   tableFileUrl,
 } from '../lib/paths'
@@ -87,6 +88,8 @@ export function hitUrl(space: string, path: string): string {
       return checkinFileUrl(path)
     case 'sign':
       return signFileUrl(space, path) ?? fileUrl(space, path)
+    case 'send':
+      return sendFileUrl(space, path) ?? fileUrl(space, path)
     default:
       return fileUrl(space, path)
   }
