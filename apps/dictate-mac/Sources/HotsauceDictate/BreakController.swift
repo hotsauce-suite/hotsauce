@@ -245,6 +245,7 @@ final class BreakController {
         panel.level = level
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.hidesOnDeactivate = false
+        panel.canHide = false // Still shown after ⌘Q or Paste hide the app (learnings/mac-app-calls.md).
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false

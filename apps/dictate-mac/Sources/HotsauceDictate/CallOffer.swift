@@ -44,6 +44,10 @@ final class CallOffer {
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.hidesOnDeactivate = false
+        // ⌘Q (soft quit) and Paste hide the whole app, and a hidden app's windows stay hidden even
+        // after `orderFrontRegardless`: the reminder was "shown" where nobody could see it
+        // (Dec 18). The card must appear whether or not the app is hidden.
+        panel.canHide = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true

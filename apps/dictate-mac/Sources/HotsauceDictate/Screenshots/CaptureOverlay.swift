@@ -168,6 +168,7 @@ final class CaptureOverlay {
             panel.backgroundColor = .black
             panel.hasShadow = false
             panel.hidesOnDeactivate = false
+            panel.canHide = false // Still shown after ⌘Q or Paste hide the app (learnings/mac-app-calls.md).
             panel.isReleasedWhenClosed = false
             panel.acceptsMouseMovedEvents = true
             panel.animationBehavior = .none
