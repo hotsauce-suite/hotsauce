@@ -22,7 +22,7 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 
 ## Rename a meeting while it records
 
-1. Click the meeting's title at the top of the live page (a pencil shows when you point at it).
+1. Click the meeting's title at the top of the live page (it has a small pencil beside it).
 2. Type the new name and press Enter, or click away. Escape keeps the old name.
 3. The saved meeting note, its file name, the browser tab and the Mac app's window all take the new name. A meeting that has stopped is renamed from its note instead.
 

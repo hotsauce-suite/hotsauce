@@ -200,7 +200,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Rename a meeting while it records',
-        body: "1. Click the meeting's title at the top of the live page (a pencil shows when you point at it).\n2. Type the new name and press Enter, or click away. Escape keeps the old name.\n3. The saved meeting note, its file name, the browser tab and the Mac app's window all take the new name. A meeting that has stopped is renamed from its note instead.",
+        body: "1. Click the meeting's title at the top of the live page (it has a small pencil beside it).\n2. Type the new name and press Enter, or click away. Escape keeps the old name.\n3. The saved meeting note, its file name, the browser tab and the Mac app's window all take the new name. A meeting that has stopped is renamed from its note instead.",
       },
       {
         heading: 'Watch the live transcript',

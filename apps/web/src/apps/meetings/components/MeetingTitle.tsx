@@ -87,7 +87,7 @@ export function MeetingTitle({
         className="group flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-1 text-left hover:bg-ash/40 focus-visible:bg-ash/40"
       >
         <span className="truncate">{title}</span>
-        <span className="shrink-0 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+        <span className="shrink-0 text-ink-faint opacity-50 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
           <Icon name="pencil" />
         </span>
         <span className="sr-only">, rename</span>
