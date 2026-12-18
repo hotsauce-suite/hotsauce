@@ -273,6 +273,32 @@ describe('Live meeting page', () => {
     setTitle.mockRestore()
   })
 
+  it('sends renames one at a time, so the newest name is the one the server keeps', async () => {
+    const session = await startLive('Standup')
+    renderApp(`/meetings/live/${session.id}`)
+    await screen.findByTestId('meeting-title')
+    const meeting = currentLive()
+    if (!meeting) throw new Error('no live meeting')
+    const original = meetingsApi.setTitle
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const setTitle = vi.spyOn(meetingsApi, 'setTitle').mockImplementationOnce(async (id, title) => {
+      await held
+      return original(id, title)
+    })
+    const first = meeting.rename('First')
+    await waitFor(() => expect(setTitle).toHaveBeenCalledTimes(1))
+    // Renamed twice more while the first request is still out.
+    const later = [meeting.rename('Second'), meeting.rename('Third')]
+    release()
+    await Promise.all([first, ...later])
+    expect(setTitle.mock.calls.map(([, title]) => title)).toEqual(['First', 'Third'])
+    expect(mockApi().meetings.sessions.get(session.id)?.title).toBe('Third')
+    setTitle.mockRestore()
+  })
+
   it('Stop keeps the audio when the member ticks Keep audio', async () => {
     const session = await startLive('Keep it')
     const stop = vi.spyOn(meetingsApi, 'stop')
