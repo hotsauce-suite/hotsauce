@@ -11,6 +11,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { HotsauceError } from '../errors.js'
+import { contentDisposition } from '../meetings/audio/index.js'
 import { VIEWER_SESSION_MS } from '../send/index.js'
 import { clientIp } from './booking.js'
 import type { AppDeps, AppEnv } from './env.js'
@@ -94,8 +95,8 @@ const noStore = {
   'Referrer-Policy': 'no-referrer',
 } as const
 
-function safeAttachmentName(name: string): string {
-  const cleaned = name.replace(/["\\\r\n]/g, '_').trim() || 'document.pdf'
+function pdfFilename(name: string): string {
+  const cleaned = name.replace(/[\r\n]/g, ' ').trim() || 'document.pdf'
   return cleaned.toLowerCase().endsWith('.pdf') ? cleaned : `${cleaned}.pdf`
 }
 
@@ -221,7 +222,7 @@ export function sendViewRoutes(deps: Pick<AppDeps, 'send' | 'config'>) {
           httpOnly: true,
           sameSite: 'Lax',
           secure: secureCookie,
-          path: '/api/send-view/',
+          path: `/api/send-view/${token}`,
           maxAge: Math.floor(VIEWER_SESSION_MS / 1000),
         })
         return c.json(view, 200, noStore)
@@ -239,7 +240,7 @@ export function sendViewRoutes(deps: Pick<AppDeps, 'send' | 'config'>) {
         'Referrer-Policy': 'no-referrer',
       }
       if (download) {
-        headers['Content-Disposition'] = `attachment; filename="${safeAttachmentName(filename)}"`
+        headers['Content-Disposition'] = contentDisposition(pdfFilename(filename))
       }
       return c.body(new Uint8Array(bytes), 200, headers)
     })

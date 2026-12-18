@@ -304,4 +304,44 @@ describe('Send (docs/PLAN-send.md Slice 1)', () => {
     const gone = await app.request(`/api/send-view/${token}`)
     expect(gone.status).toBe(404)
   })
+
+  it('scopes the viewer cookie to each link token and handles Unicode filenames on download', async () => {
+    const pdfBytes = makeTestPdf([['Unicode Deck']])
+    const form = new FormData()
+    form.set(
+      'file',
+      new File([new Uint8Array(pdfBytes)], 'Founder’s Q4 — Deck.pdf', { type: 'application/pdf' }),
+    )
+    const uploaded = await app.request('/api/send/upload', {
+      method: 'POST',
+      headers: { 'x-hearth-dev-user': ALICE },
+      body: form,
+    })
+    expect(uploaded.status).toBe(200)
+    const { deck } = (await uploaded.json()) as {
+      deck: { space: string; id: string; links: Array<{ id: string; token: string }> }
+    }
+    const { id: linkId, token } = deck.links[0]!
+    await api('PATCH', `/api/send/${deck.space}/${deck.id}/links/${linkId}`, {
+      json: { allowDownload: true },
+    })
+
+    const unlock = await app.request(`/api/send-view/${token}/unlock`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'reader@example.com' }),
+    })
+    expect(unlock.status).toBe(200)
+    const setCookieHeader = unlock.headers.get('set-cookie') ?? ''
+    expect(setCookieHeader).toContain(`Path=/api/send-view/${token}`)
+
+    const cookie = extractCookie(unlock)
+    const dl = await app.request(`/api/send-view/${token}/pdf?download=1`, {
+      headers: { cookie },
+    })
+    expect(dl.status).toBe(200)
+    const disp = dl.headers.get('content-disposition') ?? ''
+    expect(disp).toContain('attachment;')
+    expect(disp).toContain("filename*=UTF-8''")
+  })
 })
