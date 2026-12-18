@@ -39,7 +39,9 @@ pub fn read_xlsx(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Offic
 
     let mut pkg = craft_xlsx::Package::open(package_bytes, &craft_xlsx::Limits::default())
         .map_err(|e| OfficeError::other(format!("this isn’t a readable Excel file ({e})")))?;
-    let wb = pkg.workbook().map_err(|e| OfficeError::other(e.to_string()))?;
+    let wb = pkg
+        .workbook()
+        .map_err(|e| OfficeError::other(e.to_string()))?;
     let strings = pkg.shared_strings().unwrap_or_default();
     let styles = pkg.styles().ok().flatten();
 
@@ -71,7 +73,9 @@ pub fn read_xlsx(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Offic
             if c >= MAX_COLS {
                 continue;
             }
-            let is_date = styles.as_ref().is_some_and(|st| is_xlsx_date_style(st, cell.style));
+            let is_date = styles
+                .as_ref()
+                .is_some_and(|st| is_xlsx_date_style(st, cell.style));
             let text = if let Some(formula) = &cell.formula {
                 if formula.kind == craft_xlsx::FormulaKind::Shared {
                     let at = CellRef::new(row.index, cell.at.col);
@@ -88,10 +92,18 @@ pub fn read_xlsx(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Offic
                 if !formula.text.trim().is_empty() {
                     format_formula(&formula.text)
                 } else {
-                    format_value(&cell.value.resolve(&strings, wb.date_1904), is_date, wb.date_1904)
+                    format_value(
+                        &cell.value.resolve(&strings, wb.date_1904),
+                        is_date,
+                        wb.date_1904,
+                    )
                 }
             } else {
-                format_value(&cell.value.resolve(&strings, wb.date_1904), is_date, wb.date_1904)
+                format_value(
+                    &cell.value.resolve(&strings, wb.date_1904),
+                    is_date,
+                    wb.date_1904,
+                )
             };
             if text.is_empty() {
                 continue;
@@ -129,7 +141,11 @@ pub fn read_xlsx(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Offic
         row[at.col as usize] = input;
     }
     trim_grid(&mut grid);
-    Ok(SheetOut { name: first.name.clone(), sheet_count: wb.sheets.len(), rows: grid })
+    Ok(SheetOut {
+        name: first.name.clone(),
+        sheet_count: wb.sheets.len(),
+        rows: grid,
+    })
 }
 
 pub fn read_xls(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, OfficeError> {
@@ -186,7 +202,11 @@ pub fn read_xls(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Office
     }
 
     trim_grid(&mut grid);
-    Ok(SheetOut { name: first.name.clone(), sheet_count: wb.sheets.len(), rows: grid })
+    Ok(SheetOut {
+        name: first.name.clone(),
+        sheet_count: wb.sheets.len(),
+        rows: grid,
+    })
 }
 
 pub fn read_ods(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, OfficeError> {
@@ -203,12 +223,16 @@ pub fn read_ods(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Office
             &craft_odf::Limits::DEFAULT,
         )
         .map_err(|e| {
-            OfficeError::other(format!("this isn’t a readable OpenDocument spreadsheet ({e})"))
+            OfficeError::other(format!(
+                "this isn’t a readable OpenDocument spreadsheet ({e})"
+            ))
         })?;
         owned.as_slice()
     } else if craft_odf::crypt::is_encrypted(bytes) {
         let Some(pw) = password.filter(|p| !p.is_empty()) else {
-            return Err(OfficeError::password_required("this spreadsheet is protected with a password"));
+            return Err(OfficeError::password_required(
+                "this spreadsheet is protected with a password",
+            ));
         };
         owned = craft_odf::crypt::decrypt(bytes, pw).map_err(|e| match e {
             craft_odf::crypt::CryptError::WrongPassword => {
@@ -221,14 +245,20 @@ pub fn read_ods(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Office
         bytes
     };
 
-    let opts = craft_ods::Options { only_sheet: Some(0), ..Default::default() };
+    let opts = craft_ods::Options {
+        only_sheet: Some(0),
+        ..Default::default()
+    };
     let wb = craft_ods::read(package, &opts).map_err(|e| match e {
         craft_ods::Error::Encrypted => {
             OfficeError::password_required("this spreadsheet is protected with a password")
         }
         other => OfficeError::other(other.to_string()),
     })?;
-    let first = wb.sheets.first().ok_or_else(|| OfficeError::other("this spreadsheet has no sheets"))?;
+    let first = wb
+        .sheets
+        .first()
+        .ok_or_else(|| OfficeError::other("this spreadsheet has no sheets"))?;
 
     let mut grid: Vec<Vec<String>> = Vec::new();
     for (pos, cell) in &first.cells {
@@ -257,12 +287,20 @@ pub fn read_ods(bytes: &[u8], password: Option<&str>) -> Result<SheetOut, Office
     }
 
     trim_grid(&mut grid);
-    Ok(SheetOut { name: first.name.clone(), sheet_count: wb.sheets.len(), rows: grid })
+    Ok(SheetOut {
+        name: first.name.clone(),
+        sheet_count: wb.sheets.len(),
+        rows: grid,
+    })
 }
 
 fn format_formula(raw: &str) -> String {
     let trimmed = raw.trim();
-    if trimmed.starts_with('=') { trimmed.to_string() } else { format!("={trimmed}") }
+    if trimmed.starts_with('=') {
+        trimmed.to_string()
+    } else {
+        format!("={trimmed}")
+    }
 }
 
 fn format_value(value: &Value, is_date: bool, date_1904: bool) -> String {
@@ -277,13 +315,19 @@ fn format_value(value: &Value, is_date: bool, date_1904: bool) -> String {
                     return iso;
                 }
             }
-            if n.fract() == 0.0 && n.abs() < 1e15 { format!("{}", *n as i64) } else { n.to_string() }
+            if n.fract() == 0.0 && n.abs() < 1e15 {
+                format!("{}", *n as i64)
+            } else {
+                n.to_string()
+            }
         }
     }
 }
 
 fn is_xlsx_date_style(styles: &craft_xlsx::Styles, style_idx: u32) -> bool {
-    let Some(xf) = styles.cell_xfs.get(style_idx as usize) else { return false };
+    let Some(xf) = styles.cell_xfs.get(style_idx as usize) else {
+        return false;
+    };
     let fmt_id = xf.num_fmt_id;
     // Built-in Excel date format IDs: 14..=17 and 22 (exclude time-only 18..=21 and 45..=47).
     if (14..=17).contains(&fmt_id) || fmt_id == 22 {
@@ -391,9 +435,13 @@ fn trim_grid(grid: &mut Vec<Vec<String>>) {
     }
 }
 
-// A literal starting with "=" must not become a formula in the CSV passed to Tables.
+// Tables interprets a leading '=' as a formula and strips a leading apostrophe.
 fn literal_text(s: &str) -> String {
-    if s.starts_with('=') { format!("'{s}") } else { s.to_string() }
+    if s.starts_with(['=', '\'']) {
+        format!("'{s}")
+    } else {
+        s.to_string()
+    }
 }
 
 fn ods_value(cell: &craft_ods::Cell) -> String {
@@ -401,7 +449,7 @@ fn ods_value(cell: &craft_ods::Cell) -> String {
     // The displayed paragraph is often rounded, localized or currency-formatted.
     if let Some(raw) = cell.raw.as_deref().filter(|s| !s.is_empty()) {
         match cell.value_type {
-            Some(Date) => return raw.replacen('T', " ", 1),
+            Some(Date) => return literal_text(&raw.replacen('T', " ", 1)),
             Some(Float | Currency | Percentage) if cell.value().is_some() => return raw.to_owned(),
             Some(String) => return literal_text(raw),
             _ => {}
@@ -417,7 +465,10 @@ fn ods_value(cell: &craft_ods::Cell) -> String {
 /// including doubled quotes, are literal. Never substitute an unrelated cached value.
 fn open_formula(raw: &str) -> Option<String> {
     let raw = raw.trim();
-    let formula = raw.strip_prefix("of:").or_else(|| raw.strip_prefix("oooc:")).unwrap_or(raw);
+    let formula = raw
+        .strip_prefix("of:")
+        .or_else(|| raw.strip_prefix("oooc:"))
+        .unwrap_or(raw);
     if !formula.starts_with('=') || formula.len() <= 1 {
         return None;
     }
@@ -482,10 +533,18 @@ fn shifted_formula(formula: &str, from: CellRef, to: CellRef) -> String {
                 {
                     let fixed_col = word.starts_with('$');
                     let fixed_row = word.trim_start_matches('$').contains('$');
-                    let col =
-                        cell.col as i64 + if fixed_col { 0 } else { to.col as i64 - from.col as i64 };
-                    let row =
-                        cell.row as i64 + if fixed_row { 0 } else { to.row as i64 - from.row as i64 };
+                    let col = cell.col as i64
+                        + if fixed_col {
+                            0
+                        } else {
+                            to.col as i64 - from.col as i64
+                        };
+                    let row = cell.row as i64
+                        + if fixed_row {
+                            0
+                        } else {
+                            to.row as i64 - from.row as i64
+                        };
                     if !(0..craft_sheet::MAX_COLS as i64).contains(&col)
                         || !(0..craft_sheet::MAX_ROWS as i64).contains(&row)
                     {
@@ -534,7 +593,10 @@ mod tests {
 
     #[test]
     fn preserves_excel_time_and_epoch() {
-        assert_eq!(serial_to_iso_date(46357.5, false).as_deref(), Some("2026-12-01 12:00"));
+        assert_eq!(
+            serial_to_iso_date(46357.5, false).as_deref(),
+            Some("2026-12-01 12:00")
+        );
         assert_eq!(serial_to_iso_date(1.0, true).as_deref(), Some("1904-01-02"));
         assert_eq!(
             serial_to_iso_date(1.0 + 1.25 / 86400.0, true).as_deref(),
@@ -549,6 +611,17 @@ mod tests {
             Some(r#"=IF(A2,SUM(B2:$C$4),"a;b[.A1]")"#)
         );
         assert!(open_formula("of:=[OtherTab.A1]").is_none());
+    }
+
+    #[test]
+    fn escapes_literals_including_malformed_date_values() {
+        assert_eq!(literal_text("'budget"), "''budget");
+        let date = craft_ods::Cell {
+            value_type: Some(craft_ods::ValueType::Date),
+            raw: Some("=1+1".into()),
+            ..Default::default()
+        };
+        assert_eq!(ods_value(&date), "'=1+1");
     }
 
     #[test]
