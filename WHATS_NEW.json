@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.124.1",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Dictate now wakes sleeping webcam microphones (like the Insta360 Link) automatically when you start dictating, and remembers them for next time so your first words aren't cut off.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.124.0",
       "date": "2026-12-18",
       "notes": [
