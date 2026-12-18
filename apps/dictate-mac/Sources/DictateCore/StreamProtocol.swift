@@ -18,9 +18,13 @@ public enum StreamProtocol {
     }
 
     public static let finish = json(["type": "finish"])
-    public static func finish(mode: DictationMode?) -> String {
-        guard let mode else { return finish }
-        return json(["type": "finish", "mode": mode.rawValue])
+    public static func finish(mode: DictationMode?, selectedText: String? = nil) -> String {
+        var message: [String: Any] = ["type": "finish"]
+        if let mode { message["mode"] = mode.rawValue }
+        if let selected = SelectedText.normalize(selectedText) {
+            message["selected_text"] = selected
+        }
+        return json(message)
     }
     public static let cancel = json(["type": "cancel"])
     public static let pause = json(["type": "pause"])

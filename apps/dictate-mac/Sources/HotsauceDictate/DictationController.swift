@@ -68,7 +68,7 @@ final class DictationController {
 
     private(set) var status: Status = .idle { didSet { onChange() } }
     /// The last dictation that failed in a way a retry could fix, with where it was going.
-    private(set) var failed: (request: DictationRequest, target: NSRunningApplication?, samples: [Int16])?
+    private(set) var failed: (request: DictationRequest, target: NSRunningApplication?, samples: [Int16], selectionEditable: Bool)?
     /// Where this dictation is written up (docs/PLAN-offline.md, step A2).
     private var route: SpeechRoute = .server
     /// When the server last couldn't be reached; the device is used for a minute after.
@@ -169,6 +169,20 @@ final class DictationController {
         return active
     }
 
+    /// Highlighted text captured via Accessibility at key-down (docs/PLAN-dictate-selected-text.md).
+    private var activeSelectedText: String?
+    private var activeSelectionEditable = true
+    private var aroundResolved = false
+
+    private var cleanupReachableForSelection: Bool {
+        tidyOnMac && (route == .server || (keptOnMac && NetworkWatch.shared.isUp))
+    }
+
+    private func activeSelectedText(for mode: DictationMode) -> String? {
+        guard SelectedText.isEnabled(mode: mode, cleanupEnabled: cleanupReachableForSelection) else { return nil }
+        return activeSelectedText
+    }
+
     func setOneOffMode(_ mode: DictationMode) {
         if recorder.isActive && liveTracker.typedAny {
             overlay.showHint("Already live-typing")
@@ -177,12 +191,14 @@ final class DictationController {
         modeOverride.setOneOff(mode, defaultMode: settings.mode)
         if recorder.isActive {
             clearDirectSpeculation()
+            let hasSelection = activeSelectedText(for: effectiveMode) != nil
             // Only downgrade Live Typing to preview before any words are typed; never upgrade
             // preview to live typing mid-recording because liveAround wasn't captured up front.
-            if activeLiveMode == .type && settings.liveText.effective(for: effectiveMode) != .type {
+            if activeLiveMode == .type && (hasSelection || settings.liveText.effective(for: effectiveMode) != .type) {
                 activeLiveMode = .preview
             }
             overlay.setMode(effectiveMode, isOverride: modeOverride.isOverriding(defaultMode: settings.mode))
+            overlay.setHasSelectedText(hasSelection)
         }
         onChange()
     }
@@ -200,10 +216,12 @@ final class DictationController {
         }
         let next = modeOverride.cycleActive(defaultMode: settings.mode)
         clearDirectSpeculation()
-        if activeLiveMode == .type && settings.liveText.effective(for: next) != .type {
+        let hasSelection = activeSelectedText(for: next) != nil
+        if activeLiveMode == .type && (hasSelection || settings.liveText.effective(for: next) != .type) {
             activeLiveMode = .preview
         }
         overlay.setMode(next, isOverride: modeOverride.isOverriding(defaultMode: settings.mode))
+        overlay.setHasSelectedText(hasSelection)
     }
 
     private func togglePauseFromOverlay() {
@@ -219,7 +237,7 @@ final class DictationController {
     private var keyDownAroundTask: Task<TextAround.Around?, Never>?
     /// Speculative `client.clean` fired after a 300 ms pause during direct Deepgram streaming.
     private var directSpeculationTimer: Timer?
-    private var directSpeculation: (transcript: String, mode: DictationMode, task: Task<DictationResult?, Never>)?
+    private var directSpeculation: (transcript: String, mode: DictationMode, selectedText: String?, task: Task<DictationResult?, Never>)?
 
     private func clearDirectSpeculation() {
         directSpeculationTimer?.invalidate()
@@ -240,21 +258,32 @@ final class DictationController {
         guard self.take == take, recorder.isRecording, tidyOnMac, mode != .literal else { return }
         let trimmed = committed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        if mode == .clean, LocalCleanup.skipsCleanup(trimmed, language: nil, engine: .model) {
+        let selected = activeSelectedText(for: mode)
+        if mode == .clean, selected == nil, LocalCleanup.skipsCleanup(trimmed, language: nil, engine: .model) {
             clearDirectSpeculation()
             return
         }
-        if directSpeculation?.transcript == trimmed, directSpeculation?.mode == mode { return }
+        if directSpeculation?.transcript == trimmed,
+           directSpeculation?.mode == mode,
+           directSpeculation?.selectedText == selected { return }
         clearDirectSpeculation()
         directSpeculationTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.take == take, self.recorder.isRecording else { return }
+                let currentMode = self.effectiveMode
+                let currentSelected = self.activeSelectedText(for: currentMode)
                 let client = DictationClient(server: server, token: token)
-                let dummy = DictationRequest(audio: Data(), mode: mode, appName: appName, appBundle: appBundle)
+                let dummy = DictationRequest(
+                    audio: Data(),
+                    mode: currentMode,
+                    appName: appName,
+                    appBundle: appBundle,
+                    selectedText: currentSelected
+                )
                 let task = Task<DictationResult?, Never> {
                     try? await client.clean(trimmed, like: dummy, engine: .model)
                 }
-                self.directSpeculation = (transcript: trimmed, mode: mode, task: task)
+                self.directSpeculation = (transcript: trimmed, mode: currentMode, selectedText: currentSelected, task: task)
             }
         }
     }
@@ -500,17 +529,29 @@ final class DictationController {
         liveTracker = LiveTypingTracker()
         liveTypedFailed = false
         liveAround = nil
+        activeSelectedText = nil
+        activeSelectionEditable = true
+        aroundResolved = false
         liveApple?.stop()
         liveApple = nil
         clearDirectSpeculation()
         keyDownAroundTask?.cancel()
         let startPid = target?.processIdentifier
-        keyDownAroundTask = Task { await Inserter.readAround(pid: startPid) }
-        if activeLiveMode == .type, let aroundTask = keyDownAroundTask {
-            Task { @MainActor [weak self] in
-                let around = await aroundTask.value
-                guard let self, self.take == currentTake else { return }
-                self.liveAround = around
+        let aroundTask = Task { await Inserter.readAround(pid: startPid) }
+        keyDownAroundTask = aroundTask
+        Task { @MainActor [weak self] in
+            let around = await aroundTask.value
+            guard let self, self.take == currentTake, self.recorder.isActive else { return }
+            self.aroundResolved = true
+            self.liveAround = around
+            self.activeSelectedText = SelectedText.normalize(around?.selected)
+            self.activeSelectionEditable = around?.isEditable ?? true
+            let hasSelection = self.activeSelectedText(for: self.effectiveMode) != nil
+            if hasSelection {
+                if self.activeLiveMode == .type && !self.liveTracker.typedAny {
+                    self.activeLiveMode = .preview
+                }
+                self.overlay.setHasSelectedText(true)
             }
         }
         // Stream while the member speaks; the recording is kept too, for the upload fallback.
@@ -641,7 +682,8 @@ final class DictationController {
                         label: self.pillLabel,
                         mode: self.effectiveMode,
                         isModeOverride: self.modeOverride.isOverriding(defaultMode: self.settings.mode),
-                        isHandsFree: self.machine.isHandsFree
+                        isHandsFree: self.machine.isHandsFree,
+                        hasSelectedText: self.activeSelectedText(for: self.effectiveMode) != nil
                     )
                     if let fallbackHint = self.fallbackHint { self.overlay.showHint(fallbackHint) }
                     self.onTest(.connecting(mic: self.activeMicName))
@@ -687,7 +729,8 @@ final class DictationController {
             onDevice: pillOnDevice,
             label: pillLabel,
             mode: effectiveMode,
-            isModeOverride: modeOverride.isOverriding(defaultMode: settings.mode)
+            isModeOverride: modeOverride.isOverriding(defaultMode: settings.mode),
+            hasSelectedText: activeSelectedText(for: effectiveMode) != nil
         )
         glow.finish()
         status = .paused
@@ -770,7 +813,8 @@ final class DictationController {
             label: pillLabel,
             mode: effectiveMode,
             isModeOverride: modeOverride.isOverriding(defaultMode: settings.mode),
-            isHandsFree: machine.isHandsFree
+            isHandsFree: machine.isHandsFree,
+            hasSelectedText: activeSelectedText(for: effectiveMode) != nil
         )
         if lidClosed {
             overlay.showHint(QuietRecording.lidMessage)
@@ -817,10 +861,9 @@ final class DictationController {
         case .preview:
             overlay.showLive(committed: committed, interim: interim)
         case .type:
-            // While paused the member may have switched to another tab/app: show preview instead
-            // of trying to type or latching `liveTypedFailed`, and never advance `liveTracker`
-            // unless `Inserter.typeLive` actually typed the chunk.
-            if recorder.isPaused {
+            // While paused or still waiting on key-down AX selection check, show preview instead
+            // of typing so we never overwrite a highlighted selection or drop words on tab switch.
+            if recorder.isPaused || !aroundResolved {
                 overlay.showLive(committed: committed, interim: interim)
                 return
             }
@@ -875,6 +918,9 @@ final class DictationController {
         clearDirectSpeculation()
         keyDownAroundTask?.cancel()
         keyDownAroundTask = nil
+        activeSelectedText = nil
+        activeSelectionEditable = true
+        aroundResolved = false
         stream?.cancel()
         stream = nil
         liveApple?.stop()
@@ -897,6 +943,12 @@ final class DictationController {
         finishingSend = nil
         guard recorder.isActive else { return }
         let finalMode = effectiveMode
+        let selectedText = activeSelectedText(for: finalMode)
+        let selectionEditable = activeSelectionEditable
+        let hadResolvedAround = aroundResolved
+        activeSelectedText = nil
+        activeSelectionEditable = true
+        aroundResolved = false
         let usedHotkey = activeHotkey ?? settings.hotkey
         activeHotkey = nil
         endRecording()
@@ -955,13 +1007,24 @@ final class DictationController {
             audio: WAV.encode(samples: samples),
             mode: finalMode,
             appName: target?.localizedName,
-            appBundle: target?.bundleIdentifier
+            appBundle: target?.bundleIdentifier,
+            selectedText: selectedText
         )
         // Reuse the cursor context already started at key-down (0 ms AX stall after fast ASR).
         let pid = (target ?? NSWorkspace.shared.frontmostApplication)?.processIdentifier
         let aroundTask = keyDownAroundTask ?? Task { await Inserter.readAround(pid: pid) }
         keyDownAroundTask = nil
-        self.send(request, to: target, samples: samples, stream: stream, directStream: directStream, route: route, aroundTask: aroundTask)
+        self.send(
+            request,
+            to: target,
+            samples: samples,
+            stream: stream,
+            directStream: directStream,
+            route: route,
+            aroundTask: aroundTask,
+            selectionEditable: selectionEditable,
+            hadResolvedAround: hadResolvedAround
+        )
     }
 
     // MARK: Sending
@@ -980,7 +1043,15 @@ final class DictationController {
         loadChoices()
         let pid = (failed.target ?? NSWorkspace.shared.frontmostApplication)?.processIdentifier
         let aroundTask = Task { await Inserter.readAround(pid: pid) }
-        send(failed.request, to: failed.target, samples: failed.samples, route: keptOnMac ? .onDevice : .server, aroundTask: aroundTask)
+        send(
+            failed.request,
+            to: failed.target,
+            samples: failed.samples,
+            route: keptOnMac ? .onDevice : .server,
+            aroundTask: aroundTask,
+            selectionEditable: failed.selectionEditable,
+            hadResolvedAround: true
+        )
     }
 
     private func send(
@@ -990,7 +1061,9 @@ final class DictationController {
         stream: DictationStream? = nil,
         directStream: DirectDeepgramStream? = nil,
         route: SpeechRoute,
-        aroundTask: Task<TextAround.Around?, Never>? = nil
+        aroundTask: Task<TextAround.Around?, Never>? = nil,
+        selectionEditable: Bool = true,
+        hadResolvedAround: Bool = true
     ) {
         let dictation = pasteOnce.begin()
         if route == .onDevice {
@@ -999,7 +1072,19 @@ final class DictationController {
             glow.think()
             let tidy = keptOnMac && tidyOnMac
             inFlight = Task { @MainActor [weak self] in
-                await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, tidy: tidy, aroundTask: aroundTask)
+                guard let self else { return }
+                var request = request
+                var selectionEditable = selectionEditable
+                if !hadResolvedAround, let around = await aroundTask?.value {
+                    selectionEditable = around.isEditable
+                    if SelectedText.isEnabled(mode: request.mode, cleanupEnabled: tidy && NetworkWatch.shared.isUp) {
+                        request.selectedText = SelectedText.normalize(around.selected)
+                    }
+                }
+                if !tidy {
+                    request.selectedText = nil
+                }
+                await self.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, tidy: tidy, aroundTask: aroundTask, selectionEditable: selectionEditable)
             }
             return
         }
@@ -1020,6 +1105,14 @@ final class DictationController {
         var client = DictationClient(server: connection.server, token: connection.token)
         let sentUptime = ProcessInfo.processInfo.systemUptime
         inFlight = Task { @MainActor [weak self] in
+            var request = request
+            var selectionEditable = selectionEditable
+            if !hadResolvedAround, let around = await aroundTask?.value {
+                selectionEditable = around.isEditable
+                if let self, SelectedText.isEnabled(mode: request.mode, cleanupEnabled: self.tidyOnMac) {
+                    request.selectedText = SelectedText.normalize(around.selected)
+                }
+            }
             do {
                 if let directStream {
                     if let outcome = await directStream.finish() {
@@ -1032,6 +1125,7 @@ final class DictationController {
                         if tidy, request.mode != .literal,
                            !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             if request.mode == .clean,
+                               request.selectedText == nil,
                                LocalCleanup.skipsCleanup(rawText, language: nil, engine: .model) {
                                 self?.clearDirectSpeculation()
                                 finalText = LocalCleanup.tidyShort(
@@ -1047,7 +1141,10 @@ final class DictationController {
                                 self?.directSpeculationTimer = nil
                                 let spec = self?.directSpeculation
                                 self?.directSpeculation = nil
-                                if let spec, spec.transcript == trimmedRaw, spec.mode == request.mode {
+                                if let spec,
+                                   spec.transcript == trimmedRaw,
+                                   spec.mode == request.mode,
+                                   spec.selectedText == request.selectedText {
                                     tidied = await spec.task.value
                                 } else {
                                     spec?.task.cancel()
@@ -1086,14 +1183,14 @@ final class DictationController {
                         )
                         self?.serverFailedAt = nil
                         let timings = self?.record(result, sentUptime: sentUptime, answeredUptime: ProcessInfo.processInfo.systemUptime, streamed: true, direct: true) ?? [:]
-                        self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask)
+                        self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask, selectionEditable: selectionEditable)
                         return
                     }
                     // Direct stream failed (e.g. token rejected/expired): clear grant and fall back.
                     self?.clearDirectSpeculation()
                     self?.directGrant = nil
                 }
-                let streamed = await stream?.finish(mode: request.mode)
+                let streamed = await stream?.finish(mode: request.mode, selectedText: request.selectedText)
                 // A server that said "ready" and then ran out of time is stalled: the Mac writes
                 // it up rather than send the whole recording to it again (S2). If the Mac can't,
                 // the upload is still tried.
@@ -1102,8 +1199,10 @@ final class DictationController {
                     self?.serverFailedAt = Date()
                     self?.logger.info("dictation stream ran out of time; writing it up on this Mac")
                     let uploader = client
-                    await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, afterServer: true, aroundTask: aroundTask) { [weak self] in
-                        await self?.upload(request, client: uploader, sentUptime: sentUptime, to: target, samples: samples, dictation: dictation, aroundTask: aroundTask)
+                    let fallbackRequest = request
+                    let fallbackEditable = selectionEditable
+                    await self?.writeUpOnDevice(samples, request: fallbackRequest, to: target, dictation: dictation, afterServer: true, aroundTask: aroundTask, selectionEditable: fallbackEditable) { [weak self] in
+                        await self?.upload(fallbackRequest, client: uploader, sentUptime: sentUptime, to: target, samples: samples, dictation: dictation, aroundTask: aroundTask, selectionEditable: fallbackEditable)
                     }
                     return
                 }
@@ -1117,7 +1216,7 @@ final class DictationController {
                 }
                 self?.serverFailedAt = nil
                 let timings = self?.record(result, sentUptime: sentUptime, answeredUptime: ProcessInfo.processInfo.systemUptime, streamed: streamed != nil) ?? [:]
-                self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask)
+                self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask, selectionEditable: selectionEditable)
             } catch {
                 let dictationError = error as? DictationError ?? .network(error.localizedDescription)
                 // Refused because the member just chose "On this Mac only" on the web: honour it now.
@@ -1126,12 +1225,12 @@ final class DictationController {
                         SpeechPreference.set(choices.known)
                         DictatePrefs.remember(sendKey: choices.sendKey, sounds: choices.sounds)
                         if choices.keepsSpeechOnMac {
-                            await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, tidy: choices.tidiesText, aroundTask: aroundTask)
+                            await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, tidy: choices.tidiesText, aroundTask: aroundTask, selectionEditable: selectionEditable)
                             return
                         }
                     } else if case let .server(_, message) = dictationError, message.contains("On this Mac only") {
                         SpeechPreference.set(.init(keepOnMac: true, tidy: false))
-                        await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, aroundTask: aroundTask)
+                        await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, aroundTask: aroundTask, selectionEditable: selectionEditable)
                         return
                     }
                 }
@@ -1140,33 +1239,33 @@ final class DictationController {
                     cleanUp.mode = .clean
                     if let result = try? await client.transcribe(cleanUp) {
                         let timings = self?.record(result, sentUptime: sentUptime, answeredUptime: ProcessInfo.processInfo.systemUptime) ?? [:]
-                        self?.deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask)
+                        self?.deliver(result, request: cleanUp, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask, selectionEditable: selectionEditable)
                         return
                     }
                 }
                 guard SpeechRouting.fallsBackOnDevice(after: dictationError) else {
-                    self?.fail(dictationError, request: request, target: target, samples: samples)
+                    self?.fail(dictationError, request: request, target: target, samples: samples, selectionEditable: selectionEditable)
                     return
                 }
                 // Couldn't reach the server: write it up on this Mac rather than wait (A2.2).
                 self?.serverFailedAt = Date()
-                await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, afterServer: true, aroundTask: aroundTask)
+                await self?.writeUpOnDevice(samples, request: request, to: target, dictation: dictation, afterServer: true, aroundTask: aroundTask, selectionEditable: selectionEditable)
             }
         }
     }
 
     /// The recording sent to the server whole, after a stalled stream the Mac couldn't write up
     /// itself (S2): the usual upload, its answer pasted, or the failure kept for Retry.
-    private func upload(_ request: DictationRequest, client: DictationClient, sentUptime: TimeInterval, to target: NSRunningApplication?, samples: [Int16], dictation: Int, aroundTask: Task<TextAround.Around?, Never>?) async {
+    private func upload(_ request: DictationRequest, client: DictationClient, sentUptime: TimeInterval, to target: NSRunningApplication?, samples: [Int16], dictation: Int, aroundTask: Task<TextAround.Around?, Never>?, selectionEditable: Bool = true) async {
         var client = client
         client.timeout = SpeechRouting.uploadTimeout(streamReady: true)
         do {
             let result = try await client.transcribe(request)
             serverFailedAt = nil
             let timings = record(result, sentUptime: sentUptime, answeredUptime: ProcessInfo.processInfo.systemUptime)
-            deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask)
+            deliver(result, request: request, timings: timings, to: target, dictation: dictation, aroundTask: aroundTask, selectionEditable: selectionEditable)
         } catch {
-            fail(error as? DictationError ?? .network(error.localizedDescription), request: request, target: target, samples: samples)
+            fail(error as? DictationError ?? .network(error.localizedDescription), request: request, target: target, samples: samples, selectionEditable: selectionEditable)
         }
     }
 
@@ -1186,6 +1285,7 @@ final class DictationController {
         afterServer: Bool = false,
         tidy: Bool = false,
         aroundTask: Task<TextAround.Around?, Never>? = nil,
+        selectionEditable: Bool = true,
         orElse: (@MainActor () async -> Void)? = nil
     ) async {
         let asrStarted = ProcessInfo.processInfo.systemUptime
@@ -1198,7 +1298,7 @@ final class DictationController {
                 inFlight = nil
                 slowTimer?.invalidate()
                 glow.finish()
-                failed = (request, target, samples)
+                failed = (request, target, samples, selectionEditable)
                 status = .error("Couldn’t send the last dictation")
                 overlay.showMessage("Couldn’t reach \(Brand.name) — Retry is in the menu", seconds: 3.5)
                 onTest(.failed("Couldn’t reach \(Brand.name) — Retry is in the menu"))
@@ -1212,6 +1312,7 @@ final class DictationController {
             if tidy, request.mode != .literal,
                !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if request.mode == .clean,
+                   request.selectedText == nil,
                    LocalCleanup.skipsCleanup(text, language: outcome.language, engine: outcome.engine) {
                     // Plain utterance from the downloaded model (or <=3 words from Apple): apply
                     // dictionary casing & chat style locally with zero network/LLM round-trip.
@@ -1261,13 +1362,13 @@ final class DictationController {
                 pressToUsableAudioMs: capture.usableAudioMs
             )
             persistTimings(timings)
-            deliver(result, request: request, timings: timings, to: target, dictation: dictation, onDevice: true, aroundTask: aroundTask)
+            deliver(result, request: request, timings: timings, to: target, dictation: dictation, onDevice: true, aroundTask: aroundTask, selectionEditable: selectionEditable)
         } catch {
             if let orElse { return await orElse() }
             inFlight = nil
             slowTimer?.invalidate()
             glow.finish()
-            failed = (request, target, samples)
+            failed = (request, target, samples, selectionEditable)
             status = .error("Couldn’t write up the last dictation")
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             overlay.showMessage(message, seconds: 4.5)
@@ -1365,7 +1466,8 @@ final class DictationController {
         to target: NSRunningApplication?,
         dictation: Int,
         onDevice: Bool = false,
-        aroundTask: Task<TextAround.Around?, Never>? = nil
+        aroundTask: Task<TextAround.Around?, Never>? = nil,
+        selectionEditable: Bool = true
     ) {
         inFlight = nil
         // Only the dictation that was kept for Retry is done with; another one still waits.
@@ -1442,13 +1544,29 @@ final class DictationController {
             } else {
                 around = await Inserter.readAround(pid: pid)
             }
-            let fitted = Inserter.fit(text, around: around)
+            let editable = around?.isEditable ?? selectionEditable
+            let delivery = SelectedText.delivery(
+                hasSelectedText: request.selectedText != nil,
+                isEditable: editable,
+                mode: request.mode,
+                cleaned: result.cleaned
+            )
             let axWaitMs = max(0, Int((ProcessInfo.processInfo.systemUptime - axWaitStarted) * 1000))
             // Already put in (or copied) once: never again, Return or not.
             guard let self, self.pasteOnce.claim(dictation) else { return }
+            if case let .copyOnly(message) = delivery {
+                Inserter.copy(text)
+                if self.take == takeNow, !self.recorder.isActive {
+                    self.overlay.showMessage(message, seconds: 3.0)
+                }
+                let totalMs = timings["keyUpToTextMs"].map { $0 >= 0 ? $0 + axWaitMs : $0 } ?? -1
+                self.onTest(.text(ms: totalMs))
+                return
+            }
+            let fitted = Inserter.fit(text, around: around)
             // A new dictation started while the text was being fitted: don't type into it or hide
             // its pill. The words wait on the clipboard.
-            guard self.take == takeNow, !self.recorder.isRecording else {
+            guard self.take == takeNow, !self.recorder.isActive else {
                 Inserter.copy(fitted)
                 return
             }
@@ -1481,7 +1599,13 @@ final class DictationController {
         onHistoryChange()
     }
 
-    private func fail(_ dictationError: DictationError, request: DictationRequest, target: NSRunningApplication?, samples: [Int16]) {
+    private func fail(
+        _ dictationError: DictationError,
+        request: DictationRequest,
+        target: NSRunningApplication?,
+        samples: [Int16],
+        selectionEditable: Bool = true
+    ) {
         inFlight = nil
         slowTimer?.invalidate()
         sendAfterPaste = false
@@ -1490,7 +1614,7 @@ final class DictationController {
         liveAround = nil
         glow.finish()
         if dictationError.isRetryable {
-            failed = (request, target, samples)
+            failed = (request, target, samples, selectionEditable)
             status = .error("Couldn’t send the last dictation")
             overlay.showMessage("Couldn’t reach \(Brand.name) — Retry is in the menu", seconds: 3.5)
             onTest(.failed("Couldn’t reach \(Brand.name) — Retry is in the menu"))

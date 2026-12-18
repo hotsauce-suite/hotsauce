@@ -18,6 +18,14 @@ import Testing
         #expect(StreamProtocol.finish == #"{"type":"finish"}"#)
         #expect(StreamProtocol.finish(mode: nil) == #"{"type":"finish"}"#)
         #expect(StreamProtocol.finish(mode: .voice) == #"{"mode":"voice","type":"finish"}"#)
+        #expect(
+            StreamProtocol.finish(mode: .clean, selectedText: "  hello  ")
+                == #"{"mode":"clean","selected_text":"hello","type":"finish"}"#
+        )
+        #expect(
+            StreamProtocol.finish(mode: nil, selectedText: "hello")
+                == #"{"selected_text":"hello","type":"finish"}"#
+        )
         #expect(StreamProtocol.pause == #"{"type":"pause"}"#)
         #expect(StreamProtocol.resume == #"{"type":"resume"}"#)
     }

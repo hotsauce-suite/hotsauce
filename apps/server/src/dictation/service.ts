@@ -18,6 +18,8 @@ import { readWav } from './wav.js'
 export const MAX_DICTATION_BYTES = 15 * 1024 * 1024
 export const MAX_DICTATION_MS = 10 * 60 * 1000
 export const MAX_KEYTERMS = 100
+/** Highlighted text captured on the Mac (docs/PLAN-dictate-selected-text.md), matching WriteOut's MAX_CONTEXT. */
+export const MAX_SELECTED_TEXT = 4_000
 export const DICTATION_MIME_TYPES = [
   'audio/wav',
   'audio/x-wav',
@@ -250,6 +252,7 @@ export interface DictateRequest {
   appName?: string | undefined
   appBundle?: string | undefined
   language?: string | undefined
+  selectedText?: string | undefined
 }
 
 /**
@@ -258,10 +261,15 @@ export interface DictateRequest {
  * recording (10 s to 25 s, `SpeechRouting.finishTimeout`), and Deepgram's flush may take 3 s of
  * that, so the cleanup gets what is left, less a second for the network.
  */
-export function streamCleanupBudgetMs(audioMs: number, mode: DictationMode = 'clean'): number {
+export function streamCleanupBudgetMs(
+  audioMs: number,
+  mode: DictationMode = 'clean',
+  hasSelection = false,
+): number {
   const wait = Math.max(10_000, Math.min(25_000, 6_000 + audioMs / 10))
-  // Write it out: the Mac waits at least 20 s, since the writer alone may take 12.
-  const macWaitMs = mode === 'voice' ? Math.max(20_000, wait) : wait
+  // Write it out and selected-text edits: the Mac waits at least 20 s, since rewriting a long
+  // selection or running the writer may take 12+ s.
+  const macWaitMs = mode === 'voice' || hasSelection ? Math.max(20_000, wait) : wait
   return macWaitMs - 3_000 - 1_000
 }
 
@@ -275,6 +283,7 @@ export type VoiceWriter = (
   points: string,
   place: 'chat' | 'email' | 'comment',
   spellings: string[],
+  context?: string,
 ) => Promise<string>
 
 /**
@@ -293,6 +302,8 @@ export interface CleanupContext {
   language?: string | undefined
   appName?: string | undefined
   appBundle?: string | undefined
+  /** Highlighted text in the focused Mac app (<= 4,000 chars) for editing or replying. */
+  selectedText?: string | undefined
   /**
    * `mac`: Apple's recognizer on the Mac, which punctuates little (P3).
    * `mac-model`: the downloaded on-device speech model, which punctuates and drops fillers itself.
@@ -477,6 +488,7 @@ export class Dictation {
       appName: req.appName,
       appBundle: req.appBundle,
       language: req.language,
+      selectedText: req.selectedText,
       source: req.source ?? 'mac',
       via: 'text',
     })
@@ -559,6 +571,7 @@ export class Dictation {
       appName: req.appName,
       appBundle: req.appBundle,
       language: req.language,
+      selectedText: req.selectedText,
       via: 'upload',
     })
   }
@@ -603,10 +616,11 @@ export class Dictation {
    */
   speculate(principal: Principal, transcript: string, context: CleanupContext): Speculation | null {
     const raw = transcript.trim()
+    const hasSelection = Boolean(context.selectedText?.trim())
     if (
       this.#modeFor(principal, context.mode) !== 'clean' ||
       raw === '' ||
-      skipsCleanup(raw, context.language, context.source)
+      (!hasSelection && skipsCleanup(raw, context.language, context.source))
     )
       return null
     return { transcript: raw, result: this.#clean(principal, raw, context) }
@@ -724,11 +738,12 @@ export class Dictation {
         ...withHeardAs(this.dictionary(principal.userId), this.fixes(principal.userId)),
         ...this.snippets(principal.userId).map((s) => s.trigger),
       ]
+      const selected = context.selectedText?.trim().slice(0, MAX_SELECTED_TEXT) || undefined
       let timer: ReturnType<typeof setTimeout> | undefined
       const timedOut = Symbol('timed out')
       try {
         const answer = await Promise.race([
-          writer(principal, raw, place, spellings),
+          writer(principal, raw, place, spellings, selected),
           new Promise<typeof timedOut>((resolve) => {
             timer = setTimeout(() => resolve(timedOut), this.#voiceTimeoutMs)
           }),
@@ -760,8 +775,9 @@ export class Dictation {
       { name: context.appName, bundle: context.appBundle },
       { chatNames: this.#chatNames },
     )
+    const selected = context.selectedText?.trim().slice(0, MAX_SELECTED_TEXT) || undefined
     const force = Boolean(context.force || context.cleanup !== undefined)
-    if (!force && skipsCleanup(raw, context.language, context.source)) {
+    if (!force && !selected && skipsCleanup(raw, context.language, context.source)) {
       // Deepgram has punctuated it already and there's nothing to fix: the model would only add
       // latency (it was most of the wait).
       return { text: tidyShort(raw, style, dictionary), cleaned: false, skipped: true }
@@ -776,6 +792,7 @@ export class Dictation {
         ...withHeardAs(dictionary, this.fixes(principal.userId)),
         ...this.snippets(principal.userId).map((s) => s.trigger),
       ],
+      selectedText: selected,
     })
     return { ...cleaned, skipped: false }
   }

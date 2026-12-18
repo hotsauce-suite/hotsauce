@@ -6,6 +6,7 @@ import {
   DEVICE_KINDS,
   DICTATION_MIME_TYPES,
   MAX_HEARD_AS_PER_WORD,
+  MAX_SELECTED_TEXT,
   MAX_SNIPPET_EXPANSION_LENGTH,
   MAX_SNIPPET_TRIGGER_LENGTH,
   MAX_SNIPPETS_PER_LIST,
@@ -48,6 +49,22 @@ const SnippetList = z
 
 // A long dictation is a few thousand words; anything far longer isn't one.
 const MAX_CLEAN_TEXT = 40_000
+// Base64 of 4,000 UTF-8 characters (worst case 4 bytes/char = 16 KB raw ≈ 22 KB base64).
+const MAX_SELECTED_HEADER_BYTES = 24_000
+
+/**
+ * Decodes the Mac's UTF-8 Base64 `X-Hotsauce-Selected-Text` header (docs/PLAN-dictate-selected-text.md).
+ * Sent as a header so older servers with strict JSON body checks ignore it safely.
+ */
+function decodeSelectedTextHeader(raw: string | undefined): string | undefined {
+  if (!raw) return undefined
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.length > MAX_SELECTED_HEADER_BYTES) return undefined
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) return undefined
+  const text = Buffer.from(trimmed, 'base64').toString('utf8').trim()
+  if (!text) return undefined
+  return text.slice(0, MAX_SELECTED_TEXT)
+}
 
 const CleanBody = z.strictObject({
   text: z.string().max(MAX_CLEAN_TEXT),
@@ -61,6 +78,7 @@ const CleanBody = z.strictObject({
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/)
     .optional(),
   engine: z.enum(['apple', 'model']).optional(),
+  selected_text: z.string().max(MAX_SELECTED_TEXT).optional(),
 })
 
 const M4A_TYPES = new Set(['audio/x-m4a', 'audio/m4a'])
@@ -109,6 +127,7 @@ export function dictationRoutes(deps: AppDeps) {
         // A Mac must keep this member's audio to itself (R8); the browser's own dictation and an
         // iPhone may send it (PLAN-iphone-dictation R4).
         if (c.get('deviceKind') === 'mac') dictation.refuseMacAudio(c.get('principal'))
+        const selectedText = decodeSelectedTextHeader(c.req.header('x-hotsauce-selected-text'))
         const result = await dictation.dictate(c.get('principal'), {
           audio,
           mimeType: mimeType.includes('wav') ? 'audio/wav' : mimeType,
@@ -116,6 +135,7 @@ export function dictationRoutes(deps: AppDeps) {
           appName: query.app_name,
           appBundle: query.app_bundle,
           language: query.language,
+          selectedText,
         })
         c.header('Cache-Control', 'no-store')
         return c.json(result)
@@ -124,6 +144,9 @@ export function dictationRoutes(deps: AppDeps) {
       .post('/clean', valid('json', CleanBody), async (c) => {
         const body = c.req.valid('json')
         const engine = body.engine ?? c.req.header('x-hotsauce-speech-engine')?.trim().toLowerCase()
+        const selectedText =
+          body.selected_text?.trim() ||
+          decodeSelectedTextHeader(c.req.header('x-hotsauce-selected-text'))
         const result = await dictation.cleanText(c.get('principal'), {
           text: body.text,
           mode: body.mode,
@@ -133,6 +156,7 @@ export function dictationRoutes(deps: AppDeps) {
           appBundle: body.app_bundle,
           language: body.language,
           source: engine === 'model' ? 'mac-model' : 'mac',
+          selectedText,
         })
         c.header('Cache-Control', 'no-store')
         return c.json(result)
