@@ -196,7 +196,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Start a meeting note',
-        body: '1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).\n2. Pick a template, then Start recording. Type your own notes beside the transcript.\n3. If you switch to another app or meeting while recording, a highlighted live meeting button stays pinned at the top of the left bar (and a banner runs across the top of the screen) so one click takes you straight back to the active recording.\n4. Press Stop when the call ends. The written notes appear about a minute later.\n5. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app shows a top-right card a minute before calendar meetings (**Join & take notes** or **Notes only**) and offers Take notes when any call starts.',
+        body: '1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).\n2. Pick a template, then Start recording. Type your own notes beside the transcript.\n3. If you switch to another app or meeting while recording, a highlighted live meeting button stays pinned at the top of the left bar (and a banner runs across the top of the screen) so one click takes you straight back to the active recording.\n4. Press **Pause** ({key:recording.pause}) to hold the whole recording, or **Mute mic** ({key:recording.muteMic}) on a two-sided call (Mac app or Meet tab) to silence only your microphone while keeping the other side of the call transcribing.\n5. Press Stop when the call ends. The written notes appear about a minute later.\n6. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app shows a top-right card a minute before calendar meetings (**Join & take notes** or **Notes only**) and offers Take notes when any call starts.',
       },
       {
         heading: 'Rename a meeting while it records',
@@ -1214,6 +1214,10 @@ export const GUIDE_KEYS: Record<string, { mac: string; other: string }> = {
   'recording.pause': {
     mac: '⌥⌘P',
     other: 'Ctrl+Alt+P',
+  },
+  'recording.muteMic': {
+    mac: '⌥⌘M',
+    other: 'Ctrl+Alt+M',
   },
   'recording.transcript': {
     mac: '⌥⌘T',

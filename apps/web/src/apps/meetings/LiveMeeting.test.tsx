@@ -518,4 +518,61 @@ describe('Live meeting page', () => {
     expect(await screen.findByText(/This meeting has ended/)).toBeInTheDocument()
     expect(currentLive()).toBeNull()
   })
+
+  it('mutes only the member mic on Mac and Meet-tab calls, hides it on mic-only, and toggles with Option-Cmd-M', async () => {
+    const session = await startLive('Side conversation')
+    renderApp(`/meetings/live/${session.id}`)
+    await screen.findByTestId('live-notepad')
+
+    // Hidden before capture attaches and on mic-only capture
+    expect(screen.queryByTestId('mute-mic')).not.toBeInTheDocument()
+    await currentLive()?.attachCapture({
+      mode: 'mic-only',
+      streams: { me: {} as MediaStream },
+      onEnded: () => () => {},
+      stop: vi.fn(),
+    })
+    expect(screen.queryByTestId('mute-mic')).not.toBeInTheDocument()
+
+    // Shown on two-sided capture (meet-tab / mac)
+    await currentLive()?.attachCapture({
+      mode: 'meet-tab',
+      streams: { me: {} as MediaStream, them: {} as MediaStream },
+      onEnded: () => () => {},
+      stop: vi.fn(),
+    })
+    const btn = await screen.findByTestId('mute-mic')
+    expect(btn).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByTestId('mic-muted-banner')).not.toBeInTheDocument()
+
+    // Click Mute mic -> shows banner and active button state
+    await userEvent.click(btn)
+    expect(btn).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('mic-muted-banner')).toHaveTextContent(
+      'Mic muted — still recording others.',
+    )
+
+    // Preserved across pause & resume
+    await userEvent.click(screen.getByTestId('pause'))
+    expect(screen.queryByTestId('mic-muted-banner')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('resume'))
+    expect(screen.getByTestId('mute-mic')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('mic-muted-banner')).toBeInTheDocument()
+
+    // Unmute with Option-Cmd-M (Ctrl+Alt+M off Mac in jsdom)
+    await userEvent.keyboard('{Control>}{Alt>}m{/Alt}{/Control}')
+    expect(screen.getByTestId('mute-mic')).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByTestId('mic-muted-banner')).not.toBeInTheDocument()
+
+    // Mute again with shortcut, then unmute from banner button
+    await userEvent.keyboard('{Control>}{Alt>}m{/Alt}{/Control}')
+    expect(screen.getByTestId('mic-muted-banner')).toBeInTheDocument()
+    await userEvent.click(
+      within(screen.getByTestId('mic-muted-banner').parentElement as HTMLElement).getByRole(
+        'button',
+        { name: 'Unmute mic' },
+      ),
+    )
+    expect(screen.getByTestId('mute-mic')).toHaveAttribute('aria-pressed', 'false')
+  })
 })
