@@ -138,6 +138,8 @@ interface RequestOptions {
   headers?: Record<string, string>
   /** The content type for `body`; default application/octet-stream. */
   contentType?: string
+  /** Optional abort signal for cancellable uploads or long transcriptions. */
+  signal?: AbortSignal | undefined
 }
 
 /** What a proxy in front of the server answers while it's down or restarting. */
@@ -176,12 +178,16 @@ async function send(path: string, opts: RequestOptions, fresh = false): Promise<
     init.body = opts.body
   }
   if (opts.keepalive) init.keepalive = true
+  if (opts.signal) init.signal = opts.signal
   let res: Response
   try {
     const pending = fetch(apiUrl(path, opts.query), init)
     // A save in flight holds off an update reload (lib/leaveGuards); a keepalive one outlives it.
     res = await (init.method !== 'GET' && !opts.keepalive ? trackWrite(pending) : pending)
   } catch (err) {
+    if (opts.signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      throw err
+    }
     // No answer at all: the app is offline until the server answers again (lib/connection).
     reportUnreachable()
     throw new HotsauceApiError('network', `Could not reach the ${product()} server`, 0, err)

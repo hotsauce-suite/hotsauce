@@ -45,9 +45,39 @@ function toSummary(row: MeetingRow): MeetingSummary {
   }
 }
 
+export const TRANSCRIBABLE_MEDIA_EXTENSIONS = [
+  '.m4a',
+  '.mp3',
+  '.wav',
+  '.ogg',
+  '.webm',
+  '.mp4',
+  '.mov',
+] as const
+
+export const UPLOAD_MAX_BYTES = 500 * 1024 * 1024
+
+export function isTranscribableMediaFilename(name: string): boolean {
+  const lower = name.trim().toLowerCase()
+  return TRANSCRIBABLE_MEDIA_EXTENSIONS.some(
+    (ext) => lower.length > ext.length && lower.endsWith(ext),
+  )
+}
+
+export function defaultTitleFromFilename(name: string): string {
+  const base = name
+    .replace(/\.[^.]+$/, '')
+    .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return base || 'Uploaded recording'
+}
+
 export interface MeetingSettings {
   /** Whether a meeting's audio can be kept (the server has somewhere to put it), and if by default. */
   keepAudio: { available: boolean; byDefault: boolean }
+  /** Whether pre-recorded audio/video upload transcription is available on this server. */
+  upload?: { available: boolean }
 }
 
 export type AudioTrack = 'me' | 'them'
@@ -199,6 +229,50 @@ export const meetingsApi = {
       enhanced: boolean
     }>(`${BASE}/upload`, { method: 'POST', form })
   },
+
+  /** Starts a chunked upload of a pre-recorded audio/video file (docs/PLAN-meeting-upload-recording.md). */
+  startUpload: (
+    body: {
+      filename: string
+      size: number
+      space?: string
+      title?: string
+      keepAudio?: boolean
+      tz?: string
+    },
+    signal?: AbortSignal,
+  ) =>
+    request<{ id: string; chunkSize: number }>(`${BASE}/uploads`, {
+      method: 'POST',
+      json: body,
+      signal,
+    }),
+
+  /** Uploads one 0-based sequential chunk of a pre-recorded file. */
+  uploadChunk: (id: string, index: number, chunk: Blob, signal?: AbortSignal) =>
+    request<void>(`${BASE}/uploads/${encodeURIComponent(id)}/chunk`, {
+      method: 'PUT',
+      query: { index },
+      body: chunk,
+      contentType: 'application/octet-stream',
+      signal,
+    }),
+
+  /** Finishes an uploaded recording: extracts audio, transcribes with diarization, and creates the note. */
+  completeUpload: (id: string, signal?: AbortSignal) =>
+    request<StopResult>(`${BASE}/uploads/${encodeURIComponent(id)}/complete`, {
+      method: 'POST',
+      json: {},
+      signal,
+    }),
+
+  /** Aborts an in-flight upload and cleans up its temporary bytes on disk. */
+  abortUpload: (id: string) =>
+    request<void>(`${BASE}/uploads/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  /** Transcribes an existing audio/video file from Files into a new meeting note (leaving the file untouched). */
+  transcribeFile: (body: { space: string; id: string; tz?: string }, signal?: AbortSignal) =>
+    request<StopResult>(`${BASE}/transcribe-file`, { method: 'POST', json: body, signal }),
 
   chat: (question: string, scope: ChatScope) =>
     request<ChatAnswer>(`${BASE}/chat`, { method: 'POST', json: { question, scope } }),

@@ -840,6 +840,65 @@ export class FakeMeetings {
     return { space: session.space, path: note, transcriptPath: transcript }
   }
 
+  /** Creates a meeting note with a speaker-separated transcript from an uploaded recording. */
+  saveUploadedRecording(
+    spaceName: string,
+    title: string,
+    user: FakeUser,
+    opts: { durationMin?: number } = {},
+  ): StopResult {
+    const cleanTitle = title.replace(/\s+/g, ' ').trim() || 'Uploaded recording'
+    const started = new Date()
+    let { note, transcript } = meetingPaths(started, cleanTitle)
+    const space = this.repo.space(spaceName)
+    for (let n = 2; space.files.has(note); n++) {
+      ;({ note, transcript } = meetingPaths(started, `${cleanTitle} ${n}`))
+    }
+    const id = newId()
+    const sections = templateById('general').sections
+    const body = [
+      `# ${cleanTitle}`,
+      '',
+      `## ${sections[0]}`,
+      ...sections.slice(1).flatMap((h) => ['', `## ${h}`]),
+      '',
+    ].join('\n')
+    const text = meetingNoteText({
+      id,
+      title: cleanTitle,
+      date: started,
+      durationMin: Math.max(1, opts.durationMin ?? 2),
+      attendees: [formatAttendee({ email: user.email, name: user.name })],
+      template: 'general',
+      transcriptName: transcript.slice(transcript.lastIndexOf('/') + 1),
+      aiRanges: [],
+      body,
+    })
+    const lines = [
+      {
+        at: 0,
+        speaker: 'Speaker 1',
+        text: 'Thanks for sending over the recording — let us walk through the plan.',
+      },
+      {
+        at: 18,
+        speaker: 'Speaker 2',
+        text: 'Sounds good, we can wrap up the timeline and share next steps right after.',
+      },
+    ]
+    const author: Author = { name: user.name, email: user.email }
+    space.commit(
+      new Map([
+        [note, text],
+        [transcript, transcriptText(cleanTitle, lines)],
+        [`.hearth/meetings/raw/${id}.md`, ''],
+      ]),
+      author,
+      `meetings: capture "${cleanTitle}"`,
+    )
+    return { space: spaceName, path: note, transcriptPath: transcript }
+  }
+
   list(spaces: string[], filters: MeetingFilters): MeetingSummary[] {
     const out: MeetingSummary[] = []
     const from = filters.from ? Date.parse(filters.from) : -Infinity

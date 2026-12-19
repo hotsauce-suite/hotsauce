@@ -112,6 +112,7 @@ import {
   MeetingSessions,
   MeetingSocketServer,
   MeetingTemplates,
+  MeetingUploads,
   type Transcriber,
 } from './meetings/index.js'
 import { AppleSender } from './meetings/reminders/apple.js'
@@ -999,8 +1000,10 @@ function createMeetingServices(
         ? new DeepgramRetranscriber({ apiKey: config.DEEPGRAM_API_KEY ?? '' })
         : null
   const uploadRetranscriber =
-    retranscriber ??
-    (config.ASR_PROVIDER === 'fake' ? new FakeRetranscriber({ speakers: 2 }) : null)
+    overrides.retranscriber !== undefined
+      ? overrides.retranscriber
+      : (retranscriber ??
+        (config.ASR_PROVIDER === 'fake' ? new FakeRetranscriber({ speakers: 2 }) : null))
   const cleanup = new TranscriptCleanup({
     git,
     afterCommit: (space) => syncer.afterHeadChanged(space),
@@ -1025,8 +1028,20 @@ function createMeetingServices(
     keyterms,
     cleanup,
   })
+  const uploads = new MeetingUploads({
+    dataDir: config.DATA_DIR,
+    git,
+    afterCommit: (space) => syncer.afterHeadChanged(space),
+    templates,
+    spaces,
+    audioStore,
+    retranscriber: uploadRetranscriber,
+    ffmpeg: { ffmpeg: config.FFMPEG_PATH, ffprobe: config.FFPROBE_PATH },
+    keyterms,
+  })
   return {
     sessions,
+    uploads,
     sockets: new MeetingSocketServer({
       auth,
       sessions,

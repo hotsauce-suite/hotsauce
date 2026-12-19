@@ -10,6 +10,7 @@ import {
   transcriptPathFor,
 } from '@hotsauce/format'
 import { type AnyHandler, delay, HttpResponse, http, ws } from 'msw'
+import { isTranscribableMediaFilename, UPLOAD_MAX_BYTES } from '../api/meetings'
 import type {
   AttachMeetingBody,
   ChatScope,
@@ -23,6 +24,7 @@ import type {
 import { decodeAudioFrame } from '../apps/meetings/audio/socket'
 import type { FakeMeetings, FakeSession } from './fakeMeetings'
 import type { FakeRepo, FakeUser } from './fakeRepo'
+import type { FakeFiles } from './fileHandlers'
 
 const ALLOWED_DOMAIN = 'example.test'
 
@@ -44,6 +46,7 @@ interface SocketClient {
 export interface MeetingHandlerDeps {
   repo: FakeRepo
   meetings: FakeMeetings
+  files?: FakeFiles
   latencyMs: number
   principal: (request: Request) => FakeUser | Response
   afterCommit: (space: string, paths: string[]) => void
@@ -58,6 +61,10 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
   const { meetings, principal } = deps
   const wait = () => (deps.latencyMs > 0 ? delay(deps.latencyMs) : Promise.resolve())
   const clients = new Map<string, Set<SocketClient>>()
+  const uploads = new Map<
+    string,
+    { owner: string; space: string; title: string; size: number; nextIndex: number; bytes: number }
+  >()
   const visible = (user: FakeUser) => ['team', user.handle]
 
   const push = (sessionId: string, message: MeetingServerMessage) => {
@@ -268,7 +275,10 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
 
     http.get('/api/meetings/settings', async () => {
       await wait()
-      return HttpResponse.json({ keepAudio: { available: true, byDefault: false } })
+      return HttpResponse.json({
+        keepAudio: { available: true, byDefault: false },
+        upload: { available: true },
+      })
     }),
 
     http.get('/api/meetings/templates', async ({ request }) => {
@@ -583,6 +593,134 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
       )
       deps.afterCommit(body.space, [body.path, transcriptPath])
       return HttpResponse.json({ transcriptPath, renamed: body.names })
+    }),
+
+    http.post('/api/meetings/uploads', async ({ request }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const body = (await request.json().catch(() => ({}))) as {
+        filename?: string
+        size?: number
+        space?: string
+        title?: string
+        keepAudio?: boolean
+      }
+      if (!body.filename || !isTranscribableMediaFilename(body.filename)) {
+        return error(400, 'bad_request', 'Unsupported audio or video format')
+      }
+      if (!body.size || body.size <= 0 || body.size > UPLOAD_MAX_BYTES) {
+        return error(400, 'bad_request', 'Invalid recording size')
+      }
+      const space = body.space || user.handle
+      if (!visible(user).includes(space)) return error(403, 'forbidden', 'Not your space')
+      const id = `upl_${Math.random().toString(36).slice(2, 12)}`
+      const defaultTitle = body.filename
+        .replace(/\.[^.]+$/, '')
+        .replaceAll('_', ' ')
+        .trim()
+      uploads.set(id, {
+        owner: user.email,
+        space,
+        title: (body.title ?? '').trim() || defaultTitle || 'Uploaded recording',
+        size: body.size,
+        nextIndex: 0,
+        bytes: 0,
+      })
+      return HttpResponse.json({ id, chunkSize: 8 * 1024 * 1024 }, { status: 201 })
+    }),
+
+    http.put('/api/meetings/uploads/:id/chunk', async ({ request, params }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const up = uploads.get(String(params.id))
+      if (!up) return error(404, 'not_found', 'No such upload')
+      if (up.owner !== user.email) return error(403, 'forbidden', 'Not your upload')
+      const idx = Number(new URL(request.url).searchParams.get('index'))
+      if (!Number.isInteger(idx) || idx < 0) {
+        return error(400, 'bad_request', 'Invalid chunk index')
+      }
+      if (idx !== up.nextIndex) {
+        return error(409, 'conflict', `Expected chunk ${up.nextIndex}, received chunk ${idx}`)
+      }
+      const buf = new Uint8Array(await request.arrayBuffer())
+      if (buf.byteLength === 0 || buf.byteLength > 8 * 1024 * 1024) {
+        return error(
+          buf.byteLength > 8 * 1024 * 1024 ? 413 : 400,
+          'bad_request',
+          'Invalid chunk size',
+        )
+      }
+      if (up.bytes + buf.byteLength > up.size) {
+        return error(413, 'bad_request', 'Upload exceeded declared file size')
+      }
+      up.nextIndex += 1
+      up.bytes += buf.byteLength
+      return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.post('/api/meetings/uploads/:id/complete', async ({ request, params }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const id = String(params.id)
+      const up = uploads.get(id)
+      if (!up) return error(404, 'not_found', 'No such upload')
+      if (up.owner !== user.email) return error(403, 'forbidden', 'Not your upload')
+      if (up.bytes !== up.size) {
+        return error(
+          400,
+          'bad_request',
+          `Upload is incomplete (${up.bytes} of ${up.size} bytes received)`,
+        )
+      }
+      uploads.delete(id)
+      if (deps.latencyMs > 0) await delay(deps.latencyMs * 6)
+      const saved = meetings.saveUploadedRecording(up.space, up.title, user)
+      deps.afterCommit(saved.space, [saved.path, saved.transcriptPath])
+      return HttpResponse.json(saved)
+    }),
+
+    http.delete('/api/meetings/uploads/:id', async ({ request, params }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const id = String(params.id)
+      const up = uploads.get(id)
+      if (up && up.owner !== user.email) return error(403, 'forbidden', 'Not your upload')
+      uploads.delete(id)
+      return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.post('/api/meetings/transcribe-file', async ({ request }) => {
+      await wait()
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const body = (await request.json().catch(() => ({}))) as { space?: string; id?: string }
+      if (!body.space || !body.id) return error(400, 'bad_request', 'Missing file space or id')
+      if (!visible(user).includes(body.space)) return error(403, 'forbidden', 'Not your space')
+      const file = deps.files?.files.get(deps.files.key(body.space, body.id))
+      if (!file) return error(404, 'not_found', 'No such file')
+      if (!isTranscribableMediaFilename(file.name)) {
+        return error(400, 'bad_request', 'That file isn’t a supported audio or video recording.')
+      }
+      if (file.bytes.byteLength <= 0) {
+        return error(400, 'bad_request', 'That file is empty')
+      }
+      if (file.bytes.byteLength > UPLOAD_MAX_BYTES) {
+        return error(413, 'bad_request', 'This file is too big to transcribe')
+      }
+      if (deps.latencyMs > 0) await delay(deps.latencyMs * 6)
+      const title =
+        file.name
+          .replace(/\.[^.]+$/, '')
+          .replace(/[_]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim() || 'Uploaded recording'
+      const saved = meetings.saveUploadedRecording(body.space, title, user)
+      deps.afterCommit(saved.space, [saved.path, saved.transcriptPath])
+      return HttpResponse.json(saved)
     }),
 
     http.post('/api/meetings/chat', async ({ request }) => {

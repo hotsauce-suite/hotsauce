@@ -199,6 +199,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).\n2. Pick a template, then Start recording. Type your own notes beside the transcript.\n3. If you switch to another app or meeting while recording, a highlighted live meeting button stays pinned at the top of the left bar (and a banner runs across the top of the screen) so one click takes you straight back to the active recording.\n4. Press **Pause** ({key:recording.pause}) to hold the whole recording, or **Mute mic** ({key:recording.muteMic}) on a two-sided call (Mac app or Meet tab) to silence only your microphone while keeping the other side of the call transcribing.\n5. Press Stop when the call ends. The written notes appear about a minute later.\n6. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app shows a top-right card a minute before calendar meetings (**Join & take notes** or **Notes only**) and offers Take notes when any call starts.',
       },
       {
+        heading: 'Upload a recording',
+        body: '1. Open [Meetings](/meetings) and press **Upload recording** in the top bar.\n2. Pick or drop an audio or video file (M4A, MP3, WAV, OGG, WebM, MP4 or MOV, up to 500 MB), check the title and space, and press **Transcribe**.\n3. Hotsauce extracts the audio, transcribes it with separate speaker labels, opens the new meeting note and writes up the summary automatically.\n4. For recordings already kept in Files, open the file’s ⋯ menu (or the open file) and press **Transcribe as meeting note**; the original file stays untouched in Files.',
+      },
+      {
         heading: 'Rename a meeting while it records',
         body: "1. Click the meeting's title at the top of the live page (it has a small pencil beside it).\n2. Type the new name and press Enter, or click away. Escape keeps the old name.\n3. The saved meeting note, its file name, the browser tab and the Mac app's window all take the new name. A meeting that has stopped is renamed from its note instead.",
       },
@@ -425,6 +429,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'PDFs: sign and edit',
         body: '- **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).\n- **Share with tracking** on a PDF’s ⋯ (or open PDF) creates a tracked deck with per-recipient links and slide analytics (see Send).\n- **PDF tools** combines (with automatic bookmarks for each source file), splits, rotates, compresses, makes scanned PDFs searchable (with optional text review before saving), redacts, unlocks password-protected PDFs, protects PDFs with a password (AES-256), and edits or strips hidden metadata in **Security & info**.',
+      },
+      {
+        heading: 'Audio and video recordings',
+        body: '- **Transcribe as meeting note** on a recording’s ⋯ menu (or in the open file, for M4A, MP3, WAV, OGG, WebM, MP4 and MOV files) extracts the audio, creates a new speaker-separated meeting note and opens it to enhance. The original file stays untouched in Files.',
       },
       {
         heading: 'Shared screenshots',

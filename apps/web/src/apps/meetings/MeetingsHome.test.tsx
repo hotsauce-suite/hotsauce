@@ -728,3 +728,43 @@ describe('the ask bar on Home (PLAN-recipes R11)', () => {
     expect(await within(panel).findByText(/^List my open tasks/)).toBeInTheDocument()
   })
 })
+
+describe('Upload recording', () => {
+  it('uploads an audio recording from Meetings home and lands on the new meeting note', async () => {
+    const api = mockApi()
+    const { router } = renderApp('/meetings')
+    await screen.findByTestId('meetings-home')
+
+    await userEvent.click(screen.getByTestId('upload-recording'))
+    const dialog = await screen.findByTestId('upload-recording-dialog')
+
+    // Rejects unsupported formats before uploading.
+    const badFile = new File(['hello'], 'notes.txt', { type: 'text/plain' })
+    fireEvent.change(within(dialog).getByTestId('upload-recording-input'), {
+      target: { files: [badFile] },
+    })
+    expect(await within(dialog).findByTestId('upload-recording-error')).toHaveTextContent(
+      /Unsupported format/i,
+    )
+
+    // Accepts a supported recording, pre-fills the title, and transcribes into a meeting note.
+    const wav = new File([new Uint8Array(64)], 'Quarterly_Review.wav', { type: 'audio/wav' })
+    fireEvent.change(within(dialog).getByTestId('upload-recording-input'), {
+      target: { files: [wav] },
+    })
+    expect(within(dialog).getByTestId('upload-recording-title')).toHaveValue('Quarterly Review')
+
+    await userEvent.click(within(dialog).getByTestId('upload-recording-submit'))
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toMatch(
+        /^\/meetings\/ada\/meetings\/\d{4}\/\d{2}\/\d{4}-\d{2}-\d{2}-quarterly-review\.md$/,
+      ),
+    )
+    expect(router.state.location.state).toEqual({ enhance: true })
+    const notePath = router.state.location.pathname.replace(/^\/meetings\/ada\//, '')
+    const transcriptPath = notePath.replace(/\.md$/, '.transcript.md')
+    expect(api.repo.space('ada').files.get(notePath)).toContain('title: Quarterly Review')
+    expect(api.repo.space('ada').files.get(transcriptPath)).toContain('**Speaker 1:**')
+  })
+})

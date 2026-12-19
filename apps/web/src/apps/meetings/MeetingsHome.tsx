@@ -19,9 +19,12 @@ import { Icon } from '../../components/Icon'
 import { ListBar, ListColumn, listHeading, matchesName } from '../../components/ListBar'
 import { listCardClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
-import { MainButton } from '../../components/PageHeader'
+import { MenuItem } from '../../components/Menu'
+import { needsConnection } from '../../components/Offline'
+import { MainButton, MoreMenu, secondaryHeaderButton } from '../../components/PageHeader'
 import { RecipeAskBar } from '../../components/recipes/RecipeAskBar'
 import { useListKeys } from '../../keyboard/listKeys'
+import { useOnline } from '../../lib/connection'
 import { isMyEmail, myEmails } from '../../lib/myEmails'
 import { meetingUrl } from '../../lib/paths'
 import { useSession } from '../../state/session'
@@ -30,6 +33,7 @@ import { captureAudio } from './audio/capture'
 import { MeetingsPageHeader, primaryButton, secondaryButton } from './components/common'
 import { PrepCard } from './components/PrepCard'
 import { useNow } from './components/RecordingIndicator'
+import { UploadRecordingDialog } from './components/UploadRecordingDialog'
 import { FolderSuggestionChip, MoveToFolderButton } from './folders/Folders'
 import { suggestionFor, useMeetingFolders } from './folders/store'
 import {
@@ -312,6 +316,8 @@ export default function MeetingsHome() {
     document.title = `${product()} Meetings`
   }, [])
 
+  const online = useOnline()
+  const [uploadOpen, setUploadOpen] = useState(false)
   const upcoming = events.filter((e) => Date.parse(e.end) > now)
   const voiceMobile = compact && isVoiceEdition()
   const [startingInstant, setStartingInstant] = useState(false)
@@ -372,7 +378,35 @@ export default function MeetingsHome() {
           >
             <Icon name="upload" className="size-4" />
           </Link>
-        ) : null}
+        ) : compact ? (
+          online ? (
+            <MoreMenu>
+              {(close) => (
+                <MenuItem
+                  icon="upload"
+                  testId="upload-recording"
+                  onSelect={() => {
+                    close()
+                    setUploadOpen(true)
+                  }}
+                >
+                  Upload recording
+                </MenuItem>
+              )}
+            </MoreMenu>
+          ) : null
+        ) : (
+          <button
+            type="button"
+            data-testid="upload-recording"
+            className={secondaryHeaderButton}
+            onClick={() => setUploadOpen(true)}
+            {...needsConnection(online)}
+          >
+            <Icon name="upload" />
+            Upload recording
+          </button>
+        )}
         {voiceMobile ? (
           <MainButton
             icon="mic"
@@ -388,6 +422,7 @@ export default function MeetingsHome() {
           </MainButton>
         )}
       </MeetingsPageHeader>
+      {uploadOpen ? <UploadRecordingDialog onClose={() => setUploadOpen(false)} /> : null}
       <div data-testid="meetings-home" className="flex min-h-0 flex-1 flex-col">
         <div className="shrink-0 border-b border-ash/70 bg-paper">
           <div className="mx-auto w-full max-w-3xl px-4 pt-4 pb-3 md:px-8">

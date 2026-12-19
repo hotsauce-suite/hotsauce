@@ -21,6 +21,13 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 5. Press Stop when the call ends. The written notes appear about a minute later.
 6. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app shows a top-right card a minute before calendar meetings (**Join & take notes** or **Notes only**) and offers Take notes when any call starts.
 
+## Upload a recording
+
+1. Open [Meetings](/meetings) and press **Upload recording** in the top bar.
+2. Pick or drop an audio or video file (M4A, MP3, WAV, OGG, WebM, MP4 or MOV, up to 500 MB), check the title and space, and press **Transcribe**.
+3. Hotsauce extracts the audio, transcribes it with separate speaker labels, opens the new meeting note and writes up the summary automatically.
+4. For recordings already kept in Files, open the file’s ⋯ menu (or the open file) and press **Transcribe as meeting note**; the original file stays untouched in Files.
+
 ## Rename a meeting while it records
 
 1. Click the meeting's title at the top of the live page (it has a small pencil beside it).

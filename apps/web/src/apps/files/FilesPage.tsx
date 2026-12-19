@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useMatches, useNavigate, useParams, useSearchParams } from 'react-router'
 import { type DriveFile, type FolderListing, filesApi, formatBytes } from '../../api/files'
+import { isTranscribableMediaFilename, meetingsApi } from '../../api/meetings'
 import { sendApi } from '../../api/send'
 import { signApi } from '../../api/sign'
 import { product } from '../../brand/product'
@@ -20,6 +22,7 @@ import { useTidy } from '../../components/tidy/useTidy'
 import { useListKeys } from '../../keyboard/listKeys'
 import { useShortcut } from '../../keyboard/shortcuts'
 import { useOnline } from '../../lib/connection'
+import { meetingUrl } from '../../lib/paths'
 import { useSession } from '../../state/session'
 import { MeetingsPageHeader, primaryButton, secondaryButton } from '../meetings/components/common'
 import { filesBus } from './bus'
@@ -241,6 +244,43 @@ export default function FilesPage() {
       navigate(`/send/${encodeURIComponent(deck.space)}/${deck.id}`)
     } catch (err) {
       setToast(message(err))
+    }
+  }
+
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+  const [uploadAvailable, setUploadAvailable] = useState(true)
+  useEffect(() => {
+    let cancelled = false
+    meetingsApi
+      .settings()
+      .then((s) => {
+        if (!cancelled && s.upload?.available === false) setUploadAvailable(false)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  const [transcribing, setTranscribing] = useState<DriveFile | null>(null)
+  /** Meetings (docs/PLAN-meeting-upload-recording.md): transcribe an audio/video file into a meeting note. */
+  const transcribeAsMeeting = async (file: DriveFile) => {
+    if (transcribing) return
+    setTranscribing(file)
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+      const saved = await meetingsApi.transcribeFile({ space: file.space, id: file.id, tz })
+      if (!mountedRef.current) return
+      navigate(meetingUrl(saved.space, saved.path), { state: { enhance: true } })
+    } catch (err) {
+      if (mountedRef.current) setToast(message(err))
+    } finally {
+      if (mountedRef.current) setTranscribing(null)
     }
   }
 
@@ -528,6 +568,9 @@ export default function FilesPage() {
             onSign={(file) => void sendForSignature(file)}
             onSend={(file) => void shareWithTracking(file)}
             onTools={(file) => setDialog({ kind: 'pdf-tools', file })}
+            onTranscribe={(file) => void transcribeAsMeeting(file)}
+            transcribing={transcribing !== null}
+            uploadAvailable={uploadAvailable}
             online={online}
             onMoveSpace={(file, to) =>
               act(
@@ -571,6 +614,9 @@ export default function FilesPage() {
           onSign={(file) => void sendForSignature(file)}
           onSend={(file) => void shareWithTracking(file)}
           onTools={(file) => setDialog({ kind: 'pdf-tools', file })}
+          onTranscribe={(file) => void transcribeAsMeeting(file)}
+          transcribing={transcribing !== null}
+          uploadAvailable={uploadAvailable}
           online={online}
           onKeep={(file) => void keep(file)}
           onChanged={(file) => {
@@ -692,15 +738,29 @@ export default function FilesPage() {
         />
       ) : null}
 
-      {toast ? (
-        <div
-          role="status"
-          data-testid="files-toast"
-          className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-sm text-paper-raised shadow-float md:bottom-6"
-        >
-          {toast}
-        </div>
-      ) : null}
+      {transcribing
+        ? createPortal(
+            <div
+              role="status"
+              data-testid="files-transcribing"
+              className="fixed bottom-20 left-1/2 z-[60] -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-sm text-paper-raised shadow-float md:bottom-6"
+            >
+              Transcribing “{transcribing.name}”…
+            </div>,
+            document.body,
+          )
+        : toast
+          ? createPortal(
+              <div
+                role="status"
+                data-testid="files-toast"
+                className="fixed bottom-20 left-1/2 z-[60] -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-sm text-paper-raised shadow-float md:bottom-6"
+              >
+                {toast}
+              </div>,
+              document.body,
+            )
+          : null}
       {tidy.overlays}
     </>
   )
@@ -725,6 +785,8 @@ function RowMenuButton({ label, onOpen }: { label: string; onOpen: (a: MenuAncho
 
 /** A PDF can be sent for signature (Sign) and opened in PDF tools. */
 const isPdf = isPdfFile
+/** Supported audio/video files can be transcribed into a meeting note. */
+const isTranscribableMedia = (file: DriveFile) => isTranscribableMediaFilename(file.name)
 
 function FileMenuItems({
   file,
@@ -737,6 +799,9 @@ function FileMenuItems({
   onSign,
   onSend,
   onTools,
+  onTranscribe,
+  transcribing,
+  uploadAvailable,
   online,
   onMoveSpace,
 }: {
@@ -744,6 +809,9 @@ function FileMenuItems({
   personal: string | null
   online: boolean
   onTools: (f: DriveFile) => void
+  onTranscribe: (f: DriveFile) => void
+  transcribing: boolean
+  uploadAvailable: boolean
   close: () => void
   onRename: (f: DriveFile) => void
   onMove: (f: DriveFile) => void
@@ -781,6 +849,17 @@ function FileMenuItems({
           PDF tools
         </MenuItem>
       ) : null}
+      {isTranscribableMedia(file) && uploadAvailable && online ? (
+        <MenuItem
+          icon="transcript"
+          testId="files-transcribe-meeting"
+          onSelect={run(() => {
+            if (!transcribing) onTranscribe(file)
+          })}
+        >
+          {transcribing ? 'Transcribing…' : 'Transcribe as meeting note'}
+        </MenuItem>
+      ) : null}
       <MenuItem icon="pencil" onSelect={run(() => onRename(file))}>
         Rename
       </MenuItem>
@@ -807,6 +886,9 @@ function FileDialog({
   onSign,
   onSend,
   onTools,
+  onTranscribe,
+  transcribing,
+  uploadAvailable,
   online,
   onKeep,
   onChanged,
@@ -816,6 +898,9 @@ function FileDialog({
   file: DriveFile
   personal: string | null
   onTools: (f: DriveFile) => void
+  onTranscribe: (f: DriveFile) => void
+  transcribing: boolean
+  uploadAvailable: boolean
   online: boolean
   onClose: () => void
   onShare: (f: DriveFile) => void
@@ -934,6 +1019,19 @@ function FileDialog({
             >
               <Icon name="sliders" />
               PDF tools
+            </button>
+          ) : null}
+          {isTranscribableMedia(file) && uploadAvailable ? (
+            <button
+              type="button"
+              className={`${secondaryButton} h-9`}
+              onClick={() => onTranscribe(file)}
+              {...needsConnection(online)}
+              disabled={transcribing || !online}
+              data-testid="file-transcribe-meeting"
+            >
+              <Icon name="transcript" />
+              {transcribing ? 'Transcribing…' : 'Transcribe as meeting note'}
             </button>
           ) : null}
           <ShareButton
