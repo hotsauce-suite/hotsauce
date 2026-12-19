@@ -49,13 +49,20 @@ export interface Toolbox {
  * exactly the tools an outside client gets, bound to the same member, so it can never see or do
  * more than they can.
  */
-export async function openToolbox(deps: ToolboxDeps, principal: Principal): Promise<Toolbox> {
+export async function openToolbox(
+  deps: ToolboxDeps,
+  principal: Principal,
+  options?: { readOnly?: boolean },
+): Promise<Toolbox> {
   const server = createMcpServer(deps, principal)
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
   const client = new Client({ name: 'assistant', version: '1.0.0' })
   await server.connect(serverSide)
   await client.connect(clientSide)
-  const listed = (await client.listTools()).tools.filter((t) => !LEFT_OUT_TOOLS.has(t.name))
+  const listed = (await client.listTools()).tools.filter(
+    (t) =>
+      !LEFT_OUT_TOOLS.has(t.name) && (!options?.readOnly || t.annotations?.readOnlyHint === true),
+  )
   const readOnly = new Map(listed.map((t) => [t.name, t.annotations?.readOnlyHint === true]))
   const tools = listed
     .map(

@@ -242,6 +242,11 @@ export const SHORTCUTS = def({
     label: 'Switch between notes and the live transcript',
     section: 'recording',
   },
+  'recording.assist': {
+    keys: ['alt+mod+a'],
+    label: 'Open or close Live assist',
+    section: 'recording',
+  },
 
   // Tasks (TasksPage)
   'tasks.indent': { keys: ['Tab'], label: 'Make a subtask (selected row)', section: 'tasks' },

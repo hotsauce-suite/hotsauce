@@ -1,7 +1,9 @@
 import { suggestFolders, suggestNote } from '@hotsauce/format'
 import { Hono } from 'hono'
+import { streamSSE } from 'hono/streaming'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
+import { DEFAULT_ASSISTANT_MODEL } from '../assistant/index.js'
 import { commentRemovals } from '../comments/index.js'
 import { HotsauceError } from '../errors.js'
 import {
@@ -30,6 +32,12 @@ import {
   renameFolder,
   uploadMeetingRecording,
 } from '../meetings/index.js'
+import {
+  buildMeetingContext,
+  detectLiveAssistOpportunity,
+  type LiveAssistStreamEvent,
+  streamLiveAssist,
+} from '../meetings/live-assist/index.js'
 import { PushSubscriptionSchema, platformOf } from '../meetings/reminders/index.js'
 import { type AppDeps, type AppEnv, authorOf } from './env.js'
 import { linksInto, transcriptFollows } from './files.js'
@@ -72,6 +80,7 @@ export function meetingRoutes(deps: AppDeps) {
         c.json({
           keepAudio: { available: sessions.canKeepAudio, byDefault: sessions.keepsAudioByDefault },
           upload: { available: meetings.uploads.available },
+          liveAssist: { available: deps.config.LLM_PROVIDER !== 'none' },
         }),
       )
       .post(
@@ -455,6 +464,142 @@ export function meetingRoutes(deps: AppDeps) {
           sessions.get(id, c.get('principal'))
           const saved = await sessions.stop(id, withoutUndefined(c.req.valid('json')))
           return c.json(saved)
+        },
+      )
+      .post(
+        '/sessions/:id/assist/detect',
+        valid('param', SessionId),
+        valid(
+          'json',
+          z.object({
+            recentTranscript: z
+              .array(
+                z.object({
+                  track: z.enum(['me', 'them']),
+                  speaker: z.string().max(120),
+                  text: z.string().max(4000),
+                }),
+              )
+              .max(60),
+            coveredTopics: z.array(z.string().max(140)).max(50).default([]),
+            singleMic: z.boolean().default(false),
+          }),
+        ),
+        async (c) => {
+          const principal = c.get('principal')
+          const { id } = c.req.valid('param')
+          const meta = sessions.meta(id, principal)
+          if (deps.config.LLM_PROVIDER === 'none') {
+            throw new HotsauceError(
+              'not_configured',
+              'Live assist needs an Anthropic API key. An admin can add one in Settings.',
+            )
+          }
+          deps.assistant.checkAllowance(principal)
+          const sessionContext = await buildMeetingContext(
+            { calendar: meetings.calendar, people: deps.people },
+            principal,
+            meta,
+          )
+          const body = c.req.valid('json')
+          const result = await detectLiveAssistOpportunity(
+            {
+              provider: deps.config.LLM_PROVIDER,
+              apiKey: deps.config.ANTHROPIC_API_KEY,
+              model: deps.config.CLEANUP_MODEL,
+              store: deps.assistant.store,
+            },
+            principal,
+            sessionContext,
+            body,
+            c.req.raw.signal,
+          )
+          return c.json(result)
+        },
+      )
+      .post(
+        '/sessions/:id/assist/stream',
+        valid('param', SessionId),
+        valid(
+          'json',
+          z.object({
+            mode: z.enum(['auto', 'answer_last', 'custom', 'dig_deeper']),
+            kind: z.enum(['answer', 'context']).optional(),
+            topic: z.string().max(160).optional(),
+            prompt: z.string().max(2000).optional(),
+            quote: z.string().max(400).optional(),
+            previousAnswer: z.string().max(6000).optional(),
+            singleMic: z.boolean().optional(),
+            recentTranscript: z
+              .array(
+                z.object({
+                  track: z.enum(['me', 'them']),
+                  speaker: z.string().max(120),
+                  text: z.string().max(4000),
+                }),
+              )
+              .max(80)
+              .default([]),
+          }),
+        ),
+        async (c) => {
+          const principal = c.get('principal')
+          const { id } = c.req.valid('param')
+          const meta = sessions.meta(id, principal)
+          if (deps.config.LLM_PROVIDER === 'none') {
+            throw new HotsauceError(
+              'not_configured',
+              'Live assist needs an Anthropic API key. An admin can add one in Settings.',
+            )
+          }
+          deps.assistant.checkAllowance(principal)
+          const body = c.req.valid('json')
+          const sessionContext = await buildMeetingContext(
+            { calendar: meetings.calendar, people: deps.people },
+            principal,
+            meta,
+          )
+          const model =
+            deps.config.ASSISTANT_MODEL ??
+            (deps.org.settings().assistantModel || DEFAULT_ASSISTANT_MODEL)
+          return streamSSE(c, async (stream) => {
+            const abort = new AbortController()
+            stream.onAbort(() => abort.abort())
+            let pending: Promise<void> = Promise.resolve()
+            const send = (event: LiveAssistStreamEvent) => {
+              pending = pending.then(() =>
+                stream.writeSSE({ event: event.type, data: JSON.stringify(event) }),
+              )
+            }
+            const keepalive = setInterval(() => {
+              pending = pending.then(() => stream.write(': ping\n\n')).then(() => {})
+            }, 15_000)
+            try {
+              await streamLiveAssist(
+                {
+                  provider: deps.config.LLM_PROVIDER,
+                  apiKey: deps.config.ANTHROPIC_API_KEY,
+                  model,
+                  toolboxDeps: deps,
+                  store: deps.assistant.store,
+                },
+                principal,
+                sessionContext,
+                body,
+                send,
+                abort.signal,
+              )
+            } catch (err) {
+              if (abort.signal.aborted) return
+              if (!(err instanceof HotsauceError)) console.error('live-assist: stream failed:', err)
+              const message =
+                err instanceof HotsauceError ? err.message : 'Something went wrong; try again.'
+              send({ type: 'error', message })
+            } finally {
+              clearInterval(keepalive)
+            }
+            await pending
+          })
         },
       )
       .get('/action-items', async (c) => {

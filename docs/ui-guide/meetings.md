@@ -42,6 +42,14 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 4. Press **Notes** to go back to typing. On the Notes view, the latest line said sits at the bottom; click it to open the transcript.
 5. In the Mac app, View → Show Transcript does the same.
 
+## Use Live assist during a call
+
+1. While a meeting records, press **Live assist** at the top of the page, or press {key:recording.assist}. On a computer it opens a right-hand pane beside your notes or transcript; on a phone it opens the **Assist** tab.
+2. Live assist stays private to you and watches the live transcript, searching your workspace and the live web to surface drafted answers and relevant context cards (newest on top).
+3. Press **Answer last question** or type into the box at the foot of the pane to ask anything on demand.
+4. Press **Add to notes** on any card to drop it into your meeting notes, or **Dig deeper** for more detail. Cards disappear when the call ends unless you add them to your notes.
+5. To turn it on automatically for every call, open Settings → Meetings → **Live assist** and tick **Start Live assist automatically**.
+
 ## Rename a meeting note
 
 Open the note and change its title at the top. The name in the list follows.

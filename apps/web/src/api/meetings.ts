@@ -2,7 +2,15 @@
 // apps/meetings/audio/socket.ts.
 
 import type { GranolaMeeting } from '../apps/meetings/granolaExport'
-import { api, HotsauceApiError, request, requestBlob } from './client'
+import {
+  api,
+  apiUrl,
+  getAuthHeaders,
+  HotsauceApiError,
+  request,
+  requestBlob,
+  toApiError,
+} from './client'
 import type {
   AttachMeetingBody,
   AttachMeetingResult,
@@ -78,9 +86,59 @@ export interface MeetingSettings {
   keepAudio: { available: boolean; byDefault: boolean }
   /** Whether pre-recorded audio/video upload transcription is available on this server. */
   upload?: { available: boolean }
+  /** Whether Live assist is available on this server (Anthropic key configured or dev fake). */
+  liveAssist?: { available: boolean }
 }
 
 export type AudioTrack = 'me' | 'them'
+
+export type LiveAssistCardKind = 'answer' | 'context'
+export type LiveAssistMode = 'auto' | 'answer_last' | 'custom' | 'dig_deeper'
+
+export interface LiveAssistTurn {
+  track: 'me' | 'them'
+  speaker: string
+  text: string
+}
+
+export interface LiveAssistSource {
+  label: string
+  href: string
+  kind: 'workspace' | 'web'
+}
+
+export interface LiveAssistDetectBody {
+  recentTranscript: LiveAssistTurn[]
+  coveredTopics: string[]
+  singleMic: boolean
+}
+
+export interface LiveAssistDetectResult {
+  trigger: boolean
+  kind?: LiveAssistCardKind
+  topic?: string
+  prompt?: string
+  quote?: string
+}
+
+export interface LiveAssistStreamBody {
+  mode: LiveAssistMode
+  kind?: LiveAssistCardKind
+  topic?: string
+  prompt?: string
+  quote?: string
+  previousAnswer?: string
+  singleMic?: boolean
+  recentTranscript: LiveAssistTurn[]
+}
+
+export type LiveAssistStreamEvent =
+  | { type: 'meta'; kind: LiveAssistCardKind; topic: string; quote?: string }
+  | { type: 'tool'; name: string; label: string }
+  | { type: 'text'; delta: string }
+  | { type: 'sources'; sources: LiveAssistSource[] }
+  | { type: 'done'; costUsd?: number }
+  | { type: 'error'; message: string }
 
 export const meetingsApi = {
   templates: () => request<MeetingTemplate[]>(`${BASE}/templates`),
@@ -276,4 +334,74 @@ export const meetingsApi = {
 
   chat: (question: string, scope: ChatScope) =>
     request<ChatAnswer>(`${BASE}/chat`, { method: 'POST', json: { question, scope } }),
+
+  /** Checks recent live transcript turns for a question or topic worth surfacing. */
+  assistDetect: (id: string, body: LiveAssistDetectBody, signal?: AbortSignal) =>
+    request<LiveAssistDetectResult>(`${session(id)}/assist/detect`, {
+      method: 'POST',
+      json: body,
+      ...(signal ? { signal } : {}),
+    }),
+
+  /** Streams a Live assist card (workspace + live web search) over SSE. */
+  assistStream: async (
+    id: string,
+    body: LiveAssistStreamBody,
+    onEvent: (event: LiveAssistStreamEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> => {
+    let res: Response
+    try {
+      res = await fetch(apiUrl(`${session(id)}/assist/stream`), {
+        method: 'POST',
+        headers: { ...(await getAuthHeaders()), 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        ...(signal ? { signal } : {}),
+      })
+    } catch (err) {
+      if (signal?.aborted) return
+      throw new HotsauceApiError('network', 'Could not reach the server', 0, err)
+    }
+    if (!res.ok || !res.body) throw await toApiError(res)
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+    let buffer = ''
+    let finished = false
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += value
+        let end = buffer.indexOf('\n\n')
+        while (end !== -1) {
+          const event = parseAssistEvent(buffer.slice(0, end))
+          buffer = buffer.slice(end + 2)
+          if (event) {
+            if (event.type === 'done' || event.type === 'error') finished = true
+            onEvent(event)
+          }
+          end = buffer.indexOf('\n\n')
+        }
+      }
+    } catch (err) {
+      if (signal?.aborted) return
+      throw err
+    }
+    if (!finished && !signal?.aborted) {
+      throw new HotsauceApiError('network', 'Live assist was cut off. Try again.', 0)
+    }
+  },
+}
+
+function parseAssistEvent(block: string): LiveAssistStreamEvent | null {
+  const data = block
+    .split('\n')
+    .filter((line) => line.startsWith('data:'))
+    .map((line) => line.slice(5).trimStart())
+    .join('\n')
+  if (!data) return null
+  try {
+    return JSON.parse(data) as LiveAssistStreamEvent
+  } catch {
+    return null
+  }
 }

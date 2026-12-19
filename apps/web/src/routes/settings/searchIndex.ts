@@ -437,6 +437,13 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['google calendar', 'events', 'meetings', 'schedule'],
   },
   {
+    id: 'meetings-live-assist',
+    title: 'Live assist',
+    ...MEETINGS,
+    summary: 'Start private real-time workspace and web search automatically during live meetings.',
+    words: ['live assist', 'copilot', 'real-time', 'realtime', 'answers', 'meetings', 'auto-start'],
+  },
+  {
     id: 'mac-meetings',
     title: 'Meetings on this Mac',
     ...MEETINGS_MAC,
