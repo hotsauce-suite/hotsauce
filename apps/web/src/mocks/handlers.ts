@@ -23,6 +23,7 @@ import { peopleHandlers } from './peopleHandlers'
 import { recapHandlers } from './recapHandlers'
 import { recipeHandlers } from './recipeHandlers'
 import { seed, seedPersonal } from './seed'
+import { sendHandlers } from './sendHandlers'
 import { FakeSign, seedSign, signHandlers } from './signHandlers'
 import { slideHandlers } from './slideHandlers'
 import { FakeTables, seedTables, tableHandlers } from './tableHandlers'
@@ -691,6 +692,7 @@ function createHandlers(
   const meetingRoutes = meetingHandlers({
     repo,
     meetings,
+    files: work.files,
     latencyMs,
     principal,
     afterCommit,
@@ -704,6 +706,7 @@ function createHandlers(
   const sign = new FakeSign()
   if (seeded) seedSign(sign, work.files)
   handlers.push(...signHandlers({ sign, files: work.files, latencyMs, principal }))
+  handlers.push(...sendHandlers({ latencyMs, principal }))
   handlers.push(
     ...linkHandlers({ links: work.links, files: work.files, repo, latencyMs, principal }),
   )

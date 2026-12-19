@@ -4,13 +4,22 @@ import type { LLM } from '../meetings/llm/types.js'
 import { cleanTranscript } from './cleaner.js'
 import { type DictationStyle, styleForApp } from './prompt.js'
 import { RateLimiter } from './rate-limit.js'
-import type { CleanupChoice, DictationStore, SendKey, SoundTheme, SpeechChoice } from './store.js'
+import type {
+  CleanupChoice,
+  DictationSnippet,
+  DictationStore,
+  SendKey,
+  SoundTheme,
+  SpeechChoice,
+} from './store.js'
 import { DEEPGRAM_DICTATION_MODEL, type DictationTranscriber } from './transcriber.js'
 import { readWav } from './wav.js'
 
 export const MAX_DICTATION_BYTES = 15 * 1024 * 1024
 export const MAX_DICTATION_MS = 10 * 60 * 1000
 export const MAX_KEYTERMS = 100
+/** Highlighted text captured on the Mac (docs/PLAN-dictate-selected-text.md), matching WriteOut's MAX_CONTEXT. */
+export const MAX_SELECTED_TEXT = 4_000
 export const DICTATION_MIME_TYPES = [
   'audio/wav',
   'audio/x-wav',
@@ -162,6 +171,51 @@ export function applyFixes(text: string, fixes: readonly WordFix[]): string {
   )
 }
 
+function absorbsTrailingPeriod(expansion: string): boolean {
+  if (expansion.includes('\n')) return true
+  if (/[.!?:/]$/.test(expansion)) return true
+  return /https?:\/\/\S+$/i.test(expansion)
+}
+
+/**
+ * Expands spoken voice snippet triggers (docs/PLAN-dictate-voice-snippets.md, R3): whole phrases,
+ * any capitals, longest first, in one pass so one expansion never triggers another. A standalone
+ * trigger drops any stray ASR trailing period/comma; an inline multi-line, URL or punctuated
+ * expansion absorbs a stray single period immediately after it.
+ */
+export function applySnippets(text: string, snippets: readonly DictationSnippet[]): string {
+  if (snippets.length === 0 || text === '') return text
+  const byKey = new Map<string, string>()
+  for (const snippet of snippets) {
+    const key = snippet.trigger.replace(/\s+/g, ' ').trim().toLowerCase()
+    if (key !== '' && !byKey.has(key)) byKey.set(key, snippet.expansion)
+  }
+  if (byKey.size === 0) return text
+
+  // Standalone utterance: check exact match first (for triggers ending in `.`/`,`), then without a
+  // single stray ASR trailing period or comma.
+  const trimmed = text.trim()
+  const exact = byKey.get(trimmed.replace(/\s+/g, ' ').toLowerCase())
+  if (exact !== undefined) return exact
+  const stripped = trimmed.replace(/[.,]$/, '').trim().replace(/\s+/g, ' ').toLowerCase()
+  const whole = byKey.get(stripped)
+  if (whole !== undefined) return whole
+
+  const alternatives = [...byKey.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'))
+  const pattern = new RegExp(
+    `(?<![\\p{L}\\p{N}])(${alternatives.join('|')})(?![\\p{L}\\p{N}])(\\.(?=\\s|$))?`,
+    'giu',
+  )
+  return text.replace(pattern, (full, phrase: string, trailingDot?: string) => {
+    const expansion = byKey.get(phrase.toLowerCase().replace(/\s+/g, ' '))
+    if (expansion === undefined) return full
+    if (trailingDot === '.' && absorbsTrailingPeriod(expansion)) return expansion
+    return trailingDot ? `${expansion}${trailingDot}` : expansion
+  })
+}
+
 /** Dictionary entries for the cleanup prompt, each naming its heard-as spellings (H4). */
 export function withHeardAs(dictionary: readonly string[], fixes: readonly WordFix[]): string[] {
   return dictionary.map((word) => {
@@ -198,6 +252,7 @@ export interface DictateRequest {
   appName?: string | undefined
   appBundle?: string | undefined
   language?: string | undefined
+  selectedText?: string | undefined
 }
 
 /**
@@ -206,10 +261,15 @@ export interface DictateRequest {
  * recording (10 s to 25 s, `SpeechRouting.finishTimeout`), and Deepgram's flush may take 3 s of
  * that, so the cleanup gets what is left, less a second for the network.
  */
-export function streamCleanupBudgetMs(audioMs: number, mode: DictationMode = 'clean'): number {
+export function streamCleanupBudgetMs(
+  audioMs: number,
+  mode: DictationMode = 'clean',
+  hasSelection = false,
+): number {
   const wait = Math.max(10_000, Math.min(25_000, 6_000 + audioMs / 10))
-  // Write it out: the Mac waits at least 20 s, since the writer alone may take 12.
-  const macWaitMs = mode === 'voice' ? Math.max(20_000, wait) : wait
+  // Write it out and selected-text edits: the Mac waits at least 20 s, since rewriting a long
+  // selection or running the writer may take 12+ s.
+  const macWaitMs = mode === 'voice' || hasSelection ? Math.max(20_000, wait) : wait
   return macWaitMs - 3_000 - 1_000
 }
 
@@ -223,6 +283,7 @@ export type VoiceWriter = (
   points: string,
   place: 'chat' | 'email' | 'comment',
   spellings: string[],
+  context?: string,
 ) => Promise<string>
 
 /**
@@ -234,9 +295,15 @@ export const VOICE_TIMEOUT_MS = 12_000
 
 export interface CleanupContext {
   mode: DictationMode
+  /** Explicit per-request cleanup model override (docs/PLAN-dictate-try-again.md). */
+  cleanup?: 'fast' | 'careful' | undefined
+  /** Force cleanup/writer even when default cleanup is Off or short-utterance skip applies, without double-counting Year in Review words. */
+  force?: boolean | undefined
   language?: string | undefined
   appName?: string | undefined
   appBundle?: string | undefined
+  /** Highlighted text in the focused Mac app (<= 4,000 chars) for editing or replying. */
+  selectedText?: string | undefined
   /**
    * `mac`: Apple's recognizer on the Mac, which punctuates little (P3).
    * `mac-model`: the downloaded on-device speech model, which punctuates and drops fillers itself.
@@ -416,17 +483,21 @@ export class Dictation {
       asrMs: 0,
       bytes: 0,
       mode: req.mode,
+      cleanup: req.cleanup,
+      force: req.force,
       appName: req.appName,
       appBundle: req.appBundle,
       language: req.language,
+      selectedText: req.selectedText,
       source: req.source ?? 'mac',
       via: 'text',
     })
   }
 
-  /** Literal when the request asks for it or the member turned cleanup off (R3). */
-  #modeFor(principal: Principal, mode: DictationMode): DictationMode {
-    if (mode === 'literal' || this.store.cleanupChoice(principal.userId) === 'off') return 'literal'
+  /** Literal when the request asks for it or the member turned cleanup off (R3), unless forced. */
+  #modeFor(principal: Principal, mode: DictationMode, force = false): DictationMode {
+    if (mode === 'literal' || (!force && this.store.cleanupChoice(principal.userId) === 'off'))
+      return 'literal'
     return mode === 'voice' && this.#writer ? 'voice' : 'clean'
   }
 
@@ -453,6 +524,21 @@ export class Dictation {
           seen.add(key)
           out.push({ heard: h, write })
         }
+      }
+    }
+    return out
+  }
+
+  /** Voice snippets for a member: theirs first, then the team's (personal wins on a clash). */
+  snippets(userId: string): DictationSnippet[] {
+    const seen = new Set<string>()
+    const out: DictationSnippet[] = []
+    for (const scope of [userId, 'team']) {
+      for (const s of this.store.snippets(scope)) {
+        const key = s.trigger.replace(/\s+/g, ' ').trim().toLowerCase()
+        if (key === '' || seen.has(key)) continue
+        seen.add(key)
+        out.push(s)
       }
     }
     return out
@@ -485,6 +571,7 @@ export class Dictation {
       appName: req.appName,
       appBundle: req.appBundle,
       language: req.language,
+      selectedText: req.selectedText,
       via: 'upload',
     })
   }
@@ -529,10 +616,11 @@ export class Dictation {
    */
   speculate(principal: Principal, transcript: string, context: CleanupContext): Speculation | null {
     const raw = transcript.trim()
+    const hasSelection = Boolean(context.selectedText?.trim())
     if (
       this.#modeFor(principal, context.mode) !== 'clean' ||
       raw === '' ||
-      skipsCleanup(raw, context.language, context.source)
+      (!hasSelection && skipsCleanup(raw, context.language, context.source))
     )
       return null
     return { transcript: raw, result: this.#clean(principal, raw, context) }
@@ -564,7 +652,16 @@ export class Dictation {
     const llmStart = performance.now()
     let cleanup: { text: string; cleaned: boolean; skipped: boolean }
     let speculated = false
-    const mode = this.#modeFor(principal, heard.mode)
+    const force = Boolean(heard.force || heard.cleanup !== undefined)
+    if (heard.force && heard.mode !== 'literal') {
+      if (!this.#cleanupAvailable) {
+        throw new HotsauceError('not_configured', 'AI cleanup isn’t set up on this server.')
+      }
+      if (heard.mode === 'voice' && !this.#writer) {
+        throw new HotsauceError('not_configured', 'Write it out isn’t available on this server.')
+      }
+    }
+    const mode = this.#modeFor(principal, heard.mode, force)
     if (mode === 'literal' || raw === '') {
       cleanup = { text: raw, cleaned: false, skipped: true }
     } else if (mode === 'voice') {
@@ -580,19 +677,25 @@ export class Dictation {
     // What the member waited for: with a speculation, only what was left of it after key-up.
     const llmMs = cleanup.skipped ? 0 : Math.round(performance.now() - llmStart)
     const result: DictateResult = {
-      text: applyFixes(cleanup.text, this.fixes(principal.userId)),
+      text: applySnippets(
+        applyFixes(cleanup.text, this.fixes(principal.userId)),
+        this.snippets(principal.userId),
+      ),
       raw,
       cleaned: cleanup.cleaned,
       durationMs: heard.durationMs,
       ms: { asr: heard.asrMs, llm: llmMs },
     }
     // Year in review's count of words (docs/PLAN-year-in-review.md R9); never the text.
-    try {
-      this.store.tally(principal.email, wordCount(result.text))
-    } catch (err) {
-      this.#log(
-        `dictation: couldn't count words: ${err instanceof Error ? err.message : String(err)}`,
-      )
+    // Re-running an existing dictation (force: true) doesn't double-count words.
+    if (!heard.force) {
+      try {
+        this.store.tally(principal.email, wordCount(result.text))
+      } catch (err) {
+        this.#log(
+          `dictation: couldn't count words: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
     }
     // Timings only: never the audio or the text.
     this.#log(
@@ -631,12 +734,16 @@ export class Dictation {
     const writer = this.#writer
     if (writer) {
       const place = style === 'chat' ? 'chat' : style === 'email' ? 'email' : 'comment'
-      const spellings = withHeardAs(this.dictionary(principal.userId), this.fixes(principal.userId))
+      const spellings = [
+        ...withHeardAs(this.dictionary(principal.userId), this.fixes(principal.userId)),
+        ...this.snippets(principal.userId).map((s) => s.trigger),
+      ]
+      const selected = context.selectedText?.trim().slice(0, MAX_SELECTED_TEXT) || undefined
       let timer: ReturnType<typeof setTimeout> | undefined
       const timedOut = Symbol('timed out')
       try {
         const answer = await Promise.race([
-          writer(principal, raw, place, spellings),
+          writer(principal, raw, place, spellings, selected),
           new Promise<typeof timedOut>((resolve) => {
             timer = setTimeout(() => resolve(timedOut), this.#voiceTimeoutMs)
           }),
@@ -668,18 +775,24 @@ export class Dictation {
       { name: context.appName, bundle: context.appBundle },
       { chatNames: this.#chatNames },
     )
-    if (skipsCleanup(raw, context.language, context.source)) {
+    const selected = context.selectedText?.trim().slice(0, MAX_SELECTED_TEXT) || undefined
+    const force = Boolean(context.force || context.cleanup !== undefined)
+    if (!force && !selected && skipsCleanup(raw, context.language, context.source)) {
       // Deepgram has punctuated it already and there's nothing to fix: the model would only add
       // latency (it was most of the wait).
       return { text: tidyShort(raw, style, dictionary), cleaned: false, skipped: true }
     }
-    const model =
-      this.store.cleanupChoice(principal.userId) === 'careful' ? this.#carefulModel : this.#model
+    const choice = context.cleanup ?? this.store.cleanupChoice(principal.userId)
+    const model = choice === 'careful' ? this.#carefulModel : this.#model
     const cleaned = await cleanTranscript(this.#llm, model, {
       transcript: raw,
       style,
       appName: context.appName,
-      dictionary: withHeardAs(dictionary, this.fixes(principal.userId)),
+      dictionary: [
+        ...withHeardAs(dictionary, this.fixes(principal.userId)),
+        ...this.snippets(principal.userId).map((s) => s.trigger),
+      ],
+      selectedText: selected,
     })
     return { ...cleaned, skipped: false }
   }

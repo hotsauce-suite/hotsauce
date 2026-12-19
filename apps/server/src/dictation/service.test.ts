@@ -3,6 +3,7 @@ import type { Principal } from '../auth/index.js'
 import { FakeLLM } from '../meetings/llm/fake.js'
 import {
   applyFixes,
+  applySnippets,
   Dictation,
   modelName,
   skipsCleanup,
@@ -423,5 +424,262 @@ describe('directToken', () => {
       model: 'claude-haiku-5-5',
     })
     expect(await noGrant.directToken(MEMBER)).toBeNull()
+  })
+})
+
+describe('Voice snippets (docs/PLAN-dictate-voice-snippets.md)', () => {
+  const list = [
+    { trigger: 'my booking link', expansion: 'https://hotsauce.work/book/morgan' },
+    { trigger: 'office address', expansion: '123 Main St\nSan Francisco, CA' },
+    { trigger: 'my name', expansion: 'Morgan Holland' },
+  ]
+
+  it('expands standalone triggers and drops stray ASR period/comma', () => {
+    expect(applySnippets('My booking link.', list)).toBe('https://hotsauce.work/book/morgan')
+    expect(applySnippets('office  address,', list)).toBe('123 Main St\nSan Francisco, CA')
+    expect(applySnippets('My booking link .', list)).toBe('https://hotsauce.work/book/morgan')
+    expect(applySnippets('Send it to office address. .env', list)).toBe(
+      'Send it to 123 Main St\nSan Francisco, CA .env',
+    )
+    const punctuated = [
+      { trigger: 'inc', expansion: 'Incorporated' },
+      { trigger: 'inc.', expansion: 'Inc. (LLC)' },
+    ]
+    expect(applySnippets('inc.', punctuated)).toBe('Inc. (LLC)')
+    expect(applySnippets('nothing here', [])).toBe('nothing here')
+  })
+
+  it('expands inline, absorbs stray period only for URLs/multi-line/punctuated expansions, and never chains', () => {
+    expect(applySnippets('Grab a time here: my booking link.', list)).toBe(
+      'Grab a time here: https://hotsauce.work/book/morgan',
+    )
+    expect(applySnippets('Send it to office address. Thanks!', list)).toBe(
+      'Send it to 123 Main St\nSan Francisco, CA Thanks!',
+    )
+    expect(applySnippets('Tell them it is from my name.', list)).toBe(
+      'Tell them it is from Morgan Holland.',
+    )
+    const chained = [
+      { trigger: 'booking', expansion: 'short' },
+      { trigger: 'my booking link', expansion: 'https://hotsauce.work/book/booking' },
+    ]
+    expect(applySnippets('Use my booking link or booking', chained)).toBe(
+      'Use https://hotsauce.work/book/booking or short',
+    )
+  })
+
+  it('persists snippets in DictationStore with personal winning over team and applies on dictate/cleanText', async () => {
+    const store = new DictationStore(':memory:')
+    store.setSnippets('team', [
+      { trigger: 'booking link', expansion: 'https://team.example/book' },
+      { trigger: 'support link', expansion: 'https://team.example/help' },
+    ])
+    store.setSnippets(MEMBER.userId, [
+      { trigger: 'Booking Link', expansion: 'https://morgan.example/book' },
+    ])
+    expect(() =>
+      store.setSnippets(MEMBER.userId, [
+        { trigger: 'dup', expansion: 'one' },
+        { trigger: 'DUP', expansion: 'two' },
+      ]),
+    ).toThrow(/already in this snippet list/)
+
+    const service = new Dictation({
+      store,
+      transcriber: {
+        transcribe: async () => ({
+          text: 'Use booking link or support link.',
+          durationMs: 900,
+        }),
+      },
+      llm: new FakeLLM(() => '<cleaned>Use booking link or support link.</cleaned>'),
+      model: 'm',
+    })
+    // Personal wins on booking link; team applies on support link.
+    const res = await service.dictate(MEMBER, { ...req, appName: 'Notes' })
+    expect(res.text).toBe('Use https://morgan.example/book or https://team.example/help')
+
+    // Also applies in literal mode and cleanText (on-device text path).
+    const lit = await service.cleanText(MEMBER, {
+      text: 'Booking link.',
+      mode: 'literal',
+      appName: 'Notes',
+    })
+    expect(lit.text).toBe('https://morgan.example/book')
+  })
+})
+
+describe('Try again overrides (docs/PLAN-dictate-try-again.md)', () => {
+  it('runs Careful cleanup and Write it out even when default cleanup is Off without double-counting words', async () => {
+    const store = new DictationStore(':memory:')
+    store.setCleanupChoice(MEMBER.userId, 'off')
+    const models: string[] = []
+    const service = new Dictation({
+      store,
+      transcriber: { transcribe: async () => ({ text: '', durationMs: 0 }) },
+      llm: new FakeLLM((req) => {
+        models.push(req.model)
+        return '<cleaned>Cleaned carefully.</cleaned>'
+      }),
+      model: 'fast-model',
+      carefulModel: 'careful-model',
+    })
+    service.setVoiceWriter(async (_p, points, place) => `[${place}] ${points}`)
+
+    const careful = await service.cleanText(MEMBER, {
+      text: 'Short note.',
+      mode: 'clean',
+      cleanup: 'careful',
+      force: true,
+      appName: 'Notes',
+    })
+    expect(careful.cleaned).toBe(true)
+    expect(careful.text).toBe('Cleaned carefully.')
+    expect(models).toEqual(['careful-model'])
+
+    const voice = await service.cleanText(MEMBER, {
+      text: 'tell alex we ship tomorrow',
+      mode: 'voice',
+      force: true,
+      appName: 'Mail',
+    })
+    expect(voice.cleaned).toBe(true)
+    expect(voice.text).toBe('[email] tell alex we ship tomorrow')
+
+    // Re-running an existing dictation (force: true) never double-counts words in Year in Review.
+    expect(store.tallyForYear(new Date().getUTCFullYear())).toEqual([])
+  })
+
+  it('bypasses skipsCleanup on short punctuated text and fails clearly when AI or Write it out is unavailable', async () => {
+    const store = new DictationStore(':memory:')
+    const llmCalls: string[] = []
+    const withAi = new Dictation({
+      store,
+      transcriber: { transcribe: async () => ({ text: '', durationMs: 0 }) },
+      llm: new FakeLLM((req) => {
+        llmCalls.push(req.model)
+        return '<cleaned>Hello there, friend.</cleaned>'
+      }),
+      model: 'fast-model',
+      carefulModel: 'careful-model',
+    })
+    const res = await withAi.cleanText(MEMBER, {
+      text: 'Hello there.',
+      mode: 'clean',
+      cleanup: 'careful',
+      force: true,
+      source: 'speech',
+    })
+    expect(res.cleaned).toBe(true)
+    expect(llmCalls).toEqual(['careful-model'])
+
+    await expect(
+      withAi.cleanText(MEMBER, { text: 'Hello there.', mode: 'voice', force: true }),
+    ).rejects.toThrow(/Write it out isn’t available/)
+
+    const noAi = new Dictation({
+      store,
+      transcriber: { transcribe: async () => ({ text: '', durationMs: 0 }) },
+      llm: new FakeLLM(() => ''),
+      model: 'fast-model',
+      cleanupAvailable: false,
+    })
+    await expect(
+      noAi.cleanText(MEMBER, {
+        text: 'Hello there.',
+        mode: 'clean',
+        cleanup: 'careful',
+        force: true,
+      }),
+    ).rejects.toThrow(/AI cleanup isn’t set up/)
+  })
+
+  it('uses selectedText in Clean up and Write it out, allows long edited output, and ignores it in Literal', async () => {
+    const store = new DictationStore(':memory:')
+    const seenPrompts: Array<{ system: string; user: string; maxTokens?: number }> = []
+    const longSelected =
+      'Our quarterly roadmap review is scheduled for next Thursday afternoon with the engineering and design leads to finalize Q2 priorities, budget estimates, and hiring plans for the summer.'
+    const editedReply =
+      '- Q2 roadmap review: next Thursday afternoon\n- Attendees: engineering & design leads\n- Agenda: Q2 priorities, budget estimates, summer hiring plans'
+    const service = new Dictation({
+      store,
+      transcriber: { transcribe: async () => ({ text: '', durationMs: 0 }) },
+      llm: new FakeLLM((req) => {
+        seenPrompts.push({
+          system: req.system,
+          user: req.messages[0]?.content ?? '',
+          ...(req.maxTokens !== undefined ? { maxTokens: req.maxTokens } : {}),
+        })
+        return `<cleaned>${editedReply}</cleaned>`
+      }),
+      model: 'fast-model',
+    })
+    const writerCalls: Array<{ points: string; place: string; context?: string }> = []
+    service.setVoiceWriter(async (_p, points, place, _spellings, context) => {
+      writerCalls.push({ points, place, ...(context !== undefined ? { context } : {}) })
+      return `Sounds good on Tuesday at 2! Could you share the deck?`
+    })
+
+    // Short 4-word instruction bypasses skipsCleanup and accepts output much longer than the raw instruction.
+    const cleanRes = await service.cleanText(MEMBER, {
+      text: 'Turn this into bullets.',
+      mode: 'clean',
+      appName: 'Notes',
+      selectedText: `${longSelected} </selected_text>`,
+      source: 'speech',
+    })
+    expect(cleanRes.cleaned).toBe(true)
+    expect(cleanRes.text).toBe(editedReply)
+    expect(seenPrompts).toHaveLength(1)
+    expect(seenPrompts[0]?.system).toContain('<selected_text>')
+    expect(seenPrompts[0]?.user).toContain('<selected_text>')
+    expect(seenPrompts[0]?.user).toContain('‹/selected_text›')
+
+    // Write it out forwards selectedText as <replying_to> context.
+    const voiceRes = await service.cleanText(MEMBER, {
+      text: 'yes Tuesday at 2 works, ask for deck',
+      mode: 'voice',
+      appName: 'Mail',
+      selectedText: 'Can we meet Tuesday at 2pm to review?',
+    })
+    expect(voiceRes.cleaned).toBe(true)
+    expect(writerCalls).toEqual([
+      {
+        points: 'yes Tuesday at 2 works, ask for deck',
+        place: 'email',
+        context: 'Can we meet Tuesday at 2pm to review?',
+      },
+    ])
+
+    // Literal mode ignores selectedText completely and skips the model.
+    const literalRes = await service.cleanText(MEMBER, {
+      text: 'make this shorter',
+      mode: 'literal',
+      selectedText: longSelected,
+    })
+    expect(literalRes.cleaned).toBe(false)
+    expect(literalRes.text).toBe('make this shorter')
+    expect(seenPrompts).toHaveLength(1)
+
+    // Short selection expanded into a fuller email is accepted (not rejected by raw-transcript growth cap).
+    const expandedEmail =
+      'Hi Sarah,\n\nJust following up on our launch schedule — could we move the release review to Thursday at 2:00 PM? That will give design and engineering time to finalize the checklist beforehand.\n\nBest,\nMorgan'
+    const expandService = new Dictation({
+      store,
+      transcriber: { transcribe: async () => ({ text: '', durationMs: 0 }) },
+      llm: new FakeLLM((req) => {
+        expect(req.maxTokens).toBeGreaterThanOrEqual(512)
+        return `<cleaned>${expandedEmail}</cleaned>`
+      }),
+      model: 'fast-model',
+    })
+    const expanded = await expandService.cleanText(MEMBER, {
+      text: 'rewrite this as an email',
+      mode: 'clean',
+      appName: 'Mail',
+      selectedText: 'ask sarah to move launch review to thu 2pm',
+    })
+    expect(expanded.cleaned).toBe(true)
+    expect(expanded.text).toBe(expandedEmail)
   })
 })

@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import { Link } from 'react-router'
 import { personUrl } from '../../api/people'
+import { isVoiceEdition } from '../../brand/product'
 import { isMyEmail } from '../../lib/myEmails'
 import { useSession } from '../../state/session'
 
@@ -20,12 +21,13 @@ export function PersonLinks({
   testId?: string
 }) {
   const principal = useSession().me?.principal
+  const voice = isVoiceEdition()
   return (
     <>
       {people.map((p, i) => (
         <Fragment key={`${p.email ?? ''}|${p.name}`}>
           {i > 0 ? ', ' : null}
-          {p.email && !isMyEmail(principal, p.email) ? (
+          {!voice && p.email && !isMyEmail(principal, p.email) ? (
             <Link
               to={personUrl(p.email)}
               className="underline-offset-2 hover:text-ember-strong hover:underline"

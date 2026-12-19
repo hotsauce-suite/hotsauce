@@ -35,7 +35,7 @@ On a Mac with Xcode, `xcodegen generate` then open `Hotsauce.xcodeproj` to run i
 
 Choose Connect on Today or More → Connect workspace. Approve the listed permissions in your browser. The app stores a separate Keychain grant. Existing Today-only and keyboard keys retain their original limits. More → Disconnect workspace removes local access and attempts server revocation. Revoke iPhone Workspace in Settings → Connections if the phone was offline or lost.
 
-Meetings uses the iPhone microphone for in-person conversations. Confirm consent before starting. The server transcribes over the existing meeting socket. If interrupted, the app stops and attempts to save what reached the server. Check the transcript after any interruption. There is no offline audio backup.
+Meetings and voice notes record natively with the iPhone microphone — including with the screen locked or in another app. Pause, Resume and Stop controls appear on the Lock Screen. Audio streams over the meeting socket with a 5-minute rolling buffer and automatic reconnect across network handoffs, and recovers cleanly from Bluetooth route changes or phone calls. Confirm consent before starting an in-person meeting.
 
 ## Remote alerts
 

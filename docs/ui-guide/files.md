@@ -54,7 +54,12 @@ There is no Trash screen for files yet. Ask Ask (press {key:global.assistant}) �
 ## PDFs: sign and edit
 
 - **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).
+- **Share with tracking** on a PDF’s ⋯ (or open PDF) creates a tracked deck with per-recipient links and slide analytics (see Send).
 - **PDF tools** combines (with automatic bookmarks for each source file), splits, rotates, compresses, makes scanned PDFs searchable (with optional text review before saving), redacts, unlocks password-protected PDFs, protects PDFs with a password (AES-256), and edits or strips hidden metadata in **Security & info**.
+
+## Audio and video recordings
+
+- **Transcribe as meeting note** on a recording’s ⋯ menu (or in the open file, for M4A, MP3, WAV, OGG, WebM, MP4 and MOV files) extracts the audio, creates a new speaker-separated meeting note and opens it to enhance. The original file stays untouched in Files.
 
 ## Shared screenshots
 

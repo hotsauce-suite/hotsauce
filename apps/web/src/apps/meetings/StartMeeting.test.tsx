@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { meetingsApi } from '../../api/meetings'
 import { mockApi, server } from '../../test/mockServer'
 import { renderApp } from '../../test/renderApp'
 import { currentLive } from './live/controller'
@@ -511,5 +512,37 @@ describe('Start screen', () => {
       '/meetings/extension',
     )
     expect(screen.getByTestId('capture-meet-tab')).toHaveTextContent('Share tab audio')
+  })
+
+  it('resume mode displays Continue recording without a template picker and starts with resume target', async () => {
+    const list = await meetingsApi.list({ space: 'ada' })
+    const note = list.find((m) => m.title === 'Acme kickoff')
+    expect(note).toBeDefined()
+    if (!note) return
+
+    const createSpy = vi.spyOn(meetingsApi, 'createSession')
+    const query = new URLSearchParams({
+      resumeSpace: 'ada',
+      resumePath: note.path,
+      title: note.title,
+    })
+    renderApp(`/meetings/start?${query.toString()}`)
+
+    expect(await screen.findByTestId('resume-meeting-title')).toHaveTextContent('Acme kickoff')
+    expect(screen.queryByTestId('start-template')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByTestId('capture-mic-only'))
+    const startBtn = await screen.findByTestId('start-recording')
+    await waitFor(() => expect(startBtn).toBeEnabled())
+    await userEvent.click(startBtn)
+
+    await waitFor(() =>
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          resume: { space: 'ada', path: note.path },
+        }),
+      ),
+    )
+    createSpy.mockRestore()
   })
 })

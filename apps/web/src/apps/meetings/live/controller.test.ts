@@ -421,4 +421,32 @@ describe('LiveMeeting', () => {
     expect(second.stop).not.toHaveBeenCalled()
     expect(getLive()?.capturing).toBe(true)
   })
+
+  it('forwards mic mute to the recorder, keeps it on two-sided re-attach, and resets on mic-only', async () => {
+    const meeting = await live()
+    const rec1 = { ...fakeRecorder(), setMicMuted: vi.fn() }
+    const rec2 = { ...fakeRecorder(), setMicMuted: vi.fn() }
+    const rec3 = { ...fakeRecorder(), setMicMuted: vi.fn() }
+    vi.mocked(startRecorder)
+      .mockResolvedValueOnce(rec1)
+      .mockResolvedValueOnce(rec2)
+      .mockResolvedValueOnce(rec3)
+
+    await meeting.attachCapture({ ...fakeCapture(), mode: 'meet-tab' })
+    meeting.toggleMicMuted()
+    expect(rec1.setMicMuted).toHaveBeenLastCalledWith(true)
+    expect(getLive()?.micMuted).toBe(true)
+
+    // Re-attaching another two-sided capture preserves mute state.
+    await meeting.attachCapture({ ...fakeCapture(), mode: 'mac' })
+    expect(rec2.setMicMuted).toHaveBeenCalledWith(true)
+    expect(getLive()?.micMuted).toBe(true)
+
+    // Switching to mic-only clears mute state and ignores further setMicMuted calls.
+    await meeting.attachCapture({ ...fakeCapture(), mode: 'mic-only' })
+    expect(rec3.setMicMuted).toHaveBeenCalledWith(false)
+    expect(getLive()?.micMuted).toBe(false)
+    meeting.setMicMuted(true)
+    expect(getLive()?.micMuted).toBe(false)
+  })
 })

@@ -16,7 +16,31 @@ final class Settings {
 
     var hotkey: Hotkey {
         get { Hotkey(rawValue: defaults.string(forKey: "hotkey") ?? "") ?? .rightOption }
-        set { defaults.set(newValue.rawValue, forKey: "hotkey") }
+        set {
+            if defaults.string(forKey: "writeOutHotkey") == newValue.rawValue {
+                defaults.removeObject(forKey: "writeOutHotkey")
+            }
+            defaults.set(newValue.rawValue, forKey: "hotkey")
+        }
+    }
+
+    /// Optional second modifier key for a single Write it out dictation without changing the
+    /// default mode (docs/PLAN-dictate-mode-shortcut.md, R1). Nil means Off.
+    var writeOutHotkey: Hotkey? {
+        get {
+            guard let raw = defaults.string(forKey: "writeOutHotkey"),
+                  let key = Hotkey(rawValue: raw),
+                  key != hotkey
+            else { return nil }
+            return key
+        }
+        set {
+            if let newValue, newValue != hotkey {
+                defaults.set(newValue.rawValue, forKey: "writeOutHotkey")
+            } else {
+                defaults.removeObject(forKey: "writeOutHotkey")
+            }
+        }
     }
 
     /// How long dictation history stays on this Mac: 7, 30 or 90 days.

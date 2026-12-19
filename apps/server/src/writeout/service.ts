@@ -40,6 +40,8 @@ export interface WriteOutDeps {
   briefs: Pick<AgentBriefs, 'read'> | null
   index: Pick<Index, 'commentsAround'>
   checkins: Pick<Checkins, 'answersSince'> | null
+  /** Optional member-written "How I write" note (docs/PLAN-hotsauce-voice.md R8). */
+  customStyle?: (principal: Principal) => Promise<string>
   now?: () => Date
 }
 
@@ -114,14 +116,23 @@ export class WriteOut {
   async voice(principal: Principal): Promise<{ style: string; samples: string[] }> {
     const emails = memberEmails(principal)
     let style = ''
-    if (this.#d.briefs) {
+    if (this.#d.customStyle) {
       try {
-        const { brief } = await this.#d.briefs.read(principal)
-        style = brief ? styleSection(brief.body) : ''
+        style = (await this.#d.customStyle(principal)).trim()
       } catch {
         style = ''
       }
     }
+    if (this.#d.briefs) {
+      try {
+        const { brief } = await this.#d.briefs.read(principal)
+        const briefStyle = brief ? styleSection(brief.body) : ''
+        if (briefStyle) style = style ? `${style}\n\n${briefStyle}` : briefStyle
+      } catch {
+        // Keep customStyle if present.
+      }
+    }
+    style = style.slice(0, STYLE_CHARS)
     const seenPaths = new Set<string>()
     const comments: Array<{ created: string; body: string }> = []
     for (const email of emails) {

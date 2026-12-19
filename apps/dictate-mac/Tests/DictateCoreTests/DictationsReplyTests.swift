@@ -13,6 +13,10 @@ import Testing
         }
         #expect(MacSettingsBridge.parse(["type": "dictation", "id": id.uuidString, "action": "copy"]) == .dictation(id, .copy))
         #expect(MacSettingsBridge.parse(["type": "dictation", "id": id.uuidString, "action": "paste"]) == .dictation(id, .paste))
+        #expect(
+            MacSettingsBridge.parse(["type": "updateDictation", "id": id.uuidString, "text": "Updated text.", "cleaned": NSNumber(value: true)])
+                == .updateDictation(id, text: "Updated text.", cleaned: true)
+        )
     }
 
     @Test func refusesMalformedDictationRequests() {
@@ -26,13 +30,18 @@ import Testing
             ["type": "dictation", "id": "not-a-uuid", "action": "copy"],
             ["type": "dictation", "id": id.uuidString, "action": "delete"],
             ["type": "dictation", "id": id.uuidString],
+            ["type": "updateDictation", "id": "not-a-uuid", "text": "ok", "cleaned": NSNumber(value: true)],
+            ["type": "updateDictation", "id": id.uuidString, "text": "   ", "cleaned": NSNumber(value: true)],
+            ["type": "updateDictation", "id": id.uuidString, "text": "ok", "cleaned": NSNumber(value: 1)],
+            ["type": "updateDictation", "id": id.uuidString, "text": "ok", "cleaned": NSNumber(value: true), "extra": 1],
+            ["type": "updateDictation", "id": id.uuidString, "text": String(repeating: "a", count: MacSettingsBridge.updateTextLimit + 1), "cleaned": NSNumber(value: true)],
         ]
         for body in bad { #expect(MacSettingsBridge.parse(body) == nil) }
         #expect(MacSettingsBridge.parse(["type": "dictations", "range": "all", "search": String(repeating: "a", count: MacSettingsBridge.searchLimit)]) != nil)
     }
 
-    private func record(_ text: String, daysAgo: Double, app: String? = "Slack", bundle: String? = "com.tinyspeck.slackmacgap", now: Date, ms: Int = 6_000, onDevice: Bool? = nil, cleaned: Bool = true) -> DictationRecord {
-        DictationRecord(date: now.addingTimeInterval(-daysAgo * 86_400), text: text, cleaned: cleaned, appName: app, appBundle: bundle, audioMs: ms, onDevice: onDevice)
+    private func record(_ text: String, daysAgo: Double, app: String? = "Slack", bundle: String? = "com.tinyspeck.slackmacgap", now: Date, ms: Int = 6_000, onDevice: Bool? = nil, cleaned: Bool = true, raw: String? = nil, originalText: String? = nil, originalCleaned: Bool? = nil) -> DictationRecord {
+        DictationRecord(date: now.addingTimeInterval(-daysAgo * 86_400), text: text, cleaned: cleaned, appName: app, appBundle: bundle, audioMs: ms, onDevice: onDevice, raw: raw, originalText: originalText, originalCleaned: originalCleaned)
     }
 
     @Test func countsTheRangeWithTheMacsOwnStats() throws {
@@ -66,19 +75,27 @@ import Testing
         #expect(reply["matched"] as? Int == 3)
         let icons = try #require(reply["icons"] as? [String: Any])
         #expect(Set(icons.keys) == ["com.tinyspeck.slackmacgap", "com.apple.mail", "com.apple.Notes"])
+        #expect(JSONSerialization.isValidJSONObject(reply))
     }
 
     @Test func listsTheNewestMatchesWithTheirTags() throws {
         let now = Date()
         let records = [
             record("Old note about the deck", daysAgo: 5, app: "Notes", bundle: nil, now: now, onDevice: true),
-            record("Ship the deck today", daysAgo: 1, now: now, cleaned: false),
+            record("Ship the deck today", daysAgo: 1, now: now, cleaned: false, raw: "uh ship the deck today", originalText: "Ship the deck today.", originalCleaned: true),
             record("Lunch?", daysAgo: 0.5, now: now),
         ]
         let reply = DictationsReply.build(records: records, range: .all, search: "  DECK ", now: now)
+        #expect(JSONSerialization.isValidJSONObject(reply))
         let list = try #require(reply["records"] as? [[String: Any]])
         #expect(list.map { $0["text"] as? String } == ["Ship the deck today", "Old note about the deck"])
         #expect(list[0]["cleaned"] as? Bool == false)
+        #expect(list[0]["raw"] as? String == "uh ship the deck today")
+        #expect(list[0]["originalText"] as? String == "Ship the deck today.")
+        #expect(list[0]["originalCleaned"] as? Bool == true)
+        #expect(list[1]["raw"] is NSNull)
+        #expect(list[1]["originalText"] is NSNull)
+        #expect(list[1]["originalCleaned"] is NSNull)
         #expect(list[1]["onDevice"] as? Bool == true)
         #expect(list[1]["bundle"] is NSNull)
         #expect(list[0]["id"] as? String == records[1].id.uuidString)

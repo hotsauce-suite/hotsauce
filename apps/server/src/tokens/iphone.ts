@@ -21,7 +21,7 @@ export function workspaceRequest(method: string, path: string): boolean {
       ['/api/meetings/sessions', '/api/tasks', '/api/notes', '/api/tokens/iphone/push'].includes(
         path,
       ) ||
-      /^\/api\/meetings\/sessions\/[^/]+\/stop$/.test(path) ||
+      /^\/api\/meetings\/sessions\/[^/]+\/(stop|pause|resume)$/.test(path) ||
       /^\/api\/tasks\/[^/]+\/[^/]+\/complete$/.test(path)
     )
   if (method === 'PATCH') return /^\/api\/(tasks|notes)\/[^/]+\/[^/]+$/.test(path)

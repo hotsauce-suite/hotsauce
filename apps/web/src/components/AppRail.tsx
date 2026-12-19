@@ -25,11 +25,11 @@ import {
   usePhonePins,
   usePins,
 } from '../apps/pins'
-import { APPS, type AppId, type AppManifest, ownerOfPath } from '../apps/registry'
+import { APPS, type AppId, type AppManifest, ownerOfPath, visibleApps } from '../apps/registry'
 import { forgetTaskLists } from '../apps/tasks/useTaskList'
 import { forgetTaskMeta } from '../apps/tasks/useTaskMeta'
 import { useAuthState } from '../auth/AuthContext'
-import { org, product } from '../brand/product'
+import { isVoiceEdition, org, product } from '../brand/product'
 import { feedbackLink, openFeedback } from '../feedback/pageShot'
 import { GO_KEYS } from '../keyboard/catalog'
 import { useOnline } from '../lib/connection'
@@ -162,12 +162,15 @@ export function AppRail({
         external
       />
     )
-  const pinned = vertical ? pinnedEntries(pins) : []
+  const voice = isVoiceEdition()
+  const pinned = voice ? [] : vertical ? pinnedEntries(pins) : []
   // The open app stays in view below the pins, so the rail always shows where you are.
   const openApp = APPS.find((app) => app.id === active)
   const unpinned =
-    vertical && openApp && !pinned.some((entry) => entryId(entry) === openApp.id) ? openApp : null
-  const apps = (vertical ? pinned : onPhoneBar).map(entryItem)
+    !voice && vertical && openApp && !pinned.some((entry) => entryId(entry) === openApp.id)
+      ? openApp
+      : null
+  const apps = voice ? visibleApps().map(appItem) : (vertical ? pinned : onPhoneBar).map(entryItem)
   if (vertical) {
     return (
       <nav
@@ -201,12 +204,14 @@ export function AppRail({
           ) : null}
         </RailApps>
         <div className="flex w-full shrink-0 flex-col items-center gap-1 pt-2">
-          <RailMascot wide={wide} />
-          <LauncherButton
-            active={active}
-            wide={wide}
-            className={itemClass('vertical', false, wide)}
-          />
+          {voice ? null : <RailMascot wide={wide} />}
+          {voice ? null : (
+            <LauncherButton
+              active={active}
+              wide={wide}
+              className={itemClass('vertical', false, wide)}
+            />
+          )}
           <AccountButton wide={wide} onShortcuts={onShortcuts} />
         </div>
       </nav>
@@ -222,12 +227,14 @@ export function AppRail({
     >
       <div className="flex gap-0.5 px-1 py-1">
         {apps}
-        <AppsTab
-          active={active}
-          onBar={phoneIds}
-          recording={recording}
-          waiting={countOn === null ? waiting : 0}
-        />
+        {voice ? null : (
+          <AppsTab
+            active={active}
+            onBar={phoneIds}
+            recording={recording}
+            waiting={countOn === null ? waiting : 0}
+          />
+        )}
       </div>
     </nav>
   )

@@ -22,11 +22,13 @@ export function DictateSidebar() {
   }, [])
   return (
     <nav aria-label="Dictate" className="mt-1 px-2">
+      <Item href="/dictate/mac#quick-dictate" icon="mic" label="Quick dictate" />
       {onMac ? <Item href="/dictate/mac#dictations" icon="laptop" label="On this Mac" /> : null}
       <Item href="/dictate/voice" icon="mic" label="Voice notes" />
       <Item href="/dictate/mac#get-it" icon="check" label="Connect this Mac" />
       <Item href="/dictate/mac#devices" icon="tab" label="Connected Macs" />
       <Item href="/dictate/mac#words" icon="book" label="Words" />
+      <Item href="/dictate/mac#snippets" icon="notes" label="Snippets" />
       <Item href="/dictate/mac#models" icon="sliders" label="Models" />
       <Item href="/dictate/mac#shortcut" icon="keyboard" label="Shortcut and sounds" />
       <Item href={MAC_APP_SETTINGS} icon="download" label="Get the Mac app" />

@@ -266,6 +266,46 @@ describe('ticking a task from the Tasks widget', () => {
     )
     expect([403, 404]).toContain(res.status)
   })
+
+  it('allows an Android phone to record its own voice notes and meetings, never read meetings or touch another member’s session', async () => {
+    const alicePhone = await connectPhone(ALICE)
+    const bobPhone = await connectPhone(BOB)
+    const created = await json(
+      await call('POST', '/api/meetings/sessions', {
+        token: alicePhone.token,
+        json: { template: 'voice-note', tz: TZ },
+      }),
+    )
+    // Reading meetings or sessions stays refused for phone tokens.
+    await json(await call('GET', '/api/meetings', { token: alicePhone.token }), 401)
+    await json(
+      await call('GET', `/api/meetings/sessions/${created.id}`, { token: alicePhone.token }),
+      401,
+    )
+    // Bob's phone cannot pause or stop Alice's recording session.
+    const bobStop = await call('POST', `/api/meetings/sessions/${created.id}/stop`, {
+      token: bobPhone.token,
+      json: {},
+    })
+    expect(bobStop.status).toBe(403)
+    await json(
+      await call('POST', `/api/meetings/sessions/${created.id}/pause`, {
+        token: alicePhone.token,
+      }),
+    )
+    await json(
+      await call('POST', `/api/meetings/sessions/${created.id}/resume`, {
+        token: alicePhone.token,
+      }),
+    )
+    const saved = await json(
+      await call('POST', `/api/meetings/sessions/${created.id}/stop`, {
+        token: alicePhone.token,
+        json: {},
+      }),
+    )
+    expect(saved.space).toBe('alice')
+  })
 })
 
 describe('GET /api/widgets/today', () => {

@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { isVoiceEdition } from '../brand/product'
 import { useShell } from './AppShell'
 import { Icon, type IconName } from './Icon'
 import { below, Menu, type MenuAnchor, MenuItem } from './Menu'
@@ -27,6 +28,13 @@ export function PageHeader({
   back?: { to: string; label: string }
 }) {
   const { compact, openDrawer } = useShell()
+  const { pathname } = useLocation()
+  const showVoiceSettings =
+    compact &&
+    isVoiceEdition() &&
+    !back &&
+    pathname !== '/settings' &&
+    !pathname.startsWith('/settings/')
   return (
     <header
       data-testid="page-header"
@@ -54,6 +62,17 @@ export function PageHeader({
           {title}
         </h1>
       )}
+      {showVoiceSettings ? (
+        <Link
+          to="/settings"
+          data-testid="voice-settings-link"
+          aria-label="Settings"
+          title="Settings"
+          className="tap-target flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-soft hover:bg-paper-sunk hover:text-ink"
+        >
+          <Icon name="gear" />
+        </Link>
+      ) : null}
       {children}
     </header>
   )

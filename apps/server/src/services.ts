@@ -47,7 +47,9 @@ import {
 } from './clips/index.js'
 import { Comments } from './comments/index.js'
 import type { Config } from './config.js'
+import { readWritingStyle } from './dictation/history.js'
 import {
+  authenticateDevice,
   DEEPGRAM_DICTATION_MODEL,
   DeepgramDictationTranscriber,
   Dictation,
@@ -83,6 +85,7 @@ import {
 import { type Mailer, mailerFor } from './mail/index.js'
 import {
   DeepgramRetranscriber,
+  FakeRetranscriber,
   type MeetingRetranscriber,
   TranscriptCleanup,
 } from './meetings/cleanup/index.js'
@@ -109,6 +112,7 @@ import {
   MeetingSessions,
   MeetingSocketServer,
   MeetingTemplates,
+  MeetingUploads,
   type Transcriber,
 } from './meetings/index.js'
 import { AppleSender } from './meetings/reminders/apple.js'
@@ -145,6 +149,7 @@ import {
   Turnstile,
 } from './scheduling/index.js'
 import { Search } from './search/index.js'
+import { Send, SendStore } from './send/index.js'
 import { assertOwnShare, LinkStore, Shares } from './shares/index.js'
 import { Sign } from './sign/index.js'
 import { SlideDrafter } from './slides/index.js'
@@ -292,6 +297,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   const brandFonts = new BrandFonts(overrides.fontFetch ? { fetch: overrides.fontFetch } : {})
   // Who each read-only link is for and when it ends (docs/PLAN-outside-links.md).
   const shareLinks = new LinkStore(path.join(config.DATA_DIR, 'links.sqlite'))
+  // Viewer sessions and slide-by-slide stats for tracked decks (docs/PLAN-send.md).
+  const sendStore = new SendStore(path.join(config.DATA_DIR, 'send.sqlite'))
   const allowAnyone = () => org.settings().publicShareLinks
   // Who each member is, whatever id the sign-in provider gives them (auth/identities.ts).
   const identities = new IdentityLedger({ dataDir: config.DATA_DIR })
@@ -363,6 +370,23 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       syncer,
       tokens,
       keyterms: (p) => dictation.keyterms(p),
+      authenticatePhone: async (token) => {
+        try {
+          const { principal, deviceId } = await authenticateDevice(
+            auth,
+            dictation.store,
+            token,
+            null,
+            'phone',
+          )
+          return {
+            ...principal,
+            via: { kind: 'token', tokenId: deviceId, tokenName: 'Android phone', phone: true },
+          }
+        } catch {
+          return null
+        }
+      },
     },
     { ...overrides, llm },
   )
@@ -495,14 +519,15 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   const writeOut = new WriteOut({
     llm: overrides.llm || config.LLM_PROVIDER !== 'none' ? llm : null,
     model: config.CLEANUP_MODEL,
-    briefs,
+    briefs: config.APP_EDITION === 'voice' ? null : briefs,
     index,
-    checkins,
+    checkins: config.APP_EDITION === 'voice' ? null : checkins,
+    customStyle: (principal) => readWritingStyle({ git, spaces }, principal),
   })
   dictation.setVoiceWriter(
     writeOut.enabled
-      ? async (principal, points, place, spellings) =>
-          (await writeOut.write(principal, { points, place, spellings })).text
+      ? async (principal, points, place, spellings, context) =>
+          (await writeOut.write(principal, { points, place, spellings, context })).text
       : null,
   )
   // Briefcast (docs/plans/2026-11-12-briefcast.md): a spoken briefing each weekday morning.
@@ -749,6 +774,17 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       publicUrl: config.PUBLIC_URL.replace(/\/+$/, ''),
       log: (m) => console.warn(m),
     }),
+    // Send: tracked decks in Git, PDFs in Files, viewer analytics in send.sqlite (docs/PLAN-send.md).
+    send: new Send({
+      git,
+      index,
+      spaces,
+      syncer,
+      files,
+      store: sendStore,
+      orgName: config.ORG_NAME || config.PRODUCT_NAME,
+    }),
+    sendStore,
     // Tables: a CSV block in Git, formulas by IronCalc (§22).
     tables: new Tables({ git, index, spaces, syncer, forms }),
     links,
@@ -938,10 +974,11 @@ function createMeetingServices(
     syncer: Syncer
     tokens: TokenStore
     keyterms: (principal: Principal) => string[]
+    authenticatePhone: (token: string) => Promise<Principal | null>
   },
   overrides: ServiceOverrides,
 ): MeetingServices {
-  const { git, index, search, auth, identities, spaces, syncer, keyterms } = deps
+  const { git, index, search, auth, identities, spaces, syncer, keyterms, authenticatePhone } = deps
   const transcriber =
     overrides.transcriber ??
     (config.ASR_PROVIDER === 'deepgram'
@@ -956,15 +993,21 @@ function createMeetingServices(
   const templates = new MeetingTemplates({ git, spaces })
   const audioStore =
     overrides.audioStore !== undefined ? overrides.audioStore : createAudioStore(config)
+  const retranscriber =
+    overrides.retranscriber !== undefined
+      ? overrides.retranscriber
+      : config.ASR_PROVIDER === 'deepgram'
+        ? new DeepgramRetranscriber({ apiKey: config.DEEPGRAM_API_KEY ?? '' })
+        : null
+  const uploadRetranscriber =
+    overrides.retranscriber !== undefined
+      ? overrides.retranscriber
+      : (retranscriber ??
+        (config.ASR_PROVIDER === 'fake' ? new FakeRetranscriber({ speakers: 2 }) : null))
   const cleanup = new TranscriptCleanup({
     git,
     afterCommit: (space) => syncer.afterHeadChanged(space),
-    retranscriber:
-      overrides.retranscriber !== undefined
-        ? overrides.retranscriber
-        : config.ASR_PROVIDER === 'deepgram'
-          ? new DeepgramRetranscriber({ apiKey: config.DEEPGRAM_API_KEY ?? '' })
-          : null,
+    retranscriber,
     llm: overrides.llm || config.LLM_PROVIDER !== 'none' ? llm : null,
     model: config.CLEANUP_MODEL,
   })
@@ -977,6 +1020,7 @@ function createMeetingServices(
     calendar,
     spaces,
     internalDomains: config.ALLOWED_EMAIL_DOMAINS,
+    defaultScheduledSpace: config.APP_EDITION === 'voice' ? 'team' : 'personal',
     keepAudio: config.KEEP_AUDIO,
     audioStore,
     idleStopMs: config.SESSION_IDLE_STOP_MINUTES * 60_000,
@@ -984,9 +1028,26 @@ function createMeetingServices(
     keyterms,
     cleanup,
   })
+  const uploads = new MeetingUploads({
+    dataDir: config.DATA_DIR,
+    git,
+    afterCommit: (space) => syncer.afterHeadChanged(space),
+    templates,
+    spaces,
+    audioStore,
+    retranscriber: uploadRetranscriber,
+    ffmpeg: { ffmpeg: config.FFMPEG_PATH, ffprobe: config.FFPROBE_PATH },
+    keyterms,
+  })
   return {
     sessions,
-    sockets: new MeetingSocketServer({ auth, sessions, publicUrl: config.PUBLIC_URL }),
+    uploads,
+    sockets: new MeetingSocketServer({
+      auth,
+      sessions,
+      publicUrl: config.PUBLIC_URL,
+      authenticatePhone,
+    }),
     templates,
     enhancer: new Enhancer(llm, { model: config.ENHANCE_MODEL }),
     chat: new MeetingChat(index, git, llm, { model: config.CHAT_MODEL, spaces, search }),
@@ -995,6 +1056,7 @@ function createMeetingServices(
     fakeGoogle,
     googleGrant,
     audioStore,
+    uploadRetranscriber,
     ...reminderServices(
       config,
       calendar,

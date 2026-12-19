@@ -9,6 +9,8 @@ export interface Health {
   publicUrl?: string
   /** A fresh instance: only the setup wizard works until it's finished. */
   setupRequired?: boolean
+  /** Which edition the server runs: full suite or standalone Voice (Meetings + Dictate). */
+  edition?: 'full' | 'voice'
   productName?: string
   orgName?: string
   clerkPublishableKey?: string | null
@@ -220,6 +222,8 @@ export interface MeetingSession {
   keepAudio?: boolean
   rawNotes: string
   segments: TranscriptSegment[]
+  /** Existing meeting note being continued (docs/PLAN-meeting-continue-recording.md). */
+  resuming?: { space: string; path: string }
 }
 
 export interface CreateSessionBody {
@@ -230,12 +234,17 @@ export interface CreateSessionBody {
   meetCode?: string
   /** The owner's IANA time zone; the note's date and file name use it (ARCHITECTURE §7.4). */
   tz?: string
+  /** Continue recording onto an existing finished meeting note. */
+  resume?: { space: string; path: string }
+  /** Optional target space kind (Voice edition defaults scheduled calls to team, ad-hoc to personal). */
+  space?: 'team' | 'personal'
 }
 
 export interface StopResult {
   space: string
   path: string
   transcriptPath: string
+  unchanged?: boolean
 }
 
 export interface CalendarAttendee {

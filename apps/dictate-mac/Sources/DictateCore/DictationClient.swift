@@ -75,13 +75,23 @@ public struct DictationRequest: Sendable {
     public var mode: DictationMode
     public var appName: String?
     public var appBundle: String?
+    /// Highlighted text in the focused app (<= 4,000 chars), when present and enabled.
+    public var selectedText: String?
 
-    public init(audio: Data, contentType: String = "audio/wav", mode: DictationMode, appName: String? = nil, appBundle: String? = nil) {
+    public init(
+        audio: Data,
+        contentType: String = "audio/wav",
+        mode: DictationMode,
+        appName: String? = nil,
+        appBundle: String? = nil,
+        selectedText: String? = nil
+    ) {
         self.audio = audio
         self.contentType = contentType
         self.mode = mode
         self.appName = appName
         self.appBundle = appBundle
+        self.selectedText = selectedText
     }
 }
 
@@ -107,6 +117,9 @@ public struct DictationClient: Sendable {
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         AppVersion.tag(&urlRequest)
+        if let encoded = SelectedText.headerValue(request.selectedText) {
+            urlRequest.setValue(encoded, forHTTPHeaderField: SelectedText.headerName)
+        }
         urlRequest.setValue(request.contentType, forHTTPHeaderField: "Content-Type")
         urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
         urlRequest.httpBody = request.audio
@@ -189,8 +202,9 @@ public struct DictationClient: Sendable {
     }
 
     /// Text this Mac heard itself, sent to be tidied like a dictation (`POST /api/dictation/clean`).
-    /// Only the text goes, never the audio. `engine` is sent as a header so servers from before it
-    /// ignore it safely (strict JSON body validation on older servers rejects unknown keys).
+    /// Only the text goes, never the audio. `engine` and `selectedText` are sent as headers so
+    /// servers from before them ignore them safely (strict JSON body validation on older servers
+    /// rejects unknown keys).
     public func urlRequest(cleaning text: String, like request: DictationRequest, engine: OfflineEngine? = nil) throws -> URLRequest {
         var body: [String: Any] = ["text": text, "mode": request.mode.rawValue]
         if let name = request.appName, !name.isEmpty { body["app_name"] = String(name.prefix(200)) }
@@ -200,6 +214,9 @@ public struct DictationClient: Sendable {
         urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         AppVersion.tag(&urlRequest)
         if let engine { urlRequest.setValue(engine.rawValue, forHTTPHeaderField: "X-Hotsauce-Speech-Engine") }
+        if let encoded = SelectedText.headerValue(request.selectedText) {
+            urlRequest.setValue(encoded, forHTTPHeaderField: SelectedText.headerName)
+        }
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
         urlRequest.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -277,6 +294,8 @@ public struct DictationClient: Sendable {
         public var account: String?
         /// The heard-as spellings, the member's first; nil from a server before them.
         public var fixes: [WordFix]?
+        /// The voice snippets, the member's first; nil from a server before them.
+        public var snippetList: [VoiceSnippet]?
     }
 
     public enum WordScope: String, Sendable { case mine, team }

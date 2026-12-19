@@ -52,6 +52,7 @@ export class MeetingSocketServer {
   readonly #authUrl: string
   readonly #authTimeoutMs: number
   readonly #heartbeatMs: number
+  readonly #authenticatePhone: ((token: string) => Promise<Principal | null>) | undefined
   readonly #clients = new Map<RawSocket, { alive: boolean; dropped: () => void }>()
   #heartbeat: ReturnType<typeof setInterval> | null = null
 
@@ -61,12 +62,14 @@ export class MeetingSocketServer {
     publicUrl: string
     authTimeoutMs?: number
     heartbeatMs?: number
+    authenticatePhone?: (token: string) => Promise<Principal | null>
   }) {
     this.#auth = opts.auth
     this.#sessions = opts.sessions
     this.#authUrl = new URL('/ws/meetings', opts.publicUrl).href
     this.#authTimeoutMs = opts.authTimeoutMs ?? 5_000
     this.#heartbeatMs = opts.heartbeatMs ?? 30_000
+    this.#authenticatePhone = opts.authenticatePhone
   }
 
   start(): void {
@@ -117,7 +120,12 @@ export class MeetingSocketServer {
 
     const start = async (data: string) => {
       state = 'authenticating'
-      const principal = await principalFromAuthMessage(this.#auth, this.#authUrl, data)
+      const principal = await principalFromAuthMessage(
+        this.#auth,
+        this.#authUrl,
+        data,
+        this.#authenticatePhone,
+      )
       if (state !== 'authenticating') return
       if (principal === null) return close(WS_UNAUTHORIZED, 'unauthorized')
       try {
@@ -134,11 +142,18 @@ export class MeetingSocketServer {
         return close(...closeFor(err))
       }
       clearTimeout(timer)
-      if (principal.via?.iphone) {
+      if (principal.via?.iphone || principal.via?.phone) {
+        const isIphone = Boolean(principal.via.iphone)
         recheck = setInterval(async () => {
-          const current = await principalFromAuthMessage(this.#auth, this.#authUrl, data)
-          if (!current?.via?.iphone || current.userId !== principal.userId)
-            close(WS_UNAUTHORIZED, 'iPhone disconnected')
+          const current = await principalFromAuthMessage(
+            this.#auth,
+            this.#authUrl,
+            data,
+            this.#authenticatePhone,
+          )
+          const valid = isIphone ? Boolean(current?.via?.iphone) : Boolean(current?.via?.phone)
+          if (!valid || current?.userId !== principal.userId)
+            close(WS_UNAUTHORIZED, isIphone ? 'iPhone disconnected' : 'Phone disconnected')
         }, 30_000)
       }
       state = 'ready'

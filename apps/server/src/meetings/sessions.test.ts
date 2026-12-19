@@ -167,6 +167,41 @@ describe('MeetingSessions.stop', () => {
     expect(repo.files.get(saved.path)).toContain('\nthe last words typed\n')
   })
 
+  it('renamed while recording, saves the note under the new title', async () => {
+    const session = await sessions.create(ALICE, { tz: 'UTC' })
+    const renamed = await sessions.setTitle(session.id, '  Acme   pricing\ncall ')
+    expect(renamed.title).toBe('Acme pricing call')
+    expect(sessions.get(session.id, ALICE).title).toBe('Acme pricing call')
+    // Survives a restart: the title is in the session's meta, not only in memory.
+    await sessions.close()
+    sessions = openSessions()
+    await sessions.recover()
+    expect(sessions.get(session.id, ALICE).title).toBe('Acme pricing call')
+    await expect(sessions.setTitle(session.id, '   ')).rejects.toMatchObject({
+      code: 'bad_request',
+    })
+    await expect(sessions.setTitle(session.id, 'x'.repeat(201))).rejects.toMatchObject({
+      code: 'bad_request',
+    })
+
+    const stopping = sessions.stop(session.id)
+    await expect(sessions.setTitle(session.id, 'Too late')).rejects.toMatchObject({
+      code: 'conflict',
+    })
+    const saved = await stopping
+    expect(saved.path).toMatch(/-acme-pricing-call\.md$/)
+    expect(parseFrontmatter(repo.files.get(saved.path) ?? '').data.title).toBe('Acme pricing call')
+  })
+
+  it('takes the title Stop carries, when the rename never reached the server', async () => {
+    const session = await sessions.create(ALICE, { title: 'Meeting', tz: 'UTC' })
+    const saved = await sessions.stop(session.id, { title: ' Board  prep ' })
+    expect(saved.path).toMatch(/-board-prep\.md$/)
+    // A blank one changes nothing.
+    const other = await sessions.create(ALICE, { title: 'Standup', tz: 'UTC' })
+    expect((await sessions.stop(other.id, { title: '  ' })).path).toMatch(/-standup\.md$/)
+  })
+
   it('refuses notes, pause and audio once stopped, and is owner-only', async () => {
     const session = await sessions.create(ALICE, { tz: 'UTC' })
     expect(session.title).toMatch(/^\d{1,2}:\d{2} [AP]M Meeting$/)
@@ -576,5 +611,152 @@ describe('meeting vocabulary', () => {
     expect(out.slice(0, 3)).toEqual(['Dana Lee', 'Dana', 'Lee'])
     expect(out).toHaveLength(100)
     expect(out.filter((w) => w.toLowerCase() === 'dana')).toHaveLength(1)
+  })
+})
+
+describe('continue recording on a finished meeting (docs/PLAN-meeting-continue-recording.md)', () => {
+  it('appends new transcript lines under --- Resumed --- with monotonic timestamps, preserves raw notes, and updates duration', async () => {
+    const first = await sessions.create(ALICE, { title: 'Weekly sync', tz: 'UTC' })
+    const conn1 = await sessions.attachAudio(first.id, { send: () => {}, close: () => {} })
+    // 2 seconds of audio -> 2 final segments (at 0s and 1s)
+    conn1.audio(audioFrame('me', new Uint8Array(64_000)))
+    await sessions.setRawNotes(first.id, 'First take note')
+    const saved = await sessions.stop(first.id)
+    expect(repo.notes()).toEqual([saved.path])
+    const originalDuration = parseFrontmatter(repo.files.get(saved.path) ?? '').data
+      .duration_min as number
+
+    const continued = await sessions.create(ALICE, {
+      tz: 'UTC',
+      resume: { space: saved.space, path: saved.path },
+    })
+    expect(continued.title).toBe('Weekly sync')
+    expect(continued.resuming).toEqual({ space: saved.space, path: saved.path })
+
+    // Renaming a continued session mid-recording is refused.
+    await expect(sessions.setTitle(continued.id, 'Other')).rejects.toThrow(/from its note/)
+    // A second concurrent continuation of the same note is refused.
+    await expect(
+      sessions.create(ALICE, { tz: 'UTC', resume: { space: saved.space, path: saved.path } }),
+    ).rejects.toThrow(/already being continued/)
+
+    const conn2 = await sessions.attachAudio(continued.id, { send: () => {}, close: () => {} })
+    conn2.audio(audioFrame('me', new Uint8Array(64_000)))
+    await sessions.setRawNotes(continued.id, 'Second take note')
+    const saved2 = await sessions.stop(continued.id)
+
+    expect(saved2).toEqual(saved)
+    expect(repo.notes()).toEqual([saved.path])
+    expect(repo.last?.message).toBe('meetings: continue "Weekly sync"')
+
+    const transcript = repo.files.get(saved.transcriptPath) ?? ''
+    expect(transcript).toContain('--- Resumed ---')
+    expect(transcript).toContain('[00:00:00] **Me:**')
+    expect(transcript).toContain('[00:00:02] **Me:**')
+
+    const raw = repo.files.get(`.hearth/meetings/raw/${first.id}.md`) ?? ''
+    expect(raw).toBe('First take note\n\nSecond take note')
+
+    const updatedDuration = parseFrontmatter(repo.files.get(saved.path) ?? '').data
+      .duration_min as number
+    expect(updatedDuration).toBe(originalDuration + 1)
+  })
+
+  it('refuses spaces the member cannot access, non-meeting files, and unsafe frontmatter ids or transcript paths', async () => {
+    repo.files.set('docs/plain.md', '# Plain doc\n')
+    repo.files.set(
+      'meetings/bad-id.md',
+      '---\nid: ../escape\ntype: meeting\ntitle: Bad\ndate: 2026-11-11T10:00:00Z\n---\n# Bad\n',
+    )
+    repo.files.set(
+      'bad-transcript.md',
+      '---\nid: 01JAAAAAAAAAAAAAAAAAAAAAAA\ntype: meeting\ntitle: Bad\ndate: 2026-11-11T10:00:00Z\ntranscript: .hearth/space.yaml\n---\n# Bad\n',
+    )
+    repo.files.set(
+      'meetings/not-md.txt',
+      '---\nid: 01JAAAAAAAAAAAAAAAAAAAAAAA\ntype: meeting\ntitle: Txt\ndate: 2026-11-11T10:00:00Z\n---\n# Txt\n',
+    )
+    await expect(
+      sessions.create(ALICE, { tz: 'UTC', resume: { space: 'secret', path: 'meetings/a.md' } }),
+    ).rejects.toThrow(/access/)
+    await expect(
+      sessions.create(ALICE, { tz: 'UTC', resume: { space: 'alice', path: 'docs/plain.md' } }),
+    ).rejects.toThrow(/not a meeting note/)
+    await expect(
+      sessions.create(ALICE, {
+        tz: 'UTC',
+        resume: { space: 'alice', path: 'meetings/not-md.txt' },
+      }),
+    ).rejects.toThrow(/not a meeting note/)
+    await expect(
+      sessions.create(ALICE, { tz: 'UTC', resume: { space: 'alice', path: 'meetings/bad-id.md' } }),
+    ).rejects.toThrow(/invalid id/)
+    await expect(
+      sessions.create(ALICE, { tz: 'UTC', resume: { space: 'alice', path: 'bad-transcript.md' } }),
+    ).rejects.toThrow(/transcript path is not valid/)
+  })
+
+  it('refuses concurrent continuation while an earlier continuation is stopped (failed push) or cleanup is running', async () => {
+    const first = await sessions.create(ALICE, { title: 'Sync', tz: 'UTC' })
+    const saved = await sessions.stop(first.id)
+
+    const cont = await sessions.create(ALICE, {
+      tz: 'UTC',
+      resume: { space: saved.space, path: saved.path },
+    })
+    const conn = await sessions.attachAudio(cont.id, { send: () => {}, close: () => {} })
+    conn.audio(audioFrame('me', new Uint8Array(32_000)))
+    repo.failNextPush = true
+    await expect(sessions.stop(cont.id)).rejects.toThrow(/push/)
+
+    // Still stopped (unsaved): a second continuation is refused until the first saves.
+    await expect(
+      sessions.create(ALICE, { tz: 'UTC', resume: { space: saved.space, path: saved.path } }),
+    ).rejects.toThrow(/already being continued/)
+
+    // Cleanup running on target note also refuses continuation with conflict.
+    await sessions.close()
+    sessions = openSessions(null, {
+      cleanup: {
+        start: async () => {},
+        running: (id: string) => id === first.id,
+        settled: async () => {},
+        abort: () => {},
+        abortAll: () => {},
+      } as never,
+    })
+    await expect(
+      sessions.create(ALICE, { tz: 'UTC', resume: { space: saved.space, path: saved.path } }),
+    ).rejects.toThrow(/still being tidied up/)
+  })
+
+  it('falls back to a new meeting without losing audio if the target note is replaced or deleted mid-recording', async () => {
+    const first = await sessions.create(ALICE, { title: 'Disappearing sync', tz: 'UTC' })
+    const saved = await sessions.stop(first.id)
+
+    const cont = await sessions.create(ALICE, {
+      tz: 'UTC',
+      resume: { space: saved.space, path: saved.path },
+    })
+    const conn = await sessions.attachAudio(cont.id, { send: () => {}, close: () => {} })
+    conn.audio(audioFrame('me', new Uint8Array(32_000)))
+    // Replace the original note with a completely unrelated document before Stop.
+    repo.files.set(saved.path, '# Unrelated doc\n')
+
+    const saved2 = await sessions.stop(cont.id)
+    expect(saved2.path).not.toBe(saved.path)
+    expect(repo.files.get(saved.path)).toBe('# Unrelated doc\n')
+    expect(repo.files.get(saved2.transcriptPath)).toContain('me segment 1')
+  })
+
+  it('marks empty continuation as unchanged so UI can skip redundant auto-enhance', async () => {
+    const first = await sessions.create(ALICE, { title: 'Empty resume', tz: 'UTC' })
+    const saved = await sessions.stop(first.id)
+    const cont = await sessions.create(ALICE, {
+      tz: 'UTC',
+      resume: { space: saved.space, path: saved.path },
+    })
+    const saved2 = await sessions.stop(cont.id)
+    expect(saved2.unchanged).toBe(true)
   })
 })

@@ -219,3 +219,17 @@
 - In a browser, transport isn't exposed. Chrome's labels carry "(Bluetooth)" and "(Built-in)";
   WebKit's (Safari, the Mac app) don't, so also match names (AirPods, Beats, Bose…). Labels are
   empty until mic permission is granted, so the first-ever press uses the default.
+
+## A webcam whose mic sleeps (Dec 18 2026, docs/PLAN-webcam-mic-wake.md)
+
+- Insta360 Link webcams sleep in privacy mode (lens down) a few seconds after no app uses them,
+  and with Link Controller's "Mute in Privacy Mode" their mic sends digital silence. Opening only
+  the mic doesn't wake them; turning the camera on does. The Mac app now opens the webcam's
+  camera (frames dropped) when its mic stays silent, and remembers that mic for next time.
+- A Core Audio input and its AVFoundation camera share no id. Match by name, with the kind words
+  ("Microphone", "Camera") dropped, and never a "Virtual" camera.
+- Don't wake too early: a webcam mic that is merely slow to start would be remembered and get its
+  camera (and the green light) on every dictation. 1.2 s is past the usual slow start.
+- An `AVCaptureVideoDataOutput` needs a delegate to be sure the camera streams; give it a no-op
+  sink on its own queue rather than making the audio delegate take video frames (both protocols
+  share the `captureOutput(_:didOutput:from:)` selector).

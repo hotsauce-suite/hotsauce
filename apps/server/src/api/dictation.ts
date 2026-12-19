@@ -2,18 +2,37 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { shownEmailOf } from '../auth/index.js'
 import {
+  addQuickHistory,
+  clearQuickHistory,
+  deleteQuickHistoryItem,
+  listQuickHistory,
+  MAX_HISTORY_TEXT,
+  MAX_STYLE_CHARS,
+  readWritingStyle,
+  writeWritingStyle,
+} from '../dictation/history.js'
+import {
   CLEANUP_CHOICES,
   DEVICE_KINDS,
   DICTATION_MIME_TYPES,
   MAX_HEARD_AS_PER_WORD,
+  MAX_SELECTED_TEXT,
+  MAX_SNIPPET_EXPANSION_LENGTH,
+  MAX_SNIPPET_TRIGGER_LENGTH,
+  MAX_SNIPPETS_PER_LIST,
   MAX_WORD_LENGTH,
   MAX_WORDS_PER_LIST,
   SEND_KEYS,
   SOUND_THEMES,
   SPEECH_CHOICES,
 } from '../dictation/index.js'
+import {
+  dismissWordSuggestion,
+  extractWordSuggestions,
+  readDismissedSuggestions,
+} from '../dictation/suggestions.js'
 import { HotsauceError } from '../errors.js'
-import type { AppDeps, AppEnv } from './env.js'
+import { type AppDeps, type AppEnv, authorOf } from './env.js'
 import { sessionOnly } from './tokens.js'
 import { valid } from './validate.js'
 
@@ -26,12 +45,47 @@ const WordList = z
   )
   .max(MAX_WORDS_PER_LIST)
 
+const SnippetList = z
+  .array(
+    z.strictObject({
+      trigger: z
+        .string()
+        .trim()
+        .min(1)
+        .max(MAX_SNIPPET_TRIGGER_LENGTH)
+        .refine(
+          (t) => !/[\r\n<>]/.test(t),
+          'a trigger phrase has no line breaks or angle brackets',
+        ),
+      expansion: z.string().trim().min(1).max(MAX_SNIPPET_EXPANSION_LENGTH),
+    }),
+  )
+  .max(MAX_SNIPPETS_PER_LIST)
+
 // A long dictation is a few thousand words; anything far longer isn't one.
 const MAX_CLEAN_TEXT = 40_000
+// Base64 of 4,000 UTF-8 characters (worst case 4 bytes/char = 16 KB raw ≈ 22 KB base64).
+const MAX_SELECTED_HEADER_BYTES = 24_000
+
+/**
+ * Decodes the Mac's UTF-8 Base64 `X-Hotsauce-Selected-Text` header (docs/PLAN-dictate-selected-text.md).
+ * Sent as a header so older servers with strict JSON body checks ignore it safely.
+ */
+function decodeSelectedTextHeader(raw: string | undefined): string | undefined {
+  if (!raw) return undefined
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.length > MAX_SELECTED_HEADER_BYTES) return undefined
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) return undefined
+  const text = Buffer.from(trimmed, 'base64').toString('utf8').trim()
+  if (!text) return undefined
+  return text.slice(0, MAX_SELECTED_TEXT)
+}
 
 const CleanBody = z.strictObject({
   text: z.string().max(MAX_CLEAN_TEXT),
   mode: z.enum(['clean', 'literal', 'voice']).default('clean'),
+  cleanup: z.enum(['fast', 'careful']).optional(),
+  force: z.boolean().optional(),
   app_name: z.string().max(200).optional(),
   app_bundle: z.string().max(200).optional(),
   language: z
@@ -39,6 +93,7 @@ const CleanBody = z.strictObject({
     .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/)
     .optional(),
   engine: z.enum(['apple', 'model']).optional(),
+  selected_text: z.string().max(MAX_SELECTED_TEXT).optional(),
 })
 
 const M4A_TYPES = new Set(['audio/x-m4a', 'audio/m4a'])
@@ -87,6 +142,7 @@ export function dictationRoutes(deps: AppDeps) {
         // A Mac must keep this member's audio to itself (R8); the browser's own dictation and an
         // iPhone may send it (PLAN-iphone-dictation R4).
         if (c.get('deviceKind') === 'mac') dictation.refuseMacAudio(c.get('principal'))
+        const selectedText = decodeSelectedTextHeader(c.req.header('x-hotsauce-selected-text'))
         const result = await dictation.dictate(c.get('principal'), {
           audio,
           mimeType: mimeType.includes('wav') ? 'audio/wav' : mimeType,
@@ -94,6 +150,7 @@ export function dictationRoutes(deps: AppDeps) {
           appName: query.app_name,
           appBundle: query.app_bundle,
           language: query.language,
+          selectedText,
         })
         c.header('Cache-Control', 'no-store')
         return c.json(result)
@@ -102,13 +159,19 @@ export function dictationRoutes(deps: AppDeps) {
       .post('/clean', valid('json', CleanBody), async (c) => {
         const body = c.req.valid('json')
         const engine = body.engine ?? c.req.header('x-hotsauce-speech-engine')?.trim().toLowerCase()
+        const selectedText =
+          body.selected_text?.trim() ||
+          decodeSelectedTextHeader(c.req.header('x-hotsauce-selected-text'))
         const result = await dictation.cleanText(c.get('principal'), {
           text: body.text,
           mode: body.mode,
+          cleanup: body.cleanup,
+          force: body.force,
           appName: body.app_name,
           appBundle: body.app_bundle,
           language: body.language,
           source: engine === 'model' ? 'mac-model' : 'mac',
+          selectedText,
         })
         c.header('Cache-Control', 'no-store')
         return c.json(result)
@@ -150,19 +213,108 @@ export function dictationRoutes(deps: AppDeps) {
           return c.json(dictation.settings(userId))
         },
       )
-      .get('/words', (c) => {
+      .get('/words', async (c) => {
         const principal = c.get('principal')
         const { userId } = principal
+        const mine = store.words(userId)
+        const team = store.words('team')
+        let suggestions: string[] = []
+        // Only browser sessions need UI suggestions; connected Macs skip calendar/index reads.
+        if (!c.get('deviceId')) {
+          try {
+            const now = Date.now()
+            const day = 86_400_000
+            const [events, visible, dismissed] = await Promise.all([
+              deps.meetings.calendar
+                .upcoming(principal, {
+                  from: new Date(now - 14 * day).toISOString(),
+                  to: new Date(now + 14 * day).toISOString(),
+                })
+                .catch(() => []),
+              deps.spaces.visibleSpaces(principal).catch(() => []),
+              readDismissedSuggestions({ git: deps.git, spaces: deps.spaces }, principal).catch(
+                () => [],
+              ),
+            ])
+            const meetings = visible.flatMap((s) =>
+              deps.index
+                .listFiles({ space: s.name, kind: 'meeting', prefix: 'meetings/' })
+                .map((f) => {
+                  const fm = (f.frontmatter ?? {}) as {
+                    title?: unknown
+                    attendees?: unknown
+                    companies?: unknown
+                  }
+                  return {
+                    ...(typeof fm.title === 'string' ? { title: fm.title } : {}),
+                    attendees: Array.isArray(fm.attendees) ? fm.attendees.map(String) : [],
+                    companies: Array.isArray(fm.companies) ? fm.companies.map(String) : [],
+                  }
+                }),
+            )
+            suggestions = extractWordSuggestions({
+              events,
+              meetings,
+              existing: [...mine, ...team],
+              dismissed,
+            })
+          } catch {
+            suggestions = []
+          }
+        }
         // `account` lets a Mac show whose Hotsauce it is connecting to.
         return c.json({
-          mine: store.words(userId),
-          team: store.words('team'),
+          mine,
+          team,
           heardAs: { mine: store.heardAs(userId), team: store.heardAs('team') },
           // Flat, the member's first: what the Mac applies when it writes a dictation up alone (H6).
           fixes: dictation.fixes(userId),
+          snippets: { mine: store.snippets(userId), team: store.snippets('team') },
+          // Flat, the member's first: what the Mac applies offline (docs/PLAN-dictate-voice-snippets.md R4).
+          snippetList: dictation.snippets(userId),
+          suggestions,
           account: shownEmailOf(principal),
         })
       })
+      .post(
+        '/suggestions/dismiss',
+        valid('json', z.strictObject({ word: z.string().trim().min(1).max(MAX_WORD_LENGTH) })),
+        async (c) => {
+          const principal = sessionOnly(c.get('principal'))
+          await dismissWordSuggestion(
+            {
+              git: deps.git,
+              spaces: deps.spaces,
+              afterCommit: (space) => deps.syncer.afterHeadChanged(space),
+            },
+            principal,
+            authorOf(principal),
+            c.req.valid('json').word,
+          )
+          return c.body(null, 204)
+        },
+      )
+      .put(
+        '/snippets',
+        valid(
+          'json',
+          z.strictObject({
+            scope: z.enum(['mine', 'team']),
+            snippets: SnippetList,
+          }),
+        ),
+        (c) => {
+          const body = c.req.valid('json')
+          const { userId, email } = c.get('principal')
+          const saved = store.setSnippets(body.scope === 'team' ? 'team' : userId, body.snippets)
+          if (body.scope === 'team') {
+            console.log(
+              `dictation team snippets edited by ${email}${c.get('deviceId') ? ` (device ${c.get('deviceId')})` : ''}`,
+            )
+          }
+          return c.json({ scope: body.scope, snippets: saved })
+        },
+      )
       .put(
         '/words/heard-as',
         valid(
@@ -285,5 +437,85 @@ export function dictationRoutes(deps: AppDeps) {
         store.revokeDevice(principal.userId, id)
         return c.body(null, 204)
       })
+      .get('/history', async (c) => {
+        const principal = sessionOnly(c.get('principal'))
+        const items = await listQuickHistory({ git: deps.git, spaces: deps.spaces }, principal)
+        return c.json({ items })
+      })
+      .post(
+        '/history',
+        valid(
+          'json',
+          z.strictObject({
+            text: z.string().trim().min(1).max(MAX_HISTORY_TEXT),
+            mode: z.enum(['clean', 'literal', 'voice']).default('clean'),
+          }),
+        ),
+        async (c) => {
+          const principal = sessionOnly(c.get('principal'))
+          const body = c.req.valid('json')
+          const item = await addQuickHistory(
+            {
+              git: deps.git,
+              spaces: deps.spaces,
+              afterCommit: (space) => deps.syncer.afterHeadChanged(space),
+            },
+            principal,
+            authorOf(principal),
+            body,
+          )
+          return c.json({ item }, 201)
+        },
+      )
+      .delete('/history/:id', async (c) => {
+        const principal = sessionOnly(c.get('principal'))
+        await deleteQuickHistoryItem(
+          {
+            git: deps.git,
+            spaces: deps.spaces,
+            afterCommit: (space) => deps.syncer.afterHeadChanged(space),
+          },
+          principal,
+          authorOf(principal),
+          c.req.param('id'),
+        )
+        return c.body(null, 204)
+      })
+      .delete('/history', async (c) => {
+        const principal = sessionOnly(c.get('principal'))
+        await clearQuickHistory(
+          {
+            git: deps.git,
+            spaces: deps.spaces,
+            afterCommit: (space) => deps.syncer.afterHeadChanged(space),
+          },
+          principal,
+          authorOf(principal),
+        )
+        return c.body(null, 204)
+      })
+      .get('/style', async (c) => {
+        const principal = sessionOnly(c.get('principal'))
+        const style = await readWritingStyle({ git: deps.git, spaces: deps.spaces }, principal)
+        return c.json({ style })
+      })
+      .put(
+        '/style',
+        valid('json', z.strictObject({ style: z.string().max(MAX_STYLE_CHARS) })),
+        async (c) => {
+          const principal = sessionOnly(c.get('principal'))
+          const style = await writeWritingStyle(
+            {
+              git: deps.git,
+              spaces: deps.spaces,
+              afterCommit: (space) => deps.syncer.afterHeadChanged(space),
+            },
+            principal,
+            authorOf(principal),
+            c.req.valid('json').style,
+          )
+          return c.json({ style })
+        },
+      )
   )
 }

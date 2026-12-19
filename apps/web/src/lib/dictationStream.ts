@@ -99,7 +99,7 @@ export async function openDictationStream(
   media: MediaStream,
   opts: {
     onPartial: (state: LiveDictationState) => void
-    mode?: 'clean' | 'literal'
+    mode?: 'clean' | 'literal' | 'voice'
     createSocket?: (url: string) => WebSocket
     getHeaders?: () => Promise<Record<string, string>>
   },

@@ -3,7 +3,7 @@
 
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router'
-import { APPS, type AppId } from '../apps/registry'
+import { type AppId, visibleApps } from '../apps/registry'
 import { appHref } from '../components/AppRail'
 import { GO_KEYS, type GoTarget } from './catalog'
 import { allCommands } from './commands'
@@ -42,7 +42,7 @@ export function useAppShortcuts({ app, openSearch }: { app: AppId; openSearch: (
             navigate('/settings')
             return true
           }
-          const manifest = APPS.find((a) => a.id === target)
+          const manifest = visibleApps().find((a) => a.id === target)
           if (!manifest) return false
           navigate(appHref(manifest))
           return true

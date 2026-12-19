@@ -53,6 +53,10 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     var onNoAudio: ((FirstSound.SilenceKind) -> Void)?
     /// Called on the control queue once `stopRunning()` has actually returned (for monotonic probe shutdown timings).
     var onShutdown: (() -> Void)?
+    /// The mic is a webcam's and was silent, so its camera is being turned on (docs/PLAN-webcam-mic-wake.md). Main thread.
+    var onWakingCamera: (() -> Void)?
+    /// The mic is a sleeping webcam's, but the app may not use the camera to wake it. Main thread.
+    var onCameraBlocked: (() -> Void)?
     static let noAudioAfter: TimeInterval = 2.5
 
     /// The microphone picked in Settings → This Mac, by its UID; nil records from the Mac's default input.
@@ -63,11 +67,15 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     /// `HeadsetReady.prepare` ran for the current session (control queue only).
     private var headsetPrepared = false
     private var controlObservers: [NSObjectProtocol] = []
+    /// The webcam's camera, running only to wake its microphone; no picture is kept. Owned by `control`.
+    private var wakeSession: AVCaptureSession?
+    private let frameSink = FrameSink()
 
     /// All fields below are guarded by `lock`.
     private let lock = NSLock()
     private var generation: UInt64 = 0
     private var recording = false
+    private var paused = false
     private var activeOutput: AVCaptureOutput?
     private var deviceInfo: AudioDeviceInfo?
     private var resampler: StreamingResampler?
@@ -76,6 +84,17 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private var heardBuffer = false
     private var heardUsable = false
     private var toldNoAudio = false
+    /// This take's mic is a webcam's: the camera to turn on if it stays silent.
+    private var wakeCamera: WebcamMic.Camera?
+    /// While waking the camera (or waiting on the Camera prompt), "no audio" waits until this
+    /// system uptime.
+    private var wakeUntil: TimeInterval?
+    /// This take turned the camera on.
+    private var woke = false
+    /// This take already asked for the camera (turned it on, asked permission, or was refused).
+    private var wakeTried = false
+    /// When the current take started (system uptime), so a failed early wake doesn't report no-audio early.
+    private var takeStart: TimeInterval = 0
 
     /// Configures, starts and stops sessions serially off the main thread.
     private let control = DispatchQueue(label: "dev.hotsauce.dictate.mic", qos: .userInteractive)
@@ -86,6 +105,19 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         lock.lock()
         defer { lock.unlock() }
         return recording
+    }
+
+    var isPaused: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return paused
+    }
+
+    /// True while either actively capturing or paused mid-take with buffered audio.
+    var isActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return recording || paused
     }
 
     /// The loudest block of the last recording, including blocks main hasn't seen yet (R11).
@@ -113,9 +145,11 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     var inputIsBuiltIn: Bool { inputTransport == .builtIn }
 
     deinit {
+        let wake = wakeSession
         let session = controlSession
         let obs = controlObservers
         obs.forEach(NotificationCenter.default.removeObserver)
+        if let wake { wake.stopRunning() }
         if let session { session.stopRunning() }
     }
 
@@ -123,7 +157,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     /// Never falls back silently to a Bluetooth headset when an explicitly pinned mic is disconnected.
     @discardableResult
     func start(lidClosed: Bool = false) throws -> StartInfo {
-        if isRecording { cancel() }
+        if isActive { cancel() }
         let resolution = AudioInputs.resolveInput(preferredUID: preferredInput(), lidClosed: lidClosed)
         let info: AudioDeviceInfo
         let fallbackReason: String?
@@ -138,6 +172,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
             throw RecorderError.unavailable(message)
         }
 
+        let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
         generation &+= 1
         let gen = generation
@@ -146,15 +181,24 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         resampler = nil
         peak = 0
         recording = true
+        paused = false
         heardBuffer = false
         heardUsable = false
         toldNoAudio = false
+        wakeCamera = nil
+        wakeUntil = nil
+        woke = false
+        wakeTried = false
+        takeStart = now
         activeOutput = nil
         deviceInfo = info
         lock.unlock()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.noAudioAfter) { [weak self] in
-            self?.reportNoAudio(generation: gen)
+            self?.reportNoAudio(generation: gen, allowWake: true)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + WebcamMic.wakeAfter) { [weak self] in
+            self?.wakeIfSilent(generation: gen, atNoAudioTimeout: false)
         }
 
         control.async { [weak self] in
@@ -176,6 +220,13 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
             HeadsetReady.shared.prepare(inputUID: info.uid)
             headsetPrepared = true
             guard isGenerationActive(gen) else { return }
+        }
+
+        // Is this mic a webcam's? Looked up first (a quick list), so the silence check has it.
+        if let camera = WebcamMic.camera(forMic: info.name, transport: info.transport, cameras: Self.externalCameras()) {
+            lock.lock()
+            if generation == gen { wakeCamera = camera }
+            lock.unlock()
         }
 
         guard let captureDevice = AVCaptureDevice(uniqueID: info.uid) else {
@@ -239,10 +290,153 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         // mic never remains open after release.
         if !isGenerationActive(gen) {
             teardownControlSession()
+            return
+        }
+        // A webcam that needed its camera on before gets it at once, so the first words count.
+        if let camera = cameraToWake(generation: gen), WebcamMic.needsWake(info.uid),
+           AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
+            lock.lock()
+            wakeTried = true
+            lock.unlock()
+            startWake(camera, generation: gen, announce: false)
+        }
+    }
+
+    /// This take's webcam camera, if its mic is a webcam's (looked up before the mic opens).
+    private func cameraToWake(generation gen: UInt64) -> WebcamMic.Camera? {
+        lock.lock()
+        defer { lock.unlock() }
+        return generation == gen ? wakeCamera : nil
+    }
+
+    /// The cameras plugged into the Mac (not the built-in one), for matching to the mic.
+    private static func externalCameras() -> [WebcamMic.Camera] {
+        AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .video, position: .unspecified)
+            .devices.map { WebcamMic.Camera(id: $0.uniqueID, name: $0.localizedName) }
+    }
+
+    /// On main: if the mic has given nothing usable yet and it is a webcam's, turns the camera on
+    /// (asking for Camera permission the first time). Once per take.
+    private func wakeIfSilent(generation gen: UInt64, atNoAudioTimeout: Bool) {
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        lock.lock()
+        let ok = recording
+            && generation == gen
+            && !wakeTried
+            && WebcamMic.shouldWake(
+                sessionArmed: activeOutput != nil,
+                heardBuffer: heardBuffer,
+                heardUsable: heardUsable,
+                atNoAudioTimeout: atNoAudioTimeout
+            )
+        guard ok, let camera = wakeCamera else {
+            lock.unlock()
+            return
+        }
+        wakeTried = true
+        let now = ProcessInfo.processInfo.systemUptime
+        switch status {
+        case .authorized: wakeUntil = now + WebcamMic.wakeGrace
+        // The member is answering macOS's Camera prompt; don't pile "no audio" on top of it.
+        case .notDetermined: wakeUntil = now + WebcamMic.permissionGrace
+        default: wakeUntil = nil
+        }
+        lock.unlock()
+        switch status {
+        case .authorized:
+            control.async { [weak self] in self?.startWake(camera, generation: gen, announce: true) }
+        case .notDetermined:
+            // If the prompt is left unanswered, still report no audio once the grace window expires.
+            DispatchQueue.main.asyncAfter(deadline: .now() + WebcamMic.permissionGrace) { [weak self] in
+                self?.reportNoAudio(generation: gen, allowWake: false)
+            }
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.isGenerationActive(gen) else { return }
+                    guard granted else { return self.wakeFailed(generation: gen) }
+                    self.control.async { [weak self] in self?.startWake(camera, generation: gen, announce: true) }
+                }
+            }
+        default:
+            onCameraBlocked?()
+        }
+    }
+
+    /// The camera couldn't be turned on: stop holding back "no audio", and report immediately only
+    /// if the normal `noAudioAfter` window has already elapsed.
+    private func wakeFailed(generation gen: UInt64) {
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock()
+        let reportNow: Bool
+        if generation == gen {
+            wakeUntil = nil
+            reportNow = WebcamMic.shouldReportAfterWakeFailure(now: now, takeStart: takeStart, noAudioAfter: Self.noAudioAfter)
+        } else {
+            reportNow = false
+        }
+        lock.unlock()
+        if reportNow {
+            DispatchQueue.main.async { [weak self] in self?.reportNoAudio(generation: gen, allowWake: false) }
+        }
+    }
+
+    /// On `control`: turns the webcam's camera on for the rest of the take, so its microphone
+    /// wakes. Frames are dropped as they arrive; nothing is shown, kept or sent. `announce` says
+    /// so in the overlay (it woke because the mic was silent, not because it was remembered).
+    private func startWake(_ camera: WebcamMic.Camera, generation gen: UInt64, announce: Bool) {
+        guard isGenerationActive(gen), wakeSession == nil else { return }
+        guard let device = AVCaptureDevice(uniqueID: camera.id),
+              let input = try? AVCaptureDeviceInput(device: device)
+        else { return wakeFailed(generation: gen) }
+        let session = AVCaptureSession()
+        session.beginConfiguration()
+        if session.canSetSessionPreset(.low) { session.sessionPreset = .low }
+        guard session.canAddInput(input) else {
+            session.commitConfiguration()
+            return wakeFailed(generation: gen)
+        }
+        session.addInput(input)
+        let output = AVCaptureVideoDataOutput()
+        output.alwaysDiscardsLateVideoFrames = true
+        output.setSampleBufferDelegate(frameSink, queue: frameSink.queue)
+        guard session.canAddOutput(output) else {
+            session.commitConfiguration()
+            return wakeFailed(generation: gen)
+        }
+        session.addOutput(output)
+        session.commitConfiguration()
+
+        lock.lock()
+        guard recording, generation == gen else {
+            lock.unlock()
+            return
+        }
+        woke = true
+        wakeUntil = ProcessInfo.processInfo.systemUptime + WebcamMic.wakeGrace
+        let alreadyHearing = heardUsable
+        lock.unlock()
+
+        wakeSession = session
+        session.startRunning()
+        if !isGenerationActive(gen) {
+            teardownControlSession()
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isGenerationActive(gen), !alreadyHearing else { return }
+            if announce { self.onWakingCamera?() }
+            // Give the camera time to wake (a gimbal turning up) before saying the mic gives nothing.
+            DispatchQueue.main.asyncAfter(deadline: .now() + WebcamMic.wakeGrace) { [weak self] in
+                self?.reportNoAudio(generation: gen, allowWake: false)
+            }
         }
     }
 
     private func teardownControlSession() {
+        if let wake = wakeSession {
+            wakeSession = nil
+            wake.stopRunning()
+        }
         controlObservers.forEach(NotificationCenter.default.removeObserver)
         controlObservers = []
         defer {
@@ -264,29 +458,115 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     }
 
     /// On main: tells `onNoAudio` once if `gen`'s recording is still under way with no usable audio.
-    private func reportNoAudio(generation gen: UInt64) {
+    /// When `allowWake` is true (the `noAudioAfter` timer, not an error/interruption path), a silent
+    /// or dead-stream webcam mic gets its camera turned on first, and the camera time to wake.
+    private func reportNoAudio(generation gen: UInt64, allowWake: Bool = false) {
+        if allowWake { wakeIfSilent(generation: gen, atNoAudioTimeout: true) }
         lock.lock()
-        let tell = recording && generation == gen && !heardUsable && !toldNoAudio
+        let waking = WebcamMic.isWaking(now: ProcessInfo.processInfo.systemUptime, wakeUntil: wakeUntil)
+        let tell = recording && generation == gen && !heardUsable && !toldNoAudio && !waking
         let kind: FirstSound.SilenceKind = heardBuffer ? .digitalSilence : .deadStream
         if tell { toldNoAudio = true }
         lock.unlock()
         if tell { onNoAudio?(kind) }
     }
 
-    /// Stops immediately, releases the microphone, and returns everything recorded.
-    func stop() -> [Int16] {
+    /// Releases the microphone hardware immediately while preserving all buffered samples and peak level
+    /// so the dictation can resume seamlessly (docs/PLAN-dictate-pause-resume.md, R2).
+    func pause() {
         lock.lock()
-        guard recording else {
+        guard recording, !paused else {
             lock.unlock()
-            return []
+            return
         }
         recording = false
+        paused = true
         generation &+= 1
         activeOutput = nil
         let tail = resampler?.finish() ?? []
         resampler = nil
-        _onSamples?(tail)
-        samples.append(contentsOf: tail)
+        if !tail.isEmpty {
+            _onSamples?(tail)
+            samples.append(contentsOf: tail)
+        }
+        lock.unlock()
+
+        control.async { [weak self] in
+            self?.teardownControlSession()
+        }
+    }
+
+    /// Re-opens the microphone after `pause()` and continues appending to the buffered recording.
+    @discardableResult
+    func resume(lidClosed: Bool = false) throws -> StartInfo {
+        let resolution = AudioInputs.resolveInput(preferredUID: preferredInput(), lidClosed: lidClosed)
+        let info: AudioDeviceInfo
+        let fallbackReason: String?
+        switch resolution {
+        case let .selected(device):
+            info = device
+            fallbackReason = nil
+        case let .fallback(device, reason):
+            info = device
+            fallbackReason = reason
+        case let .unavailable(message):
+            throw RecorderError.unavailable(message)
+        }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock()
+        guard paused else {
+            lock.unlock()
+            throw RecorderError.unavailable("Dictation is not paused")
+        }
+        generation &+= 1
+        let gen = generation
+        paused = false
+        recording = true
+        resampler = nil
+        heardBuffer = false
+        heardUsable = false
+        toldNoAudio = false
+        wakeCamera = nil
+        wakeUntil = nil
+        woke = false
+        wakeTried = false
+        takeStart = now
+        activeOutput = nil
+        deviceInfo = info
+        lock.unlock()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.noAudioAfter) { [weak self] in
+            self?.reportNoAudio(generation: gen, allowWake: true)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + WebcamMic.wakeAfter) { [weak self] in
+            self?.wakeIfSilent(generation: gen, atNoAudioTimeout: false)
+        }
+
+        control.async { [weak self] in
+            self?.startOnControl(device: info, generation: gen)
+        }
+
+        return StartInfo(device: info, fallbackReason: fallbackReason)
+    }
+
+    /// Stops immediately, releases the microphone, and returns everything recorded.
+    func stop() -> [Int16] {
+        lock.lock()
+        guard recording || paused else {
+            lock.unlock()
+            return []
+        }
+        recording = false
+        paused = false
+        generation &+= 1
+        activeOutput = nil
+        let tail = resampler?.finish() ?? []
+        resampler = nil
+        if !tail.isEmpty {
+            _onSamples?(tail)
+            samples.append(contentsOf: tail)
+        }
         let out = samples
         samples = []
         lock.unlock()
@@ -325,7 +605,10 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         let firstUsable = !heardUsable && level > WarmMic.realSoundLevel
         if firstUsable { heardUsable = true }
         let name = deviceInfo?.name ?? "Microphone"
+        // Sound only after the camera came on: next time, turn it on at once.
+        let rememberUID = firstUsable && woke ? deviceInfo?.uid : nil
         lock.unlock()
+        if let rememberUID { WebcamMic.remember(rememberUID) }
 
         DispatchQueue.main.async { [weak self] in
             guard let self, self.isGenerationActive(gen) else { return }
@@ -372,4 +655,11 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         }
         return (mono, format.mSampleRate)
     }
+}
+
+/// Takes a waking webcam's frames and drops them: the camera runs only so its microphone hears.
+private final class FrameSink: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    let queue = DispatchQueue(label: "dev.hotsauce.dictate.mic.camera", qos: .utility)
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {}
 }

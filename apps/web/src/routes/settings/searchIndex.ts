@@ -277,6 +277,13 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: ['sound', 'chime', 'click', 'beep', 'pop', 'theme', 'mute', 'silent', 'dictate'],
   },
   {
+    id: 'dictate-style',
+    title: 'How I write',
+    ...DICTATE,
+    summary: 'Optional writing style note used by Write it out mode.',
+    words: ['style', 'tone', 'voice', 'write', 'writing', 'dictate', 'email', 'message'],
+  },
+  {
     id: 'mac-account',
     title: 'Dictate on this Mac',
     ...DICTATE_MAC,
@@ -325,6 +332,14 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     ...DICTATE_MAC,
     summary: 'Use a mouse side button as the dictation key.',
     words: ['mouse', 'side button', 'back button', 'forward button', 'hotkey', 'shortcut'],
+  },
+  {
+    id: 'mac-write-out-hotkey',
+    title: 'Write it out key',
+    ...DICTATE_MAC,
+    summary:
+      'Optional second key for a single Write it out dictation without changing your default mode.',
+    words: ['write it out', 'shortcut', 'hotkey', 'second key', 'one-off', 'dictate'],
   },
   {
     id: 'mac-mode',

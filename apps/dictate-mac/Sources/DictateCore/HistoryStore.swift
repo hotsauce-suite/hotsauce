@@ -17,8 +17,15 @@ public struct DictationRecord: Codable, Equatable, Identifiable, Sendable {
     /// Written up by the Mac's own speech recognition, with no connection (docs/PLAN-offline.md,
     /// A2.9). Nil on records from before, which all came from the server.
     public var onDevice: Bool?
+    /// The spoken transcript before cleanup or Write it out, kept locally on new dictations so
+    /// "Try again as…" can reprocess from what was actually said (docs/PLAN-dictate-try-again.md).
+    public var raw: String?
+    /// What was originally saved before "Try again as…" updated this row in place, so switching
+    /// back takes one click without duplicating rows.
+    public var originalText: String?
+    public var originalCleaned: Bool?
 
-    public init(id: UUID = UUID(), date: Date, text: String, cleaned: Bool, appName: String?, appBundle: String?, audioMs: Int, timings: [String: Int] = [:], onDevice: Bool? = nil) {
+    public init(id: UUID = UUID(), date: Date, text: String, cleaned: Bool, appName: String?, appBundle: String?, audioMs: Int, timings: [String: Int] = [:], onDevice: Bool? = nil, raw: String? = nil, originalText: String? = nil, originalCleaned: Bool? = nil) {
         self.id = id
         self.date = date
         self.text = text
@@ -29,6 +36,9 @@ public struct DictationRecord: Codable, Equatable, Identifiable, Sendable {
         self.words = Self.wordCount(text)
         self.timings = timings
         self.onDevice = onDevice
+        self.raw = raw
+        self.originalText = originalText
+        self.originalCleaned = originalCleaned
     }
 
     /// Words as a person would count them: runs of letters or digits. Chinese and Japanese text,
@@ -94,6 +104,27 @@ public final class HistoryStore {
     public func add(_ record: DictationRecord) {
         records.insert(record, at: 0)
         save()
+    }
+
+    /// Replaces one record's text in place (docs/PLAN-dictate-try-again.md, R2), preserving `raw`
+    /// and the original saved version for one-click switch-back.
+    @discardableResult
+    public func update(id: UUID, text: String, cleaned: Bool) -> DictationRecord? {
+        guard let index = records.firstIndex(where: { $0.id == id }) else { return nil }
+        var record = records[index]
+        if let original = record.originalText, original == text {
+            record.originalText = nil
+            record.originalCleaned = nil
+        } else if record.originalText == nil, record.text != text {
+            record.originalText = record.text
+            record.originalCleaned = record.cleaned
+        }
+        record.text = text
+        record.cleaned = cleaned
+        record.words = DictationRecord.wordCount(text)
+        records[index] = record
+        save()
+        return record
     }
 
     /// Drops everything older than `days` days.

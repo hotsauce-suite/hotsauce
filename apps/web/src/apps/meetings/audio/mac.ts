@@ -224,15 +224,28 @@ export function framesArrived(
 export function frameRecorder(
   frames: FrameSource,
   onFrame: (track: Track, pcm: Uint8Array) => void,
-): { setPaused: (paused: boolean) => void; stop: () => Promise<void> } {
+): {
+  setPaused: (paused: boolean) => void
+  setMicMuted: (muted: boolean) => void
+  stop: () => Promise<void>
+} {
   let paused = false
+  let micMuted = false
   let unsubscribe: (() => void) | null = frames.onFrame((track, pcm) => {
-    if (!paused) onFrame(track, pcm)
+    if (paused) return
+    if (track === 'me' && micMuted) {
+      onFrame(track, new Uint8Array(pcm.byteLength))
+      return
+    }
+    onFrame(track, pcm)
   })
   return {
     setPaused: (next) => {
       paused = next
       frames.setPaused?.(next)
+    },
+    setMicMuted: (next) => {
+      micMuted = next
     },
     stop: async () => {
       unsubscribe?.()

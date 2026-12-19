@@ -86,3 +86,29 @@
   Updating `date` to `event.start` on attach ensures calendar context, series ordering, and People
   timelines all line up even when a voice note was recorded on a different day than the meeting.
 
+## Rename while recording (Dec 18, docs/PLAN-rename-while-recording.md)
+
+- The live session's title lives only in `SessionMeta` until Stop; the note's path, frontmatter and
+  commit message all read `meta.title` at save time, so a rename is just a meta write plus
+  `writeMeta` for restart safety. No path is chosen earlier.
+- Like the notes, the title rides along on the Stop request (only when renamed on that page), so a
+  rename lost to a flaky connection still lands. Controller tests assert the exact Stop body, so
+  sending it unconditionally would change that contract for no gain.
+- The Mac app's window title observes `webView.title`, which `useRecordingTitle` sets from the live
+  snapshot: patching the snapshot's title is enough for the Mac app.
+
+## Phone screen-off recording (Dec 2026)
+
+- Mobile browsers (especially iOS Safari/PWA) cannot guarantee microphone access once the screen
+  locks; a silent looping WAV `<audio>` + Media Session API gives Android Chrome PWAs lock-screen
+  Pause/Resume/Stop controls and background persistence, while `AudioContext` `statechange` +
+  `MediaStreamTrack` `unmute` listeners revive suspended audio on unlock. Only enable the silent
+  keepalive on mobile (`isMobileDevice()`), never on desktop where it would hijack hardware media
+  keys.
+- On iOS (`apps/ios`), `AVAudioSession` must be `.playAndRecord` *without* `.mixWithOthers` plus
+  an active zero-amplitude `AVAudioSourceNode` for `MPNowPlayingInfoCenter` / `MPRemoteCommandCenter`
+  to show Lock Screen Pause/Resume/Stop controls, and `beginBackgroundTask` must wrap `finish()` so
+  iOS does not suspend the process before `/stop` completes when stopped from the Lock Screen.
+- On Android (`apps/android`), `LauncherActivity.SAFE_PATH` must allow single dots and `%XX`
+  encoding (blocking `..` and `//`) so "Open in Hotsauce" can open saved `.md` meeting/voice-note
+  paths directly in the TWA.

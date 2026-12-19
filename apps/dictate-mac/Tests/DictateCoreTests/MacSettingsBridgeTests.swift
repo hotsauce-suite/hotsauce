@@ -33,6 +33,9 @@ import Testing
         #expect(set("liveText", "preview") == .set(.liveText(.preview)))
         #expect(set("liveText", "type") == .set(.liveText(.type)))
         #expect(set("liveText", "off") == .set(.liveText(.off)))
+        #expect(set("writeOutHotkey", "off") == .set(.writeOutHotkey(nil)))
+        #expect(set("writeOutHotkey", NSNull()) == .set(.writeOutHotkey(nil)))
+        #expect(set("writeOutHotkey", "fn") == .set(.writeOutHotkey(.fn)))
     }
 
     @Test func refusesAnythingElse() {
@@ -40,6 +43,7 @@ import Testing
             "get",
             ["type": "get", "extra": 1],
             ["type": "set", "key": "hotkey", "value": "leftOption"],
+            ["type": "set", "key": "writeOutHotkey", "value": "leftOption"],
             ["type": "set", "key": "mode", "value": "loud"],
             ["type": "set", "key": "liveText", "value": "stream"],
             ["type": "set", "key": "edgeGlow", "value": NSNumber(value: 1)],
@@ -75,6 +79,7 @@ import Testing
         #expect(reply["connected"] as? Bool == true)
         #expect(reply["needsYouCount"] as? Bool == true)
         #expect(reply["liveText"] as? String == "preview")
+        #expect(reply["writeOutHotkey"] as? String == "off")
         #expect(reply["modes"] as? [String] == ["clean", "literal", "voice"])
         let permissions = reply["permissions"] as? [String: Any]
         #expect(permissions?["notifications"] as? String == "undecided")

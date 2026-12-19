@@ -65,10 +65,13 @@ export const ConfigSchema = z
     LEGACY_HOSTS: z.string().default('').transform(csv),
     DATA_DIR: z.string().default('./.data'),
 
+    // Which edition this instance serves: the full suite or the standalone Meetings + Dictation
+    // app (docs/PLAN-hotsauce-voice.md).
+    APP_EDITION: z.enum(['full', 'voice']).default('full'),
     // Who this instance is for (ARCHITECTURE §11). The setup wizard saves these; env wins.
     ORG_NAME: z.string().default(''),
     // The name people see everywhere in the app. An organization might set "Acme Office".
-    PRODUCT_NAME: z.string().trim().min(1).default('Hotsauce'),
+    PRODUCT_NAME: z.string().trim().min(1).optional(),
     // The organization's team chat, shown as a link in the app rail. Optional.
     CHAT_URL: z.string().url().optional(),
     // Seals provider keys saved through the wizard. Generated on the volume when unset.
@@ -287,16 +290,18 @@ export const ConfigSchema = z
       c.HOTSAUCE_COMMITTER_EMAIL ??
       c.HEARTH_COMMITTER_EMAIL ??
       `hotsauce@${publicHost.includes('.') ? publicHost : 'hotsauce.invalid'}`
+    const productName =
+      c.PRODUCT_NAME ?? (c.APP_EDITION === 'voice' ? 'Hotsauce Voice' : 'Hotsauce')
     return {
       ...c,
+      PRODUCT_NAME: productName,
       AUTH_MODE: setup ? ('setup' as const) : c.AUTH_MODE,
       // Development and test sign in as people at example.test unless told otherwise.
       ALLOWED_EMAIL_DOMAINS:
         c.ALLOWED_EMAIL_DOMAINS.length === 0 && !production
           ? ['example.test']
           : c.ALLOWED_EMAIL_DOMAINS,
-      HOTSAUCE_COMMITTER_NAME:
-        c.HOTSAUCE_COMMITTER_NAME ?? c.HEARTH_COMMITTER_NAME ?? c.PRODUCT_NAME,
+      HOTSAUCE_COMMITTER_NAME: c.HOTSAUCE_COMMITTER_NAME ?? c.HEARTH_COMMITTER_NAME ?? productName,
       HOTSAUCE_COMMITTER_EMAIL: committerEmail,
       VAPID_SUBJECT: c.VAPID_SUBJECT ?? `mailto:${committerEmail}`,
       // In production a provider without a key is 'none': its features say "add a key" instead

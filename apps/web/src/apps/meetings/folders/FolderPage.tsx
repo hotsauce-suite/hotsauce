@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { useParams } from 'react-router'
-import { product } from '../../../brand/product'
+import { isVoiceEdition, product } from '../../../brand/product'
 import { ListColumn } from '../../../components/ListBar'
 import { useSession } from '../../../state/session'
 import { ChatPanel } from '../components/ChatPanel'
@@ -41,12 +41,14 @@ export default function FolderPage() {
           />
         </ListColumn>
       </div>
-      <ChatPanel
-        key={`${space}:${name}`}
-        variant="dock"
-        scope={{ space, folder: name }}
-        placeholder={`Ask about the meetings in ${name}`}
-      />
+      {isVoiceEdition() ? null : (
+        <ChatPanel
+          key={`${space}:${name}`}
+          variant="dock"
+          scope={{ space, folder: name }}
+          placeholder={`Ask about the meetings in ${name}`}
+        />
+      )}
     </>
   )
 }
