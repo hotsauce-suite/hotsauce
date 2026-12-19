@@ -124,7 +124,7 @@ export const Profile = z.object({
     .max(12)
     .transform((tags) => [...new Set(tags)]),
   location: singleLine(120),
-  phone: singleLine(60).optional().default(''),
+  phone: singleLine(60).optional(),
   linkedIn: z
     .string()
     .trim()
@@ -930,7 +930,7 @@ export class People {
             role: incoming.role ?? '',
             organization: incoming.organization ?? '',
             location: incoming.location ?? '',
-            phone: incoming.phone ?? '',
+            ...(incoming.phone ? { phone: incoming.phone } : {}),
             owner: '',
             introducedBy: '',
             linkedIn: incoming.linkedIn ?? '',
@@ -971,12 +971,12 @@ export class People {
             owner: '',
             tags: [],
             location: '',
-            phone: '',
             linkedIn: '',
             introducedBy: '',
           }
 
       const mergedTags = [...new Set([...base.tags, ...incomingLabels])].slice(0, 12)
+      const mergedPhone = base.phone || (incoming.phone ?? '')
       const mergedCandidate = Profile.safeParse(
         flatten({
           name: base.name || (incoming.name ?? ''),
@@ -984,7 +984,7 @@ export class People {
           organization: base.organization || (incoming.organization ?? ''),
           owner: base.owner,
           location: base.location || (incoming.location ?? ''),
-          phone: base.phone || (incoming.phone ?? ''),
+          ...(mergedPhone ? { phone: mergedPhone } : {}),
           linkedIn: base.linkedIn || (incoming.linkedIn ?? ''),
           introducedBy: base.introducedBy,
           tags: mergedTags,
@@ -1000,7 +1000,7 @@ export class People {
         next.role !== base.role ||
         next.organization !== base.organization ||
         next.location !== base.location ||
-        next.phone !== base.phone ||
+        (next.phone ?? '') !== (base.phone ?? '') ||
         next.linkedIn !== base.linkedIn ||
         next.tags.length !== base.tags.length ||
         next.tags.some((t, i) => t !== base.tags[i])
