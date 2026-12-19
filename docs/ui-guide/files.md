@@ -4,7 +4,7 @@ help: https://hotsauce.work/help/files.html
 ---
 # Files
 
-Files keeps uploaded files such as PDFs, decks, spreadsheets and pictures, with their text searchable.
+Files keeps uploaded files such as PDFs, decks, spreadsheets and pictures, with their text searchable. Search covers only the first sheet of `.ods`, `.xls`, `.xlsb` and `.xlsm` workbooks. It can find text across sheets in `.xlsx` files.
 
 ## Find Files
 
@@ -55,7 +55,10 @@ There is no Trash screen for files yet. Ask Ask (press {key:global.assistant}) �
 
 - **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).
 - **Share with tracking** on a PDF’s ⋯ (or open PDF) creates a tracked deck with per-recipient links and slide analytics (see Send).
-- **PDF tools** combines (with automatic bookmarks for each source file), splits, rotates, compresses, makes scanned PDFs searchable (with optional text review before saving), redacts, unlocks password-protected PDFs, protects PDFs with a password (AES-256), and edits or strips hidden metadata in **Security & info**.
+- While online, open **PDF tools** to combine PDFs with bookmarks, split, rotate, shrink or redact pages. **Make searchable** → **Review text first** lets you correct uncertain lines in scans.
+- Under **Security & info**, edit document details, use **Strip all metadata** to remove document properties and embedded XMP, or set an AES-256 password.
+- Passwords stay on this device. Each save uploads a new copy to the original folder. Copies keep the opening password by default. If files have different passwords or restrictions without an opening password, choose protection before saving.
+- Anyone with access to that folder can read a copy made with **Save unlocked copy** or **Save without a password**. In Team files, that includes the whole team.
 
 ## Audio and video recordings
 

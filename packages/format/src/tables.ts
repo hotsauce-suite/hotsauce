@@ -234,10 +234,20 @@ export function parseA1(address: string): { row: number; column: number } | null
  * `#REF!`.
  */
 export function shiftFormula(formula: string, rows: number, columns: number): string {
+  const moveAxis = (axis: string) => {
+    if (axis.startsWith('$')) return axis
+    const col = parseA1(`${axis}1`)?.column
+    if (col !== undefined) return col + columns < 0 ? '#REF!' : columnName(col + columns)
+    const row = Number(axis) + rows
+    return row < 1 ? '#REF!' : String(row)
+  }
+  // Keep strings, quoted sheet names and structured references intact. Whole rows
+  // and columns move on their own axis, including partially fixed ranges.
   return formula.replace(
-    /("(?:[^"]|"")*")|(?<![A-Za-z0-9_.!'])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![A-Za-z0-9_(])/g,
-    (whole, str, colAbs, col, rowAbs, row) => {
+    /("(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^[\]]*\])|(?<![A-Za-z0-9_.$])(?:(\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d{1,7}:\$?\d{1,7})|(\$?)([A-Z]{1,3})(\$?)(\d+))(?![A-Za-z0-9_.(!])/gi,
+    (whole, str, range, colAbs, col, rowAbs, row) => {
       if (str) return str
+      if (range) return range.split(':').map(moveAxis).join(':')
       const at = parseA1(`${col}${row}`)
       if (!at) return whole
       const c = colAbs ? at.column : at.column + columns

@@ -152,6 +152,8 @@ describe('formulas', () => {
       'SUM(B2:C3)+$C$1+LOG10(B2)&"A1"',
     )
     expect(shiftFormula('A1', -1, 0)).toBe('#REF!')
+    expect(shiftFormula('SUM(A:A,$A:B,1:1,$2:3)&"A:A"', 2, 1)).toBe('SUM(B:B,$A:C,3:3,$2:5)&"A:A"')
+    expect(shiftFormula("'Q1 results'!A1+Sales[A1]", 1, 1)).toBe("'Q1 results'!B2+Sales[A1]")
   })
 
   it('shows a plain cell without its leading apostrophe', () => {

@@ -261,14 +261,18 @@ describe('Live meeting page', () => {
     const setTitle = vi
       .spyOn(meetingsApi, 'setTitle')
       .mockRejectedValueOnce(new HotsauceApiError('bad_request', 'Too long', 400))
-    await meeting.rename('Way too long')
+    await act(async () => {
+      await meeting.rename('Way too long')
+    })
     expect(screen.getByTestId('meeting-title')).toHaveTextContent('Standup')
 
     // Stop reached the server first: the save already carries the new name, so it stays.
     setTitle.mockRejectedValueOnce(
       new HotsauceApiError('conflict', 'This meeting has been stopped', 409),
     )
-    await meeting.rename('Daily standup')
+    await act(async () => {
+      await meeting.rename('Daily standup')
+    })
     expect(screen.getByTestId('meeting-title')).toHaveTextContent('Daily standup')
     setTitle.mockRestore()
   })

@@ -66,7 +66,10 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
   const [pending, setPending] = useState<Pending>(null)
   const [menu, setMenu] = useState<{ anchor: MenuAnchor; entry: Entry | null } | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
+  // Remount the password field on each request, even for consecutive files of the same name.
+  const nextPromptId = useRef(0)
   const [passwordPrompt, setPasswordPrompt] = useState<{
+    id: number
     fileName: string
     error: string | null
     busy: boolean
@@ -75,9 +78,11 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
 
   const askPassword = (fileName: string, wrongPassword: boolean): Promise<string | null> =>
     new Promise((resolve) => {
+      const id = ++nextPromptId.current
       setPasswordPrompt((prev) => {
         prev?.resolve?.(null)
         return {
+          id,
           fileName,
           error: wrongPassword ? 'The password is incorrect. Try again.' : null,
           busy: false,
@@ -536,6 +541,7 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
 
       {passwordPrompt ? (
         <OfficePasswordDialog
+          key={passwordPrompt.id}
           fileName={passwordPrompt.fileName}
           error={passwordPrompt.error}
           busy={passwordPrompt.busy}

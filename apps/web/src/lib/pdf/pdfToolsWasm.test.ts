@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFRef, StandardFonts } from 'pdf-lib'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   inspectPdf,
@@ -64,6 +64,39 @@ describe('pdf-tools.wasm', () => {
     const after = await inspectPdf(unlocked)
     expect(after.encrypted).toBe(false)
     expect(after.metadata.title).toBe('Quarterly Budget')
+  })
+
+  it('detects and removes image metadata even when an object number has been reused', async () => {
+    const doc = await PDFDocument.create({ updateMetadata: false })
+    const page = doc.addPage()
+    const xmp = doc.context.register(
+      doc.context.stream('<author>Image author marker</author>', {
+        Type: 'Metadata',
+        Subtype: 'XML',
+      }),
+    )
+    const image = PDFRef.of(doc.context.nextRef().objectNumber, 2)
+    doc.context.assign(
+      image,
+      doc.context.stream(Uint8Array.of(128), {
+        Type: 'XObject',
+        Subtype: 'Image',
+        ColorSpace: 'DeviceGray',
+        Width: 1,
+        Height: 1,
+        BitsPerComponent: 8,
+        Metadata: xmp,
+      }),
+    )
+    page.node.set(PDFName.of('Resources'), doc.context.obj({ XObject: { Im: image } }))
+    const input = await doc.save({ useObjectStreams: false })
+    expect(await inspectPdf(input)).toMatchObject({ hasInfo: false, hasXmp: true })
+    const stripped = await updatePdfMetadata(input, { stripAll: true })
+    expect((await inspectPdf(stripped)).hasXmp).toBe(false)
+    expect(Buffer.from(stripped).toString('latin1')).not.toContain('Image author marker')
+    const reopened = await PDFDocument.load(stripped, { updateMetadata: false })
+    const objects = reopened.getPage(0).node.Resources()?.lookup(PDFName.of('XObject'))
+    expect(objects?.toString()).toContain('/Im')
   })
 
   it('edits and strips all metadata cleanly', async () => {

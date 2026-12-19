@@ -159,7 +159,41 @@ describe('SearchableTab OCR Verify review', () => {
     expect(onSaveReviewed.mock.calls[0]?.[0]?.[0]?.lines[1]?.text).toBe('Morgan Holland')
   })
 
-  it('shows neutral copy when lines have no confidence scores (Mac Vision) and disables save when blank', async () => {
+  it('advances to the next uncertain line after a correction and wraps across pages', async () => {
+    const user = userEvent.setup()
+    const line = (text: string) => ({
+      text,
+      x: 0.1,
+      y: 0.1,
+      width: 0.5,
+      height: 0.04,
+      confidence: 0,
+    })
+    render(
+      <ControlledSearchable
+        initial={{
+          skipped: 0,
+          pages: [
+            { pageIndex: 0, lines: [line('One'), line('Two')] },
+            { pageIndex: 2, lines: [line('Three')] },
+          ],
+        }}
+        onSaveReviewed={vi.fn()}
+      />,
+    )
+    const next = screen.getByTestId('pdf-ocr-next-uncertain')
+    await user.click(next)
+    expect(screen.getByDisplayValue('One')).toHaveFocus()
+    await user.keyboard('Corrected')
+    await user.click(next)
+    expect(screen.getByDisplayValue('Two')).toHaveFocus()
+    await user.click(next)
+    expect(screen.getByDisplayValue('Three')).toHaveFocus()
+    await user.click(next)
+    expect(screen.getByDisplayValue('Two')).toHaveFocus()
+  })
+
+  it('shows neutral copy when lines have no confidence scores and disables save when blank', async () => {
     const user = userEvent.setup()
     render(
       <ControlledSearchable

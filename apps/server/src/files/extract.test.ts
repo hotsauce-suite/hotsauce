@@ -74,13 +74,13 @@ describe('extractText', () => {
 
     const fods = await tempFile(
       'budget.fods',
-      '<?xml version="1.0" encoding="UTF-8"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2" office:mimetype="application/vnd.oasis.opendocument.spreadsheet"><office:body><office:spreadsheet><table:table table:name="Q1"><table:table-row><table:table-cell office:value-type="string"><text:p>Revenue</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>42000</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document>',
+      '<?xml version="1.0" encoding="UTF-8"?><office:document xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2" office:mimetype="application/vnd.oasis.opendocument.spreadsheet"><office:body><office:spreadsheet><table:table table:name="Q1"><table:table-row><table:table-cell office:value-type="string"><text:p>Revenue</text:p></table:table-cell><table:table-cell table:formula="of:=[Second.A1]" office:value-type="float" office:value="42000"><text:p>$42,000</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document>',
     )
     expect(
       await extractText(fods.file, 'budget.fods', 'application/octet-stream', fods.size),
     ).toEqual({
       status: 'extracted',
-      text: 'Revenue 42000',
+      text: 'Revenue $42,000',
     })
 
     const brokenDoc = await tempFile('corrupt.doc', 'not an ole2 file')

@@ -117,15 +117,17 @@ Quick notes and checklists on colored cards, with labels, pins and an archive. I
 
 ### Docs
 
-Markdown documents with a fast, source-first editor and offline spellcheck and grammar (US, UK, Canada
-and Australia English; skips code, frontmatter and links, and recognizes your personal and team word
-lists automatically). Several people edit at once, every save is a git commit with a readable history,
-links survive renames, and search covers every space you can see. Import Markdown, Word (`.docx`, `.doc`),
-PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF and HTML files (including password-protected
-Office files), drop live task lists into a page, download any doc as a Word file, PDF or PowerPoint
-(`.pptx` slides with speaker notes) in your team's fonts, colours and logo, and present any doc as
-slides (split by `---`, with presenter view, speaker notes and a laser pointer; the AI can draft the
-deck, and an imported PowerPoint file becomes one, speaker notes and all).
+Write Markdown together, drop live task lists into a page and search every space you can see.
+Every save is a git commit with a readable history, and links survive renames. Spelling and grammar
+checks run locally in US, UK, Canadian or Australian English. Once the dictionary loads, checking
+works offline with the personal and team word lists saved on this device.
+
+Import Markdown, Word (`.docx`, `.doc`), PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF and HTML.
+Your browser can unlock protected Word, `.odt` and `.pptx` files. Save a protected `.ppt` as `.pptx` first.
+Present any doc as slides with presenter view, speaker notes and a laser pointer. Use `##` headings
+or separate slides with a blank line followed by `---`. AI can draft a deck, and imported PowerPoint
+decks keep their speaker notes. While online, download any doc as Word, PDF or PowerPoint slides
+in your team's fonts and colours, with your logo.
 
 Every team doc, meeting note and task has a conversation under it: comment where the work is, quote
 a passage, and @mention a teammate to send them a notification that opens on your comment. Every
@@ -164,8 +166,8 @@ read into one calm page, a few lines each, grouped by topic, with Archive the re
 | --- | --- |
 | **People** | Everyone you meet with, from your calendar and meeting notes: past and next meetings, open to-dos, and a short note about each person. |
 | **Boards** | Hand-drawn boards the whole team can draw on at once, saved as files you can search. |
-| **Files** | Upload and share files and folders, with previews and search across what's inside them. PDF tools combine (with bookmarks), split, turn, shrink, make scans searchable (with text review), redact, lock/unlock with AES-256 passwords, and edit or strip hidden metadata, saving each result beside the original. |
-| **Tables** | Trackers with spreadsheet formulas, kept as CSV files in git. |
+| **Files** | Upload and share files and folders, with previews and search across what's inside them. While online, combine PDFs with bookmarks, split, rotate, shrink, review text in scans, redact, set passwords or remove document properties and embedded XMP. Each save creates a new copy beside the original and keeps the opening password by default. |
+| **Tables** | Trackers with spreadsheet formulas, kept as CSV files in git. Import CSV, TSV or the first sheet of an Excel or OpenDocument workbook. |
 | **Forms** | Surveys, sign-ups and requests for your team or anyone with the link. Answers land in Hotsauce, where you can search them. |
 | **Sign** | Send a PDF from Files for signature to people inside or outside the team, all at once or in order. Each signs from their own link with no account, by typing, drawing or a photo of their signature. The signed copy is sealed so any later change shows, and an audit certificate is saved beside it. |
 | **Check-ins** | A question the team answers on a schedule, like "What will you get done this week?". A reminder in each person's time zone, answers by typing or voice, replies, and one summary to your chat room. |

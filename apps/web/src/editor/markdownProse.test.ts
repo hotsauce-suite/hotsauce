@@ -62,4 +62,38 @@ describe('extractMarkdownProse', () => {
     expect(words).not.toContain('Project_Slug')
     expect(words).not.toContain('foo_bar')
   })
+
+  it('tracks list and quote fences, including CRLF, without hiding prose after them', () => {
+    for (const prefix of ['- ', '1. ', '> - ']) {
+      const pad = prefix.replace(/[^>]/g, ' ')
+      const doc = [
+        `${prefix}\`\`\`tasks`,
+        `${pad}documnt`,
+        `${pad}\`\`\``,
+        '',
+        '🔥 More typoo',
+      ].join('\r\n')
+      const segments = extractMarkdownProse(doc)
+      expect(segments.map((part) => part.text)).toEqual(['🔥 More typoo'])
+      expect(segments[0]?.offset).toBe(doc.indexOf('🔥'))
+    }
+  })
+
+  it('keeps visible prose next to URL and HTML examples in code', () => {
+    const doc = 'See `https://example.org`typoo and `<span` documnt > here'
+    const [first] = extractMarkdownProse(doc)
+    expect(first?.text.trim().split(/\s+/)).toEqual(['See', 'typoo', 'and', 'documnt', '>', 'here'])
+  })
+
+  it('keeps link labels with code but excludes their URLs, reference IDs and large images', () => {
+    const data = 'a'.repeat(40_000)
+    const doc =
+      'A [typoo `code`](docs/documnt.md) [label][refid] ![alt](data:image/png;base64,' +
+      data +
+      ') untill\n\n[refid]: ignored.md'
+    const [first, ...rest] = extractMarkdownProse(doc)
+    expect(first?.text.trim().split(/\s+/)).toEqual(['A', 'typoo', 'label', 'untill'])
+    expect(first?.text.indexOf('untill')).toBe(doc.indexOf('untill'))
+    expect(rest).toEqual([])
+  })
 })

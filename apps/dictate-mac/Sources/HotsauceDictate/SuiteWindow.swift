@@ -1160,7 +1160,7 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     /// Keeps the Format picker alive while its save window is open.
     private var formatPicker: FormatPicker?
 
-    /// The Share menu's Download as Word / PDF: the page built the file; ask where it goes.
+    /// The Share menu’s Word, PDF and PowerPoint downloads: the page built the file; ask where it goes.
     private func savePosted(_ body: Any) {
         switch DocExport.parse(body) {
         case .failed(let message): showMessage(message)
@@ -1253,8 +1253,8 @@ private final class FormatPicker: NSObject {
         self.panel = panel
         format = start
         super.init()
-        popup.addItems(withTitles: DocExport.Format.allCases.map(\.title))
-        popup.selectItem(at: DocExport.Format.allCases.firstIndex(of: start) ?? 0)
+        popup.addItems(withTitles: DocExport.Format.pickerChoices.map(\.title))
+        popup.selectItem(at: DocExport.Format.pickerChoices.firstIndex(of: start) ?? 0)
         popup.target = self
         popup.action = #selector(changed(_:))
         let label = NSTextField(labelWithString: "Format:")
@@ -1271,8 +1271,8 @@ private final class FormatPicker: NSObject {
     }
 
     @objc private func changed(_ sender: NSPopUpButton) {
-        guard DocExport.Format.allCases.indices.contains(sender.indexOfSelectedItem) else { return }
-        format = DocExport.Format.allCases[sender.indexOfSelectedItem]
+        guard DocExport.Format.pickerChoices.indices.contains(sender.indexOfSelectedItem) else { return }
+        format = DocExport.Format.pickerChoices[sender.indexOfSelectedItem]
         panel.nameFieldStringValue = DocExport.fileName(panel.nameFieldStringValue, format: format)
         apply()
     }

@@ -3,6 +3,7 @@
 // via crates/pdf-tools (pdf-tools.wasm) — passwords never leave this device.
 
 import { useEffect, useRef, useState } from 'react'
+import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
 import type { PdfInspectInfo, PdfMetadata } from '../../lib/pdf/pdfToolsWasm'
 import { primaryButton, secondaryButton } from '../meetings/components/common'
@@ -27,14 +28,9 @@ export function PdfUnlockPanel({
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
+    if (busy) return
+    if (error) setPassword('')
     inputRef.current?.focus()
-  }, [])
-
-  useEffect(() => {
-    if (error && !busy) {
-      setPassword('')
-      inputRef.current?.focus()
-    }
   }, [error, busy])
 
   return (
@@ -114,6 +110,8 @@ const EMPTY_META: PdfMetadata = {
 export function SecurityTab({
   bytes,
   wasLocked,
+  destination,
+  hasPassword,
   busy,
   onSaveUnlocked,
   onSaveMetadata,
@@ -122,6 +120,8 @@ export function SecurityTab({
 }: {
   bytes: Uint8Array
   wasLocked: boolean
+  destination?: string
+  hasPassword?: boolean
   busy: boolean
   onSaveUnlocked: () => void
   onSaveMetadata: (metadata: PdfMetadata) => void
@@ -131,12 +131,10 @@ export function SecurityTab({
   const [info, setInfo] = useState<PdfInspectInfo | null>(null)
   const [inspectError, setInspectError] = useState<string | null>(null)
   const [meta, setMeta] = useState<PdfMetadata>(EMPTY_META)
-  const [password, setPassword] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [pwError, setPwError] = useState<string | null>(null)
-
   useEffect(() => {
     let live = true
+    setInfo(null)
+    setMeta(EMPTY_META)
     setInspectError(null)
     void import('../../lib/pdf/pdfToolsWasm')
       .then(({ inspectPdf }) => inspectPdf(bytes))
@@ -159,22 +157,6 @@ export function SecurityTab({
   const hasAnyMeta =
     Boolean(info?.hasXmp || info?.hasInfo) || Object.values(meta).some((v) => v.trim().length > 0)
 
-  const submitProtect = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!password) {
-      setPwError('Enter a password to protect this PDF.')
-      return
-    }
-    if (password !== confirm) {
-      setPwError('Those passwords don’t match.')
-      return
-    }
-    setPwError(null)
-    onProtect(password)
-    setPassword('')
-    setConfirm('')
-  }
-
   return (
     <div className="flex flex-col gap-5 text-sm" data-testid="pdf-security-tab">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ash bg-paper-sunk/60 px-3 py-2 text-xs text-ink-soft">
@@ -194,15 +176,23 @@ export function SecurityTab({
           ) : null}
         </div>
         {wasLocked ? (
-          <button
-            type="button"
-            className={`${secondaryButton} h-10 text-xs sm:h-8`}
-            disabled={busy}
-            onClick={onSaveUnlocked}
-            data-testid="pdf-save-unlocked-tab"
-          >
-            Save unlocked copy
-          </button>
+          <>
+            <span className="break-words">
+              {hasPassword
+                ? 'Saved copies keep the opening password.'
+                : 'You’ll choose protection when saving.'}{' '}
+              Anyone with access to {destination} can read an unlocked copy.
+            </span>
+            <button
+              type="button"
+              className={`${secondaryButton} h-10 text-xs sm:h-8`}
+              disabled={busy}
+              onClick={onSaveUnlocked}
+              data-testid="pdf-save-unlocked-tab"
+            >
+              Save unlocked copy
+            </button>
+          </>
         ) : null}
       </div>
 
@@ -216,8 +206,9 @@ export function SecurityTab({
         <div>
           <h3 className="font-medium text-ink">Document details</h3>
           <p className="text-xs text-ink-faint">
-            Edit the properties saved inside the PDF (saving also clears stale hidden XMP metadata),
-            or strip everything before sharing outside your team.
+            Save details updates the properties and clears document-level XMP. Strip all metadata
+            removes the properties and embedded XMP throughout the PDF. Check page content and
+            comments separately before sharing.
           </p>
         </div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -268,63 +259,137 @@ export function SecurityTab({
 
       <hr className="border-ash" />
 
-      <form className="flex flex-col gap-3" onSubmit={submitProtect}>
-        <div>
-          <h3 className="font-medium text-ink">Protect with a password</h3>
-          <p className="text-xs text-ink-faint">
-            Locks a new copy with AES-256 encryption right in your browser. Anyone opening that copy
-            will need this password.
-          </p>
-        </div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-xs text-ink-soft">
-            <span>Password</span>
-            <input
-              type="password"
-              value={password}
-              autoComplete="new-password"
-              disabled={busy}
-              onChange={(e) => {
-                setPassword(e.target.value)
-                setPwError(null)
-              }}
-              data-testid="pdf-protect-password"
-              className={inputClass}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-ink-soft">
-            <span>Confirm password</span>
-            <input
-              type="password"
-              value={confirm}
-              autoComplete="new-password"
-              disabled={busy}
-              onChange={(e) => {
-                setConfirm(e.target.value)
-                setPwError(null)
-              }}
-              data-testid="pdf-protect-confirm"
-              className={inputClass}
-            />
-          </label>
-        </div>
-        {pwError ? (
-          <p role="alert" data-testid="pdf-protect-error" className="text-xs text-ember-strong">
-            {pwError}
-          </p>
-        ) : null}
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            className={`${primaryButton} h-9`}
-            disabled={busy || !password}
-            data-testid="pdf-protect-save"
-          >
-            <Icon name="lock" />
-            Save locked copy
+      <ProtectForm busy={busy} onProtect={onProtect} />
+    </div>
+  )
+}
+
+function ProtectForm({
+  busy,
+  onProtect,
+  prefix = 'pdf-protect',
+}: {
+  busy: boolean
+  onProtect: (password: string) => void
+  prefix?: string
+}) {
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [pwError, setPwError] = useState<string | null>(null)
+
+  const submitProtect = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!password) {
+      setPwError('Enter a password to protect this PDF.')
+      return
+    }
+    if (password !== confirm) {
+      setPwError('Those passwords don’t match.')
+      return
+    }
+    setPwError(null)
+    onProtect(password)
+    setPassword('')
+    setConfirm('')
+  }
+
+  return (
+    <form className="flex flex-col gap-3" onSubmit={submitProtect}>
+      <div>
+        <h3 className="font-medium text-ink">Protect with a password</h3>
+        <p className="text-xs text-ink-faint">
+          Locks a new copy with AES-256 encryption right in your browser. Anyone opening that copy
+          will need this password.
+        </p>
+      </div>
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-xs text-ink-soft">
+          <span>Password</span>
+          <input
+            type="password"
+            value={password}
+            autoComplete="new-password"
+            disabled={busy}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              setPwError(null)
+            }}
+            data-testid={`${prefix}-password`}
+            className={inputClass}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-ink-soft">
+          <span>Confirm password</span>
+          <input
+            type="password"
+            value={confirm}
+            autoComplete="new-password"
+            disabled={busy}
+            onChange={(e) => {
+              setConfirm(e.target.value)
+              setPwError(null)
+            }}
+            data-testid={`${prefix}-confirm`}
+            className={inputClass}
+          />
+        </label>
+      </div>
+      {pwError ? (
+        <p role="alert" data-testid={`${prefix}-error`} className="text-xs text-ember-strong">
+          {pwError}
+        </p>
+      ) : null}
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          className={`${primaryButton} h-9`}
+          disabled={busy || !password}
+          data-testid={`${prefix}-save`}
+        >
+          <Icon name="lock" />
+          Save locked copy
+        </button>
+      </div>
+    </form>
+  )
+}
+
+export type PdfOutputChoice = 'unlocked' | { password: string }
+
+/** Only needed if the sources have different passwords or permissions-only restrictions. */
+export function PdfOutputDialog({
+  destination,
+  onChoose,
+}: {
+  destination: string
+  onChoose: (choice: PdfOutputChoice | null) => void
+}) {
+  const cancel = () => onChoose(null)
+  return (
+    <Dialog title="Choose how to save" onClose={cancel} testId="pdf-output-dialog">
+      <div className="flex flex-col gap-4 text-sm text-ink">
+        <p className="break-words">
+          These pages have restrictions or different passwords. Set a new password before saving to{' '}
+          {destination}.
+        </p>
+        <ProtectForm
+          busy={false}
+          onProtect={(password) => onChoose({ password })}
+          prefix="pdf-output"
+        />
+        <p className="text-xs text-ink-soft">
+          If you save without a password, anyone with access to this folder can read the saved
+          files.
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={secondaryButton} onClick={cancel}>
+            Cancel
+          </button>
+          <button type="button" className={secondaryButton} onClick={() => onChoose('unlocked')}>
+            Save without a password
           </button>
         </div>
-      </form>
-    </div>
+      </div>
+    </Dialog>
   )
 }

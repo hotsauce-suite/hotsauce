@@ -57,7 +57,6 @@ export function editorExtensions(services: EditorServices): Extension[] {
       'data-testid': 'editor-content',
       'aria-label': 'Document text',
       autocapitalize: 'sentences',
-      spellcheck: 'true',
     }),
     keymap.of([
       { key: 'Mod-b', run: toggleMarker('**') },

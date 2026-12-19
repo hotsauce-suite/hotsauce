@@ -232,3 +232,37 @@ fn rejects_saslprep_empty_password_and_handles_indirect_info_and_fresh_id() {
     let after: serde_json::Value = serde_json::from_str(&inspect(&stripped_bytes, None)).unwrap();
     assert_eq!(after["info"]["hasInfo"], false);
 }
+
+#[test]
+fn detects_and_removes_xmp_on_reused_page_and_image_objects() {
+    for target in ["page", "image", "resources"] {
+        let link = |kind| if target == kind { "/Metadata 5 0 R" } else { "" };
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 1 R] /Count 1 >>".to_string(),
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 50 50] {} /Resources << {} /XObject << /Im 4 2 R >> >> >>",
+                link("page"), link("resources")
+            ),
+            format!(
+                "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB /Length 3 {} >>\nstream\nabc\nendstream",
+                link("image")
+            ),
+            "<< /Type /Metadata /Subtype /XML /Length 16 >>\nstream\n<x>hidden-id</x>\nendstream".to_string(),
+        ];
+        let mut bytes = "%PDF-1.7\n".to_string();
+        let mut xref = "xref\n0 6\n0000000000 65535 f \n".to_string();
+        for (idx, obj) in objects.iter().enumerate() {
+            let generation = [0, 0, 1, 2, 0][idx];
+            xref.push_str(&format!("{:010} {generation:05} n \n", bytes.len()));
+            bytes.push_str(&format!("{} {generation} obj\n{obj}\nendobj\n", idx + 1));
+        }
+        let pos = bytes.len();
+        bytes.push_str(&format!("{xref}trailer\n<< /Root 1 0 R /Size 6 >>\nstartxref\n{pos}\n%%EOF\n"));
+        assert!(inspect_inner(bytes.as_bytes(), None).unwrap().has_xmp, "{target}");
+        let req = serde_json::json!({"stripAll": true, "seedHex": SEED_HEX});
+        let clean = update_metadata_inner(bytes.as_bytes(), req.to_string().as_bytes()).unwrap();
+        assert!(!inspect_inner(&clean, None).unwrap().has_xmp);
+        assert!(!String::from_utf8_lossy(&clean).contains("hidden-id"));
+    }
+}

@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { api } from '../api/client'
+import { dictationApi } from '../api/dictation'
 import { notesApi } from '../api/notes'
 import { tasksApi } from '../api/tasks'
 import { server } from '../test/mockServer'
@@ -108,6 +109,19 @@ describe('what is kept (B1)', () => {
 })
 
 describe('the store', () => {
+  it('keeps Dictate words offline for the signed-in member only', async () => {
+    setCopyOwner(ADA)
+    await dictationApi.setWords('mine', ['Exampleword'])
+    await dictationApi.words()
+    await settle()
+    cutNetwork()
+    expect((await dictationApi.words()).mine).toContain('Exampleword')
+    setCopyOwner('user_bob')
+    await expect(dictationApi.words()).rejects.toThrow()
+    expect(isKept('/api/dictation/settings')).toBe(false)
+    expect(isKept('/api/dictation/devices')).toBe(false)
+  })
+
   it('answers only the member it was kept for (B2)', async () => {
     await keepCopy(ADA, '/api/notes', JSON.stringify({ notes: [1] }))
     expect((await readCopy(ADA, '/api/notes'))?.body).toEqual({ notes: [1] })

@@ -6,13 +6,16 @@ branded PowerPoint (`.pptx`) decks from Hotsauce slides Docs. Built on crates fr
 MIT and pinned to one commit in `Cargo.toml`):
 
 - Presentations: `.pptx` / `.ppsx` / `.potx` (read + write, including password-protected read) via
-  `craft-pptx` and `craft-offcrypto`; legacy `.ppt` / `.pps` / `.pot` via `craft-ppt-binary`.
+  `craft-pptx` and `craft-offcrypto`. Legacy `.ppt` / `.pps` / `.pot` use `craft-ppt-binary`.
+  Convert encrypted legacy decks to `.pptx` first.
 - Documents: `.docx` (including password-protected) via `craft-docx`, legacy `.doc` (including
   password-protected) via `craft-doc-binary`, `.rtf` via `craft-rtf`, and `.odt` / `.fodt`
   (including password-protected) via `craft-odf`, normalized through `craft-flow`.
 - Spreadsheets: `.xlsx` / `.xlsm` / `.xlsb` (including password-protected) via `craft-xlsx`,
   legacy `.xls` (including password-protected) via `craft-xls`, and `.ods` / `.ots` / `.fods`
-  (including password-protected) via `craft-ods` and `craft-odf`.
+  (including password-protected) via `craft-ods` and `craft-odf`. The reader returns one sheet
+  for Tables and Files search. Prefer the first visible worksheet for Excel and the first sheet for
+  OpenDocument. Files search reads ordinary `.xlsx` files separately, across sheets.
 
 - `cargo test` runs the reader and writer tests against the fixtures and generated round-trips.
 - `scripts/build-office-wasm.sh` builds it to WebAssembly and copies it to

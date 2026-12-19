@@ -11,7 +11,8 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from '@codemirror/view'
-import { dictationApi } from '../api/dictation'
+import { DICTATION_WORDS_CHANGED, dictationApi } from '../api/dictation'
+import { copyEpoch } from '../lib/deviceCopy'
 import { getProofPrefs, type ProofPrefs, subscribeProofPrefs } from '../lib/proof/prefs'
 import type { ProofIssue, ProofLang } from '../lib/proof/proofWasm'
 import { extractMarkdownProse } from './markdownProse'
@@ -93,14 +94,29 @@ export const proofField = StateField.define<ProofFieldState>({
   provide: (field) => EditorView.decorations.from(field, (s) => s.decorations),
 })
 
-// Separate server word list from locally-added words so an offline add never blocks
-// fetching the real team/personal lists later, and an in-flight fetch never overwrites a local add.
-let serverWords: string[] | null = null
-let loadingWords: Promise<string[] | null> | null = null
-const localAddedWords = new Set<string>()
-const WORDS_EVENT = 'hotsauce:proof-words'
+// Share dismissals across editors until the member signs out or switches accounts.
+// A late save can only update the session that started it.
+function newSession() {
+  return {
+    epoch: copyEpoch(),
+    localAddedWords: new Set<string>(),
+    ignoredSpelling: new Set<string>(),
+    ignoredGrammar: new Set<string>(),
+  }
+}
 
-function mergedWords(fromServer: string[] | null): string[] {
+let session = newSession()
+
+export function resetProofWordCache(): void {
+  session = newSession()
+}
+
+function currentSession() {
+  if (session.epoch !== copyEpoch()) resetProofWordCache()
+  return session
+}
+
+function mergedWords(fromServer: string[] | null, localAddedWords: Set<string>): string[] {
   if (!fromServer && localAddedWords.size === 0) return []
   const seen = new Set<string>()
   const out: string[] = []
@@ -112,47 +128,6 @@ function mergedWords(fromServer: string[] | null): string[] {
   }
   return out
 }
-
-async function loadSharedWords(): Promise<string[]> {
-  if (serverWords !== null) return mergedWords(serverWords)
-  if (!loadingWords) {
-    loadingWords = dictationApi
-      .words()
-      .then((res) => {
-        serverWords = [...(res.team ?? []), ...(res.mine ?? [])]
-        return serverWords
-      })
-      .catch(() => null)
-      .finally(() => {
-        loadingWords = null
-      })
-  }
-  const fetched = await loadingWords
-  return mergedWords(fetched)
-}
-
-/** Clears cached word lists and session ignores (for tests). */
-export function resetProofWordCache(): void {
-  serverWords = null
-  loadingWords = null
-  localAddedWords.clear()
-  sessionIgnoredSpelling.clear()
-  sessionIgnoredGrammar.clear()
-}
-
-function addLocalWord(word: string): void {
-  const clean = word.trim()
-  if (!clean) return
-  localAddedWords.add(clean)
-  try {
-    window.dispatchEvent(new CustomEvent(WORDS_EVENT))
-  } catch {
-    // ignore in non-browser envs
-  }
-}
-
-const sessionIgnoredSpelling = new Set<string>()
-const sessionIgnoredGrammar = new Set<string>()
 
 function normWord(word: string): string {
   return word.trim().replaceAll('’', "'").toLowerCase()
@@ -420,6 +395,9 @@ export function proofingExtension(options: ProofingOptions = {}): Extension {
       private unsubPrefs: () => void
       private onWordsUpdated: () => void
       private popover: ProofPopover
+      private engineFailed = false
+      private session = currentSession()
+      private words: Promise<string[] | null> | null = null
 
       constructor(private readonly view: EditorView) {
         this.popover = new ProofPopover(view, {
@@ -427,32 +405,42 @@ export function proofingExtension(options: ProofingOptions = {}): Extension {
           onIgnore: (issue) => this.ignoreIssue(issue),
           onAddWord: (word) => this.addUserWord(word),
         })
-        this.syncNativeSpellcheck()
         this.unsubPrefs = subscribeProofPrefs((next) => {
           this.prefs = next
-          this.syncNativeSpellcheck()
           this.popover.close()
-          if (!next.enabled) {
-            this.clearIssuesDeferred()
-          } else {
-            this.schedule(50)
-          }
+          this.cancelPending()
+          // Recompute CodeMirror's content attributes even when there were no issues.
+          this.view.dispatch({ effects: setProofIssues.of([]) })
+          if (next.enabled) this.schedule(50)
         })
         this.onWordsUpdated = () => {
+          this.words = null
           if (this.prefs.enabled && !this.destroyed) this.schedule(50)
         }
-        window.addEventListener(WORDS_EVENT, this.onWordsUpdated)
+        window.addEventListener(DICTATION_WORDS_CHANGED, this.onWordsUpdated)
+        window.addEventListener('online', this.onWordsUpdated)
+        window.addEventListener('focus', this.onWordsUpdated)
         if (this.prefs.enabled && this.view.state.facet(EditorView.editable)) {
           this.schedule(180)
         }
       }
 
-      private syncNativeSpellcheck(): void {
-        const editable = this.view.state.facet(EditorView.editable)
-        this.view.contentDOM.setAttribute(
-          'spellcheck',
-          this.prefs.enabled && editable ? 'false' : 'true',
+      get nativeSpellcheck(): boolean {
+        return (
+          !this.prefs.enabled || this.engineFailed || !this.view.state.facet(EditorView.editable)
         )
+      }
+
+      // Cache per editor, not per page. An old request must never replace a newer list.
+      private async loadWords(): Promise<string[]> {
+        this.words ??= dictationApi
+          .words()
+          .then(({ mine, team }) => [...team, ...mine])
+          .catch(() => null)
+        const request = this.words
+        const words = await request
+        if (words === null && request === this.words) this.words = null
+        return mergedWords(words, this.session.localAddedWords)
       }
 
       private cancelPending(): void {
@@ -460,13 +448,6 @@ export function proofingExtension(options: ProofingOptions = {}): Extension {
         if (this.timer !== null) {
           window.clearTimeout(this.timer)
           this.timer = null
-        }
-      }
-
-      private clearIssuesDeferred(): void {
-        this.cancelPending()
-        if (this.view.state.field(proofField).issues.length > 0) {
-          this.view.dispatch({ effects: setProofIssues.of([]) })
         }
       }
 
@@ -482,13 +463,13 @@ export function proofingExtension(options: ProofingOptions = {}): Extension {
 
       private ignoreIssue(issue: ProofIssue): void {
         if (issue.kind === 'spelling') {
-          sessionIgnoredSpelling.add(normWord(issue.word))
+          this.session.ignoredSpelling.add(normWord(issue.word))
           this.dismissSpellingLocally(issue.word)
           return
         }
         const docText = this.view.state.doc.toString()
         const key = grammarKey(issue, contextAround(docText, issue.start, issue.end))
-        sessionIgnoredGrammar.add(key)
+        this.session.ignoredGrammar.add(key)
         const current = this.view.state.field(proofField).issues
         const filtered = current.filter(
           (i) => !(i.kind === 'grammar' && i.start === issue.start && i.end === issue.end),
@@ -501,10 +482,13 @@ export function proofingExtension(options: ProofingOptions = {}): Extension {
       private addUserWord(word: string): void {
         const clean = word.trim()
         if (!clean) return
-        addLocalWord(clean)
+        const { localAddedWords } = this.session
+        localAddedWords.add(clean)
+        window.dispatchEvent(new Event(DICTATION_WORDS_CHANGED))
         this.dismissSpellingLocally(clean)
         void dictationApi.addWords('mine', [clean]).then(
           () => {
+            localAddedWords.delete(clean)
             options.onNotify?.(`Added “${clean}” to your word list.`)
           },
           (err: unknown) => {
@@ -562,7 +546,6 @@ export function proofingExtension(options: ProofingOptions = {}): Extension {
         }
         const editable = update.state.facet(EditorView.editable)
         if (editable !== update.startState.facet(EditorView.editable)) {
-          this.syncNativeSpellcheck()
           if (!editable) {
             // proofField.update() clears decorations synchronously; never call view.dispatch() here.
             this.popover.close()
@@ -577,7 +560,8 @@ export function proofingExtension(options: ProofingOptions = {}): Extension {
       }
 
       private schedule(delayMs: number): void {
-        if (this.timer !== null) window.clearTimeout(this.timer)
+        // Invalidate pending checks as soon as an edit or dictionary change is scheduled.
+        this.cancelPending()
         this.timer = window.setTimeout(() => {
           this.timer = null
           void this.runCheck()
@@ -587,6 +571,11 @@ export function proofingExtension(options: ProofingOptions = {}): Extension {
       private async runCheck(): Promise<void> {
         if (this.destroyed || !this.prefs.enabled) return
         if (!this.view.state.facet(EditorView.editable)) return
+        const active = currentSession()
+        if (active !== this.session) {
+          this.session = active
+          this.words = null
+        }
         const id = ++this.runId
         const docText = this.view.state.doc.toString()
         const segments = extractMarkdownProse(docText)
@@ -598,36 +587,48 @@ export function proofingExtension(options: ProofingOptions = {}): Extension {
         }
         try {
           const [userWords, { checkProof }] = await Promise.all([
-            loadSharedWords(),
+            this.loadWords(),
             import('../lib/proof/proofWasm'),
           ])
-          if (id !== this.runId || this.destroyed || !this.prefs.enabled) return
+          if (id !== this.runId || this.destroyed || active !== currentSession()) return
+          const ignoreWords = [...this.session.ignoredSpelling]
           const rawIssues = await checkProof({
             lang: this.prefs.lang,
             grammar: true,
             userWords,
-            ignoreWords: [...sessionIgnoredSpelling],
+            ignoreWords,
             segments,
           })
-          if (id !== this.runId || this.destroyed || !this.prefs.enabled) return
+          if (id !== this.runId || this.destroyed || active !== currentSession()) return
           if (!this.view.state.facet(EditorView.editable)) return
           if (this.view.state.doc.toString() !== docText) return
+          this.engineFailed = false
+          // Ignore can be clicked after the worker takes its snapshot.
+          const recentIgnores = [...this.session.ignoredSpelling].slice(ignoreWords.length)
           const issues = rawIssues.filter((issue) => {
-            if (issue.kind !== 'grammar' || sessionIgnoredGrammar.size === 0) return true
-            return !sessionIgnoredGrammar.has(
+            if (issue.kind === 'spelling') {
+              return !recentIgnores.some((word) => isDismissedSpelling(issue.word, word))
+            }
+            if (this.session.ignoredGrammar.size === 0) return true
+            return !this.session.ignoredGrammar.has(
               grammarKey(issue, contextAround(docText, issue.start, issue.end)),
             )
           })
           this.view.dispatch({ effects: setProofIssues.of(issues) })
         } catch {
-          // Offline or worker failure: silently skip proofing rather than interrupting writing.
+          if (id !== this.runId || this.destroyed) return
+          this.engineFailed = true
+          this.popover.close()
+          this.view.dispatch({ effects: setProofIssues.of([]) })
         }
       }
 
       destroy(): void {
         this.destroyed = true
         this.unsubPrefs()
-        window.removeEventListener(WORDS_EVENT, this.onWordsUpdated)
+        window.removeEventListener(DICTATION_WORDS_CHANGED, this.onWordsUpdated)
+        window.removeEventListener('online', this.onWordsUpdated)
+        window.removeEventListener('focus', this.onWordsUpdated)
         this.popover.close()
         this.cancelPending()
       }
@@ -641,5 +642,11 @@ export function proofingExtension(options: ProofingOptions = {}): Extension {
     },
   )
 
-  return [proofField, plugin]
+  return [
+    proofField,
+    plugin,
+    EditorView.contentAttributes.of((view) => ({
+      spellcheck: String(view.plugin(plugin)?.nativeSpellcheck ?? true),
+    })),
+  ]
 }

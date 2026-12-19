@@ -1,5 +1,5 @@
 {
   "craftLibsRev": "6ed339bcb8d39c588227073c6c4901ff0d227b34",
-  "sha256": "8c459fc599f90cce7e201d7af80d5df42579ce156df1f04f47710e30a50cf4ee",
-  "rustc": "1.100.0"
+  "sha256": "f8d01ea8503fd402f281fe7d5619baa3f58f22f2453f4d5516616b4c92ea27e1",
+  "rustc": "1.100.1"
 }

@@ -244,28 +244,33 @@ fn flow_to_out(flow: &Flow, include_media: bool) -> DocOut {
             }
             FBlock::Table(t) => {
                 flush_code(&mut code_lines, &mut out.blocks);
-                let rows: Vec<Vec<Vec<DocRun>>> = t
-                    .rows
-                    .iter()
-                    .map(|row| {
-                        row.iter()
-                            .filter(|c| !c.covered)
-                            .map(|cell| {
-                                let mut runs = Vec::new();
-                                for (bi, cb) in cell.blocks.iter().enumerate() {
-                                    if bi > 0 && !runs.is_empty() {
-                                        runs.push(DocRun { text: " ".into(), ..Default::default() });
-                                    }
-                                    if let FBlock::Para(cp) = cb {
-                                        collect_inlines(&cp.inlines, &mut runs, None, &mut out.media);
-                                    }
+                let mut rows = Vec::new();
+                let mut padding_left = craft_flow::MAX_TABLE_CELLS;
+                for row in &t.rows {
+                    let mut cells = Vec::new();
+                    for cell in row {
+                        let mut runs = Vec::new();
+                        if !cell.covered {
+                            for (bi, cb) in cell.blocks.iter().enumerate() {
+                                if bi > 0 && !runs.is_empty() {
+                                    runs.push(DocRun { text: " ".into(), ..Default::default() });
                                 }
-                                runs
-                            })
-                            .collect()
-                    })
-                    .filter(|row: &Vec<Vec<DocRun>>| !row.is_empty())
-                    .collect();
+                                if let FBlock::Para(cp) = cb {
+                                    collect_inlines(&cp.inlines, &mut runs, None, &mut out.media);
+                                }
+                            }
+                        }
+                        cells.push(runs);
+                        // Flow represents horizontal merges by colspan, vertical ones by covered
+                        // cells. Match its grid width clamp and bound expansion for hostile spans.
+                        let extra = (cell.colspan.clamp(1, 63) as usize - 1).min(padding_left);
+                        cells.resize_with(cells.len() + extra, Vec::new);
+                        padding_left -= extra;
+                    }
+                    if !cells.is_empty() {
+                        rows.push(cells);
+                    }
+                }
                 if !rows.is_empty() {
                     out.blocks.push(DocBlock::Table { rows });
                 }
@@ -365,4 +370,35 @@ fn collect_inlines(
             _ => {}
         }
     }
+}
+
+#[test]
+fn keeps_the_cost_column_after_a_merged_odt_cell() {
+    let xml = br#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+  xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+  xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.text">
+  <office:body><office:text>
+    <table:table table:name="Budget">
+    <table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>Vendor</text:p></table:table-cell>
+        <table:table-cell office:value-type="string"><text:p>Item</text:p></table:table-cell>
+        <table:table-cell office:value-type="string"><text:p>Cost</text:p></table:table-cell>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-spanned="2" office:value-type="string"><text:p>Monthly fee</text:p></table:table-cell>
+        <table:covered-table-cell/>
+        <table:table-cell office:value-type="string"><text:p>500</text:p></table:table-cell>
+      </table:table-row>
+    </table:table>
+  </office:text></office:body>
+</office:document>"#;
+    let doc = read_odt(xml, None, false).expect("read flat OpenDocument");
+    let DocBlock::Table { rows } = &doc.blocks[0] else {
+        panic!("expected a table");
+    };
+    assert_eq!(rows[1].len(), 3);
+    assert!(rows[1][1].is_empty());
+    assert_eq!(rows[1][2][0].text, "500");
 }

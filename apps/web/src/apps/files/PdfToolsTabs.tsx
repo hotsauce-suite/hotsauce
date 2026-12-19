@@ -409,12 +409,15 @@ export function SearchableTab({
   onDiscardReview: () => void
 }) {
   const onMac = macReader() !== null
-  const [cursor, setCursor] = useState(0)
+  const [cursor, setCursor] = useState<string | null>(null)
   const inputRefs = useRef<Map<string, HTMLInputElement>>(new Map())
 
   if (review) {
     const reviewedSet = new Set(review.reviewedKeys ?? [])
     const uncertainKeys: string[] = []
+    // An edit removes the current line from the uncertain list. Count through its stable
+    // page/line key so the line immediately after it remains next, including across pages.
+    let nextIndex = 0
     let hasConfidenceScores = false
     let hasAnyText = false
     for (const page of review.pages) {
@@ -426,13 +429,13 @@ export function SearchableTab({
           if (line.confidence < UNCERTAIN_THRESHOLD && !reviewedSet.has(key)) {
             uncertainKeys.push(key)
           }
+          if (key === cursor) nextIndex = uncertainKeys.length
         }
       }
     }
     const jumpNextUncertain = () => {
       if (uncertainKeys.length === 0) return
-      const key = uncertainKeys[cursor % uncertainKeys.length] as string
-      setCursor((c) => c + 1)
+      const key = uncertainKeys[nextIndex % uncertainKeys.length] as string
       const el = inputRefs.current.get(key)
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       el?.focus()
@@ -503,6 +506,7 @@ export function SearchableTab({
                         disabled={!!busy}
                         aria-label={`Page ${page.pageIndex + 1}, line ${li + 1}`}
                         data-testid={uncertain ? 'pdf-ocr-line-uncertain' : 'pdf-ocr-line'}
+                        onFocus={() => setCursor(key)}
                         onChange={(e) => updateLine(page.pageIndex, li, e.target.value)}
                         className={`h-10 min-w-0 flex-1 rounded-md border px-2.5 text-base text-ink focus:border-ember focus:outline-none sm:h-8 sm:text-sm ${
                           uncertain ? 'border-ember/60 bg-ember-wash/40' : 'border-ash bg-paper'
@@ -562,7 +566,7 @@ export function SearchableTab({
       </p>
       <p className="text-xs text-ink-faint">
         {onMac
-          ? 'Your Mac reads the pages itself. Searchable text works for English and other languages written in the Latin alphabet.'
+          ? 'Your Mac reads the pages on this device and detects the language automatically.'
           : 'Reads English. The first time, it fetches a 9 MB reading kit from this server.'}
       </p>
       {busy ? (
@@ -575,7 +579,10 @@ export function SearchableTab({
           type="button"
           className={`${secondaryButton} h-9`}
           disabled={!!busy}
-          onClick={onRunReview}
+          onClick={() => {
+            setCursor(null)
+            onRunReview()
+          }}
           data-testid="pdf-searchable-review"
         >
           Review text first

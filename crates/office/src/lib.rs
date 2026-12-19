@@ -74,7 +74,8 @@ pub fn read_with_password(kind: u32, bytes: &[u8], password: Option<&str>) -> St
     read_inner(kind, bytes, password, true)
 }
 
-fn read_inner(kind: u32, bytes: &[u8], password: Option<&str>, include_media: bool) -> String {
+fn read_inner(kind: u32, bytes: &[u8], password: Option<&str>, for_import: bool) -> String {
+    let include_media = for_import;
     let result = match kind {
         // Serialized straight to text: pictures can be large, and a `serde_json::Value` would hold
         // a second copy of them.
@@ -102,7 +103,7 @@ fn read_inner(kind: u32, bytes: &[u8], password: Option<&str>, include_media: bo
             serde_json::to_string(&DocAnswer { ok: true, doc })
                 .map_err(|e| OfficeError::other(e.to_string()))
         }),
-        KIND_XLSX => sheet::read_xlsx(bytes, password).and_then(|sheet| {
+        KIND_XLSX => sheet::read_xlsx(bytes, password, for_import).and_then(|sheet| {
             serde_json::to_string(&SheetAnswer { ok: true, sheet })
                 .map_err(|e| OfficeError::other(e.to_string()))
         }),
@@ -110,7 +111,7 @@ fn read_inner(kind: u32, bytes: &[u8], password: Option<&str>, include_media: bo
             serde_json::to_string(&SheetAnswer { ok: true, sheet })
                 .map_err(|e| OfficeError::other(e.to_string()))
         }),
-        KIND_ODS => sheet::read_ods(bytes, password).and_then(|sheet| {
+        KIND_ODS => sheet::read_ods(bytes, password, for_import).and_then(|sheet| {
             serde_json::to_string(&SheetAnswer { ok: true, sheet })
                 .map_err(|e| OfficeError::other(e.to_string()))
         }),

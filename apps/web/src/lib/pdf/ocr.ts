@@ -68,7 +68,7 @@ export function macReader(): TextReader | null {
 }
 
 /** tesseract.js in the browser, with the English model. */
-export async function webReader(): Promise<TextReader> {
+export async function webReader(minConfidence = 0): Promise<TextReader> {
   const { createWorker, OEM } = await import('tesseract.js')
   const worker = await createWorker('eng', OEM.LSTM_ONLY, {
     workerPath: '/ocr/worker.min.js',
@@ -88,7 +88,7 @@ export async function webReader(): Promise<TextReader> {
         for (const para of block.paragraphs ?? []) {
           for (const line of para.lines ?? []) {
             const text = line.text.replace(/\s+/g, ' ').trim()
-            if (!text || line.confidence < 30) continue
+            if (!text || line.confidence < minConfidence) continue
             const b = line.bbox
             out.push({
               text,
@@ -110,6 +110,8 @@ export async function webReader(): Promise<TextReader> {
 }
 
 /** The Mac's reader when there is one, else the browser's. */
-export async function textReader(): Promise<TextReader> {
-  return macReader() ?? (await webReader())
+export async function textReader(forReview = false): Promise<TextReader> {
+  // Automatic conversion and redaction skip likely noise. In review these are precisely
+  // the lines the person should be able to correct or clear before saving.
+  return macReader() ?? (await webReader(forReview ? 0 : 30))
 }

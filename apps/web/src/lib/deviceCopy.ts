@@ -48,6 +48,7 @@ interface BodyRow {
  * shares, history, settings or anything with a secret in it.
  */
 const KEPT: RegExp[] = [
+  /^\/api\/dictation\/words$/,
   /^\/api\/me$/,
   /^\/api\/recents$/,
   /^\/api\/stars$/,
@@ -68,7 +69,7 @@ const KEPT: RegExp[] = [
 ]
 
 /** Reads the shell makes on every screen: they say nothing about whether this screen opened. */
-const SHELL = new Set(['/api/me', '/api/recents', '/api/stars'])
+const SHELL = new Set(['/api/me', '/api/recents', '/api/stars', '/api/dictation/words'])
 
 export function isKept(path: string): boolean {
   return KEPT.some((re) => re.test(path))

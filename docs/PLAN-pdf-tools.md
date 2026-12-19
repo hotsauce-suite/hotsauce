@@ -2,16 +2,14 @@
 
 ## Status
 
-Built, in review (2026-11-23). Not yet done: the searchable text is Helvetica, so it holds
-English and other Latin-alphabet languages only (Greek, Cyrillic, CJK and the like come out as
-"?"); a Unicode font for the text layer would lift that. The demo has no scanned sample. Real-Mac
-checks of the Dock drop and Vision reading are on the owner's list. Decided with the owner: the tools live in Files, not a new app; every
-tool saves a new PDF beside the original and never changes it; one PDF tools panel opens from a
-PDF's ⋯ menu and from the open PDF; redaction flattens only the pages with a box; shrink has three
-sizes; Make searchable reads English on the web and uses Apple's Vision in the Mac app;
-PDFs dropped on the Mac app's icon land in Personal files and open in the panel (several open in
-Combine). Ideas came from Puter Office's PDF app (AGPL, ideas only); every library used is MIT or
-Apache.
+First built 2026-11-23. Scans now have a Unicode text layer and optional review on the web and
+Mac. The demo has no scanned sample. Real-Mac checks of Dock drops and Vision reading remain open.
+
+The owner chose a single panel in Files. Each result goes beside the original, which stays
+unchanged. Redaction flattens only the pages with a box. Shrink offers three sizes. Make
+searchable reads English on the web and uses Apple's Vision in the Mac app. PDFs dropped on the
+Mac app's icon land in Personal files and open in the panel, ready to combine. Ideas came from
+Puter Office's PDF app (AGPL, ideas only). The PDF libraries use MIT or Apache licences.
 
 ## Why
 
@@ -25,7 +23,8 @@ search, Sign and Links already use them.
 The browser does the work, like Download as Word or PDF (`docs/PLAN-doc-download.md`): it already
 has the bytes through the API, so it works on every host (Fly, Cloudflare, your own machine) and
 the server needs nothing new. The result is uploaded with the normal chunked upload into the same
-space and folder as the original.
+space and folder as the original. The browser unlocks protected inputs in memory and applies the
+chosen protection before upload. Passwords stay on the device.
 
 - `apps/web/src/lib/pdf/tools.ts`: pure functions over PDF bytes with the MIT `pdf-lib`: assemble
   pages from one or more PDFs (combine, reorder, rotate, remove), split into ranges, add an
@@ -35,14 +34,18 @@ space and folder as the original.
 - `apps/web/src/lib/pdf/ocr.ts`: reads the words on a page picture. In the Mac app it asks the
   app (`hotsauceReadText`, Apple's Vision); elsewhere it runs `tesseract.js` (Apache) with the
   English model, both served from `/ocr/` by our own server, loaded only when someone uses it.
-- Every new PDF is built fresh from the pages it keeps (`PDFDocument.create` + `copyPages`), so
+- `apps/web/src/lib/pdf/ocrFont.ts` maps characters outside Helvetica to Unicode in the invisible
+  text layer, keeping the page image unchanged.
+- `crates/pdf-tools` reads and edits properties, checks reachable PDF objects for embedded XMP,
+  strips properties and XMP, and handles password protection locally.
+- Page operations build the PDF from the pages kept (`PDFDocument.create` + `copyPages`), so
   nothing from a removed or redacted page stays in the file.
 
 ## Requirements
 
 1. R1. A PDF's ⋯ menu in the Files list and the open PDF both have **PDF tools**, which opens one
-   panel with the pages as thumbnails and five tabs: Pages, Split, Shrink, Make searchable,
-   Redact. It isn't offered for other files, nor offline.
+   panel with thumbnails and six tabs (Pages, Split, Shrink, Make searchable, Redact and
+   Security & info). It isn't offered for other files, nor offline.
 2. R2. **Pages**: rotate any page left or right, move it earlier or later (buttons and dragging),
    remove it, and add pages from other PDFs (from Files or from the computer) at the end. Save
    makes "Name (edited).pdf", or "Name (combined).pdf" when pages came from more than one PDF.
@@ -54,7 +57,9 @@ space and folder as the original.
 5. R5. **Make searchable**: reads each page that has no text of its own, adds the words as
    invisible text over the picture (so search, select and copy work and the page looks the same),
    and saves "Name (searchable).pdf". Pages that already have text are left as they are. Progress
-   shows page by page. The new file's text is picked up by Files search like any upload.
+   shows page by page. **Review text first** highlights uncertain lines, including low-confidence
+   results on web and Mac. Corrections remain searchable and preserve Unicode. Files search can
+   index the text in an unlocked copy.
 6. R6. In the Mac app, Make searchable uses the Mac's own Vision text reading; elsewhere the
    English model in the browser.
 7. R7. **Redact**: draw boxes on pages, or type words to box every place they appear; boxes can be
@@ -64,7 +69,10 @@ space and folder as the original.
    copied as they are.
 8. R8. Results land beside the original (same space and folder); the original is never changed. A
    message names the new file with Open.
-9. R9. A PDF locked with a password says it can't be changed here.
+9. R9. Protected results keep the opening password by default. With different passwords or
+   permissions-only restrictions, ask how to protect results before uploading. Only save without
+   protection on explicit request. Say who can read the unlocked copy. **Security & info** edits
+   properties, strips properties and embedded XMP, and saves locked or unlocked copies.
 10. R10. In the Mac app, PDFs dropped on the app's icon (or opened with it) upload to Personal
     files and open in PDF tools; two or more open on Pages with all of them added in order. Other
     files dropped there upload to Personal files and show them.
