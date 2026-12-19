@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.139.0",
+      "date": "2026-12-19",
+      "notes": [
+        {
+          "text": "People: import saved contacts from Google Contacts right from the top of People, with search, label filtering, and safe merging that fills only blank details without overwriting existing notes or profiles."
+        },
+        {
+          "text": "People: profiles now support an optional **Phone** number field."
+        },
+        {
+          "text": "Approving Google Contacts read-only access hands off cleanly to your browser and returns you to Hotsauce.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.138.1",
       "date": "2026-12-19",
       "notes": [
