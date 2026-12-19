@@ -6,7 +6,7 @@ import type { CalendarChoice } from '../../api/types'
 import { getLiveAssistAutoStart, setLiveAssistAutoStart } from '../../apps/meetings/liveAssistPrefs'
 import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
-import { settingsCardClass, settingsRowPad } from '../../components/SettingsCard'
+import { SettingsCard, settingsCardClass, settingsRowPad } from '../../components/SettingsCard'
 import { type MacSettingsBridge, macSettingsBridge } from '../../lib/macSettings'
 import {
   MacActionButton,
@@ -97,7 +97,7 @@ function LiveAssistSettings() {
         Private real-time help while a meeting records — searches your workspace and the web to
         surface relevant context and drafted answers.
       </p>
-      <div className={`mt-4 ${settingsCardClass}`}>
+      <SettingsCard>
         <label className={`flex cursor-pointer items-start gap-4 ${settingsRowPad}`}>
           <span className="min-w-0 flex-1">
             <span className="block font-medium text-ink">Start Live assist automatically</span>
@@ -114,7 +114,7 @@ function LiveAssistSettings() {
             className="mt-1 size-4 accent-ember"
           />
         </label>
-      </div>
+      </SettingsCard>
     </section>
   )
 }
