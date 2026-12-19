@@ -415,7 +415,7 @@ export class MeetingUploads {
     const dir = this.#dir(meta.id)
     const pcmPath = path.join(dir, 'audio.pcm')
     const sourcePath = this.#sourcePath(meta.id, meta.ext)
-    let pending = false
+    let pending = Boolean(meta.saved)
     try {
       const result = meta.saved
         ? await this.#retryAudio(meta, meta.saved, pcmPath)
@@ -432,9 +432,12 @@ export class MeetingUploads {
       if (result.audioFailed) {
         meta.saved = { path: result.path, transcriptPath: result.transcriptPath }
         await this.#writeMeta(meta)
-        pending = true
       }
+      pending = Boolean(result.audioFailed)
       return result
+    } catch (err) {
+      if (err instanceof HotsauceError && err.code === 'not_found') pending = false
+      throw err
     } finally {
       if (pending) await rm(sourcePath, { force: true })
       else await rm(dir, { recursive: true, force: true })

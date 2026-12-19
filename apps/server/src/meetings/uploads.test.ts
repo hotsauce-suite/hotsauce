@@ -320,6 +320,34 @@ describe('MeetingUploads', () => {
     expect(await readdir(join(dir, 'meeting-uploads'))).toEqual([])
   })
 
+  it('drops a late audio retry when its note is deleted during the upload', async () => {
+    const uploads = makeUploads({
+      extractPcm: async (_input, pcm) => {
+        await writeFile(pcm, Buffer.alloc(32_000))
+        return { bytes: 32_000 }
+      },
+    })
+    const { id } = await uploads.start(ALICE, { filename: 'late.mp3', size: 2, keepAudio: true })
+    await uploads.putChunk(ALICE, id, 0, Buffer.alloc(2))
+    const put = audioStore.put.bind(audioStore)
+    const store = vi.spyOn(audioStore, 'put').mockImplementationOnce(async (_key, body) => {
+      body.destroy()
+      throw new Error('offline')
+    })
+    const saved = await uploads.complete(ALICE, id)
+    expect(saved.audioFailed).toBe(true)
+    store.mockImplementationOnce(async (key, body, bytes) => {
+      await put(key, body, bytes)
+      repo.files.delete(saved.path)
+    })
+    const retried = await uploads.complete(ALICE, id)
+    expect(retried.audioFailed).toBe(true)
+    await uploads.dropPendingAudio(saved.space, id)
+    expect(repo.files.has(`.hearth/meetings/audio/${id}.yaml`)).toBe(false)
+    expect(await audioStore.get(`meetings/alice/${id}/them.wav`)).toBeNull()
+    expect(await readdir(join(dir, 'meeting-uploads'))).toEqual([])
+  })
+
   it('reclaims abandoned uploads without another upload or server restart', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const uploads = makeUploads({ now: () => new Date() })

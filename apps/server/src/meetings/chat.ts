@@ -135,10 +135,7 @@ export class MeetingChat {
     if (files !== null) return { files, meaning: [] }
     // Uploaded files' text (Hotsauce Files, §18.3) answers too: a contract, a deck; and the
     // readable copies of saved links (§23).
-    const kinds: Array<'meeting' | 'transcript' | 'file' | 'link'> = [
-      'meeting',
-      'transcript',
-    ]
+    const kinds: Array<'meeting' | 'transcript' | 'file' | 'link'> = ['meeting', 'transcript']
     if (!scope.meetingsOnly) kinds.push('file', 'link')
     const byWords = this.#index
       .search(question, { spaces, kinds, anyTerm: true, limit: MAX_FILES, prefix })

@@ -360,7 +360,11 @@ describe('Write it out (docs/PLAN-write-it-out.md R8)', () => {
       throw new Error('boom')
     })
     expect(await failing.service.dictate(MEMBER, voice)).toMatchObject({ text: 'Cleaned.' })
-    const retry = await failing.service.cleanText(MEMBER, { text: said, mode: 'voice', force: true })
+    const retry = await failing.service.cleanText(MEMBER, {
+      text: said,
+      mode: 'voice',
+      force: true,
+    })
     expect(retry).toMatchObject({ text: said, cleaned: false })
     const edit = { text: said, mode: 'voice' as const, selectedText: 'Keep this safe' }
     for (const { service } of [off, failing]) {

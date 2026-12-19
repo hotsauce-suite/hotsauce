@@ -226,8 +226,7 @@ export const meetingsApi = {
       space?: 'team' | 'personal'
       allowMissingTranscript?: boolean
     } = {},
-  ) =>
-    request<StopResult>(`${session(id)}/stop`, { method: 'POST', json: opts }),
+  ) => request<StopResult>(`${session(id)}/stop`, { method: 'POST', json: opts }),
 
   /** Deletes a meeting note with its transcript, raw notes and kept audio, in one commit. */
   /** Folders (docs/PLAN-meeting-folders.md). */

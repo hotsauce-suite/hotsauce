@@ -256,11 +256,15 @@ describe('Hotsauce Voice edition integration', () => {
         ],
       })
       await services.syncer.afterHeadChanged(space)
-      const read = (path: string) => client.callTool({ name: 'read_file', arguments: { space, path } })
+      const read = (path: string) =>
+        client.callTool({ name: 'read_file', arguments: { space, path } })
       expect((await read(meeting)).isError).toBeFalsy()
       expect((await read(path)).isError).toBe(true)
       expect((await read('.hearth/dictation/history.json')).isError).toBe(true)
-      const share = await client.callTool({ name: 'share_link', arguments: { space, path, on: true } })
+      const share = await client.callTool({
+        name: 'share_link',
+        arguments: { space, path, on: true },
+      })
       expect(share.isError).toBe(true)
       const results = await client.callTool({ name: 'search', arguments: { query: 'Telescope' } })
       expect(JSON.stringify(results.content)).toContain(meeting)

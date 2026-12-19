@@ -637,7 +637,12 @@ export class MeetingSessions {
       if (opts.keepAudio !== undefined) live.meta.keepAudio = opts.keepAudio
       // The title as last shown on the live page, in case its rename never got through.
       const title = oneLine(opts.title)
-      if (!live.meta.resumeTarget && title && title.length <= MAX_TITLE_LENGTH) {
+      if (
+        live.meta.state !== 'stopped' &&
+        !live.meta.resumeTarget &&
+        title &&
+        title.length <= MAX_TITLE_LENGTH
+      ) {
         live.meta.title = title
       }
       const keep = live.meta.keepAudio ?? this.#opts.keepAudio
@@ -922,10 +927,12 @@ export class MeetingSessions {
     await this.#closeAudio(live)
 
     const audioBytes = Math.max(live.bytes.me, live.bytes.them)
-    const store = keepAudio ? (this.#opts.audioStore ?? null) : null
+    // A restart can temporarily remove the configured store. A previously accepted
+    // Keep audio choice must still queue the PCM until storage comes back.
+    const retain = keepAudio && (this.canKeepAudio || meta.keepAudio === true)
     let transcriptMissing = false
     if (meta.resumeTarget && audioBytes > 0 && !live.segments.some((s) => s.text.trim())) {
-      if (store && this.#opts.cleanup) {
+      if (retain && this.#opts.cleanup) {
         live.segments = await this.#opts.cleanup.recoverTake(
           Object.fromEntries(
             TRACKS.map((t) => [
@@ -937,7 +944,7 @@ export class MeetingSessions {
         )
       }
       transcriptMissing = !live.segments.some((s) => s.text.trim())
-      if (transcriptMissing && !store && !allowMissingTranscript) {
+      if (transcriptMissing && !retain && !allowMissingTranscript) {
         const choice = this.canKeepAudio
           ? 'Enable Keep audio to recover it, or save just the notes.'
           : 'You can save just the notes.'
@@ -966,7 +973,7 @@ export class MeetingSessions {
       const target = meta.resumeTarget
       if (target) {
         const continued = await retryMeetingWrite(() =>
-          this.#continue(live, target, audioBytes, store !== null),
+          this.#continue(live, target, audioBytes, retain),
         )
         if (continued) return { ...continued, resumed: true }
       }
@@ -989,7 +996,7 @@ export class MeetingSessions {
       ...(unchanged ? { unchanged: true } : {}),
       ...(transcriptMissing ? { transcriptMissing: true } : {}),
     }
-    if (store) meta.audioPending = true
+    if (retain) meta.audioPending = true
     try {
       await this.#setState(live, 'saved')
     } catch (err) {
@@ -999,11 +1006,11 @@ export class MeetingSessions {
       meta.state = 'stopped'
       throw err
     }
-    if (store) this.#pendingAudio.set(meta.id, { meta, retryAt: 0 })
+    if (retain) this.#pendingAudio.set(meta.id, { meta, retryAt: 0 })
     // Started in the same tick the upload becomes pending, before any other await: no sweep can
     // upload (and delete) the PCM it reads, and no Enhance finds the note without its cleanup.
     // Resumed meetings keep the combined transcript intact instead of overwriting it with cleanup.
-    const cleaning = resumed ? false : this.#startCleanup(live, paths.transcript, store !== null)
+    const cleaning = resumed ? false : this.#startCleanup(live, paths.transcript, retain)
     // The transcript and notes are committed; memory keeps only where they went.
     live.segments = []
     meta.rawNotes = ''
@@ -1014,10 +1021,10 @@ export class MeetingSessions {
       this.#log(`meeting ${meta.id}: indexing after save failed: ${err}`)
     }
     // Kept audio stays on disk until it's uploaded, then goes.
-    await this.#store.cleanUp(meta.id, { keepAudio: store !== null })
+    await this.#store.cleanUp(meta.id, { keepAudio: retain })
     live.socket?.close(1000, 'saved')
     live.socket = null
-    if (store && !cleaning) {
+    if (retain && !cleaning) {
       // In the background: a long meeting's audio takes a while to upload, and the member is
       // waiting on the note, which is already saved.
       this.#uploadKeptAudio(meta.id)

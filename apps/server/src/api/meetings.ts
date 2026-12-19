@@ -900,7 +900,10 @@ export function meetingRoutes(deps: AppDeps) {
           const { question, scope } = c.req.valid('json')
           const { answer, citations } = await meetings.chat.ask(c.get('principal'), {
             question,
-            scope: { ...withoutUndefined(scope), meetingsOnly: deps.config.APP_EDITION === 'voice' },
+            scope: {
+              ...withoutUndefined(scope),
+              meetingsOnly: deps.config.APP_EDITION === 'voice',
+            },
           })
           return c.json({ answer, citations })
         },

@@ -18,8 +18,14 @@ export class LocalAudioStore implements AudioStore {
   async put(key: string, body: Readable, _size: number): Promise<void> {
     const file = this.#file(key)
     await mkdir(path.dirname(file), { recursive: true })
-    await pipeline(body, createWriteStream(`${file}.tmp`))
-    await rename(`${file}.tmp`, file)
+    const temp = `${file}.tmp`
+    try {
+      await pipeline(body, createWriteStream(temp))
+      await rename(temp, file)
+    } catch (err) {
+      await rm(temp, { force: true }).catch(() => {})
+      throw err
+    }
   }
 
   async get(key: string) {

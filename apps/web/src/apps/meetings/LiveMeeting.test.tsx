@@ -629,13 +629,15 @@ describe('Live meeting page', () => {
     'retries a missing transcript only after the user chooses %s',
     async (action) => {
       const session = await startLive()
-      const stop = vi.spyOn(meetingsApi, 'stop').mockRejectedValueOnce(
-        new HotsauceApiError(
-          'conflict',
-          'No transcript was received for this recording. Enable Keep audio to recover it.',
-          409,
-        ),
-      )
+      const stop = vi
+        .spyOn(meetingsApi, 'stop')
+        .mockRejectedValueOnce(
+          new HotsauceApiError(
+            'conflict',
+            'No transcript was received for this recording. Enable Keep audio to recover it.',
+            409,
+          ),
+        )
       try {
         renderApp(`/meetings/live/${session.id}`)
         await screen.findByTestId('keep-audio')

@@ -211,7 +211,11 @@ function dateStyleIndexes(xml: string | null): Set<number> {
   let i = 0
   for (const m of xfs.matchAll(/<xf\b([^>]*)\/?>/g)) {
     const id = Number(attr(m[1] ?? '', 'numFmtId') ?? 0)
-    const code = custom.get(id)?.replace(/\\.|"[^"]*"|\[[^\]]*\]/g, '').split(';')[0] ?? ''
+    const code =
+      custom
+        .get(id)
+        ?.replace(/\\.|"[^"]*"|\[[^\]]*\]/g, '')
+        .split(';')[0] ?? ''
     if ((id >= 14 && id <= 17) || id === 22 || (/[dy]/i.test(code) && !/[0#%]/.test(code))) {
       out.add(i)
     }
