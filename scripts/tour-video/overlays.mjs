@@ -33,13 +33,19 @@ h1 em{font-style:normal;color:var(--rust)}
 </style>`
 
 const pages = []
+const introTitle = process.env.TOUR_INTRO_TITLE || 'Hot<em>sauce</em>'
+const introSub =
+  process.env.TOUR_INTRO_SUB ||
+  'The open sauce office suite. Docs, meetings, tasks and more, on your own server.'
+const outroSub =
+  process.env.TOUR_OUTRO_SUB || 'Free and open source. Runs on your own server in minutes.'
 pages.push([
   'intro',
-  `<div class="card"><div class="logo">${logo}</div><h1>Hot<em>sauce</em></h1><p class="sub">The open sauce office suite. Docs, meetings, tasks and more, on your own server.</p></div>`,
+  `<div class="card"><div class="logo">${logo}</div><h1>${introTitle}</h1><p class="sub">${introSub}</p></div>`,
 ])
 pages.push([
   'outro',
-  `<div class="card"><div class="logo">${logo}</div><h1>Run it for<br>your <em>team.</em></h1><div class="links"><div><b>→</b> hotsauce.work</div><div><b>→</b> github.com/hotsauce-suite/hotsauce</div></div><p class="sub" style="font-size:36px">Free and open source. Deploys to Cloudflare in minutes.</p></div>`,
+  `<div class="card"><div class="logo">${logo}</div><h1>Run it for<br>your <em>team.</em></h1><div class="links"><div><b>→</b> hotsauce.work</div><div><b>→</b> github.com/hotsauce-suite/hotsauce</div></div><p class="sub" style="font-size:36px">${outroSub}</p></div>`,
 ])
 caps.chapters.forEach((c, i) => {
   pages.push([

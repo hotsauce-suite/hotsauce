@@ -62,3 +62,11 @@ Notes from recording the hotsauce.work tour (scripts in `scripts/tour-video/`).
 - **`new URL(..., import.meta.url).pathname` keeps `%20`** for names with spaces; use `fileURLToPath` for files you hand to `setFiles`.
 - **Pages print their own address** (MCP connector URL, iPhone shortcut links). On a local recording that's `localhost`; the recorder swaps it for a neutral address.
 - **A cloned voice reads faster than a word-count estimate**: 1,215 words came out at about 5½ minutes, not 8.
+
+## Feature walkthroughs (Dec 19)
+
+- **MSW intercepts `fetch` inside the browser before Playwright's `page.route` sees it.** For flows that need real end-to-end server routes (such as Send's `/d/<token>` unlock + PDF streaming or `APP_EDITION=voice` live Team/Personal toggles), film against the real dev server (`localhost:3000` or a dedicated `APP_EDITION=voice` server) rather than the MSW demo server.
+- **Sanitize `input[placeholder]` attributes as well as text nodes.** A `TreeWalker` over `SHOW_TEXT` skips placeholder attributes, which can leak real company names inside form fields.
+- **Keep standalone edition shots on the standalone server from start to finish.** Mixing full-suite demo shots with `APP_EDITION=voice` shots changes the left rail mid-video.
+- **Lift drawn phone frames above the bottom caption band.** At `1600×900`, anchoring a ~`690px`-tall phone near the top keeps the bottom tab bar clear of burned-in captions.
+
