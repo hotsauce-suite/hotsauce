@@ -32,11 +32,13 @@ extension AppDelegate: NSMenuItemValidation {
         }
 
         let file = submenu("File", in: main)
-        file.addItem(screenshotMenuItem(title: "Take Screenshot"))
-        for item in screenshotEditItems() { file.addItem(item) }
-        file.addItem(withTitle: "Share Screenshot", action: #selector(EditorCanvas.shareScreenshot(_:)), keyEquivalent: "")
-        file.addItem(.separator())
-        // A Doc as Word or PDF (docs/PLAN-doc-download.md R10): ⌘⇧E.
+        if !Brand.isVoice {
+            file.addItem(screenshotMenuItem(title: "Take Screenshot"))
+            for item in screenshotEditItems() { file.addItem(item) }
+            file.addItem(withTitle: "Share Screenshot", action: #selector(EditorCanvas.shareScreenshot(_:)), keyEquivalent: "")
+            file.addItem(.separator())
+        }
+        // A Doc or meeting note as Word or PDF (docs/PLAN-doc-download.md R10): ⌘⇧E.
         file.addItem(entry("Export…", #selector(exportDoc), "E"))
         // A meeting note into a folder (docs/PLAN-meeting-folders.md R11): ⌘⇧M.
         file.addItem(entry(MeetingFolder.menuTitle, #selector(moveMeetingToFolder), MeetingFolder.keyEquivalent))
@@ -62,16 +64,18 @@ extension AppDelegate: NSMenuItemValidation {
         view.addItem(entry("Zoom In", #selector(zoomIn), "+"))
         view.addItem(entry("Zoom Out", #selector(zoomOut), "-"))
         view.addItem(.separator())
-        // A Doc as slides (docs/PLAN-slides.md R11): ⌘⌥P.
-        let present = entry("Present", #selector(presentDoc), "p")
-        present.keyEquivalentModifierMask = [.command, .option]
-        view.addItem(present)
-        view.addItem(.separator())
-        for layout in TaskLayout.allCases {
-            let item = entry(layout.title, #selector(changeTaskLayout(_:)), layout.key)
-            item.keyEquivalentModifierMask = [.command, .shift]
-            item.representedObject = layout.rawValue
-            view.addItem(item)
+        if !Brand.isVoice {
+            // A Doc as slides (docs/PLAN-slides.md R11): ⌘⌥P.
+            let present = entry("Present", #selector(presentDoc), "p")
+            present.keyEquivalentModifierMask = [.command, .option]
+            view.addItem(present)
+            view.addItem(.separator())
+            for layout in TaskLayout.allCases {
+                let item = entry(layout.title, #selector(changeTaskLayout(_:)), layout.key)
+                item.keyEquivalentModifierMask = [.command, .shift]
+                item.representedObject = layout.rawValue
+                view.addItem(item)
+            }
         }
         // A recording meeting's Notes | Transcript switch (docs/PLAN-live-transcript.md R9): ⌥⌘T.
         let transcript = entry(LiveTranscriptBridge.menuTitle, #selector(toggleLiveTranscript), LiveTranscriptBridge.keyEquivalent)
@@ -85,12 +89,14 @@ extension AppDelegate: NSMenuItemValidation {
         go.addItem(entry("Forward", #selector(goForward), "]"))
         let home = entry("Home", #selector(goHome), "H")
         go.addItem(home)
-        // docs/PLAN-year-in-review.md R12.
-        go.addItem(entry(YearInReview.title, #selector(openYearInReview), ""))
-        // docs/PLAN-daily-edition.md R9.
-        go.addItem(entry(DailyEdition.title, #selector(openDailyEdition), ""))
+        if !Brand.isVoice {
+            // docs/PLAN-year-in-review.md R12.
+            go.addItem(entry(YearInReview.title, #selector(openYearInReview), ""))
+            // docs/PLAN-daily-edition.md R9.
+            go.addItem(entry(DailyEdition.title, #selector(openDailyEdition), ""))
+        }
         go.addItem(.separator())
-        for (index, shortcut) in Brand.railShortcuts.enumerated() {
+        for (index, shortcut) in Brand.activeRailShortcuts().enumerated() {
             let key = index < 9 ? "\(index + 1)" : ""
             let item = entry(shortcut.title, #selector(openRailApp(_:)), key)
             item.tag = index
@@ -98,7 +104,9 @@ extension AppDelegate: NSMenuItemValidation {
         }
 
         // Background music (docs/PLAN-background-music.md M9): filled when it opens.
-        main.addItem(withTitle: "Music", action: nil, keyEquivalent: "").submenu = musicMenu.makeMenu()
+        if !Brand.isVoice {
+            main.addItem(withTitle: "Music", action: nil, keyEquivalent: "").submenu = musicMenu.makeMenu()
+        }
 
         let window = submenu("Window", in: main)
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
@@ -289,9 +297,10 @@ extension AppDelegate: NSMenuItemValidation {
     }
 
     @objc func openRailApp(_ sender: NSMenuItem) {
-        guard Brand.railShortcuts.indices.contains(sender.tag) else { return }
+        let shortcuts = Brand.activeRailShortcuts()
+        guard shortcuts.indices.contains(sender.tag) else { return }
         suite.show()
-        suite.open(path: Brand.railShortcuts[sender.tag].path)
+        suite.open(path: shortcuts[sender.tag].path)
     }
 
     @objc func changeTaskLayout(_ sender: NSMenuItem) {

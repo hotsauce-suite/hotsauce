@@ -90,7 +90,7 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     private var musicHoldsUnsent = false
 
     init(server: URL?) {
-        router = server.map(SuiteRouter.init(server:))
+        router = server.map { SuiteRouter(server: $0) }
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         // Google refuses to sign in inside apps that don't look like a browser; WebKit's own
@@ -154,7 +154,9 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
             ))
             configuration.userContentController.addScriptMessageHandler(MeetingAudioHandler(self), contentWorld: .page, name: MeetingAudio.handlerName)
         }
-        configuration.userContentController.addScriptMessageHandler(LocationHandler(self), contentWorld: .page, name: LocationBridge.handlerName)
+        if !Brand.isVoice {
+            configuration.userContentController.addScriptMessageHandler(LocationHandler(self), contentWorld: .page, name: LocationBridge.handlerName)
+        }
         // Settings → Notifications: macOS's state and a button to its settings (no Notification API here).
         configuration.userContentController.addScriptMessageHandler(NotificationsHandler(self), contentWorld: .page, name: NotificationsBridge.handlerName)
         // Settings → This Mac: the app's own settings, read and changed by the page.

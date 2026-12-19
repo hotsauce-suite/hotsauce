@@ -30,8 +30,10 @@ function setup(responses: Array<Response | Error>) {
 }
 
 describe('releaseAsset', () => {
-  it('maps every offered name, old ones too, to the release asset', () => {
+  it('maps every offered name, old ones and Voice too, to the release asset', () => {
     expect(releaseAsset('Hotsauce.dmg')).toBe('Hotsauce.dmg')
+    expect(releaseAsset('HotsauceVoice.dmg')).toBe('HotsauceVoice.dmg')
+    expect(releaseAsset('HotsauceVoice.zip')).toBe('HotsauceVoice.zip')
     expect(releaseAsset('HearthDictate.zip')).toBe('Hotsauce.zip')
     expect(releaseAsset('Hearth.dmg')).toBe('Hotsauce.dmg')
     expect(releaseAsset('../secret')).toBeNull()
@@ -42,7 +44,9 @@ describe('releaseAsset', () => {
     expect(releaseAsset('other.json')).toBeNull()
     expect(assetType('mac-app.json')).toBe('application/json')
     expect(assetType('Hotsauce.dmg')).toBe('application/x-apple-diskimage')
+    expect(assetType('HotsauceVoice.dmg')).toBe('application/x-apple-diskimage')
     expect(assetType('Hotsauce.zip')).toBe('application/zip')
+    expect(assetType('HotsauceVoice.zip')).toBe('application/zip')
   })
 })
 
@@ -256,6 +260,30 @@ describe('MacAppDownloads.watch (docs/PLAN-mac-update-push.md R1)', () => {
     await vi.waitFor(() => expect(heard).toEqual(['187']))
     const dmg = await downloads.file('Hotsauce.dmg')
     expect(dmg && readFileSync(dmg, 'utf8')).toBe('app 187')
+    stop()
+  })
+
+  it('pre-fetches HotsauceVoice assets when configured for Voice edition', async () => {
+    let info = { version: '0.133.0', build: '300' }
+    const calls: string[] = []
+    const downloads = new MacAppDownloads({
+      cacheDir: path.join(mkdtempSync(path.join(tmpdir(), 'hs-mac-voice-')), 'cache'),
+      base: 'https://releases.example.test/mac-app',
+      assets: ['HotsauceVoice.dmg', 'HotsauceVoice.zip'],
+      fetchFn: (async (url: string) => {
+        calls.push(url)
+        return new Response(url.endsWith('.json') ? JSON.stringify(info) : `voice ${info.build}`)
+      }) as unknown as typeof fetch,
+      infoMaxAgeMs: 1,
+    })
+    const heard: string[] = []
+    const stop = downloads.watch((next) => heard.push(next.build), 10)
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2))
+    info = { version: '0.134.0', build: '301' }
+    await vi.waitFor(() => expect(heard).toEqual(['301']))
+    expect(calls).toContain('https://releases.example.test/mac-app/HotsauceVoice.dmg')
+    expect(calls).toContain('https://releases.example.test/mac-app/HotsauceVoice.zip')
+    expect(calls).not.toContain('https://releases.example.test/mac-app/Hotsauce.dmg')
     stop()
   })
 

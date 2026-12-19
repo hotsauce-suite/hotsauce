@@ -38,7 +38,7 @@ final class OnboardingModel: ObservableObject {
 
     @Published var microphone = Permissions.microphoneGranted
     @Published var accessibility = Permissions.accessibilityGranted
-    @Published var location = Permissions.locationAllowed
+    @Published var location = Brand.isVoice ? true : Permissions.locationAllowed
     @Published var notifications = true
     /// False when nothing in Settings shows notifications; then the row is hidden.
     @Published var notificationsNeeded = true
@@ -97,6 +97,18 @@ final class OnboardingModel: ObservableObject {
 
     /// Everything macOS says right now, then `done` on the main thread: the launch check.
     static func snapshot(notificationsNeeded: Bool, _ done: @escaping (PermissionCheck.Snapshot) -> Void) {
+        if Brand.isVoice {
+            Permissions.notificationsAllowed { notificationsOn in
+                done(PermissionCheck.Snapshot(
+                    microphone: Permissions.microphoneGranted,
+                    accessibility: Permissions.accessibilityGranted,
+                    location: true,
+                    notifications: notificationsOn,
+                    notificationsNeeded: notificationsNeeded
+                ))
+            }
+            return
+        }
         Permissions.locationServicesOn { servicesOn in
             Permissions.notificationsAllowed { notificationsOn in
                 done(PermissionCheck.Snapshot(
@@ -115,12 +127,16 @@ final class OnboardingModel: ObservableObject {
         microphone = Permissions.microphoneGranted
         accessibility = Permissions.accessibilityGranted
         notificationsNeeded = needsNotifications()
-        setLocation(locationServicesOn && Permissions.locationAllowed)
-        // The two slow reads answer a moment later; a step they turn green brings the window back.
-        Permissions.locationServicesOn { [weak self] on in
-            guard let self else { return }
-            self.locationServicesOn = on
-            self.setLocation(on && Permissions.locationAllowed)
+        if Brand.isVoice {
+            setLocation(true)
+        } else {
+            setLocation(locationServicesOn && Permissions.locationAllowed)
+            // The two slow reads answer a moment later; a step they turn green brings the window back.
+            Permissions.locationServicesOn { [weak self] on in
+                guard let self else { return }
+                self.locationServicesOn = on
+                self.setLocation(on && Permissions.locationAllowed)
+            }
         }
         Permissions.notificationsAllowed { [weak self] on in self?.setNotifications(on) }
         connected = isConnected()
@@ -514,7 +530,7 @@ private struct DictateStep: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(model.connected ? "Connect with a code instead" : "Or connect with a code").font(.system(size: 12, weight: .semibold))
                 HStack {
-                    TextField("hearth-dictate://connect?…", text: $model.code)
+                    TextField("\(Brand.dictateScheme)://connect?…", text: $model.code)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { model.submitCode() }
                     Button("Connect") { model.submitCode() }
@@ -528,7 +544,7 @@ private struct DictateStep: View {
     }
 }
 
-/// Microphone, Accessibility, Location, Notifications, with live checks (R10, PLAN-mac-permissions).
+/// Microphone, Accessibility, Location (Full Hotsauce), Notifications, with live checks (R10, PLAN-mac-permissions).
 private struct PermissionsStep: View {
     @ObservedObject var model: OnboardingModel
 
@@ -554,21 +570,25 @@ private struct PermissionsStep: View {
                     model.awaiting = .accessibility
                     Permissions.requestAccessibility()
                 }
-                Divider()
-                Row(
-                    title: "Location",
-                    detail: "For the weather where you are on Today. Rounded to about a kilometre.",
-                    granted: model.location,
-                    button: "Allow"
-                ) {
-                    model.awaiting = .location
-                    model.requestLocation()
+                if !Brand.isVoice {
+                    Divider()
+                    Row(
+                        title: "Location",
+                        detail: "For the weather where you are on Today. Rounded to about a kilometre.",
+                        granted: model.location,
+                        button: "Allow"
+                    ) {
+                        model.awaiting = .location
+                        model.requestLocation()
+                    }
                 }
                 if model.notificationsNeeded {
                     Divider()
                     Row(
                         title: "Notifications",
-                        detail: "For alerts when a call ends, daily briefings, and mentions.",
+                        detail: Brand.isVoice
+                            ? "For meeting reminders and alerts when a call starts or ends."
+                            : "For alerts when a call ends, daily briefings, and mentions.",
                         granted: model.notifications,
                         button: "Allow"
                     ) {

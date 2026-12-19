@@ -97,8 +97,8 @@ public enum AppVersion {
     }
 
     /// The newest build itself.
-    public static func downloadURL(server: URL) -> URL {
-        server.appendingPathComponent("downloads/\(Brand.name).dmg")
+    public static func downloadURL(server: URL, edition: Brand.Edition = Brand.edition) -> URL {
+        server.appendingPathComponent("downloads/\(edition.downloadAssetBase).dmg")
     }
 
     /// Run in the window before the page's own code, so Settings → Apps can say which version this is.

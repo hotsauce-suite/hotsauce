@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { connectLink } from '../api/dictation'
+import { setProduct } from '../brand/product'
+import { macAppDownload, macAppZip, macSetupLink } from '../components/MacApp'
 import { desktopCallback, isDesktopState, safeReturnPath, takeDesktopTicket } from './desktop'
 
 describe('desktop sign-in helpers', () => {
   afterEach(() => {
     delete (window as { webkit?: unknown }).webkit
+    setProduct({ edition: 'full' })
   })
 
   it('accepts only a long URL-safe state', () => {
@@ -17,6 +21,22 @@ describe('desktop sign-in helpers', () => {
     expect(desktopCallback('s'.repeat(32), 'a b&c')).toBe(
       `hearth://auth/callback?state=${'s'.repeat(32)}&ticket=a+b%26c`,
     )
+  })
+
+  it('uses isolated Voice schemes and download paths when edition is voice', () => {
+    setProduct({ edition: 'voice' })
+    expect(desktopCallback('s'.repeat(32), 'tkt_1')).toBe(
+      `hearth-voice://auth/callback?state=${'s'.repeat(32)}&ticket=tkt_1`,
+    )
+    expect(macSetupLink('https://voice.example.com')).toBe(
+      'hearth-voice://setup?server=https%3A%2F%2Fvoice.example.com',
+    )
+    expect(connectLink('hdt_abc', 'https://voice.example.com')).toBe(
+      'hearth-voice-dictate://connect?token=hdt_abc&server=https%3A%2F%2Fvoice.example.com',
+    )
+    expect(macAppDownload()).toBe('/downloads/HotsauceVoice.dmg')
+    expect(macAppZip()).toBe('/downloads/HotsauceVoice.zip')
+    expect(safeReturnPath(undefined)).toBe('/meetings')
   })
 
   it('takes the ticket only from the Mac app, never from the page', async () => {

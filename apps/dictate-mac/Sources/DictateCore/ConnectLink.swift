@@ -11,10 +11,10 @@ public struct ConnectLink: Equatable, Sendable {
     /// Refuses anything but a well-formed device token and an https server (http only for
     /// localhost, for development). A code without a server is for `workspace`, the one this Mac
     /// already uses; with none, it's refused.
-    public static func parse(_ text: String, workspace: URL? = nil) -> ConnectLink? {
+    public static func parse(_ text: String, workspace: URL? = nil, scheme: String = Brand.dictateScheme) -> ConnectLink? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: trimmed),
-              components.scheme?.lowercased() == "hearth-dictate",
+              components.scheme?.lowercased() == scheme.lowercased(),
               components.host?.lowercased() == "connect"
         else { return nil }
         let items = components.queryItems ?? []

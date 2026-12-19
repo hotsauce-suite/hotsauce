@@ -74,10 +74,12 @@ public final class HistoryStore {
     public let url: URL
     public private(set) var records: [DictationRecord] = []
 
-    public static var defaultURL: URL {
+    public static func url(for edition: Brand.Edition) -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("HearthDictate", isDirectory: true).appendingPathComponent("history.json")
+        return base.appendingPathComponent(edition.supportFolderName, isDirectory: true).appendingPathComponent("history.json")
     }
+
+    public static var defaultURL: URL { url(for: Brand.edition) }
 
     /// Writes happen here, off the main thread, in order.
     private let queue = DispatchQueue(label: "dev.hotsauce.dictate.history")

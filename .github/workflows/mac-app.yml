@@ -40,9 +40,20 @@ jobs:
       - name: Test
         working-directory: apps/dictate-mac
         run: swift test
-      - name: Build, unsigned
+      - name: Build and package both editions, unsigned
         working-directory: apps/dictate-mac
-        run: swift build -c release --arch arm64 --arch x86_64
+        env:
+          BUILD_NUMBER: '1'
+        run: |
+          set -euo pipefail
+          scripts/build-app.sh
+          APP_EDITION=voice SKIP_SWIFT_BUILD=1 scripts/build-app.sh
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Hotsauce.app/Contents/Info.plist | grep -qx "dev.hotsauce.dictate"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "build/Hotsauce Voice.app/Contents/Info.plist" | grep -qx "dev.hotsauce.voice"
+          /usr/libexec/PlistBuddy -c 'Print :HotsauceEdition' "build/Hotsauce Voice.app/Contents/Info.plist" | grep -qx "voice"
+          test -s "build/Hotsauce Voice.app/Contents/Resources/AppIcon.icns"
+          test -s release/Hotsauce.dmg
+          test -s release/HotsauceVoice.dmg
 
   publish:
     if: >-
@@ -157,9 +168,16 @@ jobs:
         run: |
           set -euo pipefail
           scripts/build-app.sh
+          APP_EDITION=voice SKIP_SWIFT_BUILD=1 scripts/build-app.sh
           codesign -dvv build/Hotsauce.app 2>&1 | grep -q 'Authority=Hotsauce Release Signing' \
-            || { echo "::error::The app wasn't signed with Hotsauce Release Signing"; exit 1; }
+            || { echo "::error::Hotsauce.app wasn't signed with Hotsauce Release Signing"; exit 1; }
+          codesign -dvv "build/Hotsauce Voice.app" 2>&1 | grep -q 'Authority=Hotsauce Release Signing' \
+            || { echo "::error::Hotsauce Voice.app wasn't signed with Hotsauce Release Signing"; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/Hotsauce.app/Contents/Info.plist | grep -qx "$VERSION"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Hotsauce.app/Contents/Info.plist | grep -qx "dev.hotsauce.dictate"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "build/Hotsauce Voice.app/Contents/Info.plist" | grep -qx "$VERSION"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "build/Hotsauce Voice.app/Contents/Info.plist" | grep -qx "dev.hotsauce.voice"
+          /usr/libexec/PlistBuddy -c 'Print :HotsauceEdition' "build/Hotsauce Voice.app/Contents/Info.plist" | grep -qx "voice"
           cat release/mac-app.json
       - name: Publish
         if: steps.plan.outputs.build_it == 'true'
@@ -171,8 +189,8 @@ jobs:
         run: |
           gh release create "mac-app-$BUILD" -R "$REPO" --prerelease --target "$SHA" \
             --title "Hotsauce Mac app $VERSION ($BUILD)" \
-            --notes "The Mac app for Hotsauce $VERSION. Download it from https://hotsauce.work/download/mac." \
-            release/Hotsauce.dmg release/Hotsauce.zip release/mac-app.json
+            --notes "The Mac apps for Hotsauce $VERSION (Hotsauce and Hotsauce Voice). Download Hotsauce from https://hotsauce.work/download/mac." \
+            release/Hotsauce.dmg release/Hotsauce.zip release/HotsauceVoice.dmg release/HotsauceVoice.zip release/mac-app.json
       # hotsauce.work/download/mac learns the newest build when the site deploys.
       - name: Point hotsauce.work at the new build
         if: steps.plan.outputs.build_it == 'true'

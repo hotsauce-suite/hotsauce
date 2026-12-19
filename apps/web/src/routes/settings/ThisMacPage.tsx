@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router'
-import { product } from '../../brand/product'
+import { isVoiceEdition, product } from '../../brand/product'
 import { type MacSettingsBridge, macSettingsBridge } from '../../lib/macSettings'
 import {
   MacActionButton,
@@ -61,6 +61,7 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
   }
 
   const p = settings.permissions
+  const voice = isVoiceEdition()
 
   return (
     <div data-testid="settings-mac" data-state="ready">
@@ -70,14 +71,19 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
         <Link to="/settings/dictate" className="text-ember-strong underline">
           Dictate
         </Link>
-        ,{' '}
+        {voice ? ' and ' : ', '}
         <Link to="/settings/meetings" className="text-ember-strong underline">
           Meetings
-        </Link>{' '}
-        and{' '}
-        <Link to="/settings/screenshots" className="text-ember-strong underline">
-          Screenshots
-        </Link>{' '}
+        </Link>
+        {voice ? null : (
+          <>
+            {' '}
+            and{' '}
+            <Link to="/settings/screenshots" className="text-ember-strong underline">
+              Screenshots
+            </Link>
+          </>
+        )}{' '}
         are under Tools.
       </p>
       {failed === 'change' ? (
@@ -106,7 +112,7 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
           busy={busy}
           onChange={(v) => void change('showInMenuBar', v)}
         />
-        {settings.needsYouCount !== null ? (
+        {!voice && settings.needsYouCount !== null ? (
           <MacSwitchRow
             id="needsYouCount"
             label="Show the Needs you count"
@@ -135,14 +141,16 @@ function MacSettingsForm({ bridge }: { bridge: MacSettingsBridge }) {
           busy={busy}
           onAct={act}
         />
-        <MacPermissionRow
-          label="Location"
-          detail="For the weather where you are on Today. Rounded to about a kilometre."
-          granted={p.location}
-          action="allowLocation"
-          busy={busy}
-          onAct={act}
-        />
+        {!voice ? (
+          <MacPermissionRow
+            label="Location"
+            detail="For the weather where you are on Today. Rounded to about a kilometre."
+            granted={p.location}
+            action="allowLocation"
+            busy={busy}
+            onAct={act}
+          />
+        ) : null}
         <MacPermissionRow
           label="Notifications"
           detail="For meeting reminders and the offer to take notes on a call."

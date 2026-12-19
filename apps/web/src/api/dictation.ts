@@ -1,5 +1,6 @@
 // Client for `/api/dictation` (ARCHITECTURE §9.2): Hotsauce Dictate's devices and word lists.
 
+import { isVoiceEdition } from '../brand/product'
 import type { SoundTheme } from '../lib/dictateSounds'
 import { request } from './client'
 
@@ -165,5 +166,6 @@ export const dictationApi = {
 /** The link the Mac app opens to connect itself; also the code to paste when it isn't installed. */
 export function connectLink(token: string, server: string): string {
   const params = new URLSearchParams({ token, server })
-  return `hearth-dictate://connect?${params.toString()}`
+  const scheme = isVoiceEdition() ? 'hearth-voice-dictate' : 'hearth-dictate'
+  return `${scheme}://connect?${params.toString()}`
 }

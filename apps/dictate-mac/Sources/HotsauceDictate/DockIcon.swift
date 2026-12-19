@@ -30,6 +30,10 @@ enum DockIcon {
     }
 
     private static func apply() {
+        if Brand.isVoice {
+            NSApp.applicationIconImage = nil
+            return
+        }
         let snow = winter || look.palette.snow
         if look == .standard && !snow {
             NSApp.applicationIconImage = nil

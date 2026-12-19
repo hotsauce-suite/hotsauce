@@ -253,6 +253,10 @@ async function main(): Promise<void> {
     config.NODE_ENV === 'production'
       ? new MacAppDownloads({
           cacheDir: path.join(config.DATA_DIR, 'downloads'),
+          assets:
+            config.APP_EDITION === 'voice'
+              ? ['HotsauceVoice.dmg', 'HotsauceVoice.zip']
+              : ['Hotsauce.dmg', 'Hotsauce.zip'],
           infoMaxAgeMs: 3 * 60_000,
         })
       : null

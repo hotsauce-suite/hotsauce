@@ -22,9 +22,11 @@ public struct SuiteRouter: Sendable {
 
     /// The suite's origin, e.g. https://office.example.com.
     public let server: URL
+    public let edition: Brand.Edition
 
-    public init(server: URL) {
+    public init(server: URL, edition: Brand.Edition = Brand.edition) {
         self.server = server
+        self.edition = edition
     }
 
     /// The same origin as the server.
@@ -52,7 +54,11 @@ public struct SuiteRouter: Sendable {
     public func decide(_ url: URL, isMainFrame: Bool, userClicked: Bool, newWindow: Bool) -> Decision {
         let scheme = url.scheme?.lowercased() ?? ""
         // The app's own links come back to it, whoever opens them; it asks before connecting.
-        if scheme == "hearth-dictate" || scheme == Brand.urlScheme.lowercased() { return .handleInApp(url) }
+        if scheme == edition.dictateScheme.lowercased()
+            || scheme == edition.urlScheme.lowercased()
+            || scheme == edition.altUrlScheme.lowercased() {
+            return .handleInApp(url)
+        }
         if ["about", "blob", "data"].contains(scheme) { return newWindow ? .cancel : .allow }
         // Mail and phone links go to their apps on a click; no other scheme leaves the window
         // (file:, other apps' schemes), so no page can open things on the Mac.
@@ -90,11 +96,11 @@ public struct SuiteRouter: Sendable {
 
     /// The path a deep link opens: `hearth://meetings/x?y` → `/meetings/x?y`, and
     /// `hearth-dictate://open?path=/meetings/x`. Nil for other links (`hearth-dictate://connect`).
-    public static func deepLinkPath(_ url: URL, scheme: String = Brand.urlScheme) -> String? {
+    public static func deepLinkPath(_ url: URL, scheme: String = Brand.urlScheme, dictateScheme: String = Brand.dictateScheme) -> String? {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let linkScheme = components.scheme?.lowercased()
         else { return nil }
-        if linkScheme == "hearth-dictate" {
+        if linkScheme == dictateScheme.lowercased() {
             guard components.host?.lowercased() == "open" else { return nil }
             let path = components.queryItems?.first(where: { $0.name == "path" })?.value ?? "/"
             return path.hasPrefix("/") && !path.hasPrefix("//") ? path : nil

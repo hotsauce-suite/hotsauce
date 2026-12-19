@@ -12,6 +12,15 @@ public enum QuickActions {
         ("Ramble Tasks", "/tasks?ramble=1"),
     ]
 
+    public static let voice: [(title: String, path: String)] = [
+        ("Take notes", "/meetings/start"),
+        ("Dictate", "/dictate"),
+    ]
+
+    public static func active(for edition: Brand.Edition = Brand.edition) -> [(title: String, path: String)] {
+        edition == .voice ? voice : all
+    }
+
     /// Where Save Link goes: the save page with the copied link when the clipboard holds one (the
     /// Mac reads it itself; the page still asks before saving), else the page's Paste and save.
     public static func saveLinkPath(clipboard: String?) -> String {

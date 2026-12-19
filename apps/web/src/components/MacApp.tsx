@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { type DictationDevice, dictationApi } from '../api/dictation'
 import { primaryButton, secondaryButton } from '../apps/meetings/components/common'
-import { product } from '../brand/product'
+import { isVoiceEdition, product } from '../brand/product'
+import { desktopScheme } from '../lib/desktop'
 import {
   installedMacAppVersion,
   type MacAppLatest,
@@ -22,6 +23,14 @@ import { Icon } from './Icon'
 export const MAC_APP_DOWNLOAD = '/downloads/Hotsauce.dmg'
 /** The same app as a zip, for anyone whose browser or Mac won't open the disk image. */
 export const MAC_APP_ZIP = '/downloads/Hotsauce.zip'
+/** Edition-aware Mac app disk image download path. */
+export function macAppDownload(): string {
+  return isVoiceEdition() ? '/downloads/HotsauceVoice.dmg' : MAC_APP_DOWNLOAD
+}
+/** Edition-aware Mac app zip download path. */
+export function macAppZip(): string {
+  return isVoiceEdition() ? '/downloads/HotsauceVoice.zip' : MAC_APP_ZIP
+}
 /** How to build the Mac app, for a server that has no build to offer. */
 export const MAC_APP_SOURCE =
   'https://github.com/hotsauce-suite/hotsauce/blob/main/apps/dictate-mac/README.md'
@@ -36,7 +45,7 @@ const PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.securit
  * still checks it before saving (apps/dictate-mac SetupLink, docs/PLAN-mac-onboarding.md R4, R5).
  */
 export function macSetupLink(origin: string): string {
-  return `hearth://setup?server=${encodeURIComponent(origin)}`
+  return `${desktopScheme()}://setup?server=${encodeURIComponent(origin)}`
 }
 
 /**
@@ -45,10 +54,11 @@ export function macSetupLink(origin: string): string {
  */
 export function useMacAppBuild(enabled = true): boolean | null {
   const [hasBuild, setHasBuild] = useState<boolean | null>(null)
+  const downloadUrl = macAppDownload()
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
-    fetch(MAC_APP_DOWNLOAD, { method: 'HEAD' }).then(
+    fetch(downloadUrl, { method: 'HEAD' }).then(
       (res) => {
         if (!cancelled) setHasBuild(res.ok)
       },
@@ -59,7 +69,7 @@ export function useMacAppBuild(enabled = true): boolean | null {
     return () => {
       cancelled = true
     }
-  }, [enabled])
+  }, [enabled, downloadUrl])
   return hasBuild
 }
 
@@ -105,6 +115,9 @@ export function MacAppCard() {
   const inMacApp = hasMacNotifications()
   const hasBuild = useMacAppBuild()
   const latest = useMacAppLatest()
+  const downloadUrl = macAppDownload()
+  const zipUrl = macAppZip()
+  const voice = isVoiceEdition()
   // Someone sent here by a “Get the Mac app” link is about to install it: show them the steps.
   const sentHere = useLocation().hash === '#mac-app'
   const [selfUpdate, installSelfUpdate] = useMacUpdate()
@@ -155,7 +168,7 @@ export function MacAppCard() {
               <>
                 {' '}
                 <a
-                  href={MAC_APP_DOWNLOAD}
+                  href={downloadUrl}
                   download
                   data-testid="mac-app-download-newest"
                   className="underline decoration-ash-strong underline-offset-2 hover:text-ink"
@@ -185,12 +198,7 @@ export function MacAppCard() {
               Downloading the update…
             </span>
           ) : hasBuild ? (
-            <a
-              href={MAC_APP_DOWNLOAD}
-              download
-              data-testid="mac-app-update"
-              className={primaryButton}
-            >
+            <a href={downloadUrl} download data-testid="mac-app-update" className={primaryButton}>
               <Icon name="download" />
               Download the update
             </a>
@@ -237,17 +245,12 @@ export function MacAppCard() {
           </a>
         ) : (
           <>
-            <a
-              href={MAC_APP_DOWNLOAD}
-              download
-              data-testid="mac-app-download"
-              className={primaryButton}
-            >
+            <a href={downloadUrl} download data-testid="mac-app-download" className={primaryButton}>
               <Icon name="download" />
               Download for Mac
             </a>
             <a
-              href={MAC_APP_ZIP}
+              href={zipUrl}
               download
               data-testid="mac-app-download-zip"
               className="text-sm text-ink-soft underline decoration-ash-strong underline-offset-2 hover:text-ink"
@@ -288,9 +291,11 @@ export function MacAppCard() {
               then press Continue and Sign in with Google.
             </li>
             <li>
-              Allow what its setup window lists (microphone, Accessibility, Location and
-              Notifications); it opens at each start until all are on. Then press Connect this Mac
-              on the{' '}
+              Allow what its setup window lists (
+              {voice
+                ? 'microphone, Accessibility and Notifications'
+                : 'microphone, Accessibility, Location and Notifications'}
+              ); it opens at each start until all are on. Then press Connect this Mac on the{' '}
               <Link to="/dictate/mac" className="text-ember-strong underline">
                 Dictate page
               </Link>
