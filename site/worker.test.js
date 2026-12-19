@@ -200,10 +200,18 @@ describe('the Mac app download (docs/PLAN-mac-download.md)', () => {
     expect(newestMacTag('nonsense')).toBeNull()
   })
 
-  it('sends /download/mac to the newest build of the disk image', async () => {
+  it('sends /download/mac and /download/voice-mac to the newest build of each disk image', async () => {
     const res = await get('https://hotsauce.work/download/mac', { ...env(), fetch: github().fetch })
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe(dmg('mac-app-111'))
+    const voiceRes = await get('https://hotsauce.work/download/voice-mac', {
+      ...env(),
+      fetch: github().fetch,
+    })
+    expect(voiceRes.status).toBe(302)
+    expect(voiceRes.headers.get('location')).toBe(
+      'https://github.com/hotsauce-suite/hotsauce/releases/download/mac-app-111/HotsauceVoice.dmg',
+    )
   })
 
   it('says which version the download is, for the page to show', async () => {

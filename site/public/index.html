@@ -767,6 +767,54 @@ scripts/deploy-fly.sh acme-office</pre><button class="copy" type="button" aria-l
   </div>
 </section>
 
+<section id="voice">
+  <div class="install">
+    <div>
+      <p class="kicker">Standalone edition</p>
+      <h2>Hotsauce Voice.</h2>
+      <p class="sub" style="font-size:17px">Only want AI meeting notes and voice dictation — without the rest of the suite? Run the exact same container image with one environment variable: <code>APP_EDITION=voice</code>.</p>
+      <ul class="checks">
+        <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg><div><b>Focused Meetings + Dictate PWA</b><span>A 2-tab phone app with its own mic-badged icon, one-tap recording, Quick Dictate (Clean, Fast, Write it out), and pre-recorded audio uploads.</span></div></li>
+        <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg><div><b>Standalone Mac app</b><span><code>Hotsauce Voice.app</code> installs side-by-side with full Hotsauce for bot-free call capture, automatic call detection, global dictation, and offline Cohere transcription.</span></div></li>
+        <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg><div><b>Your server, your AI keys</b><span>About $6/mo on Fly.io, optional Google Calendar sync, and Meetings-only MCP tools for Claude or ChatGPT.</span></div></li>
+      </ul>
+      <div class="ctas" style="justify-content:flex-start">
+        <a class="btn primary" href="/download/voice-mac">Download Voice for Mac</a>
+        <a class="btn" href="/voice">Full deploy guide</a>
+      </div>
+    </div>
+    <ol class="steps">
+      <li><div><h3>Create a Fly.io app &amp; disk</h3>
+        <p>Start with a clean Fly.io app and a 5 GB encrypted volume pointing at <code>ghcr.io/hotsauce-suite/hotsauce:latest</code>.</p>
+        <div class="cmd"><pre>fly apps create hotsauce-voice
+fly volumes create hotsauce_voice_data --size 5 --region sjc -a hotsauce-voice</pre><button class="copy" type="button" aria-live="polite">Copy</button></div>
+      </div></li>
+      <li><div><h3>Set <code>APP_EDITION=voice</code> &amp; keys</h3>
+        <p>Turn the server into Hotsauce Voice with your domain, Clerk sign-in keys, and Deepgram + Anthropic keys.</p>
+        <div class="cmd"><pre>fly secrets set -a hotsauce-voice \
+  APP_EDITION=voice \
+  PRODUCT_NAME="Hotsauce Voice" \
+  PUBLIC_URL="https://voice.yourdomain.com" \
+  DATA_DIR="/data" \
+  HOST_KIND="local" \
+  AUTH_MODE="clerk" \
+  CLERK_SECRET_KEY="sk_live_..." \
+  CLERK_PUBLISHABLE_KEY="pk_live_..." \
+  ALLOWED_EMAILS="you@yourdomain.com" \
+  ADMIN_EMAILS="you@yourdomain.com" \
+  ANTHROPIC_API_KEY="sk-ant-..." \
+  DEEPGRAM_API_KEY="..."</pre><button class="copy" type="button" aria-live="polite">Copy</button></div>
+      </div></li>
+      <li><div><h3>Install on Android &amp; iPhone</h3>
+        <p>Open your URL on Android (Chrome → <b>Add to Home screen</b> → <b>Install</b>) or iPhone (Safari → <b>Share</b> → <b>Add to Home Screen</b>). Long-press the icon for <b>Record now</b> or <b>Quick dictate</b>.</p>
+      </div></li>
+      <li><div><h3>Add the Mac app &amp; AI tools</h3>
+        <p>Download <b>Hotsauce Voice for Mac</b> right from <b>Settings → Hotsauce Voice Apps</b> (or <a href="/download/voice-mac">download the Mac installer</a>), and connect Claude or ChatGPT under <b>Settings → Connections</b>. See the <a href="/voice">step-by-step Voice guide</a> for Google Calendar and audio options.</p>
+      </div></li>
+    </ol>
+  </div>
+</section>
+
 <section id="faq">
   <div class="center"><p class="kicker">The back label</p><h2>Good to know.</h2></div>
   <div class="faq">
@@ -805,7 +853,7 @@ scripts/deploy-fly.sh acme-office</pre><button class="copy" type="button" aria-l
 <footer class="foot">
   <a class="brand" href="/" aria-label="Hotsauce home"><svg aria-hidden="true"><use href="#logo"/></svg>hotsauce</a>
   <span>Free software under <a href="https://github.com/hotsauce-suite/hotsauce/blob/main/LICENSE">AGPL-3.0</a>. © 2026 Morgan Holland.</span>
-  <span><a href="/why">Why Hotsauce</a> · <a href="/help/">Help</a> · <a href="/faq">FAQ</a> · <a href="/changes">What’s new</a> · <a href="https://github.com/hotsauce-suite/hotsauce">GitHub</a> · <a href="https://github.com/hotsauce-suite/hotsauce/blob/main/docs/self-host.md">Self-host guide</a> · <a href="https://github.com/hotsauce-suite/hotsauce/blob/main/CONTRIBUTING.md">Contributing</a> · <a href="https://github.com/hotsauce-suite/hotsauce/issues">Issues</a></span>
+  <span><a href="/why">Why Hotsauce</a> · <a href="/voice">Hotsauce Voice</a> · <a href="/help/">Help</a> · <a href="/faq">FAQ</a> · <a href="/changes">What’s new</a> · <a href="https://github.com/hotsauce-suite/hotsauce">GitHub</a> · <a href="https://github.com/hotsauce-suite/hotsauce/blob/main/docs/self-host.md">Self-host guide</a> · <a href="https://github.com/hotsauce-suite/hotsauce/blob/main/CONTRIBUTING.md">Contributing</a> · <a href="https://github.com/hotsauce-suite/hotsauce/issues">Issues</a></span>
 </footer>
 </div>
 <dialog id="app-info" aria-labelledby="app-info-title" data-demo="https://demo.hotsauce.work">

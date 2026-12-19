@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hotsauce Voice · Standalone Meetings &amp; Dictation</title>
+<meta name="description" content="Deploy Hotsauce Voice on Fly.io: a focused, self-hosted Meetings and Dictate PWA plus a standalone Mac app built from the same Hotsauce container image.">
+<link rel="canonical" href="https://hotsauce.work/voice">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="Hotsauce Voice · Standalone Meetings &amp; Dictation">
+<meta property="og:description" content="Deploy Hotsauce Voice on Fly.io with APP_EDITION=voice: focused AI meeting notes, Quick Dictate PWA, and a standalone Mac app.">
+<meta property="og:url" content="https://hotsauce.work/voice">
+<meta property="og:image" content="https://hotsauce.work/og.png">
+<meta name="theme-color" content="#fff4e2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101c1b" media="(prefers-color-scheme: dark)">
+<script>try{const t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch{}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=DM+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/help/help.css">
+<script src="/help/help.js" defer></script>
+<style>
+.voice-main{max-width:820px;margin:0 auto;padding:24px 0 64px}
+.voice-hero{text-align:center;margin:0 0 40px}
+.voice-hero h1{margin:0 0 14px;font:800 clamp(38px,6vw,58px)/1.02 var(--display);letter-spacing:-.035em}
+.voice-hero .lede{margin:0 auto;max-width:40em;color:var(--muted);font-size:18px}
+.voice-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:24px 0 0}
+.voice-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 22px;border-radius:99px;font:700 15.5px var(--sans);text-decoration:none;border:2px solid var(--line);color:var(--ink);background:var(--card);box-shadow:4px 4px 0 var(--hard);transition:transform .12s,box-shadow .12s}
+.voice-btn:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--hard)}
+.voice-btn.primary{background:var(--rust);color:var(--rust-ink)}
+.voice-steps{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+.voice-card{min-width:0;background:var(--card);border:2px solid var(--line);border-radius:var(--radius);padding:26px 28px;box-shadow:6px 6px 0 var(--hard)}
+.voice-step-head{display:flex;align-items:center;gap:12px;margin:0 0 10px}
+.voice-num{width:34px;height:34px;border-radius:50%;background:var(--rust);color:var(--rust-ink);border:2px solid var(--line);display:grid;place-items:center;font:800 16px var(--display);flex:none}
+.voice-card h2{margin:0;font:800 24px/1.15 var(--display);letter-spacing:-.025em}
+.voice-card p{margin:0 0 12px;color:var(--muted)}
+.voice-card p:last-child{margin-bottom:0}
+.voice-list{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:10px;color:var(--muted)}
+.voice-list li{display:flex;gap:10px;align-items:baseline}
+.voice-list li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--rust);flex:none;transform:translateY(-2px)}
+.voice-list b{color:var(--ink)}
+.voice-cmd{display:flex;align-items:flex-start;background:var(--code);color:var(--code-ink);border-radius:12px;border:2px solid var(--line);margin:12px 0 14px;overflow:hidden}
+.voice-cmd pre{flex:1;min-width:0;margin:0;padding:14px 16px;font:13.5px/1.65 var(--mono);overflow-x:auto;white-space:pre;background:none;border:0;color:inherit}
+.voice-copy{flex:none;margin:10px 10px 0 0;font:700 12.5px var(--sans);padding:6px 12px;border-radius:99px;border:1.5px solid #ffffff4d;background:#ffffff14;color:var(--code-ink);cursor:pointer}
+.voice-copy:hover{background:#ffffff29}
+.voice-main :not(pre)>code{white-space:normal;overflow-wrap:anywhere}
+@media (max-width:640px){.voice-card{padding:20px}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/" aria-label="Hotsauce home"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="23.5" y="3" width="17" height="10" rx="3" fill="#1f4d3a" stroke="#16262d" stroke-width="2.75"/><path d="M27 13h10v7c0 3 11 6 11 16v18a7 7 0 0 1-7 7H23a7 7 0 0 1-7-7V36c0-10 11-13 11-16z" fill="#a94e26" stroke="#16262d" stroke-width="2.75" stroke-linejoin="round"/><path d="M21.5 31.5C22.7 29.1 24.7 27.3 26.8 25.9" fill="none" stroke="#fff4e2" stroke-width="2.4" stroke-linecap="round" stroke-opacity=".85"/><rect x="18.5" y="33" width="27" height="19.5" rx="4" fill="#fff4e2" stroke="#16262d" stroke-width="2.25"/><path d="M34.02 35.1C37.27 38.34 38.89 40.64 38.89 43.34A6.885 6.885 0 0 1 25.11 43.34C25.11 41.45 26.06 39.96 27.27 38.61C27.68 40.23 28.36 41.04 29.44 41.31C29.44 39.15 30.65 36.86 34.02 35.1z" fill="#a94e26"/></svg>hotsauce</a>
+  <nav class="links" aria-label="Main">
+    <a href="/why">Why</a>
+    <a href="/help/">Help</a>
+    <a href="/faq">FAQ</a>
+    <a class="m" href="https://demo.hotsauce.work">Live demo</a>
+    <a class="gh" href="https://github.com/hotsauce-suite/hotsauce"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+    <button class="mode" type="button" id="mode" aria-label="Switch to dark mode"><svg class="moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><svg class="sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></button>
+  </nav>
+</header>
+<main id="main" class="voice-main">
+<div class="voice-hero">
+  <p class="kicker">Standalone Meetings &amp; Dictation</p>
+  <h1>Deploying Hotsauce Voice on Fly.io</h1>
+  <p class="lede">Hotsauce Voice runs from the exact same container image as Hotsauce (<code>ghcr.io/hotsauce-suite/hotsauce:latest</code>), turned into a focused Meetings + Dictation app with one environment variable: <code>APP_EDITION=voice</code>.</p>
+  <div class="voice-actions">
+    <a class="voice-btn primary" href="/download/voice-mac">Download Hotsauce Voice for Mac</a>
+    <a class="voice-btn" href="https://github.com/hotsauce-suite/hotsauce/blob/main/docs/hotsauce-voice-deploy.md">View on GitHub</a>
+  </div>
+</div>
+
+<div class="voice-steps">
+  <section class="voice-card" id="create-app">
+    <div class="voice-step-head"><span class="voice-num">1</span><h2>Create a clean Fly.io app &amp; volume</h2></div>
+    <p>Provision a dedicated Fly.io app and a 5 GB encrypted volume mounted at <code>/data</code>, using a clean <code>fly.toml</code> pointing at <code>ghcr.io/hotsauce-suite/hotsauce:latest</code>.</p>
+    <div class="voice-cmd"><pre>fly apps create hotsauce-voice
+fly volumes create hotsauce_voice_data --size 5 --region sjc -a hotsauce-voice</pre><button class="voice-copy" type="button" aria-live="polite">Copy</button></div>
+  </section>
+
+  <section class="voice-card" id="secrets">
+    <div class="voice-step-head"><span class="voice-num">2</span><h2>Set secrets &amp; Voice edition config</h2></div>
+    <p>Set <code>APP_EDITION=voice</code> along with your domain, Clerk sign-in keys, allowed email addresses, and your Anthropic + Deepgram keys:</p>
+    <div class="voice-cmd"><pre>fly secrets set -a hotsauce-voice \
+  APP_EDITION=voice \
+  PRODUCT_NAME="Hotsauce Voice" \
+  PUBLIC_URL="https://voice.yourdomain.com" \
+  DATA_DIR="/data" \
+  HOST_KIND="local" \
+  AUTH_MODE="clerk" \
+  CLERK_SECRET_KEY="sk_live_..." \
+  CLERK_PUBLISHABLE_KEY="pk_live_..." \
+  ALLOWED_EMAILS="you@yourdomain.com,teammate@yourdomain.com" \
+  ADMIN_EMAILS="you@yourdomain.com,teammate@yourdomain.com" \
+  ANTHROPIC_API_KEY="sk-ant-..." \
+  DEEPGRAM_API_KEY="..."</pre><button class="voice-copy" type="button" aria-live="polite">Copy</button></div>
+    <ul class="voice-list">
+      <li><span><b>Google Calendar:</b> Enable Google sign-in with the <code>calendar.readonly</code> scope in Clerk so upcoming calls and meeting prep cards appear automatically.</span></li>
+      <li><span><b>Keep live audio by default:</b> Leave <code>KEEP_AUDIO</code> unset (off by default; the per-meeting toggle stays available, and uploaded audio files always keep their audio).</span></li>
+    </ul>
+  </section>
+
+  <section class="voice-card" id="pwa">
+    <div class="voice-step-head"><span class="voice-num">3</span><h2>Install as a PWA on Android &amp; iPhone</h2></div>
+    <ul class="voice-list">
+      <li><span><b>Android (Chrome):</b> Open <code>https://voice.yourdomain.com</code>, sign in, and tap the browser menu → <b>Add to Home screen</b> → <b>Install</b>. Long-press the <b>Hotsauce Voice</b> icon anytime for <b>Record now</b> or <b>Quick dictate</b>.</span></li>
+      <li><span><b>iPhone (Safari):</b> Open <code>https://voice.yourdomain.com</code>, sign in, and tap <b>Share</b> → <b>Add to Home Screen</b>.</span></li>
+    </ul>
+  </section>
+
+  <section class="voice-card" id="companions">
+    <div class="voice-step-head"><span class="voice-num">4</span><h2>Mac app, iPhone keyboard &amp; AI tools</h2></div>
+    <ul class="voice-list">
+      <li><span><b>Standalone Mac app (<code>Hotsauce Voice.app</code>):</b> Open <b>Settings → Hotsauce Voice Apps</b> on your deployed server (or <a href="/download/voice-mac">download the Mac installer</a>). It installs cleanly side-by-side with full <code>Hotsauce.app</code> (separate app identity, mic-badged Dock icon, isolated storage and deep links) with 1-second bot-free call detection, global dictation hotkey, and offline Cohere Transcribe 2 Nano.</span></li>
+      <li><span><b>iPhone Dictate keyboard:</b> Connect the TestFlight iOS app to <code>https://voice.yourdomain.com</code> for system-wide voice typing inside any iPhone app.</span></li>
+      <li><span><b>Claude / ChatGPT (MCP):</b> Open <b>Settings → Connections</b> in Hotsauce Voice to connect Claude or ChatGPT to your meeting notes and transcripts (Meetings-only MCP tools).</span></li>
+    </ul>
+  </section>
+</div>
+
+<div class="voice-actions" style="margin-top:36px">
+  <a class="voice-btn primary" href="/download/voice-mac">Download Voice for Mac</a>
+  <a class="voice-btn" href="/help/install">Full suite install guide</a>
+  <a class="voice-btn" href="/">Back to Hotsauce</a>
+</div>
+</main>
+<footer class="foot">
+  <span>Free software under <a href="https://github.com/hotsauce-suite/hotsauce/blob/main/LICENSE">AGPL-3.0</a>. © 2026 Morgan Holland.</span>
+  <span><a href="/">Home</a> · <a href="/why">Why Hotsauce</a> · <a href="/voice">Hotsauce Voice</a> · <a href="/help/">Help</a> · <a href="/faq">FAQ</a> · <a href="https://github.com/hotsauce-suite/hotsauce/blob/main/docs/self-host.md">Self-host guide</a> · <a href="https://github.com/hotsauce-suite/hotsauce/issues">Report a problem</a></span>
+</footer>
+</div>
+<script>
+for (const box of document.querySelectorAll('.voice-cmd')) {
+  const btn = box.querySelector('.voice-copy')
+  btn.addEventListener('click', async () => {
+    const text = box.querySelector('pre').textContent.trim()
+    try {
+      await navigator.clipboard.writeText(text)
+      btn.textContent = 'Copied'
+      setTimeout(() => { btn.textContent = 'Copy' }, 1800)
+    } catch {}
+  })
+}
+</script>
+</body>
+</html>

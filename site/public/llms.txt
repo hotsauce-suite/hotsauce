@@ -9,6 +9,7 @@ To install Hotsauce for someone, follow the install guide step by step. It cover
 - [Install guide](https://hotsauce.work/install.md): the steps an agent follows to install Hotsauce end to end
 - [install.sh](https://hotsauce.work/install.sh): installs it with Docker on a Linux server, `curl -fsSL https://hotsauce.work/install.sh | sh`
 - [Self-hosting guide](https://github.com/hotsauce-suite/hotsauce/blob/main/docs/self-host.md): every option in depth, updates and configuring by environment
+- [Hotsauce Voice](https://hotsauce.work/voice): deploy the standalone Meetings + Dictate edition (`APP_EDITION=voice`) and Mac app on Fly.io
 
 ## Use
 

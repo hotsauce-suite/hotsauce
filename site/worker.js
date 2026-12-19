@@ -80,7 +80,11 @@ export default {
       return Response.redirect(url.toString(), 301)
     }
     if (url.hostname === DEMO_HOST) return serveDemo(request, env, url)
-    if (url.pathname === '/download/mac' || url.pathname === '/download/mac.json') {
+    if (
+      url.pathname === '/download/mac' ||
+      url.pathname === '/download/voice-mac' ||
+      url.pathname === '/download/mac.json'
+    ) {
       return serveMacDownload(url, env, ctx)
     }
     // The demo only lives on its own address.
