@@ -90,6 +90,7 @@ export function meetingRoutes(deps: AppDeps) {
           z.object({
             filename: z.string().min(1).max(300),
             size: z.number().int().positive(),
+            template: z.string().min(1).optional(),
             space: z.string().min(1).optional(),
             title: z.string().max(200).optional(),
             keepAudio: z.boolean().optional(),
@@ -453,6 +454,8 @@ export function meetingRoutes(deps: AppDeps) {
           'json',
           z.object({
             keepAudio: z.boolean().optional(),
+            space: z.enum(['personal', 'team']).optional(),
+            allowMissingTranscript: z.boolean().optional(),
             /** The raw notes as last typed; they replace what the session holds. */
             notes: z.string().optional(),
             /** The title as last shown; it replaces the session's, as Rename would. */
@@ -462,7 +465,11 @@ export function meetingRoutes(deps: AppDeps) {
         async (c) => {
           const { id } = c.req.valid('param')
           sessions.get(id, c.get('principal'))
-          const saved = await sessions.stop(id, withoutUndefined(c.req.valid('json')))
+          const saved = await sessions.stop(
+            id,
+            withoutUndefined(c.req.valid('json')),
+            c.get('principal'),
+          )
           return c.json(saved)
         },
       )
@@ -861,6 +868,7 @@ export function meetingRoutes(deps: AppDeps) {
               git,
               audioStore: meetings.audioStore,
               sessions,
+              uploads: meetings.uploads,
               writablePath,
               afterCommit: (space, p, commit) => afterCommit(deps, space, p, commit),
               commentRemovals: (space, p) => commentRemovals(deps.index, space, [p]),
@@ -892,7 +900,7 @@ export function meetingRoutes(deps: AppDeps) {
           const { question, scope } = c.req.valid('json')
           const { answer, citations } = await meetings.chat.ask(c.get('principal'), {
             question,
-            scope: withoutUndefined(scope),
+            scope: { ...withoutUndefined(scope), meetingsOnly: deps.config.APP_EDITION === 'voice' },
           })
           return c.json({ answer, citations })
         },

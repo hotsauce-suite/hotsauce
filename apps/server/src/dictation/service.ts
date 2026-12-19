@@ -755,8 +755,9 @@ export class Dictation {
         return { text: answer, cleaned: true, skipped: false }
       } catch (err) {
         this.#log(
-          `dictation: write it out failed, cleaning instead: ${err instanceof Error ? err.message : String(err)}`,
+          `dictation: write it out failed: ${err instanceof Error ? err.message : String(err)}`,
         )
+        if (context.force) return { text: raw, cleaned: false, skipped: false }
       } finally {
         clearTimeout(timer)
       }

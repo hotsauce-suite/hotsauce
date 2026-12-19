@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type { AppDeps } from '../../api/env.js'
 import type { Principal } from '../../auth/index.js'
+import { assertMeetingContent } from '../../meetings/content-scope.js'
 import { MAX_PAGE_BYTES } from '../../pages/index.js'
 import { mcpVia, READ_ONLY, runTool } from '../result.js'
 
@@ -118,6 +119,7 @@ export function registerPageTools(
     },
     ({ space, path, on, anyone, expires_days }) =>
       runTool(async () => {
+        if (deps.config.APP_EDITION === 'voice') assertMeetingContent(path, true)
         const state = await shares.set(principal, space, path, on, via, {
           ...(anyone === undefined ? {} : { anyone }),
           ...(expires_days === undefined ? {} : { expiresDays: expires_days }),

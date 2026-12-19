@@ -80,6 +80,16 @@ describe('loadConfig', () => {
     })
   })
 
+  it('allows a private Voice deployment with exact addresses and no domain grant', () => {
+    const env = { NODE_ENV: 'production', CLERK_SECRET_KEY: 'sk_live', APP_EDITION: 'voice' }
+    const members = ['one@example.test', 'two@example.test']
+    const config = loadConfig({ ...env, ALLOWED_EMAILS: members.join(',') })
+    expect(config.ALLOWED_EMAIL_DOMAINS).toEqual([])
+    expect(config.ALLOWED_EMAILS).toEqual(members)
+    expect(() => loadConfig({ ...env, ALLOWED_EMAILS: 'invalid' })).toThrow(/ALLOWED_EMAIL/)
+    expect(() => loadConfig(env)).toThrow(/ALLOWED_EMAIL/)
+  })
+
   it('refuses fake meetings providers in production, and real ones without keys', () => {
     const production = {
       NODE_ENV: 'production',

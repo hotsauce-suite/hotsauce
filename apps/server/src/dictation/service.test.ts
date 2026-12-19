@@ -360,6 +360,8 @@ describe('Write it out (docs/PLAN-write-it-out.md R8)', () => {
       throw new Error('boom')
     })
     expect(await failing.service.dictate(MEMBER, voice)).toMatchObject({ text: 'Cleaned.' })
+    const retry = await failing.service.cleanText(MEMBER, { text: said, mode: 'voice', force: true })
+    expect(retry).toMatchObject({ text: said, cleaned: false })
     expect(failing.logs.some((l) => l.includes('write it out failed'))).toBe(true)
   })
 

@@ -428,16 +428,17 @@ export const ConfigSchema = z
     if (c.AUTH_MODE === 'clerk' && !c.CLERK_SECRET_KEY) {
       ctx.addIssue({ code: 'custom', message: 'CLERK_SECRET_KEY is required when AUTH_MODE=clerk' })
     }
-    // Fail closed: with no domains nobody could sign in, and an empty list must never mean "anyone".
+    // An exact member list is enough for a private deployment. Never allow an empty list.
     if (
       c.AUTH_MODE !== 'setup' &&
       c.NODE_ENV === 'production' &&
-      c.ALLOWED_EMAIL_DOMAINS.length === 0
+      c.ALLOWED_EMAIL_DOMAINS.length === 0 &&
+      !c.ALLOWED_EMAILS.some((address) => z.email().safeParse(address).success)
     ) {
       ctx.addIssue({
         code: 'custom',
         path: ['ALLOWED_EMAIL_DOMAINS'],
-        message: 'ALLOWED_EMAIL_DOMAINS is required: the email domains that may sign in',
+        message: 'Set ALLOWED_EMAIL_DOMAINS or list individual addresses in ALLOWED_EMAILS',
       })
     }
     if (c.HOST_KIND === 'forgejo' && !(c.FORGEJO_URL && c.FORGEJO_TOKEN && c.FORGEJO_ORG)) {
