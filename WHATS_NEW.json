@@ -1,6 +1,34 @@
 {
   "releases": [
     {
+      "version": "0.135.1",
+      "date": "2026-12-19",
+      "notes": [
+        {
+          "text": "Copies of password-protected PDFs keep their password. When files have different passwords or only restrict editing, you choose how to save the copy."
+        },
+        {
+          "text": "Files finds and removes embedded PDF metadata on pages and images. Combined PDFs keep your chosen order, and each password prompt starts empty."
+        },
+        {
+          "text": "Corrected text in scans keeps accents, symbols and other writing systems. Review goes to the next uncertain line without skipping one."
+        },
+        {
+          "text": "Tables keeps shared Excel formulas, precise values and times. If a formula can’t be converted from OpenDocument, the importer points to the cell."
+        },
+        {
+          "text": "Docs keeps values under the right heading after merged cells. PowerPoint exports include nested headings and code, with more slides for long lists and tables."
+        },
+        {
+          "text": "Docs checks spelling offline after installation, skips Markdown code and link addresses, and picks up word list changes without a reload."
+        },
+        {
+          "text": "Save PowerPoint decks from Docs and review uncertain lines when making a scan searchable.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.135.0",
       "date": "2026-12-19",
       "notes": [
