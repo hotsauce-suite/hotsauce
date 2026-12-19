@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.134.0",
+      "date": "2026-12-19",
+      "notes": [
+        {
+          "text": "Meetings: Upload any audio or video recording (M4A, MP3, WAV, OGG, WebM, MP4 or MOV) to create a speaker-separated, enhanced meeting note."
+        },
+        {
+          "text": "Files: Open any audio or video recording’s menu and choose Transcribe as meeting note while keeping the original file untouched in Files."
+        }
+      ]
+    },
+    {
       "version": "0.133.0",
       "date": "2026-12-18",
       "notes": [
