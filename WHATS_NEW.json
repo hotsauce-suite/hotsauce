@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.136.0",
+      "date": "2026-12-19",
+      "notes": [
+        {
+          "text": "Meetings: Live assist watches your live call transcript privately (no bot joins the call), searches your workspace and the web with Claude, and surfaces scannable drafted answers and relevant context cards in a right-hand pane (or an Assist tab on phones), with one-click Add to notes."
+        },
+        {
+          "text": "Settings → Meetings: an optional Start Live assist automatically switch (off by default)."
+        }
+      ]
+    },
+    {
       "version": "0.135.2",
       "date": "2026-12-19",
       "notes": [
