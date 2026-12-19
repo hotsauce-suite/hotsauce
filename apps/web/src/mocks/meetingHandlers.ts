@@ -278,6 +278,75 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
       return HttpResponse.json({
         keepAudio: { available: true, byDefault: false },
         upload: { available: true },
+        liveAssist: { available: true },
+      })
+    }),
+
+    http.post('/api/meetings/sessions/:id/assist/detect', async ({ request, params }) => {
+      const check = await owned(request, params.id)
+      if (check instanceof Response) return check
+      const body = (await request.json().catch(() => ({}))) as {
+        recentTranscript?: Array<{ track: 'me' | 'them'; speaker: string; text: string }>
+        coveredTopics?: string[]
+        singleMic?: boolean
+      }
+      const covered = new Set((body.coveredTopics ?? []).map((t) => t.toLowerCase()))
+      const turns = [...(body.recentTranscript ?? [])].reverse()
+      const q = turns.find((t) => (body.singleMic || t.track === 'them') && t.text.includes('?'))
+      if (q) {
+        const topic = q.text.trim().slice(0, 50)
+        if (!covered.has(topic.toLowerCase())) {
+          return HttpResponse.json({
+            trigger: true,
+            kind: 'answer',
+            topic,
+            prompt: q.text.trim(),
+            quote: q.text.trim().slice(0, 180),
+          })
+        }
+      }
+      return HttpResponse.json({ trigger: false })
+    }),
+
+    http.post('/api/meetings/sessions/:id/assist/stream', async ({ request, params }) => {
+      const check = await owned(request, params.id)
+      if (check instanceof Response) return check
+      const body = (await request.json().catch(() => ({}))) as {
+        mode?: string
+        kind?: 'answer' | 'context'
+        topic?: string
+        prompt?: string
+        quote?: string
+      }
+      const kind = body.kind ?? 'answer'
+      const topic = body.topic?.trim() || body.prompt?.trim().slice(0, 60) || 'Live context'
+      const text =
+        body.mode === 'dig_deeper'
+          ? `**More detail on ${topic}**\n\n- Confirm the owner and target ship date before wrapping up.\n- Share the summary link right after the call.`
+          : `**Quick take on ${topic}:**\n\n- Grounded in your sample workspace notes and calendar context.\n- Mention the next milestone and offer to send the doc afterward.`
+      const encoder = new TextEncoder()
+      const events = [
+        { type: 'meta', kind, topic, ...(body.quote ? { quote: body.quote } : {}) },
+        { type: 'tool', name: 'search', label: 'Searching workspace…' },
+        { type: 'text', delta: text },
+        {
+          type: 'sources',
+          sources: [
+            { label: 'Welcome.md', href: 'hearth:team/docs/Welcome.md', kind: 'workspace' },
+          ],
+        },
+        { type: 'done', costUsd: 0 },
+      ]
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const ev of events) {
+            controller.enqueue(encoder.encode(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`))
+          }
+          controller.close()
+        },
+      })
+      return new HttpResponse(stream, {
+        headers: { 'Content-Type': 'text/event-stream' },
       })
     }),
 

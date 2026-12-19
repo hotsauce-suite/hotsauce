@@ -14,52 +14,81 @@ import { type TranscriptGroup, transcriptText } from './transcriptGroups'
 /** Within this many pixels of the end counts as "at the bottom", so new lines follow. */
 const STICKY_PX = 32
 
-export type LiveView = 'notes' | 'transcript'
+export type LiveView = 'notes' | 'transcript' | 'assist'
 
 /**
  * The live meeting's Notes | Transcript switch (docs/PLAN-live-transcript.md R3), with Copy
- * and Find beside it while the transcript shows.
+ * and Find beside it while the transcript shows, plus an Assist tab on compact/phone screens.
  */
 export function ViewSwitch({
   view,
   onView,
   shortcut,
+  assistTab,
   trailing,
 }: {
   view: LiveView
   onView: (view: LiveView) => void
   /** The flip shortcut's hint, e.g. "⌥⌘T". */
   shortcut?: string
+  /** Shown on compact/phone screens as a third tab instead of the desktop side pane. */
+  assistTab?: { on: boolean; unread: number } | undefined
   trailing?: ReactNode
 }) {
-  const option = (value: LiveView, icon: 'notes' | 'transcript', label: string) => {
+  const option = (
+    value: LiveView,
+    icon: 'notes' | 'transcript' | 'sparkle',
+    label: string,
+    opts?: { hint?: string; badge?: number; activeDot?: boolean },
+  ) => {
     const on = view === value
     return (
       <button
         type="button"
         aria-pressed={on}
         data-testid={`view-${value}`}
-        title={shortcut ? `${label} (${shortcut})` : label}
+        title={opts?.hint ? `${label} (${opts.hint})` : label}
         onClick={() => onView(value)}
-        className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-sm transition-colors ${
+        className={`relative flex h-8 items-center gap-1.5 rounded-full px-3 text-sm transition-colors ${
           on ? 'bg-paper-raised text-ink shadow-sm' : 'text-ink-soft hover:text-ink'
         }`}
       >
-        <Icon name={icon} className="size-4" />
+        <Icon name={icon} className={`size-4 ${opts?.activeDot ? 'text-ember' : ''}`} />
         <span className="max-sm:sr-only">{label}</span>
+        {opts?.badge && opts.badge > 0 ? (
+          <>
+            <span
+              data-testid="view-assist-unread"
+              className="size-1.5 rounded-full bg-ember"
+              aria-hidden="true"
+            />
+            <span className="sr-only">{opts.badge} new</span>
+          </>
+        ) : null}
       </button>
     )
   }
   return (
     <div className="flex h-12 shrink-0 items-center gap-2 px-3 md:px-6">
-      {/* biome-ignore lint/a11y/useSemanticElements: a two-button toggle, not a form fieldset */}
+      {/* biome-ignore lint/a11y/useSemanticElements: a segmented view toggle, not a form fieldset */}
       <div
         role="group"
         aria-label="Show"
         className="flex items-center gap-0.5 rounded-full border border-ash/70 bg-paper-sunk/60 p-0.5"
       >
-        {option('notes', 'notes', 'Notes')}
-        {option('transcript', 'transcript', 'Transcript')}
+        {option('notes', 'notes', 'Notes', shortcut ? { hint: shortcut } : undefined)}
+        {option(
+          'transcript',
+          'transcript',
+          'Transcript',
+          shortcut ? { hint: shortcut } : undefined,
+        )}
+        {assistTab
+          ? option('assist', 'sparkle', 'Assist', {
+              badge: assistTab.unread,
+              activeDot: assistTab.on,
+            })
+          : null}
       </div>
       <div className="flex flex-1 items-center justify-end gap-1">{trailing}</div>
     </div>

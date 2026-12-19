@@ -17,7 +17,7 @@ import type { CalendarEvent, MeetingSession, TranscriptSegment } from '../../api
 import { product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
-import { MarkdownEditor } from '../../components/MarkdownEditor'
+import { type EditorBridge, MarkdownEditor } from '../../components/MarkdownEditor'
 import { IconButton } from '../../components/TopBar'
 import { shortcut } from '../../keyboard/catalog'
 import { formatSpec } from '../../keyboard/keys'
@@ -29,6 +29,7 @@ import { CaptureError, type CaptureMode, captureAudio, supportsTabCapture } from
 import { supportsMacCapture } from './audio/mac'
 import type { MeetingSocket } from './audio/socket'
 import { primaryButton, secondaryButton } from './components/common'
+import { LiveAssistPane } from './components/LiveAssistPane'
 import { LiveTranscript } from './components/LiveTranscript'
 import { MeetingTitle } from './components/MeetingTitle'
 import { RecordingIndicator } from './components/RecordingIndicator'
@@ -39,9 +40,11 @@ import {
   ViewSwitch,
 } from './components/TranscriptView'
 import { groupSegments } from './components/transcriptGroups'
+import { type LiveAssistCard, useLiveAssist } from './components/useLiveAssist'
 import { attendeeName, timeLabel } from './format'
 import { beginLive, currentLive, type LiveMeeting as Meeting, stopSession } from './live/controller'
 import { type LiveSnapshot, patchLive, useLive } from './live/liveState'
+import { getLiveAssistAutoStart } from './liveAssistPrefs'
 import { meetCallCode } from './meetEvent'
 
 /** /meetings/live/:id — the notepad while Hotsauce listens. */
@@ -205,6 +208,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   const [find, setFind] = useState<string | null>(null)
   const notepadRef = useRef<HTMLDivElement>(null)
   const transcriptRef = useRef<HTMLDivElement>(null)
+  const editorBridgeRef = useRef<EditorBridge | null>(null)
   // Focus follows the view, so typing after a switch never lands on the page's one-key shortcuts
   // or in the hidden notepad. CodeMirror keeps its cursor across the hide.
   const firstView = useRef(true)
@@ -214,7 +218,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
       return
     }
     if (view === 'notes') notepadRef.current?.querySelector<HTMLElement>('.cm-content')?.focus()
-    else transcriptRef.current?.focus()
+    else if (view === 'transcript') transcriptRef.current?.focus()
   }, [view])
   const flipView = useCallback(
     () => void setView((v) => (v === 'notes' ? 'transcript' : 'notes')),
@@ -239,18 +243,35 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   // null until the server says whether audio can be kept; then the member's choice.
   const isResuming = Boolean(meeting.session.resuming)
   const [keepAudio, setKeepAudio] = useState<boolean | null>(null)
+  const [assistAvailable, setAssistAvailable] = useState(true)
+  const [assistEnabled, setAssistEnabled] = useState(false)
+  const [assistOpen, setAssistOpen] = useState(false)
   useEffect(() => {
-    if (isResuming) return
-    let live = true
+    let active = true
     meetingsApi.settings().then(
-      ({ keepAudio }) =>
-        live && keepAudio.available && setKeepAudio(meeting.keepAudio ?? keepAudio.byDefault),
+      ({ keepAudio: ka, liveAssist }) => {
+        if (!active) return
+        if (!isResuming && ka.available) setKeepAudio(meeting.keepAudio ?? ka.byDefault)
+        const avail = liveAssist?.available ?? true
+        setAssistAvailable(avail)
+        if (avail && getLiveAssistAutoStart()) {
+          setAssistEnabled(true)
+          setAssistOpen(true)
+        }
+      },
       () => {},
     )
     return () => {
-      live = false
+      active = false
     }
   }, [meeting, isResuming])
+  // If viewport grows from compact (Assist tab) to desktop, keep Assist visible as the right pane.
+  useEffect(() => {
+    if (!shell.compact && view === 'assist') {
+      setView('notes')
+      setAssistOpen(true)
+    }
+  }, [shell.compact, view])
   const chooseKeepAudio = (keep: boolean) => {
     setKeepAudio(keep)
     meeting.setKeepAudio(keep)
@@ -284,6 +305,63 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
     [],
   )
 
+  const assistVisible = shell.compact ? view === 'assist' : assistOpen
+  const assist = useLiveAssist({
+    sessionId: meeting.session.id,
+    segments,
+    myName,
+    recording: live.state === 'recording',
+    singleMic: live.captureMode === 'mic-only',
+    enabled: assistEnabled && assistAvailable,
+    visible: assistVisible,
+  })
+
+  const openAssist = useCallback(() => {
+    if (shell.compact) setView('assist')
+    else setAssistOpen(true)
+    if (assistAvailable) setAssistEnabled(true)
+  }, [shell.compact, assistAvailable])
+
+  const toggleAssist = useCallback(() => {
+    if (shell.compact) {
+      if (view === 'assist') {
+        setView('notes')
+      } else {
+        setView('assist')
+        if (assistAvailable) setAssistEnabled(true)
+      }
+      return
+    }
+    if (assistOpen) {
+      setAssistOpen(false)
+    } else {
+      setAssistOpen(true)
+      if (assistAvailable) setAssistEnabled(true)
+    }
+  }, [shell.compact, view, assistOpen, assistAvailable])
+
+  useShortcut('recording.assist', () => void toggleAssist())
+
+  const ended = live.state === 'saved' || live.state === 'stopped'
+
+  const addCardToNotes = useCallback(
+    (card: LiveAssistCard) => {
+      if (card.addedToNotes || stopping || ended) return
+      const heading = card.topic.trim()
+      const block = heading ? `**${heading}**\n${card.text.trim()}` : card.text.trim()
+      const bridge = editorBridgeRef.current
+      if (bridge?.insertBlock) {
+        bridge.insertBlock(block)
+      } else {
+        const current = meeting.notesText.trimEnd()
+        meeting.setNotes(current ? `${current}\n\n${block}` : block)
+      }
+      assist.markAddedToNotes(card.id)
+      notify('Added to notes.')
+    },
+    [assist, meeting, notify, stopping, ended],
+  )
+
   const stop = async () => {
     setStopping(true)
     setStopError(null)
@@ -313,7 +391,6 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   const togglePause = () => void (live.state === 'paused' ? meeting.resume() : meeting.pause())
   useShortcut('recording.pause', togglePause, live.state === 'recording' || live.state === 'paused')
 
-  const ended = live.state === 'saved' || live.state === 'stopped'
   const canMuteMic =
     live.capturing && (live.captureMode === 'mac' || live.captureMode === 'meet-tab') && !ended
   const toggleMicMuted = () => {
@@ -371,6 +448,38 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           >
             <Icon name={live.micMuted ? 'micOff' : 'mic'} />
             <span className="hidden sm:inline">{live.micMuted ? 'Unmute mic' : 'Mute mic'}</span>
+          </button>
+        ) : null}
+        {!shell.compact ? (
+          <button
+            type="button"
+            data-testid="live-assist-toggle"
+            aria-label="Live assist"
+            aria-pressed={assistVisible}
+            title={`Live assist (${formatSpec(shortcut('recording.assist').keys[0] ?? '').join('')})`}
+            onClick={toggleAssist}
+            disabled={stopping || ended}
+            className={`relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm transition-colors disabled:opacity-50 ${
+              assistEnabled && assistAvailable
+                ? 'border-ember/60 bg-ember-wash text-ember-strong'
+                : 'border-ash bg-paper-raised text-ink hover:border-ember'
+            }`}
+          >
+            <Icon
+              name="sparkle"
+              className={`size-4 ${assistEnabled && assistAvailable ? 'text-ember' : ''}`}
+            />
+            <span className="hidden md:inline">Live assist</span>
+            {!assistVisible && assist.unreadCount > 0 ? (
+              <>
+                <span
+                  data-testid="live-assist-unread"
+                  className="size-2 rounded-full bg-ember"
+                  aria-hidden="true"
+                />
+                <span className="sr-only">{assist.unreadCount} new</span>
+              </>
+            ) : null}
           </button>
         ) : null}
         {live.state === 'paused' ? (
@@ -577,53 +686,105 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
         </Banner>
       ) : null}
 
-      <ViewSwitch
-        view={view}
-        onView={setView}
-        shortcut={formatSpec(shortcut('recording.transcript').keys[0] ?? '').join('')}
-        trailing={
-          view === 'transcript' ? (
-            <TranscriptTools groups={groups} query={find} onQuery={setFind} notify={notify} />
-          ) : null
-        }
-      />
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div
-          ref={notepadRef}
-          data-testid="live-notepad"
-          hidden={view !== 'notes'}
-          className="relative min-h-0 flex-1"
-        >
-          <MarkdownEditor
-            compact
-            autoFocus
-            initialText={initialNotes}
-            path="notes.md"
-            readOnly={stopping || ended}
-            extensions={notepadExtensions}
-            onChange={onChange}
-            onReady={() => {}}
-            upload={() => Promise.reject(new Error('Add images to the note after the meeting.'))}
-            findTargets={async () => []}
-            onError={notify}
-            openLink={(href) => {
-              if (isExternalHref(href) && !openExternal(href)) {
-                notify(`This link can’t be opened from ${product()}: ${href}`)
-              }
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <ViewSwitch
+            view={view}
+            onView={(next) => {
+              setView(next)
+              if (next === 'assist' && assistAvailable) setAssistEnabled(true)
             }}
+            shortcut={formatSpec(shortcut('recording.transcript').keys[0] ?? '').join('')}
+            assistTab={
+              shell.compact
+                ? { on: assistEnabled && assistAvailable, unread: assist.unreadCount }
+                : undefined
+            }
+            trailing={
+              view === 'transcript' ? (
+                <TranscriptTools groups={groups} query={find} onQuery={setFind} notify={notify} />
+              ) : null
+            }
           />
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div
+              ref={notepadRef}
+              data-testid="live-notepad"
+              hidden={view !== 'notes'}
+              className="relative min-h-0 flex-1"
+            >
+              <MarkdownEditor
+                compact
+                autoFocus
+                initialText={initialNotes}
+                path="notes.md"
+                readOnly={stopping || ended}
+                extensions={notepadExtensions}
+                onChange={onChange}
+                onReady={(bridge) => {
+                  editorBridgeRef.current = bridge
+                }}
+                upload={() =>
+                  Promise.reject(new Error('Add images to the note after the meeting.'))
+                }
+                findTargets={async () => []}
+                onError={notify}
+                openLink={(href) => {
+                  if (isExternalHref(href) && !openExternal(href)) {
+                    notify(`This link can’t be opened from ${product()}: ${href}`)
+                  }
+                }}
+              />
+            </div>
+            {view === 'transcript' ? (
+              <TranscriptView ref={transcriptRef} groups={groups} query={find ?? ''} />
+            ) : view === 'assist' && shell.compact ? (
+              <LiveAssistPane
+                enabled={assistEnabled}
+                available={assistAvailable}
+                recording={live.state === 'recording'}
+                cards={assist.cards}
+                busy={assist.busy}
+                error={assist.error}
+                compact
+                onEnable={openAssist}
+                onDisable={() => setAssistEnabled(false)}
+                onAnswerLast={assist.answerLastQuestion}
+                onAsk={assist.askCustom}
+                onDigDeeper={assist.digDeeper}
+                onAddToNotes={addCardToNotes}
+                onDismiss={assist.dismiss}
+              />
+            ) : (
+              <LiveTranscript
+                segments={segments}
+                expanded={false}
+                switchesView
+                myName={myName}
+                onToggle={() => setView('transcript')}
+              />
+            )}
+          </div>
         </div>
-        {view === 'transcript' ? (
-          <TranscriptView ref={transcriptRef} groups={groups} query={find ?? ''} />
-        ) : (
-          <LiveTranscript
-            segments={segments}
-            expanded={false}
-            switchesView
-            myName={myName}
-            onToggle={() => setView('transcript')}
+        {!shell.compact && assistOpen ? (
+          <LiveAssistPane
+            enabled={assistEnabled}
+            available={assistAvailable}
+            recording={live.state === 'recording'}
+            cards={assist.cards}
+            busy={assist.busy}
+            error={assist.error}
+            compact={false}
+            onEnable={openAssist}
+            onDisable={() => setAssistEnabled(false)}
+            onClose={() => setAssistOpen(false)}
+            onAnswerLast={assist.answerLastQuestion}
+            onAsk={assist.askCustom}
+            onDigDeeper={assist.digDeeper}
+            onAddToNotes={addCardToNotes}
+            onDismiss={assist.dismiss}
           />
-        )}
+        ) : null}
       </div>
     </>
   )

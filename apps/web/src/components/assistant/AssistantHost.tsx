@@ -28,9 +28,11 @@ export function AssistantHost({ page, compact }: { page: PageContext | null; com
   const onMeetingStart = pathname === '/meetings/start' || pathname === '/meetings/start/'
   // On a phone, Meetings home and a meeting note have an ask bar and recipe chips at their foot:
   // sit above them.
+  const onLiveMeeting = pathname.startsWith('/meetings/live/')
   const overAskBar =
     pathname === '/meetings' ||
     pathname === '/meetings/' ||
+    onLiveMeeting ||
     (pathname.startsWith('/meetings/') && (page?.path.startsWith('meetings/') ?? false))
   if (open && !loaded) setLoaded(true)
 
@@ -86,7 +88,7 @@ export function AssistantHost({ page, compact }: { page: PageContext | null; com
           aria-keyshortcuts={ariaKeys('mod+j')}
           {...needsConnection(online, `Ask the assistant (${formatSpec('mod+j').join('')})`)}
           onClick={() => openAssistant()}
-          className={`fixed right-4 z-30 flex size-11 items-center justify-center rounded-full border border-ash bg-paper-raised text-ink shadow-float hover:bg-paper-sunk disabled:opacity-50 ${compact ? (onBoard ? 'bottom-[calc(9rem+env(safe-area-inset-bottom))]' : onMeetingStart ? 'bottom-[calc(8.75rem+env(safe-area-inset-bottom))]' : overAskBar ? 'bottom-[calc(12rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]') : onBoard ? 'bottom-20' : 'bottom-4'}`}
+          className={`fixed right-4 z-30 flex size-11 items-center justify-center rounded-full border border-ash bg-paper-raised text-ink shadow-float hover:bg-paper-sunk disabled:opacity-50 ${compact ? (onBoard ? 'bottom-[calc(9rem+env(safe-area-inset-bottom))]' : onMeetingStart ? 'bottom-[calc(8.75rem+env(safe-area-inset-bottom))]' : overAskBar ? 'bottom-[calc(12rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]') : onLiveMeeting ? 'bottom-28' : onBoard ? 'bottom-20' : 'bottom-4'}`}
         >
           <Icon name="sparkle" className="size-5" />
         </button>

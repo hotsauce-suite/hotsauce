@@ -1,0 +1,334 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type Anthropic from '@anthropic-ai/sdk'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createApp } from '../../app.js'
+import { openToolbox } from '../../assistant/toolbox.js'
+import { DEV_USER_HEADER } from '../../auth/index.js'
+import { loadConfig } from '../../config.js'
+import { createServices } from '../../services.js'
+import {
+  buildMeetingContext,
+  detectLiveAssistOpportunity,
+  extractSources,
+  fakeDetectOpportunity,
+  type LiveAssistStreamEvent,
+  streamLiveAssist,
+} from './index.js'
+
+const dirs: string[] = []
+const cleanups: Array<() => Promise<void> | void> = []
+
+function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'hotsauce-live-assist-'))
+  dirs.push(dir)
+  return dir
+}
+
+afterEach(async () => {
+  while (cleanups.length) await cleanups.pop()?.()
+  while (dirs.length) {
+    const dir = dirs.pop()
+    if (dir) rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+const ALICE = {
+  userId: 'dev:alice@example.test',
+  email: 'alice@example.test',
+  name: 'Alice',
+  handle: 'alice',
+  isAdmin: false,
+}
+
+async function makeTestEnv(overrides: Record<string, string> = {}) {
+  const dir = tempDir()
+  const config = loadConfig({
+    NODE_ENV: 'test',
+    DATA_DIR: dir,
+    HOST_KIND: 'local',
+    AUTH_MODE: 'dev',
+    ALLOWED_EMAIL_DOMAINS: 'example.test',
+    LLM_PROVIDER: 'fake',
+    ASR_PROVIDER: 'fake',
+    ...overrides,
+  })
+  const deps = createServices(config)
+  await deps.spaces.ensureTeamSpace()
+  cleanups.push(async () => {
+    await deps.meetings.sessions.close()
+    deps.index.close()
+    deps.assistant.store.close()
+  })
+  const app = createApp(deps)
+  return { config, deps, app }
+}
+
+const ALICE_HEADERS = {
+  [DEV_USER_HEADER]: 'alice@example.test',
+  'content-type': 'application/json',
+}
+const BOB_HEADERS = { [DEV_USER_HEADER]: 'bob@example.test', 'content-type': 'application/json' }
+
+describe('Live assist server engine', () => {
+  it('R1: openToolbox({ readOnly: true }) exposes and allows only read-only MCP tools', async () => {
+    const { deps } = await makeTestEnv()
+    const readOnlyBox = await openToolbox(deps, ALICE, { readOnly: true })
+    try {
+      const names = readOnlyBox.tools.map((t) => t.name)
+      expect(names).toContain('search')
+      expect(names).toContain('read_file')
+      for (const name of names) {
+        expect(readOnlyBox.kind(name)).toBe('read')
+      }
+      // Write tools are absent and refused if called directly.
+      expect(names).not.toContain('write_file')
+      expect(names).not.toContain('delete_file')
+      const refused = await readOnlyBox.call('write_file', {
+        space: 'alice',
+        path: 'docs/nope.md',
+        content: 'blocked',
+      })
+      expect(refused.isError).toBe(true)
+    } finally {
+      await readOnlyBox.close()
+    }
+  })
+
+  it('R2: buildMeetingContext includes title, attendees, calendar prep, and live notes without LLM calls', async () => {
+    const { deps } = await makeTestEnv()
+    const ctx = await buildMeetingContext(
+      { calendar: deps.meetings.calendar, people: deps.people },
+      ALICE,
+      {
+        id: '01JTEST',
+        owner: ALICE.email,
+        ownerName: ALICE.name,
+        space: 'alice',
+        title: 'Acme renewal sync',
+        template: 'general',
+        templateHeadings: [],
+        calendarEventId: 'fake-acme-sync',
+        startedAt: new Date().toISOString(),
+        tz: 'America/Los_Angeles',
+        state: 'recording',
+        rawNotes: 'Confirm Q2 rollout date and annual pricing.',
+        attendees: ['Dana <dana@acme.test>'],
+        companies: ['acme.test'],
+      },
+    )
+    expect(ctx).toContain('Meeting title: Acme renewal sync')
+    expect(ctx).toContain('Dana <dana@acme.test>')
+    expect(ctx).toContain('Confirm Q2 rollout date')
+  })
+
+  it('R3: fakeDetectOpportunity enforces speaker rules and skips covered topics', () => {
+    // Dual-track: "me" asking a question does NOT trigger a drafted answer.
+    const ownQuestion = fakeDetectOpportunity({
+      recentTranscript: [{ track: 'me', speaker: "Alice's mic", text: 'What is our Q3 budget?' }],
+      coveredTopics: [],
+      singleMic: false,
+    })
+    expect(ownQuestion.kind).not.toBe('answer')
+
+    // Dual-track: "them" asking a question DOES trigger a drafted answer.
+    const otherQuestion = fakeDetectOpportunity({
+      recentTranscript: [
+        { track: 'them', speaker: 'Speaker 1', text: 'When does the Acme contract renew?' },
+      ],
+      coveredTopics: [],
+      singleMic: false,
+    })
+    expect(otherQuestion.trigger).toBe(true)
+    expect(otherQuestion.kind).toBe('answer')
+
+    // Deduplication skips already-covered topics.
+    const repeated = fakeDetectOpportunity({
+      recentTranscript: [
+        { track: 'them', speaker: 'Speaker 1', text: 'When does the Acme contract renew?' },
+      ],
+      coveredTopics: [otherQuestion.topic ?? ''],
+      singleMic: false,
+    })
+    expect(repeated.trigger).toBe(false)
+
+    // Single-mic recording watches any speaker for questions.
+    const singleMicQuestion = fakeDetectOpportunity({
+      recentTranscript: [
+        { track: 'me', speaker: "Alice's mic", text: 'Can we ship the mobile update by Friday?' },
+      ],
+      coveredTopics: [],
+      singleMic: true,
+    })
+    expect(singleMicQuestion.trigger).toBe(true)
+    expect(singleMicQuestion.kind).toBe('answer')
+  })
+
+  it('R3: detectLiveAssistOpportunity charges Haiku usage to AssistantStore', async () => {
+    const addUsage = vi.fn()
+    const fakeClient = {
+      messages: {
+        create: vi.fn().mockResolvedValue({
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                trigger: true,
+                kind: 'answer',
+                topic: 'Pricing tiers',
+                prompt: 'What are our enterprise pricing tiers?',
+                quote: 'Can you remind us of your enterprise pricing?',
+              }),
+            },
+          ],
+          usage: { input_tokens: 400, output_tokens: 60 },
+        }),
+      },
+    } as unknown as Pick<Anthropic, 'messages'>
+
+    const result = await detectLiveAssistOpportunity(
+      {
+        provider: 'anthropic',
+        model: 'claude-haiku-5-5',
+        store: { addUsage },
+        client: fakeClient,
+      },
+      ALICE,
+      'Meeting title: Pricing review',
+      {
+        recentTranscript: [
+          {
+            track: 'them',
+            speaker: 'Speaker 1',
+            text: 'Can you remind us of your enterprise pricing?',
+          },
+        ],
+        coveredTopics: [],
+        singleMic: false,
+      },
+    )
+    expect(result.trigger).toBe(true)
+    expect(result.kind).toBe('answer')
+    expect(result.topic).toBe('Pricing tiers')
+    expect(addUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it('R4: extractSources deduplicates workspace and web links cleanly', () => {
+    const sources = extractSources(
+      'See [Launch Plan](<hearth:team/docs/Launch Plan.md>) and [Docs](https://example.com/pricing).',
+      [{ label: 'Pricing', href: 'https://example.com/pricing', kind: 'web' }],
+    )
+    expect(sources).toEqual([
+      { label: 'Pricing', href: 'https://example.com/pricing', kind: 'web' },
+      { label: 'Launch Plan', href: 'hearth:team/docs/Launch Plan.md', kind: 'workspace' },
+    ])
+  })
+
+  it('R4: streamLiveAssist runs in fake mode and emits meta, text, and done events', async () => {
+    const { deps } = await makeTestEnv()
+    const events: LiveAssistStreamEvent[] = []
+    await streamLiveAssist(
+      {
+        provider: 'fake',
+        model: 'claude-sonnet-5-5',
+        toolboxDeps: deps,
+        store: deps.assistant.store,
+      },
+      ALICE,
+      'Meeting title: Product sync',
+      {
+        mode: 'answer_last',
+        recentTranscript: [
+          { track: 'them', speaker: 'Speaker 1', text: 'When is the next milestone?' },
+        ],
+      },
+      (e) => events.push(e),
+    )
+    expect(events[0]?.type).toBe('meta')
+    expect(events.some((e) => e.type === 'text')).toBe(true)
+    expect(events[events.length - 1]?.type).toBe('done')
+  })
+
+  it('R5: HTTP endpoints enforce ownership, AI configuration, and stream SSE', async () => {
+    const { app } = await makeTestEnv()
+    expect((await app.request('/api/me', { headers: ALICE_HEADERS })).status).toBe(200)
+
+    const settingsRes = await app.request('/api/meetings/settings', { headers: ALICE_HEADERS })
+    expect(settingsRes.status).toBe(200)
+    const settings = (await settingsRes.json()) as { liveAssist?: { available: boolean } }
+    expect(settings.liveAssist?.available).toBe(true)
+
+    const createRes = await app.request('/api/meetings/sessions', {
+      method: 'POST',
+      headers: ALICE_HEADERS,
+      body: JSON.stringify({ title: 'Live assist test' }),
+    })
+    expect(createRes.status).toBe(200)
+    const created = (await createRes.json()) as { id: string }
+
+    // Another member cannot access Alice's session.
+    const forbidden = await app.request(`/api/meetings/sessions/${created.id}/assist/detect`, {
+      method: 'POST',
+      headers: BOB_HEADERS,
+      body: JSON.stringify({
+        recentTranscript: [{ track: 'them', speaker: 'Speaker 1', text: 'What is the plan?' }],
+      }),
+    })
+    expect(forbidden.status).toBe(403)
+
+    // Owner can detect opportunities.
+    const detectRes = await app.request(`/api/meetings/sessions/${created.id}/assist/detect`, {
+      method: 'POST',
+      headers: ALICE_HEADERS,
+      body: JSON.stringify({
+        recentTranscript: [
+          { track: 'them', speaker: 'Speaker 1', text: 'What is our Q2 launch timeline?' },
+        ],
+        coveredTopics: [],
+        singleMic: false,
+      }),
+    })
+    expect(detectRes.status).toBe(200)
+    const detected = (await detectRes.json()) as { trigger: boolean; kind?: string }
+    expect(detected.trigger).toBe(true)
+    expect(detected.kind).toBe('answer')
+
+    // Owner can stream an answer over SSE.
+    const streamRes = await app.request(`/api/meetings/sessions/${created.id}/assist/stream`, {
+      method: 'POST',
+      headers: ALICE_HEADERS,
+      body: JSON.stringify({
+        mode: 'custom',
+        prompt: 'What should I say about the Q2 launch?',
+        recentTranscript: [],
+      }),
+    })
+    expect(streamRes.status).toBe(200)
+    expect(streamRes.headers.get('content-type')).toContain('text/event-stream')
+    const sseText = await streamRes.text()
+    expect(sseText).toContain('event: meta')
+    expect(sseText).toContain('event: text')
+    expect(sseText).toContain('event: done')
+  })
+
+  it('R5: refuses Live assist with 503 when LLM_PROVIDER is none', async () => {
+    const { app } = await makeTestEnv({ LLM_PROVIDER: 'none' })
+    expect((await app.request('/api/me', { headers: ALICE_HEADERS })).status).toBe(200)
+    const createRes = await app.request('/api/meetings/sessions', {
+      method: 'POST',
+      headers: ALICE_HEADERS,
+      body: JSON.stringify({ title: 'No AI test' }),
+    })
+    const created = (await createRes.json()) as { id: string }
+
+    const res = await app.request(`/api/meetings/sessions/${created.id}/assist/detect`, {
+      method: 'POST',
+      headers: ALICE_HEADERS,
+      body: JSON.stringify({
+        recentTranscript: [{ track: 'them', speaker: 'Speaker 1', text: 'Any update?' }],
+      }),
+    })
+    expect(res.status).toBe(503)
+  })
+})

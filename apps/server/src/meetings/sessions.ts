@@ -461,6 +461,16 @@ export class MeetingSessions {
     return toSession(this.#owned(id, principal))
   }
 
+  /** Session metadata (attendees, companies, calendar link) for its owner only. */
+  meta(id: string, principal: Principal): SessionMeta {
+    const live = this.#owned(id, principal)
+    return {
+      ...live.meta,
+      attendees: [...live.meta.attendees],
+      companies: [...live.meta.companies],
+    }
+  }
+
   /** The principal's sessions that aren't saved yet, newest first, so Home can offer them. */
   list(principal: Principal): MeetingSession[] {
     const owner = principal.email.toLowerCase()

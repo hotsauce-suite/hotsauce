@@ -211,6 +211,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: "1. While a meeting records, press **Transcript** under the meeting's title, or press {key:recording.transcript}. The whole transcript so far shows in place of your notes, grouped by who spoke, with the time each person started.\n2. Your own lines are labelled with your name's mic; the call's side is Speaker 1, Speaker 2 when voices are told apart, or Call audio.\n3. The search button finds words in it; the copy button copies it all.\n4. Press **Notes** to go back to typing. On the Notes view, the latest line said sits at the bottom; click it to open the transcript.\n5. In the Mac app, View → Show Transcript does the same.",
       },
       {
+        heading: 'Use Live assist during a call',
+        body: '1. While a meeting records, press **Live assist** at the top of the page, or press {key:recording.assist}. On a computer it opens a right-hand pane beside your notes or transcript; on a phone it opens the **Assist** tab.\n2. Live assist stays private to you and watches the live transcript, searching your workspace and the live web to surface drafted answers and relevant context cards (newest on top).\n3. Press **Answer last question** or type into the box at the foot of the pane to ask anything on demand.\n4. Press **Add to notes** on any card to drop it into your meeting notes, or **Dig deeper** for more detail. Cards disappear when the call ends unless you add them to your notes.\n5. To turn it on automatically for every call, open Settings → Meetings → **Live assist** and tick **Start Live assist automatically**.',
+      },
+      {
         heading: 'Rename a meeting note',
         body: 'Open the note and change its title at the top. The name in the list follows.',
       },
@@ -1250,6 +1254,10 @@ export const GUIDE_KEYS: Record<string, { mac: string; other: string }> = {
   'recording.transcript': {
     mac: '⌥⌘T',
     other: 'Ctrl+Alt+T',
+  },
+  'recording.assist': {
+    mac: '⌥⌘A',
+    other: 'Ctrl+Alt+A',
   },
   'tasks.indent': {
     mac: 'Tab',

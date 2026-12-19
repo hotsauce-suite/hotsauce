@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { calendarApi } from '../../api/calendar'
 import { HotsauceApiError } from '../../api/client'
 import type { CalendarChoice } from '../../api/types'
+import { getLiveAssistAutoStart, setLiveAssistAutoStart } from '../../apps/meetings/liveAssistPrefs'
 import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { settingsCardClass, settingsRowPad } from '../../components/SettingsCard'
@@ -19,8 +20,8 @@ import {
 } from './macSettingsUi'
 
 /**
- * `/settings/meetings`: Google calendars, Chrome extension, and Mac app meeting reminders / call
- * detection.
+ * `/settings/meetings`: Google calendars, Live assist, Chrome extension, and Mac app meeting
+ * reminders / call detection.
  */
 export default function MeetingsSettingsPage({
   bridge = macSettingsBridge(),
@@ -34,6 +35,7 @@ export default function MeetingsSettingsPage({
   return (
     <div data-testid="settings-meetings">
       <CalendarPicker />
+      <LiveAssistSettings />
       {bridge ? (
         <MacMeetingsSettings bridge={bridge} />
       ) : (
@@ -71,6 +73,49 @@ export default function MeetingsSettingsPage({
         </div>
       </section>
     </div>
+  )
+}
+
+function LiveAssistSettings() {
+  const [autoStart, setAutoStart] = useState(() => getLiveAssistAutoStart())
+
+  const toggle = (next: boolean) => {
+    setAutoStart(next)
+    setLiveAssistAutoStart(next)
+  }
+
+  return (
+    <section
+      id="meetings-live-assist"
+      aria-labelledby="meetings-live-assist-title"
+      className="mt-12 scroll-mt-6"
+    >
+      <h2 id="meetings-live-assist-title" className={settingsSectionTitle}>
+        Live assist
+      </h2>
+      <p className="mt-2 text-ink-soft">
+        Private real-time help while a meeting records — searches your workspace and the web to
+        surface relevant context and drafted answers.
+      </p>
+      <div className={`mt-4 ${settingsCardClass}`}>
+        <label className={`flex cursor-pointer items-start gap-4 ${settingsRowPad}`}>
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium text-ink">Start Live assist automatically</span>
+            <span className="mt-0.5 block text-sm text-ink-soft">
+              Off by default so you only turn it on for calls where you want it. Counts toward your
+              workspace’s monthly AI allowance.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            data-testid="settings-live-assist-autostart"
+            checked={autoStart}
+            onChange={(e) => toggle(e.target.checked)}
+            className="mt-1 size-4 accent-ember"
+          />
+        </label>
+      </div>
+    </section>
   )
 }
 
