@@ -1,6 +1,23 @@
 {
   "releases": [
     {
+      "version": "0.135.0",
+      "date": "2026-12-19",
+      "notes": [
+        {
+          "text": "Newer AirPods (Pro 2 and later, AirPods 4, Max 2) start dictating at once. The app keeps them in Apple's high-quality stereo call mode between dictations, so music keeps its volume and stereo sound. They go back to normal music mode after 10 quiet minutes, when the Mac sleeps, and when the app quits.",
+          "area": "Mac app"
+        },
+        {
+          "text": "With older AirPods and other Bluetooth headsets, Dictate records with the Mac's own mic so it starts at once. Pick the headset in Settings → This Mac to dictate through it anyway.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Dictate buttons in the browser use the Mac's own mic whenever the default mic is a Bluetooth headset."
+        }
+      ]
+    },
+    {
       "version": "0.134.0",
       "date": "2026-12-19",
       "notes": [
