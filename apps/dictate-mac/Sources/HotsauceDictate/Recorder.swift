@@ -64,6 +64,8 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
 
     /// Owned exclusively by `control` queue.
     private var controlSession: AVCaptureSession?
+    /// `HeadsetReady.prepare` ran for the current session (control queue only).
+    private var headsetPrepared = false
     private var controlObservers: [NSObjectProtocol] = []
     /// The webcam's camera, running only to wake its microphone; no picture is kept. Owned by `control`.
     private var wakeSession: AVCaptureSession?
@@ -210,6 +212,15 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         // Stop any leftover session first so two sessions never overlap.
         teardownControlSession()
         guard isGenerationActive(gen) else { return }
+
+        // Newer AirPods: switch to stereo call mode (or find it already held ready) before
+        // AVCaptureSession opens the mic, which would otherwise pick the slow, muffled call mode.
+        // Ended by teardownControlSession, which stop() always queues, whichever way this returns.
+        if info.transport == .bluetooth {
+            HeadsetReady.shared.prepare(inputUID: info.uid)
+            headsetPrepared = true
+            guard isGenerationActive(gen) else { return }
+        }
 
         // Is this mic a webcam's? Looked up first (a quick list), so the silence check has it.
         if let camera = WebcamMic.camera(forMic: info.name, transport: info.transport, cameras: Self.externalCameras()) {
@@ -428,6 +439,12 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         }
         controlObservers.forEach(NotificationCenter.default.removeObserver)
         controlObservers = []
+        defer {
+            if headsetPrepared {
+                headsetPrepared = false
+                HeadsetReady.shared.dictationEnded()
+            }
+        }
         guard let session = controlSession else { return }
         controlSession = nil
         session.stopRunning()

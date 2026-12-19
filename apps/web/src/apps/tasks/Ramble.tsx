@@ -4,6 +4,7 @@ import { type TaskPerson, type TaskView, tasksApi } from '../../api/tasks'
 import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { useLeaveGuard } from '../../hooks/useLeaveGuard'
+import { openDictationMic } from '../../lib/dictationMic'
 import { formatClock } from '../meetings/format'
 import { chipsFor, lineFor } from './logic'
 import {
@@ -84,7 +85,7 @@ export function Ramble(props: RambleProps) {
     const chunks: Blob[] = []
     const start = async () => {
       try {
-        const media = await navigator.mediaDevices.getUserMedia({ audio: true })
+        const media = await openDictationMic()
         if (cancelled) {
           for (const t of media.getTracks()) t.stop()
           return

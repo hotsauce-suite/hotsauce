@@ -199,6 +199,27 @@
   process itself was slow (on Dec 16: shared-cpu-1x throttled by Search by meaning indexing),
   not Deepgram.
 
+## AirPods delay: stereo call mode for new AirPods, the Mac's mic for the rest (Dec 18)
+- Removing the warm mic (#383) brought back the Bluetooth call-mode switch on every press. The
+  old warm mic kept AirPods in *mono* call mode (muffled music), which is why it was retired.
+- Newer AirPods (Pro 2+, AirPods 4, Max 2) on macOS 15+ have a 48 kHz stereo call mode that
+  Apple's driver exposes through undocumented properties (`shsp`, `shal`, `btfo`, `avcp`).
+  Superwhisper 3.5–3.8 and the MIT app Airband use it: write `btfo`=1 *before* anything opens the
+  mic (opening first lands in mono SCO and the driver then ignores `btfo`), wait for `avcp`='tsco',
+  then hold the link with an IOProc whose stream usage is all zeros (no audio, no orange dot).
+  Back to music: stop the IOProc, wait for the input to stop running (the driver ignores `btfo`=0
+  while input IO runs), then `btfo`=0. Music playing when you switch gives 24 kHz instead of 48.
+- Measured on a real Mac: the AirPods mic cost 0.4–0.5 s to first sound per press (once 1.4 s),
+  the built-in mic 0.07 s. Users feel it as "seconds" because the first words are lost too.
+- "It suddenly got fast" was another app (Claude's voice input) making macOS drop the AirPods as
+  the default mic. Check `log show` for coreaudiod and the persisted timings before guessing.
+- Older headsets: dictate with the Mac's own mic (or a USB webcam with the lid closed). Opening a
+  different mic never switches the headset. Browsers can't do stereo call mode, so the web always
+  does this.
+- In a browser, transport isn't exposed. Chrome's labels carry "(Bluetooth)" and "(Built-in)";
+  WebKit's (Safari, the Mac app) don't, so also match names (AirPods, Beats, Bose…). Labels are
+  empty until mic permission is granted, so the first-ever press uses the default.
+
 ## A webcam whose mic sleeps (Dec 18 2026, docs/PLAN-webcam-mic-wake.md)
 
 - Insta360 Link webcams sleep in privacy mode (lens down) a few seconds after no app uses them,

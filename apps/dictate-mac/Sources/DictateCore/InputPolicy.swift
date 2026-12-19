@@ -43,7 +43,8 @@ public enum InputPolicy {
         preferredUID: String?,
         available: [AudioDeviceInfo],
         defaultUID: String?,
-        lidClosed: Bool
+        lidClosed: Bool,
+        stereoReadyUIDs: Set<String> = []
     ) -> InputResolution {
         if let preferredUID, !preferredUID.isEmpty {
             if let picked = available.first(where: { $0.uid == preferredUID }) {
@@ -57,13 +58,32 @@ public enum InputPolicy {
             }
             return .unavailable(message: pinnedUnavailableMessage)
         }
-        // Intentional "Mac's default": honor the system default input (even if Bluetooth).
+        // "Mac's default". When that default is a Bluetooth headset, opening its mic switches it
+        // into call mode, which stalls every start by 1 to 3 seconds and makes music sound
+        // muffled. Newer AirPods that can do stereo call mode (`stereoReadyUIDs`) are kept ready
+        // by StereoCallMode and used as they are. For any other headset, dictate with a mic that
+        // opens at once (the Mac's own with the lid open, else a USB mic such as a webcam) and
+        // leave the headset as speakers. With no other mic, the headset is used. Picking the
+        // headset in Settings still uses it (above).
         if let defaultUID, let def = available.first(where: { $0.uid == defaultUID }) {
+            if def.transport == .bluetooth, !stereoReadyUIDs.contains(def.uid),
+               let instant = instantMic(in: available, lidClosed: lidClosed) {
+                return .selected(instant)
+            }
             return .selected(def)
         }
-        if let first = available.first {
+        if let first = instantMic(in: available, lidClosed: lidClosed) ?? available.first {
             return .selected(first)
         }
         return .unavailable(message: noMicrophoneMessage)
+    }
+
+    /// A mic that starts at once, with no Bluetooth mode switch: the Mac's built-in mic while the
+    /// lid is open (closed, it hears little), then a USB mic. Nil when there's neither.
+    static func instantMic(in available: [AudioDeviceInfo], lidClosed: Bool) -> AudioDeviceInfo? {
+        if !lidClosed, let builtIn = available.first(where: { $0.transport == .builtIn }) {
+            return builtIn
+        }
+        return available.first(where: { $0.transport == .usb })
     }
 }
