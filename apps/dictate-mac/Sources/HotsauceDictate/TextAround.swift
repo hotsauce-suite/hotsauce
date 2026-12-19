@@ -16,9 +16,11 @@ enum TextAround {
         var incomplete: Bool
         var hasSelection: Bool { incomplete || rawSelection != nil }
 
-        func stillSelected(in current: Around?) -> Bool {
+        /// Verify the field and untouched text around the original selection or insertion point.
+        func sameTarget(in current: Around?) -> Bool {
             guard let current, !incomplete, isEditable, current.isEditable, !current.incomplete,
-                  before == current.before, after == current.after else { return false }
+                  before.utf16.elementsEqual(current.before.utf16),
+                  after.utf16.elementsEqual(current.after.utf16) else { return false }
             return SelectedText.unchanged(
                 sameField: CFEqual(element, current.element), original: rawSelection, range: range,
                 current: current.rawSelection, currentRange: current.range
@@ -28,6 +30,8 @@ enum TextAround {
         func containsInsertion(_ text: String, in current: Around?) -> Bool {
             guard let current, let range, let caret = current.range,
                   current.isEditable, !current.hasSelection, caret.length == 0,
+                  after.utf16.elementsEqual(current.after.utf16),
+                  range.location <= Int.max - text.utf16.count,
                   caret.location == range.location + text.utf16.count,
                   CFEqual(element, current.element) else { return false }
             let expected = (before + text) as NSString

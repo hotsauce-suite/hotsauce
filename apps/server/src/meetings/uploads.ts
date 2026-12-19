@@ -36,6 +36,8 @@ export const SUPPORTED_MEDIA_EXTENSIONS = [
   '.mp3',
   '.wav',
   '.ogg',
+  '.flac',
+  '.aac',
   '.webm',
   '.mp4',
   '.mov',
@@ -112,6 +114,8 @@ export class MeetingUploads {
   readonly #uploadLocks = new KeyedMutex()
   readonly #completing = new Map<string, { owner: string; job: Promise<SavedMeeting> }>()
   readonly #activeTemps = new Set<string>()
+  // Successful completion can race a dropped HTTP response. Keep only the result, never audio.
+  readonly #completed = new Map<string, { owner: string; saved: SavedMeeting; expires: number }>()
 
   constructor(opts: MeetingUploadsOptions) {
     this.#opts = opts
@@ -276,6 +280,20 @@ export class MeetingUploads {
         }
         return { job: existing.job }
       }
+      const receipt = this.#completed.get(id)
+      if (receipt && receipt.expires > this.#now().getTime()) {
+        if (!isMemberEmail(principal, receipt.owner)) {
+          throw new HotsauceError('forbidden', 'This upload belongs to someone else')
+        }
+        const { space, path } = receipt.saved
+        await this.#resolveSpace(principal, space)
+        const note = await readMeetingFile(this.#opts.git, space, path)
+        if (!note || parseFrontmatter(note.content).data.id !== id) {
+          this.#completed.delete(id)
+          throw new HotsauceError('not_found', 'The saved meeting moved or was deleted')
+        }
+        return { job: Promise.resolve(receipt.saved) }
+      }
       const meta = await this.#ownedMeta(principal, id)
       await this.#resolveSpace(principal, meta.space)
       if (meta.receivedBytes !== meta.size) {
@@ -316,6 +334,7 @@ export class MeetingUploads {
   async dropPendingAudio(space: string, id: string): Promise<void> {
     await this.#uploadLocks.run(id, async () => {
       await this.#completing.get(id)?.job.catch(() => {})
+      if (this.#completed.get(id)?.saved.space === space) this.#completed.delete(id)
       const meta = await this.#readMeta(id)
       if (meta?.saved && meta.space === space) {
         await rm(this.#dir(id), { recursive: true, force: true })
@@ -432,6 +451,12 @@ export class MeetingUploads {
       if (result.audioFailed) {
         meta.saved = { path: result.path, transcriptPath: result.transcriptPath }
         await this.#writeMeta(meta)
+      } else {
+        this.#completed.set(meta.id, {
+          owner: meta.owner,
+          saved: result,
+          expires: this.#now().getTime() + ABANDONED_UPLOAD_MS,
+        })
       }
       pending = Boolean(result.audioFailed)
       return result
@@ -647,6 +672,10 @@ export class MeetingUploads {
   }
 
   async #sweepAbandoned(atStartup = false): Promise<number> {
+    const now = this.#now().getTime()
+    for (const [id, receipt] of this.#completed) {
+      if (receipt.expires <= now) this.#completed.delete(id)
+    }
     let ids: string[]
     try {
       ids = await readdir(this.#root)

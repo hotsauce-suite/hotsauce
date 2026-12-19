@@ -188,6 +188,9 @@ final class DictationController {
     /// Highlighted text captured via Accessibility at key-down (docs/PLAN-dictate-selected-text.md).
     private var activeSelectedText: String?
     private var aroundResolved = false
+    /// At most one background Accessibility read per live phrase. Only advance the tracker
+    /// after a verified insertion. The next cumulative partial or the final tail catches up.
+    private var liveCheck: Task<Void, Never>?
 
     private var cleanupReachableForSelection: Bool {
         tidyOnMac && (route == .server || (keptOnMac && NetworkWatch.shared.isUp))
@@ -592,7 +595,8 @@ final class DictationController {
             self.liveAround = around
             self.activeSelectedText = around?.selected
             let hasSelection = self.activeSelectedText(for: self.effectiveMode) != nil
-            if around?.hasSelection == true, self.activeLiveMode == .type, !self.liveTracker.typedAny {
+            if self.activeLiveMode == .type, !self.liveTracker.typedAny,
+               around?.hasSelection != false || around?.range?.length != 0 || around?.isEditable != true {
                 self.activeLiveMode = .preview
             }
             if hasSelection { self.overlay.setHasSelectedText(true) }
@@ -755,6 +759,8 @@ final class DictationController {
 
     private func pauseRecording() {
         guard recorder.isRecording else { return }
+        liveCheck?.cancel()
+        liveCheck = nil
         let now = ProcessInfo.processInfo.systemUptime
         remainingMaxSeconds = max(1, remainingMaxSeconds - max(0, now - segmentStartedAt))
         maxTimer?.invalidate()
@@ -908,6 +914,8 @@ final class DictationController {
     /// The end of a recording, whichever way: put other apps' sound back first, so the next
     /// sound is heard at the member's own volume.
     private func endRecording() {
+        liveCheck?.cancel()
+        liveCheck = nil
         announceTimer?.invalidate()
         announceTimer = nil
         silence = nil
@@ -929,7 +937,7 @@ final class DictationController {
                 overlay.showLive(committed: committed, interim: interim)
                 return
             }
-            if !liveTypedFailed {
+            if !liveTypedFailed, liveCheck == nil, let start = liveAround, let target {
                 var nextTracker = liveTracker
                 if let chunk = nextTracker.nextChunk(
                     committed: committed,
@@ -939,10 +947,19 @@ final class DictationController {
                     fixes: WordFixes.cached(),
                     snippets: Snippets.cached()
                 ) {
-                    if Inserter.typeLive(chunk, into: target) {
-                        liveTracker = nextTracker
-                    } else {
-                        liveTypedFailed = true
+                    let typed = liveTracker.typedText
+                    liveCheck = Task { @MainActor [weak self] in
+                        let fresh = await Inserter.readAround(pid: target.processIdentifier)
+                        guard let self, !Task.isCancelled, self.take == take else { return }
+                        self.liveCheck = nil
+                        guard self.recorder.isRecording, !self.resuming, self.activeLiveMode == .type else { return }
+                        let same = typed.isEmpty ? start.sameTarget(in: fresh) : start.containsInsertion(typed, in: fresh)
+                        guard same, Inserter.typeLive(chunk, into: target) else {
+                            self.liveTypedFailed = true
+                            self.overlay.showLive(committed: committed, interim: interim)
+                            return
+                        }
+                        self.liveTracker = nextTracker
                     }
                 }
             }
@@ -1594,6 +1611,7 @@ final class DictationController {
 
         if wasLiveTyped {
             guard pasteOnce.claim(dictation) else { return }
+            let typed = tracker.typedText
             let tail = tracker.remainder(
                 finalRaw: result.raw,
                 beforeCursor: startAround?.before,
@@ -1602,18 +1620,23 @@ final class DictationController {
                 fixes: WordFixes.cached(),
                 snippets: Snippets.cached()
             )
-            var ok = true
-            if let tail, !tail.isEmpty {
-                ok = Inserter.typeLive(tail, into: target)
-                if !ok { Inserter.copy(tail) }
-            }
-            if ok {
-                overlay.hide()
-                if sending { sendIfInserted(tracker.typedText, into: target, around: startAround) }
-                onTest(.text(ms: timings["keyUpToTextMs"] ?? -1))
-            } else {
-                overlay.showMessage("Copied remaining — press ⌘V")
-                onTest(.failed("Your remaining words were copied: click in the box, then press ⌘V"))
+            let takeNow = take
+            Task { @MainActor [weak self] in
+                let fresh = await Inserter.readAround(pid: target?.processIdentifier)
+                guard let self, current.connection == ConnectionStore.connection(),
+                      self.take == takeNow, !self.recorder.isActive else { return }
+                if let tail, !tail.isEmpty {
+                    guard startAround?.containsInsertion(typed, in: fresh) == true,
+                          Inserter.typeLive(tail, into: target) else {
+                        Inserter.copy(tail)
+                        self.overlay.showMessage("Copied remaining — press ⌘V")
+                        self.onTest(.failed("Your remaining words were copied: click in the box, then press ⌘V"))
+                        return
+                    }
+                }
+                self.overlay.hide()
+                if sending { self.sendIfInserted(tracker.typedText, into: target, around: startAround) }
+                self.onTest(.text(ms: timings["keyUpToTextMs"] ?? -1))
             }
             let rawText = result.raw.trimmingCharacters(in: .whitespacesAndNewlines)
             let recordedText = Snippets.apply(WordFixes.apply(result.raw.isEmpty ? result.text : result.raw, WordFixes.cached()), Snippets.cached())
@@ -1654,15 +1677,17 @@ final class DictationController {
             let around = await current.around.value
             let hasSelection = around?.hasSelection == true
             let editable = around?.isEditable == true
-            let fresh = hasSelection ? await Inserter.readAround(pid: pid) : nil
-            let unchanged = !hasSelection || !editable || around?.stillSelected(in: fresh) == true
+            // A previously empty caret can now be a selection in a different tab of the same app.
+            // If the field can't be verified, keep the text on the clipboard without pressing Return.
+            let fresh = editable ? await Inserter.readAround(pid: pid) : nil
+            let unchanged = (hasSelection && !editable) || around?.sameTarget(in: fresh) == true
             let delivery = SelectedText.delivery(
                 hasSelectedText: hasSelection,
                 isEditable: editable,
                 mode: request.mode,
                 cleaned: request.selectedText != nil && result.cleaned,
                 complete: around?.incomplete != true,
-                targetUnchanged: unchanged && (!hasSelection || target != nil)
+                targetUnchanged: unchanged && target != nil
             )
             let axWaitMs = max(0, Int((ProcessInfo.processInfo.systemUptime - axWaitStarted) * 1000))
             // Already put in (or copied) once: never again, Return or not.

@@ -24,6 +24,18 @@ import Testing
         #expect(reloaded.records(for: DictationOwner(server: first, account: "b@example.com")).isEmpty)
     }
 
+    @Test func webHistoryIsPrivateAfterCancellingAnAccountChange() throws {
+        let server = try #require(URL(string: "https://one.example.com"))
+        let owner = try #require(DictationOwner(server: server, account: "a@example.com"))
+        let a = Data(#"{"account":"a@example.com"}"#.utf8)
+        let b = Data(#"{"account":"b@example.com"}"#.utf8)
+        #expect(owner.matchesWebSession(server: server, status: 200, body: a))
+        #expect(!owner.matchesWebSession(server: server, status: 200, body: b))
+        #expect(!owner.matchesWebSession(server: URL(string: "https://two.example.com"), status: 200, body: a))
+        #expect(!owner.matchesWebSession(server: server, status: 401, body: a))
+        #expect(!owner.matchesWebSession(server: server, status: 200, body: nil))
+    }
+
     private func tempURL() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("hearth-dictate-test-\(UUID().uuidString)", isDirectory: true)

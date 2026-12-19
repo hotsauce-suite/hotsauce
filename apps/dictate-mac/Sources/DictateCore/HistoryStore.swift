@@ -11,6 +11,15 @@ public struct DictationOwner: Codable, Equatable, Sendable {
         self.server = server
         self.account = account
     }
+
+    /// Check the signed-in web session independently of the Mac's device token.
+    /// A cancelled account change leaves those two identities different.
+    public func matchesWebSession(server: URL?, status: Int, body: Data?) -> Bool {
+        guard self.server == server, let body,
+              let email = try? DictationClient.decodeAccount(status: status, body: body)
+        else { return false }
+        return account == email
+    }
 }
 
 /// One dictation as kept on this Mac. Never the audio; never uploaded.

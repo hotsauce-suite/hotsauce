@@ -136,6 +136,9 @@ describe('MeetingUploads', () => {
     const saved = await uploads.complete(ALICE, started.id)
     expect(saved.space).toBe('alice')
     expect(saved.path).toBe('meetings/2026/12/2026-12-18-customer-discovery-call.md')
+    // The first response can disappear after the note has already been committed.
+    expect(await uploads.complete(ALICE, started.id)).toEqual(saved)
+    await expect(uploads.complete(BOB, started.id)).rejects.toMatchObject({ code: 'forbidden' })
     expect(saved.transcriptPath).toBe(
       'meetings/2026/12/2026-12-18-customer-discovery-call.transcript.md',
     )
@@ -162,6 +165,13 @@ describe('MeetingUploads', () => {
     // Temp upload directory is cleaned up.
     const remaining = await readdir(join(dir, 'meeting-uploads')).catch(() => [])
     expect(remaining).toEqual([])
+  })
+
+  it.each(['flac', 'aac'])('accepts a Voice recording with the %s extension', async (ext) => {
+    const uploads = makeUploads()
+    const upload = await uploads.start(ALICE, { filename: `voice.${ext}`, size: 100 })
+    expect(upload.chunkSize).toBeGreaterThan(0)
+    await uploads.abort(ALICE, upload.id)
   })
 
   it('refuses unsupported extensions, oversize files, wrong owners, out-of-order chunks, and unconfigured transcribers', async () => {

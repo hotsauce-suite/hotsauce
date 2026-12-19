@@ -39,20 +39,22 @@ export function MacDictations({
   const [data, setData] = useState<(Dictations & { query: string }) | null>(null)
   const [absent, setAbsent] = useState(bridge === null)
   const asked = useRef(0)
-  const loaded = useRef(false)
 
   const read = useCallback(async () => {
     if (!bridge) return
     const n = ++asked.current
-    const reply = await readMacDictations(range, search, bridge)
+    const [reply, session] = await Promise.all([
+      readMacDictations(range, search, bridge),
+      dictationApi.words().catch(() => null),
+    ])
     // Only the newest question's answer: typing fast mustn't show an older search.
     if (n !== asked.current) return
-    if (reply) {
-      loaded.current = true
+    if (reply?.account && reply.account === session?.account) {
       setAbsent(false)
       setData({ ...reply, query: search })
-    } else if (!loaded.current) {
-      // An app that doesn't answer has no such section; a later answer brings it back.
+    } else {
+      // Clear previously displayed rows on a switch, a refused account change or sign-out.
+      setData(null)
       setAbsent(true)
     }
   }, [bridge, range, search])
@@ -383,9 +385,25 @@ function Row({
     if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus())
   }, [])
 
+  // A menu may remain open through a sign-in change. Check both identities again
+  // before copy, paste, restoring a local version, or sending words for a rewrite.
+  const stillOwned = async () => {
+    if (!record.account) return false
+    const [session, current] = await Promise.all([
+      dictationApi.words().catch(() => null),
+      readMacDictations('all', query, bridge),
+    ])
+    return (
+      record.account === session?.account &&
+      current !== null &&
+      current.account === record.account &&
+      current.records.some((row) => row.id === record.id)
+    )
+  }
+
   const act = async (action: 'copy' | 'paste') => {
     setRetryError(null)
-    const ok = await actOnDictation(record.id, action, bridge)
+    const ok = (await stillOwned()) && (await actOnDictation(record.id, action, bridge))
     setDone(ok ? action : 'failed')
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setDone(null), 2000)
@@ -408,6 +426,10 @@ function Row({
     setRetryError(null)
     setRetrying(true)
     try {
+      if (!(await stillOwned())) {
+        setRetryError('Connect the Mac and sign in to the original account to try this again.')
+        return
+      }
       if (kind === 'raw') {
         if (!record.raw) return
         await applyUpdate(record.raw, false)
@@ -416,20 +438,6 @@ function Row({
       if (kind === 'original') {
         if (!record.originalText) return
         await applyUpdate(record.originalText, record.originalCleaned ?? true)
-        return
-      }
-      // A Mac connection and a browser session can change independently, even on
-      // the same server. Verify both before any local transcript leaves the Mac.
-      const [words, current] = await Promise.all([
-        dictationApi.words(),
-        readMacDictations('all', query, bridge),
-      ])
-      if (
-        !record.account ||
-        record.account !== words.account ||
-        !current?.records.some((row) => row.id === record.id && row.account === record.account)
-      ) {
-        setRetryError('Connect the Mac and sign in to the original account to try this again.')
         return
       }
       const sourceText = record.raw?.trim() ? record.raw : record.text

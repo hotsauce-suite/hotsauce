@@ -167,14 +167,46 @@ describe('Dictate → On this Mac', () => {
     expect(screen.getByRole('menuitem', { name: 'Clean up (Careful)' })).toBeInTheDocument()
   })
 
+  it('hides unowned rows and drops already loaded rows when the web account changes', async () => {
+    const mac = withHistory()
+    render(<MacDictations bridge={mac} />)
+    await screen.findByTestId('mac-dictations-list')
+    vi.mocked(dictationApi.words).mockResolvedValue({
+      mine: [],
+      team: [],
+      account: 'other@example.com',
+    })
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await waitFor(() => expect(screen.queryByTestId('mac-dictations')).toBeNull())
+    expect(screen.queryByText('Shipping Dictate to the team today')).toBeNull()
+  })
+
+  it('refuses stale clipboard actions and local restores after an account change', async () => {
+    const user = userEvent.setup()
+    const mac = withHistory()
+    render(<MacDictations bridge={mac} />)
+    await screen.findByTestId('mac-dictations-list')
+    mac.settings.account = 'other@example.com'
+    await user.click(screen.getAllByRole('button', { name: 'Copy dictation from Slack' })[0]!)
+    await user.click(screen.getByRole('button', { name: 'Paste dictation from Notes' }))
+    await user.click(screen.getAllByRole('button', { name: 'Try again for Slack' })[0]!)
+    await user.click(screen.getByRole('menuitem', { name: 'As spoken' }))
+    expect(await screen.findByText(/original account/)).toBeInTheDocument()
+    expect(mac.copied).toEqual([])
+    expect(mac.pasted).toEqual([])
+    expect(mac.requests.some((r) => r.type === 'updateDictation')).toBe(false)
+  })
+
   it.each(['Mac', 'web', 'legacy'])('blocks a mismatched %s account', async (side) => {
     const user = userEvent.setup()
     const mac = withHistory()
-    if (side === 'legacy') mac.settings.account = null
     const clean = vi.spyOn(dictationApi, 'clean')
     render(<MacDictations bridge={mac} />)
     await screen.findByTestId('mac-dictations-list')
     if (side === 'Mac') mac.settings.account = 'other@example.com'
+    if (side === 'legacy') mac.settings.account = null
     if (side === 'web') {
       vi.mocked(dictationApi.words).mockResolvedValueOnce({
         mine: [],

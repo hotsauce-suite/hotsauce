@@ -101,6 +101,7 @@ export function MeetingHeader({
   const [picked, setPicked] = useState<string | null>(null)
   const template = picked ?? meta.template ?? 'general'
   const [phase, setPhase] = useState<Phase>({ name: 'idle' })
+  const [justSaved] = useState(autoEnhance)
   const [continuing, setContinuing] = useState(false)
   const navigate = useNavigate()
   const { suggestions } = useMeetingFolders()
@@ -212,9 +213,9 @@ export function MeetingHeader({
                 <PersonLinks people={people} testId="meeting-attendee" />
               </span>
             ) : null}
-            {meta.id ? <KeptAudio space={space} id={meta.id} /> : null}
+            {meta.id ? <KeptAudio space={space} id={meta.id} justSaved={justSaved} /> : null}
             {meta.keptTakes?.map((id, index) => (
-              <KeptAudio key={id} space={space} id={id} take={index + 1} />
+              <KeptAudio key={id} space={space} id={id} take={index + 1} justSaved={justSaved} />
             ))}
           </p>
           <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -335,19 +336,38 @@ export function MeetingHeader({
 const TRACK_LABEL: Record<AudioTrack, string> = { me: 'your mic', them: 'the call' }
 
 /** Downloads for the meeting's kept audio (PRD §6.9), when it was kept. */
-function KeptAudio({ space, id, take }: { space: string; id: string; take?: number }) {
+function KeptAudio({
+  space,
+  id,
+  take,
+  justSaved,
+}: {
+  space: string
+  id: string
+  take?: number
+  justSaved: boolean
+}) {
   const [tracks, setTracks] = useState<AudioTrack[]>([])
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let live = true
-    meetingsApi.keptAudio(space, id).then(
-      (found) => live && setTracks(found),
-      () => {},
-    )
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    setTracks([])
+    // Stop can return before background storage publishes the audio pointer.
+    const check = async (attempt: number) => {
+      const found = await meetingsApi.keptAudio(space, id).catch(() => [])
+      if (!live) return
+      if (found.length) setTracks(found)
+      else if (justSaved && attempt < 5) {
+        timeout = setTimeout(() => void check(attempt + 1), 1000 * 2 ** attempt)
+      }
+    }
+    void check(0)
     return () => {
       live = false
+      clearTimeout(timeout)
     }
-  }, [space, id])
+  }, [space, id, justSaved])
 
   const download = async (track: AudioTrack) => {
     setError(null)

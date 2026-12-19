@@ -342,10 +342,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         suite.dictationsChanged()
     }
 
-    /// Never expose another workspace's local rows to the settings bridge.
-    private var webHistoryOwner: DictationOwner? {
-        guard let connection = ConnectionStore.connection(), connection.server == suite.server else { return nil }
-        return connection.owner
+    /// A member can sign in as someone else and decline to replace Dictate's connection.
+    /// Authenticate the current window on every history operation, including copy and paste.
+    private func withWebHistoryOwner(_ reply: @escaping (Any?) -> Void, perform: @escaping (DictationOwner) -> Void) {
+        guard let connection = ConnectionStore.connection(), connection.server == suite.server,
+              let owner = connection.owner else { return reply(nil) }
+        Task { @MainActor [weak self] in
+            guard let self, let response = await self.suite.apiGet("/api/dictation/words"),
+                  connection == ConnectionStore.connection(),
+                  owner.matchesWebSession(server: self.suite.server, status: response.status, body: response.body)
+            else { return reply(nil) }
+            perform(owner)
+        }
     }
 
     /// Settings → This Mac (docs/PLAN-one-settings.md): the page changes the app's settings through
@@ -360,24 +368,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .hello, .get, .helloDictations:
                 answer()
             case let .dictations(range, search):
-                let owner = self.webHistoryOwner
-                var result = DictationsReply.build(records: self.historyStore.records(for: owner), range: range, search: search, icon: AppIcons.dataURL(for:))
-                result["account"] = owner?.account
-                reply(result)
-            case let .dictation(id, action):
-                // Only one still in the history; anything else does nothing (R6).
-                guard let record = self.historyStore.records(for: self.webHistoryOwner).first(where: { $0.id == id }) else { return reply(nil) }
-                switch action {
-                case .copy: model.copy(record.text)
-                case .paste: model.paste(record.text)
+                self.withWebHistoryOwner(reply) { owner in
+                    var result = DictationsReply.build(records: self.historyStore.records(for: owner), range: range, search: search, icon: AppIcons.dataURL(for:))
+                    result["account"] = owner.account
+                    reply(result)
                 }
-                reply(["ok": true])
+            case let .dictation(id, action):
+                self.withWebHistoryOwner(reply) { owner in
+                    guard let record = self.historyStore.records(for: owner).first(where: { $0.id == id }) else { return reply(nil) }
+                    switch action {
+                    case .copy: model.copy(record.text)
+                    case .paste: model.paste(record.text)
+                    }
+                    reply(["ok": true])
+                }
             case let .updateDictation(id, text, cleaned):
-                guard self.historyStore.records(for: self.webHistoryOwner).contains(where: { $0.id == id }),
-                      self.historyStore.update(id: id, text: text, cleaned: cleaned) != nil else { return reply(nil) }
-                if self.mainWindow.isVisible { self.mainWindow.model.reloadRecords() }
-                self.suite.dictationsChanged()
-                reply(["ok": true])
+                self.withWebHistoryOwner(reply) { owner in
+                    guard self.historyStore.records(for: owner).contains(where: { $0.id == id }),
+                          self.historyStore.update(id: id, text: text, cleaned: cleaned) != nil else { return reply(nil) }
+                    if self.mainWindow.isVisible { self.mainWindow.model.reloadRecords() }
+                    self.suite.dictationsChanged()
+                    reply(["ok": true])
+                }
             case let .set(change):
                 switch change {
                 case let .hotkey(hotkey): model.setHotkey(hotkey)

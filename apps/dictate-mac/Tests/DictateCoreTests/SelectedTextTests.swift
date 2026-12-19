@@ -56,13 +56,19 @@ import Testing
     }
 
     @Test func onlyCurrentExplicitSettingsAuthorizeSelection() {
-        #expect(!SelectedText.permitted(by: nil))
-        #expect(!SelectedText.permitted(by: .init(speech: "device", cleanup: "off")))
-        #expect(!SelectedText.permitted(by: .init(speech: "device", cleanup: "fast", cleanupAvailable: false)))
-        #expect(!SelectedText.permitted(by: .init(speech: "device", cleanup: "fast", cleanupAvailable: nil)))
-        #expect(!SelectedText.permitted(by: .init(speech: "device", cleanup: "unknown")))
-        #expect(SelectedText.permitted(by: .init(speech: "device", cleanup: "careful")))
-        #expect(SelectedText.permitted(by: .init(speech: "online", cleanup: "fast")))
+        let cases: [(DictationClient.Choices?, Bool)] = [
+            (nil, false),
+            (.init(speech: "device", cleanup: "off"), false),
+            (.init(speech: "device", cleanup: "fast", cleanupAvailable: false), false),
+            (.init(speech: "device", cleanup: "fast", cleanupAvailable: nil), false),
+            (.init(speech: "device", cleanup: "unknown"), false),
+            (.init(speech: "device", cleanup: "careful"), true),
+            (.init(speech: "online", cleanup: "fast"), true),
+        ]
+        for (choices, expected) in cases {
+            let allowed = SelectedText.permitted(by: choices)
+            #expect(allowed == expected, "Unexpected selection permission for \(String(describing: choices))")
+        }
     }
 
     @Test func enabledOnlyInCleanAndVoiceWithCleanupOn() {

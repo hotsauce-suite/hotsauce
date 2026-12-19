@@ -32,6 +32,14 @@ export const unsentAudio = () =>
   `The last part of the audio hasn’t reached ${product()} yet. Check your connection and press Stop again; if it still can’t get through, that press saves the meeting without it.`
 const KEEP_AUDIO_RETRIES = 3
 
+async function checkDelivery(socket: MeetingSocket, timeout: number): Promise<string | null> {
+  const delivered = await socket.flushed(timeout)
+  if (socket.hasGap) {
+    return 'Some audio was lost. Press Stop again to save the available recording.'
+  }
+  return delivered ? null : unsentAudio()
+}
+
 const DRAFT_PREFIX = 'hearth.meeting-notes:'
 
 export function notesDraftKey(sessionId: string): string {
@@ -541,16 +549,14 @@ export class LiveMeeting {
       writeNotesDraft(this.session.id, text)
       if (this.notes !== null && this.socket.send({ type: 'notes', text })) this.notes = null
       const keepAudio = opts.keepAudio ?? this.keepAudio
-      // Audio still queued, or being resent after a reconnect, must reach the server before it
-      // saves; otherwise the meeting's last seconds are missing. If it can't get there, the first
-      // Stop says so and keeps the ring/socket; pressing Stop again saves without it.
-      if (
-        !this.awaitingSaveChoice &&
-        !(await this.socket.flushed(this.stopFlushMs)) &&
-        !this.stopWithoutUnsent
-      ) {
-        this.stopWithoutUnsent = true
-        throw new Error(unsentAudio())
+      // A failed Git save or missing-transcript prompt leaves a stopped session.
+      // Audio was already flushed before that first request closed its socket.
+      if (!this.awaitingSaveChoice && this.snapshot?.state !== 'stopped') {
+        const warning = await checkDelivery(this.socket, this.stopFlushMs)
+        if (warning && !this.stopWithoutUnsent) {
+          this.stopWithoutUnsent = true
+          throw new Error(warning)
+        }
       }
       result = await meetingsApi.stop(this.session.id, {
         ...(keepAudio === undefined ? {} : { keepAudio }),
@@ -599,6 +605,7 @@ export class LiveMeeting {
     if (this.disposed) return
     this.endedElsewhere = reason
     await this.dispose()
+    if (this.socket.wasReplaced) return
     void this.ring.clear(this.session.id)
     forgetSkipped(this.session.id)
   }
@@ -656,12 +663,36 @@ export async function stopSession(id: string, opts: SaveOptions = {}): Promise<S
   return result
 }
 
+const warnedAfterReload = new Set<string>()
+
+/** Home's Stop after a reload must replay this browser's IndexedDB tail too. */
+async function replayBeforeStop(id: string, ring: AudioRing): Promise<void> {
+  const socket = new MeetingSocket({ sessionId: id, ring })
+  const buffered = await socket.hasBufferedAudio()
+  if (!buffered && !socket.hasGap) return
+  const session = await meetingsApi.session(id)
+  if (session.state === 'stopped' || session.state === 'saved') return
+  if (buffered) socket.start()
+  try {
+    const warning = await checkDelivery(socket, STOP_FLUSH_MS)
+    if (warning && !warnedAfterReload.has(id)) {
+      warnedAfterReload.add(id)
+      throw new Error(warning)
+    }
+  } finally {
+    socket.stop()
+  }
+}
+
 async function stopAndSave(id: string, opts: SaveOptions): Promise<StopResult> {
   if (current?.session.id === id) return current.stop(opts)
+  const ring = new AudioRing()
+  await replayBeforeStop(id, ring)
   const notes = readNotesDraft(id)
   const result = await meetingsApi.stop(id, notes === null ? opts : { ...opts, notes })
   writeNotesDraft(id, null)
-  void new AudioRing().clear(id)
+  warnedAfterReload.delete(id)
+  void ring.clear(id)
   forgetSkipped(id)
   return result
 }

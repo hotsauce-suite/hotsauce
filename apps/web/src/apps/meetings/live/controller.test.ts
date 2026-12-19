@@ -8,7 +8,14 @@ import type { Capture } from '../audio/capture'
 import { type Recorder, startRecorder } from '../audio/recorder'
 import { AudioRing } from '../audio/ring-buffer'
 import { skippedKey } from '../audio/socket'
-import { beginLive, CALL_END_MS, currentLive, notesDraftKey, unsentAudio } from './controller'
+import {
+  beginLive,
+  CALL_END_MS,
+  currentLive,
+  notesDraftKey,
+  stopSession,
+  unsentAudio,
+} from './controller'
 import { getLive } from './liveState'
 
 globalThis.IDBKeyRange = IDBKeyRange
@@ -339,6 +346,36 @@ describe('LiveMeeting', () => {
       await vi.waitFor(() => expect(getLive()?.state).toBe('paused'))
       expect(recorder.setPaused).toHaveBeenLastCalledWith(true)
     })
+  })
+
+  it('replays both buffered tracks before a Stop on Home after reload', async () => {
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    try {
+      const session = await meetingsApi.createSession({ title: 'Reload' })
+      const ring = new AudioRing()
+      const fake = mockApi().meetings.sessions.get(session.id)
+      if (!fake) throw new Error('no session')
+      await ring.append(session.id, 'me', 0, new Uint8Array(6400))
+      await ring.append(session.id, 'them', 0, new Uint8Array(3200))
+      fake.received.me = 3200
+      await stopSession(session.id)
+      expect(fake.received).toEqual({ me: 6400, them: 3200 })
+      expect(fake.state).toBe('saved')
+      await vi.waitFor(async () => expect(await ring.end(session.id, 'me')).toBe(0))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('warns before saving a partial recording after a reload', async () => {
+    const session = await meetingsApi.createSession({ title: 'Missing audio' })
+    localStorage.setItem(skippedKey(session.id), '{"me":3200,"them":0}')
+    await expect(stopSession(session.id)).rejects.toThrow(/Some audio was lost/)
+    expect(mockApi().meetings.sessions.get(session.id)?.state).toBe('recording')
+    expect(localStorage.getItem(skippedKey(session.id))).not.toBeNull()
+    await stopSession(session.id)
+    expect(mockApi().meetings.sessions.get(session.id)?.state).toBe('saved')
+    expect(localStorage.getItem(skippedKey(session.id))).toBeNull()
   })
 
   it('beginLive keeps one meeting per page', async () => {

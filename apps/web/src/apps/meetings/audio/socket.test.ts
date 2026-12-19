@@ -171,6 +171,78 @@ describe('MeetingSocket', () => {
     expect(socket.send({ type: 'notes', text: 'hi' })).toBe(true)
   })
 
+  it.each(['synced', 'legacy'])('waits for a server reply before Stop (%s)', async (reply) => {
+    const session = await meetingsApi.createSession({ title: 'Stop after delivery' })
+    const link = ws.link(`ws://localhost:3000/ws/meetings/${session.id}`)
+    let acknowledge: (() => void) | undefined
+    server.resetHandlers(
+      link.addEventListener('connection', ({ client }) => {
+        client.addEventListener('message', (event) => {
+          if (typeof event.data !== 'string') return
+          const { type } = JSON.parse(event.data)
+          if (type === 'auth') {
+            client.send(JSON.stringify({ type: 'ready', resumeFrom: { me: 0, them: 0 } }))
+          } else if (type === 'sync') {
+            acknowledge = () => {
+              const response =
+                reply === 'legacy'
+                  ? { type: 'error', message: 'Unknown message' }
+                  : { type: 'synced', resumeFrom: { me: FRAME, them: FRAME } }
+              client.send(JSON.stringify(response))
+            }
+          }
+        })
+      }),
+    )
+    const socket = openSocket(session)
+    socket.start()
+    await vi.waitFor(() => expect(socket.status).toBe('live'))
+    socket.sendAudio('me', frame(1))
+    socket.sendAudio('them', frame(2))
+    let delivered = false
+    const flushed = socket.flushed(3000, 5).then((done) => {
+      delivered = done
+      return done
+    })
+    await vi.waitFor(() => expect(acknowledge).toBeDefined())
+    expect(delivered).toBe(false)
+    acknowledge?.()
+    expect(await flushed).toBe(true)
+  })
+
+  it('replays a short acknowledgement from the next ready offset', async () => {
+    const session = await meetingsApi.createSession({ title: 'Short sync' })
+    const link = ws.link(`ws://localhost:3000/ws/meetings/${session.id}`)
+    let connections = 0
+    const frames: number[] = []
+    server.resetHandlers(
+      link.addEventListener('connection', ({ client }) => {
+        const attempt = ++connections
+        client.addEventListener('message', (event) => {
+          if (typeof event.data !== 'string') {
+            frames.push((event.data as Uint8Array).byteLength)
+            return
+          }
+          const { type } = JSON.parse(event.data)
+          if (type === 'auth') {
+            const me = attempt === 1 ? 0 : FRAME
+            client.send(JSON.stringify({ type: 'ready', resumeFrom: { me, them: 0 } }))
+          } else if (type === 'sync') {
+            const me = attempt === 1 ? FRAME : 2 * FRAME
+            client.send(JSON.stringify({ type: 'synced', resumeFrom: { me, them: 0 } }))
+          }
+        })
+      }),
+    )
+    const socket = openSocket(session)
+    socket.start()
+    await vi.waitFor(() => expect(socket.status).toBe('live'))
+    socket.sendAudio('me', new Uint8Array(2 * FRAME))
+    expect(await socket.flushed(3000, 5)).toBe(true)
+    expect(connections).toBe(2)
+    expect(frames).toEqual([2 * FRAME + 1, FRAME + 1])
+  })
+
   it('streams segments: a partial at half a second, replaced by the final', async () => {
     const session = await meetingsApi.createSession({ title: 'Segments' })
     const socket = openSocket(session)
@@ -287,6 +359,7 @@ describe('MeetingSocket', () => {
     for (let i = 1; i <= 5; i++) socket.sendAudio('me', frame(i))
     // Only the last two frames survive in the ring; they go out after the reconnect.
     await vi.waitFor(() => expect(fake?.received.me).toBe(2 * FRAME))
+    expect(socket.hasGap).toBe(true)
     expect(fake?.audio.me).toEqual([4, 5].flatMap((i) => [...frame(i)]))
 
     api.dropMeetingSockets(session.id)

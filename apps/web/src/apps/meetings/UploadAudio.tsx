@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { useNavigate } from 'react-router'
 import { HotsauceApiError } from '../../api/client'
-import { meetingsApi } from '../../api/meetings'
+import { meetingsApi, uncertainUpload } from '../../api/meetings'
 import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { meetingUrl } from '../../lib/paths'
@@ -53,6 +53,7 @@ export default function UploadAudio() {
   const [template, setTemplate] = useState('general')
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<string | null>(null)
   const [retry, setRetry] = useState<{ id: string; url: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -61,7 +62,7 @@ export default function UploadAudio() {
   }, [])
 
   const pickFile = (next: File | null) => {
-    if (busy || retry) return
+    if (busy || retry || pending) return
     setError(null)
     if (!next) return
     if (next.size > MAX_BYTES) {
@@ -89,8 +90,9 @@ export default function UploadAudio() {
     setBusy(true)
     setError(null)
     let uploading: string | undefined
+    let completing: string | undefined
     try {
-      let id = retry?.id
+      let id = retry?.id ?? pending
       if (!id) {
         const target = session.spaces.find((s) => s.kind === space)
         if (!target) {
@@ -115,7 +117,9 @@ export default function UploadAudio() {
         }
         uploading = undefined
       }
+      completing = id
       const result = await meetingsApi.completeUpload(id)
+      setPending(null)
       const url = meetingUrl(result.space, result.path)
       if (result.audioFailed) {
         setRetry({ id, url })
@@ -123,6 +127,7 @@ export default function UploadAudio() {
       }
       navigate(url, { state: { enhance: true } })
     } catch (err) {
+      if (!retry && completing && uncertainUpload(err)) setPending(completing)
       if (uploading) await meetingsApi.abortUpload(uploading).catch(() => {})
       setError(
         err instanceof HotsauceApiError
@@ -132,6 +137,24 @@ export default function UploadAudio() {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (pending) {
+    return (
+      <form onSubmit={submit} className="mx-auto max-w-xl space-y-4 p-6">
+        <p role="alert">
+          We couldn’t confirm the save. Check the same upload again or look for the note in Meetings
+          before uploading another copy.
+        </p>
+        {error ? <p role="alert">{error}</p> : null}
+        <button type="submit" disabled={busy} className={primaryButton}>
+          Check upload
+        </button>
+        <button type="button" onClick={() => navigate('/meetings')} className="ml-4 underline">
+          View meetings
+        </button>
+      </form>
+    )
   }
 
   if (retry) {

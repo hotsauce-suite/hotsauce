@@ -45,8 +45,10 @@ public enum SelectedText {
         sameField: Bool, original: String?, range: NSRange?,
         current: String?, currentRange: NSRange?
     ) -> Bool {
-        guard sameField, let original, let current, let range, range == currentRange,
-              range.length == original.utf16.count, range.length > 0 else { return false }
+        guard sameField, let range, range == currentRange, range.location != NSNotFound else { return false }
+        // No text at key-down is still a specific caret. A missing range is not an empty one.
+        if range.length == 0 { return original == nil && current == nil }
+        guard let original, let current, range.length == original.utf16.count else { return false }
         return original.utf16.elementsEqual(current.utf16)
     }
 
@@ -86,7 +88,9 @@ public enum SelectedText {
         targetUnchanged: Bool = true
     ) -> Delivery {
         guard complete else { return .copyOnly(message: "Selection too long — copied instead") }
-        guard targetUnchanged else { return .copyOnly(message: "Selection changed — copied instead") }
+        guard targetUnchanged else {
+            return .copyOnly(message: hasSelectedText ? "Selection changed — copied instead" : "Copied — press ⌘V")
+        }
         guard hasSelectedText else { return .pasteInPlace }
         if isEditable {
             return cleaned ? .pasteInPlace : .copyOnly(message: "Edit failed — your selection is unchanged")

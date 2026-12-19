@@ -41,6 +41,7 @@ export interface MacDictation {
 }
 
 export interface MacDictations {
+  account?: string
   range: DictationRange
   stats: {
     dictations: number
@@ -130,6 +131,7 @@ export function parseMacDictations(reply: unknown): MacDictations | null {
     if (typeof url === 'string' && url.startsWith('data:image/png;base64,')) iconMap[bundle] = url
   }
   return {
+    ...(text(reply.account) && reply.account.trim() ? { account: reply.account } : {}),
     range: reply.range,
     stats: {
       dictations: stats.dictations,

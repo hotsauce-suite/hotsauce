@@ -8,6 +8,7 @@ import {
   type MeetingSettings,
   meetingsApi,
   TRANSCRIBABLE_MEDIA_EXTENSIONS,
+  uncertainUpload,
   UPLOAD_MAX_BYTES,
 } from '../../../api/meetings'
 import type { StopResult } from '../../../api/types'
@@ -39,6 +40,7 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
   const [keepAudio, setKeepAudio] = useState(false)
   const [phase, setPhase] = useState<Phase>('idle')
   const [progress, setProgress] = useState(0)
+  const [pending, setPending] = useState<string | null>(null)
   const [retry, setRetry] = useState<{ id: string; saved: StopResult } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -119,10 +121,17 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
   // A retry finishes the original upload. Starting over would create a second meeting note.
   const finish = async (id: string, signal: AbortSignal) => {
     setPhase('transcribing')
-    const saved = await meetingsApi.completeUpload(id, signal)
+    let saved: StopResult
+    try {
+      saved = await meetingsApi.completeUpload(id, signal)
+    } catch (err) {
+      if (!signal.aborted && !retry && uncertainUpload(err)) setPending(id)
+      throw err
+    }
     if (signal.aborted) return
     abortRef.current = null
     uploadIdRef.current = null
+    setPending(null)
     if (saved.audioFailed) {
       setRetry({ id, saved })
       setPhase('idle')
@@ -159,6 +168,7 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
     setPhase('uploading')
     setProgress(0)
 
+    let completing = false
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
       const started = await meetingsApi.startUpload(
@@ -181,10 +191,11 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
         index += 1
         setProgress(Math.min(100, Math.round((end / file.size) * 100)))
       }
+      completing = true
       await finish(started.id, controller.signal)
     } catch (err) {
       const activeId = uploadIdRef.current
-      const wasTranscribing = phaseRef.current === 'transcribing'
+      const wasTranscribing = completing || phaseRef.current === 'transcribing'
       abortRef.current = null
       uploadIdRef.current = null
       if (activeId && !wasTranscribing) void meetingsApi.abortUpload(activeId).catch(() => {})
@@ -196,6 +207,26 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
 
   const busy = phase !== 'idle'
   const unavailable = settings?.upload?.available === false
+
+  if (pending) {
+    return (
+      <Dialog title="Check upload" onClose={onClose} closable={!busy}>
+        <p role="alert">
+          We couldn’t confirm the save. Check this upload again or look for the note in Meetings
+          before uploading another copy.
+        </p>
+        {error ? <p role="alert">{error}</p> : null}
+        <button
+          type="button"
+          className={primaryButton}
+          disabled={busy}
+          onClick={() => void retryAudio(pending)}
+        >
+          Check upload
+        </button>
+      </Dialog>
+    )
+  }
 
   if (retry) {
     return (
