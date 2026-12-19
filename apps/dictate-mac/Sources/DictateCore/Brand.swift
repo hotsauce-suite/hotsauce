@@ -28,6 +28,7 @@ public enum Brand {
         ("Files", "/files"),
         ("Forms", "/forms"),
         ("Sign", "/sign"),
+        ("Send", "/send"),
         ("Check-ins", "/checkins"),
         ("Tables", "/tables"),
         ("Links", "/links"),

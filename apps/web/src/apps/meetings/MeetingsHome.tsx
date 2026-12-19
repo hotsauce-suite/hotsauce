@@ -12,26 +12,38 @@ import type {
   MeetingState,
   MeetingSummary,
 } from '../../api/types'
-import { product } from '../../brand/product'
+import { isVoiceEdition, product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon } from '../../components/Icon'
 import { ListBar, ListColumn, listHeading, matchesName } from '../../components/ListBar'
 import { listCardClass } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
-import { MainButton } from '../../components/PageHeader'
+import { MenuItem } from '../../components/Menu'
+import { needsConnection } from '../../components/Offline'
+import { MainButton, MoreMenu, secondaryHeaderButton } from '../../components/PageHeader'
 import { RecipeAskBar } from '../../components/recipes/RecipeAskBar'
 import { useListKeys } from '../../keyboard/listKeys'
+import { useOnline } from '../../lib/connection'
 import { isMyEmail, myEmails } from '../../lib/myEmails'
 import { meetingUrl } from '../../lib/paths'
 import { useSession } from '../../state/session'
 import { ActionItems } from './ActionItems'
+import { captureAudio } from './audio/capture'
 import { MeetingsPageHeader, primaryButton, secondaryButton } from './components/common'
 import { PrepCard } from './components/PrepCard'
 import { useNow } from './components/RecordingIndicator'
+import { UploadRecordingDialog } from './components/UploadRecordingDialog'
 import { FolderSuggestionChip, MoveToFolderButton } from './folders/Folders'
 import { suggestionFor, useMeetingFolders } from './folders/store'
-import { attendeeName, dayKey, dayLabel, startOfDay, timeLabel } from './format'
+import {
+  attendeeName,
+  dayKey,
+  dayLabel,
+  defaultMeetingTitle,
+  startOfDay,
+  timeLabel,
+} from './format'
 import {
   anchorScrollTop,
   hasActiveFilters,
@@ -179,7 +191,9 @@ export default function MeetingsHome() {
   const inTimeline = !searching && !filtering
   // The filters are out of sight while searching, so they don't apply then.
   const list = useMeetingList(searching ? NO_FILTERS : filters)
-  const { openSearch } = useShell()
+  const { openSearch, compact } = useShell()
+  const navigate = useNavigate()
+  const session = useSession()
   const found = useMemo(
     () =>
       searching
@@ -302,15 +316,113 @@ export default function MeetingsHome() {
     document.title = `${product()} Meetings`
   }, [])
 
+  const online = useOnline()
+  const [uploadOpen, setUploadOpen] = useState(false)
   const upcoming = events.filter((e) => Date.parse(e.end) > now)
+  const voiceMobile = compact && isVoiceEdition()
+  const [startingInstant, setStartingInstant] = useState(false)
+
+  const startInstant = async (event?: CalendarEvent) => {
+    if (startingInstant) return
+    setStartingInstant(true)
+    try {
+      const capture = await captureAudio('mic-only')
+      const [{ beginLive, currentLive }, { patchLive }] = await Promise.all([
+        import('./live/controller'),
+        import('./live/liveState'),
+      ])
+      const active = currentLive()
+      if (active) {
+        capture.stop()
+        navigate(`/meetings/live/${encodeURIComponent(active.session.id)}`)
+        return
+      }
+      try {
+        const created = await meetingsApi.createSession({
+          title: event?.title || defaultMeetingTitle(),
+          template: 'general',
+          ...(event ? { calendarEventId: event.id } : {}),
+          tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        })
+        const meeting = beginLive(created)
+        meeting.attachCapture(capture).catch(() => {
+          patchLive({
+            error: `${product()} couldn’t start recording audio. Resume capture to try again.`,
+          })
+        })
+        navigate(`/meetings/live/${encodeURIComponent(created.id)}`)
+      } catch (err) {
+        capture.stop()
+        throw err
+      }
+    } catch (err) {
+      session.notify(
+        err instanceof Error ? err.message : 'Couldn’t start recording right away. Opening setup…',
+      )
+      navigate(event ? `/meetings/start?event=${encodeURIComponent(event.id)}` : '/meetings/start')
+    } finally {
+      setStartingInstant(false)
+    }
+  }
 
   return (
     <>
       <MeetingsPageHeader title="Meetings">
-        <MainButton icon="mic" to="/meetings/start" testId="new-meeting">
-          New meeting
-        </MainButton>
+        {isVoiceEdition() ? (
+          <Link
+            to="/meetings/upload"
+            data-testid="upload-audio-link"
+            aria-label="Upload audio"
+            title="Upload audio or video"
+            className="tap-target flex size-9 shrink-0 items-center justify-center rounded-lg border border-ash-strong text-ink-soft hover:border-ember hover:text-ink"
+          >
+            <Icon name="upload" className="size-4" />
+          </Link>
+        ) : compact ? (
+          online ? (
+            <MoreMenu>
+              {(close) => (
+                <MenuItem
+                  icon="upload"
+                  testId="upload-recording"
+                  onSelect={() => {
+                    close()
+                    setUploadOpen(true)
+                  }}
+                >
+                  Upload recording
+                </MenuItem>
+              )}
+            </MoreMenu>
+          ) : null
+        ) : (
+          <button
+            type="button"
+            data-testid="upload-recording"
+            className={secondaryHeaderButton}
+            onClick={() => setUploadOpen(true)}
+            {...needsConnection(online)}
+          >
+            <Icon name="upload" />
+            Upload recording
+          </button>
+        )}
+        {voiceMobile ? (
+          <MainButton
+            icon="mic"
+            onClick={() => void startInstant()}
+            disabled={startingInstant}
+            testId="new-meeting"
+          >
+            {startingInstant ? 'Starting…' : 'Record'}
+          </MainButton>
+        ) : (
+          <MainButton icon="mic" to="/meetings/start" testId="new-meeting">
+            New meeting
+          </MainButton>
+        )}
       </MeetingsPageHeader>
+      {uploadOpen ? <UploadRecordingDialog onClose={() => setUploadOpen(false)} /> : null}
       <div data-testid="meetings-home" className="flex min-h-0 flex-1 flex-col">
         <div className="shrink-0 border-b border-ash/70 bg-paper">
           <div className="mx-auto w-full max-w-3xl px-4 pt-4 pb-3 md:px-8">
@@ -474,7 +586,15 @@ export default function MeetingsHome() {
                               </h3>
                               <ul className="space-y-2">
                                 {group.items.map((event) => (
-                                  <EventRow key={event.id} event={event} now={now} />
+                                  <EventRow
+                                    key={event.id}
+                                    event={event}
+                                    now={now}
+                                    onInstantStart={
+                                      voiceMobile ? () => void startInstant(event) : undefined
+                                    }
+                                    starting={startingInstant}
+                                  />
                                 ))}
                               </ul>
                             </div>
@@ -495,7 +615,9 @@ export default function MeetingsHome() {
           </div>
         </div>
       </div>
-      <RecipeAskBar placeholder="Ask anything, or type / for a recipe" />
+      {isVoiceEdition() ? null : (
+        <RecipeAskBar placeholder="Ask anything, or type / for a recipe" />
+      )}
     </>
   )
 }
@@ -654,7 +776,17 @@ function UnsavedRow({ session, now }: { session: MeetingSession; now: number }) 
   )
 }
 
-function EventRow({ event, now }: { event: CalendarEvent; now: number }) {
+function EventRow({
+  event,
+  now,
+  onInstantStart,
+  starting,
+}: {
+  event: CalendarEvent
+  now: number
+  onInstantStart?: (() => void) | undefined
+  starting?: boolean
+}) {
   const session = useSession()
   // Click a meeting for its prep (PLAN-meeting-prep R7); `?prep=<id>` opens one from a link.
   const [params] = useSearchParams()
@@ -709,17 +841,33 @@ function EventRow({ event, now }: { event: CalendarEvent; now: number }) {
           ) : null}
         </p>
       </div>
-      <Link
-        to={`/meetings/start?event=${encodeURIComponent(event.id)}`}
-        data-testid="take-notes"
-        className={
-          soon
-            ? `${primaryButton} h-9 px-3`
-            : 'inline-flex h-9 items-center rounded-lg border border-ash-strong px-3 text-sm text-ink hover:border-ember'
-        }
-      >
-        Take notes
-      </Link>
+      {onInstantStart ? (
+        <button
+          type="button"
+          onClick={onInstantStart}
+          disabled={starting}
+          data-testid="take-notes"
+          className={
+            soon
+              ? `${primaryButton} h-9 px-3`
+              : 'inline-flex h-9 items-center rounded-lg border border-ash-strong px-3 text-sm text-ink hover:border-ember disabled:opacity-50'
+          }
+        >
+          Take notes
+        </button>
+      ) : (
+        <Link
+          to={`/meetings/start?event=${encodeURIComponent(event.id)}`}
+          data-testid="take-notes"
+          className={
+            soon
+              ? `${primaryButton} h-9 px-3`
+              : 'inline-flex h-9 items-center rounded-lg border border-ash-strong px-3 text-sm text-ink hover:border-ember'
+          }
+        >
+          Take notes
+        </Link>
+      )}
       {open ? (
         <div id={`prep-${event.id}`} className="basis-full border-t border-ash/70 pt-3">
           <PrepCard event={event} me={myEmails(session.me?.principal)} />
@@ -865,7 +1013,9 @@ export function MeetingList({
           </EmptyState>
         ) : (
           <EmptyState icon="calendar" title="No meetings here yet" testId="meetings-empty">
-            Notes you take land in your personal space.
+            {isVoiceEdition()
+              ? 'Scheduled meetings save to Team; ad-hoc recordings save to Personal.'
+              : 'Notes you take land in your personal space.'}
           </EmptyState>
         )
       ) : null}

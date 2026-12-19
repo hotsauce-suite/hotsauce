@@ -88,4 +88,21 @@ import Testing
     @Test func waitsLongerThanTheServer() {
         #expect(client.timeout >= 60)
     }
+
+    @Test func sendsSelectedTextAsBase64HeaderOnUploadAndClean() throws {
+        let req = DictationRequest(
+            audio: Data([1, 2]),
+            mode: .clean,
+            appName: "Mail",
+            selectedText: "  Draft paragraph — café  "
+        )
+        let upload = client.urlRequest(for: req)
+        let clean = try client.urlRequest(cleaning: "make this shorter", like: req, engine: .model)
+        let expected = SelectedText.headerValue("Draft paragraph — café")
+        #expect(upload.value(forHTTPHeaderField: SelectedText.headerName) == expected)
+        #expect(clean.value(forHTTPHeaderField: SelectedText.headerName) == expected)
+
+        let plain = client.urlRequest(for: DictationRequest(audio: Data([1]), mode: .clean))
+        #expect(plain.value(forHTTPHeaderField: SelectedText.headerName) == nil)
+    }
 }

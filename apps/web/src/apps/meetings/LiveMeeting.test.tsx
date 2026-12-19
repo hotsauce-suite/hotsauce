@@ -273,6 +273,32 @@ describe('Live meeting page', () => {
     setTitle.mockRestore()
   })
 
+  it('sends renames one at a time, so the newest name is the one the server keeps', async () => {
+    const session = await startLive('Standup')
+    renderApp(`/meetings/live/${session.id}`)
+    await screen.findByTestId('meeting-title')
+    const meeting = currentLive()
+    if (!meeting) throw new Error('no live meeting')
+    const original = meetingsApi.setTitle
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const setTitle = vi.spyOn(meetingsApi, 'setTitle').mockImplementationOnce(async (id, title) => {
+      await held
+      return original(id, title)
+    })
+    const first = meeting.rename('First')
+    await waitFor(() => expect(setTitle).toHaveBeenCalledTimes(1))
+    // Renamed twice more while the first request is still out.
+    const later = [meeting.rename('Second'), meeting.rename('Third')]
+    release()
+    await Promise.all([first, ...later])
+    expect(setTitle.mock.calls.map(([, title]) => title)).toEqual(['First', 'Third'])
+    expect(mockApi().meetings.sessions.get(session.id)?.title).toBe('Third')
+    setTitle.mockRestore()
+  })
+
   it('Stop keeps the audio when the member ticks Keep audio', async () => {
     const session = await startLive('Keep it')
     const stop = vi.spyOn(meetingsApi, 'stop')
@@ -491,5 +517,80 @@ describe('Live meeting page', () => {
     renderApp(`/meetings/live/${session.id}`)
     expect(await screen.findByText(/This meeting has ended/)).toBeInTheDocument()
     expect(currentLive()).toBeNull()
+  })
+
+  it('mutes only the member mic on Mac and Meet-tab calls, hides it on mic-only, and toggles with Option-Cmd-M', async () => {
+    const session = await startLive('Side conversation')
+    renderApp(`/meetings/live/${session.id}`)
+    await screen.findByTestId('live-notepad')
+
+    // Hidden before capture attaches and on mic-only capture
+    expect(screen.queryByTestId('mute-mic')).not.toBeInTheDocument()
+    await currentLive()?.attachCapture({
+      mode: 'mic-only',
+      streams: { me: {} as MediaStream },
+      onEnded: () => () => {},
+      stop: vi.fn(),
+    })
+    expect(screen.queryByTestId('mute-mic')).not.toBeInTheDocument()
+
+    // Shown on two-sided capture (meet-tab / mac)
+    await currentLive()?.attachCapture({
+      mode: 'meet-tab',
+      streams: { me: {} as MediaStream, them: {} as MediaStream },
+      onEnded: () => () => {},
+      stop: vi.fn(),
+    })
+    const btn = await screen.findByTestId('mute-mic')
+    expect(btn).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByTestId('mic-muted-banner')).not.toBeInTheDocument()
+
+    // Click Mute mic -> shows banner and active button state
+    await userEvent.click(btn)
+    expect(btn).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('mic-muted-banner')).toHaveTextContent(
+      'Mic muted — still recording others.',
+    )
+
+    // Preserved across pause & resume
+    await userEvent.click(screen.getByTestId('pause'))
+    expect(screen.queryByTestId('mic-muted-banner')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('resume'))
+    expect(screen.getByTestId('mute-mic')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('mic-muted-banner')).toBeInTheDocument()
+
+    // Unmute with Option-Cmd-M (Ctrl+Alt+M off Mac in jsdom)
+    await userEvent.keyboard('{Control>}{Alt>}m{/Alt}{/Control}')
+    expect(screen.getByTestId('mute-mic')).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByTestId('mic-muted-banner')).not.toBeInTheDocument()
+
+    // Mute again with shortcut, then unmute from banner button
+    await userEvent.keyboard('{Control>}{Alt>}m{/Alt}{/Control}')
+    expect(screen.getByTestId('mic-muted-banner')).toBeInTheDocument()
+    await userEvent.click(
+      within(screen.getByTestId('mic-muted-banner').parentElement as HTMLElement).getByRole(
+        'button',
+        { name: 'Unmute mic' },
+      ),
+    )
+    expect(screen.getByTestId('mute-mic')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('hides Keep audio and disables inline title rename when continuing a finished meeting', async () => {
+    const list = await meetingsApi.list({ space: 'ada' })
+    const note = list.find((m) => m.title === 'Acme kickoff')
+    expect(note).toBeDefined()
+    if (!note) return
+
+    const session = await meetingsApi.createSession({
+      resume: { space: 'ada', path: note.path },
+      tz: 'UTC',
+    })
+    beginLive(session, { ring: new AudioRing({ factory: null }) })
+    renderApp(`/meetings/live/${session.id}`)
+
+    expect(await screen.findByTestId('live-notepad')).toBeInTheDocument()
+    expect(screen.queryByTestId('keep-audio')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Rename/i })).not.toBeInTheDocument()
   })
 })

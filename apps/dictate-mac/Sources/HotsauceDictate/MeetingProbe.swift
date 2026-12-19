@@ -73,6 +73,10 @@ enum MeetingProbe {
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             let outputAfter = AudioInputs.outputSnapshot()
 
+            // A probe exits without the app's quit handler: put held AirPods back in music mode.
+            let headset = HeadsetReady.shared.lastStart
+            HeadsetReady.shared.releaseNow(wait: true)
+
             let peak = samples.map { abs(Int($0)) }.max() ?? 0
             let report: [String: Any] = [
                 "dictationMic": [
@@ -86,6 +90,8 @@ enum MeetingProbe {
                     "inputTransport": startInfo.device.transport.rawValue,
                     "fallbackUsed": startInfo.fallbackReason != nil,
                     "lidClosed": Lid.isClosed,
+                    "headsetStep": headset.map { $0.step as Any } ?? NSNull(),
+                    "headsetMs": headset.map { $0.ms as Any } ?? NSNull(),
                     "outputBefore": outputBefore?.json ?? NSNull(),
                     "outputDuring": outputDuring?.json ?? NSNull(),
                     "outputAfter": outputAfter?.json ?? NSNull(),

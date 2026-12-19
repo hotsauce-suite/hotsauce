@@ -19,11 +19,29 @@ export interface DictationDevice {
   kind?: DeviceKind
 }
 
+export interface DictationSnippet {
+  trigger: string
+  expansion: string
+}
+
+export type QuickDictationMode = 'clean' | 'literal' | 'voice'
+
+export interface QuickDictationItem {
+  id: string
+  text: string
+  mode: QuickDictationMode
+  createdAt: string
+}
+
 export interface DictationWords {
   mine: string[]
   team: string[]
   /** Each word's "also heard as" spellings, by list (docs/PLAN-dictate-punctuation-and-fixes.md). */
   heardAs?: { mine: Record<string, string[]>; team: Record<string, string[]> }
+  /** Spoken trigger phrases that expand into full text (docs/PLAN-dictate-voice-snippets.md). */
+  snippets?: { mine: DictationSnippet[]; team: DictationSnippet[] }
+  /** Auto-discovered terms from calendar invites and meetings awaiting one-tap approval. */
+  suggestions?: string[]
 }
 
 export type WordScope = 'mine' | 'team'
@@ -95,13 +113,27 @@ export const dictationApi = {
       | { sounds: SoundTheme },
   ) => request<DictationSettings>('/api/dictation/settings', { method: 'PUT', json: choice }),
   /** Speech in, cleaned-up text out (the browser's recording; nothing is kept on the server). */
-  transcribe: (audio: Blob) =>
+  transcribe: (audio: Blob, mode: QuickDictationMode = 'clean') =>
     request<{ text: string }>('/api/dictation/transcribe', {
       method: 'POST',
-      query: { mode: 'clean', app_name: 'Check-ins' },
+      query: { mode, app_name: 'Hotsauce Voice' },
       body: audio,
       contentType: (audio.type || 'audio/webm').split(';')[0] ?? 'audio/webm',
     }),
+  history: () => request<{ items: QuickDictationItem[] }>('/api/dictation/history'),
+  addHistory: (text: string, mode: QuickDictationMode) =>
+    request<{ item: QuickDictationItem }>('/api/dictation/history', {
+      method: 'POST',
+      json: { text, mode },
+    }),
+  deleteHistory: (id: string) =>
+    request<void>(`/api/dictation/history/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  clearHistory: () => request<void>('/api/dictation/history', { method: 'DELETE' }),
+  writingStyle: () => request<{ style: string }>('/api/dictation/style'),
+  setWritingStyle: (style: string) =>
+    request<{ style: string }>('/api/dictation/style', { method: 'PUT', json: { style } }),
+  dismissSuggestion: (word: string) =>
+    request<void>('/api/dictation/suggestions/dismiss', { method: 'POST', json: { word } }),
   setHeardAs: (scope: WordScope, word: string, heard: string[]) =>
     request<{ scope: WordScope; word: string; heard: string[] }>('/api/dictation/words/heard-as', {
       method: 'PUT',
@@ -110,6 +142,24 @@ export const dictationApi = {
   /** Adds to the list as it is now on the server, so nobody else's new words are lost. */
   addWords: (scope: WordScope, add: string[]) => saveWords(scope, { add }),
   setWords: (scope: WordScope, words: string[]) => saveWords(scope, { words }),
+  setSnippets: (scope: WordScope, snippets: DictationSnippet[]) =>
+    request<{ scope: WordScope; snippets: DictationSnippet[] }>('/api/dictation/snippets', {
+      method: 'PUT',
+      json: { scope, snippets },
+    }),
+  /** Re-runs cleanup or Write it out on an existing transcript (docs/PLAN-dictate-try-again.md). */
+  clean: (body: {
+    text: string
+    mode: 'clean' | 'literal' | 'voice'
+    cleanup?: 'fast' | 'careful'
+    force?: boolean
+    app_name?: string
+    app_bundle?: string
+  }) =>
+    request<{ text: string; raw: string; cleaned: boolean }>('/api/dictation/clean', {
+      method: 'POST',
+      json: body,
+    }),
 }
 
 /** The link the Mac app opens to connect itself; also the code to paste when it isn't installed. */

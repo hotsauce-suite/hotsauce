@@ -15,6 +15,7 @@ import {
   patchFrontmatter,
   suggestFolders,
   suggestNote,
+  transcriptPathFor,
 } from '@hotsauce/format'
 import type {
   AttachMeetingResult,
@@ -114,6 +115,14 @@ export interface FakeSession extends MeetingSession {
   /** The bytes themselves, only when `recordAudio` is on (tests). */
   audio: Record<Track, number[]>
   tz: string | undefined
+  resumeTarget?: {
+    space: string
+    path: string
+    transcriptPath: string
+    noteId: string
+    priorDurationMin: number
+    timeOffsetMs: number
+  }
 }
 
 // ------------------------------------------------------------------------------------ helpers
@@ -571,6 +580,70 @@ export class FakeMeetings {
 
   create(user: FakeUser, body: CreateSessionBody): FakeSession {
     const now = new Date()
+    if (body.resume) {
+      const alreadyContinuing = [...this.sessions.values()].some(
+        (s) =>
+          s.state !== 'saved' &&
+          s.resumeTarget?.space === body.resume?.space &&
+          s.resumeTarget?.path === body.resume?.path,
+      )
+      if (alreadyContinuing) {
+        throw Object.assign(
+          new Error('This meeting is already being continued in another live session.'),
+          { status: 409, code: 'conflict' },
+        )
+      }
+      const space = this.repo.space(body.resume.space)
+      const noteText = space.files.get(body.resume.path)
+      if (!noteText) {
+        throw Object.assign(new Error('Meeting note not found'), { status: 404, code: 'not_found' })
+      }
+      const { data } = parseFrontmatter(noteText)
+      if (data.type !== 'meeting') {
+        throw Object.assign(new Error(`${body.resume.path} is not a meeting note`), {
+          status: 400,
+          code: 'bad_request',
+        })
+      }
+      const title =
+        typeof data.title === 'string' && data.title.trim() ? data.title.trim() : 'Meeting'
+      const noteId = typeof data.id === 'string' ? data.id : newId()
+      const transcriptPath =
+        transcriptPathFor(body.resume.path, data) ?? transcriptPathOf(body.resume.path)
+      const existingTranscript = space.files.get(transcriptPath) ?? ''
+      const existingLines = parseTranscript(existingTranscript)
+      const timeOffsetMs =
+        existingLines.length > 0 ? (Math.max(...existingLines.map((l) => l.at)) + 1) * 1000 : 0
+      const session: FakeSession = {
+        id: newId(),
+        owner: user.email,
+        space: body.resume.space,
+        title,
+        template: typeof data.template === 'string' ? data.template : 'general',
+        ...(typeof data.calendar_event_id === 'string'
+          ? { calendarEventId: data.calendar_event_id }
+          : {}),
+        ...(body.meetCode ? { meetCode: body.meetCode } : {}),
+        startedAt: now.toISOString(),
+        state: 'recording',
+        rawNotes: '',
+        segments: [],
+        resuming: { space: body.resume.space, path: body.resume.path },
+        resumeTarget: {
+          space: body.resume.space,
+          path: body.resume.path,
+          transcriptPath,
+          noteId,
+          priorDurationMin: typeof data.duration_min === 'number' ? data.duration_min : 0,
+          timeOffsetMs,
+        },
+        received: { me: 0, them: 0 },
+        audio: { me: [], them: [] },
+        tz: body.tz,
+      }
+      this.sessions.set(session.id, session)
+      return session
+    }
     const event = body.calendarEventId
       ? this.events.find((e) => e.id === body.calendarEventId)
       : undefined
@@ -599,7 +672,7 @@ export class FakeMeetings {
 
   /** The session as the API returns it. */
   view(session: FakeSession): MeetingSession {
-    const { received: _r, audio: _a, tz: _tz, ...rest } = session
+    const { received: _r, audio: _a, tz: _tz, resumeTarget: _rt, ...rest } = session
     return { ...rest, segments: [...rest.segments] }
   }
 
@@ -647,6 +720,78 @@ export class FakeMeetings {
   stop(id: string, user: FakeUser): StopResult | null {
     const session = this.sessions.get(id)
     if (!session) return null
+    const author: Author = { name: user.name, email: user.email }
+    if (session.resumeTarget) {
+      const target = session.resumeTarget
+      const space = this.repo.space(target.space)
+      const currentNote = space.files.get(target.path)
+      if (currentNote !== undefined) {
+        const { data } = parseFrontmatter(currentNote)
+        if (data.type === 'meeting' && data.id === target.noteId) {
+          const currentTitle =
+            typeof data.title === 'string' && data.title.trim() ? data.title.trim() : session.title
+          const currentDuration =
+            typeof data.duration_min === 'number' ? data.duration_min : target.priorDurationMin
+          const audioBytes = Math.max(session.received.me, session.received.them)
+          const addedMin = audioBytes > 0 ? Math.max(1, Math.round(audioBytes / 32 / 60_000)) : 0
+          const transcriptPath = transcriptPathFor(target.path, data) ?? target.transcriptPath
+          const patch: Record<string, unknown> = {}
+          if (addedMin > 0 || data.duration_min === undefined) {
+            patch.duration_min = currentDuration + addedMin
+          }
+          if (!transcriptPathFor(target.path, data)) {
+            patch.transcript = transcriptPath.slice(transcriptPath.lastIndexOf('/') + 1)
+          }
+          const nextNote =
+            Object.keys(patch).length > 0 ? patchFrontmatter(currentNote, patch) : currentNote
+          const existingTranscript = space.files.get(transcriptPath) ?? ''
+          const existingLines = parseTranscript(existingTranscript)
+          const offsetMs = Math.max(
+            target.timeOffsetMs,
+            existingLines.length > 0 ? (Math.max(...existingLines.map((l) => l.at)) + 1) * 1000 : 0,
+          )
+          const newLines = session.segments
+            .filter((s) => s.final)
+            .sort((a, b) => a.at - b.at)
+            .map((s) =>
+              formatTranscriptLine({
+                at: Math.floor((s.at + offsetMs) / 1000),
+                speaker: s.speaker,
+                text: s.text,
+              }),
+            )
+          const nextTranscript =
+            newLines.length === 0
+              ? existingTranscript
+              : existingTranscript.trim() === ''
+                ? `# ${currentTitle}: transcript\n\n${newLines.join('\n')}\n`
+                : `${existingTranscript.replace(/\n+$/, '')}\n\n--- Resumed ---\n\n${newLines.join('\n')}\n`
+          const changes = new Map<string, string>()
+          if (nextNote !== currentNote) changes.set(target.path, nextNote)
+          if (nextTranscript !== existingTranscript) changes.set(transcriptPath, nextTranscript)
+          const extraRaw = session.rawNotes.trim()
+          if (extraRaw) {
+            const rawPath = `.hearth/meetings/raw/${target.noteId}.md`
+            const currentRaw = space.files.get(rawPath) ?? ''
+            changes.set(rawPath, [currentRaw.trim(), extraRaw].filter(Boolean).join('\n\n'))
+          }
+          if (changes.size > 0) {
+            space.commit(changes, author, `meetings: continue "${currentTitle}"`)
+          }
+          const key = `${target.space}:${target.path}`
+          if (this.enhanced.get(key) === blobOid(currentNote)) {
+            this.enhanced.set(key, blobOid(nextNote))
+          }
+          session.state = 'saved'
+          return {
+            space: target.space,
+            path: target.path,
+            transcriptPath,
+            ...(changes.size === 0 ? { unchanged: true } : {}),
+          }
+        }
+      }
+    }
     const started = new Date(session.startedAt)
     let { note, transcript } = meetingPaths(started, session.title)
     const space = this.repo.space(session.space)
@@ -682,7 +827,6 @@ export class FakeMeetings {
       .filter((s) => s.final)
       .sort((a, b) => a.at - b.at)
       .map((s) => ({ at: Math.floor(s.at / 1000), speaker: s.speaker, text: s.text }))
-    const author: Author = { name: user.name, email: user.email }
     space.commit(
       new Map([
         [note, text],
@@ -694,6 +838,65 @@ export class FakeMeetings {
     )
     session.state = 'saved'
     return { space: session.space, path: note, transcriptPath: transcript }
+  }
+
+  /** Creates a meeting note with a speaker-separated transcript from an uploaded recording. */
+  saveUploadedRecording(
+    spaceName: string,
+    title: string,
+    user: FakeUser,
+    opts: { durationMin?: number } = {},
+  ): StopResult {
+    const cleanTitle = title.replace(/\s+/g, ' ').trim() || 'Uploaded recording'
+    const started = new Date()
+    let { note, transcript } = meetingPaths(started, cleanTitle)
+    const space = this.repo.space(spaceName)
+    for (let n = 2; space.files.has(note); n++) {
+      ;({ note, transcript } = meetingPaths(started, `${cleanTitle} ${n}`))
+    }
+    const id = newId()
+    const sections = templateById('general').sections
+    const body = [
+      `# ${cleanTitle}`,
+      '',
+      `## ${sections[0]}`,
+      ...sections.slice(1).flatMap((h) => ['', `## ${h}`]),
+      '',
+    ].join('\n')
+    const text = meetingNoteText({
+      id,
+      title: cleanTitle,
+      date: started,
+      durationMin: Math.max(1, opts.durationMin ?? 2),
+      attendees: [formatAttendee({ email: user.email, name: user.name })],
+      template: 'general',
+      transcriptName: transcript.slice(transcript.lastIndexOf('/') + 1),
+      aiRanges: [],
+      body,
+    })
+    const lines = [
+      {
+        at: 0,
+        speaker: 'Speaker 1',
+        text: 'Thanks for sending over the recording — let us walk through the plan.',
+      },
+      {
+        at: 18,
+        speaker: 'Speaker 2',
+        text: 'Sounds good, we can wrap up the timeline and share next steps right after.',
+      },
+    ]
+    const author: Author = { name: user.name, email: user.email }
+    space.commit(
+      new Map([
+        [note, text],
+        [transcript, transcriptText(cleanTitle, lines)],
+        [`.hearth/meetings/raw/${id}.md`, ''],
+      ]),
+      author,
+      `meetings: capture "${cleanTitle}"`,
+    )
+    return { space: spaceName, path: note, transcriptPath: transcript }
   }
 
   list(spaces: string[], filters: MeetingFilters): MeetingSummary[] {

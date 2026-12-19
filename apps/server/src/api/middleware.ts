@@ -15,6 +15,7 @@ import { CLIP_MEDIA_PREFIX } from './clips.js'
 import type { AppDeps, AppEnv } from './env.js'
 import { FEEDBACK_SUBMIT_PATH } from './feedback.js'
 import { FORM_FILL_PREFIX } from './forms.js'
+import { SEND_UPLOAD_PATH, SEND_VIEW_PREFIX } from './send.js'
 import { SHARED_PREFIX } from './shares.js'
 import { SIGN_LINK_PREFIX } from './sign.js'
 
@@ -58,16 +59,21 @@ function iphoneTokenMayCall(method: string, path: string): boolean {
 
 /** Ticking a task off from the Tasks widget (docs/PLAN-android.md R13): `/api/tasks/:space/:id/complete`. */
 const PHONE_TASK_COMPLETE = /^\/api\/tasks\/[^/]+\/[^/]+\/complete$/
+/** Recording a voice note or in-person meeting from the Android background service. */
+const PHONE_SESSION_CONTROL = /^\/api\/meetings\/sessions\/[^/]+\/(stop|pause|resume)$/
 
 /**
  * The only requests a phone's token can make (docs/PLAN-android.md R6, R13): the widgets' own
- * summary, ticking a task off, and disconnecting itself. A token lifted from a phone can never
- * read a document or dictate.
+ * summary, ticking a task off, recording a voice note or meeting, and disconnecting itself. A
+ * token lifted from a phone can never read documents, notes, transcripts or dictate.
  */
 function phoneTokenMayCall(method: string, path: string): boolean {
   return (
     (method === 'GET' && path === '/api/widgets/today') ||
-    (method === 'POST' && PHONE_TASK_COMPLETE.test(path)) ||
+    (method === 'POST' &&
+      (PHONE_TASK_COMPLETE.test(path) ||
+        path === '/api/meetings/sessions' ||
+        PHONE_SESSION_CONTROL.test(path))) ||
     (method === 'DELETE' && path === '/api/dictation/devices/self')
   )
 }
@@ -90,7 +96,9 @@ function isPublic(path: string): boolean {
     // The signed-out booking page (ARCHITECTURE §19): Turnstile and rate limits guard booking.
     path.startsWith(PUBLIC_BOOKING_PREFIX) ||
     // Sign's page for people with an emailed link: the link's secret is the key (PLAN-sign R14).
-    path.startsWith(SIGN_LINK_PREFIX)
+    path.startsWith(SIGN_LINK_PREFIX) ||
+    // Send's public viewer for /d/<token>: gated by the link's own email/passcode rules (PLAN-send R4).
+    path.startsWith(SEND_VIEW_PREFIX)
   )
 }
 
@@ -231,6 +239,10 @@ export function limitBody() {
     if (isPublic(c.req.path) || c.req.path.startsWith(FORM_FILL_PREFIX)) return next()
     // Send feedback carries up to three 5 MB screenshots; its route has its own 16 MB limit.
     if (c.req.method === 'POST' && c.req.path.replace(/\/$/, '') === FEEDBACK_SUBMIT_PATH) {
+      return next()
+    }
+    // Send direct PDF upload carries up to 50 MB; its route enforces its own limit.
+    if (c.req.method === 'POST' && c.req.path.replace(/\/$/, '') === SEND_UPLOAD_PATH) {
       return next()
     }
     const isAudio = c.req.path === DICTATION_UPLOAD || c.req.path === RAMBLE_UPLOAD

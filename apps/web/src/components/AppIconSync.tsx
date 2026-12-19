@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { sunPlace } from '../apps/today/sky/followSun'
+import { isVoiceEdition } from '../brand/product'
 import { applyAppIcon, lookFor, useAppIconChoice } from '../lib/appIcon'
 
 // Mounted once in the app shell: shows this device's app icon in the tab, offers it to the next
@@ -13,7 +14,7 @@ export function AppIconSync() {
     const timer = window.setInterval(() => setNow(new Date()), 60 * 60_000)
     return () => window.clearInterval(timer)
   }, [choice])
-  const look = lookFor(choice, now, sunPlace()?.lat ?? null)
+  const look = lookFor(choice, now, sunPlace()?.lat ?? null, isVoiceEdition())
   useEffect(() => {
     applyAppIcon(look)
   }, [look])

@@ -20,6 +20,8 @@ export interface LiveSnapshot {
   lostTrack: Track | null
   /** How the attached capture listens, once there is one. */
   captureMode?: CaptureMode
+  /** True when only the member's own microphone is muted while the call's other side keeps recording. */
+  micMuted?: boolean
   /** The Mac app saw the call end: the meeting stops at this time (ms), unless kept. */
   callEndsAt?: number | null
   /** True for Dictate voice notes (`template === 'voice-note'`), not calendar/call meetings. */

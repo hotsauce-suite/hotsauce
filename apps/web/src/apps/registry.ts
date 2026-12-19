@@ -2,7 +2,7 @@
 // routes under its `route`; the shell, the app rail, Cmd-K and the document view read these.
 // The rail draws whatever is listed here: a new app appears there by its manifest alone.
 
-import { chat, org, product } from '../brand/product'
+import { chat, isVoiceEdition, org, product } from '../brand/product'
 import type { IconName } from '../components/Icon'
 import { boardsApp } from './boards/manifest'
 import { briefcastApp } from './briefcast/manifest'
@@ -17,6 +17,7 @@ import { linksApp } from './links/manifest'
 import { meetingsApp } from './meetings/manifest'
 import { notesApp } from './notes/manifest'
 import { peopleApp } from './people/manifest'
+import { sendApp } from './send/manifest'
 import { signApp } from './sign/manifest'
 import { tablesApp } from './tables/manifest'
 import { tasksApp } from './tasks/manifest'
@@ -36,6 +37,7 @@ export type AppId =
   | 'files'
   | 'forms'
   | 'sign'
+  | 'send'
   | 'tables'
   | 'links'
   | 'briefcast'
@@ -96,11 +98,23 @@ export const APPS: readonly AppManifest[] = [
   filesApp,
   formsApp,
   signApp,
+  sendApp,
   checkinsApp,
   tablesApp,
   linksApp,
   briefcastApp,
 ]
+
+/** The only apps enabled in Hotsauce Voice (`APP_EDITION=voice`). */
+export const VOICE_APP_IDS: readonly AppId[] = ['meetings', 'dictate']
+
+export function isAppEnabled(id: AppId): boolean {
+  return !isVoiceEdition() || VOICE_APP_IDS.includes(id)
+}
+
+export function visibleApps(): readonly AppManifest[] {
+  return isVoiceEdition() ? APPS.filter((app) => VOICE_APP_IDS.includes(app.id)) : APPS
+}
 
 /** The app whose routes contain `pathname`, if any (`/settings` belongs to none). */
 export function ownerOfPath(pathname: string): AppManifest | undefined {
@@ -112,7 +126,7 @@ export function appForFile(path: string): AppManifest {
   return APPS.find((app) => app.folder !== '' && path.startsWith(`${app.folder}/`)) ?? docsApp
 }
 
-/** The app whose routes contain `pathname`; Docs for anything else. */
+/** The app whose routes contain `pathname`; Docs (or Meetings in Voice) for anything else. */
 export function appForPath(pathname: string): AppManifest {
-  return ownerOfPath(pathname) ?? docsApp
+  return ownerOfPath(pathname) ?? (isVoiceEdition() ? meetingsApp : docsApp)
 }

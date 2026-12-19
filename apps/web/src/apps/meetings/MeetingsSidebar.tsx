@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router'
+import { isVoiceEdition } from '../../brand/product'
 import { Icon, type IconName } from '../../components/Icon'
 import { meetingUrl } from '../../lib/paths'
 import { useSession } from '../../state/session'
@@ -20,6 +21,7 @@ export function MeetingsSidebar({
   const session = useSession()
   const list = useMeetingList({})
   const recent = list.meetings.slice(0, RECENT_COUNT)
+  const voice = isVoiceEdition()
 
   return (
     <>
@@ -40,29 +42,39 @@ export function MeetingsSidebar({
           label="All meetings"
           active={location.pathname === '/meetings'}
         />
+        {voice ? null : (
+          <>
+            <NavItem
+              to="/meetings/ask"
+              icon="chat"
+              label="Ask across meetings"
+              active={location.pathname === '/meetings/ask'}
+            />
+            <NavItem
+              to="/meetings/brief"
+              icon="sparkle"
+              label="Agent brief"
+              active={location.pathname === '/meetings/brief'}
+            />
+            <NavItem
+              to="/meetings/recap"
+              icon="star"
+              label="Year in review"
+              active={location.pathname === '/meetings/recap'}
+            />
+            <NavItem
+              to="/meetings/booking"
+              icon="link"
+              label="Booking links"
+              active={location.pathname === '/meetings/booking'}
+            />
+          </>
+        )}
         <NavItem
-          to="/meetings/ask"
-          icon="chat"
-          label="Ask across meetings"
-          active={location.pathname === '/meetings/ask'}
-        />
-        <NavItem
-          to="/meetings/brief"
-          icon="sparkle"
-          label="Agent brief"
-          active={location.pathname === '/meetings/brief'}
-        />
-        <NavItem
-          to="/meetings/recap"
-          icon="star"
-          label="Year in review"
-          active={location.pathname === '/meetings/recap'}
-        />
-        <NavItem
-          to="/meetings/booking"
-          icon="link"
-          label="Booking links"
-          active={location.pathname === '/meetings/booking'}
+          to="/meetings/upload"
+          icon="upload"
+          label="Upload audio"
+          active={location.pathname === '/meetings/upload'}
         />
         <NavItem
           to="/meetings/extension"

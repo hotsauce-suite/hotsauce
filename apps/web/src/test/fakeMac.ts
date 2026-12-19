@@ -37,6 +37,19 @@ export class FakeMac implements MacSettingsBridge {
           | 'save'
           | 'preview'
         this.settings.screenshots = { ...shots, [field]: request.value as boolean }
+      } else if (request.key === 'hotkey') {
+        const nextHotkey = request.value as MacSettings['hotkey']
+        this.settings = {
+          ...this.settings,
+          hotkey: nextHotkey,
+          ...(this.settings.writeOutHotkey === nextHotkey ? { writeOutHotkey: 'off' } : {}),
+        }
+      } else if (request.key === 'writeOutHotkey') {
+        const nextWo = request.value as MacSettings['writeOutHotkey']
+        this.settings = {
+          ...this.settings,
+          writeOutHotkey: nextWo === this.settings.hotkey ? 'off' : nextWo,
+        }
       } else this.settings = { ...this.settings, [request.key]: request.value }
     }
     if (request.type === 'action') {
@@ -65,6 +78,20 @@ export class FakeMac implements MacSettingsBridge {
       const found = this.dictations?.find((d) => d.id === request.id)
       if (!found) return null
       ;(request.action === 'copy' ? this.copied : this.pasted).push(found.text)
+      return { ok: true }
+    }
+    if (request.type === 'updateDictation') {
+      const found = this.dictations?.find((d) => d.id === request.id)
+      if (!found || this.refuse.has('updateDictation')) return null
+      if (found.originalText && found.originalText === request.text) {
+        found.originalText = null
+        found.originalCleaned = null
+      } else if (!found.originalText && found.text !== request.text) {
+        found.originalText = found.text
+        found.originalCleaned = found.cleaned
+      }
+      found.text = request.text
+      found.cleaned = request.cleaned
       return { ok: true }
     }
     return request.type === 'hello' ? null : structuredClone(this.settings)
@@ -122,6 +149,9 @@ export interface FakeDictation {
   id: string
   date: number
   text: string
+  raw?: string | null
+  originalText?: string | null
+  originalCleaned?: boolean | null
   app: string | null
   bundle: string | null
   cleaned: boolean
@@ -135,6 +165,7 @@ export function sampleDictations(now = Date.now()): FakeDictation[] {
       id: 'a1',
       date: now - 2 * 3_600_000,
       text: 'Shipping Dictate to the team today',
+      raw: 'uh shipping dictate to the team today',
       app: 'Slack',
       bundle: 'com.tinyspeck.slackmacgap',
       cleaned: true,
@@ -177,6 +208,7 @@ export function defaultMacSettings(): MacSettings {
     keepMicReady: null,
     needsYouCount: true,
     liveText: 'preview',
+    writeOutHotkey: 'off',
     modes: ['clean', 'literal', 'voice'],
     mouseButton: 'off',
     microphoneChoice: null,

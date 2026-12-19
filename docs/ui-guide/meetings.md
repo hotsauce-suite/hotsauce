@@ -9,7 +9,7 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 ## Find Meetings
 
 1. Click Meetings in the left bar, or press {key:go.meetings}. It opens [Meetings](/meetings).
-2. The sidebar has New meeting, All meetings, [Ask across meetings](/meetings/ask), [Agent brief](/meetings/brief), [Year in review](/meetings/recap), [Booking links](/meetings/booking), [Chrome extension](/meetings/extension), [Import from Granola](/meetings/import), Recent and Folders.
+2. The sidebar has New meeting, All meetings, [Ask across meetings](/meetings/ask), [Agent brief](/meetings/brief), [Year in review](/meetings/recap), [Booking links](/meetings/booking), [Upload audio](/meetings/upload), [Chrome extension](/meetings/extension), [Import from Granola](/meetings/import), Recent and Folders.
 3. Meetings opens on **Coming up** (your next calendar meetings). Scroll up to browse saved past meeting notes in order (press **Load older meetings** at the top for earlier history, or **Today** to jump back). Search and the space, person, company and folder filters stay pinned at the top.
 
 ## Start a meeting note
@@ -17,8 +17,16 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).
 2. Pick a template, then Start recording. Type your own notes beside the transcript.
 3. If you switch to another app or meeting while recording, a highlighted live meeting button stays pinned at the top of the left bar (and a banner runs across the top of the screen) so one click takes you straight back to the active recording.
-4. Press Stop when the call ends. The written notes appear about a minute later.
-5. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app shows a top-right card a minute before calendar meetings (**Join & take notes** or **Notes only**) and offers Take notes when any call starts.
+4. Press **Pause** ({key:recording.pause}) to hold the whole recording, or **Mute mic** ({key:recording.muteMic}) on a two-sided call (Mac app or Meet tab) to silence only your microphone while keeping the other side of the call transcribing.
+5. Press Stop when the call ends. The written notes appear about a minute later.
+6. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app shows a top-right card a minute before calendar meetings (**Join & take notes** or **Notes only**) and offers Take notes when any call starts.
+
+## Upload a recording
+
+1. Open [Meetings](/meetings) and press **Upload recording** in the top bar.
+2. Pick or drop an audio or video file (M4A, MP3, WAV, OGG, WebM, MP4 or MOV, up to 500 MB), check the title and space, and press **Transcribe**.
+3. Hotsauce extracts the audio, transcribes it with separate speaker labels, opens the new meeting note and writes up the summary automatically.
+4. For recordings already kept in Files, open the file’s ⋯ menu (or the open file) and press **Transcribe as meeting note**; the original file stays untouched in Files.
 
 ## Rename a meeting while it records
 
@@ -63,6 +71,10 @@ Open the note. If someone else changed it since you last opened it, a strip at t
 
 Open the note → **History** → pick a version → Restore.
 
+## Continue recording a finished meeting
+
+Open any finished meeting note or voice note → **Continue recording** → pick how Hotsauce should listen and press Start recording. New transcript lines append under a Resumed divider, any notes you type are added to your raw notes, and an unedited summary refreshes automatically when you press Stop (if you already edited the note, Hotsauce asks before replacing your edits).
+
 ## Attach a voice note or unlinked recording to a meeting
 
 Open any voice note or unlinked meeting note → **Attach to a meeting** → pick the calendar meeting. It gets the meeting’s title, attendees, and template, re-enhances with that meeting’s context, and counts as that meeting’s notes.
@@ -78,6 +90,11 @@ Ask Ask (press {key:global.assistant}) “bring back the meeting note I deleted 
 ## Ask across your meetings
 
 Open [Ask across meetings](/meetings/ask) and type a question, like “what did we decide about pricing?”. The answer links the meetings it used.
+
+## Upload an audio or video recording
+
+1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.
+2. Drop in or choose an MP3, M4A, WAV, MP4, or MOV file (up to 200 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**.
 
 ## Import from Granola
 

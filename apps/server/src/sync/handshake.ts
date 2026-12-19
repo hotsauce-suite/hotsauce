@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { type Authenticator, DEV_USER_HEADER, type Principal } from '../auth/index.js'
+import { PHONE_TOKEN_PREFIX } from '../dictation/store.js'
 
 /** Close code for a client that didn't authenticate (in time, or at all). */
 export const WS_UNAUTHORIZED = 4401
@@ -23,6 +24,7 @@ export async function principalFromAuthMessage(
   auth: Authenticator,
   url: string,
   data: string,
+  authenticatePhone?: (token: string) => Promise<Principal | null>,
 ): Promise<Principal | null> {
   let json: unknown
   try {
@@ -33,13 +35,22 @@ export async function principalFromAuthMessage(
   const message = AuthMessage.safeParse(json)
   if (!message.success) return null
   try {
+    const pathname = new URL(url).pathname
+    if (
+      authenticatePhone &&
+      pathname === '/ws/meetings' &&
+      'token' in message.data &&
+      message.data.token.startsWith(PHONE_TOKEN_PREFIX)
+    ) {
+      return await authenticatePhone(message.data.token)
+    }
     // Inside the try: a value that isn't a valid header (a newline in it) makes set() throw.
     const headers = new Headers()
     if ('token' in message.data) headers.set('authorization', `Bearer ${message.data.token}`)
     else headers.set(DEV_USER_HEADER, message.data.devUser)
     const principal = await auth.authenticate(new Request(url, { headers }))
     // Only the native Workspace grant on the meeting audio socket. The socket rechecks revocation.
-    if (principal?.via?.iphone && new URL(url).pathname === '/ws/meetings') return principal
+    if (principal?.via?.iphone && pathname === '/ws/meetings') return principal
     // Access tokens are for /api and /mcp; a socket would keep running after a revoke.
     return principal?.via?.kind === 'token' ? null : principal
   } catch {

@@ -90,4 +90,47 @@ import Testing
         for key in Hotkey.allCases { #expect(Hotkey(rawValue: key.rawValue) == key) }
         #expect(Hotkey.allCases.count == 5)
     }
+
+    @Test func pauseAndResumeOnlyWorkInHandsFree() {
+        var m = HotkeyStateMachine()
+        // Idle and hold-to-talk ignore pause.
+        #expect(m.togglePause() == .none)
+        _ = m.keyDown(at: 0)
+        #expect(!m.isHandsFree)
+        #expect(m.togglePause() == .none)
+        _ = m.keyUp(at: 0.1) // short tap -> awaitingSecondTap
+        #expect(m.togglePause() == .none)
+        _ = m.keyDown(at: 0.25) // hands-free
+        #expect(m.state == .handsFree)
+        #expect(m.isHandsFree)
+
+        #expect(m.togglePause() == .pause)
+        #expect(m.state == .paused)
+        #expect(m.isPaused)
+        #expect(m.isHandsFree)
+        #expect(m.isRecording)
+        #expect(m.otherKeyDown() == .none) // typing while paused does nothing
+
+        #expect(m.togglePause() == .resume)
+        #expect(m.state == .handsFree)
+        #expect(!m.isPaused)
+
+        // restorePaused puts it back if mic reopen fails.
+        m.restorePaused()
+        #expect(m.state == .paused)
+
+        // Existing keys finish, send, or cancel while paused.
+        #expect(m.keyDown(at: 5) == .finish)
+        #expect(m.state == .idle)
+
+        m.startHandsFree()
+        #expect(m.togglePause() == .pause)
+        #expect(m.send() == .send)
+        #expect(m.state == .idle)
+
+        m.startHandsFree()
+        #expect(m.togglePause() == .pause)
+        #expect(m.escape() == .cancel)
+        #expect(m.state == .idle)
+    }
 }

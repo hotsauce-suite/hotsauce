@@ -196,6 +196,41 @@ export class Files {
     return { body: got.body, size: got.size }
   }
 
+  /**
+   * Streams a stored file's bytes for server-side consumers (e.g. transcribing an audio/video
+   * file into a meeting note), enforcing space access, optional filename validation, and a byte cap.
+   */
+  async openMedia(
+    principal: Principal,
+    space: string,
+    id: string,
+    opts: { maxBytes?: number; validateFile?: (file: FileView) => void } = {},
+  ): Promise<{ file: FileView; body: ReadableStream<Uint8Array>; size: number }> {
+    const file = await this.get(principal, space, id)
+    opts.validateFile?.(file)
+    if (file.size <= 0) {
+      throw new HotsauceError('bad_request', 'That file is empty')
+    }
+    if (opts.maxBytes !== undefined && file.size > opts.maxBytes) {
+      throw new HotsauceError(
+        'bad_request',
+        `This file is too big to transcribe (over ${Math.round(opts.maxBytes / (1024 * 1024))} MB)`,
+        { status: 413 },
+      )
+    }
+    const got = await this.#store().get(fileStoreKey(id))
+    if (!got) throw new HotsauceError('not_found', 'The file’s contents are missing')
+    if (opts.maxBytes !== undefined && got.size > opts.maxBytes) {
+      await got.body.cancel().catch(() => {})
+      throw new HotsauceError(
+        'bad_request',
+        `This file is too big to transcribe (over ${Math.round(opts.maxBytes / (1024 * 1024))} MB)`,
+        { status: 413 },
+      )
+    }
+    return { file, body: got.body, size: got.size > 0 ? got.size : file.size }
+  }
+
   /** The text pulled from the file, as the pointer keeps it. */
   async text(principal: Principal, space: string, id: string): Promise<string> {
     this.#assertAccess(principal, space)

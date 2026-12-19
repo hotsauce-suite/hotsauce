@@ -4,7 +4,7 @@ import {
   type TranscriptLine,
   transcriptPathFor,
 } from '@hotsauce/format'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api, HotsauceApiError } from '../../../api/client'
 import { meetingsApi } from '../../../api/meetings'
@@ -17,9 +17,31 @@ import { formatClock } from '../format'
 
 type Loaded =
   | { status: 'loading' }
-  | { status: 'ready'; lines: TranscriptLine[]; blobOid: string }
+  | { status: 'ready'; lines: TranscriptLine[]; resumedBefore: Set<number>; blobOid: string }
   | { status: 'missing' }
   | { status: 'error'; message: string }
+
+/** Indices in `parseTranscript(content)` that immediately follow a `--- Resumed ---` marker. */
+function resumedMarkers(content: string): Set<number> {
+  const markers = new Set<number>()
+  let index = 0
+  let pending = false
+  for (const raw of content.split(/\r?\n/)) {
+    const trimmed = raw.trim()
+    if (trimmed === '--- Resumed ---') {
+      pending = true
+      continue
+    }
+    if (/^\[\d{2,}:[0-5]\d:[0-5]\d\] \*\*.+?:\*\*/.test(raw)) {
+      if (pending) {
+        markers.add(index)
+        pending = false
+      }
+      index += 1
+    }
+  }
+  return markers
+}
 
 /** The transcript the note's frontmatter `transcript` names, read-only beside the note. */
 export function TranscriptPanel({
@@ -120,7 +142,12 @@ export function TranscriptPanel({
       (file) => {
         if (cancelled) return
         const lines = parseTranscript(file.content)
-        setLoaded({ status: 'ready', lines, blobOid: file.blobOid })
+        setLoaded({
+          status: 'ready',
+          lines,
+          resumedBefore: resumedMarkers(file.content),
+          blobOid: file.blobOid,
+        })
         setRefreshing(false)
         setNaming((label) => (lines.some((line) => line.speaker === label) ? label : null))
       },
@@ -173,34 +200,44 @@ export function TranscriptPanel({
           />
           <ol className="px-4 py-2">
             {loaded.lines.map((line, i) => (
-              <li
-                // biome-ignore lint/suspicious/noArrayIndexKey: transcript lines are fixed once saved.
-                key={i}
-                className="grid grid-cols-[6rem_1fr] gap-x-2 py-1 text-sm"
-              >
-                <span
-                  className={`text-xs leading-6 font-semibold ${line.speaker === 'Me' ? 'text-ember-strong' : 'text-moss'}`}
-                >
-                  {line.speaker === 'Me' ? (
-                    line.speaker
-                  ) : (
-                    <button
-                      type="button"
-                      className="max-w-full truncate text-left underline decoration-dotted underline-offset-2 hover:decoration-solid"
-                      title={`Name ${line.speaker}`}
-                      data-testid="speaker-label"
-                      disabled={saving || refreshing}
-                      onClick={() => chooseSpeaker(line.speaker)}
-                    >
-                      {line.speaker}
-                    </button>
-                  )}
-                  <span className="block font-mono text-[0.68rem] leading-3 font-normal text-ink-faint">
-                    {formatClock(line.at * 1000)}
+              // biome-ignore lint/suspicious/noArrayIndexKey: transcript lines are fixed once saved.
+              <Fragment key={i}>
+                {loaded.resumedBefore.has(i) ? (
+                  <li
+                    aria-label="Recording resumed"
+                    data-testid="transcript-resumed"
+                    className="my-2 flex items-center gap-2 text-[0.7rem] font-medium tracking-wide text-ink-faint uppercase"
+                  >
+                    <span className="h-px flex-1 bg-ash" />
+                    <span>Resumed</span>
+                    <span className="h-px flex-1 bg-ash" />
+                  </li>
+                ) : null}
+                <li className="grid grid-cols-[6rem_1fr] gap-x-2 py-1 text-sm">
+                  <span
+                    className={`text-xs leading-6 font-semibold ${line.speaker === 'Me' ? 'text-ember-strong' : 'text-moss'}`}
+                  >
+                    {line.speaker === 'Me' ? (
+                      line.speaker
+                    ) : (
+                      <button
+                        type="button"
+                        className="max-w-full truncate text-left underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                        title={`Name ${line.speaker}`}
+                        data-testid="speaker-label"
+                        disabled={saving || refreshing}
+                        onClick={() => chooseSpeaker(line.speaker)}
+                      >
+                        {line.speaker}
+                      </button>
+                    )}
+                    <span className="block font-mono text-[0.68rem] leading-3 font-normal text-ink-faint">
+                      {formatClock(line.at * 1000)}
+                    </span>
                   </span>
-                </span>
-                <span className="leading-6 text-ink">{line.text}</span>
-              </li>
+                  <span className="leading-6 text-ink">{line.text}</span>
+                </li>
+              </Fragment>
             ))}
           </ol>
           <Link

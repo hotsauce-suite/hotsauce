@@ -192,11 +192,15 @@ export const GUIDE_FILES: GuideFileData[] = [
     sections: [
       {
         heading: 'Find Meetings',
-        body: '1. Click Meetings in the left bar, or press {key:go.meetings}. It opens [Meetings](/meetings).\n2. The sidebar has New meeting, All meetings, [Ask across meetings](/meetings/ask), [Agent brief](/meetings/brief), [Year in review](/meetings/recap), [Booking links](/meetings/booking), [Chrome extension](/meetings/extension), [Import from Granola](/meetings/import), Recent and Folders.\n3. Meetings opens on **Coming up** (your next calendar meetings). Scroll up to browse saved past meeting notes in order (press **Load older meetings** at the top for earlier history, or **Today** to jump back). Search and the space, person, company and folder filters stay pinned at the top.',
+        body: '1. Click Meetings in the left bar, or press {key:go.meetings}. It opens [Meetings](/meetings).\n2. The sidebar has New meeting, All meetings, [Ask across meetings](/meetings/ask), [Agent brief](/meetings/brief), [Year in review](/meetings/recap), [Booking links](/meetings/booking), [Upload audio](/meetings/upload), [Chrome extension](/meetings/extension), [Import from Granola](/meetings/import), Recent and Folders.\n3. Meetings opens on **Coming up** (your next calendar meetings). Scroll up to browse saved past meeting notes in order (press **Load older meetings** at the top for earlier history, or **Today** to jump back). Search and the space, person, company and folder filters stay pinned at the top.',
       },
       {
         heading: 'Start a meeting note',
-        body: '1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).\n2. Pick a template, then Start recording. Type your own notes beside the transcript.\n3. If you switch to another app or meeting while recording, a highlighted live meeting button stays pinned at the top of the left bar (and a banner runs across the top of the screen) so one click takes you straight back to the active recording.\n4. Press Stop when the call ends. The written notes appear about a minute later.\n5. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app shows a top-right card a minute before calendar meetings (**Join & take notes** or **Notes only**) and offers Take notes when any call starts.',
+        body: '1. Press New meeting in the sidebar, or open [New meeting](/meetings/start).\n2. Pick a template, then Start recording. Type your own notes beside the transcript.\n3. If you switch to another app or meeting while recording, a highlighted live meeting button stays pinned at the top of the left bar (and a banner runs across the top of the screen) so one click takes you straight back to the active recording.\n4. Press **Pause** ({key:recording.pause}) to hold the whole recording, or **Mute mic** ({key:recording.muteMic}) on a two-sided call (Mac app or Meet tab) to silence only your microphone while keeping the other side of the call transcribing.\n5. Press Stop when the call ends. The written notes appear about a minute later.\n6. In a Google Meet call, use the Chrome extension; on a Mac, the Mac app shows a top-right card a minute before calendar meetings (**Join & take notes** or **Notes only**) and offers Take notes when any call starts.',
+      },
+      {
+        heading: 'Upload a recording',
+        body: '1. Open [Meetings](/meetings) and press **Upload recording** in the top bar.\n2. Pick or drop an audio or video file (M4A, MP3, WAV, OGG, WebM, MP4 or MOV, up to 500 MB), check the title and space, and press **Transcribe**.\n3. Hotsauce extracts the audio, transcribes it with separate speaker labels, opens the new meeting note and writes up the summary automatically.\n4. For recordings already kept in Files, open the file’s ⋯ menu (or the open file) and press **Transcribe as meeting note**; the original file stays untouched in Files.',
       },
       {
         heading: 'Rename a meeting while it records',
@@ -231,6 +235,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: 'Open the note → **History** → pick a version → Restore.',
       },
       {
+        heading: 'Continue recording a finished meeting',
+        body: 'Open any finished meeting note or voice note → **Continue recording** → pick how Hotsauce should listen and press Start recording. New transcript lines append under a Resumed divider, any notes you type are added to your raw notes, and an unedited summary refreshes automatically when you press Stop (if you already edited the note, Hotsauce asks before replacing your edits).',
+      },
+      {
         heading: 'Attach a voice note or unlinked recording to a meeting',
         body: 'Open any voice note or unlinked meeting note → **Attach to a meeting** → pick the calendar meeting. It gets the meeting’s title, attendees, and template, re-enhances with that meeting’s context, and counts as that meeting’s notes.',
       },
@@ -245,6 +253,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Ask across your meetings',
         body: 'Open [Ask across meetings](/meetings/ask) and type a question, like “what did we decide about pricing?”. The answer links the meetings it used.',
+      },
+      {
+        heading: 'Upload an audio or video recording',
+        body: '1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.\n2. Drop in or choose an MP3, M4A, WAV, MP4, or MOV file (up to 200 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**.',
       },
       {
         heading: 'Import from Granola',
@@ -416,7 +428,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'PDFs: sign and edit',
-        body: '- **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).\n- While online, open **PDF tools** to combine PDFs with bookmarks, split, rotate, shrink or redact pages. **Make searchable** → **Review text first** lets you correct uncertain lines in scans.\n- Under **Security & info**, edit document details, use **Strip all metadata** to remove document properties and embedded XMP, or set an AES-256 password.\n- Passwords stay on this device. Each save uploads a new copy to the original folder. Copies keep the opening password by default. If files have different passwords or restrictions without an opening password, choose protection before saving.\n- Anyone with access to that folder can read a copy made with **Save unlocked copy** or **Save without a password**. In Team files, that includes the whole team.',
+        body: '- **Send for signature** on a PDF’s ⋯ starts a signing request (see Sign).\n- **Share with tracking** on a PDF’s ⋯ (or open PDF) creates a tracked deck with per-recipient links and slide analytics (see Send).\n- While online, open **PDF tools** to combine PDFs with bookmarks, split, rotate, shrink or redact pages. **Make searchable** → **Review text first** lets you correct uncertain lines in scans.\n- Under **Security & info**, edit document details, use **Strip all metadata** to remove document properties and embedded XMP, or set an AES-256 password.\n- Passwords stay on this device. Each save uploads a new copy to the original folder. Copies keep the opening password by default. If files have different passwords or restrictions without an opening password, choose protection before saving.\n- Anyone with access to that folder can read a copy made with **Save unlocked copy** or **Save without a password**. In Team files, that includes the whole team.',
+      },
+      {
+        heading: 'Audio and video recordings',
+        body: '- **Transcribe as meeting note** on a recording’s ⋯ menu (or in the open file, for M4A, MP3, WAV, OGG, WebM, MP4 and MOV files) extracts the audio, creates a new speaker-separated meeting note and opens it to enhance. The original file stays untouched in Files.',
       },
       {
         heading: 'Shared screenshots',
@@ -565,6 +581,45 @@ export const GUIDE_FILES: GuideFileData[] = [
     ],
   },
   {
+    slug: 'send',
+    title: 'Send',
+    about:
+      'Share PDF decks with tracked per-recipient links, access controls, and slide-by-slide viewing analytics in Send.',
+    help: 'https://hotsauce.work/help/files.html',
+    intro:
+      'Send shares PDF decks outside your organization with per-recipient links, email or passcode gates, and page-by-page viewing time stats.',
+    sections: [
+      {
+        heading: 'Find Send',
+        body: 'Click Send in the left bar (or All apps → Organize → Send), or press {key:go.send}. It opens [Send](/send).',
+      },
+      {
+        heading: 'Send a deck',
+        body: '1. Open [Send](/send) and press **New deck** (or press {key:global.create}).\n2. Choose **Upload PDF** to upload a PDF up to 50 MB, or **Pick from Files** to use an existing PDF.\n3. Or from Files, hover a PDF → ⋯ → **Share with tracking** (or open the PDF → **Share with tracking**).',
+      },
+      {
+        heading: 'Share links and access controls',
+        body: '1. Open a deck in Send and press **New link** to create a named link (for example, one per investor or customer).\n2. Choose whether to **Require email to view**, set an optional **Passcode**, pick when the link **Expires**, and toggle **Allow PDF download** (off by default).\n3. Press **Copy link** to copy the `/d/…` address, **Edit** to change its rules, or **Turn off** to stop it immediately.',
+      },
+      {
+        heading: 'View slide analytics',
+        body: 'Open any deck to see total views, unique viewers, average time, average completion, a **Time per page** bar chart, and the **Visits** list. Click any visit row to see that reader’s exact time on each page.',
+      },
+      {
+        heading: 'Rename, move, or delete a deck',
+        body: '1. Open the deck → ⋯ (Deck actions) → **Rename deck** to change its title.\n2. Open ⋯ → **Move to Team** (or **Move to Personal**) to share management and analytics with teammates; visit history moves with the deck.\n3. Open ⋯ → **Delete deck** to move the deck to the trash and stop all of its links immediately. The original PDF stays in Files.',
+      },
+      {
+        heading: 'Restore a deleted deck',
+        body: 'There is no Trash screen for Send yet. Ask Ask (press {key:global.assistant}) to restore the deleted file from `.trash/`.',
+      },
+      {
+        heading: "What you can't do here",
+        body: 'Live version swaps, Docs/Slides snapshots, dynamic watermarks, verified email codes, NDA gates, and Data Rooms are planned for later slices of Send.',
+      },
+    ],
+  },
+  {
     slug: 'checkins',
     title: 'Check-ins',
     about: 'Recurring team questions in Check-ins: make, answer, pause and delete.',
@@ -694,11 +749,11 @@ export const GUIDE_FILES: GuideFileData[] = [
     sections: [
       {
         heading: 'Find Dictate',
-        body: '1. Click Dictate in the left bar, or press {key:go.dictate}. It opens [Dictate](/dictate).\n2. On a computer it shows [the Mac page](/dictate/mac): your word counts, recent dictations, Shortcut and sounds, Models, Words and Connected Macs.\n3. On a phone it shows [Voice notes](/dictate/voice).',
+        body: '1. Click Dictate in the left bar, or press {key:go.dictate}. It opens [Dictate](/dictate).\n2. On a computer it shows [the Mac page](/dictate/mac): your word counts, recent dictations, Shortcut and sounds, Models, Words, Snippets and Connected Macs.\n3. On a phone it shows [Voice notes](/dictate/voice).',
       },
       {
         heading: 'Dictate on a Mac',
-        body: '1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Hotsauce Apps).\n2. Click into any app, hold the right Option key and talk. Let go and the text appears.\n3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu.',
+        body: '1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Hotsauce Apps).\n2. Click into any app, hold the right Option key and talk. Let go and the text appears.\n3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu. You can also set an optional **Write it out key** in Settings → Dictate to hold or double-tap for a single Write it out dictation without changing your default mode.\n4. Settings → Dictate → **Mode** sets your default; switching modes from the Mac menu bar or clicking the mode badge on the floating bar applies to the next dictation only and snaps back afterward.\n5. In hands-free dictation (double-tap your key), click the pause button on the floating bar (or open `hotsauce://dictate/pause`) to pause and release your microphone, then click Resume to keep talking—or press your dictation key to finish what you already said.\n6. Highlight text in any app and dictate in Clean up or Write it out (with AI cleanup on) to edit that text by voice (“make this shorter”, “turn this into bullets”) or draft a reply to a highlighted message. The floating bar shows a “With selected text” badge; editable text is replaced in place, and replies to read-only text are copied to your clipboard ready to paste. (Off in Literal mode and never reads password fields.)\n7. With newer AirPods (Pro 2 and later, AirPods 4) as the Mac’s mic, the Mac app keeps them ready in stereo call mode so dictation starts at once; they go back to music mode after 10 quiet minutes. With older AirPods or another Bluetooth headset, Dictate records with the Mac’s own mic instead. To dictate through such a headset anyway, pick it in Settings → [Dictate](/settings/dictate) → Microphone for dictation.',
       },
       {
         heading: 'Dictate on an iPhone',
@@ -730,7 +785,19 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Add words it should spell your way',
-        body: 'Open Dictate → Words, add names and terms to your list or the team’s, and add the ways each gets misheard.',
+        body: 'Open Dictate → Words, add names and terms to your list or the team’s, approve one-tap suggestions discovered from your meetings and calendar, and add the ways each gets misheard.',
+      },
+      {
+        heading: 'Quick dictate in the browser',
+        body: '1. Open [Dictate](/dictate) and pick **Clean**, **Fast**, or **Write it out**.\n2. Press **Tap to dictate**, speak, and press **Stop & finish**. The cleaned text copies automatically and syncs to your recent dictations list; on phones, press **Share** to send it to any app.\n3. Set an optional **How I write** note in Settings → Dictate to guide Write it out’s tone.',
+      },
+      {
+        heading: 'Expand spoken phrases with Snippets',
+        body: 'Open Dictate → **Snippets** and add a spoken phrase (such as “my booking link”) and the full single- or multi-line text to paste into **My snippets** or **Team snippets**. Saying the phrase expands it everywhere you dictate, including offline on a Mac; your own snippets win on a clash.',
+      },
+      {
+        heading: 'Try a recent Mac dictation again',
+        body: 'Under Dictate → On this Mac → **Recent dictations**, click **Try again** on any entry to re-run it as **Clean up (Careful)**, **Write it out** (shaped for the app it came from), or **As spoken** without re-dictating. The entry updates in place so **Copy** and **Paste** use the new version right away, and **Switch back** returns to what was originally saved.',
       },
       {
         heading: "What you can't do here",
@@ -1029,7 +1096,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Home Screen shortcuts',
-        body: 'The installed web app offers Voice note, New task, Save link, Ask and Ramble. In the Android app, hold the icon for Voice note, New task, Save link or Change server. In the native iPhone app, connect Workspace for Today, Meetings, Tasks and Notes. In Meetings, tap the microphone to record in person with everyone’s agreement, then Stop and save. Open a saved meeting for its notes and transcript. Tap an upcoming meeting for prep. Use + to create tasks and notes, tap a row to edit or the circle to complete a task. More holds People, workspace search, optional alerts, Dictate and disconnect controls. For limited access, use More → Connect Today only. Hold the app icon for Today and New task (native with Workspace), or Voice note and Save link in the browser. Opening the app leaves the microphone off until you tap Start or use the keyboard mic. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.\n\n1. Android: press and hold the Hotsauce icon; drag one onto the Home Screen to keep it.\n2. iPhone: open Settings → [Hotsauce Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.',
+        body: 'The installed web app offers Voice note, New task, Save link, Ask and Ramble, and puts Pause and Stop controls on your lock screen while recording. For full screen-off pocket recording (with a 5-minute offline audio buffer, automatic reconnects, and Lock Screen Pause/Stop controls), use the native Android or iPhone app. In the Android app, tapping Voice note (from the widget or app icon) or opening `hotsauce://record` starts the native background recorder for voice notes or in-person meetings. In the native iPhone app, connect Workspace for Today, Meetings, Tasks and Notes, plus screen-off voice notes and in-person meetings. In Meetings, tap the waveform button for a one-tap voice note or the microphone to record in person with everyone’s agreement, then Stop and save. Open a saved meeting for its notes and transcript. Tap an upcoming meeting for prep. Use + to create tasks and notes, tap a row to edit or the circle to complete a task. More holds People, workspace search, optional alerts, Dictate and disconnect controls. For limited access, use More → Connect Today only. Hold the app icon for Today, New task, Voice note (native with Workspace) or Save link in the browser. Opening the app leaves the microphone off until you tap Start or use the keyboard mic. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.\n\n1. Android: press and hold the Hotsauce icon; drag one onto the Home Screen to keep it.\n2. iPhone: open Settings → [Hotsauce Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.',
       },
       {
         heading: 'Save from the Share button',
@@ -1175,6 +1242,10 @@ export const GUIDE_KEYS: Record<string, { mac: string; other: string }> = {
   'recording.pause': {
     mac: '⌥⌘P',
     other: 'Ctrl+Alt+P',
+  },
+  'recording.muteMic': {
+    mac: '⌥⌘M',
+    other: 'Ctrl+Alt+M',
   },
   'recording.transcript': {
     mac: '⌥⌘T',
@@ -1359,6 +1430,10 @@ export const GUIDE_KEYS: Record<string, { mac: string; other: string }> = {
   'go.sign': {
     mac: 'g then w',
     other: 'g then w',
+  },
+  'go.send': {
+    mac: 'g then k',
+    other: 'g then k',
   },
   'go.tables': {
     mac: 'g then e',

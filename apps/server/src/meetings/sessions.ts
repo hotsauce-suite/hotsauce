@@ -1,6 +1,13 @@
 import type { WriteStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { newId, parseFrontmatter } from '@hotsauce/format'
+import {
+  MeetingFrontmatter,
+  newId,
+  parseFrontmatter,
+  parseTranscript,
+  patchFrontmatter,
+  transcriptPathFor,
+} from '@hotsauce/format'
 import { isMemberEmail, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore } from '../git/index.js'
@@ -10,6 +17,7 @@ import { type AudioStore, pcmSeconds, WAV_HEADER_BYTES, wavStream } from './audi
 import { type CalendarSource, findEvent } from './calendar/types.js'
 import type { CleanupJob, TranscriptCleanup } from './cleanup/cleanup.js'
 import {
+  appendTranscriptLines,
   attendeeLabel,
   type CaptureInput,
   type CapturePaths,
@@ -19,6 +27,7 @@ import {
   keptAudioKey,
   keptAudioPath,
   keptAudioPointer,
+  rawNotesPath,
 } from './files.js'
 import { parseAudioFrame } from './frames.js'
 import {
@@ -60,6 +69,8 @@ export interface MeetingSession {
   segments: TranscriptSegment[]
   /** Where the meeting was committed, once `state` is `saved`. */
   saved?: SavedMeeting
+  /** Existing meeting note being continued (docs/PLAN-meeting-continue-recording.md). */
+  resuming?: { space: string; path: string }
 }
 
 /** Server-to-client messages on `/ws/meetings/:id` (ARCHITECTURE §7.3). */
@@ -133,6 +144,8 @@ export interface MeetingSessionsOptions {
   spaces: Pick<SpaceService, 'visibleSpaces'>
   /** Email domains of the company itself; the others become the note's `companies`. */
   internalDomains: readonly string[]
+  /** Default space kind for scheduled calendar meetings (team in Voice edition, personal in full). */
+  defaultScheduledSpace?: 'team' | 'personal'
   /** KEEP_AUDIO: keep the audio after a save unless the stop request says otherwise. */
   keepAudio: boolean
   /** Where kept audio goes (AUDIO_STORE); null when keeping it isn't offered. */
@@ -169,6 +182,8 @@ export class MeetingSessions {
   readonly #background = new Set<Promise<void>>()
   /** Sessions being created per owner, counted toward MAX_OPEN_SESSIONS until they exist. */
   readonly #creating = new Map<string, number>()
+  /** Existing meeting notes currently being resumed, so parallel starts can't collide. */
+  readonly #creatingResumes = new Set<string>()
   /** Final segments being appended to disk; shutdown waits for them. */
   readonly #segmentWrites = new Set<Promise<void>>()
   /** Saved sessions whose kept audio hasn't uploaded yet, and when to try again (ms). */
@@ -247,15 +262,24 @@ export class MeetingSessions {
       calendarEventId?: string
       meetCode?: string
       tz?: string
+      resume?: { space: string; path: string }
+      space?: 'team' | 'personal'
     },
   ): Promise<MeetingSession> {
-    const space = (await this.#opts.spaces.visibleSpaces(principal)).find(
-      (s) => s.kind === 'personal',
-    )
+    const visible = await this.#opts.spaces.visibleSpaces(principal)
+    const preferredKind: 'team' | 'personal' =
+      input.space ??
+      (input.calendarEventId ? (this.#opts.defaultScheduledSpace ?? 'personal') : 'personal')
+    const space = input.resume
+      ? visible.find((s) => s.name === input.resume?.space)
+      : (visible.find((s) => s.kind === preferredKind) ??
+        visible.find((s) => s.kind === 'personal'))
     if (!space) {
       throw new HotsauceError(
         'forbidden',
-        "Your personal space isn't available right now, so there's nowhere to save a meeting",
+        input.resume
+          ? `You don't have access to the space "${input.resume.space}"`
+          : "Your personal space isn't available right now, so there's nowhere to save a meeting",
       )
     }
     // Counted and reserved before the first await, so parallel requests can't all pass.
@@ -271,10 +295,29 @@ export class MeetingSessions {
         `You already have ${open} meetings open (recording or paused). Stop one before starting another.`,
       )
     }
+    const resumeKey = input.resume ? `${input.resume.space}\0${input.resume.path}` : null
+    if (resumeKey) {
+      const alreadyContinuing =
+        this.#creatingResumes.has(resumeKey) ||
+        [...this.#sessions.values()].some(
+          (l) =>
+            l.meta.state !== 'saved' &&
+            l.meta.resumeTarget?.space === input.resume?.space &&
+            l.meta.resumeTarget?.path === input.resume?.path,
+        )
+      if (alreadyContinuing) {
+        throw new HotsauceError(
+          'conflict',
+          'This meeting is already being continued in another live session.',
+        )
+      }
+      this.#creatingResumes.add(resumeKey)
+    }
     this.#creating.set(owner, (this.#creating.get(owner) ?? 0) + 1)
     try {
       return await this.#create(principal, input, space)
     } finally {
+      if (resumeKey) this.#creatingResumes.delete(resumeKey)
       const left = (this.#creating.get(owner) ?? 1) - 1
       if (left > 0) this.#creating.set(owner, left)
       else this.#creating.delete(owner)
@@ -289,16 +332,86 @@ export class MeetingSessions {
       calendarEventId?: string
       meetCode?: string
       tz?: string
+      resume?: { space: string; path: string }
     },
     space: { name: string },
   ): Promise<MeetingSession> {
     const tz = input.tz ?? 'UTC'
     assertTimeZone(tz)
+    const now = this.#now()
+    if (input.resume) {
+      if (!input.resume.path.endsWith('.md') || input.resume.path.endsWith('.transcript.md')) {
+        throw new HotsauceError('bad_request', `${input.resume.path} is not a meeting note`)
+      }
+      const note = await this.#opts.git.readFile(space.name, input.resume.path)
+      const parsed = parseFrontmatter(note.content)
+      const meeting = MeetingFrontmatter.safeParse(parsed.data)
+      if (!meeting.success) {
+        throw new HotsauceError('bad_request', `${input.resume.path} is not a meeting note`)
+      }
+      const fm = meeting.data
+      if (!isSafeNoteId(fm.id)) {
+        throw new HotsauceError('bad_request', 'That meeting note has an invalid id')
+      }
+      if (this.cleanupRunning(fm.id)) {
+        throw new HotsauceError(
+          'conflict',
+          'This meeting’s transcript is still being tidied up. Try again in a moment.',
+        )
+      }
+      const transcriptPath = safeResumeTranscriptPath(input.resume.path, parsed.data)
+      const existingTranscript = await this.#read(space.name, transcriptPath)
+      const existingLines = parseTranscript(existingTranscript ?? '')
+      const timeOffsetMs =
+        existingLines.length > 0 ? (maxTranscriptAt(existingLines) + 1) * 1000 : 0
+      const templateId = fm.template ?? DEFAULT_TEMPLATE
+      const template = await this.#opts.templates
+        .getTemplate(principal, templateId)
+        .catch(() => this.#opts.templates.getTemplate(principal, DEFAULT_TEMPLATE))
+      const attendees = fm.attendees ?? []
+      const names = attendees.map((a) => a.replace(/\s*<[^>]*>\s*$/, '').trim()).filter(Boolean)
+      const meta: SessionMeta = {
+        id: newId(),
+        owner: principal.email.toLowerCase(),
+        ownerName: principal.name,
+        space: space.name,
+        title: fm.title,
+        template: template.id,
+        templateHeadings: template.sections.map((s) => s.heading),
+        startedAt: now.toISOString(),
+        tz,
+        state: 'recording',
+        rawNotes: '',
+        attendees,
+        companies: fm.companies ?? [],
+        vocabulary: meetingVocabulary(names, this.#opts.keyterms?.(principal) ?? []),
+        resumeTarget: {
+          space: space.name,
+          path: input.resume.path,
+          transcriptPath,
+          noteId: fm.id,
+          priorDurationMin: fm.duration_min ?? 0,
+          timeOffsetMs,
+        },
+      }
+      if (fm.calendar_event_id) meta.calendarEventId = fm.calendar_event_id
+      if (fm.calendar_series_id) meta.calendarSeriesId = fm.calendar_series_id
+      if (input.meetCode) meta.meetCode = input.meetCode
+      await this.#store.create(meta)
+      const live = this.#live({
+        meta,
+        bytes: { me: 0, them: 0 },
+        segments: [],
+        lastActive: now.getTime(),
+      })
+      this.#sessions.set(meta.id, live)
+      return toSession(live)
+    }
+
     const template = await this.#opts.templates.getTemplate(
       principal,
       input.template ?? DEFAULT_TEMPLATE,
     )
-    const now = this.#now()
     const event = input.calendarEventId
       ? await this.#event(principal, input.calendarEventId, now)
       : null
@@ -409,6 +522,9 @@ export class MeetingSessions {
   async setTitle(id: string, title: string): Promise<MeetingSession> {
     const live = this.#require(id)
     this.#assertOpen(live)
+    if (live.meta.resumeTarget) {
+      throw new HotsauceError('bad_request', 'Rename this meeting from its note instead')
+    }
     // Stop already wrote the note under the old title.
     if (live.stopping) throw new HotsauceError('conflict', 'This meeting is being saved')
     const next = oneLine(title)
@@ -424,6 +540,29 @@ export class MeetingSessions {
       await this.#store.writeMeta(live.meta)
     }
     return toSession(live)
+  }
+
+  async setSpace(
+    id: string,
+    principal: Principal,
+    kind: 'team' | 'personal',
+  ): Promise<{ space: string }> {
+    const live = this.#require(id)
+    this.#assertOpen(live)
+    if (live.meta.resumeTarget) {
+      throw new HotsauceError('bad_request', 'This resumed recording stays in its existing space')
+    }
+    if (live.meta.owner !== principal.email.toLowerCase()) {
+      throw new HotsauceError('forbidden', 'Only the owner can change where this meeting saves')
+    }
+    const visible = await this.#opts.spaces.visibleSpaces(principal)
+    const target = visible.find((s) => s.kind === kind)
+    if (!target) {
+      throw new HotsauceError('not_found', `No ${kind} space is available`)
+    }
+    live.meta.space = target.name
+    await this.#store.writeMeta(live.meta)
+    return { space: target.name }
   }
 
   async pause(id: string): Promise<MeetingSession> {
@@ -467,7 +606,9 @@ export class MeetingSessions {
       if (opts.keepAudio !== undefined) live.meta.keepAudio = opts.keepAudio
       // The title as last shown on the live page, in case its rename never got through.
       const title = oneLine(opts.title)
-      if (title && title.length <= MAX_TITLE_LENGTH) live.meta.title = title
+      if (!live.meta.resumeTarget && title && title.length <= MAX_TITLE_LENGTH) {
+        live.meta.title = title
+      }
       const keep = live.meta.keepAudio ?? this.#opts.keepAudio
       live.stopping = this.#stop(live, keep, opts.notes).finally(() => {
         live.stopping = null
@@ -728,6 +869,7 @@ export class MeetingSessions {
     await this.#finishTranscriber(live)
     await this.#closeAudio(live)
 
+    const audioBytes = Math.max(live.bytes.me, live.bytes.them)
     const input: CaptureInput = {
       id: meta.id,
       title: meta.title,
@@ -735,7 +877,7 @@ export class MeetingSessions {
       templateHeadings: meta.templateHeadings,
       startedAt: new Date(meta.startedAt),
       tz: meta.tz,
-      audioBytes: Math.max(live.bytes.me, live.bytes.them),
+      audioBytes,
       attendees: meta.attendees,
       companies: meta.companies,
       calendarEventId: meta.calendarEventId,
@@ -743,7 +885,107 @@ export class MeetingSessions {
       rawNotes: meta.rawNotes,
       segments: live.segments,
     }
-    const paths = await this.#saves.run(meta.space, async () => {
+    const { paths, resumed, unchanged } = await this.#saves.run(meta.space, async () => {
+      const target = meta.resumeTarget
+      if (target) {
+        const currentNote = await this.#read(meta.space, target.path)
+        if (currentNote !== null) {
+          let parsed: ReturnType<typeof parseFrontmatter> | null = null
+          try {
+            parsed = parseFrontmatter(currentNote)
+          } catch {
+            parsed = null
+          }
+          const isSameMeeting =
+            parsed !== null && parsed.data.type === 'meeting' && parsed.data.id === target.noteId
+          if (isSameMeeting && parsed) {
+            const currentTitle =
+              typeof parsed.data.title === 'string' && parsed.data.title.trim()
+                ? parsed.data.title.trim()
+                : meta.title
+            const currentDuration =
+              typeof parsed.data.duration_min === 'number'
+                ? parsed.data.duration_min
+                : target.priorDurationMin
+            const addedMin =
+              audioBytes > 0 ? Math.max(1, Math.round(audioBytes / PCM_BYTES_PER_MS / 60_000)) : 0
+            let transcriptPath = target.transcriptPath
+            try {
+              transcriptPath = safeResumeTranscriptPath(target.path, parsed.data)
+            } catch {
+              transcriptPath = target.transcriptPath
+            }
+            const patch: Record<string, unknown> = {}
+            if (addedMin > 0 || parsed.data.duration_min === undefined) {
+              patch.duration_min = currentDuration + addedMin
+            }
+            if (!transcriptPathFor(target.path, parsed.data)) {
+              patch.transcript = transcriptPath.slice(transcriptPath.lastIndexOf('/') + 1)
+            }
+            let nextNote = currentNote
+            let frontmatterOk = true
+            if (Object.keys(patch).length > 0) {
+              try {
+                nextNote = patchFrontmatter(currentNote, patch)
+              } catch {
+                frontmatterOk = false
+              }
+            }
+            if (frontmatterOk) {
+              const currentTranscript = await this.#read(meta.space, transcriptPath)
+              const currentLines = parseTranscript(currentTranscript ?? '')
+              const offsetMs = Math.max(
+                target.timeOffsetMs,
+                currentLines.length > 0 ? (maxTranscriptAt(currentLines) + 1) * 1000 : 0,
+              )
+              const nextTranscript = appendTranscriptLines(
+                currentTranscript,
+                currentTitle,
+                live.segments,
+                offsetMs,
+              )
+              const changes: Array<{ path: string; content: string }> = []
+              if (nextNote !== currentNote) changes.push({ path: target.path, content: nextNote })
+              if (nextTranscript !== currentTranscript) {
+                changes.push({ path: transcriptPath, content: nextTranscript })
+              }
+              const extraNotes = meta.rawNotes.trim()
+              if (extraNotes) {
+                const rawPath = rawNotesPath(target.noteId)
+                const currentRaw = await this.#read(meta.space, rawPath)
+                const nextRaw = [currentRaw?.trim(), extraNotes].filter(Boolean).join('\n\n')
+                changes.push({ path: rawPath, content: nextRaw })
+              }
+              if (changes.length > 0) {
+                const result = await this.#opts.git.commit(meta.space, {
+                  changes,
+                  author: { name: meta.ownerName, email: meta.owner },
+                  message: formatCommitMessage({
+                    app: 'meetings',
+                    verb: 'continue',
+                    title: currentTitle,
+                  }),
+                })
+                if (result.status === 'conflict') {
+                  throw new HotsauceError(
+                    'internal',
+                    'Unexpected conflict while continuing a meeting',
+                  )
+                }
+              }
+              return {
+                paths: {
+                  note: target.path,
+                  transcript: transcriptPath,
+                  raw: rawNotesPath(target.noteId),
+                },
+                resumed: true,
+                unchanged: changes.length === 0,
+              }
+            }
+          }
+        }
+      }
       const free = await this.#freePaths(meta.space, input)
       const result = await this.#opts.git.commit(meta.space, {
         changes: captureFiles(input, free),
@@ -753,18 +995,24 @@ export class MeetingSessions {
       if (result.status === 'conflict') {
         throw new HotsauceError('internal', 'Unexpected conflict while saving a meeting')
       }
-      return free
+      return { paths: free, resumed: false, unchanged: false }
     })
-    const store = keepAudio ? (this.#opts.audioStore ?? null) : null
+    const store = !resumed && keepAudio ? (this.#opts.audioStore ?? null) : null
     // Recorded before anything is deleted, so a crash from here on can't lose the transcript, or
     // the audio still to upload.
-    meta.saved = { space: meta.space, path: paths.note, transcriptPath: paths.transcript }
+    meta.saved = {
+      space: meta.space,
+      path: paths.note,
+      transcriptPath: paths.transcript,
+      ...(unchanged ? { unchanged: true } : {}),
+    }
     if (store) meta.audioPending = true
     await this.#setState(live, 'saved')
     if (store) this.#pendingAudio.set(meta.id, { meta, retryAt: 0 })
     // Started in the same tick the upload becomes pending, before any other await: no sweep can
     // upload (and delete) the PCM it reads, and no Enhance finds the note without its cleanup.
-    const cleaning = this.#startCleanup(live, paths.transcript, store !== null)
+    // Resumed meetings keep the combined transcript intact instead of overwriting it with cleanup.
+    const cleaning = resumed ? false : this.#startCleanup(live, paths.transcript, store !== null)
     // The transcript and notes are committed; memory keeps only where they went.
     live.segments = []
     meta.rawNotes = ''
@@ -946,11 +1194,49 @@ function toSession(live: Live): MeetingSession {
   if (meta.meetCode) session.meetCode = meta.meetCode
   if (meta.keepAudio !== undefined) session.keepAudio = meta.keepAudio
   if (meta.saved) session.saved = meta.saved
+  if (meta.resumeTarget) {
+    session.resuming = { space: meta.resumeTarget.space, path: meta.resumeTarget.path }
+  }
   return session
 }
 
 function oneLine(text: string | undefined): string {
   return (text ?? '').replace(/\s+/g, ' ').trim()
+}
+
+function isSafeNoteId(id: string): boolean {
+  return /^[A-Za-z0-9._-]+$/.test(id) && id !== '.' && id !== '..'
+}
+
+/**
+ * Resolves a continued meeting's transcript path and refuses unsafe frontmatter pointers
+ * (e.g. `.hearth/...`, path traversal, or non-`.transcript.md` files).
+ */
+function safeResumeTranscriptPath(notePath: string, data: Record<string, unknown>): string {
+  const named = transcriptPathFor(notePath, data)
+  if (named !== null) {
+    const segments = named.split('/')
+    if (
+      !named.endsWith('.transcript.md') ||
+      named.startsWith('/') ||
+      named === notePath ||
+      segments.includes('.hearth') ||
+      segments.includes('..') ||
+      segments.includes('')
+    ) {
+      throw new HotsauceError('bad_request', 'That meeting’s transcript path is not valid')
+    }
+    return named
+  }
+  return notePath.replace(/\.md$/, '.transcript.md')
+}
+
+function maxTranscriptAt(lines: ReadonlyArray<{ at: number }>): number {
+  let max = 0
+  for (const line of lines) {
+    if (line.at > max) max = line.at
+  }
+  return max
 }
 
 async function fileSize(file: string): Promise<number> {

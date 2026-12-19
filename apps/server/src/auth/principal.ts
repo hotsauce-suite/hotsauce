@@ -35,6 +35,7 @@ export interface Principal {
     tokenName: string
     access?: 'team-read'
     iphone?: boolean
+    phone?: boolean
   }
 }
 

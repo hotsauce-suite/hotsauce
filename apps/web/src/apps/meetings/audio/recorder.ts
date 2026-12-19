@@ -9,6 +9,10 @@ import workletUrl from './worklet.ts?worker&url'
 export interface Recorder {
   /** While paused, frames are dropped here and never reach the server. */
   setPaused: (paused: boolean) => void
+  /** Resumes the AudioContext if the phone browser suspended or interrupted it. */
+  ensureRunning?: () => Promise<void>
+  /** While muted, `me` sends silent frames of the same length so timestamps stay aligned with `them`. */
+  setMicMuted?: (muted: boolean) => void
   stop: () => Promise<void>
 }
 
@@ -49,6 +53,33 @@ export async function startRecorder(
   sink.connect(context.destination)
 
   let paused = false
+  let micMuted = false
+  let stopped = false
+
+  const ensureRunning = async () => {
+    if (stopped || paused) return
+    if (context.state !== 'running') {
+      await context.resume().catch(() => {})
+    }
+  }
+
+  const onStateChange = () => {
+    // Phone browsers set state to 'suspended' or 'interrupted' on lock/calls; resume when allowed.
+    if (!stopped && !paused && context.state !== 'running') {
+      void context.resume().catch(() => {})
+    }
+  }
+  context.addEventListener('statechange', onStateChange)
+
+  const trackCleanups: Array<() => void> = []
+  for (const [, stream] of tracks) {
+    for (const mediaTrack of stream.getAudioTracks()) {
+      const onUnmute = () => void ensureRunning()
+      mediaTrack.addEventListener('unmute', onUnmute)
+      trackCleanups.push(() => mediaTrack.removeEventListener('unmute', onUnmute))
+    }
+  }
+
   const nodes = tracks.map(([track], i) => {
     const node = new AudioWorkletNode(context, PCM_PROCESSOR, {
       numberOfInputs: 1,
@@ -59,7 +90,12 @@ export async function startRecorder(
       channelInterpretation: 'speakers',
     })
     node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-      if (!paused) onFrame(track, new Uint8Array(event.data))
+      if (paused) return
+      if (track === 'me' && micMuted) {
+        onFrame(track, new Uint8Array(event.data.byteLength))
+        return
+      }
+      onFrame(track, new Uint8Array(event.data))
     }
     sources[i]?.connect(node)
     node.connect(sink)
@@ -69,8 +105,19 @@ export async function startRecorder(
   return {
     setPaused: (next) => {
       paused = next
+      if (!paused) void ensureRunning()
+    },
+    ensureRunning,
+    setMicMuted: (next) => {
+      micMuted = next
+      for (const t of capture.streams.me?.getAudioTracks?.() ?? []) {
+        t.enabled = !next
+      }
     },
     stop: async () => {
+      stopped = true
+      context.removeEventListener('statechange', onStateChange)
+      for (const cleanup of trackCleanups.splice(0)) cleanup()
       for (const node of nodes) {
         node.port.onmessage = null
         node.disconnect()

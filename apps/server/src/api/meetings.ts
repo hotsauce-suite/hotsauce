@@ -13,6 +13,7 @@ import {
   enhanceNote,
   GranolaMeeting,
   importGranola,
+  isSupportedMediaFilename,
   KeptAudioSchema,
   keptAudioKey,
   keptAudioPath,
@@ -20,12 +21,14 @@ import {
   listFolders,
   listMeetings,
   MAX_IMPORT_MEETINGS,
+  MAX_UPLOAD_BYTES,
   moveMeeting,
   nameSpeakers,
   previousInSeries,
   readDismissed,
   removeFolder,
   renameFolder,
+  uploadMeetingRecording,
 } from '../meetings/index.js'
 import { PushSubscriptionSchema, platformOf } from '../meetings/reminders/index.js'
 import { type AppDeps, type AppEnv, authorOf } from './env.js'
@@ -68,7 +71,73 @@ export function meetingRoutes(deps: AppDeps) {
       .get('/settings', (c) =>
         c.json({
           keepAudio: { available: sessions.canKeepAudio, byDefault: sessions.keepsAudioByDefault },
+          upload: { available: meetings.uploads.available },
         }),
+      )
+      .post(
+        '/uploads',
+        valid(
+          'json',
+          z.object({
+            filename: z.string().min(1).max(300),
+            size: z.number().int().positive(),
+            space: z.string().min(1).optional(),
+            title: z.string().max(200).optional(),
+            keepAudio: z.boolean().optional(),
+            tz: z.string().min(1).optional(),
+          }),
+        ),
+        async (c) => {
+          const body = c.req.valid('json')
+          return c.json(await meetings.uploads.start(c.get('principal'), body), 201)
+        },
+      )
+      .put(
+        '/uploads/:id/chunk',
+        valid('param', SessionId),
+        valid('query', z.object({ index: z.coerce.number().int().min(0) })),
+        async (c) => {
+          const { id } = c.req.valid('param')
+          const { index } = c.req.valid('query')
+          await meetings.uploads.putChunk(
+            c.get('principal'),
+            id,
+            index,
+            new Uint8Array(await c.req.arrayBuffer()),
+          )
+          return c.body(null, 204)
+        },
+      )
+      .post('/uploads/:id/complete', valid('param', SessionId), async (c) => {
+        const principal = c.get('principal')
+        const saved = await meetings.uploads.complete(principal, c.req.valid('param').id)
+        return c.json(saved)
+      })
+      .delete('/uploads/:id', valid('param', SessionId), async (c) => {
+        await meetings.uploads.abort(c.get('principal'), c.req.valid('param').id)
+        return c.body(null, 204)
+      })
+      .post(
+        '/transcribe-file',
+        valid(
+          'json',
+          z.object({
+            space: z.string().min(1),
+            id: z.string().regex(/^[0-9A-Z]{26}$/),
+            tz: z.string().min(1).optional(),
+          }),
+        ),
+        async (c) => {
+          const principal = c.get('principal')
+          const body = c.req.valid('json')
+          assertAccess(principal, body.space)
+          const saved = await meetings.uploads.transcribeFile(
+            principal,
+            body,
+            (p, space, id, opts) => deps.files.openMedia(p, space, id, opts),
+          )
+          return c.json(saved)
+        },
       )
       /** A meeting's kept audio, one track as WAV, for anyone who can see the space it's in. */
       .get(
@@ -281,15 +350,35 @@ export function meetingRoutes(deps: AppDeps) {
               .optional(),
             /** The owner's IANA time zone; the note is dated in it. */
             tz: z.string().min(1).optional(),
+            /** Continue recording onto an existing finished meeting note. */
+            resume: z
+              .object({
+                space: z.string().min(1),
+                path: PathParam,
+              })
+              .optional(),
+            /** Optional override for whether the meeting saves to team or personal space. */
+            space: z.enum(['team', 'personal']).optional(),
           }),
         ),
         async (c) => {
+          const principal = c.get('principal')
           const body = c.req.valid('json')
-          const session = await sessions.create(c.get('principal'), withoutUndefined(body))
+          let resume: { space: string; path: string } | undefined
+          if (body.resume) {
+            assertAccess(principal, body.resume.space)
+            resume = { space: body.resume.space, path: writablePath(body.resume.path) }
+          }
+          const session = await sessions.create(principal, {
+            ...withoutUndefined(body),
+            ...(resume ? { resume } : {}),
+          })
           // Taking notes enrols the member for the nightly agent brief (ARCHITECTURE §13.2).
-          await deps.briefs
-            .touch(c.get('principal'), body.tz)
-            .catch((err: unknown) => console.error(`brief: couldn't enrol a member: ${err}`))
+          if (deps.config.APP_EDITION !== 'voice') {
+            await deps.briefs
+              .touch(principal, body.tz)
+              .catch((err: unknown) => console.error(`brief: couldn't enrol a member: ${err}`))
+          }
           return c.json(session)
         },
       )
@@ -306,6 +395,16 @@ export function meetingRoutes(deps: AppDeps) {
           sessions.get(id, c.get('principal'))
           await sessions.setRawNotes(id, c.req.valid('json').text)
           return c.body(null, 204)
+        },
+      )
+      .put(
+        '/sessions/:id/space',
+        valid('param', SessionId),
+        valid('json', z.object({ space: z.enum(['team', 'personal']) })),
+        async (c) => {
+          const { id } = c.req.valid('param')
+          const { space } = c.req.valid('json')
+          return c.json(await sessions.setSpace(id, c.get('principal'), space))
         },
       )
       .put(
@@ -456,6 +555,82 @@ export function meetingRoutes(deps: AppDeps) {
         },
       )
       /** Past meetings from Granola's CSV export, into the member's personal space (§7.12). */
+      /** Uploads an existing audio/video recording, transcribes with speaker labels, and generates notes. */
+      .post('/upload', async (c) => {
+        const principal = sessionOnly(c.get('principal'))
+        const contentLength = Number(c.req.header('content-length') ?? '0')
+        if (contentLength > MAX_UPLOAD_BYTES + 1024 * 1024) {
+          throw new HotsauceError(
+            'bad_request',
+            'That file is larger than 200 MB. Split or compress it and try again.',
+            { status: 413 },
+          )
+        }
+        const form = await c.req.formData()
+        const file = form.get('file')
+        if (!(file instanceof File)) {
+          throw new HotsauceError('bad_request', 'Choose an audio or video file to upload.')
+        }
+        if (!isSupportedMediaFilename(file.name, file.type)) {
+          throw new HotsauceError(
+            'bad_request',
+            'Unsupported file type. Upload MP3, M4A, WAV, MP4, MOV, WEBM, or OGG.',
+            { status: 415 },
+          )
+        }
+        if (file.size > MAX_UPLOAD_BYTES) {
+          throw new HotsauceError(
+            'bad_request',
+            'That file is larger than 200 MB. Split or compress it and try again.',
+            { status: 413 },
+          )
+        }
+        const rawSpace = form.get('space')
+        const space = rawSpace === 'team' ? 'team' : 'personal'
+        const rawTitle = form.get('title')
+        const rawTemplate = form.get('template')
+        const rawTz = form.get('tz')
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        const result = await uploadMeetingRecording(
+          {
+            git,
+            spaces,
+            templates: meetings.templates,
+            retranscriber: meetings.uploadRetranscriber ?? null,
+            audioStore: meetings.audioStore,
+            ffmpegPath: deps.config.FFMPEG_PATH,
+            vocabulary: (p) => deps.dictation.keyterms(p),
+            afterCommit: (s, notePath, commit) => afterCommit(deps, s, notePath, commit),
+            enhance: async ({ principal: p, space: s, path: notePath, template }) => {
+              await enhanceNote(
+                {
+                  git,
+                  templates: meetings.templates,
+                  enhancer: meetings.enhancer,
+                  calendar: meetings.calendar,
+                  previousInSeries: (who, note) =>
+                    previousInSeries({ index: deps.index, git, spaces }, who, note),
+                  afterCommit: (sp, np, cm) => afterCommit(deps, sp, np, cm),
+                },
+                p,
+                { space: s, path: notePath, template },
+              )
+              return true
+            },
+          },
+          principal,
+          authorOf(principal),
+          {
+            filename: file.name,
+            bytes,
+            title: typeof rawTitle === 'string' ? rawTitle : undefined,
+            space,
+            template: typeof rawTemplate === 'string' && rawTemplate ? rawTemplate : undefined,
+            tz: typeof rawTz === 'string' && rawTz ? rawTz : undefined,
+          },
+        )
+        return c.json(result, 201)
+      })
       .post(
         '/import/granola',
         valid(

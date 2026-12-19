@@ -210,3 +210,42 @@ test('Dictate: attach a voice note to a calendar meeting', async ({ page }) => {
   await expect(page.getByTestId('attach-to-meeting')).toHaveCount(0)
   await expect(page.getByTestId('meeting-attendee').filter({ hasText: 'Dana Lee' })).toBeVisible()
 })
+
+test('Dictate snippets: add, edit, persist, and expand via /api/dictation/clean', async ({
+  page,
+  user,
+}) => {
+  await page.goto('/dictate')
+  const mine = page.getByTestId('dictate-snippets-mine')
+  await expect(mine).toBeVisible()
+
+  const trigger = `my booking link ${Date.now()}`
+  const expansion = 'https://hotsauce.work/book/test'
+  const editedExpansion = 'https://hotsauce.work/book/updated'
+  await mine.getByLabel('Trigger phrase for My snippets').fill(trigger)
+  await mine.getByLabel('Replacement text for My snippets').fill(expansion)
+  await mine.getByRole('button', { name: 'Add snippet' }).click()
+  await expect(mine).toContainText(`“${trigger}”`)
+  await expect(mine).toContainText(expansion)
+
+  await mine.getByRole('button', { name: `Edit snippet ${trigger}` }).click()
+  await mine.getByLabel('Edit replacement text').fill(editedExpansion)
+  await mine.getByRole('button', { name: 'Save' }).click()
+  await expect(mine).toContainText(editedExpansion)
+
+  await page.reload()
+  await expect(mine).toContainText(`“${trigger}”`)
+  await expect(mine).toContainText(editedExpansion)
+
+  // Clean endpoint expands the snippet inline and drops a stray trailing period on the URL.
+  const res = await page.request.post('/api/dictation/clean', {
+    headers: { 'x-hearth-dev-user': user.email },
+    data: { text: `Grab time at ${trigger}.`, mode: 'literal' },
+  })
+  expect(res.status()).toBe(200)
+  expect(await res.json()).toMatchObject({ text: `Grab time at ${editedExpansion}` })
+
+  // Remove the snippet cleanly.
+  await mine.getByRole('button', { name: `Remove snippet ${trigger}` }).click()
+  await expect(mine).not.toContainText(`“${trigger}”`)
+})

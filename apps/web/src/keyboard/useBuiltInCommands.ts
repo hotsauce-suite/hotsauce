@@ -4,7 +4,7 @@
 import { useNavigate } from 'react-router'
 import { boardsApi } from '../api/boards'
 import { notesBus } from '../apps/notes/useNotes'
-import { product } from '../brand/product'
+import { isVoiceEdition, product } from '../brand/product'
 import { GUIDE_NAMES } from '../guide/guideNames'
 import { boardUrl, DOCS_ROOT, docUrl } from '../lib/paths'
 import { useSeasonalChoice, writeSeasonal } from '../lib/seasons'
@@ -297,5 +297,32 @@ export function useBuiltInCommands({ openShortcuts }: { openShortcuts: () => voi
     ),
   ]
 
-  useCommands(commands, `${singleKeys}:${isAdmin}`)
+  const voice = isVoiceEdition()
+  const VOICE_COMMAND_IDS = new Set([
+    'new-meeting',
+    'new-voice-note',
+    'go-settings',
+    'go-connect-claude',
+    'go-mac-app',
+    'go-feedback',
+    'theme-light',
+    'theme-dark',
+    'theme-system',
+    'theme-sun',
+    'single-keys',
+    'shortcuts',
+  ])
+  const visibleCommands = voice
+    ? commands.filter(
+        (c) =>
+          VOICE_COMMAND_IDS.has(c.id) ||
+          (c.id.startsWith('setting-') &&
+            !c.id.includes('screenshot') &&
+            !c.id.includes('break') &&
+            !c.id.includes('101') &&
+            !c.id.includes('recap')),
+      )
+    : commands
+
+  useCommands(visibleCommands, `${singleKeys}:${isAdmin}:${voice}`)
 }

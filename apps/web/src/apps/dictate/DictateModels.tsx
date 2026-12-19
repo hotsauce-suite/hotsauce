@@ -6,7 +6,7 @@ import {
   dictationApi,
   type SpeechChoice,
 } from '../../api/dictation'
-import { type SpeechModelBridge } from '../../lib/macSpeechModel'
+import type { SpeechModelBridge } from '../../lib/macSpeechModel'
 import { secondaryButton } from '../meetings/components/common'
 import { OfflineSpeechModel } from './OfflineSpeechModel'
 

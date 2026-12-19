@@ -13,4 +13,6 @@
     <string name="shortcut_new_task">New task</string>
     <string name="shortcut_save_link">Save link</string>
     <string name="shortcut_change_server">Change server</string>
+    <string name="recording_channel_name">Recording</string>
+    <string name="recording_channel_description">Shows controls while Hotsauce records with the screen off</string>
 </resources>

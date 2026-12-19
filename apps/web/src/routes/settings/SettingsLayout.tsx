@@ -11,7 +11,7 @@ import {
 import type { Health } from '../../api/types'
 import { MeetingsPageHeader } from '../../apps/meetings/components/common'
 import { recapSeasonYear } from '../../apps/meetings/recap/season'
-import { product } from '../../brand/product'
+import { isVoiceEdition, product } from '../../brand/product'
 import { feedbackLink, useFeedbackEnabled } from '../../components/AppRail'
 import { Icon } from '../../components/Icon'
 import { onFeedbackClick } from '../../feedback/pageShot'
@@ -49,7 +49,8 @@ export { HELP_DOCS, HELP_FAQ }
 export default function SettingsLayout() {
   const isAdmin = useSession().me?.principal.isAdmin === true
   const mac = hasMacSettings()
-  const recapYear = recapSeasonYear(new Date())
+  const voice = isVoiceEdition()
+  const recapYear = voice ? null : recapSeasonYear(new Date())
   const { pathname, hash, state, key } = useLocation()
   const navigate = useNavigate()
   // The pages still reach the shell (the shortcuts sheet) through the outlet.
@@ -127,9 +128,11 @@ export default function SettingsLayout() {
       ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
   }, [pathname, isAdmin])
 
-  const topPages = mac
-    ? [YOUR_PAGES[0]!, YOUR_PAGES[1]!, MAC_PAGE, ...YOUR_PAGES.slice(2)]
-    : YOUR_PAGES
+  const yourPages = voice ? YOUR_PAGES.filter((p) => p.id !== 'guide') : YOUR_PAGES
+  const toolsPages = voice
+    ? TOOLS_PAGES.filter((p) => p.id === 'dictate' || p.id === 'meetings')
+    : TOOLS_PAGES
+  const topPages = mac ? [yourPages[0]!, yourPages[1]!, MAC_PAGE, ...yourPages.slice(2)] : yourPages
 
   return (
     <>
@@ -168,7 +171,7 @@ export default function SettingsLayout() {
               <span aria-hidden="true" className="mx-1 w-px shrink-0 bg-ash md:hidden" />
               {/* biome-ignore lint/a11y/useSemanticElements: links in a nav, not form fields */}
               <div role="group" aria-label="Tools" className="contents">
-                <Group pages={TOOLS_PAGES} />
+                <Group pages={toolsPages} />
               </div>
 
               {isAdmin ? (
@@ -299,11 +302,13 @@ function HelpStrip({ isAdmin, recapYear }: { isAdmin: boolean; recapYear: number
         <Icon name="external" className="size-3 opacity-75" />
       </a>
       {/* Replays the first-run tile on Today (docs/PLAN-getting-started.md R1). */}
-      <Link to="/today?start=1" data-testid="settings-getting-started" className={stripLink}>
-        Getting started
-      </Link>
+      {!isVoiceEdition() ? (
+        <Link to="/today?start=1" data-testid="settings-getting-started" className={stripLink}>
+          Getting started
+        </Link>
+      ) : null}
       {/* Year in review, offered in Settings December 1 through January 31 (docs/PLAN-year-in-review.md R11). */}
-      {recapYear !== null ? (
+      {!isVoiceEdition() && recapYear !== null ? (
         <Link
           to={`/meetings/recap?year=${recapYear}`}
           data-testid="settings-year-in-review"

@@ -75,6 +75,7 @@ export const GO_KEYS = {
   files: 'f',
   forms: 'o',
   sign: 'w',
+  send: 'k',
   tables: 'e',
   links: 'l',
   briefcast: 'r',
@@ -98,6 +99,7 @@ const GO_NAMES: Record<GoTarget, string> = {
   files: 'Files',
   forms: 'Forms',
   sign: 'Sign',
+  send: 'Send',
   tables: 'Tables',
   links: 'Links',
   briefcast: 'Briefcast',
@@ -228,6 +230,11 @@ export const SHORTCUTS = def({
   'recording.pause': {
     keys: ['alt+mod+p'],
     label: 'Pause or resume recording',
+    section: 'recording',
+  },
+  'recording.muteMic': {
+    keys: ['alt+mod+m'],
+    label: 'Mute or unmute your microphone',
     section: 'recording',
   },
   'recording.transcript': {

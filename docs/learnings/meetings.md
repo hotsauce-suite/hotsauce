@@ -86,7 +86,6 @@
   Updating `date` to `event.start` on attach ensures calendar context, series ordering, and People
   timelines all line up even when a voice note was recorded on a different day than the meeting.
 
-
 ## Rename while recording (Dec 18, docs/PLAN-rename-while-recording.md)
 
 - The live session's title lives only in `SessionMeta` until Stop; the note's path, frontmatter and
@@ -97,3 +96,19 @@
   sending it unconditionally would change that contract for no gain.
 - The Mac app's window title observes `webView.title`, which `useRecordingTitle` sets from the live
   snapshot: patching the snapshot's title is enough for the Mac app.
+
+## Phone screen-off recording (Dec 2026)
+
+- Mobile browsers (especially iOS Safari/PWA) cannot guarantee microphone access once the screen
+  locks; a silent looping WAV `<audio>` + Media Session API gives Android Chrome PWAs lock-screen
+  Pause/Resume/Stop controls and background persistence, while `AudioContext` `statechange` +
+  `MediaStreamTrack` `unmute` listeners revive suspended audio on unlock. Only enable the silent
+  keepalive on mobile (`isMobileDevice()`), never on desktop where it would hijack hardware media
+  keys.
+- On iOS (`apps/ios`), `AVAudioSession` must be `.playAndRecord` *without* `.mixWithOthers` plus
+  an active zero-amplitude `AVAudioSourceNode` for `MPNowPlayingInfoCenter` / `MPRemoteCommandCenter`
+  to show Lock Screen Pause/Resume/Stop controls, and `beginBackgroundTask` must wrap `finish()` so
+  iOS does not suspend the process before `/stop` completes when stopped from the Lock Screen.
+- On Android (`apps/android`), `LauncherActivity.SAFE_PATH` must allow single dots and `%XX`
+  encoding (blocking `..` and `//`) so "Open in Hotsauce" can open saved `.md` meeting/voice-note
+  paths directly in the TWA.

@@ -52,6 +52,11 @@ struct HomeView: View {
                 listener.forgetAccount(reason: "This iPhone was disconnected. Connect again to dictate.")
             }
         }
+        .sheet(isPresented: $account.voiceNote) {
+            if let api = account.workspace {
+                CaptureView(api: api, mode: .voiceNote)
+            }
+        }
     }
 }
 
@@ -192,9 +197,13 @@ struct ConnectedView: View {
             if let server = account.server {
                 Section {
                     Button {
-                        // Give the browser the microphone without interrupting an active dictation.
+                        // Give recording the microphone without interrupting an active dictation.
                         if listener.status == .ready { listener.stop() }
-                        openURL(WorkspaceAction.voiceNote.url(on: server))
+                        if account.workspaceKey != nil {
+                            account.voiceNote = true
+                        } else {
+                            openURL(WorkspaceAction.voiceNote.url(on: server))
+                        }
                     } label: {
                         Label("Voice note", systemImage: "waveform")
                     }
@@ -208,7 +217,9 @@ struct ConnectedView: View {
                 } header: {
                     Text("Workspace")
                 } footer: {
-                    Text("Opens in your browser. Voice note stops keyboard listening. Tap Start here to listen again.")
+                    Text(account.workspaceKey != nil
+                        ? "Voice note records natively even with your screen locked. New task and Save link open in your browser."
+                        : "Opens in your browser. Connect your workspace in More for screen-off voice notes.")
                 }
             }
 

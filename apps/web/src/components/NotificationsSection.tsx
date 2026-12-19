@@ -7,7 +7,7 @@ import {
   type ReminderState,
   reminderState,
 } from '../apps/meetings/reminders'
-import { product } from '../brand/product'
+import { isVoiceEdition, product } from '../brand/product'
 import { installContext } from '../lib/install'
 import {
   hasMacNotifications,
@@ -84,8 +84,9 @@ function BrowserNotificationsSection() {
         Notifications
       </h2>
       <p className="mt-2 text-ink-soft">
-        A reminder a minute before each meeting with other people or a call link, and when a timed
-        task is due, check-in questions when they’re asked, and your daily briefing when it’s ready.
+        {isVoiceEdition()
+          ? 'A reminder a minute before each meeting with other people or a call link.'
+          : 'A reminder a minute before each meeting with other people or a call link, and when a timed task is due, check-in questions when they’re asked, and your daily briefing when it’s ready.'}
       </p>
       {state === null ? null : state === 'on' || state === 'off' ? (
         <SettingsCard>

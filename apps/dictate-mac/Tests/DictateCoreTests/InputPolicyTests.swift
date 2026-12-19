@@ -36,14 +36,67 @@ import Testing
         #expect(resolution == .fallback(builtIn, reason: "Saved mic disconnected — using MacBook Pro Microphone"))
     }
 
-    @Test func honorsExplicitBluetoothOrSystemDefaultSelection() {
+    @Test func honorsExplicitBluetoothSelection() {
         #expect(
             InputPolicy.resolve(preferredUID: bose.uid, available: [bose, brio], defaultUID: brio.uid, lidClosed: true)
                 == .selected(bose)
         )
+    }
+
+    // An AirPods default would switch into call mode on every start (1 to 3 s): dictate with a
+    // mic that opens at once and leave the headset as speakers.
+    @Test func macsDefaultBluetoothHeadsetUsesBuiltInMicWithLidOpen() {
         #expect(
-            InputPolicy.resolve(preferredUID: nil, available: [bose, brio], defaultUID: bose.uid, lidClosed: true)
+            InputPolicy.resolve(preferredUID: nil, available: [bose, brio, builtIn], defaultUID: bose.uid, lidClosed: false)
+                == .selected(builtIn)
+        )
+    }
+
+    @Test func macsDefaultBluetoothHeadsetUsesUSBMicWithLidClosed() {
+        #expect(
+            InputPolicy.resolve(preferredUID: nil, available: [bose, builtIn, brio], defaultUID: bose.uid, lidClosed: true)
+                == .selected(brio)
+        )
+    }
+
+    @Test func macsDefaultBluetoothHeadsetIsUsedWhenNoOtherMicCanOpen() {
+        #expect(
+            InputPolicy.resolve(preferredUID: nil, available: [bose, builtIn], defaultUID: bose.uid, lidClosed: true)
                 == .selected(bose)
+        )
+        #expect(
+            InputPolicy.resolve(preferredUID: nil, available: [bose], defaultUID: bose.uid, lidClosed: false)
+                == .selected(bose)
+        )
+    }
+
+    // Newer AirPods are kept ready in stereo call mode, so their own mic starts at once.
+    @Test func macsDefaultStereoReadyHeadsetIsUsed() {
+        let airPods = AudioDeviceInfo(uid: "bt-airpods", name: "AirPods Pro", transport: .bluetooth)
+        #expect(
+            InputPolicy.resolve(
+                preferredUID: nil,
+                available: [airPods, builtIn],
+                defaultUID: airPods.uid,
+                lidClosed: false,
+                stereoReadyUIDs: [airPods.uid]
+            ) == .selected(airPods)
+        )
+        #expect(
+            InputPolicy.resolve(
+                preferredUID: nil,
+                available: [bose, airPods, builtIn],
+                defaultUID: bose.uid,
+                lidClosed: false,
+                stereoReadyUIDs: [airPods.uid]
+            ) == .selected(builtIn)
+        )
+    }
+
+    @Test func macsDefaultNonBluetoothMicIsHonored() {
+        #expect(
+            InputPolicy.resolve(preferredUID: nil, available: [bose, brio, builtIn], defaultUID: brio.uid, lidClosed: false)
+                == .selected(brio)
         )
     }
 

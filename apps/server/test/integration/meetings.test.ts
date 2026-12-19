@@ -513,6 +513,8 @@ describe('a meeting from capture to chat', () => {
     await vi.waitFor(() => expect(socket.ready).toBeDefined())
     socket.sendAudio(1, ['me'])
     await vi.waitFor(() => expect(socket.finals()).toHaveLength(1))
+    await api('POST', `/api/meetings/sessions/${id}/pause`, { headers })
+    await api('POST', `/api/meetings/sessions/${id}/resume`, { headers })
     const saved = await api('POST', `/api/meetings/sessions/${id}/stop`, { headers, json: {} })
     const file = await api(
       'GET',
@@ -523,6 +525,49 @@ describe('a meeting from capture to chat', () => {
     await api('DELETE', '/api/tokens/iphone/self', { headers, status: 204 })
     const denied = await MeetingSocket.open(id)
     denied.ws.send(JSON.stringify({ type: 'auth', token }))
+    expect((await denied.closed).code).toBe(WS_UNAUTHORIZED)
+  })
+
+  it('records a voice note or in-person meeting from an Android phone token and refuses after revoke', async () => {
+    const phone = await api('POST', '/api/dictation/devices', {
+      json: { name: 'Pixel 9', kind: 'phone' },
+      status: 201,
+    })
+    const headers = { authorization: `Bearer ${phone.token}` }
+    const { id } = await api('POST', '/api/meetings/sessions', {
+      headers,
+      json: { template: 'voice-note', tz: 'UTC' },
+    })
+    const socket = await MeetingSocket.open(id)
+    socket.ws.send(JSON.stringify({ type: 'auth', token: phone.token }))
+    await vi.waitFor(() => expect(socket.ready).toBeDefined())
+    socket.sendAudio(1, ['me'])
+    await vi.waitFor(() => expect(socket.finals()).toHaveLength(1))
+    await api('POST', `/api/meetings/sessions/${id}/pause`, { headers })
+    await api('POST', `/api/meetings/sessions/${id}/resume`, { headers })
+    const saved = await api('POST', `/api/meetings/sessions/${id}/stop`, { headers, json: {} })
+    expect(saved.space).toBe('alice')
+    // A phone token can record, never read back files or transcripts.
+    await api(
+      'GET',
+      `/api/spaces/${saved.space}/file?path=${encodeURIComponent(saved.transcriptPath)}`,
+      { headers, status: 401 },
+    )
+    // Alice's own session reads the transcript that the Android phone streamed.
+    const file = await api(
+      'GET',
+      `/api/spaces/${saved.space}/file?path=${encodeURIComponent(saved.transcriptPath)}`,
+    )
+    expect(file.content).toContain('me segment 1')
+    // Revoking the phone immediately locks out /ws/meetings and session creation.
+    await api('DELETE', '/api/dictation/devices/self', { headers, status: 204 })
+    await api('POST', '/api/meetings/sessions', {
+      headers,
+      json: { template: 'voice-note', tz: 'UTC' },
+      status: 401,
+    })
+    const denied = await MeetingSocket.open(id)
+    denied.ws.send(JSON.stringify({ type: 'auth', token: phone.token }))
     expect((await denied.closed).code).toBe(WS_UNAUTHORIZED)
   })
 
@@ -823,6 +868,7 @@ describe('the audio socket', () => {
   it('keeps the audio on request: a WAV per track, a pointer in Git, served to the owner only', async () => {
     expect(await api('GET', '/api/meetings/settings')).toEqual({
       keepAudio: { available: true, byDefault: false },
+      upload: { available: false },
     })
     const session = await createSession({ calendarEventId: undefined, title: 'Keep it' })
     const socket = await MeetingSocket.connect(session.id)
@@ -1532,6 +1578,272 @@ describe('action items', () => {
     const after = await readRemote('alice', saved.path)
     expect(after).toContain('- [x] first\n- [x] second\n')
     expect(await api('GET', '/api/spaces/alice/conflicts')).toEqual([])
+  })
+
+  it('continues recording on a finished meeting, auto-enhancing when unedited and asking on manual edits', async () => {
+    const first = await createSession({ title: 'Drop test', calendarEventId: undefined })
+    const sock1 = await MeetingSocket.connect(first.id)
+    sock1.sendAudio(2, ['me'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${first.id}`)).segments).toHaveLength(2),
+    )
+    const saved = await api('POST', `/api/meetings/sessions/${first.id}/stop`, {
+      json: { notes: 'First note' },
+    })
+    await services.meetings.sessions.settled()
+    await sock1.close()
+
+    // Another member cannot continue a note in Alice's personal space.
+    await api('POST', '/api/meetings/sessions', {
+      as: BOB,
+      json: { resume: { space: 'alice', path: saved.path }, tz: 'UTC' },
+      status: 403,
+    })
+
+    // First enhance on the unedited note.
+    respond = scriptedResponse
+    await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: saved.path, template: 'general' },
+    })
+
+    // Continue recording on the already-enhanced (unedited) note.
+    const second = await api('POST', '/api/meetings/sessions', {
+      json: { resume: { space: 'alice', path: saved.path }, tz: 'UTC' },
+    })
+    expect(second.resuming).toEqual({ space: 'alice', path: saved.path })
+    const sock2 = await MeetingSocket.connect(second.id)
+    sock2.sendAudio(2, ['me'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${second.id}`)).segments).toHaveLength(2),
+    )
+    const saved2 = await api('POST', `/api/meetings/sessions/${second.id}/stop`, {
+      json: { notes: 'Second note' },
+    })
+    await sock2.close()
+    expect(saved2).toEqual(saved)
+    expect(await lastMessage('alice')).toBe('meetings: continue "Drop test"')
+    expect(await readRemote('alice', saved.transcriptPath)).toContain('--- Resumed ---')
+
+    // Because the note body was untouched, Enhance without force succeeds automatically.
+    await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: saved.path, template: 'general' },
+    })
+    expect(llm.calls.at(-1)?.messages.at(-1)?.content).toContain('Second note')
+
+    // Now manually edit the note body, then continue recording again: Enhance without force returns 409.
+    const file = await api('GET', `/api/spaces/alice/file?path=${encodeURIComponent(saved.path)}`)
+    await api('PUT', '/api/spaces/alice/file', {
+      json: {
+        path: saved.path,
+        content: `${file.content}\nMy manual summary edit.\n`,
+        baseBlobOid: file.blobOid,
+      },
+    })
+    const third = await api('POST', '/api/meetings/sessions', {
+      json: { resume: { space: 'alice', path: saved.path }, tz: 'UTC' },
+    })
+    const sock3 = await MeetingSocket.connect(third.id)
+    sock3.sendAudio(1, ['me'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${third.id}`)).segments).toHaveLength(1),
+    )
+    await api('POST', `/api/meetings/sessions/${third.id}/stop`, { json: {} })
+    await sock3.close()
+
+    await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: saved.path, template: 'general' },
+      status: 409,
+    })
+
+    // Speaker naming preserves --- Resumed --- dividers intact.
+    const rawTranscript = await readRemote('alice', saved.transcriptPath)
+    expect(rawTranscript).toContain('--- Resumed ---')
+  })
+
+  it('allows auto-enhance after continuing a never-enhanced note and refuses with 409 if manually edited', async () => {
+    const first = await createSession({ title: 'Never enhanced', calendarEventId: undefined })
+    const sock1 = await MeetingSocket.connect(first.id)
+    sock1.sendAudio(1, ['them'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${first.id}`)).segments).toHaveLength(1),
+    )
+    const saved = await api('POST', `/api/meetings/sessions/${first.id}/stop`, { json: {} })
+    await services.meetings.sessions.settled()
+    await sock1.close()
+
+    // Continue before the note was ever enhanced.
+    const second = await api('POST', '/api/meetings/sessions', {
+      json: { resume: { space: 'alice', path: saved.path }, tz: 'UTC' },
+    })
+    const sock2 = await MeetingSocket.connect(second.id)
+    sock2.sendAudio(1, ['them'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${second.id}`)).segments).toHaveLength(1),
+    )
+    await api('POST', `/api/meetings/sessions/${second.id}/stop`, { json: {} })
+    await sock2.close()
+
+    // Speaker rename keeps the --- Resumed --- divider in place.
+    await api('POST', '/api/meetings/speakers', {
+      json: { space: 'alice', path: saved.path, names: { Them: 'Dana Lee' } },
+    })
+    const renamedTranscript = await readRemote('alice', saved.transcriptPath)
+    expect(renamedTranscript).toContain('--- Resumed ---')
+    expect(renamedTranscript).toContain('**Dana Lee:**')
+
+    // Never-enhanced note with only meetings: continue commits still auto-enhances without force.
+    respond = scriptedResponse
+    await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: saved.path, template: 'general' },
+    })
+
+    // A never-enhanced note that WAS manually edited before continuing refuses without force (409).
+    const edited = await createSession({
+      title: 'Edited before enhance',
+      calendarEventId: undefined,
+    })
+    const savedEdited = await api('POST', `/api/meetings/sessions/${edited.id}/stop`, { json: {} })
+    await services.meetings.sessions.settled()
+    const file = await api(
+      'GET',
+      `/api/spaces/alice/file?path=${encodeURIComponent(savedEdited.path)}`,
+    )
+    await api('PUT', '/api/spaces/alice/file', {
+      json: {
+        path: savedEdited.path,
+        content: `${file.content}\nHand-typed edit before any enhance.\n`,
+        baseBlobOid: file.blobOid,
+      },
+    })
+    const contEdited = await api('POST', '/api/meetings/sessions', {
+      json: { resume: { space: 'alice', path: savedEdited.path }, tz: 'UTC' },
+    })
+    const sockE = await MeetingSocket.connect(contEdited.id)
+    sockE.sendAudio(1, ['me'])
+    await vi.waitFor(async () =>
+      expect((await api('GET', `/api/meetings/sessions/${contEdited.id}`)).segments).toHaveLength(
+        1,
+      ),
+    )
+    await api('POST', `/api/meetings/sessions/${contEdited.id}/stop`, { json: {} })
+    await sockE.close()
+    await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: savedEdited.path, template: 'general' },
+      status: 409,
+    })
+  })
+})
+
+describe('uploaded recordings and transcribing Files', () => {
+  function wav16kMono(seconds = 2): Buffer {
+    const pcmBytes = seconds * 32_000
+    const header = Buffer.alloc(44)
+    header.write('RIFF', 0)
+    header.writeUInt32LE(36 + pcmBytes, 4)
+    header.write('WAVE', 8)
+    header.write('fmt ', 12)
+    header.writeUInt32LE(16, 16)
+    header.writeUInt16LE(1, 20)
+    header.writeUInt16LE(1, 22)
+    header.writeUInt32LE(16_000, 24)
+    header.writeUInt32LE(32_000, 28)
+    header.writeUInt16LE(2, 32)
+    header.writeUInt16LE(16, 34)
+    header.write('data', 36)
+    header.writeUInt32LE(pcmBytes, 40)
+    return Buffer.concat([header, Buffer.alloc(pcmBytes, 0x05)])
+  }
+
+  beforeEach(async () => {
+    await stop()
+    retranscriber = new FakeRetranscriber({ speakers: 2 })
+    await start()
+  })
+
+  it('uploads a WAV recording in chunks, creates a diarized meeting note, and enhances it', async () => {
+    const settings = await api('GET', '/api/meetings/settings')
+    expect(settings.upload).toEqual({ available: true })
+
+    const wav = wav16kMono(2)
+    const started = await api('POST', '/api/meetings/uploads', {
+      json: {
+        filename: 'Founders_Sync.wav',
+        size: wav.length,
+        title: 'Founders Sync',
+        tz: 'UTC',
+      },
+      status: 201,
+    })
+    expect(started.id).toBeTruthy()
+    expect(started.chunkSize).toBeGreaterThan(0)
+
+    const mid = Math.floor(wav.length / 2)
+    for (const [index, part] of [wav.subarray(0, mid), wav.subarray(mid)].entries()) {
+      const res = await fetch(
+        `http://${base}/api/meetings/uploads/${started.id}/chunk?index=${index}`,
+        {
+          method: 'PUT',
+          headers: {
+            'x-hearth-dev-user': ALICE,
+            'content-type': 'application/octet-stream',
+          },
+          body: new Uint8Array(part),
+        },
+      )
+      expect(res.status).toBe(204)
+    }
+
+    const saved = await api('POST', `/api/meetings/uploads/${started.id}/complete`)
+    expect(saved.space).toBe('alice')
+    expect(saved.path).toMatch(/^meetings\/\d{4}\/\d{2}\/\d{4}-\d{2}-\d{2}-founders-sync\.md$/)
+
+    const transcript = await readRemote('alice', saved.transcriptPath)
+    expect(transcript).toContain('**Speaker 1:**')
+    expect(transcript).toContain('**Speaker 2:**')
+
+    const enhanced = await api('POST', '/api/meetings/enhance', {
+      json: { space: saved.space, path: saved.path },
+    })
+    expect(enhanced.path).toBe(saved.path)
+  })
+
+  it('transcribes an audio file stored in Files into a meeting note without touching the original file', async () => {
+    const wav = wav16kMono(2)
+    const upload = await api('POST', '/api/files/uploads', {
+      json: {
+        space: 'team',
+        folder: '',
+        name: 'Q4_Review.wav',
+        size: wav.length,
+        mime: 'audio/wav',
+      },
+      status: 201,
+    })
+    const putRes = await fetch(`http://${base}/api/files/uploads/${upload.id}/chunks/0`, {
+      method: 'PUT',
+      headers: {
+        'x-hearth-dev-user': ALICE,
+        'content-type': 'application/octet-stream',
+      },
+      body: new Uint8Array(wav),
+    })
+    expect(putRes.status).toBe(204)
+    const uploaded = await api('POST', `/api/files/uploads/${upload.id}/complete`)
+
+    const saved = await api('POST', '/api/meetings/transcribe-file', {
+      json: { space: uploaded.space, id: uploaded.id, tz: 'UTC' },
+    })
+    expect(saved.space).toBe('team')
+    expect(saved.path).toMatch(/^meetings\/\d{4}\/\d{2}\/\d{4}-\d{2}-\d{2}-q4-review\.md$/)
+
+    const transcript = await readRemote('team', saved.transcriptPath)
+    expect(transcript).toContain('**Speaker 1:**')
+    expect(transcript).toContain('**Speaker 2:**')
+
+    // The original file in Files is completely untouched.
+    const stillThere = await api('GET', `/api/files/item/${uploaded.space}/${uploaded.id}`)
+    expect(stillThere.name).toBe('Q4_Review.wav')
+    expect(stillThere.size).toBe(wav.length)
   })
 })
 

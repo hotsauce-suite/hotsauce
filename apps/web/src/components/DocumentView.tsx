@@ -23,7 +23,7 @@ import { Link, useBlocker, useLocation, useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { docsApp } from '../apps/docs/manifest'
 import type { AppManifest } from '../apps/registry'
-import { product } from '../brand/product'
+import { isVoiceEdition, product } from '../brand/product'
 import { commentsSlot } from '../editor/commentsSlot'
 import type { LinkTarget } from '../editor/wikiLink'
 import { type DocumentHandle, GONE_WHILE_EDITING, useDocument } from '../hooks/useDocument'
@@ -293,7 +293,7 @@ export function DocumentView({
   // The conversation under a team doc or meeting note (docs/PLAN-comments.md). It loads after
   // the text, in its own request; in the editor it sits in a slot after the last line.
   const teamSpace = session.spaces.find((s) => s.kind === 'team')?.name
-  const conversation = useComments(space, path, opened && space === teamSpace)
+  const conversation = useComments(space, path, !isVoiceEdition() && opened && space === teamSpace)
   // What others changed since the member last opened it (docs/PLAN-catch-up.md).
   const catchUp = useCatchUp(space, path, opened)
   const conversationRef = useRef(conversation)

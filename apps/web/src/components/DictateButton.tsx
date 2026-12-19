@@ -3,6 +3,7 @@ import { type DictationSettings, dictationApi, type SendKey } from '../api/dicta
 import { useLeaveGuard } from '../hooks/useLeaveGuard'
 import { memberChoices } from '../lib/dictateChoices'
 import { playDictateSound } from '../lib/dictateSounds'
+import { openDictationMic } from '../lib/dictationMic'
 import {
   type LiveDictationSession,
   type LiveDictationState,
@@ -222,7 +223,7 @@ export function DictateButton({
     cancelled.current = false
     let media: MediaStream | null = null
     try {
-      media = await navigator.mediaDevices.getUserMedia({ audio: true })
+      media = await openDictationMic()
       if (!media || !current()) {
         // Cancelled, or the button went away, while it opened.
         letGo(media)

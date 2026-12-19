@@ -237,8 +237,10 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   const [stopping, setStopping] = useState(false)
   const [stopError, setStopError] = useState<string | null>(null)
   // null until the server says whether audio can be kept; then the member's choice.
+  const isResuming = Boolean(meeting.session.resuming)
   const [keepAudio, setKeepAudio] = useState<boolean | null>(null)
   useEffect(() => {
+    if (isResuming) return
     let live = true
     meetingsApi.settings().then(
       ({ keepAudio }) =>
@@ -248,10 +250,29 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
     return () => {
       live = false
     }
-  }, [meeting])
+  }, [meeting, isResuming])
   const chooseKeepAudio = (keep: boolean) => {
     setKeepAudio(keep)
     meeting.setKeepAudio(keep)
+  }
+  const teamSpace = session.spaces.find((s) => s.kind === 'team')
+  const [spaceKind, setSpaceKind] = useState<'team' | 'personal'>(() =>
+    teamSpace && meeting.session.space === teamSpace.name ? 'team' : 'personal',
+  )
+  const [flippingSpace, setFlippingSpace] = useState(false)
+  const toggleSpace = async () => {
+    if (!teamSpace || flippingSpace || stopping || ended) return
+    const next: 'team' | 'personal' = spaceKind === 'team' ? 'personal' : 'team'
+    setFlippingSpace(true)
+    try {
+      const updated = await meetingsApi.setSessionSpace(meeting.session.id, next)
+      meeting.session.space = updated.space
+      setSpaceKind(next)
+    } catch {
+      session.notify('Couldn’t change where this meeting saves. Try again.')
+    } finally {
+      setFlippingSpace(false)
+    }
   }
   const [initialNotes] = useState(() => meeting.notesText)
   const event = useSessionEvent(meeting.session.calendarEventId, meeting.session.startedAt)
@@ -268,24 +289,43 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
     setStopError(null)
     try {
       const saved = await meeting.stop(keepAudio === null ? {} : { keepAudio })
-      navigate(meetingUrl(saved.space, saved.path), { replace: true, state: { enhance: true } })
+      navigate(meetingUrl(saved.space, saved.path), {
+        replace: true,
+        state: saved.unchanged ? null : { enhance: true },
+      })
     } catch (err) {
       setStopError(err instanceof Error ? err.message : 'The meeting didn’t stop. Try again.')
       setStopping(false)
     }
   }
 
-  // While this page is open, the call-end countdown stops through it, so it opens the note.
+  // While this page is open, call-end and lock-screen stops run through it so it opens the note.
   useEffect(() => {
     meeting.onCallEndStop = stop
+    meeting.onLockScreenStop = stop
     return () => {
       if (meeting.onCallEndStop === stop) meeting.onCallEndStop = null
+      if (meeting.onLockScreenStop === stop) meeting.onLockScreenStop = null
     }
   })
 
   // Holds here at once; the server catches up when it can.
   const togglePause = () => void (live.state === 'paused' ? meeting.resume() : meeting.pause())
   useShortcut('recording.pause', togglePause, live.state === 'recording' || live.state === 'paused')
+
+  const ended = live.state === 'saved' || live.state === 'stopped'
+  const canMuteMic =
+    live.capturing && (live.captureMode === 'mac' || live.captureMode === 'meet-tab') && !ended
+  const toggleMicMuted = () => {
+    meeting.toggleMicMuted()
+    return undefined
+  }
+  useShortcut(
+    'recording.muteMic',
+    toggleMicMuted,
+    canMuteMic && !stopping && (live.state === 'recording' || live.state === 'paused'),
+  )
+  const muteShortcutLabel = formatSpec(shortcut('recording.muteMic').keys[0] ?? '').join('')
 
   const resumeCapture = async (mode: CaptureMode) => {
     try {
@@ -301,8 +341,6 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
     }
   }
 
-  const ended = live.state === 'saved' || live.state === 'stopped'
-
   return (
     <>
       <header className="flex h-[var(--topbar-height)] shrink-0 items-center gap-2 border-b border-ash/70 bg-paper/80 px-2 backdrop-blur-sm md:px-4">
@@ -312,13 +350,28 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
         <RecordingIndicator live={live} variant="inline" />
         <MeetingTitle
           title={live.title}
-          editable={!stopping && !ended}
+          editable={!stopping && !ended && !isResuming}
           onRename={(title) => void meeting.rename(title)}
         />
         {live.link === 'reconnecting' ? (
           <span role="status" className="hidden text-xs text-ink-faint sm:inline">
             Reconnecting… audio is kept on this device
           </span>
+        ) : null}
+        {canMuteMic ? (
+          <button
+            type="button"
+            data-testid="mute-mic"
+            aria-pressed={Boolean(live.micMuted)}
+            aria-label="Mute mic"
+            title={`${live.micMuted ? 'Unmute mic' : 'Mute mic'} (${muteShortcutLabel})`}
+            onClick={toggleMicMuted}
+            disabled={stopping || ended}
+            className={`${secondaryButton} h-9 shrink-0 whitespace-nowrap px-3 aria-pressed:border-ember/50 aria-pressed:bg-ember-wash aria-pressed:text-ember-strong`}
+          >
+            <Icon name={live.micMuted ? 'micOff' : 'mic'} />
+            <span className="hidden sm:inline">{live.micMuted ? 'Unmute mic' : 'Mute mic'}</span>
+          </button>
         ) : null}
         {live.state === 'paused' ? (
           <button
@@ -343,6 +396,22 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
             <span className="hidden sm:inline">Pause</span>
           </button>
         )}
+        {teamSpace && !shell.compact ? (
+          <button
+            type="button"
+            data-testid="live-space-toggle"
+            onClick={() => void toggleSpace()}
+            disabled={stopping || ended || flippingSpace}
+            title={
+              spaceKind === 'team'
+                ? 'Saves to Team (shared). Click to make Personal.'
+                : 'Saves to Personal (private). Click to share with Team.'
+            }
+            className={`${secondaryButton} h-9 px-2.5 text-xs`}
+          >
+            {spaceKind === 'team' ? 'Team' : 'Personal'}
+          </button>
+        ) : null}
         {keepAudio !== null ? (
           <label
             className="flex items-center gap-1.5 text-sm text-ink-soft"
@@ -369,8 +438,45 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           {stopping ? 'Saving…' : 'Stop'}
         </button>
       </header>
+      {teamSpace && shell.compact ? (
+        <div className="flex items-center justify-between border-b border-ash/70 bg-paper px-4 py-1.5 text-xs text-ink-soft">
+          <span>
+            Saving to{' '}
+            <strong className="font-medium text-ink">
+              {spaceKind === 'team' ? 'Team' : 'Personal'}
+            </strong>
+          </span>
+          <button
+            type="button"
+            data-testid="live-space-toggle"
+            onClick={() => void toggleSpace()}
+            disabled={stopping || ended || flippingSpace}
+            className="font-medium text-ember-strong underline underline-offset-2 disabled:opacity-50"
+          >
+            Switch to {spaceKind === 'team' ? 'Personal' : 'Team'}
+          </button>
+        </div>
+      ) : null}
 
       {event ? <EventContext event={event} me={myEmails(session.me?.principal)} /> : null}
+
+      {canMuteMic && live.micMuted && live.state === 'recording' ? (
+        <Banner>
+          <span data-testid="mic-muted-banner" className="flex-1">
+            {live.lostTrack === 'them'
+              ? 'Mic muted — the other side also stopped, so nothing is being recorded.'
+              : 'Mic muted — still recording others.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => meeting.setMicMuted(false)}
+            disabled={stopping || ended}
+            className="underline"
+          >
+            Unmute mic
+          </button>
+        </Banner>
+      ) : null}
 
       {!live.capturing && !ended ? (
         <Banner>
@@ -419,12 +525,30 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           </button>
         </Banner>
       ) : null}
+      {live.lostTrack === 'me' && live.capturing && live.captureMode === 'mic-only' ? (
+        <Banner>
+          <span className="flex-1">
+            {product()} stopped hearing your microphone. Everything recorded up to now is safe.
+          </span>
+          <button
+            type="button"
+            onClick={() => void resumeCapture('mic-only')}
+            className="underline"
+          >
+            Resume microphone
+          </button>
+        </Banner>
+      ) : null}
       {live.lostTrack === 'them' && live.capturing ? (
         <Banner>
           <span className="flex-1">
             {live.captureMode === 'mac'
-              ? `${product()} stopped hearing this Mac’s other apps. It is still hearing your microphone.`
-              : `The Meet tab stopped sharing. ${product()} is still hearing your microphone.`}
+              ? live.micMuted
+                ? `${product()} stopped hearing this Mac’s other apps. Your microphone is muted.`
+                : `${product()} stopped hearing this Mac’s other apps. It is still hearing your microphone.`
+              : live.micMuted
+                ? 'The Meet tab stopped sharing. Your microphone is muted.'
+                : `The Meet tab stopped sharing. ${product()} is still hearing your microphone.`}
           </span>
           <button
             type="button"

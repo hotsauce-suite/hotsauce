@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { HotsauceApiError } from '../../api/client'
+import { dictationApi } from '../../api/dictation'
 import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
+import { below, Menu, type MenuAnchor, MenuItem } from '../../components/Menu'
 import {
   actOnDictation,
   DICTATION_RANGES,
@@ -10,6 +13,7 @@ import {
   type MacDictation,
   readMacDictations,
   SEARCH_LIMIT,
+  updateMacDictation,
 } from '../../lib/macDictations'
 import { type MacSettingsBridge, macSettingsBridge } from '../../lib/macSettings'
 import { secondaryButton } from '../meetings/components/common'
@@ -109,7 +113,13 @@ export function MacDictations({
       </div>
 
       {data ? (
-        <Loaded data={data} search={search} setSearch={setSearch} bridge={bridge} />
+        <Loaded
+          data={data}
+          search={search}
+          setSearch={setSearch}
+          bridge={bridge}
+          onUpdated={read}
+        />
       ) : (
         <p className="mt-4 text-sm text-ink-faint" role="status">
           Loading…
@@ -124,11 +134,13 @@ function Loaded({
   search,
   setSearch,
   bridge,
+  onUpdated,
 }: {
   data: Dictations & { query: string }
   search: string
   setSearch: (s: string) => void
   bridge: MacSettingsBridge
+  onUpdated: () => Promise<void>
 }) {
   const { stats } = data
   const [open, setOpen] = useRecentOpen()
@@ -225,6 +237,7 @@ function Loaded({
                   record={record}
                   icon={record.bundle ? data.icons[record.bundle] : undefined}
                   bridge={bridge}
+                  onUpdated={onUpdated}
                 />
               ))}
             </ul>
@@ -338,50 +351,174 @@ function Row({
   record,
   icon,
   bridge,
+  onUpdated,
 }: {
   record: MacDictation
   icon: string | undefined
   bridge: MacSettingsBridge
+  onUpdated: () => Promise<void>
 }) {
   const [done, setDone] = useState<'copy' | 'paste' | 'failed' | null>(null)
+  const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null)
+  const [retrying, setRetrying] = useState(false)
+  const [retryError, setRetryError] = useState<string | null>(null)
   const timer = useRef<number | undefined>(undefined)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
+  // Clear stale retry alerts when the record changes underneath us.
+  const prevText = useRef(record.text)
+  useEffect(() => {
+    if (prevText.current !== record.text) {
+      prevText.current = record.text
+      setRetryError(null)
+    }
+  }, [record.text])
+
+  const closeMenu = useCallback((restoreFocus = false) => {
+    setMenuAnchor(null)
+    if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus())
+  }, [])
+
   const act = async (action: 'copy' | 'paste') => {
+    setRetryError(null)
     const ok = await actOnDictation(record.id, action, bridge)
     setDone(ok ? action : 'failed')
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setDone(null), 2000)
   }
 
+  const applyUpdate = async (nextText: string, cleaned: boolean) => {
+    const ok = await updateMacDictation(record.id, nextText, cleaned, bridge)
+    if (!ok) {
+      setRetryError(
+        'The Mac couldn’t update that dictation. It may have been cleared, or the Mac app may need an update.',
+      )
+      return
+    }
+    await onUpdated()
+  }
+
+  const retry = async (kind: 'careful' | 'voice' | 'raw' | 'original') => {
+    if (retrying) return
+    closeMenu()
+    setRetryError(null)
+    setRetrying(true)
+    try {
+      if (kind === 'raw') {
+        if (!record.raw) return
+        await applyUpdate(record.raw, false)
+        return
+      }
+      if (kind === 'original') {
+        if (!record.originalText) return
+        await applyUpdate(record.originalText, record.originalCleaned ?? true)
+        return
+      }
+      const sourceText = record.raw?.trim() ? record.raw : record.text
+      const result = await dictationApi.clean({
+        text: sourceText,
+        mode: kind === 'voice' ? 'voice' : 'clean',
+        ...(kind === 'careful' ? { cleanup: 'careful' as const } : {}),
+        force: true,
+        ...(record.app ? { app_name: record.app } : {}),
+        ...(record.bundle ? { app_bundle: record.bundle } : {}),
+      })
+      if (!result.text.trim() || !result.cleaned) {
+        setRetryError(
+          kind === 'voice'
+            ? 'Couldn’t write that out right now — try again in a moment.'
+            : 'Couldn’t clean that up right now — try again in a moment.',
+        )
+        return
+      }
+      await applyUpdate(result.text, result.cleaned)
+    } catch (err) {
+      setRetryError(
+        err instanceof HotsauceApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Couldn’t try that again.',
+      )
+    } finally {
+      setRetrying(false)
+    }
+  }
+
   const app = record.app ?? 'Unknown app'
+  const showAsSpoken = Boolean(record.raw?.trim() && record.raw !== record.text)
+  const showSwitchBack = Boolean(record.originalText && record.originalText !== record.text)
+
   return (
-    <li className={`${card} flex items-start gap-3`}>
-      <AppIcon url={icon} size="size-7" />
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className="text-sm font-semibold text-ink">{app}</span>
-          <span className="text-ink-faint">{relative(record.date)}</span>
-          {record.onDevice ? (
-            <Tag title="Written up by this Mac’s own speech recognition: with no connection, or because you chose On this Mac only">
-              on this Mac
-            </Tag>
-          ) : !record.cleaned ? (
-            <Tag>as spoken</Tag>
-          ) : null}
-        </p>
-        <p className="mt-1 line-clamp-5 text-sm whitespace-pre-line text-ink">{record.text}</p>
-        {done === 'failed' ? (
-          <p role="alert" className="mt-1 text-xs text-ember-strong">
-            The Mac couldn’t do that. It may have been cleared.
+    <li className={`${card} flex flex-col gap-3 sm:flex-row sm:items-start`}>
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <AppIcon url={icon} size="size-7" />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            <span className="text-sm font-semibold text-ink">{app}</span>
+            <span className="text-ink-faint">{relative(record.date)}</span>
+            {record.onDevice ? (
+              <Tag title="Written up by this Mac’s own speech recognition: with no connection, or because you chose On this Mac only">
+                on this Mac
+              </Tag>
+            ) : !record.cleaned ? (
+              <Tag>as spoken</Tag>
+            ) : null}
           </p>
-        ) : null}
+          <p className="mt-1 line-clamp-5 text-sm whitespace-pre-line text-ink">{record.text}</p>
+          {done === 'failed' ? (
+            <p role="alert" className="mt-1 text-xs text-ember-strong">
+              The Mac couldn’t do that. It may have been cleared.
+            </p>
+          ) : null}
+          {retryError ? (
+            <p role="alert" className="mt-1 text-xs text-ember-strong">
+              {retryError}
+            </p>
+          ) : null}
+        </div>
       </div>
-      <div className="flex shrink-0 gap-1.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+        <button
+          ref={triggerRef}
+          type="button"
+          className={smallButton}
+          aria-label={`Try again for ${app}`}
+          aria-haspopup="menu"
+          aria-expanded={menuAnchor !== null}
+          disabled={retrying}
+          onClick={(e) => {
+            setRetryError(null)
+            setMenuAnchor((cur) => (cur ? null : below(e.currentTarget)))
+          }}
+        >
+          {retrying ? 'Trying…' : 'Try again'}
+        </button>
+        {menuAnchor ? (
+          <Menu
+            anchor={menuAnchor}
+            onClose={() => closeMenu(true)}
+            label={`Try again options for ${app}`}
+          >
+            <MenuItem onSelect={() => void retry('careful')}>Clean up (Careful)</MenuItem>
+            <MenuItem onSelect={() => void retry('voice')}>Write it out</MenuItem>
+            {showAsSpoken ? (
+              <MenuItem onSelect={() => void retry('raw')}>As spoken</MenuItem>
+            ) : null}
+            {showSwitchBack ? (
+              <>
+                <hr className="my-1 border-0 border-t border-ash" />
+                <MenuItem onSelect={() => void retry('original')}>Switch back</MenuItem>
+              </>
+            ) : null}
+          </Menu>
+        ) : null}
         <button
           type="button"
           className={smallButton}
           aria-label={`Copy dictation from ${app}`}
+          disabled={retrying}
           onClick={() => void act('copy')}
         >
           <Icon name="copy" />
@@ -392,6 +529,7 @@ function Row({
           className={smallButton}
           aria-label={`Paste dictation from ${app}`}
           title="Paste into the app you were in before this window"
+          disabled={retrying}
           onClick={() => void act('paste')}
         >
           Paste

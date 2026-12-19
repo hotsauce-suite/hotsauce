@@ -161,10 +161,6 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     private func notify(_ meeting: UpcomingMeeting, prep: String?) {
         let tag = Self.identifier(meeting)
         shownTag = tag
-        UserDefaults.standard.set(
-            "shown \(meeting.id) at \(ISO8601DateFormatter().string(from: Date()))",
-            forKey: "status.remindersLastPosted"
-        )
         if let join = meeting.joinURL {
             offer.show(
                 title: meeting.displayTitle,
@@ -204,6 +200,11 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                 }
             )
         }
+        // "shown" alone can't tell a card on screen from one hidden with the app (Dec 18).
+        UserDefaults.standard.set(
+            "shown \(meeting.id) at \(ISO8601DateFormatter().string(from: Date())) visible=\(offer.isShowing) appHidden=\(NSApp.isHidden)",
+            forKey: "status.remindersLastPosted"
+        )
     }
 
     private func openNotes(path: String, join: URL?) {

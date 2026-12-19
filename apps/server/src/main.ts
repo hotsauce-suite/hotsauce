@@ -133,6 +133,9 @@ async function main(): Promise<void> {
   // Meetings that were recording when the server last stopped carry on where they were.
   const recovered = await meetings.sessions.recover()
   if (recovered > 0) console.log(`Recovered ${recovered} unsaved meeting session(s)`)
+  // Clean up any orphaned recording upload temp directories left behind by a crash/deploy.
+  const sweptUploads = await meetings.uploads.recover()
+  if (sweptUploads > 0) console.log(`Cleaned up ${sweptUploads} abandoned recording upload(s)`)
   // Clips that were being processed or transcribed when the server stopped carry on.
   const clipsResumed = services.clips.recover()
   if (clipsResumed > 0) console.log(`Resuming ${clipsResumed} clip job(s)`)
@@ -146,14 +149,16 @@ async function main(): Promise<void> {
   }
   recordMembers(1)
   meetings.reminders?.start()
-  services.tasks.reminders?.start()
   meetings.calendarSync?.start()
-  services.briefs.start()
-  services.briefcasts.start()
-  services.editions.start()
-  services.checkinScheduler.start()
-  services.chatReader.start()
-  services.files.start()
+  if (config.APP_EDITION !== 'voice') {
+    services.tasks.reminders?.start()
+    services.briefs.start()
+    services.briefcasts.start()
+    services.editions.start()
+    services.checkinScheduler.start()
+    services.chatReader.start()
+    services.files.start()
+  }
   // Search by meaning embeds what the index holds, in the background (PLAN-search-by-meaning).
   services.embedWorker?.start()
   // An update this server started either took or was rolled back; then keep checking.
@@ -254,7 +259,7 @@ async function main(): Promise<void> {
   const stopMacAppWatch = macApp?.watch((info) =>
     broadcaster.announce({ type: 'mac-app', version: info.version, build: info.build }),
   )
-  serveWebApp(app, WEB_DIST, config.PRODUCT_NAME, macApp)
+  serveWebApp(app, WEB_DIST, config.PRODUCT_NAME, macApp, config.APP_EDITION)
 
   const poller = new Poller({
     syncer,
@@ -279,7 +284,7 @@ async function main(): Promise<void> {
   injectWebSocket(server)
   broadcaster.start()
   meetings.sockets.start()
-  services.boardRooms.start()
+  if (config.APP_EDITION !== 'voice') services.boardRooms.start()
   poller.start()
 
   // Fly sends SIGTERM and kills after kill_timeout (30 s). Stop taking new connections first,
@@ -319,6 +324,7 @@ async function main(): Promise<void> {
     services.clips.close()
     services.clips.store.close()
     services.shareLinks.close()
+    services.sendStore.close()
     services.links.close()
     services.assistant.store.close()
     meetings.calendarSync?.cache.close()
@@ -340,6 +346,7 @@ function serveWebApp(
   dir: string,
   productName: string,
   macApp: MacAppDownloads | null,
+  edition: 'full' | 'voice' = 'full',
 ): void {
   const built = existsSync(path.join(dir, 'index.html'))
   if (!built) console.warn(`No web app build at ${dir}; serving a placeholder page.`)
@@ -384,18 +391,28 @@ function serveWebApp(
   }
   app.get('/manifest.webmanifest', (c) => {
     if (!builtManifest) return c.notFound()
-    const manifest = manifestFor(builtManifest, productName, c.req.query('icon'), (look) =>
-      iconLooks.has(look),
+    const manifest = manifestFor(
+      builtManifest,
+      productName,
+      c.req.query('icon'),
+      (look) => iconLooks.has(look),
+      edition,
     )
     c.header('Content-Type', 'application/manifest+json')
     c.header('Cache-Control', 'no-cache')
     return c.body(JSON.stringify(manifest))
   })
   // The page title before the app boots (tab, link previews, history) is the organization's too.
-  const shell = readFileSync(path.join(dir, 'index.html'), 'utf8').replace(
+  let shell = readFileSync(path.join(dir, 'index.html'), 'utf8').replace(
     /<title>[^<]*<\/title>/,
     `<title>${escapeHtml(productName)}</title>`,
   )
+  if (edition === 'voice' && iconLooks.has('voice')) {
+    shell = shell
+      .replaceAll('href="/favicon.svg"', 'href="/icons/voice/tile.svg"')
+      .replaceAll('href="/favicon.ico"', 'href="/icons/voice/favicon-64.png"')
+      .replaceAll('href="/apple-touch-icon.png"', 'href="/icons/voice/apple-touch-icon.png"')
+  }
   const sendShell = (c: Context) => {
     c.header('Cache-Control', 'no-cache')
     return c.html(shell)

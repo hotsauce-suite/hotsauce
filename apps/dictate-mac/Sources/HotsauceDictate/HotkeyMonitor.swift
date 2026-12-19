@@ -13,7 +13,7 @@ import DictateCore
 /// is decided on the tap's thread from `armed`, which the main thread keeps current.
 final class HotkeyMonitor {
     enum Event {
-        case keyDown(TimeInterval)
+        case keyDown(TimeInterval, writeOut: Bool = false)
         case keyUp(TimeInterval)
         case otherKey
         case escape
@@ -40,6 +40,19 @@ final class HotkeyMonitor {
         set { locked { _hotkey = newValue } }
     }
     private var _hotkey: Hotkey
+    /// Optional second modifier key that triggers a single Write it out dictation
+    /// (docs/PLAN-dictate-mode-shortcut.md, R1). Set on the main thread, read on the tap's.
+    var writeOutHotkey: Hotkey? {
+        get { locked { _writeOutHotkey } }
+        set {
+            locked {
+                if newValue != _writeOutHotkey { writeOutHotkeyChanged = true }
+                _writeOutHotkey = newValue
+            }
+        }
+    }
+    private var _writeOutHotkey: Hotkey?
+    private var writeOutHotkeyChanged = false
     /// A mouse side button that works as the dictation key (docs/PLAN-dictate-polish.md, R15).
     /// Set on the main thread, read on the tap's.
     var mouseButton: MouseButton {
@@ -80,14 +93,16 @@ final class HotkeyMonitor {
     private var source: CFRunLoopSource?
     /// Only touched on the tap's thread (`stop` has them reset there, through `needsReset`).
     private var hotkeyIsDown = false
+    private var writeOutKeyIsDown = false
     /// The send key that just ended a dictation: its auto-repeats are swallowed too, so holding it
     /// a moment long doesn't type spaces before the words land.
     private var sentWith: Int64?
     private static let escapeKeyCode: Int64 = 53
     private let lock = NSLock()
 
-    init(hotkey: Hotkey) {
+    init(hotkey: Hotkey, writeOutHotkey: Hotkey? = nil) {
         _hotkey = hotkey
+        _writeOutHotkey = writeOutHotkey
     }
 
     private func locked<T>(_ body: () -> T) -> T {
@@ -201,14 +216,23 @@ final class HotkeyMonitor {
         setDown(mouse: false, time: ProcessInfo.processInfo.systemUptime)
     }
 
-    /// On the tap's thread. The keyboard key and the side button are one dictation key: it goes
-    /// down when the first of them does and up when the last of them is let go.
-    private func setDown(hotkey: Bool? = nil, mouse: Bool? = nil, time: TimeInterval) {
-        let before = hotkeyIsDown || mouseButtonIsDown
+    /// On the tap's thread: ends a write-out key press whose release this tap won't see.
+    private func releaseWriteOutKey() {
+        guard writeOutKeyIsDown else { return }
+        setDown(writeOut: false, time: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// On the tap's thread. The keyboard keys and the side button share one dictation trigger: it
+    /// goes down when the first of them does and up when the last of them is let go.
+    private func setDown(hotkey: Bool? = nil, writeOut: Bool? = nil, mouse: Bool? = nil, time: TimeInterval) {
+        let before = hotkeyIsDown || writeOutKeyIsDown || mouseButtonIsDown
         if let hotkey { hotkeyIsDown = hotkey }
+        if let writeOut { writeOutKeyIsDown = writeOut }
         if let mouse { mouseButtonIsDown = mouse }
-        let after = hotkeyIsDown || mouseButtonIsDown
-        if before != after { deliver(after ? .keyDown(time) : .keyUp(time)) }
+        let after = hotkeyIsDown || writeOutKeyIsDown || mouseButtonIsDown
+        if before != after {
+            deliver(after ? .keyDown(time, writeOut: writeOut == true) : .keyUp(time))
+        }
     }
 
     /// On the tap's thread. Never waits for the main thread.
@@ -219,6 +243,9 @@ final class HotkeyMonitor {
         }
         lock.lock()
         let hotkey = _hotkey
+        let writeOutHotkey = _writeOutHotkey
+        let writeOutChanged = writeOutHotkeyChanged
+        writeOutHotkeyChanged = false
         let screenshotShortcut = _screenshotShortcut
         let armed = _armed
         let mouseButton = _mouseButton
@@ -230,9 +257,11 @@ final class HotkeyMonitor {
         lock.unlock()
         if reset {
             hotkeyIsDown = false
+            writeOutKeyIsDown = false
             sentWith = nil
             mouseButtonIsDown = false
         }
+        if writeOutChanged { releaseWriteOutKey() }
         if mouseChanged { releaseMouseButton() }
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
@@ -242,6 +271,9 @@ final class HotkeyMonitor {
             if hotkeyIsDown, flags & hotkey.flagMask == 0 {
                 setDown(hotkey: false, time: ProcessInfo.processInfo.systemUptime)
             }
+            if writeOutKeyIsDown, let wo = writeOutHotkey, flags & wo.flagMask == 0 {
+                setDown(writeOut: false, time: ProcessInfo.processInfo.systemUptime)
+            }
             if mouseButtonIsDown, let number = mouseButton.buttonNumber,
                let button = CGMouseButton(rawValue: UInt32(number)),
                !CGEventSource.buttonState(.combinedSessionState, button: button) {
@@ -250,8 +282,18 @@ final class HotkeyMonitor {
             return Unmanaged.passUnretained(event)
         case .flagsChanged:
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-            if let down = hotkey.isDown(keyCode: keyCode, flags: event.flags.rawValue), down != hotkeyIsDown {
-                setDown(hotkey: down, time: TimeInterval(event.timestamp) / 1_000_000_000)
+            let flags = event.flags.rawValue
+            if let down = hotkey.isDown(keyCode: keyCode, flags: flags), down != hotkeyIsDown {
+                // While the other dictation key is already held (e.g. Right ⇧ pressed for Shift-to-Send),
+                // don't latch a second down state that would suppress key-up on release.
+                if !down || !writeOutKeyIsDown {
+                    setDown(hotkey: down, time: TimeInterval(event.timestamp) / 1_000_000_000)
+                }
+            } else if let wo = writeOutHotkey, wo != hotkey,
+                      let down = wo.isDown(keyCode: keyCode, flags: flags), down != writeOutKeyIsDown {
+                if !down || !hotkeyIsDown {
+                    setDown(writeOut: down, time: TimeInterval(event.timestamp) / 1_000_000_000)
+                }
             }
             return Unmanaged.passUnretained(event)
         case .keyDown:
@@ -260,8 +302,8 @@ final class HotkeyMonitor {
             let repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             if let shortcut = screenshotShortcut, shortcut.matches(keyCode: keyCode, flags: flags) {
                 if !repeated {
-                    // A chord made with the dictation key (Right ⌥⇧4) is a shortcut, not a dictation.
-                    if hotkeyIsDown { deliver(.otherKey) }
+                    // A chord made with a dictation key (Right ⌥⇧4) is a shortcut, not a dictation.
+                    if hotkeyIsDown || writeOutKeyIsDown { deliver(.otherKey) }
                     DispatchQueue.main.async { [weak self] in _ = self?.screenshotHandler(.shortcut) }
                 }
                 return nil
@@ -280,8 +322,8 @@ final class HotkeyMonitor {
                 return nil
             }
             if keyCode == Self.escapeKeyCode {
-                // While the hotkey is held a recording is starting, even if main hasn't said so yet.
-                guard armed.swallowsEscape(hotkeyHeld: hotkeyIsDown) else { return Unmanaged.passUnretained(event) }
+                // While a dictation key is held a recording is starting, even if main hasn't said so yet.
+                guard armed.swallowsEscape(hotkeyHeld: hotkeyIsDown || writeOutKeyIsDown) else { return Unmanaged.passUnretained(event) }
                 deliverSwallowed(.escape, keyCode: keyCode, flags: event.flags)
                 return nil
             }

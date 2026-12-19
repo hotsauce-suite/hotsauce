@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let historyStore = HistoryStore()
     private lazy var controller = DictationController(settings: settings, history: historyStore)
     private lazy var monitor: HotkeyMonitor = {
-        let monitor = HotkeyMonitor(hotkey: settings.hotkey)
+        let monitor = HotkeyMonitor(hotkey: settings.hotkey, writeOutHotkey: settings.writeOutHotkey)
         monitor.mouseButton = MouseButton.saved()
         return monitor
     }()
@@ -82,6 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A volume left lowered by a dictation that never finished (a crash) is put back (R12).
         OutputVolume.restoreLeftover()
+        // AirPods left in call mode by a crash or force-quit go back to music mode.
+        HeadsetReady.shared.releaseLeftover()
         warmOfflineModel()
         NSApp.mainMenu = makeMainMenu()
         // The Dock icon the member picked last time (docs/PLAN-app-icon.md I6).
@@ -228,6 +230,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.checkForUpdate()
             }
         }
+        // AirPods held ready for dictation go back to music mode before the Mac sleeps.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+            HeadsetReady.shared.releaseNow()
+        }
         // Timers don't count sleep, so a Mac that sleeps every night could go days without a
         // check; check again a minute after waking (the network is back by then) when it's due.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -353,6 +359,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case .paste: model.paste(record.text)
                 }
                 reply(["ok": true])
+            case let .updateDictation(id, text, cleaned):
+                guard self.historyStore.update(id: id, text: text, cleaned: cleaned) != nil else { return reply(nil) }
+                if self.mainWindow.isVisible { self.mainWindow.model.reloadRecords() }
+                self.suite.dictationsChanged()
+                reply(["ok": true])
             case let .set(change):
                 switch change {
                 case let .hotkey(hotkey): model.setHotkey(hotkey)
@@ -382,6 +393,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.needsYou.apply()
                 case let .liveText(choice):
                     self.settings.liveText = choice
+                case let .writeOutHotkey(key):
+                    self.settings.writeOutHotkey = (key == self.settings.hotkey) ? nil : key
+                    self.monitor.writeOutHotkey = self.settings.writeOutHotkey
                 case .screenshotShortcut, .screenshotCopy, .screenshotSave, .screenshotPreview:
                     self.screenshots.apply(change)
                     self.monitor.screenshotShortcut = self.screenshots.shortcut
@@ -456,6 +470,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             snapshot.mouseButton = MouseButton.saved()
             snapshot.needsYouCount = self.settings.needsYouCount
             snapshot.liveText = self.settings.liveText
+            snapshot.writeOutHotkey = self.settings.writeOutHotkey
             done(snapshot)
         }
     }
@@ -508,10 +523,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.setHotkey = { [weak self] hotkey in
             self?.settings.hotkey = hotkey
             self?.monitor.hotkey = hotkey
+            self?.monitor.writeOutHotkey = self?.settings.writeOutHotkey
             model.reload()
         }
         model.setMode = { [weak self] mode in
             self?.settings.mode = mode
+            self?.controller.clearOneOffMode()
             model.reload()
         }
         model.setLaunchAtLogin = { [weak self] on in
@@ -610,6 +627,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         historyStore.flush()
         // Quitting mid-dictation: put other apps' sound back now, not at the next launch.
         OutputVolume.restore()
+        // AirPods held ready for dictation go back to music mode.
+        HeadsetReady.shared.releaseNow(wait: true)
     }
 
     /// Opening the app while it runs (Finder, Spotlight, the Dock) shows the suite.
@@ -797,6 +816,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch controller.status {
         case .idle: break
         case .recording: tint = Self.accent
+        case .paused: tint = .systemYellow
         case .processing: tint = .systemOrange
         case .error: image = Self.errorImage
         }
@@ -829,6 +849,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch controller.status {
         case .idle: return "Ready — hold \(settings.hotkey.title)"
         case .recording: return "Listening…"
+        case .paused: return "Paused — tap \(settings.hotkey.shortName) to finish"
         case .processing: return "Writing it up…"
         case let .error(message): return message
         }
@@ -881,13 +902,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         let modeMenu = NSMenu()
+        modeMenu.addItem(disabled("For next dictation (default in Settings)"))
+        modeMenu.addItem(.separator())
         for mode in DictationMode.allCases {
             let entry = item(mode.title, #selector(setMode(_:)))
             entry.representedObject = mode.rawValue
-            entry.state = settings.mode == mode ? .on : .off
+            entry.state = controller.effectiveMode == mode ? .on : .off
             modeMenu.addItem(entry)
         }
-        let modeItem = NSMenuItem(title: "Mode", action: nil, keyEquivalent: "")
+        let modeTitle: String
+        if let active = controller.activeOverrideMode {
+            modeTitle = "Mode (now: \(active.title))"
+        } else if let next = controller.oneOffMode {
+            modeTitle = "Mode (next: \(next.title))"
+        } else {
+            modeTitle = "Mode"
+        }
+        let modeItem = NSMenuItem(title: modeTitle, action: nil, keyEquivalent: "")
         modeItem.submenu = modeMenu
         menu.addItem(modeItem)
 
@@ -948,13 +979,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func retryLast() { controller.retryLast() }
 
     @objc private func setMode(_ sender: NSMenuItem) {
-        if let raw = sender.representedObject as? String, let mode = DictationMode(rawValue: raw) { settings.mode = mode }
+        if let raw = sender.representedObject as? String, let mode = DictationMode(rawValue: raw) {
+            controller.setOneOffMode(mode)
+        }
     }
 
     @objc private func setHotkey(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let hotkey = Hotkey(rawValue: raw) else { return }
         settings.hotkey = hotkey
         monitor.hotkey = hotkey
+        monitor.writeOutHotkey = settings.writeOutHotkey
     }
 
     /// The Dictate page, in the suite's window, where the member is already signed in.
@@ -1031,6 +1065,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // A Mac that learnt its workspace from this connection keeps it.
         if settings.suiteServer == nil { settings.suiteServer = connection.server }
         ConnectionStore.delete()
+        WordFixes.forget()
+        Snippets.forget()
         updateIcon()
         controller.showMessage("Disconnected")
         Task { await DictationClient(server: connection.server, token: connection.token).revokeSelf() }

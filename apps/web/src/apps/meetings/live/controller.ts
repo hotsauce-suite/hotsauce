@@ -6,6 +6,8 @@ import { meetingsApi } from '../../../api/meetings'
 import type { MeetingSession, MeetingState, StopResult, Track } from '../../../api/types'
 import { product } from '../../../brand/product'
 import { cheer } from '../../../lib/delight'
+import type { BackgroundKeepAlive } from '../audio/backgroundKeepAlive'
+import { startBackgroundKeepAlive } from '../audio/backgroundKeepAlive'
 import type { Capture } from '../audio/capture'
 import { followMacCall } from '../audio/mac'
 import type { Recorder } from '../audio/recorder'
@@ -75,6 +77,7 @@ export class LiveMeeting {
   private notes: string | null = null
   private notesTimer: ReturnType<typeof setTimeout> | null = null
   private wakeLock: WakeLockSentinel | null = null
+  private keepAlive: BackgroundKeepAlive | null = null
   private readonly cleanups: Array<() => void> = []
   private disposed = false
   /** Counts attachCapture calls, so a slower, older one knows it was replaced. */
@@ -88,6 +91,8 @@ export class LiveMeeting {
   private intent: 'recording' | 'paused'
   /** The intent went out (or couldn't) and no `state` has confirmed it yet. */
   private intentPending = false
+  /** Only the member's mic is muted while the other side of the call still records. */
+  private micMuted = false
   /** Set when the server ended the meeting while this page had it open (stopped elsewhere). */
   endedElsewhere: string | null = null
   /** The member's Keep audio choice; undefined until they make one (the server's default). */
@@ -95,10 +100,13 @@ export class LiveMeeting {
   private keepAudioSending = false
   /** Renamed on this page: Stop sends the title, in case the rename didn't reach the server. */
   private renamed = false
+  private titleQueue: Promise<void> = Promise.resolve()
   /** Sees every chunk of PCM as it's sent (the voice notes page draws its sound wave from it). */
   onAudio: ((track: Track, pcm: Uint8Array) => void) | null = null
   /** The live page's own Stop (it opens the note); without the page, the controller stops. */
   onCallEndStop: (() => Promise<void>) | null = null
+  /** Lock-screen Media Session Stop handler (opens the saved note when the page is mounted). */
+  onLockScreenStop: (() => Promise<void>) | null = null
   private callEndTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(session: MeetingSession, opts: LiveMeetingOptions = {}) {
@@ -143,12 +151,19 @@ export class LiveMeeting {
     // After a reload, notes typed here that the server never got are in the draft.
     const draft = readNotesDraft(session.id)
     if (draft !== null && draft !== session.rawNotes) this.setNotes(draft)
-    // Leaving or hiding the page writes the notes out now rather than after the debounce.
+    // Leaving or hiding the page writes the notes out now rather than after the debounce, and
+    // keeps mobile background audio + AudioContext active across screen lock transitions.
     const onHide = () => {
       // A failed send keeps the notes pending (and in the draft) for the next try.
       if (document.visibilityState === 'hidden') {
         void this.flushNotes({ keepalive: true }).catch(() => {})
-      } else void this.keepScreenOn()
+        this.keepAlive?.ensurePlaying()
+        void this.recorder?.ensureRunning?.()
+      } else {
+        void this.keepScreenOn()
+        this.keepAlive?.ensurePlaying()
+        void this.recorder?.ensureRunning?.()
+      }
     }
     document.addEventListener('visibilitychange', onHide)
     this.cleanups.push(() => document.removeEventListener('visibilitychange', onHide))
@@ -206,8 +221,32 @@ export class LiveMeeting {
       return
     }
     this.recorder = recorder
-    recorder.setPaused(this.snapshot?.state !== 'recording')
-    this.patch({ capturing: true, lostTrack: null, captureMode: capture.mode })
+    const paused = this.snapshot?.state !== 'recording'
+    if (capture.mode === 'mic-only') this.micMuted = false
+    recorder.setPaused(paused)
+    recorder.setMicMuted?.(this.micMuted)
+    if (capture.mode !== 'mac') {
+      this.keepAlive = startBackgroundKeepAlive({
+        title: this.session.title,
+        voiceNote: this.session.template === 'voice-note',
+        paused,
+        onPause: () => void this.pause(),
+        onResume: () => void this.resume(),
+        onStop: () => {
+          if (this.stopping || this.disposed) return
+          const stop = this.onLockScreenStop ?? (async () => void (await this.stop()))
+          stop().catch((err: unknown) => {
+            this.patch({ error: err instanceof Error ? err.message : String(err) })
+          })
+        },
+      })
+    }
+    this.patch({
+      capturing: true,
+      lostTrack: null,
+      captureMode: capture.mode,
+      micMuted: this.micMuted,
+    })
     void this.keepScreenOn()
   }
 
@@ -288,6 +327,18 @@ export class LiveMeeting {
     return this.choose('recording')
   }
 
+  /** Silences only the member's own mic while keeping the other side of the call recording. */
+  setMicMuted(muted: boolean): void {
+    if (this.capture?.mode === 'mic-only') return
+    this.micMuted = muted
+    this.recorder?.setMicMuted?.(muted)
+    this.patch({ micMuted: muted })
+  }
+
+  toggleMicMuted(): void {
+    this.setMicMuted(!this.micMuted)
+  }
+
   /**
    * The member's choice holds on this page at once, whatever the network does: the recorder
    * follows it now, and the server hears it over the socket, else over HTTP, else after the
@@ -296,11 +347,14 @@ export class LiveMeeting {
   private async choose(intent: 'recording' | 'paused'): Promise<void> {
     this.intent = intent
     this.intentPending = true
-    this.recorder?.setPaused(intent === 'paused')
+    const paused = intent === 'paused'
+    this.recorder?.setPaused(paused)
+    this.keepAlive?.setPaused(paused)
+    if (!paused) void this.keepScreenOn()
     this.patch({ state: intent })
-    if (this.socket.send({ type: intent === 'paused' ? 'pause' : 'resume' })) return
+    if (this.socket.send({ type: paused ? 'pause' : 'resume' })) return
     try {
-      if (intent === 'paused') await meetingsApi.pause(this.session.id)
+      if (paused) await meetingsApi.pause(this.session.id)
       else await meetingsApi.resume(this.session.id)
     } catch {
       // The next `ready` sends it again.
@@ -318,7 +372,9 @@ export class LiveMeeting {
       this.intent = state
       this.intentPending = false
     }
-    this.recorder?.setPaused(state !== 'recording')
+    const paused = state !== 'recording'
+    this.recorder?.setPaused(paused)
+    this.keepAlive?.setPaused(paused)
     this.patch({ state })
     if ((state === 'stopped' || state === 'saved') && !this.stopping) {
       void this.endElsewhere(
@@ -372,6 +428,15 @@ export class LiveMeeting {
     this.session = { ...this.session, title: next }
     this.renamed = true
     this.patch({ title: next })
+    // One rename request at a time, so an older one can't reach the server after a newer one.
+    const turn = this.titleQueue.then(() => this.sendTitle(next, before))
+    this.titleQueue = turn
+    await turn
+  }
+
+  private async sendTitle(next: string, before: string): Promise<void> {
+    // Renamed again while this one waited: only the latest name needs sending.
+    if (this.session.title !== next || this.stopping || this.disposed) return
     try {
       await meetingsApi.setTitle(this.session.id, next)
     } catch (err) {
@@ -463,6 +528,8 @@ export class LiveMeeting {
   private async releaseCapture(): Promise<void> {
     const recorder = this.recorder
     this.recorder = null
+    this.keepAlive?.stop()
+    this.keepAlive = null
     this.capture?.stop()
     this.capture = null
     await recorder?.stop()

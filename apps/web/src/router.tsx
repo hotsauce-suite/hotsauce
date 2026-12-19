@@ -12,6 +12,7 @@ import { meetingsRoutes } from './apps/meetings/routes'
 import { notesRoutes } from './apps/notes/routes'
 import { pagesRoutes } from './apps/pages/routes'
 import { peopleRoutes } from './apps/people/routes'
+import { sendRoutes } from './apps/send/routes'
 import { signRoutes } from './apps/sign/routes'
 import { tablesRoutes } from './apps/tables/routes'
 import { tasksRoutes } from './apps/tasks/routes'
@@ -85,6 +86,13 @@ export const createAppRouter = () =>
           }),
         },
         {
+          // A Send tracked deck viewer (docs/PLAN-send.md R4): outside the shell, no account.
+          path: '/d/:token',
+          lazy: async () => ({
+            Component: (await import('./apps/send/PublicDeckPage')).default,
+          }),
+        },
+        {
           // A form's fill page (ARCHITECTURE §21.3): outside the shell, signed out for a public form.
           path: '/f/:link',
           lazy: async () => ({ Component: (await import('./apps/forms/FillPage')).default }),
@@ -133,6 +141,7 @@ export const createAppRouter = () =>
             { path: '/files', children: filesRoutes },
             { path: '/forms', children: formsRoutes },
             { path: '/sign', children: signRoutes },
+            { path: '/send', children: sendRoutes },
             { path: '/checkins', children: checkinsRoutes },
             { path: '/for-you', children: forYouRoutes },
             { path: '/tables', children: tablesRoutes },

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { calendarApi } from '../../../api/calendar'
 import { personUrl } from '../../../api/people'
 import type { CalendarEvent, GuestBrief, MeetingPrep } from '../../../api/types'
+import { isVoiceEdition } from '../../../brand/product'
 import { Icon } from '../../../components/Icon'
 import { runRecipe } from '../../../components/recipes/store'
 import { amongEmails } from '../../../lib/myEmails'
@@ -148,7 +149,7 @@ export function PrepCard({
     }
   }, [id, start])
 
-  const ask = (
+  const ask = isVoiceEdition() ? null : (
     <button
       type="button"
       data-testid="prep-ask"

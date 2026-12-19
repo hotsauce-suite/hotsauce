@@ -1,6 +1,176 @@
 {
   "releases": [
     {
+      "version": "0.135.0",
+      "date": "2026-12-19",
+      "notes": [
+        {
+          "text": "Newer AirPods (Pro 2 and later, AirPods 4, Max 2) start dictating at once. The app keeps them in Apple's high-quality stereo call mode between dictations, so music keeps its volume and stereo sound. They go back to normal music mode after 10 quiet minutes, when the Mac sleeps, and when the app quits.",
+          "area": "Mac app"
+        },
+        {
+          "text": "With older AirPods and other Bluetooth headsets, Dictate records with the Mac's own mic so it starts at once. Pick the headset in Settings → This Mac to dictate through it anyway.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Dictate buttons in the browser use the Mac's own mic whenever the default mic is a Bluetooth headset."
+        }
+      ]
+    },
+    {
+      "version": "0.134.0",
+      "date": "2026-12-19",
+      "notes": [
+        {
+          "text": "Meetings: Upload any audio or video recording (M4A, MP3, WAV, OGG, WebM, MP4 or MOV) to create a speaker-separated, enhanced meeting note."
+        },
+        {
+          "text": "Files: Open any audio or video recording’s menu and choose Transcribe as meeting note while keeping the original file untouched in Files."
+        }
+      ]
+    },
+    {
+      "version": "0.133.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "**Hotsauce Voice edition**: Run a dedicated Meetings + Dictation workspace (`APP_EDITION=voice`) with its own mic-badged app icon, a two-tab mobile bar, one-tap phone recording that skips setup, Team defaults for scheduled meetings and Personal defaults for ad-hoc notes, and Meetings-only MCP access."
+        },
+        {
+          "text": "**Quick Dictate in the browser**: Dictate right at the top of Dictate on phones and desktop browsers in Clean, Fast, or Write it out mode with live streaming preview, automatic clipboard copy, mobile Share sheet, synced recent history (last 50 entries), and an optional personal **How I write** style note in Settings → Dictate."
+        },
+        {
+          "text": "**Upload audio & video recordings**: Drop in or pick an MP3, M4A, WAV, MP4, or MOV file (up to 200 MB) in Meetings → Upload audio to transcribe with speaker labels, keep the audio for playback, and generate structured meeting notes automatically."
+        },
+        {
+          "text": "**Auto-learning dictionary**: Dictate → Words now discovers people, companies, and acronyms from your calendar invites and meeting notes and surfaces them as one-tap suggestions to add to the team dictionary or dismiss."
+        },
+        {
+          "text": "**Flip Team or Personal while recording**: Switch whether a live meeting saves to Team or Personal right from the recording bar before stopping."
+        }
+      ]
+    },
+    {
+      "version": "0.132.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Highlight text before dictating to rewrite, shorten, or turn it into bullets in **Clean up** mode, or draft a reply in your voice in **Write it out** mode — editable selections replace in place, while read-only selections (like incoming emails or webpages) copy straight to your clipboard.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.131.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Meetings: **Continue recording** on any finished meeting note or voice note appends new audio and notes to the same meeting under a Resumed divider and automatically refreshes unedited summaries."
+        }
+      ]
+    },
+    {
+      "version": "0.130.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Pause and resume hands-free dictations from the floating pill, the menu bar, or the `hotsauce-dictate://pause` shortcut — your microphone stops while paused and everything you say before and after is joined into one clean dictation.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.129.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Dictate: assign an optional second key in Settings → Dictate to hold or double-tap for a one-off Write it out dictation without changing your default mode."
+        },
+        {
+          "text": "Switching Dictate's mode from the menu bar or clicking the mode badge on the floating pill now applies to that dictation only and automatically reverts to your default mode afterward.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.128.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Dictate → On this Mac → **Recent dictations** now has a **Try again** menu on every row (**Clean up (Careful)**, **Write it out**, **As spoken**, and **Switch back**) that updates the dictation in place so Copy and Paste immediately use the new version."
+        },
+        {
+          "text": "New dictations keep the raw spoken transcript locally alongside the final text (never audio) so **Try again** re-processes from what you actually said and updates history in place.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.127.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Dictate now supports personal and team voice snippets under **Dictate → Snippets** (**My snippets** and **Team snippets**): say a short trigger phrase to drop in a link, address, or multi-line template across web, Mac, and iPhone (personal snippets win on a clash)."
+        },
+        {
+          "text": "Voice snippets are cached on your Mac so spoken trigger phrases expand online, offline, and during live typing too.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.126.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Meetings: mute just your own microphone during a live Mac or Meet-tab call (⌥⌘M) so side conversations stay off the transcript while everyone else keeps recording."
+        }
+      ]
+    },
+    {
+      "version": "0.125.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Send: share PDF decks outside your organization with per-recipient links, optional email and passcode gates, expiration dates, download controls, and page-by-page viewing time analytics."
+        },
+        {
+          "text": "Files: choose Share with tracking on any PDF to create a tracked deck in Send."
+        }
+      ]
+    },
+    {
+      "version": "0.124.3",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "The Mac app's one-minute meeting reminder now shows up even after you press ⌘Q to put Hotsauce away. The same goes for the \"Meeting detected\" card, the dictation pill and its messages, the recording glow, break reminders and screenshot previews."
+        }
+      ]
+    },
+    {
+      "version": "0.124.1",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Dictate now wakes sleeping webcam microphones (like the Insta360 Link) automatically when you start dictating, and remembers them for next time so your first words aren't cut off.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.124.0",
+      "date": "2026-12-18",
+      "notes": [
+        {
+          "text": "Record voice notes and in-person meetings with your phone screen off or locked in the Android and iPhone apps, with Pause, Resume and Stop controls on the lock screen, a 5-minute offline audio buffer, and automatic reconnects across Wi-Fi and cell handoffs."
+        },
+        {
+          "text": "In the phone web app (PWA), lock-screen Pause and Stop controls stay active while recording, suspended microphones recover automatically on unlock, and mic-only meetings show a one-tap Resume microphone banner if the browser interrupts the mic."
+        }
+      ]
+    },
+    {
       "version": "0.123.0",
       "date": "2026-12-18",
       "notes": [

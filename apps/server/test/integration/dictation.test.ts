@@ -503,6 +503,9 @@ describe('word lists', () => {
       team: ['Hotsauce', 'Clerk', 'Deepgram', 'Anthropic', 'Claude'],
       heardAs: { mine: {}, team: {} },
       fixes: [],
+      snippets: { mine: [], team: [] },
+      snippetList: [],
+      suggestions: expect.any(Array),
     })
     expect(
       await json(
@@ -527,6 +530,43 @@ describe('word lists', () => {
       team: ['Acme', 'Biosafety'],
       heardAs: { mine: {}, team: {} },
       fixes: [],
+      snippets: { mine: [], team: [] },
+      snippetList: [],
+      suggestions: expect.any(Array),
+    })
+
+    // Personal snippets stay private, team snippets are shared, and personal wins in snippetList.
+    await json(
+      await call('PUT', '/api/dictation/snippets', {
+        as: ALICE,
+        json: {
+          scope: 'team',
+          snippets: [{ trigger: 'booking link', expansion: 'https://team.example/book' }],
+        },
+      }),
+    )
+    await json(
+      await call('PUT', '/api/dictation/snippets', {
+        as: ALICE,
+        json: {
+          scope: 'mine',
+          snippets: [{ trigger: 'booking link', expansion: 'https://alice.example/book' }],
+        },
+      }),
+    )
+    expect(await json(await call('GET', '/api/dictation/words', { as: ALICE }))).toMatchObject({
+      snippets: {
+        mine: [{ trigger: 'booking link', expansion: 'https://alice.example/book' }],
+        team: [{ trigger: 'booking link', expansion: 'https://team.example/book' }],
+      },
+      snippetList: [{ trigger: 'booking link', expansion: 'https://alice.example/book' }],
+    })
+    expect(await json(await call('GET', '/api/dictation/words', { as: BOB }))).toMatchObject({
+      snippets: {
+        mine: [],
+        team: [{ trigger: 'booking link', expansion: 'https://team.example/book' }],
+      },
+      snippetList: [{ trigger: 'booking link', expansion: 'https://team.example/book' }],
     })
     await json(
       await call('PUT', '/api/dictation/words', {
@@ -701,6 +741,22 @@ describe('"On this Mac only" (docs/PLAN-dictate-models.md, R7, R8)', () => {
       await json(await call('POST', '/api/dictation/clean', { token, json: { text } })),
     ).toMatchObject({ text, cleaned: false })
     expect(llm.calls).toHaveLength(1)
+    // Explicit "Try again as…" overrides cleanup=off and picks the careful model.
+    const forced = await json(
+      await call('POST', '/api/dictation/clean', {
+        as: ALICE,
+        json: { text, mode: 'clean', cleanup: 'careful', force: true, app_name: 'Slack' },
+      }),
+    )
+    expect(forced).toMatchObject({ cleaned: true, raw: text })
+    expect(llm.calls[1]?.model).toBe('claude-sonnet-5-5')
+    await json(
+      await call('POST', '/api/dictation/clean', {
+        as: ALICE,
+        json: { text, cleanup: 'off' },
+      }),
+      400,
+    )
     await json(
       await call('POST', '/api/dictation/clean', { token, json: { text: 'x'.repeat(40_001) } }),
       400,
@@ -891,5 +947,51 @@ describe('POST /api/dictation/direct-token', () => {
     await call('PUT', '/api/dictation/settings', { as: ALICE, json: { speech: 'device' } })
     const res = await call('POST', '/api/dictation/direct-token', { token: mac.token })
     expect(res.status).toBe(403)
+  })
+})
+
+describe('selected text + dictate (docs/PLAN-dictate-selected-text.md)', () => {
+  it('accepts X-Hotsauce-Selected-Text base64 header on /clean and JSON selected_text', async () => {
+    const mac = await connect()
+    const selected = 'We should probably consider moving the launch to next Friday.'
+    const encoded = Buffer.from(selected, 'utf8').toString('base64')
+    const headerRes = await app.request('/api/dictation/clean', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${mac.token}`,
+        'content-type': 'application/json',
+        'x-hotsauce-selected-text': encoded,
+      },
+      body: JSON.stringify({ text: 'Make this shorter.', mode: 'clean' }),
+    })
+    const headerBody = await json<{ text: string; cleaned: boolean }>(headerRes, 200)
+    expect(headerBody.cleaned).toBe(true)
+    expect(llm.calls.at(-1)?.messages[0]?.content).toContain(selected)
+
+    const jsonRes = await call('POST', '/api/dictation/clean', {
+      as: ALICE,
+      json: {
+        text: 'Turn into bullets.',
+        mode: 'clean',
+        selected_text: 'Alpha and beta and gamma.',
+      },
+    })
+    const jsonBody = await json<{ text: string; cleaned: boolean }>(jsonRes, 200)
+    expect(jsonBody.cleaned).toBe(true)
+    expect(llm.calls.at(-1)?.messages[0]?.content).toContain('Alpha and beta and gamma.')
+
+    const transcribeSelected = 'Original draft paragraph for upload path.'
+    const transcribeRes = await app.request('/api/dictation/transcribe?mode=clean', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${mac.token}`,
+        'content-type': 'audio/wav',
+        'x-hotsauce-selected-text': Buffer.from(transcribeSelected, 'utf8').toString('base64'),
+      },
+      body: Buffer.from(wav(500)),
+    })
+    const transcribeBody = await json<{ text: string; cleaned: boolean }>(transcribeRes, 200)
+    expect(transcribeBody.cleaned).toBe(true)
+    expect(llm.calls.at(-1)?.messages[0]?.content).toContain(transcribeSelected)
   })
 })

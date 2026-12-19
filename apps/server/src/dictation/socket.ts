@@ -12,6 +12,7 @@ import { authenticateDevice } from './device-auth.js'
 import {
   type Dictation,
   MAX_DICTATION_MS,
+  MAX_SELECTED_TEXT,
   type Speculation,
   streamCleanupBudgetMs,
 } from './service.js'
@@ -49,12 +50,19 @@ const StartBase = {
     .optional(),
   /** When true, forward live finalized + interim transcripts as `{ type: 'partial', text, interim }`. */
   live: z.boolean().default(false),
+  selected_text: z.string().max(MAX_SELECTED_TEXT).optional(),
 }
 const Start = z.union([
   z.object({ ...StartBase, token: z.string().min(1) }),
   z.object({ ...StartBase, devUser: z.string().min(1) }),
 ])
-const Control = z.object({ type: z.enum(['finish', 'cancel']) })
+/** A paused dictation keeps the stream alive up to this long before giving up. */
+const MAX_PAUSE_MS = 10 * 60_000
+const Control = z.object({
+  type: z.enum(['finish', 'cancel', 'pause', 'resume']),
+  mode: z.enum(['clean', 'literal', 'voice']).optional(),
+  selected_text: z.string().max(MAX_SELECTED_TEXT).optional(),
+})
 
 /** Close codes, so the Mac can tell "connect again" from "try the upload instead". */
 export const WS_DICTATION_UNAUTHORIZED = 4401
@@ -87,6 +95,7 @@ export class DictationSocketServer {
   readonly #transcriber: Transcriber
   readonly #authTimeoutMs: number
   readonly #idleMs: number
+  readonly #pauseMs: number
   readonly #speculateAfterMs: number
   readonly #cleanupBudgetMs: number | undefined
 
@@ -97,6 +106,7 @@ export class DictationSocketServer {
     transcriber: Transcriber
     authTimeoutMs?: number
     idleMs?: number
+    pauseMs?: number
     speculateAfterMs?: number
     /** Tests: the cleanup's budget after key-up, instead of `streamCleanupBudgetMs`. */
     cleanupBudgetMs?: number
@@ -107,6 +117,7 @@ export class DictationSocketServer {
     this.#transcriber = opts.transcriber
     this.#authTimeoutMs = opts.authTimeoutMs ?? 5_000
     this.#idleMs = opts.idleMs ?? IDLE_MS
+    this.#pauseMs = opts.pauseMs ?? MAX_PAUSE_MS
     this.#speculateAfterMs = opts.speculateAfterMs ?? SPECULATE_AFTER_MS
     this.#cleanupBudgetMs = opts.cleanupBudgetMs
   }
@@ -124,6 +135,7 @@ export class DictationSocketServer {
     const early: Uint8Array[] = []
     let earlyBytes = 0
     let finishRequested = false
+    let paused = false
     const finals: TranscriptSegment[] = []
     let interim = ''
     let lastPartial = ''
@@ -154,6 +166,7 @@ export class DictationSocketServer {
           appName: start.app_name,
           appBundle: start.app_bundle,
           language: start.language,
+          selectedText: start.selected_text,
         })
         if (!next) return
         speculation = next
@@ -172,10 +185,12 @@ export class DictationSocketServer {
     }
 
     let idleTimer: ReturnType<typeof setTimeout> | undefined
+    let pauseTimer: ReturnType<typeof setTimeout> | undefined
     const stopTimers = () => {
       clearTimeout(speculateTimer)
       clearTimeout(timer)
       clearTimeout(idleTimer)
+      clearTimeout(pauseTimer)
       clearTimeout(lifetimeTimer)
     }
     const fail = (err: unknown) => {
@@ -199,21 +214,32 @@ export class DictationSocketServer {
     }, this.#authTimeoutMs)
     const lifetimeTimer = setTimeout(
       () => fail(new HotsauceError('bad_request', 'A dictation can be at most 10 minutes')),
-      MAX_LIFETIME_MS,
+      MAX_LIFETIME_MS + this.#pauseMs,
     )
     const stillHearing = () => {
+      if (paused) return
       clearTimeout(idleTimer)
       idleTimer = setTimeout(() => {
-        if (phase === 'starting' || phase === 'streaming') {
+        if (!paused && (phase === 'starting' || phase === 'streaming')) {
           fail(new HotsauceError('asr_error', 'No audio for 20 seconds'))
         }
       }, this.#idleMs)
+    }
+    const armPauseTimer = () => {
+      clearTimeout(pauseTimer)
+      pauseTimer = setTimeout(() => {
+        if (paused && (phase === 'starting' || phase === 'streaming')) {
+          fail(new HotsauceError('asr_error', 'Dictation paused too long'))
+        }
+      }, this.#pauseMs)
     }
 
     const finish = async () => {
       if (phase !== 'streaming' || !session || !principal || !start) return
       phase = 'finishing'
+      paused = false
       clearTimeout(idleTimer)
+      clearTimeout(pauseTimer)
       const finishedAt = performance.now()
       await session.finish()
       // Closed, cancelled or failed while Deepgram flushed: don't pay for a cleanup no one gets.
@@ -232,13 +258,17 @@ export class DictationSocketServer {
           appName: start.app_name,
           appBundle: start.app_bundle,
           language: start.language,
+          selectedText: start.selected_text,
           via: 'stream',
         },
         speculation,
         // What is left of the Mac's wait once Deepgram has flushed (S5).
         this.#cleanupBudgetMs ??
-          streamCleanupBudgetMs(Math.round(bytes / PCM_BYTES_PER_MS), start.mode) -
-            Math.round(performance.now() - finishedAt),
+          streamCleanupBudgetMs(
+            Math.round(bytes / PCM_BYTES_PER_MS),
+            start.mode,
+            Boolean(start.selected_text),
+          ) - Math.round(performance.now() - finishedAt),
       )
       if (phase !== 'finishing') return
       phase = 'done'
@@ -276,7 +306,8 @@ export class DictationSocketServer {
         principal = resolved
       }
       this.#dictation.takeSlot(principal)
-      stillHearing()
+      if (paused) armPauseTimer()
+      else stillHearing()
       session = await this.#transcriber.start({
         sessionId: `dictation-${ulid()}`,
         vocabulary: this.#dictation.keyterms(principal),
@@ -345,6 +376,35 @@ export class DictationSocketServer {
           socket.close(1000, 'cancelled')
           return
         }
+        if (control.data.type === 'pause') {
+          if ((phase === 'starting' || phase === 'streaming') && !paused) {
+            paused = true
+            clearTimeout(idleTimer)
+            armPauseTimer()
+          }
+          return
+        }
+        if (control.data.type === 'resume') {
+          if ((phase === 'starting' || phase === 'streaming') && paused) {
+            paused = false
+            clearTimeout(pauseTimer)
+            stillHearing()
+          }
+          return
+        }
+        if (phase === 'starting' || phase === 'streaming') {
+          if (start) {
+            const nextMode = control.data.mode ?? start.mode
+            const nextSelected =
+              control.data.selected_text !== undefined
+                ? control.data.selected_text
+                : start.selected_text
+            if (nextMode !== start.mode || nextSelected !== start.selected_text) {
+              start = { ...start, mode: nextMode, selected_text: nextSelected }
+              speculation = null
+            }
+          }
+        }
         if (phase === 'starting') {
           finishRequested = true
           return
@@ -353,7 +413,7 @@ export class DictationSocketServer {
       },
 
       binary: (data) => {
-        if (phase === 'done' || phase === 'finishing' || phase === 'auth') return
+        if (phase === 'done' || phase === 'finishing' || phase === 'auth' || paused) return
         stillHearing()
         bytes += data.length
         if (bytes > MAX_STREAM_BYTES) {

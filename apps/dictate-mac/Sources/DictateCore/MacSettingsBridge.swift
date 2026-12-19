@@ -34,6 +34,8 @@ public enum MacSettingsBridge {
         case needsYouCount(Bool)
         /// How words appear while dictating (docs/PLAN-live-dictation.md).
         case liveText(LiveTextMode)
+        /// Optional second modifier key for a single Write it out dictation (docs/PLAN-dictate-mode-shortcut.md).
+        case writeOutHotkey(Hotkey?)
     }
 
     /// One of the Mac's microphones, as Settings lists it.
@@ -63,6 +65,8 @@ public enum MacSettingsBridge {
         case dictations(DictationRange, search: String)
         /// Copy or paste one dictation (R3).
         case dictation(UUID, DictationAction)
+        /// Replace one dictation's text in place ("Try again as…", docs/PLAN-dictate-try-again.md).
+        case updateDictation(UUID, text: String, cleaned: Bool)
     }
 
     public enum DictationAction: String, CaseIterable, Sendable {
@@ -71,6 +75,9 @@ public enum MacSettingsBridge {
 
     /// The longest search the page may send.
     public static let searchLimit = 200
+
+    /// The longest replacement text the page may send (matches server MAX_CLEAN_TEXT).
+    public static let updateTextLimit = 40_000
 
     /// How long dictation history can be kept, as Settings has always offered.
     public static let historyDays = [7, 30, 90]
@@ -99,6 +106,16 @@ public enum MacSettingsBridge {
                   let action = (message["action"] as? String).flatMap(DictationAction.init(rawValue:))
             else { return nil }
             return .dictation(id, action)
+        case "updateDictation":
+            guard message.count == 4,
+                  let id = (message["id"] as? String).flatMap(UUID.init(uuidString:)),
+                  let text = message["text"] as? String,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  text.count <= updateTextLimit,
+                  let cleanedValue = message["cleaned"],
+                  let cleaned = flag(cleanedValue)
+            else { return nil }
+            return .updateDictation(id, text: text, cleaned: cleaned)
         default: return nil
         }
     }
@@ -126,6 +143,10 @@ public enum MacSettingsBridge {
         case "keepMicReady": return flag(value).map(Change.keepMicReady)
         case "needsYouCount": return flag(value).map(Change.needsYouCount)
         case "liveText": return string(value).flatMap(LiveTextMode.init(rawValue:)).map(Change.liveText)
+        case "writeOutHotkey":
+            if value is NSNull { return .writeOutHotkey(nil) }
+            if let s = string(value), s == "off" { return .writeOutHotkey(nil) }
+            return string(value).flatMap(Hotkey.init(rawValue:)).map { .writeOutHotkey($0) }
         case "mouseButton": return string(value).flatMap(MouseButton.init(rawValue:)).map(Change.mouseButton)
         case "historyDays":
             guard let days = number(value), historyDays.contains(days) else { return nil }
@@ -189,6 +210,8 @@ public enum MacSettingsBridge {
         public var needsYouCount = true
         /// How words appear while dictating (docs/PLAN-live-dictation.md).
         public var liveText: LiveTextMode = .preview
+        /// Optional second modifier key for a single Write it out dictation (docs/PLAN-dictate-mode-shortcut.md).
+        public var writeOutHotkey: Hotkey? = nil
 
         public struct Screenshots: Equatable, Sendable {
             public var shortcut: ScreenshotShortcut
@@ -249,6 +272,7 @@ public enum MacSettingsBridge {
             reply["mouseButton"] = mouseButton.rawValue
             reply["needsYouCount"] = needsYouCount
             reply["liveText"] = liveText.rawValue
+            reply["writeOutHotkey"] = writeOutHotkey?.rawValue ?? "off"
             // The web offers only the modes this app knows (Write it out came in later).
             reply["modes"] = DictationMode.allCases.map(\.rawValue)
             return reply

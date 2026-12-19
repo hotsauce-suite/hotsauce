@@ -47,11 +47,17 @@ public enum SpeechRouting {
     /// "ready" arrives late, the stream moves its deadline to the full wait.)
     /// The full wait (docs/PLAN-dictate-stalled-server.md, S1): a server that is answering sends
     /// a short dictation back in a second or two, so 6 s plus a tenth of the recording, from 10 s
-    /// to 25 s; Write it out gets at least 20 s, since the writer itself may take 12.
-    public static func finishTimeout(streamReady: Bool, mode: DictationMode = .clean, audioSeconds: TimeInterval = 0) -> TimeInterval {
+    /// to 25 s; Write it out and selected-text edits get at least 20 s, since rewriting a long
+    /// selection or running the writer may take 12+ s.
+    public static func finishTimeout(
+        streamReady: Bool,
+        mode: DictationMode = .clean,
+        audioSeconds: TimeInterval = 0,
+        hasSelection: Bool = false
+    ) -> TimeInterval {
         guard streamReady else { return 3 }
         let wait = max(10, min(25, 6 + audioSeconds / 10))
-        return mode == .voice ? max(20, wait) : wait
+        return (mode == .voice || hasSelection) ? max(20, wait) : wait
     }
 
     /// What follows a stream that gave no result (S2). A server that said "ready" and then ran

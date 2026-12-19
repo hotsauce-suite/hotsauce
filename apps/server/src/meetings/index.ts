@@ -32,6 +32,7 @@ import type { Enhancer } from './enhance/enhancer.js'
 import type { MeetingSessions } from './sessions.js'
 import type { MeetingSocketServer } from './socket.js'
 import type { MeetingTemplates } from './templates.js'
+import type { MeetingUploads } from './uploads.js'
 
 export {
   type ActionItem,
@@ -113,12 +114,31 @@ export type {
   TranscriberSession,
   TranscriptSegment,
 } from './transcriber/types.js'
+export {
+  MAX_UPLOAD_BYTES as MAX_CHUNKED_UPLOAD_BYTES,
+  MeetingUploads,
+  type MeetingUploadsOptions,
+  SUPPORTED_MEDIA_EXTENSIONS,
+  UPLOAD_CHUNK_BYTES,
+} from './uploads.js'
 
 /** Everything the Meetings API and WebSocket are built from. */
 import type { GoogleGrantSource } from './calendar/google.js'
+import type { MeetingRetranscriber } from './cleanup/retranscriber.js'
+
+export {
+  defaultTitleFromFilename,
+  isSupportedMediaFilename,
+  MAX_UPLOAD_BYTES,
+  type UploadMeetingDeps,
+  type UploadMeetingInput,
+  type UploadMeetingResult,
+  uploadMeetingRecording,
+} from './upload.js'
 
 export interface MeetingServices {
   sessions: MeetingSessions
+  uploads: MeetingUploads
   sockets: MeetingSocketServer
   templates: MeetingTemplates
   enhancer: Enhancer
@@ -132,6 +152,8 @@ export interface MeetingServices {
   googleGrant: GoogleGrantSource | null
   /** Where kept audio lives; null when keeping it isn't offered. */
   audioStore: AudioStore | null
+  /** Pre-recorded transcriber for uploaded audio/video recordings; null when ASR is off. */
+  uploadRetranscriber?: MeetingRetranscriber | null
   reminderStore: ReminderStore
   /** With `PUSH_SENDER=record` (test only): every reminder push, for e2e. */
   recordedPushes: FakePushSender | null

@@ -1,7 +1,13 @@
 // MSW routes for `/api/dictation` (ARCHITECTURE §9.2): devices, word lists and models, in memory.
 
 import { type AnyHandler, HttpResponse, http } from 'msw'
-import type { CleanupChoice, DictationDevice, SendKey, SpeechChoice } from '../api/dictation'
+import type {
+  CleanupChoice,
+  DictationDevice,
+  DictationSnippet,
+  SendKey,
+  SpeechChoice,
+} from '../api/dictation'
 import { SOUND_THEMES, type SoundTheme } from '../lib/dictateSounds'
 import type { FakeUser } from './fakeRepo'
 
@@ -26,10 +32,19 @@ export function dictationHandlers(opts: {
   const words = new Map<string, string[]>([['team', [...TEAM_SEED]]])
   // "Also heard as" spellings, by list then word (docs/PLAN-dictate-punctuation-and-fixes.md).
   const heard = new Map<string, Record<string, string[]>>([['team', { Ember: ['Amber'] }]])
+  const snippets = new Map<string, DictationSnippet[]>([
+    ['team', [{ trigger: 'support link', expansion: 'https://hotsauce.work/help' }]],
+  ])
   const cleanup = new Map<string, CleanupChoice>()
   const speech = new Map<string, SpeechChoice>()
   const sendKeys = new Map<string, SendKey>()
   const sounds = new Map<string, SoundTheme>()
+  const history = new Map<
+    string,
+    Array<{ id: string; text: string; mode: 'clean' | 'literal' | 'voice'; createdAt: string }>
+  >()
+  const styles = new Map<string, string>()
+  const dismissedSuggestions = new Map<string, Set<string>>()
   let next = 1
   // What a Hotsauce server with Deepgram and Anthropic keys answers (docs/PLAN-dictate-models.md).
   const settingsOf = (email: string) => ({
@@ -152,13 +167,153 @@ export function dictationHandlers(opts: {
     ),
     http.get(
       '/api/dictation/words',
-      authed(({ user }) =>
-        HttpResponse.json({
-          mine: words.get(user.email) ?? [],
-          team: words.get('team') ?? [],
+      authed(({ user }) => {
+        const mine = words.get(user.email) ?? []
+        const team = words.get('team') ?? []
+        const dismissed = dismissedSuggestions.get(user.email) ?? new Set<string>()
+        const known = new Set([...mine, ...team].map((w) => w.toLowerCase()))
+        const suggestions = ['Rajiv', 'HavenReady'].filter(
+          (w) => !known.has(w.toLowerCase()) && !dismissed.has(w.toLowerCase()),
+        )
+        return HttpResponse.json({
+          mine,
+          team,
           heardAs: { mine: heard.get(user.email) ?? {}, team: heard.get('team') ?? {} },
-        }),
-      ),
+          snippets: { mine: snippets.get(user.email) ?? [], team: snippets.get('team') ?? [] },
+          suggestions,
+        })
+      }),
+    ),
+    http.post(
+      '/api/dictation/suggestions/dismiss',
+      authed(async ({ request, user }) => {
+        const body = (await request.json()) as { word?: string }
+        const word = body.word?.trim()
+        if (word) {
+          const set = dismissedSuggestions.get(user.email) ?? new Set<string>()
+          set.add(word.toLowerCase())
+          dismissedSuggestions.set(user.email, set)
+        }
+        return HttpResponse.json({ ok: true })
+      }),
+    ),
+    http.get(
+      '/api/dictation/history',
+      authed(({ user }) => HttpResponse.json({ items: history.get(user.email) ?? [] })),
+    ),
+    http.post(
+      '/api/dictation/history',
+      authed(async ({ request, user }) => {
+        const body = (await request.json()) as {
+          text: string
+          mode?: 'clean' | 'literal' | 'voice'
+        }
+        const item = {
+          id: `hist${next++}`,
+          text: body.text.trim(),
+          mode: body.mode ?? 'clean',
+          createdAt: new Date().toISOString(),
+        }
+        const current = history.get(user.email) ?? []
+        history.set(user.email, [item, ...current].slice(0, 50))
+        return HttpResponse.json({ item }, { status: 201 })
+      }),
+    ),
+    http.delete(
+      '/api/dictation/history/:id',
+      authed(({ user, params }) => {
+        const current = history.get(user.email) ?? []
+        history.set(
+          user.email,
+          current.filter((item) => item.id !== params.id),
+        )
+        return new HttpResponse(null, { status: 204 })
+      }),
+    ),
+    http.delete(
+      '/api/dictation/history',
+      authed(({ user }) => {
+        history.set(user.email, [])
+        return new HttpResponse(null, { status: 204 })
+      }),
+    ),
+    http.get(
+      '/api/dictation/style',
+      authed(({ user }) => HttpResponse.json({ style: styles.get(user.email) ?? '' })),
+    ),
+    http.put(
+      '/api/dictation/style',
+      authed(async ({ request, user }) => {
+        const body = (await request.json()) as { style?: string }
+        const style = (body.style ?? '').trim()
+        styles.set(user.email, style)
+        return HttpResponse.json({ style })
+      }),
+    ),
+    http.put(
+      '/api/dictation/snippets',
+      authed(async ({ request, user }) => {
+        const body = (await request.json()) as {
+          scope: 'mine' | 'team'
+          snippets: DictationSnippet[]
+        }
+        const seen = new Set<string>()
+        const list: DictationSnippet[] = []
+        for (const s of body.snippets) {
+          const trigger = s.trigger.replace(/\s+/g, ' ').trim()
+          const expansion = s.expansion.replace(/\r\n/g, '\n').trim()
+          if (!trigger || !expansion) continue
+          const key = trigger.toLowerCase()
+          if (seen.has(key)) {
+            return HttpResponse.json(
+              {
+                error: {
+                  code: 'bad_request',
+                  message: `“${trigger}” is already in this snippet list`,
+                },
+              },
+              { status: 400 },
+            )
+          }
+          seen.add(key)
+          list.push({ trigger, expansion })
+        }
+        const key = body.scope === 'team' ? 'team' : user.email
+        snippets.set(key, list)
+        return HttpResponse.json({ scope: body.scope, snippets: list })
+      }),
+    ),
+    http.post(
+      '/api/dictation/clean',
+      authed(async ({ request }) => {
+        const body = (await request.json()) as {
+          text?: string
+          mode?: 'clean' | 'literal' | 'voice'
+          cleanup?: 'fast' | 'careful'
+          app_name?: string
+        }
+        const raw = (body.text ?? '').trim()
+        if (body.mode === 'literal') {
+          return HttpResponse.json({ text: raw, raw, cleaned: false })
+        }
+        if (body.mode === 'voice') {
+          const place = body.app_name ? ` for ${body.app_name}` : ''
+          return HttpResponse.json({
+            text: `Written out${place}: ${raw}`,
+            raw,
+            cleaned: true,
+          })
+        }
+        const cleaned =
+          raw.length > 0
+            ? `${raw.charAt(0).toUpperCase()}${raw.slice(1)}${/[.!?]$/.test(raw) ? '' : '.'}`
+            : ''
+        return HttpResponse.json({
+          text: body.cleanup === 'careful' ? `${cleaned} (careful)` : cleaned,
+          raw,
+          cleaned: true,
+        })
+      }),
     ),
     http.put(
       '/api/dictation/words/heard-as',

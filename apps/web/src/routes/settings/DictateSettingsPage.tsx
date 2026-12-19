@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { dictationApi } from '../../api/dictation'
 import { DictateModels } from '../../apps/dictate/DictateModels'
 import { DictateShortcuts } from '../../apps/dictate/DictateShortcuts'
 import { product } from '../../brand/product'
@@ -16,6 +17,7 @@ import {
   macSettingsBridge,
   QUIET_AUDIO,
   type QuietAudio,
+  type WriteOutHotkey,
 } from '../../lib/macSettings'
 import { type SpeechModelBridge, speechModelBridge } from '../../lib/macSpeechModel'
 import { isMyEmail, shownEmail } from '../../lib/myEmails'
@@ -74,6 +76,23 @@ export default function DictateSettingsPage({
         </SettingsCard>
       </section>
 
+      <section
+        id="dictate-style"
+        aria-labelledby="dictate-style-title"
+        className="mt-12 scroll-mt-6"
+      >
+        <h2 id="dictate-style-title" className={settingsSectionTitle}>
+          How I write
+        </h2>
+        <p className="mt-2 text-ink-soft">
+          Optional note describing your tone for Write it out mode (for example: direct, short
+          paragraphs, casual sign-off). Yours only, kept in your personal space.
+        </p>
+        <SettingsCard>
+          <WritingStyleSection />
+        </SettingsCard>
+      </section>
+
       {bridge ? (
         <MacDictationSettings bridge={bridge} />
       ) : (
@@ -83,6 +102,76 @@ export default function DictateSettingsPage({
           description={`Global dictation shortcut, microphone, dictation history and offline speech are set in the ${product()} Mac app.`}
         />
       )}
+    </div>
+  )
+}
+
+function WritingStyleSection() {
+  const [style, setStyle] = useState('')
+  const [saved, setSaved] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    dictationApi.writingStyle().then(
+      ({ style: current }) => {
+        if (!alive) return
+        setStyle(current)
+        setSaved(current)
+        setLoading(false)
+      },
+      () => {
+        if (alive) setLoading(false)
+      },
+    )
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const save = async () => {
+    setSaving(true)
+    setNotice(null)
+    try {
+      const { style: next } = await dictationApi.setWritingStyle(style)
+      setStyle(next)
+      setSaved(next)
+      setNotice('Saved')
+      window.setTimeout(() => setNotice(null), 2000)
+    } catch {
+      setNotice('Couldn’t save right now. Try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3 p-4">
+      <textarea
+        data-testid="dictate-writing-style"
+        aria-label="How I write"
+        rows={3}
+        maxLength={1500}
+        disabled={loading || saving}
+        value={style}
+        onChange={(e) => setStyle(e.target.value)}
+        placeholder="Example: Warm and concise. Short paragraphs. Skip corporate jargon. Sign off emails with 'Best, Morgan'."
+        className="w-full resize-y rounded-lg border border-ash bg-paper p-3 text-sm text-ink placeholder:text-ink-faint focus:border-ember focus:outline-none disabled:opacity-60"
+      />
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          data-testid="dictate-writing-style-save"
+          disabled={loading || saving || style.trim() === saved.trim()}
+          onClick={() => void save()}
+          className="inline-flex h-9 items-center rounded-lg bg-ember px-3.5 text-sm font-medium text-paper-raised hover:bg-ember-strong disabled:opacity-50"
+        >
+          {saving ? 'Saving…' : 'Save style'}
+        </button>
+        {notice ? <span className="text-xs text-ink-soft">{notice}</span> : null}
+      </div>
     </div>
   )
 }
@@ -136,13 +225,35 @@ function MacDictationSettings({ bridge }: { bridge: MacSettingsBridge }) {
             ))}
           </select>
         </MacRow>
+        {settings.writeOutHotkey ? (
+          <MacRow
+            label="Write it out key"
+            hint="Optional second key to hold or double-tap for a single Write it out dictation without changing your default mode."
+          >
+            <select
+              aria-label="Write it out key"
+              data-testid="mac-write-out-hotkey"
+              value={settings.writeOutHotkey}
+              aria-disabled={busy}
+              onChange={(e) => void change('writeOutHotkey', e.target.value as WriteOutHotkey)}
+              className="h-9 rounded-lg border border-ash-strong bg-paper-raised px-2 text-sm"
+            >
+              <option value="off">Off</option>
+              {HOTKEYS.filter((h) => h.id !== settings.hotkey).map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.label}
+                </option>
+              ))}
+            </select>
+          </MacRow>
+        ) : null}
         <MacRow
           label="Microphone for dictation"
           hint={
             settings.microphoneChoice &&
             !settings.microphones.some((m) => m.id === settings.microphoneChoice)
               ? 'The one you picked isn’t connected. Reconnect it or pick another so dictation doesn’t switch to a Bluetooth headset.'
-              : 'Meeting recording in the Mac app follows the Mac’s default microphone.'
+              : 'With newer AirPods (Pro 2 and later, AirPods 4) Mac’s default uses them and keeps them ready, so dictation starts at once and music stays in stereo. Older AirPods and other Bluetooth headsets take a few seconds to start, so Mac’s default uses the Mac’s own mic instead; pick the headset here to dictate through it anyway. Meeting recording follows the Mac’s default microphone.'
           }
         >
           <select
@@ -199,11 +310,19 @@ function MacDictationSettings({ bridge }: { bridge: MacSettingsBridge }) {
         <MacRow
           label="Mode"
           hint={
-            settings.mode === 'clean'
-              ? 'Clean up tidies your words the way you chose in Models above (Fast, Careful or Off).'
-              : settings.mode === 'voice'
-                ? 'Write it out turns the points you say into a finished message in your own voice, shaped for the app it goes into. Nothing is sent: it lands at your cursor.'
-                : 'Literal types exactly what you said.'
+            <>
+              <span>
+                {settings.mode === 'clean'
+                  ? 'Clean up tidies your words the way you chose in Models above (Fast, Careful or Off).'
+                  : settings.mode === 'voice'
+                    ? 'Write it out turns the points you say into a finished message in your own voice, shaped for the app it goes into. Nothing is sent: it lands at your cursor.'
+                    : 'Literal types exactly what you said.'}
+              </span>{' '}
+              <span>
+                This sets your default; switching from the menu bar or floating bar applies to the
+                next dictation only.
+              </span>
+            </>
           }
         >
           <select

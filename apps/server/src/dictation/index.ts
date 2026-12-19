@@ -3,6 +3,7 @@ export { authenticateDevice } from './device-auth.js'
 export {
   buildCleanupPrompt,
   CLEANUP_SYSTEM,
+  CLEANUP_WITH_SELECTION_SYSTEM,
   type CleanupInput,
   type DictationStyle,
   extractCleaned,
@@ -11,6 +12,7 @@ export {
 } from './prompt.js'
 export { RateLimiter } from './rate-limit.js'
 export {
+  applySnippets,
   DICTATION_MIME_TYPES,
   type DictateRequest,
   type DictateResult,
@@ -20,6 +22,7 @@ export {
   MAX_DICTATION_BYTES,
   MAX_DICTATION_MS,
   MAX_KEYTERMS,
+  MAX_SELECTED_TEXT,
   modelName,
 } from './service.js'
 export {
@@ -37,10 +40,14 @@ export {
   DEVICE_TOKEN_PREFIX,
   type DeviceKind,
   type DictationDevice,
+  type DictationSnippet,
   DictationStore,
   deviceTokenFrom,
   hashDeviceToken,
   MAX_HEARD_AS_PER_WORD,
+  MAX_SNIPPET_EXPANSION_LENGTH,
+  MAX_SNIPPET_TRIGGER_LENGTH,
+  MAX_SNIPPETS_PER_LIST,
   MAX_WORD_LENGTH,
   MAX_WORDS_PER_LIST,
   macAppVersionFrom,
