@@ -1,0 +1,51 @@
+[
+  {
+    "id": "meet-assist",
+    "app": "Meet Live assist",
+    "new": true,
+    "shots": [["assistLiveCall", 1]],
+    "screen": "A live Fieldwork customer call recording in Meetings: transcript streaming on the left, rough notes in the middle, and the Live assist button in the top bar.",
+    "vo": "In the middle of a call, someone asks a question you know is answered in last month's doc, or in a note from three meetings ago. Live assist is a private, real-time assistant built right into Hotsauce Meetings, and just like Meetings itself, no bot ever joins your call."
+  },
+  {
+    "id": "turn-on",
+    "app": "Turn it on when you want it",
+    "new": true,
+    "shots": [["assistOpenPane", 1]],
+    "screen": "Click Live assist. The collapsible right-hand pane opens, showing it listening quietly with the meeting context already loaded.",
+    "vo": "Live assist stays off until you turn it on. Click Live assist, or press Option Command A, and a quiet panel opens beside your notes. It already knows who you're meeting with, your meeting prep, and the notes you're jotting down, and it watches the live transcript in the background."
+  },
+  {
+    "id": "answers",
+    "app": "Workspace and web answers",
+    "new": true,
+    "shots": [["assistAnswers", 1]],
+    "screen": "A customer question lands in the live transcript. A scannable drafted answer streams to the top of the Live assist pane with workspace sources, followed by a context card.",
+    "vo": "When someone on the call asks a real question, Live assist searches your Hotsauce workspace, only ever seeing what you have permission to see, along with the live web. Seconds later, a short, scannable answer streams to the top of the panel so you can glance at it and keep talking without losing the thread."
+  },
+  {
+    "id": "actions",
+    "app": "Ask, dig deeper, add to notes",
+    "new": true,
+    "shots": [["assistActions", "start"], ["assistPhone", "phone"]],
+    "voiceFirst": true,
+    "screen": "Click Dig deeper on a card, ask a quick follow-up in the box below, click Add to notes so it lands in the notepad, then a quick phone view showing the Assist tab.",
+    "vo": "You can also tap Answer last question, ask anything yourself in the box below, or click Dig deeper for more detail. Anything worth keeping goes straight into your meeting notes in one click, otherwise the panel disappears cleanly when the call ends. On a phone, it lives in its own Assist tab."
+  },
+  {
+    "id": "settings",
+    "app": "Settings",
+    "new": true,
+    "shots": [["assistSettings", 1]],
+    "screen": "Settings -> Meetings showing the optional Start Live assist automatically toggle (off by default).",
+    "vo": "If you want Live assist ready on every call, there's a switch in Settings to start it automatically, and it runs on your team's existing AI key with nothing extra to configure."
+  },
+  {
+    "id": "close",
+    "app": "Live assist",
+    "new": false,
+    "shots": [],
+    "screen": "End card: hotsauce.work.",
+    "vo": "Live assist is included in Hotsauce, free and open source. Try it in the live demo, or install Hotsauce at hotsauce dot work."
+  }
+]

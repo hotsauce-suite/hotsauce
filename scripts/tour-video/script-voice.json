@@ -1,0 +1,52 @@
+[
+  {
+    "id": "meet-voice",
+    "app": "Meet Hotsauce Voice",
+    "new": true,
+    "shots": [["voiceHome", 1]],
+    "screen": "Hotsauce Voice web workspace with its mic-badged logo and focused navigation: just Meetings and Dictate.",
+    "vo": "Not every team wants a full office suite on day one. Sometimes you just want fast, bot-free meeting notes and effortless dictation without anything else in the way. That's Hotsauce Voice: a standalone edition of Hotsauce with just Meetings and Dictate, running on your own server."
+  },
+  {
+    "id": "quick-dictate",
+    "app": "Quick Dictate in the browser",
+    "new": true,
+    "shots": [["voiceQuickDictate", 1]],
+    "screen": "Top of the Dictate page: Quick Dictate pad switching between Clean, Fast, and Write it out, streaming live words, auto-copying, and Recent dictations with Try again.",
+    "vo": "Open Dictate on your laptop or phone and you can start talking right at the top of the page. Pick Clean for polished text, Fast for quick capture, or Write it out to turn rough thoughts into a finished message in your own voice. Words stream live, copy straight to your clipboard, and your last fifty dictations stay synced if you want to re-run one in a different mode."
+  },
+  {
+    "id": "snippets-words",
+    "app": "Snippets and Words",
+    "new": true,
+    "shots": [["voiceSnippets", "start"], ["voiceWords", "Words"]],
+    "voiceFirst": true,
+    "screen": "Dictate Snippets showing a spoken trigger expanding into a link, then Dictate Words showing one-tap suggestions discovered from calendar invites and meeting notes.",
+    "vo": "Under Snippets, set up short spoken triggers, like my booking link or office address, that expand into full text or links for you or the whole team. And under Words, Hotsauce spots names, companies, and acronyms from your calendar and meeting notes and offers one-tap suggestions to add them to your dictionary."
+  },
+  {
+    "id": "meetings-phone",
+    "app": "Meetings on desktop and phone",
+    "new": true,
+    "shots": [["voiceMeetings", "start"], ["voicePhone", "phone"]],
+    "voiceFirst": true,
+    "screen": "Meetings Upload recording modal and live Team/Personal flip, then drawn phone scene showing the two-tab mobile bar, one-tap record, and lock-screen Pause/Stop controls.",
+    "vo": "In Meetings, you can record live calls without a bot, or drop in any existing audio or video file to get speaker-separated, enhanced notes. While recording, flip whether a note saves to Team or Personal right from the bar. On your phone, Hotsauce Voice gives you a clean two-tab bar, one-tap recording, and screen-off capture with lock-screen controls."
+  },
+  {
+    "id": "voice-mac",
+    "app": "The standalone Mac app",
+    "new": true,
+    "shots": [["voiceMac", 1]],
+    "screen": "Drawn Mac scene: Hotsauce Voice.app with its mic-badged Dock icon sitting side-by-side with full Hotsauce, focused menu bar, automatic call-detected card, and global dictation pill.",
+    "vo": "On a Mac, Hotsauce Voice ships as its own standalone app that installs right beside full Hotsauce if you want both. It keeps everything you need: automatic call detection, meeting reminders, global dictation in any app, offline speech on your Mac, snippets, and highlighting text to rewrite or reply, while tucking away everything else."
+  },
+  {
+    "id": "close",
+    "app": "Hotsauce Voice",
+    "new": false,
+    "shots": [],
+    "screen": "End card: Hotsauce Voice at hotsauce.work.",
+    "vo": "Hotsauce Voice is free, open source, and built on the same plain-file foundation as Hotsauce, so if your team ever wants the full suite later, your notes are already there. Get started at hotsauce dot work."
+  }
+]

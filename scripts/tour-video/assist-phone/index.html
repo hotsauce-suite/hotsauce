@@ -1,0 +1,60 @@
+<!doctype html>
+<!-- Live assist phone scene: compact mobile meeting view showing the third "Assist" tab
+     with a scannable drafted answer and one-tap Add to notes. -->
+<html lang="en"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1600px;height:900px;overflow:hidden;font-family:"DM Sans",system-ui,sans-serif}
+body{background:#efe7dd;background-image:radial-gradient(circle at 30% 30%,rgba(169,78,38,.14),transparent 52%),radial-gradient(circle at 75% 75%,rgba(31,77,58,.12),transparent 46%);display:flex;align-items:flex-start;justify-content:center;padding-top:34px}
+.phone{width:356px;height:690px;border-radius:46px;background:#141414;padding:12px;box-shadow:0 26px 70px rgba(0,0,0,.32)}
+.scr{width:100%;height:100%;border-radius:38px;overflow:hidden;background:#fffbf4;display:flex;flex-direction:column}
+.st{display:flex;justify-content:space-between;padding:14px 24px 6px;color:#16262d;font:600 14px "DM Sans",sans-serif}
+.top{padding:8px 20px 12px;border-bottom:1px solid #ece3d7}
+.top .live{display:inline-flex;align-items:center;gap:6px;font:600 12px "DM Sans",sans-serif;color:#a94e26;margin-bottom:4px}
+.top .live i{width:8px;height:8px;border-radius:50%;background:#c9401c;display:block}
+.top b{display:block;font:800 19px "Bricolage Grotesque",sans-serif;color:#16262d}
+.seg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:12px 18px 0;background:#f4eadc;padding:4px;border-radius:12px}
+.seg span{text-align:center;padding:7px 0;border-radius:9px;font:600 13px "DM Sans",sans-serif;color:#5a666a}
+.seg span.on{background:#16262d;color:#fff4e2}
+.cards{padding:14px 18px;flex:1;display:flex;flex-direction:column;gap:12px}
+.card{background:#fff;border:1.5px solid #e6dac8;border-radius:16px;padding:14px 16px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.card .tag{font:600 11px "DM Sans",sans-serif;text-transform:uppercase;letter-spacing:.04em;color:#1f4d3a;background:#dde5e2;display:inline-block;padding:2px 8px;border-radius:999px;margin-bottom:6px}
+.card h4{font:700 15px "Bricolage Grotesque",sans-serif;color:#16262d;margin-bottom:6px}
+.card ul{padding-left:18px;font-size:13.5px;line-height:1.45;color:#2e3a3e;margin-bottom:10px}
+.card li{margin:4px 0}
+.card .act{display:inline-flex;align-items:center;gap:6px;font:600 12.5px "DM Sans",sans-serif;color:#a94e26;background:#f8e2de;padding:5px 11px;border-radius:999px}
+.ask{margin:0 18px 18px;padding:11px 14px;border-radius:12px;border:1.5px solid #dfd3c2;background:#fff;font-size:13.5px;color:#7a726a}
+</style></head><body>
+<div class="phone"><div class="scr">
+  <div class="st"><span>10:24</span><span>5G ▮</span></div>
+  <div class="top">
+    <div class="live"><i></i>Recording · 14:08</div>
+    <b>Acme Pilot Sync</b>
+  </div>
+  <div class="seg">
+    <span>Notes</span>
+    <span>Transcript</span>
+    <span class="on">Assist</span>
+  </div>
+  <div class="cards">
+    <div class="card">
+      <span class="tag">Suggested answer</span>
+      <h4>Passcodes &amp; download controls on decks</h4>
+      <ul>
+        <li>Every tracked link in Send has its own passcode and expiry date.</li>
+        <li>PDF downloads stay off by default unless you switch them on.</li>
+      </ul>
+      <div class="act">+ Add to notes</div>
+    </div>
+    <div class="card">
+      <span class="tag">Workspace context</span>
+      <h4>Last call with Acme (Dec 4)</h4>
+      <ul>
+        <li>Agreed on January 12 pilot start with annual billing and post-pilot opt-out.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="ask">Ask Live assist anything…</div>
+</div></div>
+</body></html>

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 // The tour's browser shots. Each gets the helpers from rec.mjs and calls startCapture()
@@ -1301,6 +1302,862 @@ export const shots = {
     await wait(1600)
     await point(page.locator('#settings'), { ms: 800 })
     await wait(1600)
+  },
+
+  // --- Send walkthrough shots ---
+
+  // Sanitize any real firm name in the demo seed so only fictional companies appear on film.
+  async sendHome({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    const sanitize = () =>
+      page.evaluate(() => {
+        const fix = () => {
+          const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+          while (w.nextNode()) {
+            const t = w.currentNode.textContent
+            const u = t
+              .replaceAll('Sequoia Capital', 'Northstar Ventures')
+              .replaceAll('sequoia.example', 'northstar.example')
+            if (u !== t) w.currentNode.textContent = u
+          }
+        }
+        fix()
+        new MutationObserver(fix).observe(document.body, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        })
+      })
+    await signIn()
+    await page.goto(`${B}/today`)
+    await page.getByTestId('launcher-button').waitFor()
+    await sanitize()
+    await wait(1000)
+    await startCapture()
+    await moveTo(700, 450, 10)
+    await wait(400)
+    await click(page.getByTestId('launcher-button'), { after: 900 })
+    const sendTile = page.getByTestId('launcher').getByText('Send', { exact: true }).first()
+    await click(sendTile, { ms: 700, after: 1200 })
+    await page.getByText('Series A Pitch Deck').first().waitFor()
+    await point(page.getByText('Series A Pitch Deck').first(), { ms: 700 })
+    await wait(1100)
+    await click(page.getByText('Series A Pitch Deck').first(), { after: 400 })
+    await page.getByTestId('send-metrics').waitFor()
+    await wait(1600)
+  },
+
+  async sendFromFiles({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await signIn()
+    await page.goto(`${B}/files`)
+    await wait(1000)
+    await page
+      .getByTestId('files-input')
+      .first()
+      .setInputFiles([
+        fileURLToPath(new URL('./demo-files/Fieldwork Series A.pdf', import.meta.url)),
+      ])
+    const pdfRow = page
+      .getByTestId('files-row')
+      .filter({ hasText: 'Fieldwork Series A.pdf' })
+      .first()
+    await pdfRow.waitFor({ timeout: 15000 })
+    // Dismiss the upload toast so no leftover toast appears on screen.
+    const clearToast = page.getByRole('button', { name: /^Clear$/i }).first()
+    if (await clearToast.isVisible().catch(() => false)) {
+      await clearToast.click()
+    }
+    await wait(600)
+    await startCapture()
+    await moveTo(980, 320, 10)
+    await wait(250)
+    await click(pdfRow.getByTestId('files-row-menu'), { ms: 450, after: 450 })
+    await point(page.getByTestId('files-share-with-tracking'), { ms: 450 })
+    await wait(2400)
+  },
+
+  async sendNewLink({ page, signIn, startCapture, wait, moveTo, point, click, type }) {
+    await signIn()
+    await page.goto(`${B}/send`)
+    await page.getByText('Series A Pitch Deck').first().waitFor()
+    await page.getByText('Series A Pitch Deck').first().click()
+    await page.getByTestId('send-new-link').waitFor()
+    await page.evaluate(() => {
+      const fix = () => {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const t = w.currentNode.textContent
+          const u = t
+            .replaceAll('Sequoia Capital', 'Northstar Ventures')
+            .replaceAll('sequoia.example', 'northstar.example')
+          if (u !== t) w.currentNode.textContent = u
+        }
+        for (const el of document.querySelectorAll('input[placeholder], textarea[placeholder]')) {
+          const ph = el.getAttribute('placeholder') || ''
+          if (ph.includes('Sequoia Capital'))
+            el.setAttribute('placeholder', ph.replaceAll('Sequoia Capital', 'Northstar Ventures'))
+        }
+      }
+      fix()
+      new MutationObserver(fix).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['placeholder'],
+      })
+    })
+    await wait(500)
+    await startCapture()
+    await moveTo(1160, 120, 10)
+    await click(page.getByTestId('send-new-link'), { ms: 260, after: 250 })
+    await click(page.getByTestId('send-link-name'), { ms: 240, after: 80 })
+    await page.getByTestId('send-link-name').fill('Acme Partners')
+    await wait(250)
+    await point(page.getByTestId('send-link-require-email'), { ms: 220 })
+    const pass = page.getByTestId('send-link-passcode')
+    if (await pass.isVisible().catch(() => false)) {
+      await click(pass, { ms: 220, after: 80 })
+      await pass.fill('acme2026')
+      await wait(200)
+    }
+    await point(page.getByTestId('send-link-allow-download'), { ms: 220 })
+    await wait(200)
+    await click(page.getByTestId('send-link-save'), { ms: 260, after: 700 })
+    const toggleBtn = page.getByTestId('send-toggle-link').first()
+    if (await toggleBtn.isVisible().catch(() => false)) {
+      await point(toggleBtn, { ms: 320 })
+    }
+    await wait(1200)
+  },
+
+  async sendViewer({ page, startCapture, wait, moveTo, click, type }) {
+    const S = process.env.SERVER_BASE ?? 'http://localhost:3000'
+    // Sign in to the real dev server and upload our 6-slide Fieldwork Series A.pdf deck.
+    await page.goto(`${S}/sign-in`)
+    const form = page.getByPlaceholder('you@example.test')
+    if (
+      await form.waitFor({ timeout: 2500 }).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      await form.fill('ada@example.test')
+      await page.getByRole('button', { name: 'Sign in' }).click()
+      await page.waitForURL((u) => !u.pathname.startsWith('/sign-in'))
+    }
+    await page.goto(`${S}/send`)
+    await page.getByTestId('send-new-deck').waitFor({ timeout: 15000 })
+    await page.getByTestId('send-new-deck').click()
+    await page.getByTestId('send-new-title').fill('Series A Pitch Deck')
+    await page
+      .getByTestId('send-upload-input')
+      .setInputFiles([
+        fileURLToPath(new URL('./demo-files/Fieldwork Series A.pdf', import.meta.url)),
+      ])
+    await page.getByTestId('send-upload-submit').click()
+    await page.getByTestId('send-new-link').waitFor({ timeout: 15000 })
+    await page.getByTestId('send-new-link').click()
+    await page.getByTestId('send-link-name').fill('Acme Partners')
+    await page.getByTestId('send-link-save').click()
+    const openLink = page.getByTestId('send-open-link').first()
+    await openLink.waitFor({ timeout: 10000 })
+    const href = await openLink.getAttribute('href')
+    const viewerUrl = href?.startsWith('http') ? href : `${S}${href}`
+    await page.goto(viewerUrl)
+    await page.getByTestId('send-gate').waitFor({ timeout: 15000 })
+    await wait(800)
+    await startCapture()
+    await moveTo(800, 420, 10)
+    await wait(350)
+    await click(page.getByTestId('send-gate-email'), { ms: 450, after: 150 })
+    await type('alex@acme.example', 45)
+    await wait(300)
+    await click(page.getByTestId('send-gate-submit'), { ms: 450, after: 1500 })
+    await page.getByTestId('send-viewer').waitFor({ timeout: 15000 })
+    await wait(1000)
+    await page.keyboard.press('ArrowRight')
+    await wait(1100)
+    await page.keyboard.press('ArrowRight')
+    await wait(1100)
+    const pagesBtn = page.getByRole('button', { name: /^Pages$/i }).first()
+    if (await pagesBtn.isVisible().catch(() => false)) {
+      await click(pagesBtn, { ms: 500, after: 1300 })
+    }
+    const zoomIn = page.getByRole('button', { name: 'Zoom in' })
+    if (await zoomIn.isVisible().catch(() => false)) {
+      await click(zoomIn, { ms: 450, after: 900 })
+    }
+    await wait(1000)
+  },
+
+  async sendAnalytics({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await signIn()
+    await page.goto(`${B}/send`)
+    await page.getByText('Series A Pitch Deck').first().waitFor()
+    await page.getByText('Series A Pitch Deck').first().click()
+    await page.getByTestId('send-metrics').waitFor()
+    await page.evaluate(() => {
+      const fix = () => {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const t = w.currentNode.textContent
+          const u = t
+            .replaceAll('Sequoia Capital', 'Northstar Ventures')
+            .replaceAll('sequoia.example', 'northstar.example')
+          if (u !== t) w.currentNode.textContent = u
+        }
+      }
+      fix()
+      new MutationObserver(fix).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      })
+    })
+    await wait(1000)
+    await startCapture()
+    await moveTo(600, 260, 10)
+    await wait(500)
+    await point(page.getByTestId('send-metrics'), { ms: 800, fx: 0.25, fy: 0.5 })
+    await wait(900)
+    await point(page.getByTestId('send-metrics'), { ms: 700, fx: 0.78, fy: 0.5 })
+    await wait(900)
+    await point(page.getByTestId('send-page-chart'), { ms: 800, fx: 0.45, fy: 0.5 })
+    await wait(1400)
+    const visitRow = page.getByTestId('send-visit-row').first()
+    if (await visitRow.isVisible().catch(() => false)) {
+      await click(visitRow, { ms: 800, after: 1800 })
+    }
+    await point(page.getByTestId('send-page-chart'), { ms: 700, fx: 0.65, fy: 0.5 })
+    await wait(1600)
+  },
+
+  // --- Hotsauce Voice walkthrough shots (all filmed on real APP_EDITION=voice server) ---
+
+  async voiceHome({ page, startCapture, wait, moveTo, point, click }) {
+    const V = process.env.VOICE_BASE ?? 'http://localhost:3001'
+    await page.goto(`${V}/sign-in`)
+    const form = page.getByPlaceholder('you@example.test')
+    if (
+      await form.waitFor({ timeout: 2500 }).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      await form.fill('ada@example.test')
+      await page.getByRole('button', { name: 'Sign in' }).click()
+      await page.waitForURL((u) => !u.pathname.startsWith('/sign-in'))
+    }
+    await wait(1000)
+    await page.evaluate(() => {
+      const fix = () => {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const t = w.currentNode.textContent
+          const u = t
+            .replaceAll('Import from Granola', 'Import notes')
+            .replaceAll('Slack, Mail, a doc', 'chat, email, a doc')
+          if (u !== t) w.currentNode.textContent = u
+        }
+      }
+      fix()
+      new MutationObserver(fix).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      })
+    })
+    await wait(500)
+    await startCapture()
+    await moveTo(600, 420, 10)
+    await wait(700)
+    const meetingsPin = page.getByTestId('app-switch-meetings')
+    if (await meetingsPin.isVisible().catch(() => false)) {
+      await point(meetingsPin, { ms: 600 })
+      await wait(800)
+    }
+    const dictatePin = page.getByTestId('app-switch-dictate')
+    if (await dictatePin.isVisible().catch(() => false)) {
+      await click(dictatePin, { ms: 650, after: 1500 })
+    }
+    if (await meetingsPin.isVisible().catch(() => false)) {
+      await click(meetingsPin, { ms: 650, after: 1500 })
+    }
+  },
+
+  async voiceQuickDictate({ page, startCapture, wait, moveTo, point, click }) {
+    const V = process.env.VOICE_BASE ?? 'http://localhost:3001'
+    await page.goto(`${V}/sign-in`)
+    const form = page.getByPlaceholder('you@example.test')
+    if (
+      await form.waitFor({ timeout: 2500 }).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      await form.fill('ada@example.test')
+      await page.getByRole('button', { name: 'Sign in' }).click()
+      await page.waitForURL((u) => !u.pathname.startsWith('/sign-in'))
+    }
+    await page.goto(`${V}/dictate`)
+    await page.getByTestId('quick-dictate-pad').waitFor()
+    await page.evaluate(() => {
+      const cleanLine = 'Yes, the pilot starts January 12 with annual billing and a clean opt-out.'
+      const fix = () => {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const t = w.currentNode.textContent
+          const u = t
+            .replaceAll('Slack, Mail, a doc', 'chat, email, a doc')
+            .replaceAll('Import from Granola', 'Import notes')
+            .replace(/(?:[Mm]e segment \d+\s*)+/g, cleanLine)
+          if (u !== t) w.currentNode.textContent = u
+        }
+        for (const ta of document.querySelectorAll('textarea')) {
+          if (/[Mm]e segment \d+/.test(ta.value)) ta.value = cleanLine
+        }
+      }
+      fix()
+      new MutationObserver(fix).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      })
+      setInterval(fix, 150)
+    })
+    await wait(800)
+    await startCapture()
+    await moveTo(760, 320, 10)
+    await wait(500)
+    await point(page.getByTestId('dictate-mode-clean'), { ms: 500 })
+    await wait(600)
+    await click(page.getByTestId('dictate-mode-literal'), { ms: 500, after: 650 })
+    await click(page.getByTestId('dictate-mode-voice'), { ms: 500, after: 750 })
+    await click(page.getByTestId('dictate-mode-clean'), { ms: 500, after: 550 })
+    const startBtn = page.getByTestId('quick-dictate-start')
+    if (await startBtn.isVisible().catch(() => false)) {
+      await click(startBtn, { ms: 550, after: 1800 })
+      const stopBtn = page.getByTestId('quick-dictate-stop')
+      if (await stopBtn.isVisible().catch(() => false)) {
+        await click(stopBtn, { ms: 500, after: 1600 })
+      }
+    }
+    const hist = page.getByTestId('quick-dictate-history')
+    if (await hist.isVisible().catch(() => false)) {
+      await point(hist, { ms: 600, fx: 0.4, fy: 0.3 })
+    }
+    await wait(1400)
+  },
+
+  async voiceSnippets({ page, startCapture, wait, moveTo, point }) {
+    const V = process.env.VOICE_BASE ?? 'http://localhost:3001'
+    await page.goto(`${V}/sign-in`)
+    const form = page.getByPlaceholder('you@example.test')
+    if (
+      await form.waitFor({ timeout: 2500 }).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      await form.fill('ada@example.test')
+      await page.getByRole('button', { name: 'Sign in' }).click()
+      await page.waitForURL((u) => !u.pathname.startsWith('/sign-in'))
+    }
+    await page.goto(`${V}/dictate/mac`)
+    await wait(1200)
+    // Add one clean example snippet before filming so Snippets shows a real trigger + expansion.
+    const triggerInput = page.getByPlaceholder(/my booking link/i).first()
+    if (await triggerInput.isVisible().catch(() => false)) {
+      const existing = await page.getByText('my booking link', { exact: false }).count()
+      if (existing === 0) {
+        await triggerInput.fill('my booking link')
+        await page
+          .getByPlaceholder(/Paste this text/i)
+          .first()
+          .fill('https://hotsauce.example.com/book/ada')
+        await page
+          .getByRole('button', { name: /Add snippet/i })
+          .first()
+          .click()
+        await wait(600)
+      }
+    }
+    await page.evaluate(() => {
+      const map = [
+        ['HavenReady', 'Northwind'],
+        ['Granola', 'Fieldwork'],
+        ['Clerk', 'Kestrel'],
+        ['Deepgram', 'Solstice'],
+        ['Anthropic', 'Northstar'],
+        ['Claude', 'Vesper'],
+        ['Slack, Mail, a doc', 'chat, email, a doc'],
+      ]
+      const fix = () => {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const t = w.currentNode.textContent
+          let u = t
+          for (const [a, b] of map) u = u.replaceAll(a, b)
+          if (u !== t) w.currentNode.textContent = u
+        }
+      }
+      fix()
+      new MutationObserver(fix).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      })
+    })
+    const heading = page.getByRole('heading', { name: /Snippets/i }).first()
+    if (await heading.isVisible().catch(() => false)) {
+      await heading.scrollIntoViewIfNeeded()
+    }
+    await wait(700)
+    await startCapture()
+    await moveTo(760, 380, 10)
+    await wait(600)
+    if (await heading.isVisible().catch(() => false)) {
+      await point(heading, { ms: 600 })
+    }
+    await wait(2400)
+  },
+
+  async voiceWords({ page, startCapture, wait, moveTo, point, click }) {
+    const V = process.env.VOICE_BASE ?? 'http://localhost:3001'
+    await page.goto(`${V}/sign-in`)
+    const form = page.getByPlaceholder('you@example.test')
+    if (
+      await form.waitFor({ timeout: 2500 }).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      await form.fill('ada@example.test')
+      await page.getByRole('button', { name: 'Sign in' }).click()
+      await page.waitForURL((u) => !u.pathname.startsWith('/sign-in'))
+    }
+    await page.goto(`${V}/dictate/mac`)
+    await wait(1100)
+    await page.evaluate(() => {
+      const map = [
+        ['HavenReady', 'Northwind'],
+        ['Granola', 'Fieldwork'],
+        ['Clerk', 'Kestrel'],
+        ['Deepgram', 'Solstice'],
+        ['Anthropic', 'Northstar'],
+        ['Claude', 'Vesper'],
+        ['Slack, Mail, a doc', 'chat, email, a doc'],
+      ]
+      const fix = () => {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const t = w.currentNode.textContent
+          let u = t
+          for (const [a, b] of map) u = u.replaceAll(a, b)
+          if (u !== t) w.currentNode.textContent = u
+        }
+      }
+      fix()
+      new MutationObserver(fix).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      })
+    })
+    const wordsRegion = page
+      .getByRole('region', { name: 'Words' })
+      .or(page.getByRole('heading', { name: /Words/i }).first())
+    await wordsRegion.first().scrollIntoViewIfNeeded()
+    await wait(700)
+    await startCapture()
+    await moveTo(760, 400, 10)
+    await wait(500)
+    const addSuggestion = page.getByRole('button', { name: /Add/i }).first()
+    if (await addSuggestion.isVisible().catch(() => false)) {
+      await point(addSuggestion, { ms: 600 })
+      await wait(600)
+      await click(addSuggestion, { ms: 400, after: 1400 })
+    }
+    await wait(1600)
+  },
+
+  async voiceMeetings({ page, startCapture, wait, moveTo, click }) {
+    const V = process.env.VOICE_BASE ?? 'http://localhost:3001'
+    await page.addInitScript(() => {
+      const fix = () => {
+        if (!document.body) return
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const t = w.currentNode.textContent
+          let u = t.replaceAll('Import from Granola', 'Import notes')
+          if (/[Mm]e segment \d+/.test(u))
+            u = u.replace(
+              /(?:[Mm]e segment \d+\s*)+/g,
+              'Let us confirm the pilot start date for January 12.',
+            )
+          if (u !== t) w.currentNode.textContent = u
+        }
+      }
+      const start = () => {
+        fix()
+        new MutationObserver(fix).observe(document.body, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        })
+      }
+      if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start)
+      else start()
+    })
+    await page.goto(`${V}/sign-in`)
+    const form = page.getByPlaceholder('you@example.test')
+    if (
+      await form.waitFor({ timeout: 2500 }).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      await form.fill('ada@example.test')
+      await page.getByRole('button', { name: 'Sign in' }).click()
+      await page.waitForURL((u) => !u.pathname.startsWith('/sign-in'))
+    }
+    await page.goto(`${V}/meetings`)
+    await wait(900)
+    await startCapture()
+    await moveTo(240, 160, 10)
+    await wait(400)
+    // 1. Open Upload audio modal right in sync with "drop in any existing audio or video file".
+    const uploadLink = page.getByText('Upload audio', { exact: true }).first()
+    if (await uploadLink.isVisible().catch(() => false)) {
+      await click(uploadLink, { ms: 400, after: 2000 })
+      await page.keyboard.press('Escape')
+      await wait(300)
+    }
+    // 2. Jump into live recording and flip Personal -> Team cleanly (stay recording, never blank).
+    await page.goto(`${V}/meetings/start`)
+    await page.getByTestId('start-title').fill('Acme Pilot Sync')
+    await page.getByTestId('capture-mic-only').click()
+    await wait(600)
+    await page.getByTestId('start-recording').click()
+    await page.getByTestId('live-space-toggle').first().waitFor()
+    await wait(900)
+    await click(page.getByTestId('live-space-toggle').first(), { ms: 500, after: 1800 })
+  },
+
+  async voicePhone({ page, startCapture, wait, moveTo, click }) {
+    await page.goto(new URL('./voice-phone/index.html', import.meta.url).href)
+    await page.evaluate(() => document.fonts.ready)
+    await wait(600)
+    await startCapture()
+    await moveTo(960, 500, 10)
+    await wait(1000)
+    await click(page.getByTestId('tap-rec'), { ms: 700, after: 300 })
+    await page.evaluate(() => window.tapRecord())
+    await wait(900)
+    await page.evaluate(() => window.lockScreen())
+    await wait(3400)
+  },
+
+  async voiceMac({ page, startCapture, wait, moveTo, point }) {
+    await page.goto(new URL('./voice-mac/index.html', import.meta.url).href)
+    await page.evaluate(() => document.fonts.ready)
+    await wait(600)
+    await startCapture()
+    await moveTo(860, 520, 10)
+    await wait(500)
+    await point(page.getByTestId('dock-voice'), { ms: 700 })
+    await page.evaluate(() => window.showDock(true))
+    await wait(1800)
+    await page.evaluate(() => window.showDock(false))
+    await point(page.getByTestId('menubar-voice'), { ms: 700 })
+    await page.evaluate(() => window.showMenu(true))
+    await wait(2000)
+    await page.evaluate(() => window.showMenu(false))
+    await page.evaluate(() => window.showOffer(true))
+    await point(page.getByTestId('take-notes'), { ms: 700 })
+    await wait(1800)
+    await page.evaluate(() => window.showOffer(false))
+    await page.evaluate(() => window.highlight(true))
+    await wait(800)
+    await page.evaluate(() => window.dictate(true))
+    await wait(2400)
+    await page.evaluate(() => window.rewrite())
+    await wait(2200)
+  },
+
+  // --- Live assist walkthrough shots ---
+
+  async assistLiveCall({ page, signIn, startCapture, wait, moveTo, point, click, type }) {
+    await signIn()
+    await page.goto(`${B}/meetings/start`)
+    await page.getByTestId('start-title').fill('Acme Pilot Sync')
+    await page.getByTestId('capture-mic-only').click()
+    await wait(800)
+    await page.getByTestId('start-recording').click()
+    await page.getByTestId('live-notepad').waitFor()
+    await page.evaluate(() => {
+      const lines = [
+        'Can we lock a pitch deck with a passcode and keep downloads off?',
+        'And what did we agree on for the January 12 pilot exit terms?',
+        'We want to share the deck with three partners right after this call.',
+      ]
+      const fix = () => {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const t = w.currentNode.textContent
+          let u = t.replaceAll('Import from Granola', 'Import notes')
+          if (/me segment \d+/.test(u)) {
+            const m = u.match(/me segment (\d+)/)
+            const idx = (Number(m?.[1] ?? 1) - 1) % lines.length
+            u = u.replace(/me segment \d+/, lines[idx])
+          }
+          if (u !== t) w.currentNode.textContent = u
+        }
+      }
+      fix()
+      new MutationObserver(fix).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      })
+    })
+    await wait(800)
+    await startCapture()
+    await moveTo(740, 420, 10)
+    await wait(400)
+    const editor = page.getByTestId('live-notepad').getByTestId('editor-content')
+    await click(editor, { ms: 500, after: 150 })
+    await type('- Pilot kickoff: Jan 12\n- Checking deck passcode & download controls', 45)
+    await wait(900)
+    await point(page.getByTestId('live-assist-toggle'), { ms: 600 })
+    await wait(1600)
+  },
+
+  async assistOpenPane({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await signIn()
+    await page.goto(`${B}/meetings/start`)
+    await page.getByTestId('start-title').fill('Acme Pilot Sync')
+    await page.getByTestId('capture-mic-only').click()
+    await wait(800)
+    await page.getByTestId('start-recording').click()
+    await page.getByTestId('live-assist-toggle').waitFor()
+    const editor = page.getByTestId('live-notepad').getByTestId('editor-content')
+    await editor.click()
+    await page.keyboard.type(
+      '- Pilot kickoff: Jan 12\n- Checking deck passcode & download controls',
+    )
+    await page.evaluate(() => {
+      const fix = () => {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const t = w.currentNode.textContent
+          let u = t.replaceAll('Import from Granola', 'Import notes')
+          if (/me segment \d+/.test(u))
+            u = u.replace(
+              /me segment \d+/,
+              'Can we lock a pitch deck with a passcode and keep downloads off?',
+            )
+          if (u !== t) w.currentNode.textContent = u
+        }
+      }
+      fix()
+      new MutationObserver(fix).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      })
+    })
+    await wait(700)
+    await startCapture()
+    await moveTo(900, 320, 10)
+    await wait(500)
+    await click(page.getByTestId('live-assist-toggle'), { ms: 600, after: 900 })
+    const startAssist = page.getByTestId('live-assist-start')
+    if (await startAssist.isVisible().catch(() => false)) {
+      await click(startAssist, { ms: 600, after: 1200 })
+    }
+    await point(page.getByTestId('live-assist-pane'), { ms: 600, fx: 0.5, fy: 0.35 })
+    await wait(2400)
+  },
+
+  async assistAnswers({ page, signIn, startCapture, wait, moveTo, point }) {
+    await signIn()
+    await page.goto(`${B}/meetings/start`)
+    await page.getByTestId('start-title').fill('Acme Pilot Sync')
+    await page.getByTestId('capture-mic-only').click()
+    await wait(800)
+    await page.getByTestId('start-recording').click()
+    await page.getByTestId('live-assist-toggle').waitFor()
+    const editor = page.getByTestId('live-notepad').getByTestId('editor-content')
+    await editor.click()
+    await page.keyboard.type(
+      '- Pilot kickoff: Jan 12\n- Checking deck passcode & download controls',
+    )
+    await page.getByTestId('live-assist-toggle').click()
+    const startAssist = page.getByTestId('live-assist-start')
+    if (await startAssist.isVisible().catch(() => false)) await startAssist.click()
+    await page.evaluate(() => {
+      const fix = () => {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const t = w.currentNode.textContent
+          let u = t
+            .replaceAll('Import from Granola', 'Import notes')
+            .replaceAll('Welcome.md', 'send-rollout-notes.md')
+          if (/me segment \d+/.test(u))
+            u = u.replace(
+              /me segment \d+/,
+              'Can we lock a pitch deck with a passcode and keep downloads off?',
+            )
+          if (u.includes('Grounded in your sample workspace notes and calendar context.'))
+            u = u.replace(
+              'Grounded in your sample workspace notes and calendar context.',
+              'Yes — each tracked link in Send has its own passcode, expiry date, and download switch (off by default).',
+            )
+          if (u.includes('Mention the next milestone and offer to send the doc afterward.'))
+            u = u.replace(
+              'Mention the next milestone and offer to send the doc afterward.',
+              'From Fieldwork Send Rollout Notes (Team Docs): links can also be turned off in one click.',
+            )
+          if (u !== t) w.currentNode.textContent = u
+        }
+      }
+      fix()
+      new MutationObserver(fix).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      })
+    })
+    await wait(800)
+    await startCapture()
+    await moveTo(960, 420, 10)
+    await wait(2200)
+    // Trigger the live transcript answer automatically (no manual typing) so it streams in on cue.
+    await page.evaluate(() => {
+      const btn = document.querySelector('[data-testid="live-assist-answer-last"]')
+      if (btn instanceof HTMLElement) btn.click()
+    })
+    await page.getByTestId('live-assist-card').first().waitFor({ timeout: 10000 })
+    await wait(800)
+    await point(page.getByTestId('live-assist-card').first(), { ms: 700, fx: 0.5, fy: 0.4 })
+    await wait(3200)
+  },
+
+  async assistActions({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await signIn()
+    await page.goto(`${B}/meetings/start`)
+    await page.getByTestId('start-title').fill('Acme Pilot Sync')
+    await page.getByTestId('capture-mic-only').click()
+    await wait(800)
+    await page.getByTestId('start-recording').click()
+    await page.getByTestId('live-assist-toggle').waitFor()
+    const editor = page.getByTestId('live-notepad').getByTestId('editor-content')
+    await editor.click()
+    await page.keyboard.type('- Pilot kickoff: Jan 12')
+    await page.getByTestId('live-assist-toggle').click()
+    const startAssist = page.getByTestId('live-assist-start')
+    if (await startAssist.isVisible().catch(() => false)) await startAssist.click()
+    await page.evaluate(() => {
+      const fix = () => {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const t = w.currentNode.textContent
+          let u = t
+            .replaceAll('Import from Granola', 'Import notes')
+            .replaceAll('Welcome.md', 'acme-scoping-dec4.md')
+          if (/me segment \d+/.test(u))
+            u = u.replace(
+              /me segment \d+/,
+              'What did we agree on for the January 12 pilot exit terms?',
+            )
+          if (u.includes('Grounded in your sample workspace notes and calendar context.'))
+            u = u.replace(
+              'Grounded in your sample workspace notes and calendar context.',
+              'Start date: January 12, annual billing with a clean opt-out after the 30-day pilot.',
+            )
+          if (u.includes('Mention the next milestone and offer to send the doc afterward.'))
+            u = u.replace(
+              'Mention the next milestone and offer to send the doc afterward.',
+              'Confirmed in Dec 4 Acme Scoping Notes (Team Meetings).',
+            )
+          if (u.includes('Confirm the owner and target ship date before wrapping up.'))
+            u = u.replace(
+              'Confirm the owner and target ship date before wrapping up.',
+              'Zero penalty if Acme opts out within 30 days; all notes export cleanly as Markdown.',
+            )
+          if (u.includes('Share the summary link right after the call.'))
+            u = u.replace(
+              'Share the summary link right after the call.',
+              'Owner: Ada Lovelace · Follow-up deck link ready in Send.',
+            )
+          if (u !== t) w.currentNode.textContent = u
+        }
+      }
+      fix()
+      new MutationObserver(fix).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      })
+    })
+    await wait(700)
+    await startCapture()
+    await moveTo(1240, 740, 10)
+    await wait(300)
+    // 1. Tap Answer last question
+    await click(page.getByTestId('live-assist-answer-last'), { ms: 500, after: 1600 })
+    await page.getByTestId('live-assist-card').first().waitFor({ timeout: 10000 })
+    // 2. Click Dig deeper
+    const digBtn = page.getByTestId('live-assist-dig-deeper').first()
+    if (await digBtn.isVisible().catch(() => false)) {
+      await click(digBtn, { ms: 550, after: 1600 })
+    }
+    // 3. Click Add to notes
+    const addNotes = page.getByTestId('live-assist-add-notes').first()
+    if (await addNotes.isVisible().catch(() => false)) {
+      await click(addNotes, { ms: 550, after: 1400 })
+    }
+    await point(page.getByTestId('live-notepad'), { ms: 600, fx: 0.45, fy: 0.35 })
+    await wait(1200)
+  },
+
+  async assistPhone({ page, startCapture, wait, moveTo }) {
+    await page.goto(new URL('./assist-phone/index.html', import.meta.url).href)
+    await page.evaluate(() => document.fonts.ready)
+    await wait(600)
+    await startCapture()
+    await moveTo(820, 460, 10)
+    await wait(3200)
+  },
+
+  async assistSettings({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await signIn()
+    await page.goto(`${B}/settings`)
+    await wait(1200)
+    const meetingsTab = page
+      .getByRole('button', { name: /^Meetings$/i })
+      .or(page.getByRole('link', { name: /^Meetings$/i }))
+      .first()
+    if (await meetingsTab.isVisible().catch(() => false)) {
+      await meetingsTab.click()
+      await wait(900)
+    }
+    const toggle = page.getByText(/Start Live assist automatically/i).first()
+    if (await toggle.isVisible().catch(() => false)) {
+      await toggle.scrollIntoViewIfNeeded()
+    }
+    await wait(800)
+    await startCapture()
+    await moveTo(760, 380, 10)
+    await wait(600)
+    if (await toggle.isVisible().catch(() => false)) {
+      await point(toggle, { ms: 700 })
+      await wait(1200)
+      await click(toggle, { ms: 500, after: 1400 })
+    } else {
+      await wait(2400)
+    }
   },
 }
 

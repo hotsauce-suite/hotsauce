@@ -1,0 +1,43 @@
+[
+  {
+    "id": "meet-send",
+    "app": "Meet Send",
+    "new": true,
+    "shots": [["sendHome", 1]],
+    "screen": "Open All apps, click Send beside Files and Sign. The Send home page shows Fieldwork's Series A Pitch Deck with visit count, link count, and last viewed time.",
+    "vo": "This is Send, a new app in Hotsauce for sharing PDF decks outside your team and seeing how people actually read them. No separate subscription, and every deck stays right in your own workspace."
+  },
+  {
+    "id": "share-link",
+    "app": "Start from Files or upload",
+    "new": true,
+    "shots": [["sendFromFiles", "start"], ["sendNewLink", "separate"]],
+    "voiceFirst": true,
+    "screen": "Files menu showing Share with tracking on a PDF, then Send's New link dialog creating a tracked link for Acme Partners with email gate, passcode, expiry, and downloads off.",
+    "vo": "Upload a PDF right into Send, or pick any PDF you already keep in Files and choose Share with tracking. For each deck, create a separate link for every person or firm you send it to. Each link has its own rules: ask for an email, add a passcode, set an expiry date, and keep downloads off by default. You can switch any link off in one click."
+  },
+  {
+    "id": "branded-viewer",
+    "app": "The branded viewer",
+    "new": true,
+    "shots": [["sendViewer", 1]],
+    "screen": "The branded public viewer wearing Fieldwork's Brand kit: enter a sample email to unlock, step through slides, zoom, and open the page strip.",
+    "vo": "Here's what the person on the other end sees. Your deck opens in a clean viewer wearing your team's own brand, with no account to create. If the link asks for an email or passcode, they enter it once, then move through the slides with keyboard arrows, zoom, a page strip, or full screen."
+  },
+  {
+    "id": "analytics",
+    "app": "Slide-by-slide analytics",
+    "new": true,
+    "shots": [["sendAnalytics", 1]],
+    "screen": "Deck analytics in Send: total views, unique viewers, average duration, completion, the Time per page chart, and clicking a Visit row to inspect that reader's slide times.",
+    "vo": "Back in Send, you see how the deck landed. Total views, unique readers, average time, and how far through the deck they got. The time-per-page chart shows which slides held their attention, pausing automatically if they switch tabs or step away. Click any visit to see exactly which pages that person spent time on."
+  },
+  {
+    "id": "close",
+    "app": "Send",
+    "new": false,
+    "shots": [],
+    "screen": "End card: hotsauce.work.",
+    "vo": "Send is built into Hotsauce, free and open source, with your decks and link settings stored right in Git. Try it in the live demo, or install Hotsauce at hotsauce dot work."
+  }
+]

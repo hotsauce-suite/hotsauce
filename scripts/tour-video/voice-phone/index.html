@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- Hotsauce Voice phone scene: two-tab mobile bar (Meetings + Dictate), one-tap record,
+     and screen-off lock-screen Pause / Resume / Stop controls. -->
+<html lang="en"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1600px;height:900px;overflow:hidden;font-family:"DM Sans",system-ui,sans-serif}
+body{background:#efe7dd;background-image:radial-gradient(circle at 30% 30%,rgba(169,78,38,.14),transparent 52%),radial-gradient(circle at 75% 75%,rgba(31,77,58,.12),transparent 46%);display:flex;align-items:flex-start;justify-content:center;padding-top:34px}
+.stage{display:flex;align-items:center;gap:64px}
+.phone{width:350px;height:690px;border-radius:46px;background:#141414;padding:12px;box-shadow:0 26px 70px rgba(0,0,0,.32)}
+.scr{width:100%;height:100%;border-radius:38px;overflow:hidden;position:relative;background:#fffbf4;display:flex;flex-direction:column}
+.st{display:flex;justify-content:space-between;padding:14px 24px 8px;color:#16262d;font:600 14px "DM Sans",sans-serif}
+.hdr{padding:10px 22px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ece3d7}
+.hdr b{font:800 20px "Bricolage Grotesque",sans-serif;color:#16262d;letter-spacing:-.02em}
+.pill-badge{font:600 12px "DM Sans",sans-serif;background:#dde5e2;color:#1f4d3a;padding:4px 10px;border-radius:999px}
+.body{padding:18px 20px;flex:1;display:flex;flex-direction:column;gap:14px}
+.rec-btn{background:#a94e26;color:#fff;border-radius:18px;padding:18px 20px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 8px 22px rgba(169,78,38,.28);transition:transform .15s}
+.rec-btn.tap{transform:scale(.97)}
+.rec-btn b{display:block;font:700 17px "Bricolage Grotesque",sans-serif}
+.rec-btn span{font-size:13px;opacity:.9}
+.rec-btn .dot{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center;font-size:18px}
+.card{background:#fff4e2;border:1px solid #e7dac6;border-radius:14px;padding:13px 15px}
+.card b{display:block;font-size:14.5px;color:#16262d}
+.card span{font-size:12.5px;color:#5a666a}
+.tabs{height:68px;background:#fff4e2;border-top:1px solid #e7dac6;display:grid;grid-template-columns:1fr 1fr;padding:8px 16px 12px;gap:10px}
+.tab{border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;font:600 12.5px "DM Sans",sans-serif;color:#5a666a}
+.tab.on{background:#16262d;color:#fff4e2}
+
+/* Lock screen overlay */
+.lock{position:absolute;inset:0;background:linear-gradient(165deg,#17292c,#0e181b 60%,#2c1c17);color:#fff;padding:18px 22px;display:flex;flex-direction:column;opacity:0;transition:opacity .35s;pointer-events:none}
+.lock.on{opacity:1}
+.lock .st{color:#fff;padding:0 4px 10px}
+.lock .time{text-align:center;font:300 66px/1 "DM Sans",sans-serif;margin-top:32px;letter-spacing:-.03em}
+.lock .day{text-align:center;font:500 15px "DM Sans",sans-serif;color:rgba(255,255,255,.78);margin-top:8px}
+.live-card{margin-top:auto;margin-bottom:46px;background:rgba(255,255,255,.12);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.18);border-radius:24px;padding:18px}
+.live-top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.live-dot{width:10px;height:10px;border-radius:50%;background:#ef5a3c;box-shadow:0 0 0 5px rgba(239,90,60,.25)}
+.live-top b{font:700 15px "DM Sans",sans-serif;flex:1}
+.live-top span{font:500 13px "DM Sans",sans-serif;color:rgba(255,255,255,.75)}
+.live-ctls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.live-ctls div{text-align:center;padding:10px;border-radius:12px;font:600 14px "DM Sans",sans-serif;background:rgba(255,255,255,.16)}
+.live-ctls div.stop{background:#c9401c}
+</style></head><body>
+<div class="stage">
+  <div class="phone"><div class="scr">
+    <div class="st"><span>10:18</span><span>5G ▮</span></div>
+    <div class="hdr"><b>Hotsauce Voice</b><span class="pill-badge">Personal</span></div>
+    <div class="body">
+      <div class="rec-btn" id="recBtn" data-testid="tap-rec">
+        <div><b>Start voice note</b><span>One tap · keeps recording locked</span></div>
+        <div class="dot">●</div>
+      </div>
+      <div class="card"><b>Acme Pilot Sync</b><span>Today · Team · 24 min</span></div>
+      <div class="card"><b>Product roadmap check-in</b><span>Yesterday · Team · 31 min</span></div>
+      <div class="card"><b>Quick note after client walk</b><span>Yesterday · Personal · 4 min</span></div>
+    </div>
+    <div class="tabs">
+      <div class="tab on">Meetings</div>
+      <div class="tab">Dictate</div>
+    </div>
+
+    <div class="lock" id="lock">
+      <div class="st"><span>10:21</span><span>5G ▮</span></div>
+      <div class="time">10:21</div>
+      <div class="day">Friday, December 18</div>
+      <div class="live-card">
+        <div class="live-top">
+          <span class="live-dot"></span>
+          <b>Recording in Hotsauce Voice</b>
+          <span>03:14</span>
+        </div>
+        <div class="live-ctls">
+          <div>Pause</div>
+          <div class="stop">Stop</div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+</div>
+<script>
+window.tapRecord = () => document.getElementById('recBtn').classList.add('tap')
+window.lockScreen = () => document.getElementById('lock').classList.add('on')
+</script>
+</body></html>
