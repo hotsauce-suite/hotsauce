@@ -80,6 +80,7 @@ export function dictationHandlers(opts: {
   return [
     // The server's build includes the Mac app.
     http.head('/downloads/Hotsauce.dmg', () => new HttpResponse(null, { status: 200 })),
+    http.head('/downloads/HotsauceVoice.dmg', () => new HttpResponse(null, { status: 200 })),
     // What the newest Mac app is (docs/PLAN-mac-version-and-whats-new.md, M2).
     http.get('/downloads/mac-app.json', () => HttpResponse.json(MOCK_MAC_APP)),
     http.get(

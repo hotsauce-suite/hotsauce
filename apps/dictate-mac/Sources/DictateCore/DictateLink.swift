@@ -9,11 +9,15 @@ public enum DictateLink: String, CaseIterable, Sendable {
     case start, stop, toggle, cancel, pause
 
     /// The schemes the app answers: its own name, and the one older builds registered.
-    public static let schemes: Set<String> = ["hotsauce", Brand.urlScheme]
+    public static func allowedSchemes(for edition: Brand.Edition) -> Set<String> {
+        [edition.altUrlScheme, edition.urlScheme]
+    }
 
-    public static func parse(_ url: URL) -> DictateLink? {
+    public static var schemes: Set<String> { allowedSchemes(for: Brand.edition) }
+
+    public static func parse(_ url: URL, edition: Brand.Edition = Brand.edition) -> DictateLink? {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let scheme = components.scheme?.lowercased(), schemes.contains(scheme)
+              let scheme = components.scheme?.lowercased(), allowedSchemes(for: edition).contains(scheme)
         else { return nil }
         // hotsauce://dictate/start parses "dictate" as the host; hotsauce:///dictate/start has none.
         var parts = ((components.host ?? "") + components.path).split(separator: "/").map { $0.lowercased() }
@@ -22,12 +26,13 @@ public enum DictateLink: String, CaseIterable, Sendable {
         return DictateLink(rawValue: parts[0])
     }
 
-    /// Any other `hotsauce://` link, spelled with the scheme the rest of the app reads.
-    public static func normalized(_ url: URL) -> URL {
+    /// Any other `hotsauce://` (or `hotsauce-voice://`) link, spelled with the scheme the rest of the app reads.
+    public static func normalized(_ url: URL, edition: Brand.Edition = Brand.edition) -> URL {
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              components.scheme?.lowercased() == "hotsauce", Brand.urlScheme != "hotsauce"
+              components.scheme?.lowercased() == edition.altUrlScheme.lowercased(),
+              edition.urlScheme != edition.altUrlScheme
         else { return url }
-        components.scheme = Brand.urlScheme
+        components.scheme = edition.urlScheme
         return components.url ?? url
     }
 }

@@ -9,6 +9,11 @@ import { isVoiceEdition } from '../brand/product'
 /** The Mac app's URL scheme (apps/dictate-mac/Sources/DictateCore/Brand.swift). */
 export const DESKTOP_SCHEME = 'hearth'
 
+/** Edition-aware Mac app URL scheme (`hearth-voice` for Hotsauce Voice, `hearth` for full Hotsauce). */
+export function desktopScheme(): string {
+  return isVoiceEdition() ? 'hearth-voice' : DESKTOP_SCHEME
+}
+
 /** The app's nonce: random, URL-safe, and long enough not to guess. */
 export function isDesktopState(state: string | null): state is string {
   return state !== null && /^[A-Za-z0-9_-]{32,128}$/.test(state)
@@ -17,7 +22,7 @@ export function isDesktopState(state: string | null): state is string {
 /** Where the browser sends the ticket: back to the app, which checks the state. */
 export function desktopCallback(state: string, ticket: string): string {
   const params = new URLSearchParams({ state, ticket })
-  return `${DESKTOP_SCHEME}://auth/callback?${params.toString()}`
+  return `${desktopScheme()}://auth/callback?${params.toString()}`
 }
 
 /** The ticket the Mac app received, handed over once; null outside the app or with none waiting. */

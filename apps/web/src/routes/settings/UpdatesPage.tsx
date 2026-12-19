@@ -4,12 +4,7 @@ import type { Health } from '../../api/types'
 import { primaryButton, secondaryButton } from '../../apps/meetings/components/common'
 import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
-import {
-  MAC_APP_DOWNLOAD,
-  MAC_APP_SETTINGS,
-  useMacAppBuild,
-  YourMacs,
-} from '../../components/MacApp'
+import { MAC_APP_SETTINGS, macAppDownload, useMacAppBuild, YourMacs } from '../../components/MacApp'
 import { SettingsBlock, SettingsCard, SettingsRow } from '../../components/SettingsCard'
 import { macVersionLabel } from '../../lib/macAppVersion'
 import { useSession } from '../../state/session'
@@ -132,7 +127,7 @@ export default function UpdatesPage() {
                   </span>
                 ) : hasBuild ? (
                   <a
-                    href={MAC_APP_DOWNLOAD}
+                    href={macAppDownload()}
                     download
                     data-testid="updates-mac-download"
                     className={primaryButton}

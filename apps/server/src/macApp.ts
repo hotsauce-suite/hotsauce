@@ -65,6 +65,8 @@ export function parseMacAppInfo(text: string): { version: string; build: string 
 /** The names the app is offered under, including old ones in links already shared. */
 export function releaseAsset(name: string): string | null {
   if (name === MAC_APP_INFO) return MAC_APP_INFO
+  const voice = /^HotsauceVoice\.(dmg|zip)$/.exec(name)
+  if (voice) return `HotsauceVoice.${voice[1]}`
   const m = /^(Hotsauce|Hearth|HearthDictate)\.(dmg|zip)$/.exec(name)
   return m ? `Hotsauce.${m[2]}` : null
 }
@@ -82,6 +84,7 @@ export class MacAppDownloads {
   /** A fixed place to fetch from (tests); otherwise the newest release, looked up. */
   readonly #base: string | null
   readonly #api: string
+  readonly #watchAssets: string[]
   #tag: { name: string; at: number } | null = null
   #etag: string | null = null
   readonly #fetch: typeof fetch
@@ -96,6 +99,7 @@ export class MacAppDownloads {
     cacheDir: string
     base?: string
     releasesApi?: string
+    assets?: string[]
     fetchFn?: typeof fetch
     now?: () => number
     maxAgeMs?: number
@@ -104,6 +108,7 @@ export class MacAppDownloads {
     this.#dir = opts.cacheDir
     this.#base = opts.base ?? null
     this.#api = opts.releasesApi ?? MAC_APP_RELEASES_API
+    this.#watchAssets = opts.assets ?? ['Hotsauce.dmg', 'Hotsauce.zip']
     this.#fetch = opts.fetchFn ?? fetch
     this.#now = opts.now ?? Date.now
     this.#maxAgeMs = opts.maxAgeMs ?? 6 * 60 * 60_000
@@ -111,9 +116,10 @@ export class MacAppDownloads {
   }
 
   /**
-   * A local copy of `Hotsauce.dmg`, `.zip` or `mac-app.json`. The small version file is asked for
-   * again after `infoMaxAgeMs` (three minutes on a server), so a new build is offered soon after it is published; the app and its
-   * zip are fetched when missing, older than six hours, or older than a version file that changed.
+   * A local copy of `Hotsauce.dmg`, `HotsauceVoice.dmg`, `.zip` or `mac-app.json`. The small
+   * version file is asked for again after `infoMaxAgeMs` (three minutes on a server), so a new
+   * build is offered soon after it is published; the app and its zip are fetched when missing,
+   * older than six hours, or older than a version file that changed.
    */
   async file(asset: string): Promise<string | null> {
     const local = path.join(this.#dir, asset)
@@ -161,7 +167,7 @@ export class MacAppDownloads {
         if (known !== undefined && known !== info.build) {
           // Only once both are the new build here: a Mac told now would otherwise fetch the old
           // one and give up on this version. The next look tries again.
-          for (const asset of ['Hotsauce.dmg', 'Hotsauce.zip']) {
+          for (const asset of this.#watchAssets) {
             const local = await this.file(asset)
             if (!local || this.#behindInfo(local)) return
           }

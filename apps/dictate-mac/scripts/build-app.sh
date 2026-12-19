@@ -34,47 +34,59 @@ next_build() {
 }
 BUILD_NUMBER="${BUILD_NUMBER:-$(next_build || true)}"
 [[ "${BUILD_NUMBER:-}" =~ ^[0-9]+$ ]] || { echo "Set BUILD_NUMBER to one above the newest mac-app-<build> release (gh wasn't able to look it up)." >&2; exit 1; }
-# The display name and deep-link scheme live in one place, Sources/DictateCore/Brand.swift.
-brand() { sed -n "s/.*static let $1 = \"\\(.*\\)\".*/\\1/p" Sources/DictateCore/Brand.swift; }
-APP_NAME="$(brand name)"
-URL_SCHEME="$(brand urlScheme)"
-[[ -n "$APP_NAME" && -n "$URL_SCHEME" ]] || { echo "Couldn't read the name and URL scheme from Brand.swift" >&2; exit 1; }
+APP_EDITION="${APP_EDITION:-full}"
+if [[ "$APP_EDITION" == "voice" ]]; then
+  APP_NAME="Hotsauce Voice"
+  ARTIFACT_BASE="HotsauceVoice"
+  BUNDLE_ID="dev.hotsauce.voice"
+  URL_SCHEME="hearth-voice"
+  ALT_SCHEME="hotsauce-voice"
+  DICTATE_SCHEME="hearth-voice-dictate"
+else
+  APP_NAME="Hotsauce"
+  ARTIFACT_BASE="Hotsauce"
+  BUNDLE_ID="dev.hotsauce.dictate"
+  URL_SCHEME="hearth"
+  ALT_SCHEME="hotsauce"
+  DICTATE_SCHEME="hearth-dictate"
+fi
 APP="build/${APP_NAME}.app"
-DMG="release/${APP_NAME}.dmg"
-ZIP="release/${APP_NAME}.zip"
+DMG="release/${ARTIFACT_BASE}.dmg"
+ZIP="release/${ARTIFACT_BASE}.zip"
 
-swift build -c release --arch arm64 --arch x86_64
+if [[ "${SKIP_SWIFT_BUILD:-0}" != "1" ]]; then
+  swift build -c release --arch arm64 --arch x86_64
+fi
 BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
 
-rm -rf build
+rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" release
 cp "$BIN/HotsauceDictate" "$APP/Contents/MacOS/${APP_NAME}"
-cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+if [[ "$APP_EDITION" == "voice" ]]; then
+  ICONSET="build/VoiceIcon.iconset"
+  rm -rf "$ICONSET"
+  mkdir -p "$ICONSET"
+  for px in 16 32 128 256 512; do
+    sips -z "$px" "$px" Resources/VoiceIcon-1024.png --out "$ICONSET/icon_${px}x${px}.png" >/dev/null
+    px2=$((px * 2))
+    sips -z "$px2" "$px2" Resources/VoiceIcon-1024.png --out "$ICONSET/icon_${px}x${px}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+  rm -rf "$ICONSET"
+else
+  cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+fi
 cp Resources/ThirdPartyNotices.txt "$APP/Contents/Resources/ThirdPartyNotices.txt"
 
-cat > "$APP/Contents/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleName</key><string>${APP_NAME}</string>
-  <key>CFBundleDisplayName</key><string>${APP_NAME}</string>
-  <key>CFBundleIdentifier</key><string>dev.hotsauce.dictate</string>
-  <key>CFBundleExecutable</key><string>${APP_NAME}</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
-  <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
-  <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
-  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
-  <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Hotsauce contributors</string>
-  <key>NSMicrophoneUsageDescription</key><string>${APP_NAME} listens while you hold the dictation key, and sends that audio to be written up; meetings and clips you record use it too.</string>
-  <key>NSAudioCaptureUsageDescription</key><string>${APP_NAME} records the other side of a call (Zoom, Slack, FaceTime or any app) when you take meeting notes with “Any app on this Mac”.</string>
-  <key>NSLocationUsageDescription</key><string>${APP_NAME} shows the weather where you are on Today. Your position is rounded to about a kilometre and used only to look up the weather.</string>
+if [[ "$APP_EDITION" == "voice" ]]; then
+  MIC_DESC="${APP_NAME} listens while you hold the dictation key, and sends that audio to be written up; meetings you record use it too."
+  CAM_DESC="When you dictate with a webcam whose microphone stays asleep until its camera is on, ${APP_NAME} turns that camera on just for the dictation. Nothing the camera sees is shown, kept or sent."
+  EXTRA_PLIST='  <key>HotsauceEdition</key><string>voice</string>'
+else
+  MIC_DESC="${APP_NAME} listens while you hold the dictation key, and sends that audio to be written up; meetings and clips you record use it too."
+  CAM_DESC="${APP_NAME} uses the camera when you record a clip with your camera on. When you dictate with a webcam whose microphone stays asleep until its camera is on, it turns that camera on just for the dictation. Nothing the camera sees is shown, kept or sent."
+  EXTRA_PLIST="  <key>NSLocationUsageDescription</key><string>${APP_NAME} shows the weather where you are on Today. Your position is rounded to about a kilometre and used only to look up the weather.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>${APP_NAME} shows the weather where you are on Today. Your position is rounded to about a kilometre and used only to look up the weather.</string>
-  <key>NSSpeechRecognitionUsageDescription</key><string>With no connection to your workspace, ${APP_NAME} writes up what you dictate with this Mac’s own speech recognition. The audio stays on this Mac.</string>
-  <key>NSCameraUsageDescription</key><string>${APP_NAME} uses the camera when you record a clip with your camera on. When you dictate with a webcam whose microphone stays asleep until its camera is on, it turns that camera on just for the dictation. Nothing the camera sees is shown, kept or sent.</string>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
@@ -89,12 +101,36 @@ cat > "$APP/Contents/Info.plist" <<PLIST
       <key>LSHandlerRank</key><string>None</string>
       <key>LSItemContentTypes</key><array><string>public.data</string></array>
     </dict>
-  </array>
+  </array>"
+fi
+
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>${APP_NAME}</string>
+  <key>CFBundleDisplayName</key><string>${APP_NAME}</string>
+  <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
+  <key>CFBundleExecutable</key><string>${APP_NAME}</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+  <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Hotsauce contributors</string>
+  <key>NSMicrophoneUsageDescription</key><string>${MIC_DESC}</string>
+  <key>NSAudioCaptureUsageDescription</key><string>${APP_NAME} records the other side of a call (Zoom, Slack, FaceTime or any app) when you take meeting notes with “Any app on this Mac”.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>With no connection to your workspace, ${APP_NAME} writes up what you dictate with this Mac’s own speech recognition. The audio stays on this Mac.</string>
+  <key>NSCameraUsageDescription</key><string>${CAM_DESC}</string>
+${EXTRA_PLIST}
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
-      <key>CFBundleURLName</key><string>dev.hotsauce.dictate</string>
-      <key>CFBundleURLSchemes</key><array><string>hearth-dictate</string><string>${URL_SCHEME}</string><string>hotsauce</string></array>
+      <key>CFBundleURLName</key><string>${BUNDLE_ID}</string>
+      <key>CFBundleURLSchemes</key><array><string>${DICTATE_SCHEME}</string><string>${URL_SCHEME}</string><string>${ALT_SCHEME}</string></array>
     </dict>
   </array>
 </dict>
@@ -144,7 +180,7 @@ notarize() { # <file>: send to Apple, wait for the verdict, staple the ticket on
   xcrun stapler staple "$target"
 }
 
-rm -f release/*.zip release/*.dmg
+rm -f "$ZIP" "$DMG"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
 if (( NOTARIZE )); then
   # Notarize the app itself first and staple it, so a copy opened from the zip or dragged out of
@@ -163,6 +199,7 @@ else
   echo "dmgbuild unavailable (uv missing or offline): building a plain disk image"
   rm -f "$DMG"
   STAGE="build/dmg"
+  rm -rf "$STAGE"
   mkdir -p "$STAGE"
   ditto "$APP" "$STAGE/${APP_NAME}.app"
   ln -s /Applications "$STAGE/Applications"

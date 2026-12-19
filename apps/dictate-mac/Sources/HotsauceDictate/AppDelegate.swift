@@ -89,9 +89,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The Dock icon the member picked last time (docs/PLAN-app-icon.md I6).
         DockIcon.restore()
         suite.showMessage = { [weak self] in self?.controller.showMessage($0) }
-        suite.breaksMessage = { [weak self] in self?.breaks.received($0) }
-        suite.holdBreaks = { [weak self] in self?.breaks.hold($0, $1) }
-        breaks.start()
+        if !Brand.isVoice {
+            suite.breaksMessage = { [weak self] in self?.breaks.received($0) }
+            suite.holdBreaks = { [weak self] in self?.breaks.hold($0, $1) }
+            breaks.start()
+        }
         suite.updateState = { [weak self] in self?.updater.state ?? .none }
         suite.installUpdate = { [weak self] in self?.installUpdate() }
         // A pushed new build (docs/PLAN-mac-update-push.md R3): at most one check every 30 seconds,
@@ -157,13 +159,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 $0.sendReady = sendReady
             }
         }
-        screenshots.onCapturingChange = { [weak self] capturing in self?.monitor.updateArmed { $0.capturing = capturing } }
-        monitor.screenshotShortcut = screenshots.shortcut
-        monitor.screenshotHandler = { [weak self] key in self?.screenshots.handle(key) ?? false }
-        screenshots.showMessage = { [weak self] in self?.controller.showMessage($0) }
-        screenshots.relaunch = { [weak self] in self?.relaunch() }
-        screenshots.sharePage = { [weak self] name, png in await self?.suite.shareScreenshot(name: name, png: png) }
-        screenshots.suiteHost = { [weak self] in self?.suite.server?.host }
+        if !Brand.isVoice {
+            screenshots.onCapturingChange = { [weak self] capturing in self?.monitor.updateArmed { $0.capturing = capturing } }
+            monitor.screenshotShortcut = screenshots.shortcut
+            monitor.screenshotHandler = { [weak self] key in self?.screenshots.handle(key) ?? false }
+            screenshots.showMessage = { [weak self] in self?.controller.showMessage($0) }
+            screenshots.relaunch = { [weak self] in self?.relaunch() }
+            screenshots.sharePage = { [weak self] name, png in await self?.suite.shareScreenshot(name: name, png: png) }
+            screenshots.suiteHost = { [weak self] in self?.suite.server?.host }
+        }
         startMonitor()
 
         onboarding.model.connect = { [weak self] code, done in self?.connect(code: code, fromLink: false, done: done) }
@@ -196,7 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         onboarding.model.openSuite = { [weak self] in
             self?.suite.show()
-            self?.suite.open(path: "/today")
+            self?.suite.open(path: Brand.homePath)
         }
         // Once: a Mac set up before the setup steps counts as signed in (R12).
         if let migrated = SetupFlow.migratedSignIn(alreadyMigrated: settings.setupStepsMigrated,
@@ -261,13 +265,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func finishLaunching() {
         reminders.start()
         serverNotices.start()
-        needsYou.start()
+        if !Brand.isVoice { needsYou.start() }
         if #available(macOS 14.2, *) {
             let detector = CallDetector(suite: suite, reminders: reminders, offer: callOffer) { [weak self] in self?.settings.offerCallNotes ?? false }
             detector.start()
             callDetector = detector
         }
-        retireOldCopy()
+        if !Brand.isVoice { retireOldCopy() }
         refreshLoginItemIfMoved()
     }
 
@@ -389,16 +393,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case .keepMicReady:
                     WarmMic.set(false)
                 case let .needsYouCount(on):
-                    self.settings.needsYouCount = on
-                    self.needsYou.apply()
+                    if !Brand.isVoice {
+                        self.settings.needsYouCount = on
+                        self.needsYou.apply()
+                    }
                 case let .liveText(choice):
                     self.settings.liveText = choice
                 case let .writeOutHotkey(key):
                     self.settings.writeOutHotkey = (key == self.settings.hotkey) ? nil : key
                     self.monitor.writeOutHotkey = self.settings.writeOutHotkey
                 case .screenshotShortcut, .screenshotCopy, .screenshotSave, .screenshotPreview:
-                    self.screenshots.apply(change)
-                    self.monitor.screenshotShortcut = self.screenshots.shortcut
+                    if !Brand.isVoice {
+                        self.screenshots.apply(change)
+                        self.monitor.screenshotShortcut = self.screenshots.shortcut
+                    }
                 }
                 answer()
             case let .action(action):
@@ -411,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case .allowLocation:
                     // Answer now: the position can take minutes (an unanswered prompt). The page
                     // reads again when the window comes back to the front after macOS's prompt.
-                    self.setupLocation.request { _ in }
+                    if !Brand.isVoice { self.setupLocation.request { _ in } }
                     answer()
                 case .allowNotifications, .openNotificationSettings:
                     Permissions.notificationsState { state in
@@ -432,9 +440,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     model.disconnect()
                     answer()
                 case .resetScreenshotShortcut, .chooseScreenshotFolder, .showScreenshotFolder:
-                    self.screenshots.perform(action) {
-                        self.monitor.screenshotShortcut = self.screenshots.shortcut
+                    if Brand.isVoice {
                         answer()
+                    } else {
+                        self.screenshots.perform(action) {
+                            self.monitor.screenshotShortcut = self.screenshots.shortcut
+                            answer()
+                        }
                     }
                 }
             }
@@ -460,15 +472,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 microphones: AudioInputs.all(),
                 microphone: Permissions.microphoneGranted,
                 accessibility: Permissions.accessibilityGranted,
-                location: Permissions.locationAllowed,
+                location: Brand.isVoice ? true : Permissions.locationAllowed,
                 notifications: notifications,
                 connected: ConnectionStore.connection() != nil,
                 account: ConnectionStore.connection()?.account
             )
-            snapshot.screenshots = self.screenshots.settingsSnapshot
+            snapshot.screenshots = Brand.isVoice ? nil : self.screenshots.settingsSnapshot
             snapshot.quietAudio = self.settings.quietAudio
             snapshot.mouseButton = MouseButton.saved()
-            snapshot.needsYouCount = self.settings.needsYouCount
+            snapshot.needsYouCount = Brand.isVoice ? false : self.settings.needsYouCount
             snapshot.liveText = self.settings.liveText
             snapshot.writeOutHotkey = self.settings.writeOutHotkey
             done(snapshot)
@@ -641,6 +653,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Personal files through the signed-in page, and PDFs open in PDF tools. Waits a moment at
     /// launch, so the window and its messages are set up first.
     func application(_ application: NSApplication, open urls: [URL]) {
+        guard !Brand.isVoice else { return }
         let files = urls.filter(\.isFileURL)
         guard !files.isEmpty else { return }
         // Reading big files takes a moment: off the main thread, then back to show them.
@@ -664,9 +677,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
         for entry in quickActionItems() { menu.addItem(entry) }
-        if let recipes = recipesItem() { menu.addItem(recipes) }
+        if !Brand.isVoice, let recipes = recipesItem() { menu.addItem(recipes) }
         // In season only, like the web's Today banner (docs/PLAN-year-in-review.md R12).
-        if YearInReview.seasonYear(Date()) != nil {
+        if !Brand.isVoice, YearInReview.seasonYear(Date()) != nil {
             menu.addItem(.separator())
             menu.addItem(item(YearInReview.title, #selector(openYearInReview)))
         }
@@ -674,7 +687,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func quickActionItems() -> [NSMenuItem] {
-        QuickActions.all.enumerated().map { index, action in
+        QuickActions.active().enumerated().map { index, action in
             let entry = item(action.title, #selector(runQuickAction(_:)))
             entry.tag = index
             return entry
@@ -705,8 +718,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func runQuickAction(_ sender: NSMenuItem) {
-        guard QuickActions.all.indices.contains(sender.tag) else { return }
-        var path = QuickActions.all[sender.tag].path
+        let actions = QuickActions.active()
+        guard actions.indices.contains(sender.tag) else { return }
+        var path = actions[sender.tag].path
         if path.hasPrefix("/links/save") {
             path = QuickActions.saveLinkPath(clipboard: NSPasteboard.general.string(forType: .string))
         }
@@ -740,7 +754,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         checkHealth()
     }
 
-    static let statusItemName = "HearthDictate"
+    static var statusItemName: String { Brand.supportFolderName }
 
     /// The menu bar icon. A fixed autosave name keeps its place across launches; the first time,
     /// it is placed near the right edge, beside Control Center, rather than at the left end of the
@@ -766,7 +780,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !monitor.isRunning, Permissions.accessibilityGranted { monitor.start() }
         if statusItem.isVisible != settings.showInMenuBar { statusItem.isVisible = settings.showInMenuBar }
         updateIcon()
-        // What the app can see, for diagnosis with `defaults read dev.hotsauce.dictate`.
+        // What the app can see, for diagnosis with `defaults read <bundleId>`.
         let defaults = UserDefaults.standard
         defaults.set(Permissions.accessibilityGranted, forKey: "status.accessibility")
         defaults.set(Permissions.microphoneGranted, forKey: "status.microphone")
@@ -784,9 +798,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // must not open instead); else by bundle id, as the disk image's copy may be gone by then.
         // Waits for this process to be gone (saving can take a moment), then opens.
         let pid = "\(ProcessInfo.processInfo.processIdentifier)"
+        let bundleId = Bundle.main.bundleIdentifier ?? Brand.bundleId
         task.arguments = isInstalled
             ? ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$0\"", Bundle.main.bundlePath, pid]
-            : ["-c", "while /bin/kill -0 \"$0\" 2>/dev/null; do sleep 0.2; done; /usr/bin/open -b dev.hotsauce.dictate", pid]
+            : ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; /usr/bin/open -b \"$0\"", bundleId, pid]
         do {
             try task.run()
         } catch {
@@ -829,6 +844,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The Needs you count beside the bottle (docs/PLAN-needs-you.md R8); just the bottle at zero.
     private func updateCount() {
+        guard !Brand.isVoice else { return }
         guard let button = statusItem?.button else { return }
         let count = needsYou.shownCount
         let title = count > 0 ? (NeedsYou.badge(count) ?? "") : ""
@@ -862,7 +878,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item(entry.title, #selector(updateFromMenu), enabled: entry.enabled))
         }
         menu.addItem(.separator())
-        if let reply = needsYou.reply {
+        if !Brand.isVoice, let reply = needsYou.reply {
             menu.addItem(disabled(NeedsYou.heading(reply.count)))
             for entry in reply.items.prefix(NeedsYou.menuLimit) {
                 let line = item(NeedsYou.menuTitle(entry), #selector(openNeedsYou(_:)))
@@ -891,14 +907,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(item("Paste last dictation", #selector(pasteLast), enabled: !history.isEmpty))
-        menu.addItem(screenshotMenuItem(title: "Take screenshot"))
+        if !Brand.isVoice {
+            menu.addItem(screenshotMenuItem(title: "Take screenshot"))
+        }
         if controller.failed != nil {
             menu.addItem(item("Retry last dictation", #selector(retryLast)))
         }
-        let music = musicMenu.statusItems()
-        if !music.isEmpty {
-            menu.addItem(.separator())
-            for item in music { menu.addItem(item) }
+        if !Brand.isVoice {
+            let music = musicMenu.statusItems()
+            if !music.isEmpty {
+                menu.addItem(.separator())
+                for item in music { menu.addItem(item) }
+            }
         }
 
         let modeMenu = NSMenu()
@@ -935,7 +955,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         for entry in quickActionItems() { menu.addItem(entry) }
-        if let recipes = recipesItem() { menu.addItem(recipes) }
+        if !Brand.isVoice, let recipes = recipesItem() { menu.addItem(recipes) }
         menu.addItem(.separator())
         menu.addItem(item("Open \(Brand.name)", #selector(showSuite)))
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))

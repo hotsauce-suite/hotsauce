@@ -39,7 +39,7 @@ final class Updater {
     private static var stagingRoot: URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        return caches.appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "dev.hotsauce.dictate")/Update", isDirectory: true)
+        return caches.appendingPathComponent("\(Bundle.main.bundleIdentifier ?? Brand.bundleId)/Update", isDirectory: true)
     }
 
     private static func remember(_ failure: AppUpdate.Failure, for version: String) {

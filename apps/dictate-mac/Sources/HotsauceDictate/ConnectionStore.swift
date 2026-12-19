@@ -62,6 +62,7 @@ enum ConnectionStore {
     /// Moves a connection saved by an earlier version into the file, without ever showing the
     /// Keychain's password prompt: if macOS would ask, the member connects again instead.
     private static func migrateFromKeychain() -> Connection? {
+        guard !Brand.isVoice else { return nil }
         var query = legacyQuery
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -76,6 +77,7 @@ enum ConnectionStore {
     }
 
     private static func deleteLegacyKeychainItem() {
+        guard !Brand.isVoice else { return }
         _ = withoutKeychainPrompts { SecItemDelete(legacyQuery as CFDictionary) }
     }
 

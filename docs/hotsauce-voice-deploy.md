@@ -40,6 +40,6 @@ Optional extras:
 
 ## 4. Optional Phase 2 companions
 
-- **Mac app:** Point the Hotsauce Mac app at `https://voice.yourdomain.com` for 1-second bot-free call detection and global `Fn` dictation (including offline Cohere Transcribe 2 Nano).
+- **Standalone Mac app (`Hotsauce Voice.app`):** Open **Settings → Hotsauce Voice Apps** on your deployed server (`https://voice.yourdomain.com/settings/apps`) and click **Download for Mac** (`HotsauceVoice.dmg`). It installs cleanly side-by-side with full `Hotsauce.app` (separate bundle ID `dev.hotsauce.voice`, mic-badged Dock icon, isolated storage and `hearth-voice://` deep links) with 1-second bot-free call detection, global dictation hotkey, and offline Cohere Transcribe 2 Nano.
 - **iPhone Dictate keyboard:** Connect the TestFlight iOS app to `https://voice.yourdomain.com` for system-wide voice typing inside any iPhone app.
 - **Claude / ChatGPT (MCP):** Open **Settings → Connections** in Hotsauce Voice to connect Claude or ChatGPT to your meeting notes and transcripts (Meetings-only MCP tools).
