@@ -5,6 +5,8 @@ Built Dec 18 2026. Mac logic tested in DictateCore (`InputPolicyTests`, `StereoC
 in `dictationMic.test.ts`. Before numbers from Morgan's Mac (AirPods Pro 2, USB-C, macOS 27.2):
 0.4–0.5 s to first sound through the AirPods mic (once 1.4 s to usable sound), about 0.07 s through
 the built-in mic. After numbers: measured on his Mac once released (todo.md).
+Independent review (Dec 18) found 14 issues in the first native cut; all but the adopted-session
+note (13) are fixed and covered by R12–R14.
 
 ## Problem
 With AirPods (or any Bluetooth headset) as the Mac's default mic, every dictation opened the
