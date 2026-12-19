@@ -1,6 +1,31 @@
 {
   "releases": [
     {
+      "version": "0.138.1",
+      "date": "2026-12-19",
+      "notes": [
+        {
+          "text": "Quick Dictate releases the microphone on cancellation, protects opening words and keeps history changes from different devices."
+        },
+        {
+          "text": "Voice limits AI access to meeting content, supports private email lists and uploads large recordings in chunks."
+        },
+        {
+          "text": "Meetings protects the chosen space, continued recordings and playback when a save is interrupted. Live assistance tracks the current recording."
+        },
+        {
+          "text": "Phones check that the server received the recording before completing a save and ask for recording permission separately."
+        },
+        {
+          "text": "Send keeps sharing settings, PDF previews and viewing time accurate. Spreadsheet and presentation exports preserve more formatting."
+        },
+        {
+          "text": "Dictate handles shortcut changes, microphone selection, interruptions, selected text and retries more reliably.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.138.0",
       "date": "2026-12-19",
       "notes": [
