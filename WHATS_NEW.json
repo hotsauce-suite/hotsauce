@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.138.0",
+      "date": "2026-12-19",
+      "notes": [
+        {
+          "text": "Import files directly from Google Drive (My Drive, Recent, Shared with me, Shared drives, and search) in Files, Sign, Send, Docs, Tables, Links, Meetings, and file attachments, using your existing Google sign-in."
+        },
+        {
+          "text": "Sign now has a **New envelope** modal where you can upload a PDF, import from Google Drive (Google Docs and Slides export automatically as PDF), or pick an existing PDF from Files."
+        },
+        {
+          "text": "Approving Google Drive read-only access hands off cleanly to your browser and returns you to Hotsauce.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.137.0",
       "date": "2026-12-19",
       "notes": [
