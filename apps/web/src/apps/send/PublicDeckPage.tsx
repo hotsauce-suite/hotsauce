@@ -6,11 +6,9 @@ import { org, product } from '../../brand/product'
 import { BrandMark } from '../../components/BrandMark'
 import { Icon } from '../../components/Icon'
 import { primaryButton, secondaryButton } from '../meetings/components/common'
+import { trackRenderedPage } from './pageTracking'
 
 type PdfDoc = import('pdfjs-dist').PDFDocumentProxy
-
-const FLUSH_INTERVAL_MS = 5_000
-const IDLE_CUTOFF_MS = 60_000
 
 async function openPdf(data: ArrayBuffer): Promise<PdfDoc> {
   const pdfjs = await import('pdfjs-dist')
@@ -79,7 +77,7 @@ export default function PublicDeckPage() {
   }, [token])
 
   if (load.status === 'ready' && load.view.status === 'ready') {
-    return <DeckReader token={token} view={load.view} />
+    return <DeckReader key={token} token={token} view={load.view} />
   }
 
   return (
@@ -268,107 +266,19 @@ function DeckReader({ token, view }: { token: string; view: PublicDeckView }) {
     }
   }, [token])
 
-  // Single source of truth for active viewing time per page: pauses when tab is hidden or idle
-  // (>60s), flushes every 5s, flushes the exact remaining active ms on page change, and uses
-  // sendBeacon on tab hide/close so nothing is double-counted or dropped.
-  const pageRef = useRef(page)
-  pageRef.current = page
-  const trackerRef = useRef<{
-    switchPage: (nextPage: number) => void
-  } | null>(null)
-
+  const [renderedPage, setRenderedPage] = useState<number | null>(null)
   useEffect(() => {
-    if (!pdfDoc) return
-    let activeStart: number | null = document.hidden ? null : Date.now()
-    let lastInteraction = Date.now()
-    let accumulatedMs = 0
-    let trackedPage = pageRef.current
-
-    // Record entering the initial page immediately so single-slide visits register.
-    void sendViewApi.track(token, trackedPage, 0)
-
-    const harvest = () => {
-      if (activeStart === null) return
-      const now = Date.now()
-      const cappedEnd = Math.min(now, lastInteraction + IDLE_CUTOFF_MS)
-      if (cappedEnd > activeStart) {
-        accumulatedMs += cappedEnd - activeStart
-      }
-      activeStart = document.hidden ? null : now
-    }
-
-    const flush = (useBeacon: boolean) => {
-      harvest()
-      if (accumulatedMs <= 0) return
-      const delta = accumulatedMs
-      accumulatedMs = 0
-      if (useBeacon) sendViewApi.trackBeacon(token, trackedPage, delta)
-      else void sendViewApi.track(token, trackedPage, delta)
-    }
-
-    trackerRef.current = {
-      switchPage(nextPage: number) {
-        if (nextPage === trackedPage) return
-        flush(false)
-        trackedPage = nextPage
-        lastInteraction = Date.now()
-        activeStart = document.hidden ? null : Date.now()
-        void sendViewApi.track(token, trackedPage, 0)
-      },
-    }
-
-    const onInteract = () => {
-      const now = Date.now()
-      if (!document.hidden && activeStart === null) activeStart = now
-      else if (activeStart !== null && now - lastInteraction > IDLE_CUTOFF_MS) {
-        harvest()
-        activeStart = now
-      }
-      lastInteraction = now
-    }
-
-    const onVisibility = () => {
-      if (document.hidden) {
-        flush(true)
-        activeStart = null
-      } else {
-        const now = Date.now()
-        lastInteraction = now
-        activeStart = now
-      }
-    }
-
-    const onPageHide = () => flush(true)
-
-    const timer = window.setInterval(() => flush(false), FLUSH_INTERVAL_MS)
-
-    window.addEventListener('pointerdown', onInteract, { passive: true })
-    window.addEventListener('keydown', onInteract, { passive: true })
-    window.addEventListener('wheel', onInteract, { passive: true })
-    document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('pagehide', onPageHide)
-
-    return () => {
-      trackerRef.current = null
-      window.clearInterval(timer)
-      window.removeEventListener('pointerdown', onInteract)
-      window.removeEventListener('keydown', onInteract)
-      window.removeEventListener('wheel', onInteract)
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('pagehide', onPageHide)
-      flush(true)
-    }
-  }, [pdfDoc, token])
-
-  useEffect(() => {
-    trackerRef.current?.switchPage(page)
-  }, [page])
+    if (renderedPage === page) return trackRenderedPage(token, page)
+  }, [renderedPage, page, token])
 
   const go = useCallback(
     (next: number) => {
-      setPage(Math.max(1, Math.min(totalPages, next)))
+      const target = Math.max(1, Math.min(totalPages, next))
+      if (target === page) return
+      setRenderedPage(null)
+      setPage(target)
     },
-    [totalPages],
+    [page, totalPages],
   )
 
   const toggleFullscreen = useCallback(() => {
@@ -449,7 +359,12 @@ function DeckReader({ token, view }: { token: string; view: PublicDeckView }) {
       const ctx = canvas.getContext('2d')
       if (!ctx) return
       renderTask = pdfPage.render({ canvas, canvasContext: ctx, viewport })
-      renderTask.promise.catch(() => {})
+      void renderTask.promise.then(
+        () => {
+          if (live) setRenderedPage(page)
+        },
+        () => {},
+      )
     })
     return () => {
       live = false

@@ -49,7 +49,10 @@ export function readXlsx(bytes: Uint8Array): string[][] {
     const text = xml(name)
     return text !== null && text.length <= MAX_SMALL_PART ? text : null
   }
-  const sheetPath = firstSheetPath(small('xl/workbook.xml'), small('xl/_rels/workbook.xml.rels'))
+  const workbook = small('xl/workbook.xml')
+  const properties = nextElement(workbook ?? '', 'workbookPr', 0)
+  const date1904 = /^(1|true)$/i.test(attr(properties?.attrs ?? '', 'date1904') ?? '')
+  const sheetPath = firstSheetPath(workbook, small('xl/_rels/workbook.xml.rels'))
   const sheet = xml(sheetPath) ?? xml('xl/worksheets/sheet1.xml')
   if (!sheet) throw new XlsxError('That workbook has no sheet that can be read')
   const shared = sharedStrings(xml('xl/sharedStrings.xml'))
@@ -92,7 +95,7 @@ export function readXlsx(bytes: Uint8Array): string[][] {
       else if (type === 'str' || type === 'e') input = decodeXml(v ?? '')
       else if (v !== undefined) {
         const n = Number(v)
-        input = dateStyles.has(style) && Number.isFinite(n) ? serialToDate(n) : v
+        input = dateStyles.has(style) ? (serialToDate(n, date1904) ?? v) : v
       }
     }
     while (grid.length <= at.row) grid.push([])
@@ -193,7 +196,7 @@ function* elements(xml: string, name: string): Generator<XmlElement> {
   }
 }
 
-/** Indexes into `cellXfs` whose number format is a date (built-in 14–22, 45–47, or a d/m/y code). */
+/** Match crates/office/src/sheet.rs. Keep time-only formats as numeric fractions of a day. */
 function dateStyleIndexes(xml: string | null): Set<number> {
   const out = new Set<number>()
   if (!xml) return out
@@ -208,18 +211,27 @@ function dateStyleIndexes(xml: string | null): Set<number> {
   let i = 0
   for (const m of xfs.matchAll(/<xf\b([^>]*)\/?>/g)) {
     const id = Number(attr(m[1] ?? '', 'numFmtId') ?? 0)
-    const code = custom.get(id)?.replace(/"[^"]*"|\[[^\]]*\]/g, '')
-    if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47) || (code && /[dy]/i.test(code))) out.add(i)
+    const code = custom.get(id)?.replace(/\\.|"[^"]*"|\[[^\]]*\]/g, '').split(';')[0] ?? ''
+    if ((id >= 14 && id <= 17) || id === 22 || (/[dy]/i.test(code) && !/[0#%]/.test(code))) {
+      out.add(i)
+    }
     i++
   }
   return out
 }
 
-function serialToDate(serial: number): string {
-  const d = new Date(EXCEL_EPOCH + Math.round(serial * DAY_MS))
-  const date = d.toISOString().slice(0, 10)
-  const time = d.toISOString().slice(11, 16)
-  return Number.isInteger(serial) || time === '00:00' ? date : `${date} ${time}`
+function serialToDate(serial: number, date1904: boolean): string | null {
+  if (!(serial >= 1 && serial < 2_958_466)) return null
+  // The 1900 calendar includes a fictitious leap day at serial 60.
+  const ms = Math.round(serial * DAY_MS)
+  const correction = ms < 60 * DAY_MS ? DAY_MS : 0
+  const epoch = date1904 ? Date.UTC(1904, 0, 1) : EXCEL_EPOCH + correction
+  const d = new Date(epoch + ms)
+  if (d.getUTCFullYear() > 9999) return null
+  const iso = d.toISOString()
+  if (ms % DAY_MS === 0) return iso.slice(0, 10)
+  const end = ms % 60_000 === 0 ? 16 : ms % 1000 === 0 ? 19 : 23
+  return `${iso.slice(0, 10)} ${iso.slice(11, end)}`
 }
 
 // ── writing ─────────────────────────────────────────────────────────────
@@ -251,9 +263,11 @@ export function writeXlsx(
         out.push(`<c r="${ref}"><v>${Number(input.trim())}</v></c>`)
       } else if (
         DATE.test(input.trim()) &&
+        input.trim() >= '1900-01-01' &&
         !Number.isNaN(Date.parse(`${input.trim()}T00:00:00Z`))
       ) {
-        const serial = (Date.parse(`${input.trim()}T00:00:00Z`) - EXCEL_EPOCH) / DAY_MS
+        const days = (Date.parse(`${input.trim()}T00:00:00Z`) - EXCEL_EPOCH) / DAY_MS
+        const serial = days <= 60 ? days - 1 : days
         out.push(`<c r="${ref}" s="1"><v>${serial}</v></c>`)
       } else {
         out.push(

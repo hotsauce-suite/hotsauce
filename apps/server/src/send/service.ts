@@ -8,6 +8,7 @@ import {
   type DeckLink,
   type DeckVersion,
   deckPath,
+  filePointerPath,
   isDeckId,
   isDeckLinkExpired,
   latestDeckVersion,
@@ -26,7 +27,7 @@ import { readPdfPages } from '@hotsauce/sign'
 import { ulid } from 'ulid'
 import { stringify as toYaml } from 'yaml'
 import { isMemberEmail, type Principal } from '../auth/index.js'
-import { hashSecret, randomToken, verifySecret } from '../crypto/index.js'
+import { hash, hashSecret, randomToken, verifySecret } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Files } from '../files/index.js'
 import {
@@ -120,7 +121,7 @@ export interface LinkUpdateInput {
 
 export interface SendDeps {
   git: Pick<GitStore, 'readFile' | 'commit'>
-  index: Pick<Index, 'listFiles' | 'listSpaces'>
+  index: Pick<Index, 'getFile' | 'listFiles' | 'listSpaces'>
   spaces: Pick<SpaceService, 'canAccess' | 'visibleSpaces'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
   files: Pick<Files, 'get' | 'bytes' | 'storeFormFile'>
@@ -517,12 +518,29 @@ export class Send {
     return this.#toDetail(space, next, saved.blobOid)
   }
 
+  // A Files move relocates the pointer, while the file ID and stored bytes stay the same.
+  // Only follow the exact PDF that the sender authorized, and never bypass a deleted pointer.
+  async #sourceBytes(version: DeckVersion): Promise<Uint8Array | null> {
+    const { file, space, sha256, size } = version
+    const original = await this.#deps.files.bytes(space, file, MAX_SEND_PDF_BYTES)
+    if (original) return original
+    const path = filePointerPath(file)
+    for (const { name } of this.#deps.index.listSpaces()) {
+      if (name === space) continue
+      const row = this.#deps.index.getFile(name, path)
+      if (row?.kind !== 'file' || row.frontmatter?.sha256 !== sha256) continue
+      const bytes = await this.#deps.files.bytes(name, file, MAX_SEND_PDF_BYTES)
+      if (bytes?.length === size && hash(bytes) === sha256) return bytes
+    }
+    return null
+  }
+
   /** Streams the latest version's PDF bytes for an authenticated member previewing the deck. */
   async source(principal: Principal, space: string, id: string): Promise<Uint8Array> {
     this.#assertAccess(principal, space)
     const { fm } = await this.#read(space, id)
     const latest = latestDeckVersion(fm)
-    const bytes = await this.#deps.files.bytes(latest.space, latest.file, MAX_SEND_PDF_BYTES)
+    const bytes = await this.#sourceBytes(latest)
     if (!bytes) throw new HotsauceError('not_found', 'The source PDF is missing from storage')
     return bytes
   }
@@ -634,7 +652,7 @@ export class Send {
       throw new HotsauceError('forbidden', 'Downloading is turned off for this link')
     }
     const latest = latestDeckVersion(found.fm)
-    const bytes = await this.#deps.files.bytes(latest.space, latest.file, MAX_SEND_PDF_BYTES)
+    const bytes = await this.#sourceBytes(latest)
     if (!bytes) {
       throw new HotsauceError('not_found', 'This document is no longer available')
     }

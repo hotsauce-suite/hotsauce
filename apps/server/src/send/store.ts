@@ -372,13 +372,38 @@ export class SendStore {
   }
 
   analytics(deckSpace: string, deckId: string, totalPages: number): DeckAnalytics {
+    // The visit table is capped, but the metrics and chart cover the whole deck history.
+    const totals = this.#db
+      .prepare(
+        `SELECT COUNT(*) AS totalVisits,
+                COUNT(DISTINCT COALESCE('email:' || lower(viewer_email), 'anon:' || id))
+                  AS uniqueViewers,
+                COALESCE(SUM(downloaded), 0) AS downloads,
+                COALESCE(ROUND(AVG(total_ms)), 0) AS avgDurationMs,
+                COALESCE(ROUND(AVG(ROUND(MIN(100.0, 100.0 *
+                  (SELECT COUNT(*) FROM send_page_views WHERE visit_id = v.id)
+                  / MAX(1, v.total_pages))))), 0) AS avgCompletion
+         FROM send_visits v WHERE deck_space = ? AND deck_id = ?`,
+      )
+      .get(deckSpace, deckId) as Omit<DeckAnalytics, 'visits' | 'pages'>
+
+    const chart = this.#db
+      .prepare(
+        `SELECT pv.page, COUNT(*) AS views, SUM(pv.duration_ms) AS totalMs
+         FROM send_visits v JOIN send_page_views pv ON pv.visit_id = v.id
+         WHERE v.deck_space = ? AND v.deck_id = ?
+         GROUP BY pv.page`,
+      )
+      .all(deckSpace, deckId) as Omit<PageAggregate, 'avgMs'>[]
+    const pageBuckets = new Map(chart.map((row) => [row.page, row]))
+
     const visitRows = this.#db
       .prepare(
         `SELECT id, deck_space, deck_id, link_id, link_name, version, viewer_email,
                 total_pages, started_at, last_seen_at, total_ms, downloaded
          FROM send_visits
          WHERE deck_space = ? AND deck_id = ?
-         ORDER BY started_at DESC
+         ORDER BY started_at DESC, id DESC
          LIMIT ?`,
       )
       .all(deckSpace, deckId, MAX_VISITS_RETURNED) as VisitRow[]
@@ -387,13 +412,11 @@ export class SendStore {
     if (visitRows.length > 0) {
       const pageRows = this.#db
         .prepare(
-          `SELECT pv.visit_id, pv.page, pv.duration_ms
-           FROM send_page_views pv
-           INNER JOIN send_visits v ON v.id = pv.visit_id
-           WHERE v.deck_space = ? AND v.deck_id = ?
-           ORDER BY pv.page ASC`,
+          `SELECT visit_id, page, duration_ms FROM send_page_views
+           WHERE visit_id IN (SELECT value FROM json_each(?))
+           ORDER BY page ASC`,
         )
-        .all(deckSpace, deckId) as PageViewRow[]
+        .all(JSON.stringify(visitRows.map((v) => v.id))) as PageViewRow[]
       for (const row of pageRows) {
         const list = pagesByVisit.get(row.visit_id) ?? []
         list.push({ page: row.page, durationMs: row.duration_ms })
@@ -401,30 +424,11 @@ export class SendStore {
       }
     }
 
-    const pageBuckets = new Map<number, { views: number; totalMs: number }>()
-    for (let p = 1; p <= totalPages; p++) pageBuckets.set(p, { views: 0, totalMs: 0 })
-
-    const viewerKeys = new Set<string>()
-    let sumDurationMs = 0
-    let sumCompletion = 0
-    let downloads = 0
-
     const visits: VisitSummary[] = visitRows.map((v) => {
       const pages = pagesByVisit.get(v.id) ?? []
       const denom = Math.max(1, v.total_pages)
       const pagesViewed = Math.min(denom, pages.length)
       const completion = Math.round((pagesViewed / denom) * 100)
-      viewerKeys.add(v.viewer_email ? `email:${v.viewer_email.toLowerCase()}` : `anon:${v.id}`)
-      sumDurationMs += v.total_ms
-      sumCompletion += completion
-      if (v.downloaded === 1) downloads++
-      for (const p of pages) {
-        const bucket = pageBuckets.get(p.page)
-        if (bucket) {
-          bucket.views += 1
-          bucket.totalMs += p.durationMs
-        }
-      }
       return {
         id: v.id,
         linkId: v.link_id,
@@ -453,15 +457,6 @@ export class SendStore {
       })
     }
 
-    const totalVisits = visits.length
-    return {
-      totalVisits,
-      uniqueViewers: viewerKeys.size,
-      avgDurationMs: totalVisits > 0 ? Math.round(sumDurationMs / totalVisits) : 0,
-      avgCompletion: totalVisits > 0 ? Math.round(sumCompletion / totalVisits) : 0,
-      downloads,
-      pages,
-      visits,
-    }
+    return { ...totals, pages, visits }
   }
 }

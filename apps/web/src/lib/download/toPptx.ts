@@ -93,6 +93,7 @@ interface BodyContext {
   list: PptxPara['list']
   level: number
   prefix?: string
+  ordinal?: number
 }
 
 // The writer uses fixed 18pt body text with 8pt paragraph spacing and at least
@@ -184,9 +185,12 @@ export function buildPptxRequest(
     let slideTitle: PptxRun[] = []
     let subtitle: PptxRun[] = []
     const blocks: PptxBlock[] = []
+    const ordinals = new Map<PptxPara, number>()
     const addParagraph = (runs: PptxRun[], context?: BodyContext) => {
       const type = context?.quoted ? 'quote' : 'text'
       const para: PptxPara = { level: context?.level ?? 0, list: context?.list ?? 'none', runs }
+      if (context?.ordinal !== undefined) ordinals.set(para, context.ordinal)
+      else if (para.list === 'number') para.list = 'none'
       const previous = blocks.at(-1)
       if (previous?.type === type) previous.paragraphs.push(para)
       else blocks.push({ type, paragraphs: [para] })
@@ -242,13 +246,14 @@ export function buildPptxRequest(
         }
         case 'list': {
           const level = context && context.list !== 'none' ? Math.min(context.level + 1, 5) : 0
-          for (const item of block.items) {
+          for (const [index, item] of block.items.entries()) {
             const checkbox = item.checked === true ? '☑ ' : item.checked === false ? '☐ ' : ''
             for (const [i, child] of item.blocks.entries()) {
               addBlock(child, {
                 quoted: context?.quoted ?? false,
                 level,
                 list: block.ordered ? 'number' : 'bullet',
+                ...(block.ordered && i === 0 ? { ordinal: block.start + index } : {}),
                 prefix: i === 0 ? checkbox : '',
               })
             }
@@ -297,7 +302,26 @@ export function buildPptxRequest(
       .map((l) => l.trim())
       .filter(Boolean)
 
-    return paginate({ title: slideTitle, subtitle, blocks, notes })
+    const pages = paginate({ title: slideTitle, subtitle, blocks, notes })
+    // The Office writer starts native numbering at one in each text shape. Where that
+    // would restart a list, carry the source ordinal as an editable run instead.
+    for (const page of pages) {
+      for (const block of page.blocks) {
+        if (block.type !== 'text' && block.type !== 'quote') continue
+        const next = new Map<number, number>()
+        for (const para of block.paragraphs) {
+          const ordinal = ordinals.get(para)
+          if (ordinal === undefined) continue
+          if (block.type === 'text' && ordinal === (next.get(para.level) ?? 1)) {
+            next.set(para.level, ordinal + 1)
+          } else {
+            para.list = 'none'
+            para.runs.unshift({ text: `${ordinal}. ` })
+          }
+        }
+      }
+    }
+    return pages
   })
 
   return {
