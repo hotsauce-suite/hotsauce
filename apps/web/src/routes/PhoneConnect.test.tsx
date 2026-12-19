@@ -63,11 +63,12 @@ describe('/phone/connect', () => {
     renderAt(`/phone/connect?app=ios&view=today&state=${STATE}`, {})
     expect(await screen.findByText(TEST_USER)).toBeInTheDocument()
     expect(screen.getByText(/mark tasks complete/)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).toBeNull()
     expect(made).toEqual([])
     await userEvent.setup().click(screen.getByRole('button', { name: 'Allow' }))
     const back = await screen.findByRole('link', { name: `Back to ${product()}` })
     expect(back).toHaveAttribute('href', `hotsauce://connect?state=${STATE}&token=hpt_today`)
-    expect(made).toEqual([{ name: 'iPhone Today', kind: 'phone' }])
+    expect(made).toEqual([{ name: 'iPhone Today', kind: 'phone', recording: false }])
   })
 
   it('R5: asks first, then makes a phone device and hands its token back to the app', async () => {
@@ -87,11 +88,30 @@ describe('/phone/connect', () => {
     expect(made).toEqual([])
     await user.click(screen.getByRole('button', { name: 'Allow' }))
     const back = await screen.findByRole('link', { name: `Back to ${product()}` })
-    expect(made).toEqual([{ name: 'Android phone', kind: 'phone' }])
+    expect(made).toEqual([{ name: 'Android phone', kind: 'phone', recording: false }])
     expect(back).toHaveAttribute('href', phoneCallback(STATE, 'hpt_secret'))
     expect(back.getAttribute('href')).toMatch(
       /^intent:\/\/connect#Intent;scheme=hotsauce;package=work\.hotsauce\.app;S\.state=.+;S\.token=hpt_secret;end$/,
     )
+  })
+
+  it('grants Android recording only with a separate opt-in', async () => {
+    const made: unknown[] = []
+    server.use(
+      http.post('/api/dictation/devices', async ({ request }) => {
+        made.push(await request.json())
+        return HttpResponse.json({ token: 'hpt_record' })
+      }),
+    )
+    const user = userEvent.setup()
+    renderAt(`/phone/connect?state=${STATE}`, {})
+    const grant = await screen.findByRole('checkbox', { name: /allow recording/i })
+    expect(grant).not.toBeChecked()
+    await user.click(grant)
+    expect(made).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Allow' }))
+    await screen.findByRole('link', { name: `Back to ${product()}` })
+    expect(made).toEqual([{ name: 'Android phone', kind: 'phone', recording: true }])
   })
 
   it('R5: Not now goes back to the app with no token', async () => {
