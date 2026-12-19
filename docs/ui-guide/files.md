@@ -11,10 +11,11 @@ Files keeps uploaded files such as PDFs, decks, spreadsheets and pictures, with 
 1. Click Files in the left bar, or press {key:go.files}. It opens [Files](/files).
 2. The sidebar has Upload files, Team files, Personal files and [Recent](/files/recent).
 
-## Upload a file
+## Upload or import a file
 
 1. Open Team files or Personal files, and the folder you want.
 2. Press Upload (or {key:files.upload}) and pick the files. You can also drop files on the page.
+3. To bring files from Google Drive, press **Google Drive** (on a phone, **More** → **Import from Google Drive**), browse My Drive, Recent, Shared with me or Shared drives, select one or more files, and press **Import**. Native Google Docs, Sheets and Slides import as Office files by default (tick the PDF box if you want PDF copies instead).
 
 ## Rename a file
 

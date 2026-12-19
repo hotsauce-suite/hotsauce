@@ -72,6 +72,7 @@ import { Files } from './files/index.js'
 import { ChatRooms, Forms } from './forms/index.js'
 import { ForYou } from './foryou/index.js'
 import { GitStore } from './git/index.js'
+import { FakeGoogleDrive, GOOGLE_DRIVE_SCOPE, GoogleDrive } from './google-drive/index.js'
 import { createHostAdapter } from './hosts/index.js'
 import { Index, Indexer, indexPath } from './index/index.js'
 import {
@@ -711,6 +712,16 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     notes: new Notes({ git, index, spaces, syncer }),
     // Hotsauce Files keep their bytes beside Clips and kept audio, under files/ (ARCHITECTURE §18).
     files,
+    googleDrive: (() => {
+      if (meetings.fakeGoogle) {
+        const fakeDrive = new FakeGoogleDrive()
+        return new GoogleDrive({
+          googleGrant: async () => ({ token: 'fake-drive-token', scopes: [GOOGLE_DRIVE_SCOPE] }),
+          fetch: fakeDrive.fetch,
+        })
+      }
+      return new GoogleDrive({ googleGrant: meetings.googleGrant ?? (async () => null) })
+    })(),
     briefs,
     slides: new SlideDrafter({ llm, model: config.SLIDES_MODEL }),
     feedback: new Feedback({

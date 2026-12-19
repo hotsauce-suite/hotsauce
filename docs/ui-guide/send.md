@@ -13,7 +13,7 @@ Click Send in the left bar (or All apps → Organize → Send), or press {key:go
 ## Send a deck
 
 1. Open [Send](/send) and press **New deck** (or press {key:global.create}).
-2. Choose **Upload PDF** to upload a PDF up to 50 MB, or **Pick from Files** to use an existing PDF.
+2. Choose **Upload PDF** to upload a PDF up to 50 MB, **Google Drive** to import a PDF, Google Slides, or Google Doc as a PDF, or **Pick from Files** to use an existing PDF.
 3. Or from Files, hover a PDF → ⋯ → **Share with tracking** (or open the PDF → **Share with tracking**).
 
 ## Share links and access controls

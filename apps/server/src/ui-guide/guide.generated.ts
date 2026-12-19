@@ -167,7 +167,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Folders',
-        body: '1. **New folder** at the top of the sidebar, or a folder’s ⋯ → **New folder**.\n2. Rename, move or delete a folder from its ⋯, like a doc.\n3. **Import here…** on a folder’s ⋯ brings in Markdown, Word (`.docx`, `.doc`), PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF, HTML or text files from your computer. You can also drop files on the sidebar.\n4. Enter the password in your browser for protected Word, `.pptx` or `.odt` files. Save a protected `.ppt` as `.pptx` in PowerPoint first. The new doc follows the space’s access rules.',
+        body: '1. **New folder** at the top of the sidebar, or a folder’s ⋯ → **New folder**.\n2. Rename, move or delete a folder from its ⋯, like a doc.\n3. **Import here…** on a folder’s ⋯ brings in Markdown, Word (`.docx`, `.doc`), PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF, HTML or text files from your computer. **Import from Google Drive…** (or the Google Drive icon at the top of the sidebar) imports Google Docs, Slides, Word or PowerPoint files directly from Google Drive. You can also drop files on the sidebar.\n4. Enter the password in your browser for protected Word, `.pptx` or `.odt` files. Save a protected `.ppt` as `.pptx` in PowerPoint first. The new doc follows the space’s access rules.',
       },
       {
         heading: 'Attach a file and star a doc',
@@ -399,8 +399,8 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '1. Click Files in the left bar, or press {key:go.files}. It opens [Files](/files).\n2. The sidebar has Upload files, Team files, Personal files and [Recent](/files/recent).',
       },
       {
-        heading: 'Upload a file',
-        body: '1. Open Team files or Personal files, and the folder you want.\n2. Press Upload (or {key:files.upload}) and pick the files. You can also drop files on the page.',
+        heading: 'Upload or import a file',
+        body: '1. Open Team files or Personal files, and the folder you want.\n2. Press Upload (or {key:files.upload}) and pick the files. You can also drop files on the page.\n3. To bring files from Google Drive, press **Google Drive** (on a phone, **More** → **Import from Google Drive**), browse My Drive, Recent, Shared with me or Shared drives, select one or more files, and press **Import**. Native Google Docs, Sheets and Slides import as Office files by default (tick the PDF box if you want PDF copies instead).',
       },
       {
         heading: 'Rename a file',
@@ -490,7 +490,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Make a table',
-        body: '1. Press New table, or Import to bring in a CSV, TSV, Excel (`.xlsx`, `.xlsm`, `.xls`, `.xlsb`) or OpenDocument (`.ods`) file.\n2. For a protected workbook, enter the password in your browser. The new table follows the space’s access rules.\n3. Tables imports one sheet. Put the sheet you need first and check formulas against the original. References to other sheets won’t work.',
+        body: '1. Press New table, **Import** to bring in a CSV, TSV, Excel (`.xlsx`, `.xlsm`, `.xls`, `.xlsb`) or OpenDocument (`.ods`) file, or **Google Drive** to import a Google Sheet or spreadsheet from Google Drive.\n2. For a protected workbook, enter the password in your browser. The new table follows the space’s access rules.\n3. Tables imports one sheet. Put the sheet you need first and check formulas against the original. References to other sheets won’t work.',
       },
       {
         heading: 'Rename a table',
@@ -564,7 +564,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Send a PDF for signature',
-        body: '1. In Files, hover the PDF → ⋯ → **Send for signature**.\n2. Add who signs and who gets a copy, and place the fields.\n3. Press Send. Each signer gets an email with a link.',
+        body: '1. Open [Sign](/sign) and press **New envelope** → choose **Upload PDF**, **Google Drive** (PDFs, Google Docs and Slides export automatically as PDF), or **Pick from Files**. You can also start from Files by hovering a PDF → ⋯ → **Send for signature**.\n2. Add who signs and who gets a copy, and place the fields.\n3. Press Send. Each signer gets an email with a link.',
       },
       {
         heading: 'Sign something sent to you',
@@ -599,7 +599,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Send a deck',
-        body: '1. Open [Send](/send) and press **New deck** (or press {key:global.create}).\n2. Choose **Upload PDF** to upload a PDF up to 50 MB, or **Pick from Files** to use an existing PDF.\n3. Or from Files, hover a PDF → ⋯ → **Share with tracking** (or open the PDF → **Share with tracking**).',
+        body: '1. Open [Send](/send) and press **New deck** (or press {key:global.create}).\n2. Choose **Upload PDF** to upload a PDF up to 50 MB, **Google Drive** to import a PDF, Google Slides, or Google Doc as a PDF, or **Pick from Files** to use an existing PDF.\n3. Or from Files, hover a PDF → ⋯ → **Share with tracking** (or open the PDF → **Share with tracking**).',
       },
       {
         heading: 'Share links and access controls',
@@ -674,7 +674,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Save a link',
-        body: '1. Paste the address into Save a link at the top of [Links](/links), or open [Save a link](/links/save).\n2. From Chrome, click the Hotsauce extension’s icon on the page. On a phone, use the Save link shortcut.',
+        body: '1. Paste the address into Save a link at the top of [Links](/links), or open [Save a link](/links/save). You can also press **Add a PDF** or **Google Drive** to add PDFs or Google Docs to your reading list.\n2. From Chrome, click the Hotsauce extension’s icon on the page. On a phone, use the Save link shortcut.',
       },
       {
         heading: 'Read and highlight',

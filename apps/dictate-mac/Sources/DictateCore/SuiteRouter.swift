@@ -47,6 +47,18 @@ public struct SuiteRouter: Sendable {
         return host == "clerk.\(serverHost)" || host == "accounts.\(serverHost)"
     }
 
+    /// Incremental Google OAuth consent (e.g. Google Drive or Gmail read-only) opened from an
+    /// already signed-in window: open in the default browser rather than restarting desktop sign-in.
+    public func isGoogleConsent(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == "accounts.google.com",
+              url.path.hasPrefix("/o/oauth2/"),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scope = components.queryItems?.first(where: { $0.name == "scope" })?.value
+        else { return false }
+        return scope.contains("drive.readonly") || scope.contains("gmail.metadata")
+    }
+
     /// - Parameters:
     ///   - isMainFrame: the navigation replaces the page, rather than an iframe's.
     ///   - userClicked: a link the member clicked (not a redirect or a script).
@@ -64,6 +76,7 @@ public struct SuiteRouter: Sendable {
         // (file:, other apps' schemes), so no page can open things on the Mac.
         if scheme == "mailto" || scheme == "tel" { return userClicked || newWindow ? .openExternally : .cancel }
         guard scheme == "http" || scheme == "https" else { return .cancel }
+        if isGoogleConsent(url), isMainFrame || newWindow { return .openExternally }
         if isSignIn(url), isMainFrame || newWindow { return .signInWithBrowser }
         if newWindow { return isSuite(url) ? .loadInWindow(url) : .openExternally }
         if !isMainFrame || isSuite(url) { return .allow }

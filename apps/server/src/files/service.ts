@@ -540,6 +540,32 @@ export class Files {
     }
   }
 
+  /** Stores an imported file (e.g. from Google Drive) into a space the member can access. */
+  async storeImportedFile(
+    principal: Principal,
+    input: {
+      space: string
+      folder: string
+      name: string
+      mime?: string | undefined
+      bytes: Uint8Array
+    },
+    via?: string,
+  ): Promise<FileView> {
+    this.#assertAccess(principal, input.space)
+    return this.storeFormFile(
+      principal,
+      {
+        space: input.space,
+        folder: input.folder,
+        name: input.name,
+        ...(input.mime ? { mime: input.mime } : {}),
+        bytes: input.bytes,
+      },
+      via,
+    )
+  }
+
   #remember(uploadId: string, done: { owner: string; space: string; fileId: string }): void {
     this.#completed.set(uploadId, done)
     if (this.#completed.size > 500) {

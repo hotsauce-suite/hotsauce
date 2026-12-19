@@ -1,5 +1,6 @@
 import { type DragEvent, type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { googleDriveApi } from '../../api/googleDrive'
 import {
   type HighlightView,
   highlightLabel,
@@ -13,6 +14,7 @@ import {
 } from '../../api/links'
 import { product } from '../../brand/product'
 import { EmptyState } from '../../components/EmptyState'
+import { GoogleDriveDialog } from '../../components/GoogleDriveBrowser'
 import { Icon } from '../../components/Icon'
 import { ListBar, ListColumn, ListPanel } from '../../components/ListBar'
 import { ListCard, listRowPad } from '../../components/ListCard'
@@ -38,6 +40,7 @@ export default function LinksPage() {
   const personal = spaces.find((s) => s.kind === 'personal')?.name ?? 'team'
   const pdfInput = useRef<HTMLInputElement>(null)
   const [adding, setAdding] = useState(0)
+  const [driveOpen, setDriveOpen] = useState(false)
   const [dragging, setDragging] = useState(false)
   // Save a link asked for the paste field; on the Edition it appears once Unread is showing.
   const [wantPaste, setWantPaste] = useState(0)
@@ -291,6 +294,18 @@ export default function LinksPage() {
                     <span className="hidden sm:inline">{adding > 0 ? 'Adding…' : 'Add a PDF'}</span>
                     <span className="sr-only sm:hidden">Add a PDF</span>
                   </button>
+                  <button
+                    type="button"
+                    data-testid="links-google-drive"
+                    className={`${secondaryButton} shrink-0 whitespace-nowrap`}
+                    disabled={adding > 0}
+                    onClick={() => setDriveOpen(true)}
+                    title="Import a PDF or Google Doc from Google Drive"
+                  >
+                    <Icon name="drive" />
+                    <span className="hidden sm:inline">Google Drive</span>
+                    <span className="sr-only sm:hidden">Import from Google Drive</span>
+                  </button>
                   <input
                     ref={pdfInput}
                     type="file"
@@ -305,6 +320,24 @@ export default function LinksPage() {
                     }}
                   />
                 </form>
+                {driveOpen ? (
+                  <GoogleDriveDialog
+                    title="Import PDFs from Google Drive"
+                    filter="pdf"
+                    multiple
+                    defaultExportAs="pdf"
+                    onClose={() => setDriveOpen(false)}
+                    onSelect={async (items) => {
+                      const downloaded = await Promise.all(
+                        items.map((item) =>
+                          googleDriveApi.downloadAsFile(item.id, 'pdf', item.name),
+                        ),
+                      )
+                      setDriveOpen(false)
+                      await addPdfs(downloaded)
+                    }}
+                  />
+                ) : null}
                 {saveError ? (
                   <p role="alert" className="mb-2 text-sm text-ember-strong">
                     {saveError}

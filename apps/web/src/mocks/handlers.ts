@@ -15,6 +15,7 @@ import { FakeMeetings } from './fakeMeetings'
 import { FakeRepo, type FakeUser } from './fakeRepo'
 import { FakeFiles, fileHandlers, seedFiles } from './fileHandlers'
 import { FakeForms, formAnswerTable, formHandlers, seedForms } from './formHandlers'
+import { googleDriveHandlers } from './googleDriveHandlers'
 import { FakeLinks, linkHandlers, seedFakeLinks } from './linkHandlers'
 import { meetingHandlers } from './meetingHandlers'
 import { FakeNotes, noteHandlers } from './noteHandlers'
@@ -702,6 +703,7 @@ function createHandlers(
   handlers.push(...dictationHandlers({ principal }))
   handlers.push(...boardHandlers({ boards: work.boards, latencyMs, principal, seeded }))
   handlers.push(...fileHandlers({ files: work.files, latencyMs, principal }))
+  handlers.push(...googleDriveHandlers(work.files, principal, latencyMs))
   handlers.push(...formHandlers({ forms: work.forms, files: work.files, latencyMs, principal }))
   const sign = new FakeSign()
   if (seeded) seedSign(sign, work.files)

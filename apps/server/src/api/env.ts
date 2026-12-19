@@ -18,6 +18,7 @@ import type { Files } from '../files/index.js'
 import type { ChatRooms, Forms } from '../forms/index.js'
 import type { ForYou } from '../foryou/index.js'
 import type { Author, GitStore } from '../git/index.js'
+import type { GoogleDrive } from '../google-drive/index.js'
 import type { HostAdapter } from '../hosts/index.js'
 import type { Index } from '../index/index.js'
 import type { Editions, Links } from '../links/index.js'
@@ -78,6 +79,8 @@ export interface AppDeps {
   themes: Themes
   notes: Notes
   files: Files
+  /** Read-only Google Drive browser and importer (docs/PLAN-google-drive-import.md). */
+  googleDrive: GoogleDrive
   briefs: AgentBriefs
   feedback: Feedback
   /** Draft slides from a doc (docs/PLAN-slides.md). */

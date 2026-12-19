@@ -29,6 +29,7 @@ import {
   formFillRoutes,
   formRoutes,
   forYouRoutes,
+  googleDriveRoutes,
   guardOrigin,
   handleError,
   historyRoutes,
@@ -118,6 +119,7 @@ export function createApp(deps: AppDeps) {
     .route('/api', peopleRoutes(deps))
     .route('/api', bookingRoutes(deps))
     .route('/api', driveRoutes(deps))
+    .route('/api', googleDriveRoutes(deps))
     .route('/api', briefcastRoutes(deps))
     .route('/api', shareRoutes(deps))
     .route('/api', pageRoutes(deps))

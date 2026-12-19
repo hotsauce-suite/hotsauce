@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { api } from '../api/client'
+import { googleDriveApi } from '../api/googleDrive'
 import type { Entry } from '../api/types'
 import { appForPath } from '../apps/registry'
 import { useShortcut } from '../keyboard/shortcuts'
@@ -26,6 +27,7 @@ import { useSession } from '../state/session'
 import { untitledDocPath, useDirectory, useDirectoryFailed } from '../state/treeStore'
 import { Dialog } from './Dialog'
 import { FolderPicker } from './FolderPicker'
+import { GoogleDriveDialog } from './GoogleDriveBrowser'
 import { Icon } from './Icon'
 import { LoadError } from './LoadError'
 import { Menu, type MenuAnchor, MenuItem } from './Menu'
@@ -130,6 +132,7 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
   // Import: a hidden file picker, aimed at the folder the member chose.
   const importInput = useRef<HTMLInputElement>(null)
   const importDir = useRef(DOCS_ROOT)
+  const [driveImportDir, setDriveImportDir] = useState<string | null>(null)
   const chooseImport = (dir: string) => {
     importDir.current = dir
     importInput.current?.click()
@@ -401,6 +404,16 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
         >
           <Icon name="upload" className="size-4" />
         </button>
+        <button
+          type="button"
+          data-testid="import-docs-drive"
+          aria-label="Import from Google Drive"
+          title="Import Google Docs, Slides, Word or PowerPoint from Google Drive"
+          onClick={() => setDriveImportDir(activePath ? dirname(activePath) : DOCS_ROOT)}
+          className="flex size-8 items-center justify-center rounded-md text-ink-soft hover:bg-paper/70 hover:text-ink"
+        >
+          <Icon name="drive" className="size-4" />
+        </button>
         <input
           ref={importInput}
           type="file"
@@ -428,6 +441,25 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
       >
         {renderLevel(DOCS_ROOT, 0)}
       </div>
+
+      {driveImportDir !== null ? (
+        <GoogleDriveDialog
+          title="Import docs from Google Drive"
+          filter="docs"
+          multiple
+          defaultExportAs="office"
+          onClose={() => setDriveImportDir(null)}
+          onSelect={async (items) => {
+            const dir = driveImportDir
+            const downloaded = await Promise.all(
+              items.map((item) => googleDriveApi.downloadAsFile(item.id, 'office', item.name)),
+            )
+            setDriveImportDir(null)
+            importDir.current = dir
+            await importChosen(downloaded)
+          }}
+        />
+      ) : null}
 
       {menu ? (
         <Menu anchor={menu.anchor} label="Doc actions" onClose={() => setMenu(null)}>
@@ -459,6 +491,15 @@ export function FileTree({ space, activePath }: { space: string; activePath: str
             }}
           >
             Import here…
+          </MenuItem>
+          <MenuItem
+            icon="drive"
+            onSelect={() => {
+              setMenu(null)
+              setDriveImportDir(folderOf(menuEntry))
+            }}
+          >
+            Import from Google Drive…
           </MenuItem>
           {menuEntry ? (
             <>
