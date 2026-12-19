@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { formatBytes } from '../../../api/files'
+import { googleDriveApi } from '../../../api/googleDrive'
 import {
   defaultTitleFromFilename,
   isTranscribableMediaFilename,
@@ -10,6 +11,7 @@ import {
   UPLOAD_MAX_BYTES,
 } from '../../../api/meetings'
 import { Dialog } from '../../../components/Dialog'
+import { GoogleDriveBrowser } from '../../../components/GoogleDriveBrowser'
 import { Icon } from '../../../components/Icon'
 import { meetingUrl } from '../../../lib/paths'
 import { useSession } from '../../../state/session'
@@ -41,6 +43,7 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [fromDrive, setFromDrive] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -235,6 +238,42 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
             </div>
           )}
         </button>
+
+        {fromDrive ? (
+          <div className="rounded-xl border border-ash bg-paper-sunk/40 p-3">
+            <GoogleDriveBrowser
+              filter="audio-video"
+              defaultExportAs="office"
+              actionLabel="Use recording"
+              busy={busy}
+              onCancel={() => setFromDrive(false)}
+              onSelect={async (items) => {
+                const first = items[0]
+                if (!first) return
+                const downloaded = await googleDriveApi.downloadAsFile(
+                  first.id,
+                  'office',
+                  first.name,
+                )
+                pickFile(downloaded)
+                setFromDrive(false)
+              }}
+            />
+          </div>
+        ) : (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              disabled={busy}
+              data-testid="upload-recording-google-drive"
+              onClick={() => setFromDrive(true)}
+              className={`${secondaryButton} h-8 text-xs`}
+            >
+              <Icon name="drive" />
+              Import from Google Drive
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor={titleId} className="text-xs font-medium text-ink-soft">

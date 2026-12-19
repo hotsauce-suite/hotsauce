@@ -79,7 +79,7 @@ There is no Trash screen for docs yet. Press {key:global.assistant} and ask “b
 
 1. **New folder** at the top of the sidebar, or a folder’s ⋯ → **New folder**.
 2. Rename, move or delete a folder from its ⋯, like a doc.
-3. **Import here…** on a folder’s ⋯ brings in Markdown, Word (`.docx`, `.doc`), PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF, HTML or text files from your computer. You can also drop files on the sidebar.
+3. **Import here…** on a folder’s ⋯ brings in Markdown, Word (`.docx`, `.doc`), PowerPoint (`.pptx`, `.ppt`), OpenDocument (`.odt`), RTF, HTML or text files from your computer. **Import from Google Drive…** (or the Google Drive icon at the top of the sidebar) imports Google Docs, Slides, Word or PowerPoint files directly from Google Drive. You can also drop files on the sidebar.
 4. Enter the password in your browser for protected Word, `.pptx` or `.odt` files. Save a protected `.ppt` as `.pptx` in PowerPoint first. The new doc follows the space’s access rules.
 
 ## Attach a file and star a doc

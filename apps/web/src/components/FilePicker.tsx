@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { type DriveFile, type FolderListing, filesApi, formatBytes } from '../api/files'
+import { googleDriveApi } from '../api/googleDrive'
 import { startUploads } from '../apps/files/uploads'
 import { useSession } from '../state/session'
 import { useConfirm } from './ConfirmDialog'
 import { Dialog } from './Dialog'
+import { GoogleDriveBrowser } from './GoogleDriveBrowser'
 import { Icon } from './Icon'
 
 /**
@@ -29,6 +31,7 @@ export function FilePicker({
   const [listing, setListing] = useState<FolderListing | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [fromDrive, setFromDrive] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const { confirm, dialog: confirmDialog } = useConfirm()
 
@@ -83,6 +86,48 @@ export function FilePicker({
     // One at a time: several uploads attach the first and leave the rest in Files.
     const first = done[0]
     if (first) await pick(first)
+  }
+
+  if (fromDrive) {
+    return (
+      <Dialog title="Attach from Google Drive" onClose={onClose} testId="file-picker">
+        {error ? (
+          <p role="alert" className="mb-3 text-sm text-ember-strong">
+            {error}
+          </p>
+        ) : null}
+        <GoogleDriveBrowser
+          showExportToggle
+          defaultExportAs="office"
+          actionLabel="Attach"
+          busy={busy !== null}
+          onCancel={() => {
+            setError(null)
+            setFromDrive(false)
+          }}
+          onSelect={async (items, exportAs) => {
+            const first = items[0]
+            if (!first) return
+            setBusy(first.name)
+            setError(null)
+            try {
+              const res = await googleDriveApi.importToFiles({
+                fileIds: [first.id],
+                space,
+                folder,
+                exportAs,
+              })
+              const imported = res.files[0]
+              if (!imported) throw new Error('Couldn’t import that file from Google Drive.')
+              await pick(imported)
+            } finally {
+              setBusy(null)
+            }
+          }}
+        />
+        {confirmDialog}
+      </Dialog>
+    )
   }
 
   return (
@@ -176,20 +221,32 @@ export function FilePicker({
             </li>
           ) : null}
         </ul>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Link to="/files" className="text-xs text-ink-soft hover:text-ink" onClick={onClose}>
             Open Files
           </Link>
-          <button
-            type="button"
-            disabled={busy !== null}
-            onClick={() => input.current?.click()}
-            data-testid="file-picker-upload"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-ember px-3 text-sm font-medium text-paper-raised hover:bg-ember-strong disabled:opacity-50"
-          >
-            <Icon name="upload" />
-            {busy ? `Attaching ${busy}…` : 'Upload new'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => setFromDrive(true)}
+              data-testid="file-picker-google-drive"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-ash px-3 text-sm text-ink hover:bg-paper-sunk disabled:opacity-50"
+            >
+              <Icon name="drive" />
+              Google Drive
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => input.current?.click()}
+              data-testid="file-picker-upload"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-ember px-3 text-sm font-medium text-paper-raised hover:bg-ember-strong disabled:opacity-50"
+            >
+              <Icon name="upload" />
+              {busy ? `Attaching ${busy}…` : 'Upload new'}
+            </button>
+          </div>
           <input
             ref={input}
             type="file"

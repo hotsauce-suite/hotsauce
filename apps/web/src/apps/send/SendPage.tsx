@@ -1,10 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { type DriveFile, filesApi } from '../../api/files'
+import { googleDriveApi } from '../../api/googleDrive'
 import { type DeckSummary, sendApi } from '../../api/send'
 import { product } from '../../brand/product'
 import { Dialog } from '../../components/Dialog'
 import { EmptyState } from '../../components/EmptyState'
+import { GoogleDriveBrowser } from '../../components/GoogleDriveBrowser'
 import { Icon } from '../../components/Icon'
 import { ListBar, ListColumn, ListPanel, matchesName } from '../../components/ListBar'
 import { ListCard, listLinkRowClass } from '../../components/ListCard'
@@ -16,7 +18,7 @@ import { useSession } from '../../state/session'
 import { primaryButton, secondaryButton } from '../meetings/components/common'
 
 type Tab = 'all' | 'personal' | 'team'
-type CreateMode = 'upload' | 'files'
+type CreateMode = 'upload' | 'google-drive' | 'files'
 
 function shortDate(iso: string | null): string {
   if (!iso) return ''
@@ -255,11 +257,12 @@ function NewDeckDialog({
         <div className="flex gap-1.5 rounded-lg bg-paper-sunk p-1">
           <button
             type="button"
+            disabled={busy}
             onClick={() => {
               setMode('upload')
               setError(null)
             }}
-            className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 sm:px-3 ${
               mode === 'upload'
                 ? 'bg-paper-raised text-ink shadow-xs'
                 : 'text-ink-soft hover:text-ink'
@@ -269,11 +272,28 @@ function NewDeckDialog({
           </button>
           <button
             type="button"
+            disabled={busy}
+            onClick={() => {
+              setMode('google-drive')
+              setError(null)
+            }}
+            data-testid="send-tab-google-drive"
+            className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 sm:px-3 ${
+              mode === 'google-drive'
+                ? 'bg-paper-raised text-ink shadow-xs'
+                : 'text-ink-soft hover:text-ink'
+            }`}
+          >
+            Google Drive
+          </button>
+          <button
+            type="button"
+            disabled={busy}
             onClick={() => {
               setMode('files')
               setError(null)
             }}
-            className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 sm:px-3 ${
               mode === 'files'
                 ? 'bg-paper-raised text-ink shadow-xs'
                 : 'text-ink-soft hover:text-ink'
@@ -372,6 +392,40 @@ function NewDeckDialog({
               </button>
             </div>
           </form>
+        ) : mode === 'google-drive' ? (
+          <GoogleDriveBrowser
+            filter="pdf"
+            defaultExportAs="pdf"
+            actionLabel="Create deck"
+            busy={busy}
+            onCancel={onClose}
+            onSelect={async (items) => {
+              const first = items[0]
+              if (!first) return
+              setBusy(true)
+              setError(null)
+              try {
+                const res = await googleDriveApi.importToFiles({
+                  fileIds: [first.id],
+                  space,
+                  folder: 'Sent',
+                  exportAs: 'pdf',
+                })
+                const imported = res.files[0]
+                if (!imported) throw new Error('Couldn’t import that file from Google Drive.')
+                const deck = await sendApi.createFromFile({
+                  fileSpace: imported.space,
+                  fileId: imported.id,
+                  ...(title.trim() ? { title: title.trim() } : {}),
+                  space,
+                })
+                onCreated(deck)
+              } catch (err) {
+                setBusy(false)
+                throw err
+              }
+            }}
+          />
         ) : (
           <div className="space-y-3">
             {loadingPdfs ? (

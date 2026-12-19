@@ -12,7 +12,7 @@ Click Links in the left bar, or press {key:go.links}. It opens [Links](/links).
 
 ## Save a link
 
-1. Paste the address into Save a link at the top of [Links](/links), or open [Save a link](/links/save).
+1. Paste the address into Save a link at the top of [Links](/links), or open [Save a link](/links/save). You can also press **Add a PDF** or **Google Drive** to add PDFs or Google Docs to your reading list.
 2. From Chrome, click the Hotsauce extension’s icon on the page. On a phone, use the Save link shortcut.
 
 ## Read and highlight

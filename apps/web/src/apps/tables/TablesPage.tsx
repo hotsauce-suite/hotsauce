@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { googleDriveApi } from '../../api/googleDrive'
 import { type TableSummary, tablesApi } from '../../api/tables'
 import { product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
 import { EmptyState } from '../../components/EmptyState'
+import { GoogleDriveDialog } from '../../components/GoogleDriveBrowser'
 import { Icon } from '../../components/Icon'
 import {
   inScope,
@@ -129,8 +131,26 @@ export default function TablesPage() {
     }
   }
 
+  const [driveSpace, setDriveSpace] = useState<string | null>(null)
+
   return (
     <>
+      {driveSpace ? (
+        <GoogleDriveDialog
+          title="Import table from Google Drive"
+          filter="tables"
+          defaultExportAs="office"
+          onClose={() => setDriveSpace(null)}
+          onSelect={async (items) => {
+            const first = items[0]
+            if (!first) return
+            const targetSpace = driveSpace
+            const downloaded = await googleDriveApi.downloadAsFile(first.id, 'office', first.name)
+            setDriveSpace(null)
+            await importSpreadsheet(targetSpace, downloaded)
+          }}
+        />
+      ) : null}
       {pwPrompt ? (
         <OfficePasswordDialog
           fileName={pwPrompt.file.name}
@@ -143,36 +163,66 @@ export default function TablesPage() {
       <PageHeader title="Tables" menu={false}>
         {compact && (!me || busy || spaces.length === 0) ? null : compact ? (
           <MoreMenu>
-            {(close) =>
-              spaces.map((space) => (
-                <MenuItem
-                  key={space.name}
-                  icon="upload"
-                  testId={`import-table-button-in-${space.name}`}
-                  onSelect={() => {
-                    close()
-                    importInto.current = space.name
-                    file.current?.click()
-                  }}
-                >
-                  {spaces.length === 1 ? 'Import a file' : `Import into ${spaceLabel(space.name)}`}
-                </MenuItem>
-              ))
-            }
+            {(close) => (
+              <>
+                {spaces.map((space) => (
+                  <MenuItem
+                    key={space.name}
+                    icon="upload"
+                    testId={`import-table-button-in-${space.name}`}
+                    onSelect={() => {
+                      close()
+                      importInto.current = space.name
+                      file.current?.click()
+                    }}
+                  >
+                    {spaces.length === 1
+                      ? 'Import a file'
+                      : `Import into ${spaceLabel(space.name)}`}
+                  </MenuItem>
+                ))}
+                {spaces.map((space) => (
+                  <MenuItem
+                    key={`drive-${space.name}`}
+                    icon="drive"
+                    testId={`import-table-drive-in-${space.name}`}
+                    onSelect={() => {
+                      close()
+                      setDriveSpace(space.name)
+                    }}
+                  >
+                    {spaces.length === 1
+                      ? 'Import from Google Drive'
+                      : `Google Drive → ${spaceLabel(space.name)}`}
+                  </MenuItem>
+                ))}
+              </>
+            )}
           </MoreMenu>
         ) : (
-          <NewInSpaceButton
-            secondary
-            spaces={spaces}
-            busy={busy || !me}
-            testId="import-table-button"
-            onCreate={(space) => {
-              importInto.current = space
-              file.current?.click()
-            }}
-          >
-            Import
-          </NewInSpaceButton>
+          <>
+            <NewInSpaceButton
+              secondary
+              spaces={spaces}
+              busy={busy || !me}
+              testId="import-table-drive-button"
+              onCreate={(space) => setDriveSpace(space)}
+            >
+              Google Drive
+            </NewInSpaceButton>
+            <NewInSpaceButton
+              secondary
+              spaces={spaces}
+              busy={busy || !me}
+              testId="import-table-button"
+              onCreate={(space) => {
+                importInto.current = space
+                file.current?.click()
+              }}
+            >
+              Import
+            </NewInSpaceButton>
+          </>
         )}
         <input
           ref={file}

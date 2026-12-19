@@ -40,6 +40,16 @@ import Testing
         #expect(!router.isSignIn(url("https://evilclerk.com/")))
     }
 
+    @Test func googleConsentOpensInBrowser() {
+        let driveConsent = url("https://accounts.google.com/o/oauth2/v2/auth?client_id=1&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fdrive.readonly")
+        #expect(router.isGoogleConsent(driveConsent))
+        #expect(router.decide(driveConsent, isMainFrame: true, userClicked: true, newWindow: false) == .openExternally)
+        #expect(router.decide(driveConsent, isMainFrame: true, userClicked: true, newWindow: true) == .openExternally)
+        let plainSignIn = url("https://accounts.google.com/o/oauth2/v2/auth?client_id=1&scope=openid%20email")
+        #expect(!router.isGoogleConsent(plainSignIn))
+        #expect(router.decide(plainSignIn, isMainFrame: true, userClicked: true, newWindow: false) == .signInWithBrowser)
+    }
+
     @Test func otherSitesNeverLoadInTheWindow() {
         // A script or redirect elsewhere goes to the browser, which shows the address.
         #expect(router.decide(url("https://evil.example/fake-login"), isMainFrame: true, userClicked: false, newWindow: false) == .openExternally)

@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom'
 import { useMatches, useNavigate, useParams, useSearchParams } from 'react-router'
 import { type DriveFile, type FolderListing, filesApi, formatBytes } from '../../api/files'
+import { googleDriveApi } from '../../api/googleDrive'
 import { isTranscribableMediaFilename, meetingsApi } from '../../api/meetings'
 import { sendApi } from '../../api/send'
 import { signApi } from '../../api/sign'
@@ -9,6 +10,7 @@ import { product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
 import { Dialog } from '../../components/Dialog'
 import { EmptyState } from '../../components/EmptyState'
+import { GoogleDriveDialog } from '../../components/GoogleDriveBrowser'
 import { Icon, type IconName } from '../../components/Icon'
 import { ListBar, ListColumn } from '../../components/ListBar'
 import { ListCard, listRowPad } from '../../components/ListCard'
@@ -58,6 +60,7 @@ export function iconFor(mime: string): IconName {
 
 type Dialogs =
   | { kind: 'new-folder' }
+  | { kind: 'google-drive' }
   | { kind: 'rename'; file: DriveFile }
   | { kind: 'rename-folder'; folder: string }
   | { kind: 'move'; file: DriveFile }
@@ -343,6 +346,18 @@ export default function FilesPage() {
             New folder
           </button>
         )}
+        {compact ? null : (
+          <button
+            type="button"
+            className={`${secondaryButton} h-9`}
+            onClick={() => setDialog({ kind: 'google-drive' })}
+            {...needsConnection(online)}
+            data-testid="files-google-drive"
+          >
+            <Icon name="drive" />
+            Google Drive
+          </button>
+        )}
         <MoreMenu>
           {(close) => (
             <>
@@ -356,6 +371,18 @@ export default function FilesPage() {
                   }}
                 >
                   New folder
+                </MenuItem>
+              ) : null}
+              {compact && online ? (
+                <MenuItem
+                  icon="drive"
+                  testId="files-google-drive"
+                  onSelect={() => {
+                    close()
+                    setDialog({ kind: 'google-drive' })
+                  }}
+                >
+                  Import from Google Drive
                 </MenuItem>
               ) : null}
               {tidy.menuItems(close)}
@@ -643,6 +670,36 @@ export default function FilesPage() {
             }}
           />
         </Suspense>
+      ) : null}
+      {dialog?.kind === 'google-drive' ? (
+        <GoogleDriveDialog
+          title="Import from Google Drive"
+          multiple
+          showExportToggle
+          defaultExportAs="office"
+          onClose={() => setDialog(null)}
+          onSelect={async (items, exportAs) => {
+            const targetSpace = kind === 'recent' ? (personal ?? 'team') : space
+            const targetFolder = kind === 'recent' ? '' : folder
+            const res = await googleDriveApi.importToFiles({
+              fileIds: items.map((i) => i.id),
+              space: targetSpace,
+              folder: targetFolder,
+              exportAs,
+            })
+            setDialog(null)
+            setTick((n) => n + 1)
+            filesBus.emit({ type: 'changed' })
+            const count = res.files.length
+            const errSuffix =
+              res.errors.length > 0 ? ` (${res.errors.length} couldn’t be imported)` : ''
+            setToast(
+              count === 1
+                ? `Imported ${res.files[0]?.name ?? 'file'} from Google Drive${errSuffix}`
+                : `Imported ${count} files from Google Drive${errSuffix}`,
+            )
+          }}
+        />
       ) : null}
       {dialog?.kind === 'new-folder' ? (
         <NameDialog

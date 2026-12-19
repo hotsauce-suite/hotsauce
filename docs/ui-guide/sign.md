@@ -12,7 +12,7 @@ Click Sign in the left bar, or press {key:go.sign}. It opens [Sign](/sign).
 
 ## Send a PDF for signature
 
-1. In Files, hover the PDF → ⋯ → **Send for signature**.
+1. Open [Sign](/sign) and press **New envelope** → choose **Upload PDF**, **Google Drive** (PDFs, Google Docs and Slides export automatically as PDF), or **Pick from Files**. You can also start from Files by hovering a PDF → ⋯ → **Send for signature**.
 2. Add who signs and who gets a copy, and place the fields.
 3. Press Send. Each signer gets an email with a link.
 

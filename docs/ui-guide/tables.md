@@ -12,7 +12,7 @@ Click Tables in the left bar, or press {key:go.tables}. It opens [Tables](/table
 
 ## Make a table
 
-1. Press New table, or Import to bring in a CSV, TSV, Excel (`.xlsx`, `.xlsm`, `.xls`, `.xlsb`) or OpenDocument (`.ods`) file.
+1. Press New table, **Import** to bring in a CSV, TSV, Excel (`.xlsx`, `.xlsm`, `.xls`, `.xlsb`) or OpenDocument (`.ods`) file, or **Google Drive** to import a Google Sheet or spreadsheet from Google Drive.
 2. For a protected workbook, enter the password in your browser. The new table follows the space’s access rules.
 3. Tables imports one sheet. Put the sheet you need first and check formulas against the original. References to other sheets won’t work.
 
