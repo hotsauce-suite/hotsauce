@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.137.0",
+      "date": "2026-12-19",
+      "notes": [
+        {
+          "text": "**Hotsauce Voice Mac app**: A standalone Mac app for Hotsauce Voice workspaces (`Hotsauce Voice.app`) that installs side-by-side with full Hotsauce, with bot-free call recording, automatic call detection, meeting reminders, global dictation, offline Cohere transcription, and a focused Meetings + Dictate menu bar and Dock experience (Mac app)."
+        }
+      ]
+    },
+    {
       "version": "0.136.0",
       "date": "2026-12-19",
       "notes": [
