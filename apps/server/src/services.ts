@@ -139,7 +139,12 @@ import {
   UnconfiguredTranscriber,
 } from './org/unconfigured.js'
 import { Pages } from './pages/index.js'
-import { People } from './people/index.js'
+import {
+  FakeGoogleContacts,
+  GOOGLE_CONTACTS_SCOPE,
+  GoogleContacts,
+  People,
+} from './people/index.js'
 import { MeetingResearch } from './people/research.js'
 import { Recaps } from './recap/index.js'
 import {
@@ -749,6 +754,19 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       calendar: meetings.calendar,
       internalDomains: config.ALLOWED_EMAIL_DOMAINS,
     }),
+    googleContacts: (() => {
+      if (meetings.fakeGoogle) {
+        const fakeContacts = new FakeGoogleContacts()
+        return new GoogleContacts({
+          googleGrant: async () => ({
+            token: 'fake-contacts-token',
+            scopes: [GOOGLE_CONTACTS_SCOPE],
+          }),
+          fetch: fakeContacts.fetch,
+        })
+      }
+      return new GoogleContacts({ googleGrant: meetings.googleGrant ?? (async () => null) })
+    })(),
     briefcasts,
     editions,
     tidy,

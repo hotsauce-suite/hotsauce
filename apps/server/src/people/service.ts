@@ -124,6 +124,7 @@ export const Profile = z.object({
     .max(12)
     .transform((tags) => [...new Set(tags)]),
   location: singleLine(120),
+  phone: singleLine(60).optional().default(''),
   linkedIn: z
     .string()
     .trim()
@@ -856,6 +857,207 @@ export class People {
       throw new HotsauceError('conflict', `Someone changed the About for ${e} meanwhile`)
     }
     return { blobOid: result.blobOid }
+  }
+
+  /**
+   * Batch-imports contacts (e.g. from Google Contacts) into Team People (`people/<email>.md`).
+   * Creates new contacts and fills ONLY missing fields on existing ones (saved fields always win).
+   */
+  async importContacts(
+    principal: Principal,
+    contacts: ReadonlyArray<{
+      email: string
+      name?: string | undefined
+      role?: string | undefined
+      organization?: string | undefined
+      location?: string | undefined
+      phone?: string | undefined
+      linkedIn?: string | undefined
+      notes?: string | undefined
+      labels?: string[] | undefined
+    }>,
+    via?: string,
+  ): Promise<{ created: number; updated: number; skipped: number }> {
+    if (!this.#deps.spaces.canAccess(principal, TEAM_SPACE)) {
+      throw new HotsauceError('forbidden', `You don't have access to the space "${TEAM_SPACE}"`)
+    }
+    const changes: Array<{ path: string; content: string }> = []
+    let created = 0
+    let updated = 0
+    let skipped = 0
+    const seen = new Set<string>()
+    const nowIso = this.#now()
+      .toISOString()
+      .replace(/\.\d{3}Z$/, 'Z')
+    const updatedBy = principal.email.toLowerCase()
+
+    for (const incoming of contacts) {
+      let e: string
+      try {
+        e = normalizeEmail(incoming.email)
+      } catch {
+        skipped++
+        continue
+      }
+      if (!CREATE_EMAIL.test(e) || e.length > 240 || isMemberEmail(principal, e) || seen.has(e)) {
+        skipped++
+        continue
+      }
+      seen.add(e)
+
+      const path = aboutPath(e)
+      let existingRaw: string | null = null
+      try {
+        existingRaw = (await this.#deps.git.readFile(TEAM_SPACE, path)).content
+      } catch (err) {
+        if (!(err instanceof HotsauceError && err.code === 'not_found')) throw err
+      }
+
+      const incomingLabels = [
+        ...new Set((incoming.labels ?? []).map((t) => t.trim()).filter(Boolean)),
+      ]
+        .map((t) => t.slice(0, 40))
+        .slice(0, 12)
+      const incomingNotes = (incoming.notes ?? '')
+        .replace(/\r\n?/g, '\n')
+        .trim()
+        .slice(0, MAX_ABOUT)
+
+      if (existingRaw === null) {
+        const parsed = Profile.safeParse(
+          flatten({
+            name: incoming.name ?? '',
+            role: incoming.role ?? '',
+            organization: incoming.organization ?? '',
+            location: incoming.location ?? '',
+            phone: incoming.phone ?? '',
+            owner: '',
+            introducedBy: '',
+            linkedIn: incoming.linkedIn ?? '',
+            tags: incomingLabels,
+          }),
+        )
+        if (!parsed.success) {
+          skipped++
+          continue
+        }
+        const owned = {
+          profile: parsed.data,
+          email: e,
+          updated: nowIso,
+          updated_by: updatedBy,
+        }
+        const content = `---\n${toYaml(owned)}---\n\n${incomingNotes ? `${incomingNotes}\n` : ''}`
+        changes.push({ path, content })
+        created++
+        continue
+      }
+
+      // Existing team contact: fill ONLY blank fields, merge new tags, never overwrite saved details.
+      const fm = parseFrontmatter(existingRaw)
+      const existingProfileRaw = fm.data?.profile
+      const existingParsed =
+        existingProfileRaw !== undefined ? Profile.safeParse(flatten(existingProfileRaw)) : null
+      if (existingProfileRaw !== undefined && !existingParsed?.success) {
+        skipped++
+        continue
+      }
+      const base: Details = existingParsed?.success
+        ? existingParsed.data
+        : {
+            name: '',
+            role: '',
+            organization: '',
+            owner: '',
+            tags: [],
+            location: '',
+            phone: '',
+            linkedIn: '',
+            introducedBy: '',
+          }
+
+      const mergedTags = [...new Set([...base.tags, ...incomingLabels])].slice(0, 12)
+      const mergedCandidate = Profile.safeParse(
+        flatten({
+          name: base.name || (incoming.name ?? ''),
+          role: base.role || (incoming.role ?? ''),
+          organization: base.organization || (incoming.organization ?? ''),
+          owner: base.owner,
+          location: base.location || (incoming.location ?? ''),
+          phone: base.phone || (incoming.phone ?? ''),
+          linkedIn: base.linkedIn || (incoming.linkedIn ?? ''),
+          introducedBy: base.introducedBy,
+          tags: mergedTags,
+        }),
+      )
+      if (!mergedCandidate.success) {
+        skipped++
+        continue
+      }
+      const next = mergedCandidate.data
+      const profileChanged =
+        next.name !== base.name ||
+        next.role !== base.role ||
+        next.organization !== base.organization ||
+        next.location !== base.location ||
+        next.phone !== base.phone ||
+        next.linkedIn !== base.linkedIn ||
+        next.tags.length !== base.tags.length ||
+        next.tags.some((t, i) => t !== base.tags[i])
+
+      const existingBody = fm.body.trim()
+      const addNotes = !existingBody && incomingNotes.length > 0
+      if (!profileChanged && !addNotes) {
+        skipped++
+        continue
+      }
+
+      const owned = {
+        profile: next,
+        email: e,
+        updated: nowIso,
+        updated_by: updatedBy,
+      }
+      let content: string
+      if (fm.yamlText !== null) {
+        try {
+          const patched = patchFrontmatter(existingRaw, owned)
+          if (addNotes) {
+            const body = parseFrontmatter(patched).body
+            content = `${patched.slice(0, patched.length - body.length)}\n${incomingNotes}\n`
+          } else {
+            content = patched
+          }
+        } catch {
+          skipped++
+          continue
+        }
+      } else {
+        const bodyText = existingBody || incomingNotes
+        content = `---\n${toYaml(owned)}---\n\n${bodyText ? `${bodyText}\n` : ''}`
+      }
+      changes.push({ path, content })
+      updated++
+    }
+
+    if (changes.length > 0) {
+      const label =
+        changes.length === 1
+          ? '1 contact from Google Contacts'
+          : `${changes.length} contacts from Google Contacts`
+      const message = withVia(
+        formatCommitMessage({ app: 'people', verb: 'import', title: label }),
+        via,
+      )
+      await this.#deps.git.commit(TEAM_SPACE, {
+        changes,
+        author: { name: principal.name, email: principal.email },
+        message,
+      })
+      await this.#deps.syncer.afterHeadChanged(TEAM_SPACE)
+    }
+
+    return { created, updated, skipped }
   }
 
   #about(email: string, spaces: Space[]): PersonView['about'] {

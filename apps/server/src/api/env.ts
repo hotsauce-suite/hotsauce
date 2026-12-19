@@ -30,7 +30,7 @@ import type { BrandStore } from '../org/brand.js'
 import type { BrandFonts } from '../org/brandFonts.js'
 import type { OrgStore } from '../org/store.js'
 import type { Pages } from '../pages/index.js'
-import type { People } from '../people/index.js'
+import type { GoogleContacts, People } from '../people/index.js'
 import type { MeetingResearch } from '../people/research.js'
 import type { Recaps } from '../recap/index.js'
 import type { Bookings } from '../scheduling/index.js'
@@ -88,6 +88,8 @@ export interface AppDeps {
   boards: Boards
   research?: MeetingResearch | null
   people: People
+  /** Read-only Google Contacts browser for People import (docs/PLAN-google-contacts-import.md). */
+  googleContacts: GoogleContacts
   bookings: Bookings
   briefcasts: Briefcasts
   shares: Shares

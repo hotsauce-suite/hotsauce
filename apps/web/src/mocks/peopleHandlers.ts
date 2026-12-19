@@ -183,5 +183,79 @@ export function peopleHandlers(): AnyHandler[] {
       }
       return HttpResponse.json(view)
     }),
+
+    http.get('/api/people/google-contacts/status', async ({ request }) => {
+      const got = await gather(request)
+      if (got instanceof Response) return got
+      return HttpResponse.json({ connected: true, reason: 'ok' })
+    }),
+
+    http.get('/api/people/google-contacts', async ({ request }) => {
+      const got = await gather(request)
+      if (got instanceof Response) return got
+      const contacts = [
+        {
+          email: 'elena@northstar.vc',
+          name: 'Elena Rostova',
+          role: 'Partner',
+          organization: 'Northstar Ventures',
+          location: 'San Francisco, CA',
+          phone: '+1 415-555-0192',
+          linkedIn: 'https://www.linkedin.com/in/elenarostova',
+          notes: 'Met at SaaStr. Interested in Series A.',
+          labels: ['Investors'],
+        },
+        {
+          email: 'marcus@acme.co',
+          name: 'Marcus Vance',
+          role: 'VP Engineering',
+          organization: 'Acme Corp',
+          location: 'New York, NY',
+          phone: '+1 212-555-0148',
+          linkedIn: '',
+          notes: '',
+          labels: ['Customers'],
+        },
+        {
+          email: 'priya@menonadvisory.com',
+          name: 'Priya Menon',
+          role: 'GTM Advisor',
+          organization: 'Menon Advisory',
+          location: 'Austin, TX',
+          phone: '',
+          linkedIn: '',
+          notes: 'Helps with enterprise pricing and sales playbooks.',
+          labels: ['Advisors'],
+        },
+      ].map((c) => ({ ...c, exists: got.has(c.email) || about.has(c.email) }))
+      return HttpResponse.json({
+        contacts,
+        labels: ['Advisors', 'Customers', 'Investors'],
+        skippedWithoutEmail: 1,
+      })
+    }),
+
+    http.post('/api/people/google-contacts/import', async ({ request }) => {
+      const got = await gather(request)
+      if (got instanceof Response) return got
+      const body = (await request.json()) as {
+        contacts: Array<{
+          email: string
+          notes?: string
+        }>
+      }
+      let created = 0
+      let updated = 0
+      for (const c of body.contacts) {
+        const email = c.email.trim().toLowerCase()
+        if (about.has(email) || got.has(email)) {
+          updated++
+        } else {
+          about.set(email, { text: c.notes ?? '', blobOid: `demo-${++version}` })
+          created++
+        }
+      }
+      return HttpResponse.json({ created, updated, skipped: 0 })
+    }),
   ]
 }

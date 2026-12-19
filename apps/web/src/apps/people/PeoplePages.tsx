@@ -25,9 +25,10 @@ import { useListKeys } from '../../keyboard/listKeys'
 import { meetingUrl, taskUrl } from '../../lib/paths'
 import { PersonPhoto } from '../../profile/MemberFace'
 import { useSession } from '../../state/session'
-import { MeetingsPageHeader } from '../meetings/components/common'
+import { MeetingsPageHeader, secondaryButton } from '../meetings/components/common'
 import { dayLabel, timeLabel } from '../meetings/format'
 import { DirectoryFacts, Enrichment, WebFacts } from './Enrichment'
+import { GoogleContactsDialog } from './GoogleContactsDialog'
 import { Network } from './Network'
 import { Details, FollowUps, followUps, ProfileForm } from './Relationships'
 import { KeepInTouch, Reviews } from './TrackingPanel'
@@ -91,10 +92,12 @@ function useLive<T>(
 function Page({
   title,
   children,
+  actions,
   item = false,
 }: {
   title: ReactNode
   children: ReactNode
+  actions?: ReactNode
   /** The page of one person or company, with the way back to everyone. */
   item?: boolean
 }) {
@@ -104,7 +107,9 @@ function Page({
         title={title}
         menu={false}
         {...(item ? { back: { to: '/people', label: 'People' } } : {})}
-      />
+      >
+        {actions}
+      </MeetingsPageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {item ? (
           <div data-item-width="reading" className={`${readingColumn} pt-6 pb-24`}>
@@ -245,6 +250,7 @@ export function PeopleList() {
   })
   const people = data?.people ?? null
   const [adding, setAdding] = useState(false)
+  const [importingContacts, setImportingContacts] = useState(false)
   const [params, setParams] = useSearchParams()
   const searchId = params.get('search')
   const tab = searchId
@@ -263,7 +269,31 @@ export function PeopleList() {
   })
 
   return (
-    <Page title="People">
+    <Page
+      title="People"
+      actions={
+        <button
+          type="button"
+          className={`${secondaryButton} h-9`}
+          onClick={() => setImportingContacts(true)}
+          data-testid="people-google-contacts"
+        >
+          <Icon name="people" />
+          <span className="hidden sm:inline">Google Contacts</span>
+          <span className="sm:hidden">Import</span>
+        </button>
+      }
+    >
+      {importingContacts ? (
+        <GoogleContactsDialog
+          onClose={() => setImportingContacts(false)}
+          onImported={(summary) => {
+            setImportingContacts(false)
+            session.notify(summary)
+            void reload()
+          }}
+        />
+      ) : null}
       <ListBar
         tabs={[
           { id: 'directory', label: 'Directory' },
