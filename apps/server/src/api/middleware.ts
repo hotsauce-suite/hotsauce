@@ -64,7 +64,7 @@ const PHONE_SESSION_CONTROL = /^\/api\/meetings\/sessions\/[^/]+\/(stop|pause|re
 
 /**
  * The only requests a phone's token can make (docs/PLAN-android.md R6, R13): the widgets' own
- * summary, ticking a task off, recording a voice note or meeting, and disconnecting itself. A
+ * summary, ticking a task off, recording (only with consent), and disconnecting itself. A
  * token lifted from a phone can never read documents, notes, transcripts or dictate.
  */
 function phoneTokenMayCall(method: string, path: string): boolean {
@@ -180,6 +180,7 @@ export function authenticate(deps: Pick<AppDeps, 'auth' | 'spaces' | 'dictation'
         phoneToken,
         null,
         'phone',
+        c.req.path.startsWith('/api/meetings/') ? 'recording' : undefined,
       )
       c.set('principal', principal)
       c.set('deviceId', deviceId)

@@ -3,7 +3,7 @@ import { type DictationSettings, dictationApi, type SendKey } from '../api/dicta
 import { useLeaveGuard } from '../hooks/useLeaveGuard'
 import { memberChoices } from '../lib/dictateChoices'
 import { playDictateSound } from '../lib/dictateSounds'
-import { openDictationMic } from '../lib/dictationMic'
+import { dictationMicLabel, openDictationMic } from '../lib/dictationMic'
 import {
   type LiveDictationSession,
   type LiveDictationState,
@@ -415,6 +415,7 @@ export function DictateButton({
     return () => window.removeEventListener('keydown', onKey, true)
   }, [phase, cancel])
 
+  const mic = phase === 'recording' ? dictationMicLabel(stream.current) : null
   const active = phase === 'starting' || phase === 'recording'
   const label =
     phase === 'starting'
@@ -427,6 +428,7 @@ export function DictateButton({
           ? 'Writing it down…'
           : 'Dictate'
 
+  const title = mic ? `${label} · Microphone — ${mic}` : label
   if (variant === 'icon') {
     return (
       <span className="inline-flex items-center gap-1.5">
@@ -435,8 +437,8 @@ export function DictateButton({
           onClick={press}
           disabled={phase === 'thinking' || (phase === 'idle' && disabled)}
           aria-pressed={active}
-          aria-label={label}
-          title={label}
+          aria-label={title}
+          title={title}
           data-testid={testId}
           data-phase={phase}
           className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
@@ -465,6 +467,7 @@ export function DictateButton({
         onClick={press}
         disabled={phase === 'thinking' || (phase === 'idle' && disabled)}
         aria-pressed={active}
+        title={title}
         data-testid={testId}
         data-phase={phase}
         className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
@@ -476,6 +479,11 @@ export function DictateButton({
         {active ? <LiveWaveIcon className="size-3.5" /> : <Icon name="mic" className="size-3.5" />}
         {label}
       </button>
+      {mic ? (
+        <span className="max-w-44 truncate text-xs text-ink-soft" title={mic}>
+          {mic}
+        </span>
+      ) : null}
       {notice && !onNotice ? (
         <span role="status" data-testid={`${testId}-notice`} className="text-xs text-ink-soft">
           {notice}

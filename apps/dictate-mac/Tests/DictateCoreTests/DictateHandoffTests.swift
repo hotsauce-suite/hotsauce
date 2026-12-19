@@ -28,9 +28,9 @@ import Testing
         #expect(!DictateHandoff.isOpen(openedAt: opened, now: opened.addingTimeInterval(-1)))
     }
 
-    @Test func nothingIsCreatedForAMacConnectedToThisServer() {
+    @Test func sameServerChecksWhichMemberSignedIn() {
         let server = url("https://team.example.com")
-        #expect(!DictateHandoff.needed(connection: url("https://team.example.com"), server: server))
+        #expect(DictateHandoff.needed(connection: url("https://team.example.com"), server: server))
         #expect(DictateHandoff.needed(connection: nil, server: server))
         // Connected elsewhere: kept, never replaced without asking.
         #expect(!DictateHandoff.needed(connection: url("https://other.example.com"), server: server))

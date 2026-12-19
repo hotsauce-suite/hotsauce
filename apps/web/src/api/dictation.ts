@@ -35,6 +35,8 @@ export interface QuickDictationItem {
 }
 
 export interface DictationWords {
+  /** Signed-in member as identified by the same endpoint used by Dictate for Mac. */
+  account?: string
   mine: string[]
   team: string[]
   /** Each word's "also heard as" spellings, by list (docs/PLAN-dictate-punctuation-and-fixes.md). */
@@ -90,11 +92,11 @@ export const dictationApi = {
       method: 'POST',
       json: { name },
     }),
-  /** A phone for the Android app's widgets; its token is shown once (PLAN-android R5). */
-  connectPhone: (name: string) =>
+  /** Today gets widgets only. The Android consent prompt also covers recording. */
+  connectPhone: (name: string, recording = false) =>
     request<DictationDevice & { token: string }>('/api/dictation/devices', {
       method: 'POST',
-      json: { name, kind: 'phone' },
+      json: { name, kind: 'phone', recording },
     }),
   /** An iPhone for dictating through Shortcuts; its key is shown once (PLAN-iphone-dictation R1). */
   connectIphone: (name: string) =>

@@ -36,6 +36,19 @@ import Testing
         #expect(WebcamMic.camera(forMic: "Insta360 Link 2", transport: .usb, cameras: two)?.id == "plain")
     }
 
+    @Test func identicalModelsRequireAChoiceRegardlessOfEnumerationOrder() {
+        let left = WebcamMic.Camera(id: "A", name: "Insta360 Link 2")
+        let right = WebcamMic.Camera(id: "B", name: "Insta360 Link 2")
+        for devices in [[left, right], [right, left]] {
+            for mic in ["Insta360 Link 2", "Insta360 Link"] {
+                #expect(WebcamMic.camera(forMic: mic, transport: .usb, cameras: devices) == nil)
+                #expect(WebcamMic.candidates(forMic: mic, transport: .usb, cameras: devices) == [left, right])
+                #expect(WebcamMic.candidates(forMic: mic, uid: "B", transport: .usb, cameras: devices) == [right])
+            }
+        }
+        #expect(WebcamMic.camera(forMic: left.name, transport: .usb, cameras: [left, left]) == left)
+    }
+
     @Test func neverAVirtualCamera() {
         let onlyVirtual = [WebcamMic.Camera(id: "virtual", name: "Insta360 Link 2 Virtual Camera")]
         #expect(WebcamMic.camera(forMic: "Insta360 Link 2", transport: .usb, cameras: onlyVirtual) == nil)

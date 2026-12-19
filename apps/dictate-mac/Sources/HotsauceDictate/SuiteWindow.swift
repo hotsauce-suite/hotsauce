@@ -355,6 +355,10 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
             if current?.session == session { stopMeetingCapture() }
             if followedCallSession == session { followedCallSession = nil }
             return nil
+        case let .microphone(session, muted, revision):
+            guard let current, current.session == session else { return nil }
+            current.setMicMuted(muted, revision: revision)
+            return nil
         case .pause(let session):
             if current?.session == session { current?.setPaused(true) }
             return nil
@@ -369,8 +373,11 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
             stopMeetingCapture()
             let capture = MeetingCapture()
             let session = capture.session
-            capture.onFrames = { [weak self] me, them in
-                self?.sendMeetingEvent(MeetingAudio.framesEvent(session: session, me: me, them: them))
+            capture.onFrames = { [weak self, weak capture] me, them in
+                guard let capture else { return }
+                self?.sendMeetingEvent(MeetingAudio.framesEvent(
+                    session: session, me: me, them: them, micRevision: capture.micRevision
+                ))
             }
             capture.onEnded = { [weak self] track in
                 self?.sendMeetingEvent(MeetingAudio.endedEvent(session: session, track: track))

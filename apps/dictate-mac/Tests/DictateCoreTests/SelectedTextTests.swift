@@ -17,11 +17,52 @@ import Testing
         #expect(SelectedText.normalize(boundary)?.utf16.count == 3_999)
     }
 
+    @Test func editsRequireACompleteSelectionAndSuccessfulCleanup() {
+        for mode in [DictationMode.clean, .voice] {
+            for delivery in [
+                SelectedText.delivery(hasSelectedText: true, isEditable: true, mode: mode, cleaned: false),
+                SelectedText.delivery(hasSelectedText: true, isEditable: true, mode: mode, complete: false),
+                SelectedText.delivery(hasSelectedText: true, isEditable: true, mode: mode, targetUnchanged: false),
+            ] {
+                #expect(delivery != .pasteInPlace)
+            }
+        }
+        let almost = String(repeating: "a", count: 3_999)
+        #expect(SelectedText.editableContext(almost) == almost)
+        #expect(SelectedText.editableContext(almost + "a") == almost + "a")
+        #expect(SelectedText.editableContext(almost + "aa") == nil)
+        #expect(SelectedText.editableContext(almost + "  ") == nil)
+        #expect(SelectedText.headerValue(almost + "🚀") == nil)
+        #expect(SelectedText.replacement(" new ", in: "\t old \n") == "\t new \n")
+    }
+
     @Test func encodesUTF8Base64Header() throws {
         #expect(SelectedText.headerValue("   ") == nil)
         let encoded = try #require(SelectedText.headerValue("  Hi Morgan — café 🚀  "))
         let data = try #require(Data(base64Encoded: encoded))
         #expect(String(data: data, encoding: .utf8) == "Hi Morgan — café 🚀")
+    }
+
+    @Test func sameAppStillNeedsTheOriginalFieldSelectionAndRange() {
+        let range = NSRange(location: 5, length: 5)
+        func matches(field: Bool = true, text: String? = "hello", at current: NSRange?) -> Bool {
+            SelectedText.unchanged(sameField: field, original: "hello", range: range, current: text, currentRange: current)
+        }
+        #expect(matches(at: range))
+        #expect(!matches(field: false, at: range))
+        #expect(!matches(text: "other", at: range))
+        #expect(!matches(at: NSRange(location: 8, length: 5)))
+        #expect(!matches(at: nil))
+    }
+
+    @Test func onlyCurrentExplicitSettingsAuthorizeSelection() {
+        #expect(!SelectedText.permitted(by: nil))
+        #expect(!SelectedText.permitted(by: .init(speech: "device", cleanup: "off")))
+        #expect(!SelectedText.permitted(by: .init(speech: "device", cleanup: "fast", cleanupAvailable: false)))
+        #expect(!SelectedText.permitted(by: .init(speech: "device", cleanup: "fast", cleanupAvailable: nil)))
+        #expect(!SelectedText.permitted(by: .init(speech: "device", cleanup: "unknown")))
+        #expect(SelectedText.permitted(by: .init(speech: "device", cleanup: "careful")))
+        #expect(SelectedText.permitted(by: .init(speech: "online", cleanup: "fast")))
     }
 
     @Test func enabledOnlyInCleanAndVoiceWithCleanupOn() {

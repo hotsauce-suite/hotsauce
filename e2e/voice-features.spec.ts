@@ -74,6 +74,49 @@ test('Quick Dictate pad, How I write style, and auto-learned dictionary suggesti
   )
 })
 
+test('Quick Dictate releases a late mic grant after cancel or navigation', async ({ page }) => {
+  for (const leave of ['cancel', 'navigate']) {
+    await page.goto('/dictate')
+    const pad = page.getByTestId('quick-dictate-pad')
+    await expect(pad).toBeVisible()
+    await pad.getByTestId('dictate-mode-voice').click()
+    const grant = await page.evaluateHandle(() => {
+      let release: (() => void) | undefined
+      const pending = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      let calls = 0
+      let stops = 0
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getUserMedia: async () => {
+            calls++
+            await pending
+            return { getTracks: () => [{ stop: () => stops++ }] }
+          },
+        },
+      })
+      return { grant: () => release?.(), counts: () => [calls, stops] }
+    })
+    await pad.getByTestId('quick-dictate-start').evaluate((button) => {
+      if (!(button instanceof HTMLButtonElement)) throw new Error('Missing start button')
+      button.click()
+      button.click()
+    })
+    await expect.poll(() => grant.evaluate((g) => g.counts())).toEqual([1, 0])
+    if (leave === 'cancel') {
+      await pad.getByTestId('quick-dictate-cancel').click()
+    } else {
+      await pad.locator('a[href*="/settings/dictate"]').first().click()
+      await expect(pad).toHaveCount(0)
+    }
+    await grant.evaluate((g) => g.grant())
+    await expect.poll(() => grant.evaluate((g) => g.counts())).toEqual([1, 1])
+    await grant.dispose()
+  }
+})
+
 test('Upload pre-recorded audio creates a meeting note with speaker labels', async ({ page }) => {
   await page.goto('/meetings/upload')
   await expect(

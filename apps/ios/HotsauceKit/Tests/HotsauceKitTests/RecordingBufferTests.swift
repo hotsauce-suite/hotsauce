@@ -63,6 +63,64 @@ import Testing
         #expect(joined == Data(repeating: 3, count: 25))
     }
 
+    @Test func stopRequiresAcknowledgementAndRetryReplaysOnlyTheMissingTail() {
+        let ring = AudioRingBuffer()
+        ring.append(Data(repeating: 1, count: 32_000))
+        ring.markServerResume(serverBytes: 32_000)
+        ring.append(Data(repeating: 2, count: 32_000))
+        #expect(ring.hasUnconfirmed)
+        ring.markSent(upTo: 64_000)
+        #expect(!ring.hasUnsent)
+        #expect(ring.hasUnconfirmed)
+        let retry = ring.markServerResume(serverBytes: 40_000)
+        #expect(ring.read(from: retry).first?.data == Data(repeating: 2, count: 24_000))
+        ring.markSent(upTo: 64_000)
+        #expect(ring.hasUnconfirmed)
+        let ack = MeetingProtocol.decode(#"{"type":"synced","resumeFrom":{"me":64000}}"#)
+        guard case let .synced(count) = ack else {
+            Issue.record("Missing audio acknowledgement")
+            return
+        }
+        ring.markServerResume(serverBytes: count)
+        #expect(!ring.hasUnconfirmed)
+        #expect(MeetingProtocol.decode(#"{"type":"synced"}"#) == nil)
+    }
+
+    @Test func pingCompletesOnPongOrTimeoutEvenIfTheCallbackNeverRuns() async {
+        let fast = await MeetingProtocol.boundedPing(timeout: .seconds(1)) { reply in reply(true) }
+        #expect(fast)
+        let slow = await MeetingProtocol.boundedPing(timeout: .seconds(1)) { reply in
+            Task {
+                try? await Task.sleep(for: .milliseconds(5))
+                reply(true)
+            }
+        }
+        #expect(slow)
+        let missing = await MeetingProtocol.boundedPing(timeout: .milliseconds(5)) { _ in }
+        #expect(!missing)
+
+        let pending = Task {
+            await MeetingProtocol.boundedPing(timeout: .seconds(20)) { _ in }
+        }
+        pending.cancel()
+        let cancelled = await pending.value
+        #expect(!cancelled)
+    }
+
+    @Test func pauseThenResumeBeforeReadySendsOnlyLatestStateAfterEachHandshake() {
+        var control = MeetingProtocol.PauseControl()
+        for _ in 0..<2 {
+            let pause = control.next(paused: true, ready: false)
+            let resume = control.next(paused: false, ready: false)
+            let onReady = control.next(paused: false, ready: true)
+            let duplicate = control.next(paused: false, ready: true)
+            #expect(pause == nil)
+            #expect(resume == nil)
+            #expect(onReady == #"{"type":"resume"}"#)
+            #expect(duplicate == nil)
+        }
+    }
+
     @Test func reconnectBackoffGrowsAndResets() {
         var backoff = ReconnectBackoff(baseSeconds: 0.5, maxSeconds: 4.0)
         #expect(abs(backoff.nextDelay() - 0.5) < 0.001)

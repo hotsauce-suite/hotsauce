@@ -100,6 +100,7 @@ export async function openDictationStream(
   opts: {
     onPartial: (state: LiveDictationState) => void
     mode?: 'clean' | 'literal' | 'voice'
+    signal?: AbortSignal
     createSocket?: (url: string) => WebSocket
     getHeaders?: () => Promise<Record<string, string>>
   },
@@ -113,18 +114,22 @@ export async function openDictationStream(
   }
   const headers = await (opts.getHeaders ?? getAuthHeaders)()
   const auth = authMessage(headers)
-  if (!auth) return null
+  if (!auth || opts.signal?.aborted) return null
 
   let context: AudioContext | null = null
   let source: MediaStreamAudioSourceNode | null = null
   let node: AudioWorkletNode | null = null
   let sink: GainNode | null = null
+  let socket: WebSocket
   try {
     const opened = await openAudioContext(media)
     context = opened.context
     source = opened.source
+    opts.signal?.throwIfAborted()
     await context.audioWorklet.addModule(workletUrl)
+    opts.signal?.throwIfAborted()
     await context.resume()
+    opts.signal?.throwIfAborted()
     sink = context.createGain()
     sink.gain.value = 0
     sink.connect(context.destination)
@@ -138,6 +143,7 @@ export async function openDictationStream(
     })
     source.connect(node)
     node.connect(sink)
+    socket = (opts.createSocket ?? ((url) => new WebSocket(url)))(dictationSocketUrl())
   } catch {
     node?.disconnect()
     source?.disconnect()
@@ -146,7 +152,6 @@ export async function openDictationStream(
     return null
   }
 
-  const socket = (opts.createSocket ?? ((url) => new WebSocket(url)))(dictationSocketUrl())
   let failed = false
   let finished = false
   let open = false
@@ -215,6 +220,9 @@ export async function openDictationStream(
     if (queuedBytes + event.data.byteLength <= MAX_QUEUED_BYTES) {
       queuedBytes += event.data.byteLength
       queued.push(event.data)
+    } else {
+      // A partial stream must never replace the complete backup.
+      fail()
     }
   }
 

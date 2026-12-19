@@ -1,8 +1,8 @@
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseFrontmatter } from '@hotsauce/format'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Change, CommitResult } from '../git/index.js'
@@ -35,6 +35,8 @@ function makeWav16kMono(seconds = 2): Buffer {
 class MemoryRepo {
   readonly files = new Map<string, string>()
   lastMessage = ''
+  commits = 0
+  conflictOnCreate = false
 
   async readFile(_space: string, path: string): Promise<{ content: string; blobOid: string }> {
     const content = this.files.get(path)
@@ -44,8 +46,23 @@ class MemoryRepo {
 
   async commit(
     _space: string,
-    args: { changes: Change[]; author: { name: string; email: string }; message: string },
+    args: {
+      changes: Change[]
+      author: { name: string; email: string }
+      message: string
+      guards?: Array<{ path: string; blobOid: string | null }>
+    },
   ): Promise<CommitResult> {
+    if (this.conflictOnCreate) {
+      this.conflictOnCreate = false
+      const note = args.changes[0]?.path ?? ''
+      this.files.set(note, 'Existing meeting')
+    }
+    for (const guard of args.guards ?? []) {
+      const oid = this.files.has(guard.path) ? 'blob' : null
+      if (oid !== guard.blobOid) throw new HotsauceError('conflict', 'File changed')
+    }
+    this.commits++
     for (const change of args.changes) this.files.set(change.path, String(change.content))
     this.lastMessage = args.message
     return { status: 'committed', oid: 'commit', blobOid: 'blob' }
@@ -140,6 +157,7 @@ describe('MeetingUploads', () => {
     // Kept audio pointer and WAV bytes exist.
     const pointerPath = `.hearth/meetings/audio/${String(fm.id)}.yaml`
     expect(repo.files.get(pointerPath)).toContain('them:')
+    expect(repo.commits).toBe(1)
 
     // Temp upload directory is cleaned up.
     const remaining = await readdir(join(dir, 'meeting-uploads')).catch(() => [])
@@ -250,6 +268,77 @@ describe('MeetingUploads', () => {
     expect(retranscriber.calls).toHaveLength(1)
   })
 
+  it('chooses new paths after a race and respects the requested template', async () => {
+    const uploads = makeUploads({
+      templates: {
+        getTemplate: async (_principal, id) => {
+          if (!general || id !== 'custom') throw new Error('unknown template')
+          return { ...general, id }
+        },
+      },
+      extractPcm: async (_input, pcm) => {
+        await writeFile(pcm, Buffer.alloc(32_000))
+        return { bytes: 32_000 }
+      },
+    })
+    const input = { filename: 'call.wav', size: 2, template: 'custom' }
+    await expect(uploads.start(ALICE, { ...input, template: 'missing' })).rejects.toThrow(
+      /unknown template/,
+    )
+    const started = await uploads.start(ALICE, input)
+    await uploads.putChunk(ALICE, started.id, 0, Buffer.alloc(2))
+    repo.conflictOnCreate = true
+    const saved = await uploads.complete(ALICE, started.id)
+    expect(saved.path).toMatch(/-call-2\.md$/)
+    expect(repo.files.get(saved.path.replace('-2.md', '.md'))).toBe('Existing meeting')
+    expect(parseFrontmatter(repo.files.get(saved.path) ?? '').data.template).toBe('custom')
+  })
+
+  it('retries just the audio after a partial success and cleans its temporary PCM', async () => {
+    const uploads = makeUploads({
+      extractPcm: async (_input, pcm) => {
+        await writeFile(pcm, Buffer.alloc(32_000))
+        return { bytes: 32_000 }
+      },
+    })
+    const started = await uploads.start(ALICE, { filename: 'call.mp3', size: 2, keepAudio: true })
+    await uploads.putChunk(ALICE, started.id, 0, Buffer.alloc(2))
+    vi.spyOn(audioStore, 'put').mockImplementationOnce(async (_key, body) => {
+      body.destroy()
+      throw new Error('store offline')
+    })
+    const saved = await uploads.complete(ALICE, started.id)
+    expect(saved.audioFailed).toBe(true)
+    const pointer = `.hearth/meetings/audio/${started.id}.yaml`
+    expect(repo.files.has(pointer)).toBe(false)
+    const retried = await uploads.complete(ALICE, started.id)
+    expect(retried.path).toBe(saved.path)
+    expect(retried.audioFailed).toBeUndefined()
+    expect(retranscriber.calls).toHaveLength(1)
+    expect(repo.files.get(pointer)).toContain(saved.path)
+    expect(repo.files.size).toBe(4)
+    expect(await readdir(join(dir, 'meeting-uploads'))).toEqual([])
+  })
+
+  it('reclaims abandoned uploads without another upload or server restart', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const uploads = makeUploads({ now: () => new Date() })
+    try {
+      await uploads.recover()
+      const { id } = await uploads.start(ALICE, { filename: 'lost.mp3', size: 2 })
+      const root = join(dir, 'meeting-uploads')
+      const old = new Date(Date.now() - 3 * 60 * 60_000)
+      await utimes(join(root, id), old, old)
+      vi.advanceTimersByTime(60_000)
+      await vi.waitFor(async () => expect(await readdir(root)).toEqual([]))
+      uploads.close()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      uploads.close()
+      vi.useRealTimers()
+    }
+  })
+
   it('rejects recordings exceeding the 4-hour PCM cap and sweeps orphaned temp dirs on recover()', async () => {
     const uploads = makeUploads({
       extractPcm: async (_inputPath, pcmPath) => {
@@ -268,6 +357,7 @@ describe('MeetingUploads', () => {
     const orphanDir = join(dir, 'meeting-uploads', '01J1234567890ABCDEFGHJKMNP')
     await import('node:fs/promises').then((fs) => fs.mkdir(orphanDir, { recursive: true }))
     expect(await uploads.recover()).toBe(1)
+    uploads.close()
     const after = await readdir(join(dir, 'meeting-uploads')).catch(() => [])
     expect(after).toEqual([])
   })

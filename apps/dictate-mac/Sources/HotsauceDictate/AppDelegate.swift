@@ -174,8 +174,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         onboarding.model.openDictatePage = { [weak self] in self?.openDictatePage() }
         onboarding.model.isConnected = { ConnectionStore.connection() != nil }
         onboarding.model.account = { ConnectionStore.connection()?.account }
-        onboarding.model.hotkeyReady = { [weak self] in self?.monitor.isRunning ?? false }
-        onboarding.model.hotkeyName = { [weak self] in self?.settings.hotkey.title ?? "" }
+        onboarding.model.hotkeyReady = { [weak self] in self?.shortcutListening ?? false }
+        onboarding.model.hotkeyName = { [weak self] in self?.shortcutConflict ?? self?.settings.hotkey.title ?? "" }
         onboarding.model.relaunch = { [weak self] in self?.relaunch() }
         onboarding.model.startHotkey = { [weak self] in
             if Permissions.accessibilityGranted { self?.monitor.start() }
@@ -342,6 +342,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         suite.dictationsChanged()
     }
 
+    /// Never expose another workspace's local rows to the settings bridge.
+    private var webHistoryOwner: DictationOwner? {
+        guard let connection = ConnectionStore.connection(), connection.server == suite.server else { return nil }
+        return connection.owner
+    }
+
     /// Settings → This Mac (docs/PLAN-one-settings.md): the page changes the app's settings through
     /// the same actions the Dictate window's Settings had, confirmations included (R7), then reads
     /// them all back.
@@ -354,17 +360,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .hello, .get, .helloDictations:
                 answer()
             case let .dictations(range, search):
-                reply(DictationsReply.build(records: self.historyStore.records, range: range, search: search, icon: AppIcons.dataURL(for:)))
+                let owner = self.webHistoryOwner
+                var result = DictationsReply.build(records: self.historyStore.records(for: owner), range: range, search: search, icon: AppIcons.dataURL(for:))
+                result["account"] = owner?.account
+                reply(result)
             case let .dictation(id, action):
                 // Only one still in the history; anything else does nothing (R6).
-                guard let record = self.historyStore.records.first(where: { $0.id == id }) else { return reply(nil) }
+                guard let record = self.historyStore.records(for: self.webHistoryOwner).first(where: { $0.id == id }) else { return reply(nil) }
                 switch action {
                 case .copy: model.copy(record.text)
                 case .paste: model.paste(record.text)
                 }
                 reply(["ok": true])
             case let .updateDictation(id, text, cleaned):
-                guard self.historyStore.update(id: id, text: text, cleaned: cleaned) != nil else { return reply(nil) }
+                guard self.historyStore.records(for: self.webHistoryOwner).contains(where: { $0.id == id }),
+                      self.historyStore.update(id: id, text: text, cleaned: cleaned) != nil else { return reply(nil) }
                 if self.mainWindow.isVisible { self.mainWindow.model.reloadRecords() }
                 self.suite.dictationsChanged()
                 reply(["ok": true])
@@ -390,6 +400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case let .mouseButton(button):
                     MouseButton.save(button)
                     self.monitor.mouseButton = button
+                    self.refreshShortcuts()
                 case .keepMicReady:
                     WarmMic.set(false)
                 case let .needsYouCount(on):
@@ -402,6 +413,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case let .writeOutHotkey(key):
                     self.settings.writeOutHotkey = (key == self.settings.hotkey) ? nil : key
                     self.monitor.writeOutHotkey = self.settings.writeOutHotkey
+                    self.refreshShortcuts()
                 case .screenshotShortcut, .screenshotCopy, .screenshotSave, .screenshotPreview:
                     if !Brand.isVoice {
                         self.screenshots.apply(change)
@@ -500,7 +512,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             set(\.retentionDays, self.settings.retentionDays)
             set(\.microphone, Permissions.microphoneGranted)
             set(\.accessibility, Permissions.accessibilityGranted)
-            set(\.listening, self.monitor.isRunning)
+            set(\.listening, self.shortcutListening)
             set(\.showInMenuBar, self.settings.showInMenuBar)
             set(\.edgeGlow, self.settings.edgeGlow)
             set(\.menuBarIconShown, self.menuBarIconShown)
@@ -536,6 +548,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.settings.hotkey = hotkey
             self?.monitor.hotkey = hotkey
             self?.monitor.writeOutHotkey = self?.settings.writeOutHotkey
+            self?.refreshShortcuts()
             model.reload()
         }
         model.setMode = { [weak self] mode in
@@ -740,7 +753,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private var isReady: Bool {
-        Permissions.microphoneGranted && monitor.isRunning && ConnectionStore.connection() != nil
+        Permissions.microphoneGranted && shortcutListening && ConnectionStore.connection() != nil
     }
 
     /// Starts the key tap, then keeps checking: Accessibility can be granted (or revoked) while
@@ -776,15 +789,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return window.occlusionState.contains(.visible) && NSScreen.screens.contains { $0.frame.intersects(window.frame) }
     }
 
+    // Keep claims across health checks. A second edition can use other keys and
+    // automatically takes over an available key on the next check after release.
+    private var shortcuts: [String: ShortcutLease] = [:]
+    private var shortcutConflict: String?
+
+    private func refreshShortcuts() {
+        let ready = monitor.isRunning && Permissions.microphoneGranted && ConnectionStore.connection() != nil
+        let keys = [settings.hotkey] + [settings.writeOutHotkey].compactMap { $0 }
+        let mouse = monitor.mouseButton.buttonNumber.map { "mouse-\($0)" }
+        let requested = ready ? keys.map(\.rawValue) + [mouse].compactMap { $0 } : []
+        for name in requested where shortcuts[name] == nil {
+            shortcuts[name] = ShortcutLease(name: name)
+        }
+        let owned = Set(keys.filter { ready && shortcuts[$0.rawValue] != nil })
+        monitor.updateOwnership(keys: owned, mouse: ready && mouse.map { shortcuts[$0] != nil } == true)
+        shortcuts = shortcuts.filter { requested.contains($0.key) }
+        var conflict: String?
+        if ready, let unavailable = keys.first(where: { !owned.contains($0) }) {
+            conflict = "\(unavailable.title) unavailable — choose another key or quit the other Hotsauce app"
+        } else if ready, let mouse, shortcuts[mouse] == nil {
+            conflict = "Mouse shortcut unavailable — choose another button or quit the other Hotsauce app"
+        }
+        if conflict != shortcutConflict {
+            shortcutConflict = conflict
+            if let conflict { controller.showMessage(conflict) }
+            onboarding.model.refresh()
+        }
+    }
+
+    private var shortcutListening: Bool {
+        monitor.isRunning && (ConnectionStore.connection() == nil || shortcuts[settings.hotkey.rawValue] != nil)
+    }
+
     private func checkHealth() {
         if !monitor.isRunning, Permissions.accessibilityGranted { monitor.start() }
+        refreshShortcuts()
         if statusItem.isVisible != settings.showInMenuBar { statusItem.isVisible = settings.showInMenuBar }
         updateIcon()
         // What the app can see, for diagnosis with `defaults read <bundleId>`.
         let defaults = UserDefaults.standard
         defaults.set(Permissions.accessibilityGranted, forKey: "status.accessibility")
         defaults.set(Permissions.microphoneGranted, forKey: "status.microphone")
-        defaults.set(monitor.isRunning, forKey: "status.hotkeyListening")
+        defaults.set(shortcutListening, forKey: "status.hotkeyListening")
         defaults.set(ConnectionStore.connection() != nil, forKey: "status.connected")
         defaults.set(menuBarIconShown, forKey: "status.menuBarIconShown")
     }
@@ -825,7 +872,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateIcon() {
         guard let button = statusItem?.button else { return }
-        let ready = ConnectionStore.connection() != nil && monitor.isRunning
+        let ready = ConnectionStore.connection() != nil && shortcutListening
         var image = Self.markImage
         var tint: NSColor?
         switch controller.status {
@@ -863,7 +910,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return Permissions.accessibilityGranted ? "Can’t see the keyboard — quit and reopen" : "Needs Accessibility"
         }
         switch controller.status {
-        case .idle: return "Ready — hold \(settings.hotkey.title)"
+        case .idle: return shortcutConflict ?? "Ready — hold \(settings.hotkey.title)"
         case .recording: return "Listening…"
         case .paused: return "Paused — tap \(settings.hotkey.shortName) to finish"
         case .processing: return "Writing it up…"
@@ -1009,6 +1056,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.hotkey = hotkey
         monitor.hotkey = hotkey
         monitor.writeOutHotkey = settings.writeOutHotkey
+        refreshShortcuts()
     }
 
     /// The Dictate page, in the suite's window, where the member is already signed in.
@@ -1085,8 +1133,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // A Mac that learnt its workspace from this connection keeps it.
         if settings.suiteServer == nil { settings.suiteServer = connection.server }
         ConnectionStore.delete()
-        WordFixes.forget()
-        Snippets.forget()
+        controller.refreshChoices(newConnection: true)
+        refreshShortcuts()
         updateIcon()
         controller.showMessage("Disconnected")
         Task { await DictationClient(server: connection.server, token: connection.token).revokeSelf() }
@@ -1433,9 +1481,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// The window's own sign-in made a device token for its server (R8): no question to ask, since
-    /// the member just signed in to that server in this window. Checks whose token it is first.
+    /// A fresh sign-in verifies who owns the account, even on the same workspace.
     private func connectFromSignIn(token: String, server: URL, done: @escaping (String?, String?) -> Void) {
+        let previous = ConnectionStore.connection()
         let client = DictationClient(server: server, token: token)
         Task { @MainActor [weak self] in
             let account: String
@@ -1446,8 +1494,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return
             }
             guard let self else { return }
-            let previous = ConnectionStore.connection()
-            guard ConnectionStore.setConnection(.init(token: token, server: server, account: account)) else {
+            guard previous == ConnectionStore.connection(), previous == nil || previous?.server == server,
+                  self.suite.server == server else {
+                await client.revokeSelf()
+                done(nil, "The workspace changed. Connect this Mac again.")
+                return
+            }
+            if let previous, previous.account != account {
+                let alert = NSAlert()
+                alert.messageText = "Connect Dictate as \(account)?"
+                alert.informativeText = "This replaces the current Dictate account on this Mac. Pending dictations and retries will be cleared."
+                alert.addButton(withTitle: "Connect")
+                alert.addButton(withTitle: "Cancel")
+                guard alert.runModal() == .alertFirstButtonReturn else {
+                    await client.revokeSelf()
+                    done(nil, "Dictate account unchanged.")
+                    return
+                }
+            }
+            guard previous == ConnectionStore.connection(),
+                  ConnectionStore.setConnection(.init(token: token, server: server, account: account)) else {
+                await client.revokeSelf()
                 done(nil, "Couldn’t save the connection.")
                 return
             }
@@ -1455,6 +1522,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Task { await DictationClient(server: previous.server, token: previous.token).revokeSelf() }
             }
             self.controller.refreshChoices(newConnection: true)
+            self.refreshShortcuts()
             if self.settings.suiteServer == nil { self.settings.suiteServer = server }
             self.updateIcon()
             self.onboarding.model.refresh()
@@ -1509,6 +1577,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Task { await DictationClient(server: previous.server, token: previous.token).revokeSelf() }
             }
             self.controller.refreshChoices(newConnection: true)
+            self.refreshShortcuts()
             // The window follows the connection unless Settings names another server; remembered,
             // so disconnecting later doesn't leave the window without a workspace.
             if self.settings.suiteServer == nil || self.settings.suiteServer == previous?.server {

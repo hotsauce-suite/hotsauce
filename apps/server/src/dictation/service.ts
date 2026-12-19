@@ -661,7 +661,10 @@ export class Dictation {
         throw new HotsauceError('not_configured', 'Write it out isn’t available on this server.')
       }
     }
-    const mode = this.#modeFor(principal, heard.mode, force)
+    const mode =
+      heard.selectedText?.trim() && heard.mode === 'voice' && !this.#writer
+        ? 'literal'
+        : this.#modeFor(principal, heard.mode, force)
     if (mode === 'literal' || raw === '') {
       cleanup = { text: raw, cleaned: false, skipped: true }
     } else if (mode === 'voice') {
@@ -757,7 +760,7 @@ export class Dictation {
         this.#log(
           `dictation: write it out failed: ${err instanceof Error ? err.message : String(err)}`,
         )
-        if (context.force) return { text: raw, cleaned: false, skipped: false }
+        if (context.force || selected) return { text: raw, cleaned: false, skipped: false }
       } finally {
         clearTimeout(timer)
       }

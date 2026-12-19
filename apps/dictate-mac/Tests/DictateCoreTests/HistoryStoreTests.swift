@@ -3,6 +3,27 @@ import Testing
 @testable import DictateCore
 
 @Suite struct HistoryStoreTests {
+    @Test func onlyTheOriginalWorkspaceAndAccountMayReprocessARow() throws {
+        let url = tempURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = HistoryStore(url: url)
+        let first = try #require(URL(string: "https://one.example.com"))
+        let second = try #require(URL(string: "https://two.example.com"))
+        let owner = try #require(DictationOwner(server: first, account: "a@example.com"))
+        let now = Date()
+        var row = record("Today", daysAgo: 0, now: now)
+        row.owner = owner
+        store.add(row)
+        store.add(record("Legacy", daysAgo: 1, now: now))
+        store.flush()
+        let reloaded = HistoryStore(url: url)
+        #expect(reloaded.records.count == 2)
+        #expect(reloaded.records(for: owner).map(\.text) == ["Today"])
+        #expect(reloaded.records(for: nil).isEmpty)
+        #expect(reloaded.records(for: DictationOwner(server: second, account: owner.account)).isEmpty)
+        #expect(reloaded.records(for: DictationOwner(server: first, account: "b@example.com")).isEmpty)
+    }
+
     private func tempURL() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("hearth-dictate-test-\(UUID().uuidString)", isDirectory: true)

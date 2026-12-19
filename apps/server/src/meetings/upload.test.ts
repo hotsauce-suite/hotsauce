@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { HotsauceError } from '../errors.js'
 import { wavHeader } from './audio/wav'
 import { FakeRetranscriber } from './cleanup/retranscriber'
 import {
@@ -33,7 +34,8 @@ describe('meeting audio/video upload', () => {
   })
 
   it('transcribes a WAV upload with speaker labels, keeps audio, commits files, and runs enhance', async () => {
-    const committed = new Map<string, string>()
+    const orphan = 'meetings/2026/12/2026-12-18-founder-sync.transcript.md'
+    const committed = new Map<string, string>([[orphan, 'Other transcript']])
     const storedAudio = new Map<string, number>()
     let enhancedPath = ''
     const result = await uploadMeetingRecording(
@@ -41,10 +43,11 @@ describe('meeting audio/video upload', () => {
         git: {
           readFile: async (_space, path) => {
             const content = committed.get(path)
-            if (content === undefined) throw new Error('ENOENT')
+            if (content === undefined) throw new HotsauceError('not_found', path)
             return { content, blobOid: 'b', headOid: 'h' }
           },
           commit: async (_space, req) => {
+            expect(req.guards).toEqual(req.changes.map(({ path }) => ({ path, blobOid: null })))
             for (const f of req.changes) {
               if ('content' in f && typeof f.content === 'string') committed.set(f.path, f.content)
             }
@@ -97,6 +100,8 @@ describe('meeting audio/video upload', () => {
       },
     )
 
+    expect(committed.get(orphan)).toBe('Other transcript')
+    expect(result.path).toMatch(/founder-sync-2\.md$/)
     expect(result.space).toBe('team')
     expect(result.enhanced).toBe(true)
     expect(enhancedPath).toBe(result.path)

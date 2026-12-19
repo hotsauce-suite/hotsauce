@@ -20,6 +20,7 @@ export const MAX_MEETING_FRAME_BYTES = 256 * 1024
 const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('notes'), text: z.string() }),
   z.object({ type: z.literal('pause') }),
+  z.object({ type: z.literal('sync') }),
   z.object({ type: z.literal('resume') }),
 ])
 
@@ -166,8 +167,9 @@ export class MeetingSocketServer {
         if (state === 'waiting') {
           if (Buffer.byteLength(data) > MAX_AUTH_FRAME_BYTES) close(WS_TOO_BIG, 'frame too large')
           else void start(data)
-        } else if (state === 'ready') void this.#message(sessionId, data, send)
-        else if (state === 'authenticating') close(WS_UNAUTHORIZED, 'wait for ready')
+        } else if (state === 'ready' && connection) {
+          void this.#message(sessionId, data, send, connection)
+        } else if (state === 'authenticating') close(WS_UNAUTHORIZED, 'wait for ready')
       },
       binary: (data) => {
         if (state === 'ready') connection?.audio(data)
@@ -192,7 +194,12 @@ export class MeetingSocketServer {
     return this.#sessions.attachAudio(sessionId, socket)
   }
 
-  async #message(sessionId: string, data: string, send: (m: ServerMessage) => void): Promise<void> {
+  async #message(
+    sessionId: string,
+    data: string,
+    send: (m: ServerMessage) => void,
+    connection: AudioConnection,
+  ): Promise<void> {
     let json: unknown
     try {
       json = JSON.parse(data)
@@ -202,6 +209,12 @@ export class MeetingSocketServer {
     const message = ClientMessage.safeParse(json)
     if (!message.success) {
       send({ type: 'error', message: 'Unknown message' })
+      return
+    }
+    // Binary frames are processed synchronously in socket order. A phone can now verify its
+    // final frame reached this session before calling /stop, even after a reconnect.
+    if (message.data.type === 'sync') {
+      send({ type: 'synced', resumeFrom: connection.resumeFrom })
       return
     }
     try {

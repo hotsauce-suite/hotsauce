@@ -65,6 +65,32 @@ export class TranscriptCleanup {
     this.#log = opts.log ?? console.error
   }
 
+  /**
+   * Recover a kept continuation with no live speech, before appending it. The ordinary
+   * cleanup replaces a whole transcript and would erase the previous takes.
+   */
+  async recoverTake(
+    audio: NonNullable<CleanupJob['audio']>,
+    vocabulary: string[],
+  ): Promise<TranscriptSegment[]> {
+    const { retranscriber } = this.#opts
+    if (!retranscriber) return []
+    // Stop is awaiting this recovery, so leave time to save and return the kept audio.
+    const signal = AbortSignal.timeout(30_000)
+    const segments: TranscriptSegment[] = []
+    for (const track of TRACKS) {
+      const source = audio[track]
+      if (!source?.bytes) continue
+      try {
+        const recovered = await retranscriber.transcribe({ track, ...source, vocabulary, signal })
+        segments.push(...recovered)
+      } catch (err) {
+        this.#log(`meeting: recovering a continued recording failed: ${err}`)
+      }
+    }
+    return segments
+  }
+
   /** Starts cleaning one meeting's transcript; the promise never rejects. */
   start(job: CleanupJob): Promise<CleanupOutcome> {
     const abort = new AbortController()

@@ -13,7 +13,7 @@ import DictateCore
 /// is decided on the tap's thread from `armed`, which the main thread keeps current.
 final class HotkeyMonitor {
     enum Event {
-        case keyDown(TimeInterval, writeOut: Bool = false)
+        case keyDown(TimeInterval, source: HotkeyStateMachine.Source)
         case keyUp(TimeInterval)
         case otherKey
         case escape
@@ -29,6 +29,20 @@ final class HotkeyMonitor {
     private var _armed = TapArming()
     /// Set by `stop`: the tap's own state is reset at its next event, before that event counts.
     private var needsReset = false
+    private var ownedKeys: Set<Hotkey> = []
+    private var ownsMouseButton = false
+    private var primaryChanged = false
+
+    /// Ownership is resolved on main; the tap only reads a snapshot.
+    func updateOwnership(keys: Set<Hotkey>, mouse: Bool) {
+        locked {
+            if ownedKeys.contains(_hotkey) && !keys.contains(_hotkey) { primaryChanged = true }
+            if let alternate = _writeOutHotkey, !keys.contains(alternate) { writeOutHotkeyChanged = true }
+            if ownsMouseButton && !mouse { mouseButtonChanged = true }
+            ownedKeys = keys
+            ownsMouseButton = mouse
+        }
+    }
 
     /// Whether a key press is the member's send key. Asked on the tap's thread, only while
     /// `armed.sendReady`, so it must be quick and safe off the main thread.
@@ -37,7 +51,12 @@ final class HotkeyMonitor {
     /// Set on the main thread, read on the tap's.
     var hotkey: Hotkey {
         get { locked { _hotkey } }
-        set { locked { _hotkey = newValue } }
+        set {
+            locked {
+                if newValue != _hotkey { primaryChanged = true }
+                _hotkey = newValue
+            }
+        }
     }
     private var _hotkey: Hotkey
     /// Optional second modifier key that triggers a single Write it out dictation
@@ -224,14 +243,15 @@ final class HotkeyMonitor {
 
     /// On the tap's thread. The keyboard keys and the side button share one dictation trigger: it
     /// goes down when the first of them does and up when the last of them is let go.
-    private func setDown(hotkey: Bool? = nil, writeOut: Bool? = nil, mouse: Bool? = nil, time: TimeInterval) {
+    private func setDown(hotkey: Bool? = nil, writeOut: Bool? = nil, mouse: Bool? = nil, source: HotkeyStateMachine.Source? = nil, time: TimeInterval) {
         let before = hotkeyIsDown || writeOutKeyIsDown || mouseButtonIsDown
         if let hotkey { hotkeyIsDown = hotkey }
         if let writeOut { writeOutKeyIsDown = writeOut }
         if let mouse { mouseButtonIsDown = mouse }
         let after = hotkeyIsDown || writeOutKeyIsDown || mouseButtonIsDown
         if before != after {
-            deliver(after ? .keyDown(time, writeOut: writeOut == true) : .keyUp(time))
+            if let source, after { deliver(.keyDown(time, source: source)) }
+            if !after { deliver(.keyUp(time)) }
         }
     }
 
@@ -243,6 +263,10 @@ final class HotkeyMonitor {
         }
         lock.lock()
         let hotkey = _hotkey
+        let ownedKeys = self.ownedKeys
+        let ownsMouseButton = self.ownsMouseButton
+        let primaryChanged = self.primaryChanged
+        self.primaryChanged = false
         let writeOutHotkey = _writeOutHotkey
         let writeOutChanged = writeOutHotkeyChanged
         writeOutHotkeyChanged = false
@@ -260,6 +284,9 @@ final class HotkeyMonitor {
             writeOutKeyIsDown = false
             sentWith = nil
             mouseButtonIsDown = false
+        }
+        if primaryChanged, hotkeyIsDown {
+            setDown(hotkey: false, time: ProcessInfo.processInfo.systemUptime)
         }
         if writeOutChanged { releaseWriteOutKey() }
         if mouseChanged { releaseMouseButton() }
@@ -283,16 +310,16 @@ final class HotkeyMonitor {
         case .flagsChanged:
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
             let flags = event.flags.rawValue
-            if let down = hotkey.isDown(keyCode: keyCode, flags: flags), down != hotkeyIsDown {
+            if ownedKeys.contains(hotkey), let down = hotkey.isDown(keyCode: keyCode, flags: flags), down != hotkeyIsDown {
                 // While the other dictation key is already held (e.g. Right ⇧ pressed for Shift-to-Send),
                 // don't latch a second down state that would suppress key-up on release.
                 if !down || !writeOutKeyIsDown {
-                    setDown(hotkey: down, time: TimeInterval(event.timestamp) / 1_000_000_000)
+                    setDown(hotkey: down, source: .primary(hotkey), time: TimeInterval(event.timestamp) / 1_000_000_000)
                 }
-            } else if let wo = writeOutHotkey, wo != hotkey,
+            } else if let wo = writeOutHotkey, wo != hotkey, ownedKeys.contains(wo),
                       let down = wo.isDown(keyCode: keyCode, flags: flags), down != writeOutKeyIsDown {
                 if !down || !hotkeyIsDown {
-                    setDown(writeOut: down, time: TimeInterval(event.timestamp) / 1_000_000_000)
+                    setDown(writeOut: down, source: .writeOut(wo), time: TimeInterval(event.timestamp) / 1_000_000_000)
                 }
             }
             return Unmanaged.passUnretained(event)
@@ -333,10 +360,10 @@ final class HotkeyMonitor {
         case .otherMouseDown, .otherMouseUp:
             // The picked side button is the dictation key, and never reaches the app (R15).
             let button = event.getIntegerValueField(.mouseEventButtonNumber)
-            guard mouseButton.matches(buttonNumber: button) else { return Unmanaged.passUnretained(event) }
+            guard ownsMouseButton, mouseButton.matches(buttonNumber: button) else { return Unmanaged.passUnretained(event) }
             let down = type == .otherMouseDown
             if down != mouseButtonIsDown {
-                setDown(mouse: down, time: TimeInterval(event.timestamp) / 1_000_000_000)
+                setDown(mouse: down, source: .mouse(Int(button)), time: TimeInterval(event.timestamp) / 1_000_000_000)
             }
             return nil
         default:

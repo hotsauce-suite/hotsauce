@@ -10,8 +10,10 @@ import {
   withVia,
 } from '../git/index.js'
 import type { AudioStore } from './audio/index.js'
-import { KeptAudioSchema, keptAudioKey, keptAudioPath, rawNotesPath } from './files.js'
+import { KeptAudioSchema, keptAudioKey, keptAudioPath, rawNotesPath, takeIds } from './files.js'
+import { readMeetingFile } from './save-capture.js'
 import type { MeetingSessions } from './sessions.js'
+import type { MeetingUploads } from './uploads.js'
 
 export interface DeleteMeetingDeps {
   git: Pick<GitStore, 'readFile' | 'commit'>
@@ -19,6 +21,7 @@ export interface DeleteMeetingDeps {
   audioStore: AudioStore | null
   /** Serializes the delete with a kept-audio upload still under way for the same meeting. */
   sessions: Pick<MeetingSessions, 'deleting'>
+  uploads?: Pick<MeetingUploads, 'dropPendingAudio'>
   /** Refuses a path Hotsauce must never change (`.hearth/space.yaml`); returns it normalized. */
   writablePath: (path: string) => string
   afterCommit: (space: string, path: string, result: CommitResult) => Promise<void>
@@ -62,33 +65,42 @@ export async function deleteMeeting(
   const named = transcriptPathFor(path, fm)
   const transcript = named?.endsWith('.transcript.md') ? deps.writablePath(named) : null
   const rawPath = rawNotesPath(fm.id)
-  const pointerPath = keptAudioPath(fm.id)
+  const takes = new Set(takeIds(fm.continued_takes))
+  const ids = [fm.id, ...takeIds(fm.kept_takes).filter((id) => id !== fm.id && takes.has(id))]
   const title = fm.title.replace(/\s+/g, ' ').trim()
 
   return deps.sessions.deleting(space, fm.id, async () => {
-    const [transcriptText, rawText, pointerText] = await Promise.all([
-      transcript ? readOrNull(git, space, transcript) : Promise.resolve(null),
-      readOrNull(git, space, rawPath),
-      readOrNull(git, space, pointerPath),
+    const [transcriptFile, raw] = await Promise.all([
+      transcript ? readMeetingFile(git, space, transcript) : null,
+      readMeetingFile(git, space, rawPath),
     ])
     const changes: Change[] = [{ path, content: null }]
-    if (transcript && transcriptText !== null && !isMeetingNote(transcriptText)) {
-      changes.push({ path: transcript, content: null })
+    const guards = [{ path: rawPath, blobOid: raw?.blobOid ?? null }]
+    if (transcript) {
+      guards.push({ path: transcript, blobOid: transcriptFile?.blobOid ?? null })
+      if (transcriptFile && !isMeetingNote(transcriptFile.content)) {
+        changes.push({ path: transcript, content: null })
+      }
     }
-    if (rawText !== null) changes.push({ path: rawPath, content: null })
-    // Only audio a pointer Hotsauce wrote for this very meeting names is deleted; a pointer to
-    // audio this server can't reach stays, so the audio isn't left with no trace.
+    if (raw) changes.push({ path: rawPath, content: null })
+    // A retry may still be finishing. Even an absent pointer is guarded, so a delete
+    // can't leave a newly committed pointer behind. A take must identify its parent.
     const audioKeys: string[] = []
-    if (pointerText !== null) {
-      const pointer = KeptAudioSchema.safeParse(safeYaml(pointerText))
+    for (const id of ids) {
+      const pointerPath = keptAudioPath(id)
+      const file = await readMeetingFile(git, space, pointerPath)
+      guards.push({ path: pointerPath, blobOid: file?.blobOid ?? null })
+      if (!file) continue
+      const pointer = KeptAudioSchema.safeParse(safeYaml(file.content))
+      if (id !== fm.id && (!pointer.success || pointer.data.meetingId !== fm.id)) continue
       const reachable = pointer.success && deps.audioStore?.kind === pointer.data.store
-      if (!pointer.success || pointer.data.id !== fm.id || reachable) {
+      if (!pointer.success || pointer.data.id !== id || reachable) {
         changes.push({ path: pointerPath, content: null })
       }
-      if (pointer.success && pointer.data.id === fm.id && reachable) {
+      if (pointer.success && pointer.data.id === id && reachable) {
         for (const track of ['me', 'them'] as const) {
           const key = pointer.data.tracks[track]?.key
-          if (key && key === keptAudioKey(space, fm.id, track)) audioKeys.push(key)
+          if (key && key === keptAudioKey(space, id, track)) audioKeys.push(key)
         }
       }
     }
@@ -101,12 +113,16 @@ export async function deleteMeeting(
       message: withVia(formatCommitMessage({ app: 'meetings', verb: 'delete', title }), args.via),
       // A deletion isn't merged: the note must still be exactly what was read above.
       unchanged: { path, blobOid: note.blobOid },
+      guards,
     })
     await deps.afterCommit(space, path, result)
     if (result.status === 'conflict') {
       throw new HotsauceError('conflict', 'The note changed while it was being deleted; try again')
     }
 
+    await deps.uploads?.dropPendingAudio(space, fm.id).catch((err: unknown) => {
+      ;(deps.log ?? console.warn)(`couldn't remove pending audio for ${fm.id}: ${err}`)
+    })
     const store = deps.audioStore
     if (store) {
       for (const key of audioKeys) {
@@ -133,18 +149,5 @@ function safeYaml(text: string): unknown {
     return parseYaml(text)
   } catch {
     return null
-  }
-}
-
-async function readOrNull(
-  git: Pick<GitStore, 'readFile'>,
-  space: string,
-  path: string,
-): Promise<string | null> {
-  try {
-    return (await git.readFile(space, path)).content
-  } catch (err) {
-    if (err instanceof HotsauceError && err.code === 'not_found') return null
-    throw err
   }
 }

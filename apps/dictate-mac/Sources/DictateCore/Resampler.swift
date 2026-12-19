@@ -38,6 +38,11 @@ public final class StreamingResampler {
         return drain(final: false)
     }
 
+    /// Clear filter history at a privacy boundary without changing the next sample position.
+    func silencePending() {
+        for i in pending.indices { pending[i] = 0 }
+    }
+
     /// The samples still held back at the end of the recording.
     public func finish() -> [Int16] {
         drain(final: true)

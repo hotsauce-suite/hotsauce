@@ -31,6 +31,8 @@ public final class AudioRingBuffer: @unchecked Sendable {
     public var confirmedBytes: Int { lock.withLock { _confirmed } }
     public var sentBytes: Int { lock.withLock { _sent } }
     public var hasUnsent: Bool { lock.withLock { _sent < _captured } }
+    /// A socket write can be queued locally and still be lost. Only server offsets count for Stop.
+    public var hasUnconfirmed: Bool { lock.withLock { _confirmed < _captured } }
 
     /// Appends PCM16 bytes from the microphone and evicts oldest chunks beyond `maxBytes`.
     /// Eviction never inflates `droppedBytes` while online; any actual unretained gap is computed
@@ -74,7 +76,7 @@ public final class AudioRingBuffer: @unchecked Sendable {
                 _dropped += _captured - localOffset
                 localOffset = _captured
             }
-            _confirmed = max(_confirmed, localOffset)
+            _confirmed = localOffset
             _sent = localOffset
             if localOffset > _captured { _captured = localOffset }
             return localOffset
@@ -149,6 +151,7 @@ public enum MeetingProtocol {
 
     public enum ServerEvent: Equatable, Sendable {
         case ready(resumeFromMe: Int)
+        case synced(resumeFromMe: Int)
         case segment(text: String, final: Bool)
         case state(String)
         case error(String)
@@ -177,6 +180,42 @@ public enum MeetingProtocol {
         paused ? #"{"type":"pause"}"# : #"{"type":"resume"}"#
     }
 
+    /// Local changes coalesce until the authenticated writer is able to send them.
+    public struct PauseControl: Sendable {
+        private var sent: Bool?
+        public init() {}
+
+        public mutating func next(paused: Bool, ready: Bool) -> String? {
+            guard ready else {
+                sent = nil
+                return nil
+            }
+            guard sent != paused else { return nil }
+            sent = paused
+            return MeetingProtocol.encodeControl(paused: paused)
+        }
+    }
+
+    /// Race the pong against the deadline. Only the caller decides whether to close the socket.
+    /// A missing callback must not hold the stream task open during shutdown.
+    public static func boundedPing(
+        timeout: Duration,
+        send: (@escaping @Sendable (Bool) -> Void) -> Void
+    ) async -> Bool {
+        let (results, replies) = AsyncStream<Bool>.makeStream()
+        let deadline = Task {
+            do { try await Task.sleep(for: timeout) } catch { return }
+            replies.yield(false)
+        }
+        defer {
+            deadline.cancel()
+            replies.finish()
+        }
+        send { ok in replies.yield(ok) }
+        var iterator = results.makeAsyncIterator()
+        return await iterator.next() ?? false
+    }
+
     public static func isFatalCloseCode(_ code: Int) -> Bool {
         fatalCloseCodes.contains(code)
     }
@@ -188,6 +227,9 @@ public enum MeetingProtocol {
         switch raw.type {
         case "ready":
             return .ready(resumeFromMe: max(0, raw.resumeFrom?.me ?? 0))
+        case "synced":
+            guard let me = raw.resumeFrom?.me, me >= 0 else { return nil }
+            return .synced(resumeFromMe: me)
         case "segment":
             guard let seg = raw.segment else { return nil }
             return .segment(text: seg.text, final: seg.final)

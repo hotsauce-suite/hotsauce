@@ -4,7 +4,7 @@ import { type TaskPerson, type TaskView, tasksApi } from '../../api/tasks'
 import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { useLeaveGuard } from '../../hooks/useLeaveGuard'
-import { openDictationMic } from '../../lib/dictationMic'
+import { dictationMicLabel, openDictationMic } from '../../lib/dictationMic'
 import { formatClock } from '../meetings/format'
 import { chipsFor, lineFor } from './logic'
 import {
@@ -68,6 +68,7 @@ export function Ramble(props: RambleProps) {
   const recorder = useRef<MediaRecorder | null>(null)
   const stream = useRef<MediaStream | null>(null)
   const [live, setLive] = useState<MediaStream | null>(null)
+  const mic = dictationMicLabel(live)
   const discard = useRef(false)
   // Set when this Ramble goes away, so an add still running stops and never closes a new one.
   const closed = useRef(false)
@@ -232,7 +233,14 @@ export function Ramble(props: RambleProps) {
                 : 'Starting the microphone…'}
             </span>
             {phase.kind === 'recording' ? (
-              <RambleLevel stream={live} />
+              <>
+                {mic ? (
+                  <span className="block truncate text-xs text-ink-soft" title={mic}>
+                    {mic}
+                  </span>
+                ) : null}
+                <RambleLevel stream={live} />
+              </>
             ) : (
               <span className="block text-xs text-ink-faint">
                 “Call Sam Friday at 3, then send the deck to Priya tomorrow, priority one.”

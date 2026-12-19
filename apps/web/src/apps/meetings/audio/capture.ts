@@ -36,6 +36,8 @@ export interface FrameSource {
   onFrame: (listener: (track: Track, pcm: Uint8Array) => void) => () => void
   /** Tells the source to stop listening while paused (the Mac app releases the mic). */
   setPaused?: (paused: boolean) => void
+  /** Silence microphone samples at capture while preserving both tracks' clocks. */
+  setMicMuted?: (muted: boolean) => void
 }
 
 export interface Capture {

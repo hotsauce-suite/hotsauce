@@ -120,6 +120,7 @@ export class FakeMac implements MacSettingsBridge {
     start.setDate(1)
     start.setHours(0, 0, 0, 0)
     return {
+      account: this.settings.account,
       range: request.range,
       stats: {
         dictations: counted.length,

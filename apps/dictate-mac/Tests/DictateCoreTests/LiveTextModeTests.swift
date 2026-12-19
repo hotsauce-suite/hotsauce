@@ -3,6 +3,25 @@ import Testing
 @testable import DictateCore
 
 @Suite struct LiveTextModeTests {
+    @Test func snippetsAcrossEveryWordBoundaryMatchTheFinalTranscript() {
+        let snippet = VoiceSnippet(trigger: "my booking link", expansion: "https://example.test/book")
+        let complete = "Here is my booking link."
+        for first in ["Here is my", "Here is my booking"] {
+            var tracker = LiveTypingTracker()
+            #expect(tracker.nextChunk(committed: first, beforeCursor: nil, afterCursor: nil, snippets: [snippet]) == "Here is")
+            #expect(tracker.nextChunk(committed: complete, beforeCursor: nil, afterCursor: nil, snippets: [snippet]) == " " + snippet.expansion)
+            #expect(tracker.remainder(finalRaw: complete, beforeCursor: nil, afterCursor: nil, snippets: [snippet]) == nil)
+            #expect(tracker.typedText == Snippets.apply(complete, [snippet]))
+        }
+
+        var tracker = LiveTypingTracker()
+        #expect(tracker.nextChunk(committed: "Here is MY   booking", beforeCursor: nil, afterCursor: nil, snippets: [snippet]) == "Here is")
+        #expect(tracker.remainder(finalRaw: "Here is my booking", beforeCursor: nil, afterCursor: nil, snippets: [snippet]) == " my booking")
+        var pending = LiveTypingTracker()
+        #expect(pending.nextChunk(committed: "My booking", beforeCursor: nil, afterCursor: nil, snippets: [snippet]) == nil)
+        #expect(!pending.typedAny)
+    }
+
     @Test func writeItOutUsesPreviewInsteadOfLiveTyping() {
         #expect(LiveTextMode.preview.effective(for: .clean) == .preview)
         #expect(LiveTextMode.type.effective(for: .clean) == .type)

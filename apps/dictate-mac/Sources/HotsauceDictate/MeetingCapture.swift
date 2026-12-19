@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreAudio
+import Darwin
 import DictateCore
 import Foundation
 
@@ -29,6 +30,14 @@ final class MeetingCapture {
     private var timer: Timer?
     private var configObserver: NSObjectProtocol?
     private(set) var isPaused = false
+    private(set) var micRevision = 0
+
+    /// Keep the tap and the other party running. Only a newer command may change this session.
+    func setMicMuted(_ muted: Bool, revision: Int) {
+        guard revision > micRevision else { return }
+        me.setMicMuted(muted, at: mach_absolute_time())
+        micRevision = revision
+    }
     /// Device changes that restarted the mic (for the probe).
     private(set) var micRestarts = 0
     /// The mic's rate as the engine reported it (for the probe).
@@ -195,8 +204,10 @@ final class MeetingCapture {
     /// The mic tap's block runs on an audio thread; built outside the main actor.
     nonisolated private static func micBlock(rate: Double, framer: MeetingFramer) -> AVAudioNodeTapBlock {
         let resampler = StreamingResampler(inputRate: rate)
-        return { buffer, _ in
-            framer.append(resampler.process(firstChannel(buffer)))
+        return { buffer, time in
+            framer.appendMicrophone(
+                firstChannel(buffer), capturedAt: time.isHostTimeValid ? time.hostTime : nil, resampler: resampler
+            )
         }
     }
 

@@ -33,10 +33,40 @@ public enum SelectedText {
         return out.isEmpty ? nil : out
     }
 
+    /// Never send a truncated selection. Check the original range, including whitespace
+    /// that normalization would otherwise hide.
+    public static func editableContext(_ raw: String?) -> String? {
+        guard let raw, raw.utf16.count <= maxLength else { return nil }
+        return normalize(raw)
+    }
+
+    /// A shared PID is not evidence that the user is still editing the same field.
+    public static func unchanged(
+        sameField: Bool, original: String?, range: NSRange?,
+        current: String?, currentRange: NSRange?
+    ) -> Bool {
+        guard sameField, let original, let current, let range, range == currentRange,
+              range.length == original.utf16.count, range.length > 0 else { return false }
+        return original.utf16.elementsEqual(current.utf16)
+    }
+
+    /// The service receives a trimmed selection; replacement keeps both original margins.
+    public static func replacement(_ text: String, in original: String) -> String {
+        let leading = original.prefix(while: { $0.isWhitespace })
+        let trailing = original.reversed().prefix(while: { $0.isWhitespace }).reversed()
+        return String(leading) + text.trimmingCharacters(in: .whitespacesAndNewlines) + String(trailing)
+    }
+
     /// Base64-encoded UTF-8 value for `X-Hotsauce-Selected-Text`, or nil when empty.
     public static func headerValue(_ raw: String?) -> String? {
-        guard let normalized = normalize(raw) else { return nil }
+        guard let normalized = editableContext(raw) else { return nil }
         return Data(normalized.utf8).base64EncodedString()
+    }
+
+    /// Consent for a fresh request. Treat unknown settings as unavailable.
+    public static func permitted(by choices: DictationClient.Choices?) -> Bool {
+        guard let choices, choices.cleanupAvailable == true else { return false }
+        return choices.cleanup == "fast" || choices.cleanup == "careful"
     }
 
     /// Selected text is automatic in Clean up and Write it out when AI cleanup is on, and completely
@@ -51,9 +81,16 @@ public enum SelectedText {
         hasSelectedText: Bool,
         isEditable: Bool,
         mode: DictationMode,
-        cleaned: Bool = true
+        cleaned: Bool = true,
+        complete: Bool = true,
+        targetUnchanged: Bool = true
     ) -> Delivery {
-        guard hasSelectedText, !isEditable else { return .pasteInPlace }
+        guard complete else { return .copyOnly(message: "Selection too long — copied instead") }
+        guard targetUnchanged else { return .copyOnly(message: "Selection changed — copied instead") }
+        guard hasSelectedText else { return .pasteInPlace }
+        if isEditable {
+            return cleaned ? .pasteInPlace : .copyOnly(message: "Edit failed — your selection is unchanged")
+        }
         let message = (mode == .voice && cleaned)
             ? "Reply copied — paste in your reply box"
             : "Copied — press ⌘V"

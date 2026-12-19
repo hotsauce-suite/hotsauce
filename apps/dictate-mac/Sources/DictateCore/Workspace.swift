@@ -30,6 +30,7 @@ public enum Workspace {
     public struct Info: Equatable, Sendable {
         /// The address that answered.
         public let server: URL
+        public let edition: Brand.Edition
         public let orgName: String?
         public let signInDomain: String?
         /// Where the server says it lives (`publicUrl`), when it says.
@@ -60,8 +61,18 @@ public enum Workspace {
         func text(_ key: String) -> String? {
             (object[key] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
         }
+        // Older servers only supported the full suite. An unknown explicit value cannot
+        // safely choose a callback scheme.
+        let edition: Brand.Edition
+        if object["edition"] == nil {
+            edition = .full
+        } else {
+            guard let raw = text("edition"), let known = Brand.Edition(rawValue: raw) else { return nil }
+            edition = known
+        }
         return Info(
             server: server,
+            edition: edition,
             orgName: text("orgName"),
             signInDomain: text("signInDomain"),
             reported: ServerAddress.reportedOrigin(healthJSON: data),
@@ -71,6 +82,7 @@ public enum Workspace {
 
     public enum CheckResult: Equatable, Sendable {
         case found(Info)
+        case wrongEdition(Brand.Edition)
         /// Something answered, but not a Hotsauce server (a company website, a typo'd host that exists).
         case notHotsauce
         /// Nothing answered: offline, no such host, a certificate problem. The system's reason.
@@ -81,6 +93,7 @@ public enum Workspace {
             let host = address.host ?? address.absoluteString
             switch self {
             case .found: return nil
+            case let .wrongEdition(edition): return "\(host) uses \(edition.name). Open that app to sign in."
             case .notHotsauce: return "\(host) answered, but it isn’t a \(Brand.name) workspace. Check the address with whoever set it up."
             case let .unreachable(reason): return "Couldn’t reach \(host). \(reason)"
             }
@@ -93,13 +106,16 @@ public enum Workspace {
     /// Checks `server` is a Hotsauce workspace. A server that says it lives elsewhere (`publicUrl`)
     /// is checked there too and the new address is used when it answers, as the window would
     /// follow it anyway; a real server never sends the Mac to localhost.
-    public static func check(_ server: URL, fetch: Fetch) async -> CheckResult {
+    public static func check(_ server: URL, edition: Brand.Edition = Brand.edition, fetch: Fetch) async -> CheckResult {
         let first = await checkOnce(server, fetch: fetch)
-        guard case let .found(info) = first, let reported = info.reported, reported != server,
-              !(ServerAddress.isLocal(reported) && !ServerAddress.isLocal(server))
-        else { return first }
-        if case let .found(moved) = await checkOnce(reported, fetch: fetch) { return .found(moved) }
-        return first
+        guard case var .found(info) = first else { return first }
+        if let reported = info.reported, reported != server,
+           !(ServerAddress.isLocal(reported) && !ServerAddress.isLocal(server)),
+           case let .found(moved) = await checkOnce(reported, fetch: fetch) {
+            info = moved
+        }
+        // The browser sends the ticket to the edition's own URL scheme.
+        return info.edition == edition ? .found(info) : .wrongEdition(info.edition)
     }
 
     private static func checkOnce(_ server: URL, fetch: Fetch) async -> CheckResult {

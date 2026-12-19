@@ -8,6 +8,7 @@ import { HotsauceApiError } from '../../api/client'
 import { dictationApi, type QuickDictationItem, type QuickDictationMode } from '../../api/dictation'
 import { Icon } from '../../components/Icon'
 import { listCardClass } from '../../components/ListCard'
+import { dictationMicLabel, openDictationMic } from '../../lib/dictationMic'
 import {
   combineLiveText,
   type LiveDictationSession,
@@ -55,7 +56,9 @@ function stopTracks(stream: MediaStream | null) {
 
 export function QuickDictatePad() {
   const [mode, setMode] = useState<QuickDictationMode>('clean')
-  const [phase, setPhase] = useState<'idle' | 'listening' | 'finishing'>('idle')
+  const [phase, setPhase] = useState<'idle' | 'starting' | 'listening' | 'finishing'>('idle')
+  const [input, setInput] = useState<string | null>(null)
+  const capture = useRef<AbortController | null>(null)
   const [live, setLive] = useState<LiveDictationState | null>(null)
   const [text, setText] = useState('')
   const [copied, setCopied] = useState(false)
@@ -80,6 +83,8 @@ export function QuickDictatePad() {
     )
     return () => {
       alive = false
+      capture.current?.abort()
+      capture.current = null
       streamRef.current?.cancel()
       streamRef.current = null
       try {
@@ -128,7 +133,7 @@ export function QuickDictatePad() {
   )
 
   const start = async () => {
-    if (phase !== 'idle') return
+    if (phase !== 'idle' || capture.current) return
     setError(null)
     setCopied(false)
     setLive(null)
@@ -137,14 +142,27 @@ export function QuickDictatePad() {
       setError('This browser cannot access the microphone.')
       return
     }
+    const request = new AbortController()
+    capture.current = request
+    setPhase('starting')
     let media: MediaStream
     try {
-      media = await navigator.mediaDevices.getUserMedia({ audio: true })
+      media = await openDictationMic()
     } catch {
+      if (request.signal.aborted) return
+      capture.current = null
+      setPhase('idle')
       setError('Allow microphone access in your browser to dictate.')
       return
     }
+    if (request.signal.aborted) {
+      stopTracks(media)
+      return
+    }
+    setInput(dictationMicLabel(media))
     mediaRef.current = media
+    let backupHasOpening = false
+    let starting = true
     chunksRef.current = []
     if (typeof MediaRecorder !== 'undefined') {
       const mime = preferredMime()
@@ -154,7 +172,9 @@ export function QuickDictatePad() {
           ? new MediaRecorder(media, { mimeType: mime })
           : new MediaRecorder(media)
         recorder.ondataavailable = (e) => {
-          if (e.data.size > 0) chunksRef.current.push(e.data)
+          if (request.signal.aborted || !e.data.size) return
+          if (starting) backupHasOpening = true
+          chunksRef.current.push(e.data)
         }
         recorder.start(250)
         recorderRef.current = recorder
@@ -162,25 +182,39 @@ export function QuickDictatePad() {
         recorderRef.current = null
       }
     }
-    setPhase('listening')
+    // Do not invite speech until the worklet is capturing. If the recorder already
+    // has audio from a slow startup, keep the complete recording as the source of truth.
     const session = await openDictationStream(media, {
       mode,
-      onPartial: (next) => setLive(next),
+      signal: request.signal,
+      onPartial: (next) => {
+        if (!request.signal.aborted) setLive(next)
+      },
     }).catch(() => null)
-    // If the user already tapped Stop while the socket was opening, discard it cleanly.
-    if (mediaRef.current !== media) {
+    starting = false
+    if (request.signal.aborted) {
       session?.cancel()
       return
     }
-    streamRef.current = session
+    if (!session && !recorderRef.current) {
+      stopTracks(media)
+      mediaRef.current = null
+      capture.current = null
+      setPhase('idle')
+      setError('This browser could not start audio recording.')
+      return
+    }
+    if (backupHasOpening) session?.cancel()
+    streamRef.current = backupHasOpening ? null : session
+    setPhase('listening')
   }
 
   const stop = async () => {
-    if (phase !== 'listening') return
+    const request = capture.current
+    if (phase !== 'listening' || !request || !mediaRef.current) return
     setPhase('finishing')
     const usedMode = activeModeRef.current
     const session = streamRef.current
-    streamRef.current = null
     const recorder = recorderRef.current
     recorderRef.current = null
 
@@ -211,14 +245,17 @@ export function QuickDictatePad() {
     mediaRef.current = null
 
     try {
-      let result: string | null = session ? await session.finish() : null
+      let result: string | null = session ? await session.finish().catch(() => null) : null
+      if (request.signal.aborted) return
       if (result === null) {
         const blob = await blobPromise
+        if (request.signal.aborted) return
         if (blob && blob.size > 0) {
           const reply = await dictationApi.transcribe(blob, usedMode)
           result = reply.text
         }
       }
+      if (request.signal.aborted) return
       const finalText = (result ?? '').trim()
       setLive(null)
       if (!finalText) {
@@ -234,6 +271,7 @@ export function QuickDictatePad() {
         () => {},
       )
     } catch (err) {
+      if (request.signal.aborted) return
       setLive(null)
       setPhase('idle')
       setError(
@@ -241,10 +279,19 @@ export function QuickDictatePad() {
           ? err.message
           : 'Couldn’t transcribe that recording. Try again.',
       )
+    } finally {
+      if (capture.current === request) {
+        request.abort()
+        capture.current = null
+        streamRef.current = null
+        chunksRef.current = []
+      }
     }
   }
 
   const cancel = () => {
+    capture.current?.abort()
+    capture.current = null
     streamRef.current?.cancel()
     streamRef.current = null
     const recorder = recorderRef.current
@@ -344,16 +391,17 @@ export function QuickDictatePad() {
         ) : null}
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          {phase === 'listening' ? (
+          {phase === 'listening' || phase === 'starting' ? (
             <>
               <button
                 type="button"
-                data-testid="quick-dictate-stop"
+                disabled={phase === 'starting'}
+                data-testid={phase === 'starting' ? 'quick-dictate-starting' : 'quick-dictate-stop'}
                 onClick={() => void stop()}
                 className="inline-flex h-12 flex-1 items-center justify-center gap-2.5 rounded-xl bg-ember px-5 text-base font-medium text-paper-raised shadow-sm hover:bg-ember-strong sm:flex-none"
               >
                 <span className="size-2.5 animate-pulse rounded-full bg-paper-raised" />
-                Stop & finish
+                {phase === 'starting' ? 'Starting microphone…' : 'Stop & finish'}
               </button>
               <button
                 type="button"
@@ -390,6 +438,7 @@ export function QuickDictatePad() {
               data-testid="quick-dictate-live"
               className="min-h-28 rounded-xl border border-ember/40 bg-paper p-3.5 text-base leading-relaxed text-ink"
             >
+              {input ? <p className="mb-2 text-xs text-ink-soft">Microphone · {input}</p> : null}
               {livePreview ? (
                 <>
                   <span>{live?.committed}</span>

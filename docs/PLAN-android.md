@@ -60,10 +60,12 @@ Each maps to a test named for it.
   on /phone/connect); the response is the only time the token is shown. It is listed with kind
   "phone" (`GET /api/dictation/devices?kind=phone`) and can be revoked there or from the phone;
   the device cap (20) is per kind.
-- R6. A phone token can call only `GET /api/widgets/today` and `DELETE` of its own device
-  (slices 4 to 6 add the task tick, capture and voice-note routes, each to this list); anything
-  else, `/mcp` and `/ws/dictation` included, is refused with 401, and a Mac's token and a phone's
-  are never interchangeable. Revoking the device, deleting the member or the domain lock refuses it.
+- R6. Phone tokens can read `GET /api/widgets/today`, complete tasks and disconnect themselves.
+  Only checking the optional Android recording box requests `recording: true`. This adds
+  creation and pause, resume and stop of the member's sessions, plus their meeting audio socket.
+  iPhone Today and earlier widget grants keep their original access. Reconnect an older Android
+  phone to grant recording access. Other routes, including `/mcp` and `/ws/dictation`, refuse
+  phone credentials. Revocation, member deletion and the domain lock still apply.
 - R7. `GET /api/widgets/today` returns the next meeting (title, start, end, join link), up to 8
   tasks due today or overdue (id, title, due) and how many are due, the weather for the phone's
   position or the team's place (or none), and the server's time, with no attendees, notes or

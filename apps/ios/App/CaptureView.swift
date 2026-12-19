@@ -90,16 +90,12 @@ private final class AudioFeed: @unchecked Sendable {
         }
     }
 
-    /// Flushes any remaining resampler samples before stopping capture (must run while not paused).
-    func flushTail() {
-        let pcm: Data? = lock.withLock {
+    /// Freeze the tap and append its last samples before deciding how many bytes to save.
+    func finish() {
+        lock.withLock {
+            paused = true
             let tail = converter.finish()
-            guard !tail.isEmpty, !paused else { return nil }
-            return tail.withUnsafeBytes { Data($0) }
-        }
-        if let pcm {
-            ring.append(pcm)
-            wakeup.notify()
+            if !tail.isEmpty { ring.append(tail.withUnsafeBytes { Data($0) }) }
         }
     }
 
@@ -113,14 +109,11 @@ private final class AudioFeed: @unchecked Sendable {
                 Array(UnsafeBufferPointer(start: data[$0], count: frames))
             }
             let mono = StreamingResampler.downmix(channels)
-            let pcm: Data? = lock.withLock {
-                guard !paused else { return nil }
+            lock.withLock {
+                guard !paused else { return }
                 let samples = converter.process(mono)
-                guard !samples.isEmpty else { return nil }
-                return samples.withUnsafeBytes { Data($0) }
-            }
-            if let pcm {
-                ring.append(pcm)
+                guard !samples.isEmpty else { return }
+                ring.append(samples.withUnsafeBytes { Data($0) })
                 wakeup.notify()
             }
         }
@@ -176,13 +169,14 @@ final class MeetingCapture {
     private struct Session: Decodable { let id: String }
 
     var isLive: Bool { phase == .recording || phase == .paused }
+    var needsPartialSaveConsent: Bool { ring.droppedBytes > 0 && !ring.hasUnconfirmed }
     private var shouldKeepStreaming: Bool { isLive || draining }
 
     func start(api: WorkspaceClient, listener: Listener, mode: CaptureMode, title: String) async {
         guard phase == .idle, listener.canOpenVoiceNote else { return }
         phase = .connecting
         problem = nil
-        online = true
+        online = false
         interrupted = false
         draining = false
         isVoiceNote = mode.isVoiceNote
@@ -238,10 +232,7 @@ final class MeetingCapture {
             phase = .recording
             configureLockScreenControls()
             updateNowPlaying()
-            streamTask = Task { [weak self] in
-                guard let self else { return }
-                await self.runStreamLoop(api: api, sessionID: id)
-            }
+            startStream(api: api, id: id)
         } catch {
             cleanupAudio()
             listener.meetingActive = false
@@ -250,22 +241,23 @@ final class MeetingCapture {
         }
     }
 
-    func togglePause(api: WorkspaceClient) {
+    private func startStream(api: WorkspaceClient, id: String) {
+        streamTask = Task { [weak self] in
+            await self?.runStreamLoop(api: api, sessionID: id)
+        }
+    }
+
+    func togglePause() {
         guard phase == .recording || phase == .paused else { return }
         let nextPaused = phase == .recording
         phase = nextPaused ? .paused : .recording
-        feed?.setPaused(nextPaused)
+        feed?.setPaused(nextPaused || interrupted)
         if !nextPaused, !interrupted {
             restartAudioEngineIfNeeded()
         }
         updateNowPlaying()
-        let control = MeetingProtocol.encodeControl(paused: nextPaused)
-        if let ws = activeSocket {
-            Task { try? await ws.send(.string(control)) }
-        } else if let id = sessionID {
-            let endpoint = nextPaused ? "pause" : "resume"
-            Task { _ = try? await api.write(["meetings", "sessions", id, endpoint]) }
-        }
+        // Only the writer started by 'ready' sends controls. Reconnect uses the latest phase.
+        wakeup.notify()
     }
 
     func disappear(api: WorkspaceClient, listener: Listener) {
@@ -291,7 +283,7 @@ final class MeetingCapture {
         activeListener?.meetingActive = false
     }
 
-    func finish(api: WorkspaceClient, listener: Listener) async {
+    func finish(api: WorkspaceClient, listener: Listener, acceptPartial: Bool = false) async {
         guard phase != .saving, phase != .saved, phase != .endedElsewhere else { return }
         guard let id = sessionID else {
             cleanupAudio()
@@ -303,44 +295,55 @@ final class MeetingCapture {
         beginSaveBackgroundTask()
         defer { endSaveBackgroundTask() }
 
-        // Flush resampler tail BEFORE pausing and removing the mic tap so final samples are kept.
-        feed?.flushTail()
-        feed?.setPaused(true)
+        feed?.finish()
         stopMicInputOnly()
-
-        draining = true
-        phase = .saving
-        wakeup.notify()
-
-        // Allow buffered audio to drain to the server while the socket is live.
-        let flushDeadline = Date().addingTimeInterval(8.0)
-        while ring.hasUnsent && online && Date() < flushDeadline {
-            wakeup.notify()
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        if let ws = activeSocket {
-            await boundedPing(ws, timeoutSeconds: 2.0)
-        }
-
-        draining = false
-        streamTask?.cancel()
-        streamTask = nil
-        activeSocket?.cancel(with: .normalClosure, reason: nil)
-        activeSocket = nil
         clearLockScreenControls()
+        phase = .saving
+        problem = nil
+
+        // Keep the stream alive through a dropped connection. Retry starts a new connection
+        // from the server's offset, never from the last locally queued write.
+        draining = true
+        if !online { await stopStream() }
+        if streamTask == nil && ring.hasUnconfirmed { startStream(api: api, id: id) }
+        wakeup.notify()
+        let deadline = ContinuousClock.now + .seconds(18)
+        while phase == .saving && ring.hasUnconfirmed && ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { break }
+        }
+        draining = false
+        await stopStream()
         cleanupAudio()
         listener.meetingActive = false
 
+        guard phase == .saving else { return }
+        guard !ring.hasUnconfirmed else {
+            problem = "Audio is still on this iPhone. Keep this screen open and retry when connected."
+            phase = .retry
+            return
+        }
+        if needsPartialSaveConsent && !acceptPartial {
+            problem = "The outage lasted longer than the five-minute buffer. Part of the recording is missing."
+            phase = .retry
+            return
+        }
         do {
             try await api.write(["meetings", "sessions", id, "stop"])
-            if ring.hasUnsent {
-                problem = "Saved, though the last offline seconds couldn’t reach the server."
-            }
+            if needsPartialSaveConsent { problem = "Saved the available audio. Part of the recording is missing." }
             phase = .saved
         } catch {
             problem = "The microphone is off. Couldn’t confirm the save. Tap Retry save when connected."
             phase = .retry
         }
+    }
+
+    private func stopStream() async {
+        streamTask?.cancel()
+        activeSocket?.cancel(with: .goingAway, reason: nil)
+        await streamTask?.value
+        streamTask = nil
+        activeSocket = nil
+        online = false
     }
 
     private func beginSaveBackgroundTask() {
@@ -445,6 +448,7 @@ final class MeetingCapture {
 
     private func handleInterruption(rawType: UInt?, rawOption: UInt?) {
         guard isLive, let rawType, let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
+        defer { wakeup.notify() }
         switch type {
         case .began:
             interrupted = true
@@ -507,22 +511,22 @@ final class MeetingCapture {
 
         remoteTargets.append((center.pauseCommand, center.pauseCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.phase == .recording, let api = self.activeAPI else { return }
-                self.togglePause(api: api)
+                guard let self, self.phase == .recording else { return }
+                self.togglePause()
             }
             return .success
         }))
         remoteTargets.append((center.playCommand, center.playCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.phase == .paused, let api = self.activeAPI else { return }
-                self.togglePause(api: api)
+                guard let self, self.phase == .paused else { return }
+                self.togglePause()
             }
             return .success
         }))
         remoteTargets.append((center.togglePlayPauseCommand, center.togglePlayPauseCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.isLive, let api = self.activeAPI else { return }
-                self.togglePause(api: api)
+                guard let self, self.isLive else { return }
+                self.togglePause()
             }
             return .success
         }))
@@ -579,22 +583,17 @@ final class MeetingCapture {
                 online = true
                 problem = nil
                 ring.markServerResume(serverBytes: resumeFromMe)
-                try await socket.send(.string(MeetingProtocol.encodeControl(paused: phase == .paused)))
-
                 try await withThrowingTaskGroup(of: Void.self) { group in
                     group.addTask { [weak self] in
                         guard let self else { return }
-                        while !Task.isCancelled {
-                            let keepGoing = await self.shouldKeepStreaming
-                            if !keepGoing { break }
-                            try await self.drainRing(ws: socket)
-                            await self.wakeup.wait()
-                        }
+                        try await self.writeReadySocket(socket)
                     }
-                    group.addTask { [weak self] in
+                    group.addTask {
                         while !Task.isCancelled {
                             try await Task.sleep(for: .seconds(25))
-                            let ok = await self?.boundedPing(socket, timeoutSeconds: 8.0) ?? false
+                            let ok = await MeetingProtocol.boundedPing(timeout: .seconds(8)) { reply in
+                                socket.sendPing { error in reply(error == nil) }
+                            }
                             if !ok { throw URLError(.timedOut) }
                         }
                     }
@@ -604,6 +603,7 @@ final class MeetingCapture {
                             guard case .string(let text) = message,
                                   let event = MeetingProtocol.decode(text) else { continue }
                             await MainActor.run {
+                                guard self?.activeSocket === socket else { return }
                                 self?.handleServerEvent(event)
                             }
                         }
@@ -646,12 +646,29 @@ final class MeetingCapture {
         }
     }
 
+    private func writeReadySocket(_ socket: URLSessionWebSocketTask) async throws {
+        var controls = MeetingProtocol.PauseControl()
+        var requestedSync = false
+        while !Task.isCancelled && shouldKeepStreaming {
+            if isLive, let command = controls.next(paused: phase == .paused || interrupted, ready: online) {
+                try await socket.send(.string(command))
+            }
+            try await drainRing(ws: socket)
+            if draining && !requestedSync && !ring.hasUnsent && ring.hasUnconfirmed {
+                try await socket.send(.string(#"{"type":"sync"}"#))
+                requestedSync = true
+            }
+            await wakeup.wait()
+        }
+    }
+
     private func drainRing(ws: URLSessionWebSocketTask) async throws {
         while ring.hasUnsent {
             let from = ring.sentBytes
             let chunks = ring.read(from: from)
             if chunks.isEmpty { break }
             for chunk in chunks {
+                try Task.checkCancellation()
                 let frame = MeetingProtocol.encodeAudioFrame(chunk.data)
                 try await ws.send(.data(frame))
                 ring.markSent(upTo: chunk.offset + chunk.data.count)
@@ -659,29 +676,14 @@ final class MeetingCapture {
         }
     }
 
-    @discardableResult
-    private nonisolated func boundedPing(_ ws: URLSessionWebSocketTask, timeoutSeconds: Double) async -> Bool {
-        await withTaskGroup(of: Bool.self) { group in
-            group.addTask {
-                await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
-                    ws.sendPing { error in cont.resume(returning: error == nil) }
-                }
-            }
-            group.addTask {
-                try? await Task.sleep(for: .seconds(timeoutSeconds))
-                ws.cancel(with: .goingAway, reason: nil)
-                return false
-            }
-            let first = await group.next() ?? false
-            group.cancelAll()
-            return first
-        }
-    }
-
     private func handleServerEvent(_ event: MeetingProtocol.ServerEvent) {
         switch event {
         case .ready:
             break
+        case let .synced(count):
+            guard draining else { return }
+            ring.markServerResume(serverBytes: count)
+            if ring.hasUnconfirmed { activeSocket?.cancel(with: .goingAway, reason: nil) }
         case let .segment(text, final):
             if final {
                 lines += text + "\n"
@@ -716,7 +718,8 @@ struct CaptureView: View {
     @State private var title = ""
     @State private var consent = false
     @State private var autoStarted = false
-    private var locked: Bool { [.connecting, .recording, .paused, .saving].contains(capture.phase) }
+    @State private var confirmDiscard = false
+    private var locked: Bool { [.connecting, .recording, .paused, .saving, .retry].contains(capture.phase) }
 
     init(api: WorkspaceClient, event: CalendarItem?) {
         self.api = api
@@ -766,7 +769,7 @@ struct CaptureView: View {
                             .foregroundStyle(.secondary)
                     }
                     Button(capture.phase == .paused ? "Resume" : "Pause") {
-                        capture.togglePause(api: api)
+                        capture.togglePause()
                     }
                     Button("Stop and save", role: .destructive) { stop() }
                 } else if capture.phase == .saved {
@@ -774,7 +777,12 @@ struct CaptureView: View {
                 } else if capture.phase == .endedElsewhere {
                     Label("Recording ended", systemImage: "info.circle")
                 } else if capture.phase == .retry {
-                    Button("Retry save") { stop() }
+                    if capture.needsPartialSaveConsent {
+                        Button("Save available audio") { stop(acceptPartial: true) }
+                    } else {
+                        Button("Retry save") { stop() }
+                    }
+                    Button("Discard unsaved audio", role: .destructive) { confirmDiscard = true }
                 } else {
                     ProgressView(capture.phase == .saving ? "Saving…" : "Starting…")
                 }
@@ -787,6 +795,10 @@ struct CaptureView: View {
             .toolbar { Button("Done") { dismiss() }.disabled(locked) }
         }
         .interactiveDismissDisabled(locked)
+        .confirmationDialog("Discard this iPhone’s unsaved audio?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button("Discard unsaved audio", role: .destructive) { dismiss() }
+            Button("Cancel", role: .cancel) {}
+        }
         .onAppear {
             title = mode.event?.title ?? ""
             if mode.isVoiceNote && !autoStarted && capture.phase == .idle && listener.canOpenVoiceNote {
@@ -797,7 +809,7 @@ struct CaptureView: View {
         .onDisappear { capture.disappear(api: api, listener: listener) }
     }
 
-    private func stop() {
-        Task { await capture.finish(api: api, listener: listener) }
+    private func stop(acceptPartial: Bool = false) {
+        Task { await capture.finish(api: api, listener: listener, acceptPartial: acceptPartial) }
     }
 }

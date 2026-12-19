@@ -403,12 +403,13 @@ export function dictationRoutes(deps: AppDeps) {
             // A phone for the Android app's widgets (docs/PLAN-android.md R5), an iPhone dictating
             // through Shortcuts (docs/PLAN-iphone-dictation.md R1); a Mac otherwise.
             kind: z.enum(DEVICE_KINDS).default('mac'),
+            recording: z.boolean().default(false),
           }),
         ),
         (c) => {
           const principal = sessionOnly(c.get('principal'))
-          const { name, kind } = c.req.valid('json')
-          const { device, token } = store.createDevice(principal, name, kind)
+          const { name, kind, recording } = c.req.valid('json')
+          const { device, token } = store.createDevice(principal, name, kind, recording)
           c.header('Cache-Control', 'no-store')
           return c.json(
             {

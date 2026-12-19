@@ -235,6 +235,7 @@ function Loaded({
                 <Row
                   key={record.id}
                   record={record}
+                  query={data.query}
                   icon={record.bundle ? data.icons[record.bundle] : undefined}
                   bridge={bridge}
                   onUpdated={onUpdated}
@@ -349,11 +350,13 @@ function monthCells(month: Dictations['month'], start: Date): Cell[] {
 
 function Row({
   record,
+  query,
   icon,
   bridge,
   onUpdated,
 }: {
   record: MacDictation
+  query: string
   icon: string | undefined
   bridge: MacSettingsBridge
   onUpdated: () => Promise<void>
@@ -413,6 +416,20 @@ function Row({
       if (kind === 'original') {
         if (!record.originalText) return
         await applyUpdate(record.originalText, record.originalCleaned ?? true)
+        return
+      }
+      // A Mac connection and a browser session can change independently, even on
+      // the same server. Verify both before any local transcript leaves the Mac.
+      const [words, current] = await Promise.all([
+        dictationApi.words(),
+        readMacDictations('all', query, bridge),
+      ])
+      if (
+        !record.account ||
+        record.account !== words.account ||
+        !current?.records.some((row) => row.id === record.id && row.account === record.account)
+      ) {
+        setRetryError('Connect the Mac and sign in to the original account to try this again.')
         return
       }
       const sourceText = record.raw?.trim() ? record.raw : record.text

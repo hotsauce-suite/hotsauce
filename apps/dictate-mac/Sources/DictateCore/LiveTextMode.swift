@@ -29,6 +29,8 @@ public struct LiveTypingTracker: Equatable, Sendable {
     public private(set) var typedRaw = ""
     /// True once at least one live chunk has been emitted.
     public private(set) var typedAny = false
+    /// Exact generated text, including the first phrase's smart spacing.
+    public private(set) var typedText = ""
 
     public init() {}
 
@@ -41,7 +43,7 @@ public struct LiveTypingTracker: Equatable, Sendable {
         fixes: [WordFix] = [],
         snippets: [VoiceSnippet] = []
     ) -> String? {
-        let normalized = committed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = Snippets.settledPrefix(of: committed, snippets: snippets)
         guard !normalized.isEmpty else { return nil }
         guard let delta = suffix(of: normalized, after: typedRaw), !delta.isEmpty else { return nil }
 
@@ -57,6 +59,7 @@ public struct LiveTypingTracker: Equatable, Sendable {
         guard !chunk.isEmpty else { return nil }
         typedRaw = normalized
         typedAny = true
+        typedText += chunk
         return chunk
     }
 
@@ -86,6 +89,7 @@ public struct LiveTypingTracker: Equatable, Sendable {
            !lastChar.isWhitespace {
             out += " "
         }
+        typedText += out
         return out.isEmpty ? nil : out
     }
 

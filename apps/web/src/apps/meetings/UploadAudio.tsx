@@ -53,6 +53,7 @@ export default function UploadAudio() {
   const [template, setTemplate] = useState('general')
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [retry, setRetry] = useState<{ id: string; url: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -60,6 +61,7 @@ export default function UploadAudio() {
   }, [])
 
   const pickFile = (next: File | null) => {
+    if (busy || retry) return
     setError(null)
     if (!next) return
     if (next.size > MAX_BYTES) {
@@ -86,22 +88,76 @@ export default function UploadAudio() {
     if (!file || busy) return
     setBusy(true)
     setError(null)
+    let uploading: string | undefined
     try {
-      const result = await meetingsApi.uploadAudio(file, {
-        ...(title.trim() ? { title: title.trim() } : {}),
-        space,
-        template,
-        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      })
-      navigate(meetingUrl(result.space, result.path))
+      let id = retry?.id
+      if (!id) {
+        const target = session.spaces.find((s) => s.kind === space)
+        if (!target) {
+          setError('That space is no longer available. Choose where to save the recording.')
+          return
+        }
+        const settings = await meetingsApi.settings()
+        const started = await meetingsApi.startUpload({
+          filename: file.name,
+          size: file.size,
+          ...(title.trim() ? { title: title.trim() } : {}),
+          space: target.name,
+          template,
+          keepAudio: settings.keepAudio.available,
+          tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        })
+        id = started.id
+        uploading = id
+        const size = started.chunkSize
+        for (let offset = 0; offset < file.size; offset += size) {
+          await meetingsApi.uploadChunk(id, offset / size, file.slice(offset, offset + size))
+        }
+        uploading = undefined
+      }
+      const result = await meetingsApi.completeUpload(id)
+      const url = meetingUrl(result.space, result.path)
+      if (result.audioFailed) {
+        setRetry({ id, url })
+        return
+      }
+      navigate(url, { state: { enhance: true } })
     } catch (err) {
-      setBusy(false)
+      if (uploading) await meetingsApi.abortUpload(uploading).catch(() => {})
       setError(
         err instanceof HotsauceApiError
           ? err.message
           : 'Couldn’t upload and transcribe that file. Try again.',
       )
+    } finally {
+      setBusy(false)
     }
+  }
+
+  if (retry) {
+    return (
+      <form onSubmit={submit} className="mx-auto max-w-xl space-y-4 p-6">
+        <p role="alert">
+          Your note was saved, but playback is unavailable. Keep the original file. You can retry
+          saving the audio here for up to two hours without creating another note.
+        </p>
+        {error ? <p role="alert">{error}</p> : null}
+        <button type="submit" disabled={busy} className={primaryButton}>
+          Retry keeping audio
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            void meetingsApi.abortUpload(retry.id).catch(() => {})
+            navigate(retry.url, { state: { enhance: true } })
+          }}
+          className="ml-4 underline"
+        >
+          Open note without audio
+        </button>
+      </form>
+    )
   }
 
   return (
@@ -118,8 +174,8 @@ export default function UploadAudio() {
           </h2>
           <p className="mt-2 text-sm text-ink-soft">
             Drop in an audio or video file (MP3, M4A, WAV, MP4, or MOV up to 200 MB). We’ll
-            transcribe it with speaker labels, keep the audio for playback, and generate structured
-            notes automatically.
+            transcribe it with speaker labels and generate structured notes. Audio is kept for
+            playback when storage is enabled.
           </p>
 
           <section

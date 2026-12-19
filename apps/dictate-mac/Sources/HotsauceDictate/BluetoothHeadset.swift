@@ -370,7 +370,7 @@ final class HeadsetReady: @unchecked Sendable {
             logger.log("headset didn't reach call mode in time")
             return 3
         }
-        holdVolumes(before, on: pair)
+        restoreVolume(before, output: pair.output)
         // The driver finishes reconfiguring just after it reports call mode.
         usleep(60_000)
         keeper.hold(pair.input)
@@ -402,7 +402,7 @@ final class HeadsetReady: @unchecked Sendable {
         let before = BluetoothHeadset.volumes(pair.output)
         BluetoothHeadset.setFormat(pair.output, stereoCall: false)
         if wait(StereoCallMode.leaveTimeout, until: { BluetoothHeadset.isMusic(pair.output) }) {
-            holdVolumes(before, on: nil, output: pair.output)
+            restoreVolume(before, output: pair.output)
         }
         logger.log("headset back in music mode")
     }
@@ -426,20 +426,13 @@ final class HeadsetReady: @unchecked Sendable {
         timer.resume()
     }
 
-    /// Puts `saved` back now and again as the driver settles (it can push its own cached call
-    /// level a little after switching): at 0.25, 0.6 and 0.95 s. `on`: only while that headset
-    /// is still the one held.
-    private func holdVolumes(_ saved: [Float], on pair: BluetoothHeadset.Pair?, output: AudioDeviceID? = nil) {
-        guard let output = output ?? pair?.output else { return }
-        let restore = { [self] in
-            if let pair, engaged != pair { return }
+    /// Correct the driver's level once at the route change. Later writes cannot distinguish
+    /// cached levels from a person's volume keys or Quiet other audio, so never schedule them.
+    private func restoreVolume(_ saved: [Float], output: AudioDeviceID) {
+        OutputVolume.unlessQuieted {
             if let values = StereoCallMode.volumesToRestore(saved: saved, now: BluetoothHeadset.volumes(output)) {
                 BluetoothHeadset.setVolumes(output, values)
             }
-        }
-        restore()
-        for delay in [0.25, 0.6, 0.95] {
-            queue.asyncAfter(deadline: .now() + delay, execute: restore)
         }
     }
 

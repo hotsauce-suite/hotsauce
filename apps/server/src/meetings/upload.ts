@@ -12,17 +12,10 @@ import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Author, CommitResult, GitStore } from '../git/index.js'
 import type { SpaceService } from '../spaces/index.js'
-import { type AudioStore, pcmSeconds, WAV_HEADER_BYTES, wavStream } from './audio/index.js'
+import type { AudioStore } from './audio/index.js'
 import type { MeetingRetranscriber } from './cleanup/retranscriber.js'
-import {
-  type CaptureInput,
-  type CapturePaths,
-  captureFiles,
-  capturePaths,
-  keptAudioKey,
-  keptAudioPath,
-  keptAudioPointer,
-} from './files.js'
+import type { CaptureInput } from './files.js'
+import { saveUploadedCapture } from './save-capture.js'
 import type { MeetingTemplates } from './templates.js'
 import { assertTimeZone } from './zoned-time.js'
 
@@ -158,22 +151,6 @@ async function convertToPcm(
   return info.size
 }
 
-async function freePaths(
-  git: Pick<GitStore, 'readFile'>,
-  space: string,
-  input: Pick<CaptureInput, 'id' | 'title' | 'startedAt' | 'tz'>,
-): Promise<CapturePaths> {
-  for (let n = 1; n < 200; n++) {
-    const paths = capturePaths(input, n)
-    try {
-      await git.readFile(space, paths.note)
-    } catch {
-      return paths
-    }
-  }
-  throw new HotsauceError('conflict', 'Too many meetings with the same name today')
-}
-
 export async function uploadMeetingRecording(
   deps: UploadMeetingDeps,
   principal: Principal,
@@ -242,40 +219,13 @@ export async function uploadMeetingRecording(
       rawNotes: '',
       segments,
     }
-    const paths = await freePaths(deps.git, space.name, capture)
-    const files = captureFiles(capture, paths)
-
-    // Uploaded files always keep their audio when an audio store is available.
-    if (deps.audioStore) {
-      const key = keptAudioKey(space.name, id, 'them')
-      await deps.audioStore.put(
-        key,
-        wavStream(pcmPath, pcmBytes),
-        WAV_HEADER_BYTES + pcmBytes,
-        'audio/wav',
-      )
-      files.push({
-        path: keptAudioPath(id),
-        content: keptAudioPointer({
-          id,
-          note: paths.note,
-          store: deps.audioStore.kind,
-          tracks: {
-            them: {
-              key,
-              bytes: WAV_HEADER_BYTES + pcmBytes,
-              seconds: pcmSeconds(pcmBytes),
-            },
-          },
-        }),
-      })
-    }
-
-    const commit = await deps.git.commit(space.name, {
+    const { paths, commit } = await saveUploadedCapture(
+      deps.git,
+      space.name,
+      capture,
       author,
-      message: `meetings: capture "${title}"`,
-      changes: files,
-    })
+      deps.audioStore ? { store: deps.audioStore, pcmPath, pcmBytes } : null,
+    )
     await deps.afterCommit(space.name, paths.note, commit)
 
     let enhanced = false

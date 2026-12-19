@@ -1,4 +1,27 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+
+/// An exclusive, nonblocking lock on one physical shortcut, shared across both editions.
+/// Keep the file in place so every process locks the same inode. Exit (including a crash)
+/// closes the descriptor and frees the shortcut without a stale owner to clean up.
+public final class ShortcutLease {
+    private let descriptor: Int32
+
+    public init?(name: String, directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Hotsauce Shortcuts", isDirectory: true)) {
+        guard !name.isEmpty, !name.contains("/"), name != ".", name != ".." else { return nil }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        } catch { return nil }
+        let url = directory.appendingPathComponent(name + ".lock")
+        let fd = Darwin.open(url.path, O_CREAT | O_RDWR | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+        guard fd >= 0 else { return nil }
+        descriptor = fd
+    }
+
+    deinit { Darwin.close(descriptor) }
+}
+#endif
 
 /// The key held to dictate. Each is a modifier, seen as `flagsChanged` events.
 public enum Hotkey: String, CaseIterable, Codable, Sendable {
@@ -98,6 +121,13 @@ public struct HotkeyStateMachine: Equatable, Sendable {
     /// How soon the second press of a double-tap must follow the first release.
     public var doubleTapWindow: TimeInterval = 0.4
     public private(set) var state: State = .idle
+    private var tapSource: Source = .primary(.rightOption)
+
+    public enum Source: Equatable, Sendable {
+        case primary(Hotkey)
+        case writeOut(Hotkey)
+        case mouse(Int)
+    }
 
     public init() {}
 
@@ -117,13 +147,20 @@ public struct HotkeyStateMachine: Equatable, Sendable {
 
     public var isPaused: Bool { state == .paused }
 
-    public mutating func keyDown(at time: TimeInterval) -> HotkeyAction {
+    /// A resumed recording is not ready until the new capture generation reports audio.
+    public func canSend(announced: Bool, resuming: Bool) -> Bool {
+        isRecording && announced && !isPaused && !resuming
+    }
+
+    public mutating func keyDown(at time: TimeInterval, source: Source = .primary(.rightOption)) -> HotkeyAction {
         switch state {
         case .idle:
+            tapSource = source
             state = .holding(since: time)
             return .start
         case let .awaitingSecondTap(tapEndedAt):
-            if time - tapEndedAt <= doubleTapWindow {
+            defer { tapSource = source }
+            if source == tapSource && time - tapEndedAt <= doubleTapWindow {
                 state = .handsFree
             } else {
                 state = .holding(since: time)

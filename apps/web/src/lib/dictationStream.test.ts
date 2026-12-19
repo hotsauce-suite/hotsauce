@@ -99,6 +99,33 @@ describe('openDictationStream', () => {
     vi.unstubAllGlobals()
   })
 
+  it('never opens a socket for an abandoned microphone request', async () => {
+    installFakeAudio()
+    const request = new AbortController()
+    const createSocket = vi.fn(() => new FakeSocket() as unknown as WebSocket)
+    const pending = openDictationStream({} as MediaStream, {
+      signal: request.signal,
+      onPartial: vi.fn(),
+      createSocket,
+      getHeaders: async () => ({ 'x-hearth-dev-user': 'ada@example.test' }),
+    })
+    request.abort()
+    expect(await pending).toBeNull()
+    expect(createSocket).not.toHaveBeenCalled()
+  })
+
+  it('uses the complete backup when offline startup overflows the audio queue', async () => {
+    installFakeAudio()
+    const session = await openDictationStream({} as MediaStream, {
+      onPartial: vi.fn(),
+      createSocket: () => new FakeSocket() as unknown as WebSocket,
+      getHeaders: async () => ({ 'x-hearth-dev-user': 'ada@example.test' }),
+    })
+    workletPort.onmessage?.({ data: new ArrayBuffer(400_000) } as MessageEvent<ArrayBuffer>)
+    expect(await session?.finish()).toBeNull()
+    expect(workletPort.onmessage).toBeNull()
+  })
+
   it('streams PCM frames, emits live partials, and resolves with the final result', async () => {
     installFakeAudio()
     const socket = new FakeSocket()

@@ -302,6 +302,7 @@ async function main(): Promise<void> {
     broadcaster.stop()
     meetings.sockets.stop()
     services.boardRooms.stop()
+    meetings.uploads.close()
     await meetings.sessions.close()
     await meetings.reminders?.close()
     await services.tasks.reminders?.close()

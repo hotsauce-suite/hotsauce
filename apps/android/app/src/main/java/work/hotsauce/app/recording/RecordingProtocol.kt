@@ -19,6 +19,7 @@ object RecordingProtocol {
 
     sealed class ServerEvent {
         data class Ready(val resumeFromMe: Long) : ServerEvent()
+        data class Synced(val resumeFromMe: Long) : ServerEvent()
         data class Segment(val text: String, val final: Boolean) : ServerEvent()
         data class State(val state: String) : ServerEvent()
         data class Error(val message: String) : ServerEvent()
@@ -31,6 +32,8 @@ object RecordingProtocol {
         System.arraycopy(pcm, 0, frame, 1, pcm.size)
         return frame
     }
+
+    const val SYNC = """{"type":"sync"}"""
 
     fun encodeAuth(token: String): String =
         JSONObject().put("type", "auth").put("token", token).toString()
@@ -75,6 +78,11 @@ object RecordingProtocol {
                 val resume = obj.optJSONObject("resumeFrom")
                 val me = resume?.optLong("me", 0L) ?: 0L
                 ServerEvent.Ready(maxOf(0L, me))
+            }
+            "synced" -> {
+                val me = obj.optJSONObject("resumeFrom")?.optLong("me", -1L) ?: return null
+                if (me < 0) return null
+                ServerEvent.Synced(me)
             }
             "segment" -> {
                 val seg = obj.optJSONObject("segment") ?: return null

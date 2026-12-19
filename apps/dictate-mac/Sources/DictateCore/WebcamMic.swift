@@ -54,13 +54,27 @@ public enum WebcamMic {
     /// (beside the FaceTime camera), a Bluetooth headset or a virtual device. Virtual cameras
     /// ("Insta360 Virtual Camera", OBS) are never picked. An exact name wins over a longer one.
     public static func camera(forMic micName: String, transport: AudioTransport, cameras: [Camera]) -> Camera? {
-        guard transport == .usb || transport == .other else { return nil }
+        let matches = candidates(forMic: micName, transport: transport, cameras: cameras)
+        return matches.count == 1 ? matches[0] : nil
+    }
+
+    /// A shared capture device ID is stronger than a name. With separate IDs, two matching
+    /// cameras require a choice, even for a mic whose wake-up was remembered on a previous take.
+    public static func candidates(
+        forMic micName: String, uid: String? = nil, transport: AudioTransport, cameras: [Camera]
+    ) -> [Camera] {
+        guard transport == .usb || transport == .other else { return [] }
+        var seen = Set<String>()
+        let real = cameras.filter {
+            !$0.id.isEmpty && !words($0.name, keepKind: true).contains("virtual") && seen.insert($0.id).inserted
+        }.sorted { $0.id < $1.id }
+        if let uid, let sameDevice = real.first(where: { $0.id == uid }) { return [sameDevice] }
         let mic = words(micName)
-        guard hasDistinctiveWord(mic) else { return nil }
-        let real = cameras.filter { !words($0.name, keepKind: true).contains("virtual") }
-        if let exact = real.first(where: { words($0.name) == mic }) { return exact }
+        guard hasDistinctiveWord(mic) else { return [] }
+        let exact = real.filter { words($0.name) == mic }
+        if !exact.isEmpty { return exact }
         // "Insta360 Link 2" and "Insta360 Link 2 Pro": the same model family, one name longer.
-        return real.first { camera in
+        return real.filter { camera in
             let name = words(camera.name)
             guard hasDistinctiveWord(name) else { return false }
             let (short, long) = name.count < mic.count ? (name, mic) : (mic, name)

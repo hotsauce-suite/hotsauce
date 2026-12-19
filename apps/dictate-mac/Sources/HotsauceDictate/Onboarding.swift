@@ -23,7 +23,10 @@ final class OnboardingModel: ObservableObject {
     @Published var editingWorkspace = false
     @Published var workspaceText = ""
     @Published var checkingWorkspace = false
-    @Published var workspaceError: String?
+    @Published var workspaceError: String? {
+        didSet { if workspaceError == nil { installer = nil } }
+    }
+    @Published var installer: (origin: URL, edition: Brand.Edition)?
     /// What the server said about itself, after Continue found it ("Acme. Sign in with…").
     @Published var workspaceFound: String?
     /// Offered once a workspace is saved here, so its window can be signed in.
@@ -269,6 +272,9 @@ final class OnboardingModel: ObservableObject {
             guard self.editingWorkspace || self.workspace() == nil else { return }
             guard case let .found(info) = result else {
                 self.workspaceError = result.message(for: origin)
+                if case let .wrongEdition(edition) = result {
+                    self.installer = (origin, edition)
+                }
                 return
             }
             self.saveWorkspace(info.server)
@@ -754,6 +760,11 @@ private struct WorkspaceStep: View {
             }
             if let error = model.workspaceError {
                 Text(error).font(.system(size: 11)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                if let installer = model.installer, Workspace.origin(fromInput: model.workspaceText) == installer.origin {
+                    let asset = installer.edition.downloadAssetBase
+                    Link("Download \(installer.edition.name) from \(Workspace.displayAddress(installer.origin))",
+                         destination: installer.origin.appendingPathComponent("downloads/\(asset).dmg"))
+                }
             }
         }
         .padding(14)

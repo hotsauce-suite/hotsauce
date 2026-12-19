@@ -86,7 +86,7 @@ export function followMacCall(capture: Capture, meeting: string, win: Window = w
 type StartReply = { ok: true; session: string } | { ok: false; reason?: string; message?: string }
 
 type MacEvent =
-  | { session: string; type: 'frames'; me?: string; them?: string }
+  | { session: string; type: 'frames'; me?: string; them?: string; micRevision?: number }
   | { session: string; type: 'ended'; track: Track }
   | { session: string; type: 'call-ended' }
 
@@ -125,6 +125,9 @@ export async function captureMac(
     )
   }
   const session = reply.session
+  const nativeMute = ((win as MacWindow).hearthMac?.meetingAudio ?? 0) >= 3
+  let micRevision = 0
+  let micMuted = false
 
   const frameListeners = new Set<(track: Track, pcm: Uint8Array) => void>()
   const endedListeners = new Set<(track: Track) => void>()
@@ -140,6 +143,9 @@ export async function captureMac(
         const data = detail[track]
         if (typeof data !== 'string' || data.length === 0) continue
         const pcm = decode(data)
+        // A batch already on the way through WebKit can arrive after a complete mute/unmute.
+        // Fail closed until the current revision reaches us, even if a command fails.
+        if (track === 'me' && (micMuted || (detail.micRevision ?? 0) !== micRevision)) pcm.fill(0)
         for (const listener of frameListeners) listener(track, pcm)
       }
     } else if (detail.type === 'ended' && (detail.track === 'me' || detail.track === 'them')) {
@@ -162,6 +168,16 @@ export async function captureMac(
       paused = next
       void bridge.postMessage({ type: next ? 'pause' : 'resume', session }).catch(() => {})
     },
+  }
+
+  if (nativeMute) {
+    frames.setMicMuted = (next) => {
+      if (stopped || micMuted === next) return
+      micMuted = next
+      micRevision++
+      const type = next ? 'mute-mic' : 'unmute-mic'
+      void bridge.postMessage({ type, session, revision: micRevision }).catch(() => {})
+    }
   }
 
   return {
@@ -231,9 +247,14 @@ export function frameRecorder(
 } {
   let paused = false
   let micMuted = false
+  // Older apps don't tag queued audio. Discard the first delivery and keep a short guard
+  // for any other batches in flight, including the partial 100 ms frame at unmute.
+  let draining = false
+  let drainUntil = 0
   let unsubscribe: (() => void) | null = frames.onFrame((track, pcm) => {
     if (paused) return
-    if (track === 'me' && micMuted) {
+    if (track === 'me' && (micMuted || draining || performance.now() < drainUntil)) {
+      draining = false
       onFrame(track, new Uint8Array(pcm.byteLength))
       return
     }
@@ -245,7 +266,13 @@ export function frameRecorder(
       frames.setPaused?.(next)
     },
     setMicMuted: (next) => {
+      if (!unsubscribe || next === micMuted) return
       micMuted = next
+      frames.setMicMuted?.(next)
+      if (!frames.setMicMuted && !next) {
+        draining = true
+        drainUntil = performance.now() + 200
+      }
     },
     stop: async () => {
       unsubscribe?.()

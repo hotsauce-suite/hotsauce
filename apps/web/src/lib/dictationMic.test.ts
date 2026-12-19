@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { openDictationMic, pickDictationMic } from './dictationMic'
+import { dictationMicLabel, openDictationMic, pickDictationMic } from './dictationMic'
 
 const mic = (deviceId: string, label: string) =>
   ({ kind: 'audioinput', deviceId, label, groupId: '' }) as MediaDeviceInfo
@@ -24,6 +24,28 @@ describe('picking the dictation mic', () => {
     expect(
       pickDictationMic([mic('h', 'Evolve 65 (Bluetooth)'), mic('b', 'Built-in Microphone')]),
     ).toBe('b')
+  })
+
+  it.each([
+    'Default - Jabra Evolve 20 (USB)',
+    'Default - Bose USB Headset (USB)',
+    'Beats Fit Pro (Wired)',
+    'Bose QC45 (Line In)',
+    'Sony WH-1000XM4 (USB-C)',
+    'Jabra Evolve 20',
+    'Bose Headset',
+  ])('keeps a wired or ambiguous default, %s', (label) => {
+    const devices = [mic('default', label), mic('b', 'MacBook Pro Microphone')]
+    expect(pickDictationMic(devices)).toBeNull()
+  })
+
+  it('shows the opened microphone label only when the track reports one', () => {
+    const track = { label: ' Jabra Evolve 20 (USB) ' }
+    const media = { getAudioTracks: () => [track] } as unknown as MediaStream
+    expect(dictationMicLabel(media)).toBe('Jabra Evolve 20 (USB)')
+    track.label = ''
+    expect(dictationMicLabel(media)).toBeNull()
+    expect(dictationMicLabel(null)).toBeNull()
   })
 
   it('leaves a non-Bluetooth default alone', () => {
