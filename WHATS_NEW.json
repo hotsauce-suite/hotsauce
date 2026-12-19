@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.135.2",
+      "date": "2026-12-19",
+      "notes": [
+        {
+          "text": "The Theme switch in the account menu now includes a System button alongside Light and Dark so you can switch back to following your device's light or dark setting in one click."
+        },
+        {
+          "text": "Settings → Appearance now labels the automatic device theme option **System** (previously \"Match my device\") to match the account menu."
+        }
+      ]
+    },
+    {
       "version": "0.135.1",
       "date": "2026-12-19",
       "notes": [
