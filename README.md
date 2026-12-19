@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://hotsauce.work">hotsauce.work</a> ·
   <a href="#whats-in-the-box">Apps</a> ·
+  <a href="#hotsauce-voice">Hotsauce Voice</a> ·
   <a href="#why-hotsauce">Why Hotsauce</a> ·
   <a href="#what-it-costs">What it costs</a> ·
   <a href="#get-started">Get started</a> ·
@@ -206,7 +207,8 @@ person’s use this month, and can set a monthly limit, in Settings → AI.
 - **The Mac app** ([download](https://hotsauce.work/download/mac), macOS 14 or later) is the whole
   suite in its own window, plus what only a Mac can do: Dictate in any app, the Meeting detected card
   for calls in call apps and browsers (not Safari), Screenshots, slides full screen on a second display, and PDFs dropped on its icon
-  opening in PDF tools. It updates itself in one click.
+  opening in PDF tools. It updates itself in one click. A standalone **Hotsauce Voice** Mac app is also
+  built alongside it for Meetings-and-Dictate-only workspaces (see [Hotsauce Voice](#hotsauce-voice)).
 - **An iPhone app** (`apps/ios`) with a dictation keyboard and **an Android app** (`apps/android`) with
   home-screen widgets (Today at a glance, Tasks, quick capture) are in the repository; on phones today,
   you can also install Hotsauce directly from the browser.
@@ -244,6 +246,26 @@ much each app is used week by week, counted from history: nothing is tracked.
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/branded-docs-dark.webp">
   <img src="docs/screenshots/branded-docs-light.webp" alt="A Docs page in a team's own brand">
 </picture>
+
+## Hotsauce Voice
+
+Only want AI meeting notes and voice dictation — without the rest of the office suite? **Hotsauce Voice**
+is a focused, standalone edition built from the exact same container image and Mac app codebase.
+
+- **One environment variable (`APP_EDITION=voice`):** Strips the web app and phone PWA down to
+  **Meetings**, **Dictate**, and **Settings** — with a mic-badged app icon, a 2-tab mobile bar, one-tap
+  recording for scheduled calls or ad-hoc voice notes, a **Quick Dictate** pad (**Clean**, **Fast**, and
+  **Write it out** modes, guided by a **How I write** style note), pre-recorded audio/video uploads,
+  automatic word suggestions from your calendar and meetings, and Meetings-only MCP tools.
+- **Standalone Mac app (`Hotsauce Voice.app`):** Built and signed alongside the full Hotsauce Mac app on
+  every release, with its own app identity, mic-badged Dock icon, isolated local storage, and separate URL
+  schemes so it installs and runs cleanly side-by-side with `Hotsauce.app`. It keeps bot-free call capture
+  ("Any app on this Mac"), automatic call detection, meeting reminders, global dictation, snippets, and
+  offline Cohere transcription while omitting screenshots, location/weather, music, and non-Voice apps.
+  Any `APP_EDITION=voice` server automatically serves `HotsauceVoice.dmg` from **Settings → Hotsauce Voice Apps**
+  and updates installed Mac apps in place.
+
+See the [Hotsauce Voice deployment guide](docs/hotsauce-voice-deploy.md) for a step-by-step Fly.io setup.
 
 ## Hotsauce and the usual stack, side by side
 
@@ -370,6 +392,8 @@ transcription and AI use deterministic fakes unless you set
 - [Status](docs/STATUS.md): what each app does today and what it needs.
 - [Self-hosting guide](docs/self-host.md): Fly, Cloudflare, Docker, the setup wizard, updates, and
   configuring by environment.
+- [Hotsauce Voice guide](docs/hotsauce-voice-deploy.md): running the standalone Meetings + Dictate
+  edition and its Mac app.
 - [Architecture](docs/ARCHITECTURE.md): how it fits together, app by app.
 - [MCP server](docs/mcp.md): connecting an AI tool (Claude, Cursor, Codex, ChatGPT, Grok…).
 
