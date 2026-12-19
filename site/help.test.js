@@ -26,6 +26,7 @@ function fileFor(path) {
   if (path === '/help/' || path === '/help') return join(HELP, 'index.html')
   if (path === '/faq') return join(PUBLIC, 'faq.html')
   if (path === '/why') return join(PUBLIC, 'why.html')
+  if (path === '/voice') return join(PUBLIC, 'voice.html')
   if (path === '/') return join(PUBLIC, 'index.html')
   if (/\.(css|js|md|txt|sh)$/.test(path)) return join(PUBLIC, path)
   const m = /^\/help\/([a-z0-9-]+)$/.exec(path)
@@ -87,6 +88,7 @@ describe('links in the help center, FAQ and Why Hotsauce', () => {
     ['/help/', index],
     ['/faq', read(join(PUBLIC, 'faq.html'))],
     ['/why', read(join(PUBLIC, 'why.html'))],
+    ['/voice', read(join(PUBLIC, 'voice.html'))],
     ['/', read(join(PUBLIC, 'index.html'))],
   ]
   it.each(pages)('%s links only to help pages and sections that exist', (_path, html) => {

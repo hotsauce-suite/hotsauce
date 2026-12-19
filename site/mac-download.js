@@ -121,8 +121,9 @@ export async function serveMacDownload(url, env, ctx) {
     })
   }
   const tag = latest?.tag ?? MAC_LEGACY_TAG
+  const asset = url.pathname === '/download/voice-mac' ? 'HotsauceVoice.dmg' : 'Hotsauce.dmg'
   return new Response(null, {
     status: 302,
-    headers: { ...headers, location: `${MAC_DOWNLOADS}/${tag}/Hotsauce.dmg` },
+    headers: { ...headers, location: `${MAC_DOWNLOADS}/${tag}/${asset}` },
   })
 }
