@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { isMemberEmail } from '../auth/index.js'
 import { MAX_ABOUT, normalizeEmail } from '../people/index.js'
 import { Profile, TrackingUpdate } from '../people/service.js'
 import type { AppDeps, AppEnv } from './env.js'
@@ -21,10 +22,56 @@ const Email = z.object({
     }),
 })
 
+const ImportContact = z.object({
+  email: z.string().trim().min(3).max(240),
+  name: z.string().max(120).optional(),
+  role: z.string().max(120).optional(),
+  organization: z.string().max(120).optional(),
+  location: z.string().max(120).optional(),
+  phone: z.string().max(60).optional(),
+  linkedIn: z.string().max(300).optional(),
+  notes: z.string().max(4000).optional(),
+  labels: z.array(z.string().max(40)).max(12).optional(),
+})
+
 /** People (ARCHITECTURE §17.4): everyone the member can read about, and the team's About notes. */
-export function peopleRoutes(deps: Pick<AppDeps, 'people'>) {
-  const people = deps.people
+export function peopleRoutes(deps: Pick<AppDeps, 'people' | 'googleContacts'>) {
+  const { people, googleContacts } = deps
   return new Hono<AppEnv>()
+    .get('/people/google-contacts/status', async (c) => {
+      c.header('Cache-Control', 'private, no-store')
+      return c.json(await googleContacts.status(sessionOnly(c.get('principal'))))
+    })
+    .get('/people/google-contacts', async (c) => {
+      c.header('Cache-Control', 'private, no-store')
+      const principal = sessionOnly(c.get('principal'))
+      const [listing, existing] = await Promise.all([
+        googleContacts.list(principal),
+        people.list(principal),
+      ])
+      const known = new Set(existing.map((p) => p.email.toLowerCase()))
+      return c.json({
+        contacts: listing.contacts
+          .filter((contact) => !isMemberEmail(principal, contact.email))
+          .map((contact) => ({
+            ...contact,
+            exists: known.has(contact.email.toLowerCase()),
+          })),
+        labels: listing.labels,
+        skippedWithoutEmail: listing.skippedWithoutEmail,
+      })
+    })
+    .post(
+      '/people/google-contacts/import',
+      valid('json', z.object({ contacts: z.array(ImportContact).min(1).max(500) })),
+      async (c) => {
+        c.header('Cache-Control', 'private, no-store')
+        const principal = sessionOnly(c.get('principal'))
+        return c.json(
+          await people.importContacts(principal, c.req.valid('json').contacts, viaFor(principal)),
+        )
+      },
+    )
     .post(
       '/people/enrichment',
       valid('json', z.object({ action: z.enum(['status', 'enable', 'disable', 'next']) })),

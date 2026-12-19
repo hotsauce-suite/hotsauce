@@ -56,7 +56,7 @@ public struct SuiteRouter: Sendable {
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let scope = components.queryItems?.first(where: { $0.name == "scope" })?.value
         else { return false }
-        return scope.contains("drive.readonly") || scope.contains("gmail.metadata")
+        return scope.contains("drive.readonly") || scope.contains("contacts.readonly") || scope.contains("gmail.metadata")
     }
 
     /// - Parameters:

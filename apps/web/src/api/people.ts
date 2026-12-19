@@ -17,6 +17,7 @@ export interface Profile {
   role: string
   owner: string
   location: string
+  phone?: string
   introducedBy: string
   linkedIn: string
   tags: string[]
@@ -60,6 +61,31 @@ export interface CompanyView {
   meetings: MeetingRef[]
 }
 
+export interface GoogleContactsStatus {
+  connected: boolean
+  reason: 'ok' | 'no_google' | 'missing_scope' | 'api_disabled' | 'error'
+  message?: string | undefined
+}
+
+export interface GoogleContact {
+  email: string
+  name: string
+  role: string
+  organization: string
+  location: string
+  phone: string
+  linkedIn: string
+  notes: string
+  labels: string[]
+  exists?: boolean | undefined
+}
+
+export interface GoogleContactsListing {
+  contacts: GoogleContact[]
+  labels: string[]
+  skippedWithoutEmail: number
+}
+
 const enc = encodeURIComponent
 
 export const peopleApi = {
@@ -77,6 +103,13 @@ export const peopleApi = {
       json: { text, blobOid },
     }),
   company: (domain: string) => request<CompanyView>(`/api/companies/${enc(domain)}`),
+  googleContactsStatus: () => request<GoogleContactsStatus>('/api/people/google-contacts/status'),
+  googleContacts: () => request<GoogleContactsListing>('/api/people/google-contacts'),
+  importGoogleContacts: (contacts: GoogleContact[]) =>
+    request<{ created: number; updated: number; skipped: number }>(
+      '/api/people/google-contacts/import',
+      { method: 'POST', json: { contacts } },
+    ),
 }
 
 /** A person's page. */

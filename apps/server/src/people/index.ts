@@ -1,4 +1,14 @@
 export {
+  GOOGLE_CONTACTS_SCOPE,
+  type GoogleContact,
+  GoogleContacts,
+  type GoogleContactsDeps,
+  type GoogleContactsListing,
+  type GoogleContactsStatus,
+  hasContactsScope,
+} from './google-contacts.js'
+export { FakeGoogleContacts } from './google-contacts-fake.js'
+export {
   aboutPath,
   type CompanyView,
   MAX_ABOUT,

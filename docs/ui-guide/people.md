@@ -21,8 +21,9 @@ Open their page and write in the shared note. The whole team sees it.
 ## Add a contact or update a profile
 
 1. Choose **Add contact**, enter an email and any details you know, then choose **Add to team**. Everyone on the team can see this contact.
-2. On a shared contact, choose **Add profile details** or **Edit profile**. Add a role, company, location, LinkedIn profile, relationship owner, introduction or tags, then choose **Save profile**. The owner is a label. It doesn’t assign tasks.
-3. People from private meetings stay private unless you add them as team contacts yourself. Company pages group contacts by work email domain.
+2. To import saved contacts from Google, choose **Google Contacts** at the top of People, filter by label or search, select who to bring in, and choose **Import**. Existing contacts only have blank fields filled in (saved details are never overwritten).
+3. On a shared contact, choose **Add profile details** or **Edit profile**. Add a role, company, location, phone number, LinkedIn profile, relationship owner, introduction or tags, then choose **Save profile**. The owner is a label. It doesn’t assign tasks.
+4. People from private meetings stay private unless you add them as team contacts yourself. Company pages group contacts by work email domain.
 
 ## Follow up
 

@@ -16,6 +16,7 @@ const fields = {
   role: 'Job title',
   organization: 'Company',
   location: 'Location',
+  phone: 'Phone',
   owner: 'Relationship owner',
   introducedBy: 'Introduced by',
   linkedIn: 'LinkedIn profile',
@@ -26,6 +27,7 @@ const blank: Profile = {
   role: '',
   organization: '',
   location: '',
+  phone: '',
   owner: '',
   introducedBy: '',
   linkedIn: '',
@@ -91,6 +93,7 @@ export function ProfileForm({
               role: value('role'),
               organization: value('organization'),
               location: value('location'),
+              phone: value('phone'),
               owner: value('owner'),
               introducedBy: value('introducedBy'),
               linkedIn: value('linkedIn'),
@@ -134,9 +137,9 @@ export function ProfileForm({
             <input
               name={k}
               className={field}
-              defaultValue={k === 'tags' ? profile.tags.join(', ') : profile[k]}
-              maxLength={k === 'tags' ? 510 : k === 'linkedIn' ? 300 : 120}
-              type={k === 'linkedIn' ? 'url' : 'text'}
+              defaultValue={k === 'tags' ? profile.tags.join(', ') : (profile[k] ?? '')}
+              maxLength={k === 'tags' ? 510 : k === 'linkedIn' ? 300 : k === 'phone' ? 60 : 120}
+              type={k === 'linkedIn' ? 'url' : k === 'phone' ? 'tel' : 'text'}
               placeholder={k === 'linkedIn' ? 'https://www.linkedin.com/in/…' : undefined}
             />
           </label>
@@ -171,6 +174,21 @@ export function Details({ person, reload }: { person: PersonView; reload: () => 
           <p className="font-medium">
             {[p.role, p.organization, p.location].filter(Boolean).join(' · ')}
           </p>
+          {p.phone &&
+            (() => {
+              const dial = p.phone.replace(/[^\d+]/g, '')
+              return (
+                <p className="text-ink-soft">
+                  {/\d/.test(dial) ? (
+                    <a href={`tel:${dial}`} className="hover:underline">
+                      {p.phone}
+                    </a>
+                  ) : (
+                    p.phone
+                  )}
+                </p>
+              )
+            })()}
           <p className="text-ink-soft">
             {[p.owner && `Owner · ${p.owner}`, p.introducedBy && `Introduced by ${p.introducedBy}`]
               .filter(Boolean)
