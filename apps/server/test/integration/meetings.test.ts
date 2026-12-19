@@ -869,6 +869,7 @@ describe('the audio socket', () => {
     expect(await api('GET', '/api/meetings/settings')).toEqual({
       keepAudio: { available: true, byDefault: false },
       upload: { available: false },
+      liveAssist: { available: true },
     })
     const session = await createSession({ calendarEventId: undefined, title: 'Keep it' })
     const socket = await MeetingSocket.connect(session.id)
