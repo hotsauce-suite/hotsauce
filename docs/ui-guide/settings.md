@@ -33,7 +33,7 @@ Click the version block at the bottom left of Settings to open [Updates](/settin
 ## The pages
 
 - [General](/settings): Account and Sign out, Notifications, Keyboard (single-key shortcuts on or off) and Weather.
-- [Appearance](/settings/appearance): light, dark, Follow the sun or a theme you make; the app icon; Today’s sky; seasonal touches. To hear a calm sound when you finish a task, send a comment or clear Needs you, turn on Play a calm sound for small wins (off until you do, kept on this device; it uses your Dictate sound style).
+- [Appearance](/settings/appearance): System, light, dark, Follow the sun or a theme you make; the app icon; Today’s sky; seasonal touches. To hear a calm sound when you finish a task, send a comment or clear Needs you, turn on Play a calm sound for small wins (off until you do, kept on this device; it uses your Dictate sound style).
 - [This Mac](/settings/mac): only in the Mac app. Open at login, menu bar icon, Needs you badge count and macOS permissions.
 - [Connections](/settings/connections): personal tokens to connect an AI tool, and connecting Claude, ChatGPT or Grok by signing in.
 - [Hotsauce Apps](/settings/apps): the Mac app, installing the web app, phone shortcuts, iPhone dictation, the Android app and the Chrome extension.

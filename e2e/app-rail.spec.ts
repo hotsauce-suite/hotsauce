@@ -223,6 +223,8 @@ test('the logo widens the rail, and the account menu switches the theme', async 
   await expect(html).toHaveAttribute('data-theme', 'dark')
   await page.getByTestId('menu-theme-light').click()
   await expect(html).toHaveAttribute('data-theme', 'light')
+  await page.getByTestId('menu-theme-system').click()
+  await expect(html).not.toHaveAttribute('data-theme')
   // Help and feedback folds open under itself (docs/PLAN-account-menu-simpler.md S4).
   await expect(page.getByTestId('menu-tour')).toHaveCount(0)
   await page.getByTestId('menu-help-group').click()

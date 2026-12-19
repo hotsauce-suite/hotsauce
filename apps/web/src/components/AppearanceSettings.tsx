@@ -22,7 +22,7 @@ import { SwitchFxSettings } from './SwitchFxSettings'
 // description (docs/PLAN-ai-themes.md).
 
 const BUILT_IN: { value: ThemeChoice; label: string }[] = [
-  { value: 'system', label: 'Match my device' },
+  { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
   { value: 'sun', label: 'Follow the sun' },

@@ -77,7 +77,7 @@ test('core workflow runs cleanly with zero uncaught errors (Today, Docs, Tasks, 
   await expect(html).toHaveAttribute('data-theme', 'dark')
   await page.reload()
   await expect(html).toHaveAttribute('data-theme', 'dark')
-  await page.getByText('Match my device').click()
+  await page.getByTestId('theme-picker').getByText('System', { exact: true }).click()
   await expect(html).not.toHaveAttribute('data-theme')
 
   expect(pageErrors).toEqual([])
