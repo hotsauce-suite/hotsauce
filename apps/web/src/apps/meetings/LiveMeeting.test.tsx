@@ -10,6 +10,7 @@ import { renderApp } from '../../test/renderApp'
 import { BYTES_PER_SECOND } from './audio/pcm'
 import { AudioRing } from './audio/ring-buffer'
 import { beginLive, currentLive, notesDraftKey } from './live/controller'
+import * as assistPrefs from './liveAssistPrefs'
 
 // jsdom has no AudioWorklet; the recorder is stubbed where a capture is attached.
 vi.mock('./audio/recorder', () => ({
@@ -303,6 +304,50 @@ describe('Live meeting page', () => {
     setTitle.mockRestore()
   })
 
+  it('keeps an explicit Live assist opt-out when returning to the same call', async () => {
+    const autoStart = vi.spyOn(assistPrefs, 'getLiveAssistAutoStart').mockReturnValue(true)
+    try {
+      const session = await startLive()
+      renderApp(`/meetings/live/${session.id}`)
+      await userEvent.click(await screen.findByTestId('live-assist-pause-toggle'))
+      expect(screen.queryByTestId('live-assist-listening')).toBeNull()
+      cleanup()
+      renderApp(`/meetings/live/${session.id}`)
+      await screen.findByTestId('keep-audio')
+      expect(screen.queryByTestId('live-assist-listening')).toBeNull()
+      expect(currentLive()?.snapshot?.assist?.enabled).toBe(false)
+      await userEvent.click(screen.getByTestId('live-assist-toggle'))
+      expect(screen.getByTestId('live-assist-start')).toBeInTheDocument()
+    } finally {
+      autoStart.mockRestore()
+    }
+  })
+
+  it('keeps the displayed destination authoritative when the change response is lost', async () => {
+    const session = await startLive()
+    const change = vi
+      .spyOn(meetingsApi, 'setSessionSpace')
+      .mockRejectedValueOnce(new TypeError('response lost'))
+      .mockResolvedValueOnce({ space: 'ada' })
+    const stop = vi.spyOn(meetingsApi, 'stop')
+    try {
+      renderApp(`/meetings/live/${session.id}`)
+      await userEvent.click(await screen.findByTestId('live-space-toggle'))
+      expect(screen.getByTestId('live-space-toggle')).toHaveTextContent('Personal')
+      await waitFor(() => expect(change).toHaveBeenLastCalledWith(session.id, 'personal'))
+      await userEvent.click(screen.getByTestId('stop'))
+      await waitFor(() =>
+        expect(stop).toHaveBeenCalledWith(
+          session.id,
+          expect.objectContaining({ space: 'personal' }),
+        ),
+      )
+    } finally {
+      change.mockRestore()
+      stop.mockRestore()
+    }
+  })
+
   it('Stop keeps the audio when the member ticks Keep audio', async () => {
     const session = await startLive('Keep it')
     const stop = vi.spyOn(meetingsApi, 'stop')
@@ -580,7 +625,36 @@ describe('Live meeting page', () => {
     expect(screen.getByTestId('mute-mic')).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('hides Keep audio and disables inline title rename when continuing a finished meeting', async () => {
+  it.each(['Save with audio', 'Save notes only'])(
+    'retries a missing transcript only after the user chooses %s',
+    async (action) => {
+      const session = await startLive()
+      const stop = vi.spyOn(meetingsApi, 'stop').mockRejectedValueOnce(
+        new HotsauceApiError(
+          'conflict',
+          'No transcript was received for this recording. Enable Keep audio to recover it.',
+          409,
+        ),
+      )
+      try {
+        renderApp(`/meetings/live/${session.id}`)
+        await screen.findByTestId('keep-audio')
+        await userEvent.click(screen.getByTestId('stop'))
+        await userEvent.click(await screen.findByRole('button', { name: action }))
+        const expected =
+          action === 'Save with audio'
+            ? { keepAudio: true }
+            : { keepAudio: false, allowMissingTranscript: true }
+        await waitFor(() =>
+          expect(stop).toHaveBeenLastCalledWith(session.id, expect.objectContaining(expected)),
+        )
+      } finally {
+        stop.mockRestore()
+      }
+    },
+  )
+
+  it('keeps the original destination and allows keeping audio when continuing a note', async () => {
     const list = await meetingsApi.list({ space: 'ada' })
     const note = list.find((m) => m.title === 'Acme kickoff')
     expect(note).toBeDefined()
@@ -594,7 +668,9 @@ describe('Live meeting page', () => {
     renderApp(`/meetings/live/${session.id}`)
 
     expect(await screen.findByTestId('live-notepad')).toBeInTheDocument()
-    expect(screen.queryByTestId('keep-audio')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('keep-audio')).toBeEnabled()
+    expect(screen.queryByTestId('live-space-toggle')).toBeNull()
+    expect(screen.getByTestId('live-space-fixed')).toHaveTextContent('Saving to Personal')
     expect(screen.queryByRole('button', { name: /Rename/i })).not.toBeInTheDocument()
   })
 })

@@ -8,6 +8,7 @@ import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { SettingsCard, settingsCardClass, settingsRowPad } from '../../components/SettingsCard'
 import { type MacSettingsBridge, macSettingsBridge } from '../../lib/macSettings'
+import { useOptionalSession } from '../../state/session'
 import {
   MacActionButton,
   MacAppNoteCard,
@@ -28,6 +29,7 @@ export default function MeetingsSettingsPage({
 }: {
   bridge?: MacSettingsBridge | null
 }) {
+  const userId = useOptionalSession()?.me?.principal.userId
   useEffect(() => {
     document.title = `Meetings · Settings · ${product()}`
   }, [])
@@ -35,7 +37,7 @@ export default function MeetingsSettingsPage({
   return (
     <div data-testid="settings-meetings">
       <CalendarPicker />
-      <LiveAssistSettings />
+      <LiveAssistSettings key={userId} userId={userId} />
       {bridge ? (
         <MacMeetingsSettings bridge={bridge} />
       ) : (
@@ -76,12 +78,12 @@ export default function MeetingsSettingsPage({
   )
 }
 
-function LiveAssistSettings() {
-  const [autoStart, setAutoStart] = useState(() => getLiveAssistAutoStart())
+function LiveAssistSettings({ userId }: { userId: string | undefined }) {
+  const [autoStart, setAutoStart] = useState(() => getLiveAssistAutoStart(userId))
 
   const toggle = (next: boolean) => {
     setAutoStart(next)
-    setLiveAssistAutoStart(next)
+    setLiveAssistAutoStart(userId, next)
   }
 
   return (
@@ -109,6 +111,7 @@ function LiveAssistSettings() {
           <input
             type="checkbox"
             data-testid="settings-live-assist-autostart"
+            disabled={!userId}
             checked={autoStart}
             onChange={(e) => toggle(e.target.checked)}
             className="mt-1 size-4 accent-ember"

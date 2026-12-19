@@ -60,6 +60,13 @@ afterEach(async () => {
 const checkState = () => screen.getByTestId('audio-check').dataset.state
 
 describe('Start screen', () => {
+  it('does not open the microphone from a bookmarked shortcut in a browser', async () => {
+    renderApp('/meetings/start?instant=1')
+    expect(await screen.findByTestId('capture-mic-only')).toBeEnabled()
+    expect(capture.captureAudio).not.toHaveBeenCalled()
+    expect(screen.getByTestId('start-recording')).toBeDisabled()
+  })
+
   it('mic only: permission, the audio check, then Start creates the session and opens it live', async () => {
     const { router } = renderApp('/meetings/start?event=evt-acme-sync')
     await waitFor(() => expect(screen.getByTestId('start-title')).toHaveValue('Acme sync'))

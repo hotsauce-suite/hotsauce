@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { meetingsApi } from '../../../api/meetings'
 import { getLiveAssistAutoStart, setLiveAssistAutoStart } from '../liveAssistPrefs'
 import { LiveAssistPane } from './LiveAssistPane'
-import type { LiveAssistCard } from './useLiveAssist'
+import { type LiveAssistCard, useLiveAssist } from './useLiveAssist'
 
 function makeCard(overrides: Partial<LiveAssistCard> = {}): LiveAssistCard {
   return {
@@ -124,12 +125,62 @@ describe('LiveAssistPane', () => {
     expect(screen.getByText(/Live assist isn’t set up yet/i)).toBeInTheDocument()
   })
 
+  it('excludes words from the gap in both automatic and manual requests', async () => {
+    const detect = vi.spyOn(meetingsApi, 'assistDetect').mockResolvedValue({ trigger: false })
+    const stream = vi.spyOn(meetingsApi, 'assistStream').mockResolvedValue(undefined)
+    const turn = (at: number, text: string) => ({
+      track: 'them' as const,
+      speaker: 'Bob',
+      at,
+      durationMs: 100,
+      text,
+      final: true,
+    })
+    vi.useFakeTimers()
+    try {
+      const { result, rerender } = renderHook(
+        ({ enabled, since }) =>
+          useLiveAssist({
+            sessionId: 'call',
+            segments: [turn(0, 'Before'), turn(100, 'Private'), turn(200, 'After')],
+            since: { me: since, them: since },
+            myName: 'Ada',
+            recording: true,
+            singleMic: false,
+            enabled,
+            visible: true,
+          }),
+        { initialProps: { enabled: true, since: 0 } },
+      )
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(12_000)
+      })
+      rerender({ enabled: false, since: 100 })
+      rerender({ enabled: true, since: 200 })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(12_000)
+        result.current.answerLastQuestion()
+      })
+      const expected = [{ track: 'them', speaker: 'Bob', text: 'After' }]
+      expect(detect).toHaveBeenCalledTimes(2)
+      expect(detect.mock.calls[1]?.[1].recentTranscript).toEqual(expected)
+      expect(stream.mock.calls[0]?.[1].recentTranscript).toEqual(expected)
+    } finally {
+      vi.useRealTimers()
+      detect.mockRestore()
+      stream.mockRestore()
+    }
+  })
+
   it('R9: persists Live assist auto-start preference (off by default)', () => {
     window.localStorage.clear()
-    expect(getLiveAssistAutoStart()).toBe(false)
-    setLiveAssistAutoStart(true)
-    expect(getLiveAssistAutoStart()).toBe(true)
-    setLiveAssistAutoStart(false)
-    expect(getLiveAssistAutoStart()).toBe(false)
+    window.localStorage.setItem('hotsauce:live-assist-autostart', '1')
+    expect(getLiveAssistAutoStart('ada')).toBe(false)
+    setLiveAssistAutoStart('ada', true)
+    expect(getLiveAssistAutoStart('ada')).toBe(true)
+    expect(getLiveAssistAutoStart('grace')).toBe(false)
+    expect(getLiveAssistAutoStart(undefined)).toBe(false)
+    setLiveAssistAutoStart('ada', false)
+    expect(getLiveAssistAutoStart('ada')).toBe(false)
   })
 })

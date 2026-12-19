@@ -106,6 +106,29 @@ function useExtensionVersion(): string | null {
   return version
 }
 
+// The installed app's Record shortcut opens a new document. A copied URL, reload,
+// history traversal or second visit in the same document grants no recording intent.
+let shortcutConsumed = false
+
+function takeRecordShortcut(): boolean {
+  const navigation = performance.getEntriesByType?.('navigation')[0] as
+    | PerformanceNavigationTiming
+    | undefined
+  if (
+    shortcutConsumed ||
+    document.referrer ||
+    !window.matchMedia?.('(display-mode: standalone)').matches ||
+    navigation?.type !== 'navigate' ||
+    navigation.name !== window.location.href ||
+    window.location.pathname !== '/meetings/start' ||
+    window.location.search !== '?instant=1'
+  ) {
+    return false
+  }
+  shortcutConsumed = true
+  return true
+}
+
 /** /meetings/start?event= — title, template, capture mode, the audio check, and Start. */
 export default function StartMeeting() {
   // Only a meeting that was live when the page opened; the one this form starts navigates away.
@@ -151,8 +174,6 @@ function StartForm() {
   const callApp = params.get('via') === 'mac-call' ? params.get('app')?.trim().slice(0, 60) : null
   // Opened by the Mac app's "Take notes for <meeting>?" calendar reminder.
   const viaMacReminder = params.get('via') === 'mac-reminder'
-  // Opened by a PWA shortcut or one-tap mobile Record: start mic-only right away.
-  const instantStart = params.get('instant') === '1'
   // Either Mac notice: the member already said "take notes", so listen and start at once.
   const fromMacNotice = !isResuming && (Boolean(callApp) || viaMacReminder)
   const { event, settled: eventSettled } = useCalendarEvent(eventId, isResuming ? null : meet)
@@ -257,14 +278,14 @@ function StartForm() {
   }
 
   // The member chose "Take notes" on one of the app's notices, or tapped a one-tap Record shortcut.
-  const autoChose = useRef(false)
+  const autoChose = useRef<CaptureMode | null>(null)
   useEffect(() => {
     if (autoChose.current) return
     if (fromMacNotice && macCapture) {
-      autoChose.current = true
+      autoChose.current = 'mac'
       void choose('mac')
-    } else if (instantStart) {
-      autoChose.current = true
+    } else if (!isResuming && params.get('instant') === '1' && takeRecordShortcut()) {
+      autoChose.current = 'mic-only'
       void choose('mic-only')
     }
   })
@@ -331,12 +352,7 @@ function StartForm() {
   useEffect(() => {
     if (!autoChose.current || autoStarted.current || !eventSettled || !canStart(state)) return
     // Only the listening mode it chose automatically: a member who picked another way presses Start themselves.
-    if (
-      state.step !== 'check' ||
-      (state.mode !== 'mac' && !(instantStart && state.mode === 'mic-only'))
-    ) {
-      return
-    }
+    if (state.step !== 'check' || state.mode !== autoChose.current) return
     // The event's name has replaced the call's ("Zoom call"), unless the member typed one.
     if (event && !titleTouched.current && title !== event.title) return
     autoStarted.current = true

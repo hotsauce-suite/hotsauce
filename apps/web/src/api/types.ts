@@ -245,6 +245,10 @@ export interface StopResult {
   path: string
   transcriptPath: string
   unchanged?: boolean
+  /** The note was saved, but storage of the requested audio failed. */
+  audioFailed?: boolean
+  /** The new recording was kept without a transcript. */
+  transcriptMissing?: boolean
 }
 
 export interface CalendarAttendee {

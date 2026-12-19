@@ -13,7 +13,14 @@ import { followMacCall } from '../audio/mac'
 import type { Recorder } from '../audio/recorder'
 import { AudioRing } from '../audio/ring-buffer'
 import { forgetSkipped, MeetingSocket } from '../audio/socket'
-import { getLive, type LiveSnapshot, patchLive, setLive } from './liveState'
+import {
+  getLive,
+  type LiveSnapshot,
+  missingTranscript,
+  patchLive,
+  type SaveOptions,
+  setLive,
+} from './liveState'
 
 /** Raw notes reach the server this long after typing stops (ARCHITECTURE §7.3, `notes`). */
 export const NOTES_DEBOUNCE_MS = 500
@@ -78,12 +85,15 @@ export class LiveMeeting {
   private notesTimer: ReturnType<typeof setTimeout> | null = null
   private wakeLock: WakeLockSentinel | null = null
   private keepAlive: BackgroundKeepAlive | null = null
+  private micWatch: ReturnType<typeof setInterval> | null = null
+  private lastMicFrame = 0
   private readonly cleanups: Array<() => void> = []
   private disposed = false
   /** Counts attachCapture calls, so a slower, older one knows it was replaced. */
   private attachments = 0
   /** This page's Stop is under way: the server's `stopped` is its own, not another device's. */
   private stopping = false
+  private awaitingSaveChoice = false
   /** A Stop already said audio was unsent; the next one saves without it. */
   private stopWithoutUnsent = false
   private readonly stopFlushMs: number
@@ -101,6 +111,7 @@ export class LiveMeeting {
   /** Renamed on this page: Stop sends the title, in case the rename didn't reach the server. */
   private renamed = false
   private titleQueue: Promise<void> = Promise.resolve()
+  private savingTo: 'personal' | 'team' | undefined
   /** Sees every chunk of PCM as it's sent (the voice notes page draws its sound wave from it). */
   onAudio: ((track: Track, pcm: Uint8Array) => void) | null = null
   /** The live page's own Stop (it opens the note); without the page, the controller stops. */
@@ -143,7 +154,7 @@ export class LiveMeeting {
       this.socket.on('status', (link) => {
         this.patch({ link })
         // The socket gave up for good (not the owner, no such session, signed out).
-        if (link === 'closed' && !this.stopping) {
+        if (link === 'closed' && !this.stopping && !this.awaitingSaveChoice) {
           void this.endElsewhere(this.snapshot?.error ?? 'This meeting can’t be reached any more.')
         }
       }),
@@ -158,12 +169,13 @@ export class LiveMeeting {
       if (document.visibilityState === 'hidden') {
         void this.flushNotes({ keepalive: true }).catch(() => {})
         this.keepAlive?.ensurePlaying()
-        void this.recorder?.ensureRunning?.()
       } else {
+        this.lastMicFrame = Date.now()
         void this.keepScreenOn()
         this.keepAlive?.ensurePlaying()
-        void this.recorder?.ensureRunning?.()
       }
+      // A rejected or unresolved resume is detected by the frame watchdog below.
+      void this.recorder?.ensureRunning?.().catch(() => {})
     }
     document.addEventListener('visibilitychange', onHide)
     this.cleanups.push(() => document.removeEventListener('visibilitychange', onHide))
@@ -211,7 +223,9 @@ export class LiveMeeting {
       capture.stop()
       return
     }
+    const mic = capture.streams.me?.getAudioTracks?.()[0]
     const recorder = await startRecorder(capture, (track, pcm) => {
+      if (track === 'me' && !mic?.muted && pcm.byteLength > 0) this.lastMicFrame = Date.now()
       this.socket.sendAudio(track, pcm)
       this.onAudio?.(track, pcm)
     })
@@ -222,7 +236,18 @@ export class LiveMeeting {
     }
     this.recorder = recorder
     const paused = this.snapshot?.state !== 'recording'
-    if (capture.mode === 'mic-only') this.micMuted = false
+    if (capture.mode === 'mic-only') {
+      this.micMuted = false
+      this.lastMicFrame = Date.now()
+      this.micWatch = setInterval(() => {
+        const live = this.snapshot
+        if (!live || this.capture !== capture) return
+        const watching = live.state === 'recording' && document.visibilityState === 'visible'
+        if (!watching) this.lastMicFrame = Date.now()
+        const stalled = watching && Date.now() - this.lastMicFrame > 2500
+        if (stalled !== live.micStalled) this.patch({ micStalled: stalled })
+      }, 500)
+    }
     recorder.setPaused(paused)
     recorder.setMicMuted?.(this.micMuted)
     if (capture.mode !== 'mac') {
@@ -244,6 +269,7 @@ export class LiveMeeting {
     this.patch({
       capturing: true,
       lostTrack: null,
+      micStalled: false,
       captureMode: capture.mode,
       micMuted: this.micMuted,
     })
@@ -350,7 +376,10 @@ export class LiveMeeting {
     const paused = intent === 'paused'
     this.recorder?.setPaused(paused)
     this.keepAlive?.setPaused(paused)
-    if (!paused) void this.keepScreenOn()
+    if (!paused) {
+      this.lastMicFrame = Date.now()
+      void this.keepScreenOn()
+    }
     this.patch({ state: intent })
     if (this.socket.send({ type: paused ? 'pause' : 'resume' })) return
     try {
@@ -376,6 +405,7 @@ export class LiveMeeting {
     this.recorder?.setPaused(paused)
     this.keepAlive?.setPaused(paused)
     this.patch({ state })
+    if (state === 'stopped' && this.awaitingSaveChoice) return
     if ((state === 'stopped' || state === 'saved') && !this.stopping) {
       void this.endElsewhere(
         state === 'saved'
@@ -427,6 +457,7 @@ export class LiveMeeting {
     if (!next || next === before || this.stopping || this.disposed) return
     this.session = { ...this.session, title: next }
     this.renamed = true
+    this.keepAlive?.setTitle(next)
     this.patch({ title: next })
     // One rename request at a time, so an older one can't reach the server after a newer one.
     const turn = this.titleQueue.then(() => this.sendTitle(next, before))
@@ -446,8 +477,45 @@ export class LiveMeeting {
       if (status === 0 || status >= 500 || status === 409 || this.stopping) return
       if (this.session.title === next) {
         this.session = { ...this.session, title: before }
+        this.keepAlive?.setTitle(before)
         this.patch({ title: before, error: err instanceof Error ? err.message : null })
       }
+    }
+  }
+
+  setAssistEnabled(enabled: boolean, initial = false): void {
+    if (this.snapshot?.assist?.enabled === enabled) return
+    this.patch({
+      assist: { enabled, turnedOff: !initial && !enabled, since: this.socket.transcriptBoundary() },
+    })
+  }
+
+  /** Keep the displayed destination on the controller for lock-screen and automatic stops. */
+  rememberSpace(space: 'personal' | 'team'): void {
+    if (!this.session.resuming) this.savingTo ??= space
+  }
+
+  /** Sharing requires acknowledgement. Going private applies even before the PUT finishes. */
+  async setSpace(next: 'personal' | 'team'): Promise<void> {
+    if (this.session.resuming || this.snapshot?.syncingSpace || this.stopping || this.disposed) {
+      return
+    }
+    this.savingTo = 'personal'
+    this.patch({ savingTo: 'personal', syncingSpace: true })
+    try {
+      const updated = await meetingsApi.setSessionSpace(this.session.id, next)
+      if (this.stopping || this.disposed) return
+      this.session = { ...this.session, space: updated.space }
+      this.savingTo = next
+      this.patch({ savingTo: next })
+    } catch (err) {
+      if (this.stopping || this.disposed) return
+      // The server may have accepted a change whose response was lost. Repair its copy
+      // for idle saves too. Stop still carries the private destination if this fails.
+      await meetingsApi.setSessionSpace(this.session.id, 'personal').catch(() => {})
+      throw err
+    } finally {
+      this.patch({ syncingSpace: false })
     }
   }
 
@@ -457,7 +525,7 @@ export class LiveMeeting {
    * meeting. On failure the socket and ring stay intact so Stop can be retried without losing
    * buffered audio.
    */
-  async stop(opts: { keepAudio?: boolean } = {}): Promise<StopResult> {
+  async stop(opts: SaveOptions = {}): Promise<StopResult> {
     if (this.notesTimer) clearTimeout(this.notesTimer)
     this.notesTimer = null
     this.stopping = true
@@ -476,7 +544,11 @@ export class LiveMeeting {
       // Audio still queued, or being resent after a reconnect, must reach the server before it
       // saves; otherwise the meeting's last seconds are missing. If it can't get there, the first
       // Stop says so and keeps the ring/socket; pressing Stop again saves without it.
-      if (!(await this.socket.flushed(this.stopFlushMs)) && !this.stopWithoutUnsent) {
+      if (
+        !this.awaitingSaveChoice &&
+        !(await this.socket.flushed(this.stopFlushMs)) &&
+        !this.stopWithoutUnsent
+      ) {
         this.stopWithoutUnsent = true
         throw new Error(unsentAudio())
       }
@@ -484,9 +556,15 @@ export class LiveMeeting {
         ...(keepAudio === undefined ? {} : { keepAudio }),
         notes: text,
         ...(this.renamed ? { title: this.session.title } : {}),
+        ...(this.savingTo ? { space: this.savingTo } : {}),
+        ...(opts.allowMissingTranscript ? { allowMissingTranscript: true } : {}),
       })
     } catch (err) {
       this.stopping = false
+      if (err instanceof Error && missingTranscript(err.message)) {
+        this.awaitingSaveChoice = true
+        this.patch({ state: 'stopped', error: err.message })
+      }
       throw err
     }
     await this.dispose()
@@ -526,6 +604,8 @@ export class LiveMeeting {
   }
 
   private async releaseCapture(): Promise<void> {
+    if (this.micWatch !== null) clearInterval(this.micWatch)
+    this.micWatch = null
     const recorder = this.recorder
     this.recorder = null
     this.keepAlive?.stop()
@@ -569,17 +649,17 @@ export function beginLive(session: MeetingSession, opts: LiveMeetingOptions = {}
  * it, else directly (a meeting found `stopped` after a failed save, or one recording in another
  * tab), with this device's notes draft. Once it's saved, the draft and the kept audio go.
  */
-export async function stopSession(id: string): Promise<StopResult> {
-  const result = await stopAndSave(id)
+export async function stopSession(id: string, opts: SaveOptions = {}): Promise<StopResult> {
+  const result = await stopAndSave(id, opts)
   // A recording saved: the pepper in the left bar hops (lib/delight.ts).
   cheer()
   return result
 }
 
-async function stopAndSave(id: string): Promise<StopResult> {
-  if (current?.session.id === id) return current.stop()
+async function stopAndSave(id: string, opts: SaveOptions): Promise<StopResult> {
+  if (current?.session.id === id) return current.stop(opts)
   const notes = readNotesDraft(id)
-  const result = await meetingsApi.stop(id, notes === null ? {} : { notes })
+  const result = await meetingsApi.stop(id, notes === null ? opts : { ...opts, notes })
   writeNotesDraft(id, null)
   void new AudioRing().clear(id)
   forgetSkipped(id)

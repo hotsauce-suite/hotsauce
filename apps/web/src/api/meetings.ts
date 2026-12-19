@@ -217,7 +217,16 @@ export const meetingsApi = {
     request<MeetingSession>(`${session(id)}/resume`, { method: 'POST', json: {} }),
 
   /** `notes`, when given, replaces the session's raw notes before it is saved. */
-  stop: (id: string, opts: { keepAudio?: boolean; notes?: string; title?: string } = {}) =>
+  stop: (
+    id: string,
+    opts: {
+      keepAudio?: boolean
+      notes?: string
+      title?: string
+      space?: 'team' | 'personal'
+      allowMissingTranscript?: boolean
+    } = {},
+  ) =>
     request<StopResult>(`${session(id)}/stop`, { method: 'POST', json: opts }),
 
   /** Deletes a meeting note with its transcript, raw notes and kept audio, in one commit. */
@@ -295,6 +304,7 @@ export const meetingsApi = {
       size: number
       space?: string
       title?: string
+      template?: string
       keepAudio?: boolean
       tz?: string
     },

@@ -13,6 +13,7 @@ const DetectResponseSchema = z.object({
   topic: z.string().max(120).optional(),
   prompt: z.string().max(400).optional(),
   quote: z.string().max(240).optional(),
+  turn: z.number().int().positive().optional(),
 })
 
 export interface DetectDeps {
@@ -31,9 +32,10 @@ Read the meeting context and the latest transcript turns, and decide whether the
 Return ONLY valid JSON matching:
 {"trigger":false}
 OR
-{"trigger":true,"kind":"answer"|"context","topic":"short 3-6 word label","prompt":"focused question or lookup query","quote":"short exact quote from the transcript"}
+{"trigger":true,"kind":"answer"|"context","topic":"short 3-6 word label","prompt":"focused question or lookup query","turn":1,"quote":"short exact quote from the transcript"}
 
 Rules:
+- Set "turn" to the bracketed number of the triggering transcript turn. For answers, quote the question verbatim from that same turn.
 - Be selective. Return {"trigger":false} for small talk, greetings, filler, acknowledgments, or anything already listed under Covered topics.
 - "answer": someone asked a concrete question that the member needs to answer (about a project, date, number, past decision, customer, product, technical detail, or external fact).
   - When speaker separation is enabled (not single-mic), ONLY trigger "answer" when an "(other)" speaker asks a question. Never draft an answer to a question the "(you)" speaker asked.
@@ -136,7 +138,7 @@ export async function detectLiveAssistOpportunity(
     `Single-mic recording (no speaker separation): ${input.singleMic ? 'yes' : 'no'}`,
     `Meeting context:\n${sessionContext}`,
     `Covered topics (do NOT repeat):\n- ${covered}`,
-    `Recent transcript:\n${formatTranscript(input.recentTranscript, 3200)}`,
+    `Recent transcript:\n${formatTranscript(input.recentTranscript, 3200, true)}`,
   ].join('\n\n')
 
   const message = await client.messages.create(
@@ -172,14 +174,11 @@ export async function detectLiveAssistOpportunity(
     return { trigger: false }
   }
 
-  // Enforce speaker separation rule in code as well as prompt (R3): if not single-mic and there
-  // are no recent "them" turns at all, downgrade accidental "answer" triggers to false.
-  if (
-    parsed.data.kind === 'answer' &&
-    !input.singleMic &&
-    !input.recentTranscript.some((t) => t.track === 'them')
-  ) {
-    return { trigger: false }
+  // A greeting from the other track does not make the member's own question eligible.
+  if (parsed.data.kind === 'answer' && !input.singleMic) {
+    const turn = input.recentTranscript[(parsed.data.turn ?? 0) - 1]
+    const quote = parsed.data.quote?.trim()
+    if (turn?.track !== 'them' || !quote || !turn.text.includes(quote)) return { trigger: false }
   }
 
   const topic = (parsed.data.topic ?? summarizeTopic(parsed.data.prompt)).trim()

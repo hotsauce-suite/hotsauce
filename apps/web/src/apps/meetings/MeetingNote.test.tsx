@@ -9,6 +9,7 @@ import { PANES_QUERY } from '../../hooks/useMediaQuery'
 import { PRIYA } from '../../mocks/seed'
 import { mockApi, server } from '../../test/mockServer'
 import { renderApp } from '../../test/renderApp'
+import { meetingMeta } from './components/MeetingHeader'
 
 /** The seeded "Acme kickoff" note in the member's personal space. */
 async function acmeKickoff(): Promise<string> {
@@ -47,6 +48,17 @@ function setWide(wide: boolean) {
 }
 
 describe('Meeting note page', () => {
+  it('uses only unique retained take IDs for continued recording downloads', () => {
+    const take = '01J1234567890ABCDEFGHJKMNP'
+    const text = `---
+type: meeting
+continued_takes: ["${take}", "01J1234567890ABCDEFGHJKMNQ"]
+kept_takes: ["${take}", "../private", "${take}"]
+---
+`
+    expect(meetingMeta(text).keptTakes).toEqual([take])
+  })
+
   const original = window.matchMedia
   beforeEach(() => setWide(true))
   afterEach(() => {

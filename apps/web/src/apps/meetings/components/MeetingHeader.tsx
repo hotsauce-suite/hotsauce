@@ -28,6 +28,7 @@ export interface MeetingMeta {
   template: string | null
   calendarEventId: string | null
   hasTranscript: boolean
+  keptTakes?: string[]
   /** The note has been through Enhance at least once. */
   enhanced: boolean
 }
@@ -35,9 +36,15 @@ export interface MeetingMeta {
 export function meetingMeta(text: string): MeetingMeta {
   const { data } = parseFrontmatter(text)
   const date = typeof data.date === 'string' ? new Date(data.date) : null
+  const keptTakes = Array.isArray(data.kept_takes)
+    ? data.kept_takes.filter(
+        (id): id is string => typeof id === 'string' && /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(id),
+      )
+    : []
   const ranges = Array.isArray(data.ai_ranges) ? data.ai_ranges : []
   const models = typeof data.models === 'object' && data.models !== null ? data.models : {}
   return {
+    ...(keptTakes.length ? { keptTakes: [...new Set(keptTakes)] } : {}),
     id: typeof data.id === 'string' ? data.id : null,
     title: typeof data.title === 'string' && data.title.trim() ? data.title.trim() : null,
     isMeeting: data.type === 'meeting',
@@ -206,6 +213,9 @@ export function MeetingHeader({
               </span>
             ) : null}
             {meta.id ? <KeptAudio space={space} id={meta.id} /> : null}
+            {meta.keptTakes?.map((id, index) => (
+              <KeptAudio key={id} space={space} id={id} take={index + 1} />
+            ))}
           </p>
           <div className="flex w-full items-center gap-2 sm:w-auto">
             <TemplateSelect
@@ -325,7 +335,7 @@ export function MeetingHeader({
 const TRACK_LABEL: Record<AudioTrack, string> = { me: 'your mic', them: 'the call' }
 
 /** Downloads for the meeting's kept audio (PRD §6.9), when it was kept. */
-function KeptAudio({ space, id }: { space: string; id: string }) {
+function KeptAudio({ space, id, take }: { space: string; id: string; take?: number }) {
   const [tracks, setTracks] = useState<AudioTrack[]>([])
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -357,7 +367,7 @@ function KeptAudio({ space, id }: { space: string; id: string }) {
   if (tracks.length === 0) return null
   return (
     <span data-testid="kept-audio" className="block text-xs">
-      Audio kept:{' '}
+      {take ? `Continued recording ${take}: ` : 'Audio kept: '}
       {tracks.map((track, i) => (
         <span key={track}>
           {i > 0 ? ' · ' : null}

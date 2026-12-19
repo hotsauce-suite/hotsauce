@@ -6,6 +6,7 @@
 import { product } from '../../../brand/product'
 
 export interface BackgroundKeepAlive {
+  setTitle: (title: string) => void
   setPaused: (paused: boolean) => void
   ensurePlaying: () => void
   stop: () => void
@@ -73,6 +74,7 @@ export function isMobileDevice(): boolean {
 }
 
 const NOOP: BackgroundKeepAlive = {
+  setTitle: () => {},
   setPaused: () => {},
   ensurePlaying: () => {},
   stop: () => {},
@@ -103,6 +105,7 @@ export function startBackgroundKeepAlive(opts: BackgroundKeepAliveOptions): Back
   if (!opts.force && !isMobileDevice()) return NOOP
 
   let stopped = false
+  let title = opts.title
   let paused = opts.paused
   let audio: ReturnType<typeof defaultCreateAudio> | null = null
   const session =
@@ -125,7 +128,7 @@ export function startBackgroundKeepAlive(opts: BackgroundKeepAliveOptions): Back
   const updateSession = () => {
     if (!session) return
     try {
-      session.metadata = buildMetadata(opts.title, opts.voiceNote, paused)
+      session.metadata = buildMetadata(title, opts.voiceNote, paused)
       session.playbackState = paused ? 'paused' : 'playing'
     } catch {
       // Best-effort.
@@ -163,6 +166,11 @@ export function startBackgroundKeepAlive(opts: BackgroundKeepAliveOptions): Back
   }
 
   return {
+    setTitle: (next) => {
+      if (stopped || title === next) return
+      title = next
+      updateSession()
+    },
     setPaused: (next) => {
       if (stopped || paused === next) return
       paused = next

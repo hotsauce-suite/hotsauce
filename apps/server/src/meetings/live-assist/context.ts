@@ -105,11 +105,15 @@ export async function buildMeetingContext(
   return lines.join('\n\n')
 }
 
-export function formatTranscript(turns: readonly LiveAssistTurn[], maxChars = 6000): string {
+export function formatTranscript(
+  turns: readonly LiveAssistTurn[],
+  maxChars = 6000,
+  numbered = false,
+): string {
   const formatted = turns
-    .map((t) => {
+    .map((t, index) => {
       const role = t.track === 'me' ? `${t.speaker} (you)` : `${t.speaker} (other)`
-      return `${role}: ${t.text.trim()}`
+      return `${numbered ? `[${index + 1}] ` : ''}${role}: ${t.text.trim()}`
     })
     .filter((line) => line.length > 0)
   const joined = formatted.join('\n')

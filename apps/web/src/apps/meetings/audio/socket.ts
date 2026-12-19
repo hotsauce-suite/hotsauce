@@ -14,6 +14,7 @@ import type {
   TranscriptSegment,
 } from '../../../api/types'
 import { authMessage } from '../../../api/ws'
+import { BYTES_PER_SECOND } from './pcm'
 import type { AudioRing } from './ring-buffer'
 
 export const TRACKS: readonly Track[] = ['me', 'them']
@@ -191,6 +192,20 @@ export class MeetingSocket {
 
   get status(): LinkStatus {
     return this.statusValue
+  }
+
+  /** Include buffered speech and unfinished turns, which can arrive after Assist is enabled. */
+  transcriptBoundary(): Record<Track, number> {
+    const bytes = { ...this.captured }
+    for (const [track, pcm] of this.pending ?? []) bytes[track] += pcm.byteLength
+    const boundary = { me: 0, them: 0 }
+    for (const track of TRACKS) {
+      boundary[track] = Math.ceil(((bytes[track] - this.skipped[track]) * 1000) / BYTES_PER_SECOND)
+    }
+    for (const s of this.segments) {
+      boundary[s.track] = Math.max(boundary[s.track], s.at + Math.max(1, s.durationMs))
+    }
+    return boundary
   }
 
   get transcript(): readonly TranscriptSegment[] {
