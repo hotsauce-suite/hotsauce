@@ -20,9 +20,9 @@ test('a member picks light or dark in Settings, and it sticks across reloads', a
   await expect(html).toHaveAttribute('data-theme', 'light')
   expect(await paper()).not.toBe(dark)
 
-  // Match my device follows the system again.
+  // System follows the device's light/dark setting again.
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.getByText('Match my device').click()
+  await page.getByTestId('theme-picker').getByText('System', { exact: true }).click()
   await expect(html).not.toHaveAttribute('data-theme')
   expect(await paper()).toBe(dark)
 })

@@ -41,7 +41,7 @@ import {
   useMacAppLatest,
 } from '../lib/macAppVersion'
 import { shownEmail } from '../lib/myEmails'
-import { chooseTheme, currentTheme, customIdOf, type ThemeChoice } from '../lib/theme'
+import { chooseTheme, currentTheme, customIdOf, THEME_CHOSEN, type ThemeChoice } from '../lib/theme'
 import { MusicPanel, musicStatus } from '../music/MusicPanel'
 import { music } from '../music/player'
 import { useMusic } from '../music/useMusic'
@@ -642,7 +642,7 @@ function AccountButton({
       {anchor ? (
         <Menu anchor={anchor} onClose={close} label="Account">
           <PhotoPicker.Provider value={photos}>
-            <div className="w-64" data-testid="account-menu-body">
+            <div className="w-72" data-testid="account-menu-body">
               <AccountHeader
                 name={principal?.name}
                 email={principal?.email}
@@ -749,36 +749,49 @@ function MenuDivider() {
   return <div aria-hidden="true" className="my-1 h-px bg-ash/70" />
 }
 
-/** The theme's three other looks, named for the More button when one of them is on. */
+/** The theme's other looks, named for the More button when one of them is on. */
 function otherLookName(choice: ThemeChoice): string | null {
   if (customIdOf(choice)) return 'Your own'
-  if (choice === 'system') return 'System'
   if (choice === 'sun') return 'Sun'
   return null
 }
 
+const MENU_THEME_OPTIONS = [
+  { value: 'system', label: 'System', icon: 'tab' },
+  { value: 'light', label: 'Light', icon: 'sun' },
+  { value: 'dark', label: 'Dark', icon: 'moon' },
+] as const
+
 /**
- * Light or dark, changed at once and kept in this browser like the choice in Settings. More opens
- * Settings → Appearance, where the system's look, following the sun and themes of your own live;
- * when one of those is on, More says which and neither Light nor Dark is lit
+ * System, light or dark, changed at once and kept in this browser like the choice in Settings. More
+ * opens Settings → Appearance, where following the sun and themes of your own live; when one of
+ * those is on, More says which and none of System, Light or Dark is lit
  * (docs/PLAN-account-menu-simpler.md, S2).
  */
 function ThemeRow({ onMore }: { onMore: () => void }) {
   const [choice, setChoice] = useState<ThemeChoice>(() => currentTheme())
+  useEffect(() => {
+    const sync = () => setChoice(currentTheme())
+    window.addEventListener(THEME_CHOSEN, sync)
+    return () => window.removeEventListener(THEME_CHOSEN, sync)
+  }, [])
   const other = otherLookName(choice)
-  const pick = (value: 'light' | 'dark') => {
+  const pick = (value: 'system' | 'light' | 'dark') => {
     chooseTheme(value)
     setChoice(value)
   }
   return (
-    <div className="flex items-center gap-2.5 px-2.5 py-1" data-testid="menu-theme">
-      <Icon name="palette" className="size-4 text-ink-faint" />
-      <span className="flex-1 text-sm text-ink">Theme</span>
+    <div className="flex items-center gap-2 px-2.5 py-1" data-testid="menu-theme">
+      <Icon name="palette" className="size-4 shrink-0 text-ink-faint" />
+      <span className="min-w-0 flex-1 truncate text-sm text-ink">Theme</span>
       {/* biome-ignore lint/a11y/useSemanticElements: choices inside a menu are menuitemradios */}
-      <div role="group" aria-label="Theme" className="flex gap-0.5 rounded-lg bg-paper-sunk p-0.5">
-        {(['light', 'dark'] as const).map((value) => {
+      <div
+        role="group"
+        aria-label="Theme"
+        className="flex shrink-0 gap-0.5 rounded-lg bg-paper-sunk p-0.5"
+      >
+        {MENU_THEME_OPTIONS.map(({ value, label, icon }) => {
           const on = choice === value
-          const label = value === 'light' ? 'Light' : 'Dark'
           return (
             <button
               key={value}
@@ -789,11 +802,11 @@ function ThemeRow({ onMore }: { onMore: () => void }) {
               title={label}
               data-testid={`menu-theme-${value}`}
               onClick={() => pick(value)}
-              className={`grid h-6 w-8 place-items-center rounded-md focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none ${
+              className={`grid h-6 w-7 place-items-center rounded-md focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none ${
                 on ? 'bg-paper-raised text-ink shadow-sm' : 'text-ink-faint hover:text-ink'
               }`}
             >
-              <Icon name={value === 'light' ? 'sun' : 'moon'} className="size-3.5" />
+              <Icon name={icon} className="size-3.5" />
             </button>
           )
         })}
@@ -805,7 +818,7 @@ function ThemeRow({ onMore }: { onMore: () => void }) {
         title="More looks, in Settings"
         aria-label={other ? `More looks (now ${other})` : 'More looks'}
         onClick={onMore}
-        className="flex items-center gap-0.5 rounded-md px-1 py-0.5 text-xs text-ink-faint hover:text-ink focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
+        className="flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-md px-1 py-0.5 text-xs text-ink-faint hover:text-ink focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
       >
         <span data-testid="menu-theme-own">{other ?? 'More'}</span>
         <Icon name="chevron" className="size-3" />

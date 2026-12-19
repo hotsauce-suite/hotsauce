@@ -132,6 +132,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: [
       'dark mode',
       'light mode',
+      'system',
+      'system theme',
       'theme',
       'themes',
       'colors',

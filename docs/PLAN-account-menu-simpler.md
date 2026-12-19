@@ -23,9 +23,9 @@ shortcuts, Send feedback, Get the Mac app) · divider · versions.
 
 - S1. The menu has, in order: the member's face, name and email; Theme; Music; Settings with its
   shortcut; Help and feedback; the versions. *(AppRail.test "S5", e2e app-rail)*
-- S2. Theme is a two-way Light and Dark switch that changes the look at once, and a More button
-  that opens Settings → Appearance. When the system's look, Follow the sun or a theme of one's own
-  is on, neither Light nor Dark is lit and More says which ("System", "Sun", "Your own").
+- S2. Theme is a three-way System, Light and Dark switch that changes the look at once, and a More
+  button that opens Settings → Appearance. When Follow the sun or a theme of one's own is on, none
+  of System, Light or Dark is lit and More says which ("Sun", "Your own").
   *(AppRail.test: both "S2" tests and "More themes opens Appearance"; e2e app-rail)*
 - S3. Music is one on/off row; a separate arrow opens the track and volume under it, with no second
   play button. The row only adds words when the music is on but not playing (held while recording,

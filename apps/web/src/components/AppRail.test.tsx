@@ -792,27 +792,35 @@ describe('the wide rail (R1 to R3)', () => {
 })
 
 describe('the account menu (R6 to R10)', () => {
-  it('S2: a light and dark switch changes the look at once; More names any other look', async () => {
+  it('S2: a system, light and dark switch changes the look at once; More names any other look', async () => {
     renderApp('/docs')
     await userEvent.click(await screen.findByTestId('account-menu'))
     const menu = screen.getByRole('menu', { name: 'Account' })
     expect(within(menu).getByTestId('account-email')).toHaveTextContent(/@/)
-    // Following the system: neither is lit, and More says which look is on.
+    // Following the system: System is lit, and More says More.
+    expect(within(menu).getByTestId('menu-theme-system')).toHaveAttribute('aria-checked', 'true')
     expect(within(menu).getByTestId('menu-theme-light')).toHaveAttribute('aria-checked', 'false')
     expect(within(menu).getByTestId('menu-theme-dark')).toHaveAttribute('aria-checked', 'false')
-    expect(within(menu).getByTestId('menu-theme-own')).toHaveTextContent('System')
-    expect(within(menu).queryByTestId('menu-theme-system')).toBeNull()
+    expect(within(menu).getByTestId('menu-theme-own')).toHaveTextContent('More')
     expect(within(menu).queryByTestId('menu-theme-sun')).toBeNull()
 
     await userEvent.click(within(menu).getByTestId('menu-theme-dark'))
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
     expect(storedTheme()).toBe('dark')
     expect(within(menu).getByTestId('menu-theme-dark')).toHaveAttribute('aria-checked', 'true')
+    expect(within(menu).getByTestId('menu-theme-system')).toHaveAttribute('aria-checked', 'false')
     expect(within(menu).getByTestId('menu-theme-own')).toHaveTextContent('More')
     // The menu stays open, so the change shows behind it.
     await userEvent.click(within(menu).getByTestId('menu-theme-light'))
     expect(document.documentElement).toHaveAttribute('data-theme', 'light')
     expect(storedTheme()).toBe('light')
+    expect(within(menu).getByTestId('menu-theme-light')).toHaveAttribute('aria-checked', 'true')
+
+    // Switching back to System clears data-theme and follows the OS again.
+    await userEvent.click(within(menu).getByTestId('menu-theme-system'))
+    expect(document.documentElement).not.toHaveAttribute('data-theme')
+    expect(storedTheme()).toBe('system')
+    expect(within(menu).getByTestId('menu-theme-system')).toHaveAttribute('aria-checked', 'true')
   })
 
   it('S2: following the sun shows as Sun on the More button', async () => {
@@ -820,6 +828,9 @@ describe('the account menu (R6 to R10)', () => {
     onTestFinished(() => chooseTheme('system'))
     renderApp('/docs')
     await userEvent.click(await screen.findByTestId('account-menu'))
+    expect(screen.getByTestId('menu-theme-system')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByTestId('menu-theme-light')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByTestId('menu-theme-dark')).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByTestId('menu-theme-own')).toHaveTextContent('Sun')
     expect(screen.getByTestId('menu-theme-more')).toHaveAccessibleName('More looks (now Sun)')
   })
@@ -827,7 +838,7 @@ describe('the account menu (R6 to R10)', () => {
   it('R7: the menu opens on the theme switch, and Appearance in Settings follows it', async () => {
     renderApp('/settings')
     await userEvent.click(await screen.findByTestId('account-menu'))
-    expect(screen.getByTestId('menu-theme-light')).toHaveFocus()
+    expect(screen.getByTestId('menu-theme-system')).toHaveFocus()
     await userEvent.click(screen.getByTestId('menu-theme-more'))
     const dark = await screen.findByTestId('theme-dark')
     expect(dark).not.toBeChecked()
