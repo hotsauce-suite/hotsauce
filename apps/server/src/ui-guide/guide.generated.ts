@@ -200,7 +200,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Upload a recording',
-        body: '1. Open [Meetings](/meetings) and press **Upload recording** in the top bar.\n2. Pick or drop an audio or video file (M4A, MP3, WAV, OGG, WebM, MP4 or MOV, up to 500 MB), check the title and space, and press **Transcribe**.\n3. Hotsauce extracts the audio, transcribes it with separate speaker labels, opens the new meeting note and writes up the summary automatically.\n4. For recordings already kept in Files, open the file’s ⋯ menu (or the open file) and press **Transcribe as meeting note**; the original file stays untouched in Files.',
+        body: '1. Open [Meetings](/meetings) and press **Upload recording** in the top bar.\n2. Pick or drop an audio or video file (M4A, MP3, WAV, OGG, WebM, MP4 or MOV, up to 500 MB), check the title and space, and press **Transcribe**. Select a destination if your personal space is unavailable.\n3. Hotsauce extracts the audio, transcribes it with separate speaker labels, opens the new meeting note and writes up the summary automatically.\n4. For recordings already kept in Files, open the file’s ⋯ menu (or the open file) and press **Transcribe as meeting note**; the original file stays untouched in Files.',
       },
       {
         heading: 'Rename a meeting while it records',
@@ -212,7 +212,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Use Live assist during a call',
-        body: '1. While a meeting records, press **Live assist** at the top of the page, or press {key:recording.assist}. On a computer it opens a right-hand pane beside your notes or transcript; on a phone it opens the **Assist** tab.\n2. Live assist stays private to you and watches the live transcript, searching your workspace and the live web to surface drafted answers and relevant context cards (newest on top).\n3. Press **Answer last question** or type into the box at the foot of the pane to ask anything on demand.\n4. Press **Add to notes** on any card to drop it into your meeting notes, or **Dig deeper** for more detail. Cards disappear when the call ends unless you add them to your notes.\n5. To turn it on automatically for every call, open Settings → Meetings → **Live assist** and tick **Start Live assist automatically**.',
+        body: '1. While a meeting records, press **Live assist** at the top of the page, or press {key:recording.assist}. On a computer it opens a right-hand pane beside your notes or transcript; on a phone it opens the **Assist** tab.\n2. Live assist stays private to you and watches the live transcript, searching your workspace and the live web to surface drafted answers and relevant context cards (newest on top).\n3. Press **Answer last question** or type into the box at the foot of the pane to ask anything on demand.\n4. Press **Add to notes** on any card to drop it into your meeting notes, or **Dig deeper** for more detail. Cards disappear when the call ends unless you add them to your notes.\n5. To turn it on automatically for every call, open Settings → Meetings → **Live assist** and tick **Start Live assist automatically**. Turning it off during a call keeps it off for that meeting until you restart it. Speech from the gap stays out of Live assist.',
       },
       {
         heading: 'Rename a meeting note',
@@ -240,7 +240,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Continue recording a finished meeting',
-        body: 'Open any finished meeting note or voice note → **Continue recording** → pick how Hotsauce should listen and press Start recording. New transcript lines append under a Resumed divider, any notes you type are added to your raw notes, and an unedited summary refreshes automatically when you press Stop (if you already edited the note, Hotsauce asks before replacing your edits).',
+        body: 'Open any finished meeting note or voice note → **Continue recording** → pick how Hotsauce should listen and press Start recording. New transcript lines append under a Resumed divider, any notes you type are added to your raw notes, and an unedited summary refreshes automatically when you press Stop (if you already edited the note, Hotsauce asks before replacing your edits). The recording stays in the original space. If no words come through, choose **Save with audio** when available to keep the new take, or **Save notes only** to discard its audio.',
       },
       {
         heading: 'Attach a voice note or unlinked recording to a meeting',
@@ -260,7 +260,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Upload an audio or video recording',
-        body: '1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.\n2. Drop in or choose an MP3, M4A, WAV, MP4, or MOV file (up to 200 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**.',
+        body: '1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.\n2. Drop in or choose an MP3, M4A, WAV, OGG, WebM, FLAC, AAC, MP4 or MOV file (up to 200 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**. If the note saves but the audio fails, keep the original file. Press **Retry keeping audio** within two hours to add playback without creating a duplicate note.',
       },
       {
         heading: 'Import from Granola',
@@ -603,7 +603,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Share links and access controls',
-        body: '1. Open a deck in Send and press **New link** to create a named link (for example, one per investor or customer).\n2. Choose whether to **Require email to view**, set an optional **Passcode**, pick when the link **Expires**, and toggle **Allow PDF download** (off by default).\n3. Press **Copy link** to copy the `/d/…` address, **Edit** to change its rules, or **Turn off** to stop it immediately.',
+        body: '1. Open a deck in Send and press **New link** to create a named link (for example, one per investor or customer).\n2. Choose whether to **Require email to view**, set an optional **Passcode**, pick when the link **Expires**, and toggle **Allow PDF download** (off by default). Changing another setting leaves the original expiry in place.\n3. Press **Copy link** to copy the `/d/…` address, **Edit** to change its rules, or **Turn off** to stop it immediately.',
       },
       {
         heading: 'View slide analytics',
@@ -757,7 +757,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Dictate on a Mac',
-        body: '1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Hotsauce Apps).\n2. Click into any app, hold the right Option key and talk. Let go and the text appears.\n3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu. You can also set an optional **Write it out key** in Settings → Dictate to hold or double-tap for a single Write it out dictation without changing your default mode.\n4. Settings → Dictate → **Mode** sets your default; switching modes from the Mac menu bar or clicking the mode badge on the floating bar applies to the next dictation only and snaps back afterward.\n5. In hands-free dictation (double-tap your key), click the pause button on the floating bar (or open `hotsauce://dictate/pause`) to pause and release your microphone, then click Resume to keep talking—or press your dictation key to finish what you already said.\n6. Highlight text in any app and dictate in Clean up or Write it out (with AI cleanup on) to edit that text by voice (“make this shorter”, “turn this into bullets”) or draft a reply to a highlighted message. The floating bar shows a “With selected text” badge; editable text is replaced in place, and replies to read-only text are copied to your clipboard ready to paste. (Off in Literal mode and never reads password fields.)\n7. With newer AirPods (Pro 2 and later, AirPods 4) as the Mac’s mic, the Mac app keeps them ready in stereo call mode so dictation starts at once; they go back to music mode after 10 quiet minutes. With older AirPods or another Bluetooth headset, Dictate records with the Mac’s own mic instead. To dictate through such a headset anyway, pick it in Settings → [Dictate](/settings/dictate) → Microphone for dictation.',
+        body: '1. Install the Mac app (**Get the Mac app** in the account menu, or Settings → Hotsauce Apps).\n2. Click into any app, hold the right Option key and talk. Let go and the text appears.\n3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu. You can also set an optional **Write it out key** in Settings → Dictate to hold or double-tap for a single Write it out dictation without changing your default mode.\n4. Settings → Dictate → **Mode** sets your default; switching modes from the Mac menu bar or clicking the mode badge on the floating bar applies to the next dictation only and snaps back afterward.\n5. In hands-free dictation (double-tap your key), click the pause button on the floating bar (or open `hotsauce://dictate/pause`) to pause and release your microphone, then click Resume to keep talking—or press your dictation key to finish what you already said.\n6. Highlight text in any app and dictate in Clean up or Write it out (with AI cleanup on) to edit that text by voice (“make this shorter”, “turn this into bullets”) or draft a reply to a highlighted message. The floating bar shows a “With selected text” badge; editable text is replaced in place, and replies to read-only text are copied to your clipboard ready to paste. (Off in Literal mode and never reads password fields.) A failed edit leaves the original selection intact. For long selections, edit a shorter passage at a time.\n7. With newer AirPods (Pro 2 and later, AirPods 4) as the Mac’s mic, the Mac app keeps them ready in stereo call mode so dictation starts at once; they go back to music mode after 10 quiet minutes. With older AirPods or another Bluetooth headset, Dictate records with the Mac’s own mic instead. To dictate through such a headset anyway, pick it in Settings → [Dictate](/settings/dictate) → Microphone for dictation.',
       },
       {
         heading: 'Dictate on an iPhone',
@@ -793,7 +793,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Quick dictate in the browser',
-        body: '1. Open [Dictate](/dictate) and pick **Clean**, **Fast**, or **Write it out**.\n2. Press **Tap to dictate**, speak, and press **Stop & finish**. The cleaned text copies automatically and syncs to your recent dictations list; on phones, press **Share** to send it to any app.\n3. Set an optional **How I write** note in Settings → Dictate to guide Write it out’s tone.',
+        body: '1. Open [Dictate](/dictate) and pick **Clean**, **Fast**, or **Write it out**.\n2. Press **Tap to dictate**, wait until you see Listening, speak, and press **Stop & finish**. The cleaned text copies automatically and syncs to your recent dictations list; on phones, press **Share** to send it to any app.\n3. Set an optional **How I write** note in Settings → Dictate to guide Write it out’s tone.',
       },
       {
         heading: 'Expand spoken phrases with Snippets',
@@ -801,7 +801,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Try a recent Mac dictation again',
-        body: 'Under Dictate → On this Mac → **Recent dictations**, click **Try again** on any entry to re-run it as **Clean up (Careful)**, **Write it out** (shaped for the app it came from), or **As spoken** without re-dictating. The entry updates in place so **Copy** and **Paste** use the new version right away, and **Switch back** returns to what was originally saved.',
+        body: 'Under Dictate → On this Mac → **Recent dictations**, click **Try again** on any entry to re-run it as **Clean up (Careful)**, **Write it out** (shaped for the app it came from), or **As spoken** without re-dictating. The entry updates in place so **Copy** and **Paste** use the new version right away, and **Switch back** returns to what was originally saved. Retry is available only for the same account and workspace. If the rewrite fails, the previous text stays in place.',
       },
       {
         heading: "What you can't do here",
@@ -1100,7 +1100,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Home Screen shortcuts',
-        body: 'The installed web app offers Voice note, New task, Save link, Ask and Ramble, and puts Pause and Stop controls on your lock screen while recording. For full screen-off pocket recording (with a 5-minute offline audio buffer, automatic reconnects, and Lock Screen Pause/Stop controls), use the native Android or iPhone app. In the Android app, tapping Voice note (from the widget or app icon) or opening `hotsauce://record` starts the native background recorder for voice notes or in-person meetings. In the native iPhone app, connect Workspace for Today, Meetings, Tasks and Notes, plus screen-off voice notes and in-person meetings. In Meetings, tap the waveform button for a one-tap voice note or the microphone to record in person with everyone’s agreement, then Stop and save. Open a saved meeting for its notes and transcript. Tap an upcoming meeting for prep. Use + to create tasks and notes, tap a row to edit or the circle to complete a task. More holds People, workspace search, optional alerts, Dictate and disconnect controls. For limited access, use More → Connect Today only. Hold the app icon for Today, New task, Voice note (native with Workspace) or Save link in the browser. Opening the app leaves the microphone off until you tap Start or use the keyboard mic. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.\n\n1. Android: press and hold the Hotsauce icon; drag one onto the Home Screen to keep it.\n2. iPhone: open Settings → [Hotsauce Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.',
+        body: 'The installed web app offers Voice note, New task, Save link, Ask and Ramble, and puts Pause and Stop controls on your lock screen while recording. For full screen-off pocket recording (with a 5-minute offline audio buffer, automatic reconnects, and Lock Screen Pause/Stop controls), use the native Android or iPhone app. Keep the app open until your recording saves. If the connection drops, reconnect and retry before closing the app. Older Android widget connections need to reconnect and opt in to recording. In the Android app, tapping Voice note (from the widget or app icon) or opening `hotsauce://record` starts the native background recorder for voice notes or in-person meetings. In the native iPhone app, connect Workspace for Today, Meetings, Tasks and Notes, plus screen-off voice notes and in-person meetings. In Meetings, tap the waveform button for a one-tap voice note or the microphone to record in person with everyone’s agreement, then Stop and save. Open a saved meeting for its notes and transcript. Tap an upcoming meeting for prep. Use + to create tasks and notes, tap a row to edit or the circle to complete a task. More holds People, workspace search, optional alerts, Dictate and disconnect controls. For limited access, use More → Connect Today only. Hold the app icon for Today, New task, Voice note (native with Workspace) or Save link in the browser. Opening the app leaves the microphone off until you tap Start or use the keyboard mic. Finish dictating before opening Voice note. Tap Start in the app to listen for the keyboard again.\n\n1. Android: press and hold the Hotsauce icon; drag one onto the Home Screen to keep it.\n2. iPhone: open Settings → [Hotsauce Apps](/settings/apps) → Phone shortcuts, pick iPhone and press Copy next to one, then paste it into an Open URLs action in Apple’s Shortcuts app.',
       },
       {
         heading: 'Save from the Share button',

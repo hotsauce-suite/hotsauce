@@ -8,6 +8,7 @@ import { isTeamOnly, type Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { normalizeRepoPath } from '../git/validate.js'
 import { type FileKind, SNIPPET_CLOSE, SNIPPET_OPEN } from '../index/index.js'
+import { assertMeetingContent } from '../meetings/content-scope.js'
 import { listMeetings } from '../meetings/index.js'
 import { mcpVia } from './result.js'
 
@@ -66,6 +67,7 @@ export function registerTools(
   client?: string,
 ): void {
   const { git, index, spaces, meetings } = deps
+  const voice = deps.config.APP_EDITION === 'voice'
   const tasks = deps.tasks.service
   const assertAccess = (space: string) => {
     if (!spaces.canAccess(principal, space)) {
@@ -146,8 +148,9 @@ export function registerTools(
     'search',
     {
       title: 'Search',
-      description:
-        'Searches Docs, Meetings (notes and transcripts), Tasks, Notes, saved Links and Files (names and the text of PDFs and Office files) in the spaces you can see. Results whose text has all the words come first (match: "words"; quote a phrase to match it exactly; matches in snippets are marked **like this**), then results about the same thing in other words (match: "meaning"), so a plain question works too.',
+      description: voice
+        ? 'Searches meeting notes and transcripts in the spaces you can see.'
+        : 'Searches Docs, Meetings (notes and transcripts), Tasks, Notes, saved Links and Files (names and the text of PDFs and Office files) in the spaces you can see. Results whose text has all the words come first (match: "words"; quote a phrase to match it exactly; matches in snippets are marked **like this**), then results about the same thing in other words (match: "meaning"), so a plain question works too.',
       inputSchema: {
         query: z.string().min(1).max(500).describe('Words to search for'),
         kind: z
@@ -165,12 +168,25 @@ export function registerTools(
     ({ query, kind, space, prefix, limit }) =>
       run(async () => {
         if (space) assertAccess(space)
+        const kinds: FileKind[] | undefined = kind
+          ? Array.isArray(kind)
+            ? kind
+            : [kind]
+          : voice
+            ? ['meeting', 'transcript']
+            : undefined
+        if (voice && kinds?.some((k) => k !== 'meeting' && k !== 'transcript')) {
+          throw new HotsauceError('forbidden', 'Only meetings and transcripts are searchable')
+        }
         const hits = await deps.search.find(query, {
           spaces: space ? [space] : await visible(),
           limit: limit ?? 20,
-          ...(kind ? { kinds: Array.isArray(kind) ? kind : [kind] } : {}),
+          ...(kinds ? { kinds } : {}),
           ...(prefix ? { prefix } : {}),
         })
+        if (voice) {
+          for (const hit of hits) assertMeetingContent(hit.path)
+        }
         return hits.map((h) => ({
           ...h,
           snippet: h.snippet.replaceAll(SNIPPET_OPEN, '**').replaceAll(SNIPPET_CLOSE, '**'),
@@ -225,6 +241,7 @@ export function registerTools(
       run(async () => {
         assertAccess(space)
         const path = readablePath(rawPath)
+        if (voice) assertMeetingContent(path)
         const blob = await git.readBlob(space, path, ref)
         const text = textOf(blob.content)
         if (text === null) {
@@ -328,6 +345,7 @@ export function registerTools(
     ({ space, path, include_transcript }) =>
       run(async () => {
         assertAccess(space)
+        if (voice) assertMeetingContent(path, true)
         const note = await git.readFile(space, path)
         const { data } = parseFrontmatter(note.content)
         if (data.type !== 'meeting') {
@@ -336,6 +354,7 @@ export function registerTools(
         const transcriptPath = transcriptPathFor(path, data)
         let transcript: string | null = null
         if (transcriptPath && include_transcript !== false) {
+          if (voice) assertMeetingContent(transcriptPath)
           transcript = await git.readFile(space, transcriptPath).then(
             (f) => f.content,
             (err: unknown) => {
@@ -375,7 +394,9 @@ export function registerTools(
     ({ question, space, meeting_path, folder, person, company }) =>
       run(async () => {
         if (space) assertAccess(space)
+        if (voice && meeting_path) assertMeetingContent(meeting_path, true)
         const scope = {
+          meetingsOnly: voice,
           ...(space ? { space } : {}),
           ...(meeting_path ? { meetingPath: meeting_path } : {}),
           ...(folder ? { folder } : {}),

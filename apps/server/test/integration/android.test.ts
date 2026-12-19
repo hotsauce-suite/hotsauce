@@ -85,10 +85,13 @@ async function json<T = any>(res: Response, status = 200): Promise<T> {
   return (text ? JSON.parse(text) : null) as T
 }
 
-async function connectPhone(as = ALICE): Promise<{ id: string; kind: string; token: string }> {
+async function connectPhone(
+  as = ALICE,
+  recording?: boolean,
+): Promise<{ id: string; kind: string; token: string }> {
   const res = await call('POST', '/api/dictation/devices', {
     as,
-    json: { name: 'Pixel 9', kind: 'phone' },
+    json: { name: 'Pixel 9', kind: 'phone', recording },
   })
   return json(res, 201)
 }
@@ -267,9 +270,21 @@ describe('ticking a task from the Tasks widget', () => {
     expect([403, 404]).toContain(res.status)
   })
 
+  it('keeps existing widget grants and iPhone Today off the recording routes', async () => {
+    const base = '/api/meetings/sessions'
+    const legacy = await connectPhone()
+    const today = await connectPhone(ALICE, false)
+    for (const { token } of [legacy, today]) {
+      await json(await call('GET', `/api/widgets/today?${dayQuery()}`, { token }))
+      for (const suffix of ['', '/id/pause', '/id/resume', '/id/stop']) {
+        await json(await call('POST', base + suffix, { as: ALICE, token, json: {} }), 401)
+      }
+    }
+  })
+
   it('allows an Android phone to record its own voice notes and meetings, never read meetings or touch another member’s session', async () => {
-    const alicePhone = await connectPhone(ALICE)
-    const bobPhone = await connectPhone(BOB)
+    const alicePhone = await connectPhone(ALICE, true)
+    const bobPhone = await connectPhone(BOB, true)
     const created = await json(
       await call('POST', '/api/meetings/sessions', {
         token: alicePhone.token,

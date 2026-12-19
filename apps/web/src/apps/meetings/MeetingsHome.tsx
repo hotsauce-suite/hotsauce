@@ -33,6 +33,7 @@ import { captureAudio } from './audio/capture'
 import { MeetingsPageHeader, primaryButton, secondaryButton } from './components/common'
 import { PrepCard } from './components/PrepCard'
 import { useNow } from './components/RecordingIndicator'
+import { TranscriptRecovery } from './components/TranscriptRecovery'
 import { UploadRecordingDialog } from './components/UploadRecordingDialog'
 import { FolderSuggestionChip, MoveToFolderButton } from './folders/Folders'
 import { suggestionFor, useMeetingFolders } from './folders/store'
@@ -44,6 +45,7 @@ import {
   startOfDay,
   timeLabel,
 } from './format'
+import { missingTranscript, type SaveOptions } from './live/liveState'
 import {
   anchorScrollTop,
   hasActiveFilters,
@@ -724,13 +726,15 @@ function UnsavedRow({ session, now }: { session: MeetingSession; now: number }) 
   const started = new Date(session.startedAt)
   const day = dayLabel(started, new Date(now))
 
-  const stop = async () => {
+  const { notify } = useSession()
+  const stop = async (opts: SaveOptions = {}) => {
     setStopping(true)
     setError(null)
     try {
       // The controller (and its audio code) loads only when a meeting is stopped from here.
       const { stopSession } = await import('./live/controller')
-      const saved = await stopSession(session.id)
+      const saved = await stopSession(session.id, opts)
+      if (saved.transcriptMissing) notify('No transcript was received for this recording.')
       navigate(meetingUrl(saved.space, saved.path), { state: { enhance: true } })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The meeting didn’t stop. Try again.')
@@ -758,15 +762,19 @@ function UnsavedRow({ session, now }: { session: MeetingSession; now: number }) 
       >
         Resume
       </Link>
-      <button
-        type="button"
-        data-testid="open-session-stop"
-        onClick={() => void stop()}
-        disabled={stopping}
-        className={`${primaryButton} h-9 px-3`}
-      >
-        {stopping ? 'Saving…' : 'Stop'}
-      </button>
+      {error && missingTranscript(error) ? (
+        <TranscriptRecovery message={error} busy={stopping} save={stop} />
+      ) : (
+        <button
+          type="button"
+          data-testid="open-session-stop"
+          onClick={() => void stop()}
+          disabled={stopping}
+          className={`${primaryButton} h-9 px-3`}
+        >
+          {stopping ? 'Saving…' : 'Stop'}
+        </button>
+      )}
       {error ? (
         <p role="alert" className="w-full text-sm text-ember-strong">
           {error}

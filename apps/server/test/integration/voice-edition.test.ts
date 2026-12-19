@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { parseFrontmatter } from '@hotsauce/format'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -179,6 +180,40 @@ describe('Hotsauce Voice edition integration', () => {
     expect(transcript.content).toContain('Speaker 1')
   })
 
+  it('keeps playback and a transcript for a Voice upload above the single request limit', async () => {
+    const wav = makeWav(400)
+    expect(wav.byteLength).toBeGreaterThan(12 * 1024 * 1024)
+    const { id, chunkSize } = await api('POST', '/api/meetings/uploads', {
+      status: 201,
+      json: {
+        filename: 'sync.wav',
+        size: wav.byteLength,
+        space: 'morgan',
+        title: 'Long sync',
+        template: 'general',
+        keepAudio: true,
+      },
+    })
+    const base = `/api/meetings/uploads/${id}`
+    for (let offset = 0; offset < wav.byteLength; offset += chunkSize) {
+      await api('PUT', `${base}/chunk?index=${offset / chunkSize}`, {
+        status: 204,
+        body: wav.slice(offset, offset + chunkSize),
+      })
+    }
+    const saved = await api('POST', `${base}/complete`)
+    expect(saved.space).toBe('morgan')
+    expect(saved.audioFailed).toBeFalsy()
+    const note = await services.git.readFile(saved.space, saved.path)
+    const { data } = parseFrontmatter(note.content)
+    expect(data.template).toBe('general')
+    const transcript = await services.git.readFile(saved.space, saved.transcriptPath)
+    expect(transcript.content).toContain('Speaker')
+    const audio = await call('GET', `/api/meetings/audio?space=morgan&id=${data.id}&track=them`)
+    expect(audio.status).toBe(200)
+    expect((await audio.arrayBuffer()).byteLength).toBeGreaterThan(12 * 1024 * 1024)
+  }, 30_000)
+
   it('scopes MCP tools strictly to meetings, calendar, search, read, share_link, and how_to', async () => {
     const tokenRes = await api<{ token: string }>('POST', '/api/tokens', {
       status: 201,
@@ -208,6 +243,37 @@ describe('Hotsauce Voice edition integration', () => {
       expect(names.has('list_boards')).toBe(false)
       expect(names.has('list_clips')).toBe(false)
       expect(names.has('get_agent_brief')).toBe(false)
+
+      const space = 'morgan'
+      const path = 'docs/private.md'
+      const meeting = 'meetings/weekly.md'
+      await services.git.commit(space, {
+        author: { name: 'Morgan', email: MORGAN },
+        message: 'Seed mixed content',
+        changes: [
+          { path, content: '# Telescope private document' },
+          { path: meeting, content: '# Telescope weekly' },
+        ],
+      })
+      await services.syncer.afterHeadChanged(space)
+      const read = (path: string) =>
+        client.callTool({ name: 'read_file', arguments: { space, path } })
+      expect((await read(meeting)).isError).toBeFalsy()
+      expect((await read(path)).isError).toBe(true)
+      expect((await read('.hearth/dictation/history.json')).isError).toBe(true)
+      const share = await client.callTool({
+        name: 'share_link',
+        arguments: { space, path, on: true },
+      })
+      expect(share.isError).toBe(true)
+      const results = await client.callTool({ name: 'search', arguments: { query: 'Telescope' } })
+      expect(JSON.stringify(results.content)).toContain(meeting)
+      expect(JSON.stringify(results.content)).not.toContain(path)
+      const other = await client.callTool({
+        name: 'search',
+        arguments: { query: 'Telescope', kind: 'docs' },
+      })
+      expect(other.isError).toBe(true)
     } finally {
       await client.close()
     }

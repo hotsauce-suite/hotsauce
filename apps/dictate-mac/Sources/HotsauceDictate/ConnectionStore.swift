@@ -15,6 +15,7 @@ enum ConnectionStore {
         let server: URL
         /// Whose Hotsauce it is, for the windows. Missing in connections saved before 0.1.1.
         var account: String? = nil
+        var owner: DictationOwner? { DictationOwner(server: server, account: account) }
     }
 
     static var fileURL: URL {

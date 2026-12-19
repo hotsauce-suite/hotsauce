@@ -55,6 +55,7 @@ import Testing
         let info = try #require(Workspace.info(healthJSON: acme, server: url("https://team.acme.com")))
         #expect(info.server == url("https://team.acme.com"))
         #expect(info.orgName == "Acme")
+        #expect(info.edition == .full)
         #expect(info.signInDomain == "acme.com")
         #expect(info.reported == url("https://team.acme.com"))
         #expect(info.summary == "Acme. Sign in with your acme.com Google account.")
@@ -98,6 +99,37 @@ import Testing
         guard case let .found(info) = result else { Issue.record("expected found, got \(result)"); return }
         #expect(info.server == url("https://team.acme.com"))
         #expect(info.orgName == "Acme")
+    }
+
+    @Test func onlyTheMatchingMacAppCanSignIn() async {
+        let origin = url("https://team.acme.com")
+        for server in [Brand.Edition.voice, .full] {
+            let body = #"{"ok":true,"authMode":"clerk","productName":"Custom","edition":"\#(server.rawValue)"}"#
+            let fetch = fetcher(["https://team.acme.com/api/health": (200, body)])
+            for app in [Brand.Edition.voice, .full] {
+                let result = await Workspace.check(origin, edition: app, fetch: fetch)
+                if app == server {
+                    guard case let .found(info) = result else { Issue.record("expected found"); return }
+                    #expect(info.edition == server)
+                } else {
+                    #expect(result == .wrongEdition(server))
+                    #expect(result.message(for: origin)?.contains(server.name) == true)
+                }
+            }
+        }
+    }
+
+    @Test func checksEditionAfterMovingAndRejectsUnknownEditions() async {
+        let old = url("https://old.acme.com")
+        let moved = #"{"ok":true,"authMode":"clerk","productName":"Acme","publicUrl":"https://team.acme.com"}"#
+        let voice = #"{"ok":true,"authMode":"clerk","productName":"Acme","edition":"voice"}"#
+        let fetch = fetcher([
+            "https://old.acme.com/api/health": (200, moved),
+            "https://team.acme.com/api/health": (200, voice),
+        ])
+        #expect(await Workspace.check(old, edition: .full, fetch: fetch) == .wrongEdition(.voice))
+        let unknown = voice.replacingOccurrences(of: "voice", with: "unknown")
+        #expect(Workspace.info(healthJSON: Data(unknown.utf8), server: old) == nil)
     }
 
     @Test func checkFollowsTheAddressTheServerReports() async {

@@ -127,6 +127,7 @@ async function api<T = any>(
 
 type Message =
   | { type: 'ready'; sessionId: string; resumeFrom: Record<Track, number> }
+  | { type: 'synced'; resumeFrom: Record<Track, number> }
   | { type: 'segment'; segment: TranscriptSegment }
   | { type: 'state'; state: string }
   | { type: 'error'; message: string }
@@ -528,9 +529,49 @@ describe('a meeting from capture to chat', () => {
     expect((await denied.closed).code).toBe(WS_UNAUTHORIZED)
   })
 
+  it('refuses the meeting socket for widget-only grants even for the session owner', async () => {
+    const session = await createSession()
+    for (const recording of [undefined, false]) {
+      const phone = await api('POST', '/api/dictation/devices', {
+        json: { name: 'Android phone', kind: 'phone', recording },
+        status: 201,
+      })
+      const denied = await MeetingSocket.open(session.id)
+      denied.ws.send(JSON.stringify({ type: 'auth', token: phone.token }))
+      expect((await denied.closed).code).toBe(WS_UNAUTHORIZED)
+    }
+  })
+
+  it('reports accepted audio after the last replayed frame on a fresh connection', async () => {
+    const session = await createSession()
+    const first = await MeetingSocket.connect(session.id)
+    first.sendAudio(1, ['me'])
+    first.ws.send(JSON.stringify({ type: 'sync' }))
+    await vi.waitFor(() =>
+      expect(first.messages).toContainEqual({
+        type: 'synced',
+        resumeFrom: { me: 32_000, them: 0 },
+      }),
+    )
+    first.ws.close()
+    await first.closed
+    const retry = await MeetingSocket.connect(session.id)
+    expect(retry.ready).toMatchObject({ resumeFrom: { me: 32_000, them: 0 } })
+    retry.sendAudio(1, ['me'])
+    retry.ws.send(JSON.stringify({ type: 'sync' }))
+    await vi.waitFor(() =>
+      expect(retry.messages).toContainEqual({
+        type: 'synced',
+        resumeFrom: { me: 64_000, them: 0 },
+      }),
+    )
+    retry.ws.close()
+    await retry.closed
+  })
+
   it('records a voice note or in-person meeting from an Android phone token and refuses after revoke', async () => {
     const phone = await api('POST', '/api/dictation/devices', {
-      json: { name: 'Pixel 9', kind: 'phone' },
+      json: { name: 'Pixel 9', kind: 'phone', recording: true },
       status: 201,
     })
     const headers = { authorization: `Bearer ${phone.token}` }

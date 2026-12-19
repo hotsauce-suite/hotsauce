@@ -57,6 +57,15 @@ import Testing
         #expect(StereoCallMode.volumesToRestore(saved: [0.5], now: [0.3, 0.3]) == nil)
     }
 
+    @Test func respectsMuteLowerAndManualVolumeChangesDuringASwitch() {
+        let before: [Float] = [0.5, 0.5]
+        for level: Float in [0, 0.1, 0.375] {
+            #expect(StereoCallMode.volumesToRestore(saved: before, now: [level, level]) == nil)
+        }
+        #expect(StereoCallMode.volumesToRestore(saved: before, now: [0.5, 0]) == nil)
+        #expect(StereoCallMode.volumesToRestore(saved: [0.5], now: [0]) == nil)
+    }
+
     @Test func upgradesOurOwnLowStereoOnceNothingPlays() {
         var low = airPods(profile: .call, rate: 24_000, inputRunning: true)
         #expect(StereoCallMode.step(for: low, ours: true) == .resetThenEnter)

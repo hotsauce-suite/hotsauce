@@ -1,5 +1,27 @@
 import Foundation
 
+/// A stable workspace/account identity. Tokens rotate on every connection and must
+/// never be stored in history. Unattributed legacy rows stay in native history only.
+public struct DictationOwner: Codable, Equatable, Sendable {
+    public let server: URL
+    public let account: String
+
+    public init?(server: URL, account: String?) {
+        guard let account = account?.trimmingCharacters(in: .whitespacesAndNewlines), !account.isEmpty else { return nil }
+        self.server = server
+        self.account = account
+    }
+
+    /// Check the signed-in web session independently of the Mac's device token.
+    /// A cancelled account change leaves those two identities different.
+    public func matchesWebSession(server: URL?, status: Int, body: Data?) -> Bool {
+        guard self.server == server, let body,
+              let email = try? DictationClient.decodeAccount(status: status, body: body)
+        else { return false }
+        return account == email
+    }
+}
+
 /// One dictation as kept on this Mac. Never the audio; never uploaded.
 public struct DictationRecord: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
@@ -24,8 +46,9 @@ public struct DictationRecord: Codable, Equatable, Identifiable, Sendable {
     /// back takes one click without duplicating rows.
     public var originalText: String?
     public var originalCleaned: Bool?
+    public var owner: DictationOwner?
 
-    public init(id: UUID = UUID(), date: Date, text: String, cleaned: Bool, appName: String?, appBundle: String?, audioMs: Int, timings: [String: Int] = [:], onDevice: Bool? = nil, raw: String? = nil, originalText: String? = nil, originalCleaned: Bool? = nil) {
+    public init(id: UUID = UUID(), date: Date, text: String, cleaned: Bool, appName: String?, appBundle: String?, audioMs: Int, timings: [String: Int] = [:], onDevice: Bool? = nil, raw: String? = nil, originalText: String? = nil, originalCleaned: Bool? = nil, owner: DictationOwner? = nil) {
         self.id = id
         self.date = date
         self.text = text
@@ -39,6 +62,7 @@ public struct DictationRecord: Codable, Equatable, Identifiable, Sendable {
         self.raw = raw
         self.originalText = originalText
         self.originalCleaned = originalCleaned
+        self.owner = owner
     }
 
     /// Words as a person would count them: runs of letters or digits. Chinese and Japanese text,
@@ -73,6 +97,11 @@ public struct DictationRecord: Codable, Equatable, Identifiable, Sendable {
 public final class HistoryStore {
     public let url: URL
     public private(set) var records: [DictationRecord] = []
+
+    public func records(for owner: DictationOwner?) -> [DictationRecord] {
+        guard let owner else { return [] }
+        return records.filter { $0.owner == owner }
+    }
 
     public static func url(for edition: Brand.Edition) -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

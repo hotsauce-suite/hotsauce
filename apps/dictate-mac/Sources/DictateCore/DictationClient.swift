@@ -183,11 +183,13 @@ public struct DictationClient: Sendable {
         }
     }
 
-    public func choices(session: URLSession = .shared) async throws -> Choices {
-        var request = URLRequest(url: server.appendingPathComponent("api/dictation/settings"), timeoutInterval: 15)
+    public func choices(session: URLSession = .shared, forSelection: Bool = false) async throws -> Choices {
+        var request = URLRequest(url: server.appendingPathComponent("api/dictation/settings"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: forSelection ? 3 : 15)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         AppVersion.tag(&request)
         let (body, status) = try await send(request, session: session)
+        // The compatibility default for pre-settings servers is not consent to send a selection.
+        if forSelection, status == 404 { throw DictationError.server(status: status, message: "Unknown cleanup setting") }
         return try Self.decodeChoices(status: status, body: body)
     }
 

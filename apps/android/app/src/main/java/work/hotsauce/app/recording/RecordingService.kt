@@ -18,7 +18,9 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -35,6 +37,7 @@ import work.hotsauce.app.R
 import work.hotsauce.app.ServerStore
 import work.hotsauce.app.TokenVault
 import java.util.TimeZone
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -47,11 +50,13 @@ import java.util.concurrent.atomic.AtomicReference
 class RecordingService : Service() {
     private val ring = AudioRingBuffer()
     private val dataLock = Object()
+    private val reconnectLock = Object()
+    private val main = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
     private val stopping = AtomicBoolean(false)
     @Volatile private var paused = false
     @Volatile private var interrupted = false
-    @Volatile private var online = true
+    @Volatile private var needsReconnect = false
     @Volatile private var activeSocket: WebSocket? = null
     @Volatile private var socketReady = false
     @Volatile private var sessionId: String? = null
@@ -89,16 +94,18 @@ class RecordingService : Service() {
                 // Always satisfy startForegroundService()'s contract before any early exit.
                 promoteToForeground(buildNotification(title, paused = false, offline = false, startedAtMs = 0L))
                 if (running.get() || stopping.get()) {
-                    if (!running.get() && !stopping.get()) {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
-                    }
+                    refreshNotification()
+                    return START_NOT_STICKY
+                }
+                if (RecordingState.snapshot.value.pendingSave != null) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
                     return START_NOT_STICKY
                 }
                 beginSession(mode, title, eventId)
             }
             ACTION_TOGGLE_PAUSE -> togglePause()
-            ACTION_STOP -> beginStop(reason = null)
+            ACTION_STOP -> if (running.get()) beginStop()
             ACTION_RETRY_SAVE -> retrySave()
         }
         return START_NOT_STICKY
@@ -128,7 +135,7 @@ class RecordingService : Service() {
         authToken = token
         paused = false
         interrupted = false
-        online = true
+        needsReconnect = false
         socketReady = false
         sessionId = null
         ring.reset()
@@ -175,17 +182,21 @@ class RecordingService : Service() {
             return
         }
         if (createdId == null) {
-            failAndCleanup("Couldn’t start recording. Check your connection and sign-in.")
+            failAndCleanup(
+                if (needsReconnect) "Reconnect this phone to allow recording."
+                else "Couldn’t start recording. Check your connection and sign-in.",
+            )
             return
         }
         sessionId = createdId
         val startedAt = System.currentTimeMillis()
         RecordingState.update {
+            if (stopping.get()) return@update it
             it.copy(
                 phase = if (paused) RecordingPhase.PAUSED else RecordingPhase.RECORDING,
                 sessionId = createdId,
                 startedAtMs = startedAt,
-                problem = null,
+                problem = if (it.microphoneFailed) it.problem else null,
             )
         }
         refreshNotification()
@@ -203,11 +214,12 @@ class RecordingService : Service() {
                 return
             }
             if (!running.get() || stopping.get()) break
-            online = false
             RecordingState.update { it.copy(online = false) }
             refreshNotification()
             try {
-                Thread.sleep(backoff.nextDelayMs())
+                synchronized(reconnectLock) {
+                    if (running.get() && !stopping.get()) reconnectLock.wait(backoff.nextDelayMs())
+                }
             } catch (_: InterruptedException) {
                 break
             }
@@ -223,7 +235,8 @@ class RecordingService : Service() {
     ): Int? {
         val url = RecordingProtocol.wsUrl(origin, id)
         val request = Request.Builder().url(url).build()
-        val done = Object()
+        val done = CountDownLatch(1)
+        val acknowledged = AtomicReference<Long?>(null)
         val finished = AtomicBoolean(false)
         val closeCode = AtomicReference<Int?>(null)
         val readyReceived = AtomicBoolean(false)
@@ -234,6 +247,7 @@ class RecordingService : Service() {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (finished.get()) return
                 val event = RecordingProtocol.decodeServerMessage(text) ?: return
                 when (event) {
                     is RecordingProtocol.ServerEvent.Ready -> {
@@ -241,11 +255,14 @@ class RecordingService : Service() {
                         ring.markServerResume(event.resumeFromMe)
                         socketReady = true
                         readyReceived.set(true)
-                        online = true
-                        webSocket.send(RecordingProtocol.encodeControl(paused))
-                        RecordingState.update { it.copy(online = true, problem = null) }
+                        if (running.get()) webSocket.send(RecordingProtocol.encodeControl(paused))
+                        RecordingState.update { it.copy(online = true, problem = if (it.microphoneFailed) it.problem else null) }
                         refreshNotification()
                         synchronized(dataLock) { dataLock.notifyAll() }
+                    }
+                    is RecordingProtocol.ServerEvent.Synced -> {
+                        acknowledged.set(event.resumeFromMe)
+                        done.countDown()
                     }
                     is RecordingProtocol.ServerEvent.Segment -> {
                         RecordingState.update { snap ->
@@ -263,7 +280,7 @@ class RecordingService : Service() {
                         }
                     }
                     is RecordingProtocol.ServerEvent.Error -> {
-                        RecordingState.update { it.copy(problem = event.message) }
+                        RecordingState.update { if (it.microphoneFailed) it else it.copy(problem = event.message) }
                     }
                 }
             }
@@ -275,16 +292,16 @@ class RecordingService : Service() {
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 closeCode.set(code)
-                socketReady = false
-                finished.set(true)
-                synchronized(done) { done.notifyAll() }
-                synchronized(dataLock) { dataLock.notifyAll() }
+                finishConnection()
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                socketReady = false
-                finished.set(true)
-                synchronized(done) { done.notifyAll() }
+                finishConnection()
+            }
+
+            private fun finishConnection() {
+                if (finished.getAndSet(true)) return
+                done.countDown()
                 synchronized(dataLock) { dataLock.notifyAll() }
             }
         }
@@ -307,35 +324,19 @@ class RecordingService : Service() {
             }
         }
 
-        if (stopping.get() && socketReady && !finished.get()) {
-            val deadline = System.currentTimeMillis() + 6_000L
-            while (!finished.get() && socketReady && ring.hasUnsent && System.currentTimeMillis() < deadline) {
-                drainRingToSocket(ws)
-                if (ring.hasUnsent) {
-                    try {
-                        Thread.sleep(50)
-                    } catch (_: InterruptedException) {
-                        break
-                    }
-                }
+        // A successful enqueue isn't delivery. If the stream is still healthy, ask it to
+        // acknowledge all preceding frames before falling back to a fresh upload connection.
+        if (RecordingState.snapshot.value.phase == RecordingPhase.SAVING && socketReady && !finished.get()) {
+            drainRingToSocket(ws)
+            if (!ring.hasUnsent && ws.send(RecordingProtocol.SYNC)) {
+                if (done.await(3, TimeUnit.SECONDS)) acknowledged.get()?.let { ring.markServerResume(it) }
             }
         }
 
+        finished.set(true)
         socketReady = false
         activeSocket = null
-        ws.close(1000, null)
-        // Wait briefly for OkHttp's writer thread to flush enqueued frames & complete close handshake.
-        if (stopping.get() && !finished.get()) {
-            synchronized(done) {
-                if (!finished.get()) {
-                    try {
-                        done.wait(2_500)
-                    } catch (_: InterruptedException) {
-                        // Proceed to /stop.
-                    }
-                }
-            }
-        }
+        ws.cancel()
         return closeCode.get()
     }
 
@@ -359,6 +360,14 @@ class RecordingService : Service() {
         val next = !paused
         paused = next
         if (!next) {
+            if (RecordingState.snapshot.value.microphoneFailed) {
+                if (!startMicrophoneCapture()) {
+                    paused = true
+                    RecordingState.update { it.microphoneStopped() }
+                    refreshNotification()
+                    return
+                }
+            }
             interrupted = false
             requestAudioFocus()
         }
@@ -366,9 +375,16 @@ class RecordingService : Service() {
             it.copy(
                 phase = if (next) RecordingPhase.PAUSED else RecordingPhase.RECORDING,
                 interrupted = if (!next) false else it.interrupted,
+                problem = if (it.microphoneFailed) null else it.problem,
+                microphoneFailed = false,
             )
         }
         refreshNotification()
+        sendPauseState()
+    }
+
+    private fun sendPauseState() {
+        val next = paused
         val ws = activeSocket
         if (ws != null && socketReady) {
             ws.send(RecordingProtocol.encodeControl(next))
@@ -404,57 +420,37 @@ class RecordingService : Service() {
         }, "hotsauce-end-elsewhere").start()
     }
 
-    private fun beginStop(reason: String?) {
+    private fun beginStop() {
         if (!stopping.compareAndSet(false, true)) return
         paused = true
+        RecordingState.update { it.copy(phase = RecordingPhase.SAVING, problem = null) }
         running.set(false)
-        RecordingState.update {
-            it.copy(phase = RecordingPhase.SAVING, problem = reason ?: it.problem)
-        }
         refreshNotification()
         synchronized(dataLock) { dataLock.notifyAll() }
+        synchronized(reconnectLock) { reconnectLock.notifyAll() }
 
         Thread({
             try {
                 stopMicrophoneCapture()
-                try {
-                    streamThread?.join(9_000)
-                } catch (_: InterruptedException) {
-                    // Continue to save.
-                }
+                // Wait for session creation and the old writer to exit. Never race replay with it.
+                streamThread?.join()
                 val origin = originUrl
                 val token = authToken
                 val id = sessionId
                 if (origin != null && token != null && id != null) {
-                    val saved = stopSessionOnServer(origin, token, id)
-                    if (saved != null) {
-                        RecordingState.update {
-                            it.copy(
-                                phase = RecordingPhase.SAVED,
-                                savedSpace = saved.first,
-                                savedPath = saved.second,
-                                problem = if (ring.hasUnsent) {
-                                    "Saved, though the last offline seconds couldn’t reach the server."
-                                } else {
-                                    reason
-                                },
-                            )
-                        }
-                    } else {
-                        RecordingState.update {
-                            it.copy(
-                                phase = RecordingPhase.ERROR,
-                                problem = "The microphone is off, but the save couldn’t reach Hotsauce. Tap Retry save when connected.",
-                            )
-                        }
-                    }
+                    save(PendingRecording(origin, id, ring), token, acceptPartial = false)
                 } else {
                     RecordingState.update {
-                        it.copy(phase = RecordingPhase.IDLE, problem = reason)
+                        it.copy(
+                            phase = RecordingPhase.ERROR,
+                            needsReconnect = needsReconnect,
+                            problem = if (needsReconnect) "Reconnect this phone to allow recording."
+                            else "Couldn’t start the recording session. Check your connection and try again.",
+                        )
                     }
                 }
-                teardownResources()
             } finally {
+                teardownResources()
                 stopping.set(false)
                 stopSelf()
             }
@@ -463,31 +459,112 @@ class RecordingService : Service() {
 
     private fun retrySave() {
         val snap = RecordingState.snapshot.value
-        val id = snap.sessionId ?: return
-        val origin = ServerStore(this).origin ?: return
-        val token = TokenVault(this).token ?: return
+        val pending = snap.pendingSave
+        if (snap.phase != RecordingPhase.ERROR || pending == null || !stopping.compareAndSet(false, true)) return
+        val token = TokenVault(this).token
+        if (token == null || ServerStore(this).origin != pending.origin) {
+            RecordingState.update { it.copy(problem = "Reconnect to the original workspace to retry this save.") }
+            stopping.set(false)
+            stopSelf()
+            return
+        }
+        val acceptPartial = pending.needsPartialConsent
         RecordingState.update { it.copy(phase = RecordingPhase.SAVING, problem = null) }
         Thread({
-            val saved = stopSessionOnServer(origin, token, id)
+            try {
+                save(pending, token, acceptPartial)
+            } finally {
+                stopping.set(false)
+                stopSelf()
+            }
+        }, "hotsauce-retry-save").start()
+    }
+
+    private fun save(pending: PendingRecording, token: String, acceptPartial: Boolean) {
+        val saved = runCatching {
+            pending.save(
+                acceptPartial,
+                upload = { replay(pending, token) },
+                finalizeSession = { stopSessionOnServer(pending.origin, token, pending.id) },
+            )
+        }.getOrNull()
+        RecordingState.update {
             if (saved != null) {
-                RecordingState.update {
-                    it.copy(
-                        phase = RecordingPhase.SAVED,
-                        savedSpace = saved.first,
-                        savedPath = saved.second,
-                        problem = null,
-                    )
-                }
+                it.copy(
+                    phase = RecordingPhase.SAVED,
+                    savedSpace = saved.first,
+                    savedPath = saved.second,
+                    pendingSave = null,
+                    problem = if (pending.needsPartialConsent) "Saved the available audio. Part of the recording is missing." else null,
+                )
             } else {
-                RecordingState.update {
-                    it.copy(
-                        phase = RecordingPhase.ERROR,
-                        problem = "Still couldn’t reach Hotsauce. Check your connection and retry.",
-                    )
+                it.copy(
+                    phase = RecordingPhase.ERROR,
+                    sessionId = pending.id,
+                    pendingSave = pending,
+                    problem = when {
+                        pending.ring.hasUnconfirmed -> "Audio is still on this phone. Keep the app open and retry when connected."
+                        pending.needsPartialConsent && !acceptPartial -> "The outage lasted longer than the five-minute buffer. Part of the recording is missing."
+                        else -> "Couldn’t confirm the save. Tap Retry save when connected."
+                    },
+                )
+            }
+        }
+    }
+
+    /** Only the saving thread updates the buffer. A late callback cannot rewind a later retry. */
+    private fun replay(pending: PendingRecording, token: String) {
+        val ready = CountDownLatch(1)
+        val synced = CountDownLatch(1)
+        val resumeFrom = AtomicReference<Long?>(null)
+        val acknowledged = AtomicReference<Long?>(null)
+        val request = Request.Builder().url(RecordingProtocol.wsUrl(pending.origin, pending.id)).build()
+        val ws = wsClient.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send(RecordingProtocol.encodeAuth(token))
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                when (val event = RecordingProtocol.decodeServerMessage(text)) {
+                    is RecordingProtocol.ServerEvent.Ready -> {
+                        resumeFrom.set(event.resumeFromMe)
+                        ready.countDown()
+                    }
+                    is RecordingProtocol.ServerEvent.Synced -> {
+                        acknowledged.set(event.resumeFromMe)
+                        synced.countDown()
+                    }
+                    else -> Unit
                 }
             }
-            stopSelf()
-        }, "hotsauce-retry-save").start()
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(code, null)
+                releaseWaiters()
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = releaseWaiters()
+
+            private fun releaseWaiters() {
+                ready.countDown()
+                synced.countDown()
+            }
+        })
+        try {
+            if (!ready.await(10, TimeUnit.SECONDS)) return
+            val buffer = pending.ring
+            val from = buffer.markServerResume(resumeFrom.get() ?: return)
+            if (!buffer.hasUnconfirmed) return
+            for (slice in buffer.read(from)) {
+                val frame = RecordingProtocol.encodeAudioFrame(slice.bytes)
+                if (!ws.send(frame.toByteString(0, frame.size))) return
+                buffer.markSent(slice.offset + slice.bytes.size)
+            }
+            if (!ws.send(RecordingProtocol.SYNC) || !synced.await(18, TimeUnit.SECONDS)) return
+            buffer.markServerResume(acknowledged.get() ?: return)
+        } finally {
+            ws.cancel()
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -507,16 +584,18 @@ class RecordingService : Service() {
         audioRecord = record
         return try {
             record.startRecording()
+            check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING)
             captureThread = Thread({
                 val buf = ByteArray(CHUNK_BYTES)
                 while (running.get()) {
-                    val read = record.read(buf, 0, buf.size)
+                    val read = readMicrophone({ record.read(buf, 0, buf.size) }) {
+                        main.post { microphoneStopped(record) }
+                    }
+                    if (read < 0) break
                     if (read > 0 && !paused && !interrupted) {
                         val slice = if (read == buf.size) buf else buf.copyOf(read)
                         ring.append(slice)
                         synchronized(dataLock) { dataLock.notifyAll() }
-                    } else if (read < 0) {
-                        break
                     }
                 }
             }, "hotsauce-mic").apply { start() }
@@ -543,6 +622,16 @@ class RecordingService : Service() {
             null
         }
     }.getOrNull()
+
+    /** A failed read (including ERROR_DEAD_OBJECT) cannot be repaired by toggling a flag. */
+    private fun microphoneStopped(record: AudioRecord) {
+        if (!running.get() || stopping.get() || audioRecord !== record) return
+        paused = true
+        stopMicrophoneCapture()
+        RecordingState.update { it.microphoneStopped() }
+        refreshNotification()
+        sendPauseState()
+    }
 
     private fun stopMicrophoneCapture() {
         val record = audioRecord
@@ -589,6 +678,7 @@ class RecordingService : Service() {
             .post(json.toRequestBody(JSON_MEDIA_TYPE))
             .build()
         httpClient.newCall(req).execute().use { res ->
+            if (res.code == 401 || res.code == 403) needsReconnect = true
             if (!res.isSuccessful) return null
             res.body?.string() ?: ""
         }
@@ -641,7 +731,9 @@ class RecordingService : Service() {
         stopping.set(false)
         stopMicrophoneCapture()
         teardownResources()
-        RecordingState.update { it.copy(phase = RecordingPhase.ERROR, problem = message) }
+        RecordingState.update {
+            it.copy(phase = RecordingPhase.ERROR, problem = message, needsReconnect = needsReconnect)
+        }
         stopSelf()
     }
 
@@ -697,6 +789,7 @@ class RecordingService : Service() {
                 startedAtMs = snap.startedAtMs,
                 saving = snap.phase == RecordingPhase.SAVING,
                 interrupted = snap.interrupted,
+                microphoneFailed = snap.microphoneFailed,
             ),
         )
     }
@@ -708,6 +801,7 @@ class RecordingService : Service() {
         startedAtMs: Long,
         saving: Boolean = false,
         interrupted: Boolean = false,
+        microphoneFailed: Boolean = false,
     ): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
@@ -730,6 +824,7 @@ class RecordingService : Service() {
 
         val statusText = when {
             saving -> "Saving to Hotsauce…"
+            microphoneFailed -> "Microphone stopped. Tap Resume to retry."
             interrupted -> "Paused during call"
             paused -> "Paused"
             offline -> "Recording offline — buffering on phone"
@@ -778,6 +873,7 @@ class RecordingService : Service() {
 
         private val httpClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
+                .callTimeout(60, TimeUnit.SECONDS)
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)

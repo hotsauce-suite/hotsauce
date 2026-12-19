@@ -17,6 +17,37 @@ import Testing
         #expect(framer.takeFrames()?.count == MeetingAudio.bytesPerFrame)
     }
 
+    @Test func muteSilencesQueuedAndPartialFramesWithoutLosingSamples() {
+        let mic = MeetingFramer()
+        let tone = [Int16](repeating: 0x1234, count: 1_600)
+        mic.append(tone)
+        mic.append(Array(tone.prefix(1_200)))
+        mic.setMicMuted(true, at: 10)
+        #expect(mic.takeFrames() == Data(count: 3_200))
+        mic.append(tone)
+        #expect(mic.takeFrames() == Data(count: 3_200))
+        mic.setMicMuted(false, at: 20)
+        mic.append(Array(tone.prefix(400)))
+        let expected = Data(count: 2_400) + MeetingFramer.pcm16(Array(tone.prefix(400)))
+        #expect(mic.takeFrames() == expected)
+    }
+
+    @Test func staleTapBuffersCannotCrossUnmuteThroughTheResampler() {
+        let mic = MeetingFramer()
+        let resampler = StreamingResampler(inputRate: 48_000)
+        let tone = [Float](repeating: 0.5, count: 4_800)
+        func block(_ time: UInt64) -> Data? {
+            mic.appendMicrophone(tone, capturedAt: time, resampler: resampler)
+            return mic.takeFrames()
+        }
+        #expect(block(1)?.contains(where: { $0 != 0 }) == true)
+        mic.setMicMuted(true, at: 10)
+        #expect(block(11) == Data(count: 3_200))
+        mic.setMicMuted(false, at: 20)
+        #expect(block(19) == Data(count: 3_200))
+        #expect(block(21)?.contains(where: { $0 != 0 }) == true)
+    }
+
     @Test func framesArePCM16LittleEndianInOrder() {
         let framer = MeetingFramer()
         var samples = [Int16](repeating: 0, count: MeetingAudio.samplesPerFrame)
@@ -43,6 +74,12 @@ import Testing
         #expect(MeetingAudio.Command.parse(["type": "stop", "session": "abc"]) == .stop(session: "abc"))
         #expect(MeetingAudio.Command.parse(["type": "pause", "session": "abc"]) == .pause(session: "abc"))
         #expect(MeetingAudio.Command.parse(["type": "resume", "session": "abc"]) == .resume(session: "abc"))
+        #expect(MeetingAudio.Command.parse(["type": "mute-mic", "session": "s", "revision": 1])
+            == .microphone(session: "s", muted: true, revision: 1))
+        #expect(MeetingAudio.Command.parse(["type": "unmute-mic", "session": "s", "revision": 2])
+            == .microphone(session: "s", muted: false, revision: 2))
+        #expect(MeetingAudio.Command.parse(["type": "mute-mic", "session": "s"]) == nil)
+        #expect(MeetingAudio.Command.parse(["type": "unmute-mic", "session": "", "revision": 2]) == nil)
         #expect(MeetingAudio.Command.parse(["type": "pause"]) == nil)
         #expect(MeetingAudio.Command.parse(["type": "stop"]) == nil)
         #expect(MeetingAudio.Command.parse(["type": "stop", "session": ""]) == nil)
@@ -78,7 +115,8 @@ import Testing
     }
 
     @Test func encodesEventsAsTheWebPageReadsThem() {
-        let event = MeetingAudio.framesEvent(session: "s1", me: Data([1, 2]), them: nil)
+        let event = MeetingAudio.framesEvent(session: "s1", me: Data([1, 2]), them: nil, micRevision: 2)
+        #expect(event["micRevision"] as? Int == 2)
         #expect(event["session"] as? String == "s1")
         #expect(event["type"] as? String == "frames")
         #expect(event["me"] as? String == "AQI=")

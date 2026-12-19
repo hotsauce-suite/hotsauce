@@ -8,9 +8,24 @@ import type { MeetingState, Track } from '../../../api/types'
 import type { CaptureMode } from '../audio/capture'
 import type { LinkStatus } from '../audio/socket'
 
+export interface SaveOptions {
+  keepAudio?: boolean
+  allowMissingTranscript?: boolean
+}
+
+/** This recovery prompt shares the server's conflict code with unrelated stop errors. */
+export function missingTranscript(message: string | null): boolean {
+  return Boolean(message?.startsWith('No transcript was received for this recording.'))
+}
+
 export interface LiveSnapshot {
   id: string
   title: string
+  /** A local destination choice stays authoritative through Stop, including while syncing. */
+  savingTo?: 'personal' | 'team'
+  syncingSpace?: boolean
+  /** Undefined until the member or their auto-start preference has decided for this call. */
+  assist?: { enabled: boolean; turnedOff: boolean; since: Record<Track, number> }
   startedAt: string
   state: MeetingState
   link: LinkStatus
@@ -18,6 +33,8 @@ export interface LiveSnapshot {
   capturing: boolean
   /** A track that ended on its own (the Meet tab share was stopped). */
   lostTrack: Track | null
+  /** A web microphone is still attached but no longer delivering frames after unlock. */
+  micStalled?: boolean
   /** How the attached capture listens, once there is one. */
   captureMode?: CaptureMode
   /** True when only the member's own microphone is muted while the call's other side keeps recording. */

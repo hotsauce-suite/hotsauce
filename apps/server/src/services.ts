@@ -379,6 +379,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
             token,
             null,
             'phone',
+            'recording',
           )
           return {
             ...principal,

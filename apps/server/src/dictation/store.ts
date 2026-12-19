@@ -138,6 +138,8 @@ const MIGRATIONS = [
     position INTEGER NOT NULL,
     PRIMARY KEY (scope, trigger_key)
   );`,
+  // Widget grants, including iPhone Today and existing Android installs, stay widget-only.
+  `ALTER TABLE dictation_devices ADD COLUMN can_record INTEGER NOT NULL DEFAULT 0;`,
 ]
 
 /** How a member's dictations are cleaned up (docs/PLAN-dictate-models.md). */
@@ -175,6 +177,7 @@ interface DeviceRow {
   last_used_at: string | null
   app_version: string | null
   kind: string
+  can_record: number
 }
 
 /**
@@ -223,6 +226,7 @@ export class DictationStore {
     member: { userId: string; email: string },
     name: string,
     kind: DeviceKind = 'mac',
+    recording = false,
   ): { device: DictationDevice; token: string } {
     // The cap is per kind, so the count in the message is the one the member can see.
     const active = this.listDevices(member.userId).filter((d) => d.kind === kind)
@@ -245,7 +249,7 @@ export class DictationStore {
     }
     this.#db
       .prepare(
-        'INSERT INTO dictation_devices (id, user_id, email, name, token_hash, created_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO dictation_devices (id, user_id, email, name, token_hash, created_at, kind, can_record) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         device.id,
@@ -255,6 +259,7 @@ export class DictationStore {
         hashDeviceToken(token),
         device.createdAt,
         device.kind,
+        kind === 'phone' && recording ? 1 : 0,
       )
     return { device, token }
   }
@@ -310,6 +315,7 @@ export class DictationStore {
     now = new Date(),
     appVersion: string | null = null,
     kind: DeviceKind | readonly DeviceKind[] = 'mac',
+    scope?: 'recording',
   ): DictationDevice | null {
     // Only a device of the expected kind: another kind's token is unknown here, and not marked used.
     const kinds: readonly DeviceKind[] = typeof kind === 'string' ? [kind] : kind
@@ -319,6 +325,7 @@ export class DictationStore {
       )
       .get(hashDeviceToken(token), ...kinds) as DeviceRow | undefined
     if (!row) return null
+    if (scope === 'recording' && (row.kind !== 'phone' || row.can_record !== 1)) return null
     const lastUsedAt = now.toISOString()
     const version = appVersion ?? row.app_version
     this.#db

@@ -14,6 +14,7 @@ import type {
   TranscriptSegment,
 } from '../../../api/types'
 import { authMessage } from '../../../api/ws'
+import { BYTES_PER_SECOND } from './pcm'
 import type { AudioRing } from './ring-buffer'
 
 export const TRACKS: readonly Track[] = ['me', 'them']
@@ -156,8 +157,10 @@ export class MeetingSocket {
   private captured: Record<Track, number> = { me: 0, them: 0 }
   /** Bytes per track the server has or that are already on the wire to it. */
   private sent: Record<Track, number> = { me: 0, them: 0 }
-  /** What the server said it holds at its last `ready` (plus bytes the ring dropped). */
+  /** What the server confirmed at ready or sync, translated to local ring offsets. */
   private confirmed: Record<Track, number> = { me: 0, them: 0 }
+  private syncing: { sent: Record<Track, number>; at: number } | null = null
+  private replaced = false
   /**
    * Bytes per track lost to an outage longer than the ring keeps; the server never gets them.
    * Kept in localStorage, since a reload can't work it out again.
@@ -191,6 +194,20 @@ export class MeetingSocket {
 
   get status(): LinkStatus {
     return this.statusValue
+  }
+
+  /** Include buffered speech and unfinished turns, which can arrive after Assist is enabled. */
+  transcriptBoundary(): Record<Track, number> {
+    const bytes = { ...this.captured }
+    for (const [track, pcm] of this.pending ?? []) bytes[track] += pcm.byteLength
+    const boundary = { me: 0, them: 0 }
+    for (const track of TRACKS) {
+      boundary[track] = Math.ceil(((bytes[track] - this.skipped[track]) * 1000) / BYTES_PER_SECOND)
+    }
+    for (const s of this.segments) {
+      boundary[s.track] = Math.max(boundary[s.track], s.at + Math.max(1, s.durationMs))
+    }
+    return boundary
   }
 
   get transcript(): readonly TranscriptSegment[] {
@@ -232,28 +249,51 @@ export class MeetingSocket {
     else this.accept(track, pcm)
   }
 
+  async hasBufferedAudio(): Promise<boolean> {
+    await this.offsetsLoaded
+    return TRACKS.some((t) => this.captured[t] > 0)
+  }
+
+  /** A gap older than the ring can never be delivered, even after a successful flush. */
+  get hasGap(): boolean {
+    return TRACKS.some((t) => this.skipped[t] > 0)
+  }
+
+  /** A newer tab needs this session's shared ring for its own replay. */
+  get wasReplaced(): boolean {
+    return this.replaced
+  }
+
   /**
-   * Resolves true once everything captured so far has left this page over a live link (or the
-   * server has confirmed it). False after `timeoutMs`.
-   * Stop waits on this so the server doesn't save before the last seconds of audio arrive
-   * (after a reconnect they are still being resent from the ring).
+   * A drained browser send buffer does not establish that HTTP Stop won't overtake
+   * the last WebSocket frame. Send sync after the final audio and wait for the
+   * server's byte counts. A fresh ready can confirm delivery on a dropped link too.
    */
   async flushed(timeoutMs: number, pollMs = 50): Promise<boolean> {
     await this.offsetsLoaded
-    const target: Record<Track, number> = { ...this.captured }
+    const target = { ...this.captured }
     const deadline = Date.now() + timeoutMs
+    let rechecked = false
     for (;;) {
       await this.writes
-      // The server already confirmed holding all of it (its last `ready`)...
       if (TRACKS.every((t) => target[t] <= this.confirmed[t])) return true
-      // ...or the link is live, caught up, has sent all of it and its buffer is empty. Bytes
-      // handed to a socket that then dropped count for nothing until a reconnect resends them.
+      if (this.stopped || Date.now() >= deadline) return false
       const ws = this.ws
       const sent = TRACKS.every((t) => this.sent[t] >= target[t])
       if (this.live && sent && ws?.readyState === WebSocket.OPEN && ws.bufferedAmount === 0) {
-        return true
+        if (!this.syncing) {
+          this.syncing = { sent: { ...this.sent }, at: Date.now() }
+          if (!this.send({ type: 'sync' })) this.syncing = null
+        } else if (!rechecked && Date.now() - this.syncing.at >= 1000) {
+          // Some older servers ignore unknown controls. Reconnect once to verify
+          // what arrived and replay any missing tail from the server's own offset.
+          rechecked = true
+          this.live = false
+          this.ws = null
+          ws.close(1000)
+          this.connect()
+        }
       }
-      if (this.stopped || Date.now() >= deadline) return false
       await new Promise((resolve) => setTimeout(resolve, pollMs))
     }
   }
@@ -279,6 +319,7 @@ export class MeetingSocket {
     if (this.stopped) return
     this.setStatus(this.everReady ? 'reconnecting' : 'connecting')
     this.ready = false
+    this.syncing = null
     const ws = new WebSocket(this.url)
     ws.binaryType = 'arraybuffer'
     this.ws = ws
@@ -290,6 +331,7 @@ export class MeetingSocket {
       this.ready = false
       this.live = false
       if (FATAL_CLOSE_CODES.has(event.code)) {
+        this.replaced = event.code === 4409
         this.stopped = true
         // The reason first, so whoever reacts to `closed` can say why.
         this.emit(
@@ -338,6 +380,21 @@ export class MeetingSocket {
         this.emit('ready', undefined)
         void this.catchUp(ws, message.resumeFrom)
         break
+      case 'synced':
+        if (!this.syncing) break
+        for (const track of TRACKS) {
+          const count = message.resumeFrom?.[track]
+          if (Number.isSafeInteger(count) && count >= 0) {
+            this.confirmed[track] = count + this.skipped[track]
+          }
+        }
+        // A short acknowledgement requires replay, not another identical sync.
+        if (TRACKS.every((t) => this.confirmed[t] >= (this.syncing?.sent[t] ?? 0))) {
+          this.syncing = null
+        } else {
+          this.syncing.at = 0
+        }
+        break
       case 'segment':
         this.segments = applySegment(this.segments, message.segment)
         this.emit('transcript', this.segments)
@@ -348,6 +405,13 @@ export class MeetingSocket {
         if (message.state === 'stopped' || message.state === 'saved') this.stop()
         break
       case 'error':
+        // Earlier servers return this exact error for sync, in socket order after
+        // processing the preceding binary frames. It still establishes a barrier.
+        if (this.syncing && message.message === 'Unknown message') {
+          this.confirmed = this.syncing.sent
+          this.syncing = null
+          break
+        }
         this.emit('error', message.message)
         break
     }

@@ -24,7 +24,7 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 ## Upload a recording
 
 1. Open [Meetings](/meetings) and press **Upload recording** in the top bar.
-2. Pick or drop an audio or video file (M4A, MP3, WAV, OGG, WebM, MP4 or MOV, up to 500 MB), check the title and space, and press **Transcribe**.
+2. Pick or drop an audio or video file (M4A, MP3, WAV, OGG, WebM, MP4 or MOV, up to 500 MB), check the title and space, and press **Transcribe**. Select a destination if your personal space is unavailable.
 3. Hotsauce extracts the audio, transcribes it with separate speaker labels, opens the new meeting note and writes up the summary automatically.
 4. For recordings already kept in Files, open the file’s ⋯ menu (or the open file) and press **Transcribe as meeting note**; the original file stays untouched in Files.
 
@@ -48,7 +48,7 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 2. Live assist stays private to you and watches the live transcript, searching your workspace and the live web to surface drafted answers and relevant context cards (newest on top).
 3. Press **Answer last question** or type into the box at the foot of the pane to ask anything on demand.
 4. Press **Add to notes** on any card to drop it into your meeting notes, or **Dig deeper** for more detail. Cards disappear when the call ends unless you add them to your notes.
-5. To turn it on automatically for every call, open Settings → Meetings → **Live assist** and tick **Start Live assist automatically**.
+5. To turn it on automatically for every call, open Settings → Meetings → **Live assist** and tick **Start Live assist automatically**. Turning it off during a call keeps it off for that meeting until you restart it. Speech from the gap stays out of Live assist.
 
 ## Rename a meeting note
 
@@ -81,7 +81,7 @@ Open the note → **History** → pick a version → Restore.
 
 ## Continue recording a finished meeting
 
-Open any finished meeting note or voice note → **Continue recording** → pick how Hotsauce should listen and press Start recording. New transcript lines append under a Resumed divider, any notes you type are added to your raw notes, and an unedited summary refreshes automatically when you press Stop (if you already edited the note, Hotsauce asks before replacing your edits).
+Open any finished meeting note or voice note → **Continue recording** → pick how Hotsauce should listen and press Start recording. New transcript lines append under a Resumed divider, any notes you type are added to your raw notes, and an unedited summary refreshes automatically when you press Stop (if you already edited the note, Hotsauce asks before replacing your edits). The recording stays in the original space. If no words come through, choose **Save with audio** when available to keep the new take, or **Save notes only** to discard its audio.
 
 ## Attach a voice note or unlinked recording to a meeting
 
@@ -102,7 +102,7 @@ Open [Ask across meetings](/meetings/ask) and type a question, like “what did 
 ## Upload an audio or video recording
 
 1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.
-2. Drop in or choose an MP3, M4A, WAV, MP4, or MOV file (up to 200 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**.
+2. Drop in or choose an MP3, M4A, WAV, OGG, WebM, FLAC, AAC, MP4 or MOV file (up to 200 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**. If the note saves but the audio fails, keep the original file. Press **Retry keeping audio** within two hours to add playback without creating a duplicate note.
 
 ## Import from Granola
 

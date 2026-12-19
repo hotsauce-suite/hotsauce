@@ -14,9 +14,10 @@ export async function authenticateDevice(
   token: string,
   appVersion: string | null = null,
   kind: DeviceKind | readonly DeviceKind[] = 'mac',
+  scope?: 'recording',
 ): Promise<{ principal: Principal; deviceId: string; kind: DeviceKind }> {
   // A Mac's token is only ever a Mac's and a phone's only a phone's (docs/PLAN-android.md R6).
-  const device = store.useToken(token, new Date(), appVersion, kind)
+  const device = store.useToken(token, new Date(), appVersion, kind, scope)
   if (!device)
     throw new HotsauceError('unauthorized', 'This device was disconnected; connect it again')
   let principal: Principal | null

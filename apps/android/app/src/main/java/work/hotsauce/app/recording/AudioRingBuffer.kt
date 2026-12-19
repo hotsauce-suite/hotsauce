@@ -28,6 +28,8 @@ class AudioRingBuffer(private val maxBytes: Int = DEFAULT_MAX_BYTES) {
     val confirmedBytes: Long get() = synchronized(lock) { confirmed }
     val sentBytes: Long get() = synchronized(lock) { sent }
     val hasUnsent: Boolean get() = synchronized(lock) { sent < captured }
+    // A successful OkHttp send only queues audio. Stop needs the server's actual offset.
+    val hasUnconfirmed: Boolean get() = synchronized(lock) { confirmed < captured }
 
     /**
      * Appends PCM16 bytes from the microphone and evicts oldest bytes beyond [maxBytes].
@@ -76,7 +78,7 @@ class AudioRingBuffer(private val maxBytes: Int = DEFAULT_MAX_BYTES) {
             dropped += captured - localOffset
             localOffset = captured
         }
-        confirmed = maxOf(confirmed, localOffset)
+        confirmed = localOffset
         sent = localOffset
         if (localOffset > captured) captured = localOffset
         localOffset

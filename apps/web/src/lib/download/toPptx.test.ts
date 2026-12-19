@@ -51,6 +51,18 @@ it('writes nested headings, quoted lists and fenced code in document order', asy
   expect(xml).toMatch(/Result.*Reviewed.*Procedure.*const answer = 42.*Next step/s)
 })
 
+it('preserves the step number in the generated continuation slide', async () => {
+  const items = Array.from({ length: 12 }, (_, i) => `${i + 1}. Step ${i + 1}`)
+  const request = build(['## Procedure', '', ...items].join('\n'))
+  expect(request.slides).toHaveLength(2)
+  const path = resolve(import.meta.dirname, '../office/office.wasm')
+  await loadOffice(readFileSync(path))
+  const zip = unzipSync(await writePptx(request))
+  const xml = strFromU8(zip['ppt/slides/slide2.xml'] ?? new Uint8Array())
+  expect(xml).toMatch(/11\..*Step 11.*12\..*Step 12/s)
+  expect(xml).not.toContain('buAutoNum')
+})
+
 it('continues long lists and tables with headings intact and speaker notes only once', () => {
   const items = Array.from({ length: 30 }, (_, i) => `Item ${i + 1}`)
   const { slides } = build(

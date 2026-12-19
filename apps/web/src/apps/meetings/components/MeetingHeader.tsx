@@ -28,6 +28,7 @@ export interface MeetingMeta {
   template: string | null
   calendarEventId: string | null
   hasTranscript: boolean
+  keptTakes?: string[]
   /** The note has been through Enhance at least once. */
   enhanced: boolean
 }
@@ -35,9 +36,15 @@ export interface MeetingMeta {
 export function meetingMeta(text: string): MeetingMeta {
   const { data } = parseFrontmatter(text)
   const date = typeof data.date === 'string' ? new Date(data.date) : null
+  const keptTakes = Array.isArray(data.kept_takes)
+    ? data.kept_takes.filter(
+        (id): id is string => typeof id === 'string' && /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(id),
+      )
+    : []
   const ranges = Array.isArray(data.ai_ranges) ? data.ai_ranges : []
   const models = typeof data.models === 'object' && data.models !== null ? data.models : {}
   return {
+    ...(keptTakes.length ? { keptTakes: [...new Set(keptTakes)] } : {}),
     id: typeof data.id === 'string' ? data.id : null,
     title: typeof data.title === 'string' && data.title.trim() ? data.title.trim() : null,
     isMeeting: data.type === 'meeting',
@@ -94,6 +101,7 @@ export function MeetingHeader({
   const [picked, setPicked] = useState<string | null>(null)
   const template = picked ?? meta.template ?? 'general'
   const [phase, setPhase] = useState<Phase>({ name: 'idle' })
+  const [justSaved] = useState(autoEnhance)
   const [continuing, setContinuing] = useState(false)
   const navigate = useNavigate()
   const { suggestions } = useMeetingFolders()
@@ -205,7 +213,10 @@ export function MeetingHeader({
                 <PersonLinks people={people} testId="meeting-attendee" />
               </span>
             ) : null}
-            {meta.id ? <KeptAudio space={space} id={meta.id} /> : null}
+            {meta.id ? <KeptAudio space={space} id={meta.id} justSaved={justSaved} /> : null}
+            {meta.keptTakes?.map((id, index) => (
+              <KeptAudio key={id} space={space} id={id} take={index + 1} justSaved={justSaved} />
+            ))}
           </p>
           <div className="flex w-full items-center gap-2 sm:w-auto">
             <TemplateSelect
@@ -325,19 +336,38 @@ export function MeetingHeader({
 const TRACK_LABEL: Record<AudioTrack, string> = { me: 'your mic', them: 'the call' }
 
 /** Downloads for the meeting's kept audio (PRD §6.9), when it was kept. */
-function KeptAudio({ space, id }: { space: string; id: string }) {
+function KeptAudio({
+  space,
+  id,
+  take,
+  justSaved,
+}: {
+  space: string
+  id: string
+  take?: number
+  justSaved: boolean
+}) {
   const [tracks, setTracks] = useState<AudioTrack[]>([])
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let live = true
-    meetingsApi.keptAudio(space, id).then(
-      (found) => live && setTracks(found),
-      () => {},
-    )
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    setTracks([])
+    // Stop can return before background storage publishes the audio pointer.
+    const check = async (attempt: number) => {
+      const found = await meetingsApi.keptAudio(space, id).catch(() => [])
+      if (!live) return
+      if (found.length) setTracks(found)
+      else if (justSaved && attempt < 5) {
+        timeout = setTimeout(() => void check(attempt + 1), 1000 * 2 ** attempt)
+      }
+    }
+    void check(0)
     return () => {
       live = false
+      clearTimeout(timeout)
     }
-  }, [space, id])
+  }, [space, id, justSaved])
 
   const download = async (track: AudioTrack) => {
     setError(null)
@@ -357,7 +387,7 @@ function KeptAudio({ space, id }: { space: string; id: string }) {
   if (tracks.length === 0) return null
   return (
     <span data-testid="kept-audio" className="block text-xs">
-      Audio kept:{' '}
+      {take ? `Continued recording ${take}: ` : 'Audio kept: '}
       {tracks.map((track, i) => (
         <span key={track}>
           {i > 0 ? ' · ' : null}

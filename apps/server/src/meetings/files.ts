@@ -1,9 +1,11 @@
 import {
+  cleanSpeakerName,
   dropEchoes,
   formatTranscriptLine,
   meetingPaths,
   patchFrontmatter,
   SPACE_LAYOUT,
+  UNNAMED_SPEAKER,
 } from '@hotsauce/format'
 import { stringify } from 'yaml'
 import { z } from 'zod'
@@ -75,6 +77,8 @@ export function keptAudioKey(space: string, id: string, track: 'me' | 'them'): s
 
 export interface KeptAudio {
   id: string
+  /** The original meeting, for a separately retained continuation. */
+  meetingId?: string
   /** The note as saved; a later move doesn't update it, the id is what ties them. */
   note: string
   store: 'local' | 'r2'
@@ -87,6 +91,7 @@ export function keptAudioPointer(kept: KeptAudio): string {
 
 export const KeptAudioSchema = z.object({
   id: z.string(),
+  meetingId: z.string().optional(),
   note: z.string(),
   store: z.enum(['local', 'r2']),
   tracks: z.object({
@@ -94,6 +99,12 @@ export const KeptAudioSchema = z.object({
     them: z.object({ key: z.string(), bytes: z.number(), seconds: z.number() }).optional(),
   }),
 })
+
+/** Take receipts are also the list of audio ids a meeting can own. */
+export function takeIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.filter((v) => typeof v === 'string' && /^[0-9A-Z]{26}$/.test(v)))]
+}
 
 /** The three files committed on stop. */
 export function captureFiles(
@@ -165,13 +176,35 @@ export function appendTranscriptLines(
   title: string,
   segments: TranscriptSegment[],
   timeOffsetMs: number,
+  take?: { previous: readonly { speaker: string }[]; recorder: string | null },
 ): string {
+  // "Me" always denotes the original capture author. Diarization numbers restart at 1
+  // for every recording, while renames apply to the entire combined transcript.
+  const used = new Set(take?.previous.map((line) => line.speaker))
+  const labels = new Map<string, string>()
+  let next = 1
+  function speaker(segment: TranscriptSegment): string {
+    if (!take) return segment.speaker
+    if (segment.track === 'me') {
+      if (take.recorder === null) return 'Me'
+      const name = cleanSpeakerName(take.recorder)
+      if (name && !UNNAMED_SPEAKER.test(name)) return name
+    } else if (!UNNAMED_SPEAKER.test(segment.speaker) && segment.speaker !== 'Them') {
+      return segment.speaker
+    }
+    const label = labels.get(segment.speaker)
+    if (label) return label
+    while (used.has(`Speaker ${next}`)) next++
+    const fresh = `Speaker ${next++}`
+    labels.set(segment.speaker, fresh)
+    return fresh
+  }
   const lines = dropEchoes(segments.filter((s) => s.final))
     .sort((a, b) => a.at - b.at)
     .map((s) =>
       formatTranscriptLine({
         at: (s.at + timeOffsetMs) / 1000,
-        speaker: s.speaker,
+        speaker: speaker(s),
         text: s.text,
       }),
     )

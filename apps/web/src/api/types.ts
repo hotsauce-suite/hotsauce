@@ -245,6 +245,10 @@ export interface StopResult {
   path: string
   transcriptPath: string
   unchanged?: boolean
+  /** The note was saved, but storage of the requested audio failed. */
+  audioFailed?: boolean
+  /** The new recording was kept without a transcript. */
+  transcriptMissing?: boolean
 }
 
 export interface CalendarAttendee {
@@ -455,6 +459,7 @@ export interface ChatAnswer {
 
 /** Text frames the server sends on `/ws/meetings/:id`. */
 export type MeetingServerMessage =
+  | { type: 'synced'; resumeFrom: Record<Track, number> }
   | { type: 'ready'; sessionId: string; resumeFrom: Record<Track, number> }
   | { type: 'segment'; segment: TranscriptSegment }
   | { type: 'state'; state: MeetingState }
@@ -462,6 +467,7 @@ export type MeetingServerMessage =
 
 /** Text frames the client sends after auth; audio goes as binary frames. */
 export type MeetingClientMessage =
+  | { type: 'sync' }
   | { type: 'notes'; text: string }
   | { type: 'pause' }
   | { type: 'resume' }

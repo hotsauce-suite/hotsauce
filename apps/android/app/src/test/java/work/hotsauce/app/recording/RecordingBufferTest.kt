@@ -67,6 +67,62 @@ class RecordingBufferTest {
     }
 
     @Test
+    fun stopAndRetryRequireAcknowledgedAudioBeforeFinalization() {
+        val ring = AudioRingBuffer()
+        val pending = PendingRecording("https://hs.example.com", "s1", ring)
+        ring.append(ByteArray(32_000) { 1 })
+        ring.markServerResume(32_000L)
+        ring.append(ByteArray(32_000) { 2 })
+        val saved = "space" to "path"
+        val offline = pending.save(false, upload = { ring.markSent(64_000L) }) {
+            error("A queued frame isn't a server acknowledgement")
+        }
+        assertEquals(null, offline)
+        assertFalse(ring.hasUnsent)
+        assertTrue(ring.hasUnconfirmed)
+
+        val snapshot = RecordingSnapshot(phase = RecordingPhase.ERROR, pendingSave = pending)
+        val retry = snapshot.pendingSave!!.save(false, upload = {
+            val resume = ring.markServerResume(40_000L)
+            assertArrayEquals(ByteArray(24_000) { 2 }, ring.read(resume).single().bytes)
+            ring.markSent(64_000L)
+            val ack = RecordingProtocol.decodeServerMessage("""{"type":"synced","resumeFrom":{"me":64000}}""")
+            ring.markServerResume((ack as RecordingProtocol.ServerEvent.Synced).resumeFromMe)
+        }) { saved }
+        assertEquals(saved, retry)
+        assertFalse(ring.hasUnconfirmed)
+        assertEquals(null, RecordingProtocol.decodeServerMessage("""{"type":"synced"}"""))
+        assertEquals(saved, pending.save(false, upload = { error("Audio already confirmed") }) { saved })
+    }
+
+    @Test
+    fun aGapOutsideTheRingWindowRequiresExplicitConsent() {
+        val ring = AudioRingBuffer(maxBytes = 10)
+        ring.append(ByteArray(20))
+        val pending = PendingRecording("https://hs.example.com", "s1", ring)
+        val result = pending.save(false, upload = {
+            ring.markServerResume(0L)
+            ring.markServerResume(10L)
+        }) { error("Wait for consent") }
+        assertEquals(null, result)
+        assertTrue(pending.needsPartialConsent)
+        val saved = "space" to "path"
+        assertEquals(saved, pending.save(true, upload = { error("Already confirmed") }) { saved })
+    }
+
+    @Test
+    fun aFailedMicrophoneReadLeavesTheSessionPausedForRecovery() {
+        val snap = RecordingSnapshot(phase = RecordingPhase.RECORDING, sessionId = "session")
+        var failed = snap
+        val result = readMicrophone({ -6 }) { failed = failed.microphoneStopped() }
+        assertEquals(-6, result)
+        assertEquals(RecordingPhase.PAUSED, failed.phase)
+        assertTrue(failed.microphoneFailed)
+        assertTrue(failed.problem!!.contains("Resume"))
+        assertEquals(snap.sessionId, failed.sessionId)
+    }
+
+    @Test
     fun reconnectBackoffGrowsAndResets() {
         val backoff = ReconnectBackoff(baseMs = 500L, maxMs = 4_000L)
         assertEquals(500L, backoff.nextDelayMs())

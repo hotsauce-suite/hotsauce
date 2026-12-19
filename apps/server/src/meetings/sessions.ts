@@ -21,15 +21,15 @@ import {
   attendeeLabel,
   type CaptureInput,
   type CapturePaths,
-  captureFiles,
-  capturePaths,
   externalDomains,
   keptAudioKey,
   keptAudioPath,
   keptAudioPointer,
   rawNotesPath,
+  takeIds,
 } from './files.js'
 import { parseAudioFrame } from './frames.js'
+import { readMeetingFile, retryMeetingWrite, saveCapture } from './save-capture.js'
 import {
   type RecoveredSession,
   type SavedMeeting,
@@ -76,6 +76,7 @@ export interface MeetingSession {
 /** Server-to-client messages on `/ws/meetings/:id` (ARCHITECTURE §7.3). */
 export type ServerMessage =
   | { type: 'ready'; sessionId: string; resumeFrom: Record<Track, number> }
+  | { type: 'synced'; resumeFrom: Record<Track, number> }
   | { type: 'segment'; segment: TranscriptSegment }
   | { type: 'state'; state: SessionState }
   | { type: 'error'; message: string }
@@ -135,7 +136,7 @@ interface Live {
 
 export interface MeetingSessionsOptions {
   dataDir: string
-  git: Pick<GitStore, 'commit' | 'readFile'>
+  git: Pick<GitStore, 'commit' | 'readFile'> & Partial<Pick<GitStore, 'log'>>
   /** Index and announce a commit (Syncer.afterHeadChanged). */
   afterCommit: (space: string) => Promise<void>
   transcriber: Transcriber
@@ -246,7 +247,7 @@ export class MeetingSessions {
       const idle = live.socket === null && now - live.idleSince > idleStop
       if (!tooOld && !idle) continue
       try {
-        await this.stop(live.meta.id)
+        await this.stop(live.meta.id, { allowMissingTranscript: true })
         this.#log(`meeting ${live.meta.id}: saved by the server (${tooOld ? 'too long' : 'idle'})`)
       } catch (err) {
         this.#log(`meeting ${live.meta.id}: saving an abandoned session failed: ${err}`)
@@ -360,8 +361,11 @@ export class MeetingSessions {
         )
       }
       const transcriptPath = safeResumeTranscriptPath(input.resume.path, parsed.data)
-      const existingTranscript = await this.#read(space.name, transcriptPath)
-      const existingLines = parseTranscript(existingTranscript ?? '')
+      const existing = await readMeetingFile(this.#opts.git, space.name, transcriptPath)
+      const existingLines = parseTranscript(existing?.content ?? '')
+      const history = await this.#opts.git.log?.(space.name, { path: input.resume.path })
+      const capture = history?.findLast((c) => c.message.startsWith('meetings: capture '))
+      const original = capture?.author.email ?? this.#sessions.get(fm.id)?.meta.owner
       const timeOffsetMs =
         existingLines.length > 0 ? (maxTranscriptAt(existingLines) + 1) * 1000 : 0
       const templateId = fm.template ?? DEFAULT_TEMPLATE
@@ -390,6 +394,7 @@ export class MeetingSessions {
           path: input.resume.path,
           transcriptPath,
           noteId: fm.id,
+          originalRecorder: original?.toLowerCase() === principal.email.toLowerCase(),
           priorDurationMin: fm.duration_min ?? 0,
           timeOffsetMs,
         },
@@ -497,7 +502,9 @@ export class MeetingSessions {
     live.socket = socket
     previous?.close(WS_REPLACED, 'replaced by a newer connection')
     return {
-      resumeFrom: { ...live.bytes },
+      get resumeFrom() {
+        return { ...live.bytes }
+      },
       audio: (frame) => this.#audio(live, socket, frame),
       detach: () => this.#detach(live, socket),
     }
@@ -535,8 +542,6 @@ export class MeetingSessions {
     if (live.meta.resumeTarget) {
       throw new HotsauceError('bad_request', 'Rename this meeting from its note instead')
     }
-    // Stop already wrote the note under the old title.
-    if (live.stopping) throw new HotsauceError('conflict', 'This meeting is being saved')
     const next = oneLine(title)
     if (!next) throw new HotsauceError('bad_request', 'A meeting needs a title')
     if (next.length > MAX_TITLE_LENGTH) {
@@ -566,6 +571,7 @@ export class MeetingSessions {
       throw new HotsauceError('forbidden', 'Only the owner can change where this meeting saves')
     }
     const visible = await this.#opts.spaces.visibleSpaces(principal)
+    this.#assertOpen(live)
     const target = visible.find((s) => s.kind === kind)
     if (!target) {
       throw new HotsauceError('not_found', `No ${kind} space is available`)
@@ -601,7 +607,14 @@ export class MeetingSessions {
    */
   stop(
     id: string,
-    opts: { keepAudio?: boolean; notes?: string; title?: string } = {},
+    opts: {
+      keepAudio?: boolean
+      notes?: string
+      title?: string
+      space?: 'team' | 'personal' | undefined
+      allowMissingTranscript?: boolean
+    } = {},
+    principal?: Principal,
   ): Promise<SavedMeeting> {
     const live = this.#require(id)
     if (live.meta.saved) return Promise.resolve(live.meta.saved)
@@ -610,17 +623,34 @@ export class MeetingSessions {
         new HotsauceError('bad_request', 'Keeping audio isn’t set up on this server'),
       )
     }
+    if (opts.space && live.meta.resumeTarget) {
+      return Promise.reject(
+        new HotsauceError('bad_request', 'This resumed recording stays in its existing space'),
+      )
+    }
+    if (opts.space && (!principal || !isMemberEmail(principal, live.meta.owner))) {
+      return Promise.reject(new HotsauceError('forbidden', 'Only the owner can change the space'))
+    }
     if (!live.stopping) {
       // A stop that says is the member's latest choice; it's kept with the session, so a retry
       // after a failed save (Save it now, the idle sweep) still honours it.
       if (opts.keepAudio !== undefined) live.meta.keepAudio = opts.keepAudio
       // The title as last shown on the live page, in case its rename never got through.
       const title = oneLine(opts.title)
-      if (!live.meta.resumeTarget && title && title.length <= MAX_TITLE_LENGTH) {
+      if (
+        live.meta.state !== 'stopped' &&
+        !live.meta.resumeTarget &&
+        title &&
+        title.length <= MAX_TITLE_LENGTH
+      ) {
         live.meta.title = title
       }
       const keep = live.meta.keepAudio ?? this.#opts.keepAudio
-      live.stopping = this.#stop(live, keep, opts.notes).finally(() => {
+      // Claim Stop before looking up the destination. An earlier setSpace still awaiting
+      // its lookup will fail its second open check, even if it completes first.
+      const target = opts.space && principal ? { principal, kind: opts.space } : undefined
+      const stopping = this.#stop(live, keep, opts.notes, opts.allowMissingTranscript, target)
+      live.stopping = stopping.finally(() => {
         live.stopping = null
       })
     }
@@ -747,7 +777,7 @@ export class MeetingSessions {
   }
 
   #assertOpen(live: Live): void {
-    if (live.meta.state === 'stopped' || live.meta.state === 'saved') {
+    if (live.stopping || live.meta.state === 'stopped' || live.meta.state === 'saved') {
       throw new HotsauceError('conflict', 'This meeting has been stopped')
     }
   }
@@ -869,8 +899,25 @@ export class MeetingSessions {
     live.socket?.send({ type: 'state', state })
   }
 
-  async #stop(live: Live, keepAudio: boolean, notes: string | undefined): Promise<SavedMeeting> {
+  async #stop(
+    live: Live,
+    keepAudio: boolean,
+    notes: string | undefined,
+    allowMissingTranscript?: boolean,
+    destination?: { principal: Principal; kind: 'team' | 'personal' },
+  ): Promise<SavedMeeting> {
     const { meta } = live
+    if (destination) {
+      const visible = await this.#opts.spaces.visibleSpaces(destination.principal)
+      const target = visible.find((s) => s.kind === destination.kind)
+      if (!target) {
+        throw new HotsauceError('not_found', `No ${destination.kind} space is available`)
+      }
+      if (meta.state === 'stopped' && meta.space !== target.name) {
+        throw new HotsauceError('conflict', 'A previous save already chose the destination')
+      }
+      meta.space = target.name
+    }
     if (notes !== undefined) meta.rawNotes = notes
     if (meta.state !== 'stopped') await this.#setState(live, 'stopped')
     else await this.#store.writeMeta(meta)
@@ -880,6 +927,33 @@ export class MeetingSessions {
     await this.#closeAudio(live)
 
     const audioBytes = Math.max(live.bytes.me, live.bytes.them)
+    // A restart can temporarily remove the configured store. A previously accepted
+    // Keep audio choice must still queue the PCM until storage comes back.
+    const retain = keepAudio && (this.canKeepAudio || meta.keepAudio === true)
+    let transcriptMissing = false
+    if (meta.resumeTarget && audioBytes > 0 && !live.segments.some((s) => s.text.trim())) {
+      if (retain && this.#opts.cleanup) {
+        live.segments = await this.#opts.cleanup.recoverTake(
+          Object.fromEntries(
+            TRACKS.map((t) => [
+              t,
+              { file: this.#store.audioPath(meta.id, t), bytes: live.bytes[t] },
+            ]),
+          ),
+          meta.vocabulary ?? [],
+        )
+      }
+      transcriptMissing = !live.segments.some((s) => s.text.trim())
+      if (transcriptMissing && !retain && !allowMissingTranscript) {
+        const choice = this.canKeepAudio
+          ? 'Enable Keep audio to recover it, or save just the notes.'
+          : 'You can save just the notes.'
+        throw new HotsauceError(
+          'conflict',
+          `No transcript was received for this recording. ${choice}`,
+        )
+      }
+    }
     const input: CaptureInput = {
       id: meta.id,
       title: meta.title,
@@ -898,116 +972,21 @@ export class MeetingSessions {
     const { paths, resumed, unchanged } = await this.#saves.run(meta.space, async () => {
       const target = meta.resumeTarget
       if (target) {
-        const currentNote = await this.#read(meta.space, target.path)
-        if (currentNote !== null) {
-          let parsed: ReturnType<typeof parseFrontmatter> | null = null
-          try {
-            parsed = parseFrontmatter(currentNote)
-          } catch {
-            parsed = null
-          }
-          const isSameMeeting =
-            parsed !== null && parsed.data.type === 'meeting' && parsed.data.id === target.noteId
-          if (isSameMeeting && parsed) {
-            const currentTitle =
-              typeof parsed.data.title === 'string' && parsed.data.title.trim()
-                ? parsed.data.title.trim()
-                : meta.title
-            const currentDuration =
-              typeof parsed.data.duration_min === 'number'
-                ? parsed.data.duration_min
-                : target.priorDurationMin
-            const addedMin =
-              audioBytes > 0 ? Math.max(1, Math.round(audioBytes / PCM_BYTES_PER_MS / 60_000)) : 0
-            let transcriptPath = target.transcriptPath
-            try {
-              transcriptPath = safeResumeTranscriptPath(target.path, parsed.data)
-            } catch {
-              transcriptPath = target.transcriptPath
-            }
-            const patch: Record<string, unknown> = {}
-            if (addedMin > 0 || parsed.data.duration_min === undefined) {
-              patch.duration_min = currentDuration + addedMin
-            }
-            if (!transcriptPathFor(target.path, parsed.data)) {
-              patch.transcript = transcriptPath.slice(transcriptPath.lastIndexOf('/') + 1)
-            }
-            let nextNote = currentNote
-            let frontmatterOk = true
-            if (Object.keys(patch).length > 0) {
-              try {
-                nextNote = patchFrontmatter(currentNote, patch)
-              } catch {
-                frontmatterOk = false
-              }
-            }
-            if (frontmatterOk) {
-              const currentTranscript = await this.#read(meta.space, transcriptPath)
-              const currentLines = parseTranscript(currentTranscript ?? '')
-              const offsetMs = Math.max(
-                target.timeOffsetMs,
-                currentLines.length > 0 ? (maxTranscriptAt(currentLines) + 1) * 1000 : 0,
-              )
-              const nextTranscript = appendTranscriptLines(
-                currentTranscript,
-                currentTitle,
-                live.segments,
-                offsetMs,
-              )
-              const changes: Array<{ path: string; content: string }> = []
-              if (nextNote !== currentNote) changes.push({ path: target.path, content: nextNote })
-              if (nextTranscript !== currentTranscript) {
-                changes.push({ path: transcriptPath, content: nextTranscript })
-              }
-              const extraNotes = meta.rawNotes.trim()
-              if (extraNotes) {
-                const rawPath = rawNotesPath(target.noteId)
-                const currentRaw = await this.#read(meta.space, rawPath)
-                const nextRaw = [currentRaw?.trim(), extraNotes].filter(Boolean).join('\n\n')
-                changes.push({ path: rawPath, content: nextRaw })
-              }
-              if (changes.length > 0) {
-                const result = await this.#opts.git.commit(meta.space, {
-                  changes,
-                  author: { name: meta.ownerName, email: meta.owner },
-                  message: formatCommitMessage({
-                    app: 'meetings',
-                    verb: 'continue',
-                    title: currentTitle,
-                  }),
-                })
-                if (result.status === 'conflict') {
-                  throw new HotsauceError(
-                    'internal',
-                    'Unexpected conflict while continuing a meeting',
-                  )
-                }
-              }
-              return {
-                paths: {
-                  note: target.path,
-                  transcript: transcriptPath,
-                  raw: rawNotesPath(target.noteId),
-                },
-                resumed: true,
-                unchanged: changes.length === 0,
-              }
-            }
-          }
-        }
+        const continued = await retryMeetingWrite(() =>
+          this.#continue(live, target, audioBytes, retain),
+        )
+        if (continued) return { ...continued, resumed: true }
       }
-      const free = await this.#freePaths(meta.space, input)
-      const result = await this.#opts.git.commit(meta.space, {
-        changes: captureFiles(input, free),
-        author: { name: meta.ownerName, email: meta.owner },
-        message: formatCommitMessage({ app: 'meetings', verb: 'capture', title: meta.title }),
-      })
-      if (result.status === 'conflict') {
-        throw new HotsauceError('internal', 'Unexpected conflict while saving a meeting')
-      }
-      return { paths: free, resumed: false, unchanged: false }
+      const { paths } = await saveCapture(
+        this.#opts.git,
+        meta.space,
+        input,
+        { name: meta.ownerName, email: meta.owner },
+        undefined,
+        target?.path,
+      )
+      return { paths, resumed: false, unchanged: false }
     })
-    const store = !resumed && keepAudio ? (this.#opts.audioStore ?? null) : null
     // Recorded before anything is deleted, so a crash from here on can't lose the transcript, or
     // the audio still to upload.
     meta.saved = {
@@ -1015,14 +994,23 @@ export class MeetingSessions {
       path: paths.note,
       transcriptPath: paths.transcript,
       ...(unchanged ? { unchanged: true } : {}),
+      ...(transcriptMissing ? { transcriptMissing: true } : {}),
     }
-    if (store) meta.audioPending = true
-    await this.#setState(live, 'saved')
-    if (store) this.#pendingAudio.set(meta.id, { meta, retryAt: 0 })
+    if (retain) meta.audioPending = true
+    try {
+      await this.#setState(live, 'saved')
+    } catch (err) {
+      // A failed session receipt must remain retryable, including its pending upload.
+      delete meta.saved
+      delete meta.audioPending
+      meta.state = 'stopped'
+      throw err
+    }
+    if (retain) this.#pendingAudio.set(meta.id, { meta, retryAt: 0 })
     // Started in the same tick the upload becomes pending, before any other await: no sweep can
     // upload (and delete) the PCM it reads, and no Enhance finds the note without its cleanup.
     // Resumed meetings keep the combined transcript intact instead of overwriting it with cleanup.
-    const cleaning = resumed ? false : this.#startCleanup(live, paths.transcript, store !== null)
+    const cleaning = resumed ? false : this.#startCleanup(live, paths.transcript, retain)
     // The transcript and notes are committed; memory keeps only where they went.
     live.segments = []
     meta.rawNotes = ''
@@ -1033,10 +1021,10 @@ export class MeetingSessions {
       this.#log(`meeting ${meta.id}: indexing after save failed: ${err}`)
     }
     // Kept audio stays on disk until it's uploaded, then goes.
-    await this.#store.cleanUp(meta.id, { keepAudio: store !== null })
+    await this.#store.cleanUp(meta.id, { keepAudio: retain })
     live.socket?.close(1000, 'saved')
     live.socket = null
-    if (store && !cleaning) {
+    if (retain && !cleaning) {
       // In the background: a long meeting's audio takes a while to upload, and the member is
       // waiting on the note, which is already saved.
       this.#uploadKeptAudio(meta.id)
@@ -1055,11 +1043,14 @@ export class MeetingSessions {
       const result = await run()
       // Deleted: its audio and text go to no transcription service or model from here on.
       this.#opts.cleanup?.abort(id)
-      const pending = this.#pendingAudio.get(id)
-      if (this.#uploading.has(id)) this.#discarded.add(id)
-      else if (pending) {
-        this.#pendingAudio.delete(id)
-        await this.#audioKept(pending.meta).catch((err: unknown) => {
+      for (const [take, { meta }] of this.#pendingAudio) {
+        if (meta.space !== space || audioMeetingId(meta) !== id) continue
+        if (this.#uploading.has(take)) {
+          this.#discarded.add(take)
+          continue
+        }
+        this.#pendingAudio.delete(take)
+        await this.#dropAudio(meta).catch((err: unknown) => {
           this.#log(`meeting ${id}: dropping the deleted meeting's audio failed: ${err}`)
         })
       }
@@ -1077,7 +1068,7 @@ export class MeetingSessions {
     if (!store) {
       // AUDIO_STORE was turned off since: keep the PCM, and don't ask again until a restart.
       this.#log(`meeting ${id}: audio waits to be kept, but no audio store is configured`)
-      this.#pendingAudio.delete(id)
+      pending.retryAt = Number.POSITIVE_INFINITY
       return
     }
     this.#uploading.add(id)
@@ -1114,20 +1105,33 @@ export class MeetingSessions {
         await this.#audioKept(meta)
         return true
       }
+      const meetingId = audioMeetingId(meta)
       const pointer = keptAudioPointer({
         id: meta.id,
+        ...(meetingId !== meta.id ? { meetingId } : {}),
         note: meta.saved?.path ?? '',
         store: store.kind,
         tracks,
       })
       const discarded = await this.#saves.run(meta.space, async () => {
         // Deleted while uploading (see `deleting`): no pointer, and the audio goes.
-        if (this.#discarded.delete(meta.id)) {
-          for (const t of Object.values(tracks)) if (t) await store.delete(t.key)
-          return true
+        if (this.#discarded.has(meta.id)) return true
+        const path = keptAudioPath(meta.id)
+        const current = await readMeetingFile(this.#opts.git, meta.space, path)
+        // Raw notes follow the id through a rename and are removed with the meeting.
+        // Older imported notes may have no raw file, so guard the note itself then.
+        const raw = rawNotesPath(meetingId)
+        const anchor = await readMeetingFile(this.#opts.git, meta.space, raw)
+        let guard = { path: raw, blobOid: anchor?.blobOid ?? '' }
+        if (!anchor) {
+          if (!meta.saved) return true
+          const note = await readMeetingFile(this.#opts.git, meta.space, meta.saved.path)
+          if (!note || parseFrontmatter(note.content).data.id !== meetingId) return true
+          guard = { path: meta.saved.path, blobOid: note.blobOid }
         }
         const result = await this.#opts.git.commit(meta.space, {
-          changes: [{ path: keptAudioPath(meta.id), content: pointer }],
+          changes: [{ path, content: pointer }],
+          guards: [guard, { path, blobOid: current?.blobOid ?? null }],
           author: { name: meta.ownerName, email: meta.owner },
           message: formatCommitMessage({ app: 'meetings', verb: 'keep audio', title: meta.title }),
         })
@@ -1136,8 +1140,11 @@ export class MeetingSessions {
         }
         return false
       })
+      if (discarded) {
+        await this.#dropAudio(meta)
+        return true
+      }
       await this.#audioKept(meta)
-      if (discarded) return true
       try {
         await this.#opts.afterCommit(meta.space)
       } catch (err) {
@@ -1145,9 +1152,32 @@ export class MeetingSessions {
       }
       return true
     } catch (err) {
+      if (this.#discarded.has(meta.id)) {
+        try {
+          await this.#dropAudio(meta)
+          return true
+        } catch (dropError) {
+          this.#log(`meeting ${meta.id}: dropping deleted audio failed: ${dropError}`)
+        }
+      }
       this.#log(`meeting ${meta.id}: keeping audio failed, the PCM stays on the volume: ${err}`)
       return false
     }
+  }
+
+  /** Drop both tracks even when a second PUT failed after the first succeeded. */
+  async #dropAudio(meta: SessionMeta): Promise<void> {
+    const store = this.#opts.audioStore
+    if (store) {
+      for (const track of TRACKS) {
+        const key = keptAudioKey(meta.space, meta.id, track)
+        await store.delete(key).catch((err: unknown) => {
+          this.#log(`meeting ${meta.id}: deleting ${track} audio failed: ${err}`)
+        })
+      }
+    }
+    await this.#audioKept(meta)
+    this.#discarded.delete(meta.id)
   }
 
   /**
@@ -1161,30 +1191,98 @@ export class MeetingSessions {
   }
 
   /**
-   * The first `-n` suffix whose note and transcript are both free at HEAD, or already this
-   * meeting's (a retried stop whose commit landed but whose push failed rewrites the same files).
+   * Append once, against the versions we actually read. The take id lands in the same
+   * commit as the transcript and raw notes so a failed push (even followed by a restart)
+   * can be retried without adding another copy or incrementing duration twice.
    */
-  async #freePaths(space: string, input: CaptureInput): Promise<CapturePaths> {
-    for (let n = 1; n < 1000; n++) {
-      const paths = capturePaths(input, n)
-      const note = await this.#read(space, paths.note)
-      if (note !== null) {
-        if (parseFrontmatter(note).data.id === input.id) return paths
-        continue
-      }
-      if ((await this.#read(space, paths.transcript)) === null) return paths
-    }
-    throw new HotsauceError('conflict', `Too many meetings called "${input.title}" that day`)
-  }
-
-  async #read(space: string, path: string): Promise<string | null> {
+  async #continue(
+    { meta, segments }: Live,
+    target: NonNullable<SessionMeta['resumeTarget']>,
+    audioBytes: number,
+    keep: boolean,
+  ): Promise<{ paths: CapturePaths; unchanged: boolean } | null> {
+    const { git } = this.#opts
+    const { space } = meta
+    const note = await readMeetingFile(git, space, target.path)
+    if (!note) return null
+    let data: Record<string, unknown>
+    let transcript: string
     try {
-      return (await this.#opts.git.readFile(space, path)).content
-    } catch (err) {
-      if (err instanceof HotsauceError && err.code === 'not_found') return null
-      throw err
+      data = parseFrontmatter(note.content).data
+      if (data.type !== 'meeting' || data.id !== target.noteId) return null
+      transcript = safeResumeTranscriptPath(target.path, data)
+    } catch {
+      return null
     }
+    const paths = { note: target.path, transcript, raw: rawNotesPath(target.noteId) }
+    const title = typeof data.title === 'string' ? data.title.trim() || meta.title : meta.title
+    const takes = takeIds(data.continued_takes)
+    const alreadySaved = takes.includes(meta.id)
+    const extraNotes = meta.rawNotes.trim()
+    if (!alreadySaved && !audioBytes && !segments.length && !extraNotes) {
+      return { paths, unchanged: true }
+    }
+
+    const changes: Array<{ path: string; content: string }> = []
+    const guards: Array<{ path: string; blobOid: string | null }> = [
+      { path: paths.note, blobOid: note.blobOid },
+    ]
+    const patch: Record<string, unknown> = {}
+    if (!alreadySaved) {
+      patch.continued_takes = [...takes, meta.id]
+      if (audioBytes > 0) {
+        const duration =
+          typeof data.duration_min === 'number' ? data.duration_min : target.priorDurationMin
+        const added = Math.max(1, Math.round(audioBytes / PCM_BYTES_PER_MS / 60_000))
+        patch.duration_min = duration + added
+      }
+      if (!transcriptPathFor(target.path, data)) {
+        patch.transcript = transcript.slice(transcript.lastIndexOf('/') + 1)
+      }
+      const current = await readMeetingFile(git, space, transcript)
+      const previous = parseTranscript(current?.content ?? '')
+      const offsetMs = Math.max(
+        target.timeOffsetMs,
+        previous.length > 0 ? (maxTranscriptAt(previous) + 1) * 1000 : 0,
+      )
+      const appended = appendTranscriptLines(current?.content ?? null, title, segments, offsetMs, {
+        previous,
+        recorder: target.originalRecorder ? null : meta.ownerName || meta.owner,
+      })
+      if (appended !== current?.content) {
+        changes.push({ path: transcript, content: appended })
+        guards.push({ path: transcript, blobOid: current?.blobOid ?? null })
+      }
+      if (extraNotes) {
+        const raw = await readMeetingFile(git, space, paths.raw)
+        const content = [raw?.content.trimEnd(), extraNotes].filter(Boolean).join('\n\n')
+        changes.push({ path: paths.raw, content })
+        guards.push({ path: paths.raw, blobOid: raw?.blobOid ?? null })
+      }
+    }
+    const kept = takeIds(data.kept_takes)
+    if (audioBytes > 0 && keep !== kept.includes(meta.id)) {
+      patch.kept_takes = keep ? [...kept, meta.id] : kept.filter((id) => id !== meta.id)
+    }
+    // Rewriting identical bytes is an empty diff but still retries a pending push.
+    const content = Object.keys(patch).length ? patchFrontmatter(note.content, patch) : note.content
+    changes.unshift({ path: paths.note, content })
+    const result = await git.commit(space, {
+      changes,
+      guards,
+      author: { name: meta.ownerName, email: meta.owner },
+      message: formatCommitMessage({ app: 'meetings', verb: 'continue', title }),
+    })
+    if (result.status === 'conflict') {
+      throw new HotsauceError('conflict', 'The meeting changed while continuing it')
+    }
+    return { paths, unchanged: false }
   }
+}
+
+function audioMeetingId(meta: SessionMeta): string {
+  const target = meta.resumeTarget
+  return target && meta.saved?.path === target.path ? target.noteId : meta.id
 }
 
 function toSession(live: Live): MeetingSession {

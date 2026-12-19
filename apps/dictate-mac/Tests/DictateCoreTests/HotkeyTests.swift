@@ -1,7 +1,58 @@
+import Foundation
 import Testing
 @testable import DictateCore
 
 @Suite struct HotkeyStateMachineTests {
+    #if canImport(Darwin)
+    @Test func shortcutIsExclusiveUntilReleased() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var first = ShortcutLease(name: "rightOption", directory: directory)
+        try #require(first != nil)
+        withExtendedLifetime(first) {
+            #expect(ShortcutLease(name: "rightOption", directory: directory) == nil)
+            #expect(ShortcutLease(name: "rightControl", directory: directory) != nil)
+        }
+        first = nil
+        #expect(ShortcutLease(name: "rightOption", directory: directory) != nil)
+    }
+    #endif
+
+    @Test func doubleTapRequiresTheSameShortcut() {
+        let primary = HotkeyStateMachine.Source.primary(.rightOption)
+        let alternate = HotkeyStateMachine.Source.writeOut(.rightControl)
+        for (first, second) in [(primary, alternate), (alternate, primary), (primary, .mouse(3)), (primary, .primary(.fn))] {
+            var machine = HotkeyStateMachine()
+            #expect(machine.keyDown(at: 0, source: first) == .start)
+            #expect(machine.keyUp(at: 0.08) == .cancel)
+            #expect(machine.keyDown(at: 0.27, source: second) == .start)
+            #expect(machine.keyUp(at: 1) == .finish)
+            #expect(!machine.isRecording)
+        }
+    }
+
+    @Test func aRestartMustHearAudioBeforeSendIsArmed() {
+        var m = HotkeyStateMachine()
+        m.startHandsFree()
+        #expect(m.canSend(announced: true, resuming: false))
+        #expect(m.togglePause() == .pause)
+        #expect(!m.canSend(announced: true, resuming: false))
+        #expect(m.togglePause() == .resume)
+        #expect(!m.canSend(announced: false, resuming: false))
+        #expect(!m.canSend(announced: true, resuming: true))
+        m.restorePaused()
+        #expect(!m.canSend(announced: true, resuming: false))
+        #expect(m.togglePause() == .resume)
+        #expect(m.canSend(announced: true, resuming: false))
+    }
+
+    @Test func shiftShortcutAndPausesNeverSend() {
+        #expect(!shiftSends(shiftHeld: true, hotkey: .rightOption, endingKey: .rightShift))
+        #expect(!shiftSends(shiftHeld: true, hotkey: .rightShift, endingKey: .rightOption))
+        #expect(!shiftSends(shiftHeld: true, hotkey: .rightOption, paused: true))
+        #expect(shiftSends(shiftHeld: true, hotkey: .rightOption))
+    }
+
     @Test func holdToTalk() {
         var m = HotkeyStateMachine()
         #expect(m.keyDown(at: 0) == .start)

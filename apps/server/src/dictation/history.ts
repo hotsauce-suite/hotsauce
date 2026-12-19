@@ -5,6 +5,7 @@ import type { Principal } from '../auth/index.js'
 import { randomId } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Author, GitStore } from '../git/index.js'
+import { KeyedMutex } from '../git/mutex.js'
 import type { SpaceService } from '../spaces/index.js'
 
 export const HISTORY_PATH = '.hearth/dictation/history.json'
@@ -59,17 +60,62 @@ export function parseHistory(raw: string): QuickDictationItem[] {
   }
 }
 
+const historyWrites = new KeyedMutex()
+
+async function snapshot(deps: DictationPersonalDeps, space: string) {
+  try {
+    const file = await deps.git.readFile(space, HISTORY_PATH)
+    const items = parseHistory(file.content)
+    // A damaged history must not silently become an empty history on the next write.
+    const rows: unknown = JSON.parse(file.content)
+    if (!Array.isArray(rows) || rows.length !== items.length) {
+      throw new HotsauceError('internal', 'Could not read dictation history')
+    }
+    return { items, blobOid: file.blobOid }
+  } catch (err) {
+    if (err instanceof HotsauceError && err.code === 'not_found') {
+      return { items: [], blobOid: null }
+    }
+    throw err
+  }
+}
+
 export async function listQuickHistory(
   deps: DictationPersonalDeps,
   principal: Principal,
 ): Promise<QuickDictationItem[]> {
+  return (await snapshot(deps, await personalSpaceOf(deps, principal))).items
+}
+
+async function updateHistory(
+  deps: DictationPersonalDeps,
+  principal: Principal,
+  author: Author,
+  message: string,
+  change: (items: QuickDictationItem[]) => QuickDictationItem[],
+) {
   const space = await personalSpaceOf(deps, principal)
-  try {
-    const file = await deps.git.readFile(space, HISTORY_PATH)
-    return parseHistory(file.content)
-  } catch {
-    return []
-  }
+  await historyWrites.run(space, async () => {
+    // Another instance or a Git push can still change the file between read and commit.
+    for (let attempt = 0; ; attempt++) {
+      const { items, blobOid } = await snapshot(deps, space)
+      const next = change(items)
+      if (next === items) return
+      try {
+        await deps.git.commit(space, {
+          author,
+          message,
+          guards: [{ path: HISTORY_PATH, blobOid }],
+          changes: [{ path: HISTORY_PATH, content: `${JSON.stringify(next, null, 2)}\n` }],
+        })
+      } catch (err) {
+        if (err instanceof HotsauceError && err.code === 'conflict' && attempt < 3) continue
+        throw err
+      }
+      await deps.afterCommit?.(space)
+      return
+    }
+  })
 }
 
 export async function addQuickHistory(
@@ -86,21 +132,15 @@ export async function addQuickHistory(
       `Dictation text is limited to ${MAX_HISTORY_TEXT} characters`,
     )
   }
-  const space = await personalSpaceOf(deps, principal)
-  const existing = await listQuickHistory(deps, principal)
   const item: QuickDictationItem = {
     id: randomId(),
     text,
     mode: input.mode,
     createdAt: (deps.now?.() ?? new Date()).toISOString(),
   }
-  const next = [item, ...existing].slice(0, MAX_HISTORY_ITEMS)
-  await deps.git.commit(space, {
-    author,
-    message: 'dictate: save quick dictation',
-    changes: [{ path: HISTORY_PATH, content: `${JSON.stringify(next, null, 2)}\n` }],
-  })
-  if (deps.afterCommit) await deps.afterCommit(space)
+  await updateHistory(deps, principal, author, 'dictate: save quick dictation', (items) =>
+    [item, ...items].slice(0, MAX_HISTORY_ITEMS),
+  )
   return item
 }
 
@@ -110,16 +150,10 @@ export async function deleteQuickHistoryItem(
   author: Author,
   id: string,
 ): Promise<void> {
-  const space = await personalSpaceOf(deps, principal)
-  const existing = await listQuickHistory(deps, principal)
-  const next = existing.filter((item) => item.id !== id)
-  if (next.length === existing.length) return
-  await deps.git.commit(space, {
-    author,
-    message: 'dictate: delete quick dictation',
-    changes: [{ path: HISTORY_PATH, content: `${JSON.stringify(next, null, 2)}\n` }],
+  await updateHistory(deps, principal, author, 'dictate: delete quick dictation', (items) => {
+    const next = items.filter((item) => item.id !== id)
+    return next.length === items.length ? items : next
   })
-  if (deps.afterCommit) await deps.afterCommit(space)
 }
 
 export async function clearQuickHistory(
@@ -127,13 +161,7 @@ export async function clearQuickHistory(
   principal: Principal,
   author: Author,
 ): Promise<void> {
-  const space = await personalSpaceOf(deps, principal)
-  await deps.git.commit(space, {
-    author,
-    message: 'dictate: clear quick dictation history',
-    changes: [{ path: HISTORY_PATH, content: '[]\n' }],
-  })
-  if (deps.afterCommit) await deps.afterCommit(space)
+  await updateHistory(deps, principal, author, 'dictate: clear quick dictation history', () => [])
 }
 
 export async function readWritingStyle(

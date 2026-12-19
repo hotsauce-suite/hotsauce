@@ -14,18 +14,15 @@ import { HotsauceError } from '../errors.js'
 import { formatCommitMessage, type GitStore } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import type { SpaceService } from '../spaces/index.js'
-import { type AudioStore, pcmSeconds, WAV_HEADER_BYTES, wavStream } from './audio/index.js'
+import type { AudioStore } from './audio/index.js'
 import type { MeetingRetranscriber } from './cleanup/retranscriber.js'
+import { attendeeLabel, type CaptureInput, keptAudioPath, keptAudioPointer } from './files.js'
 import {
-  attendeeLabel,
-  type CaptureInput,
-  type CapturePaths,
-  captureFiles,
-  capturePaths,
-  keptAudioKey,
-  keptAudioPath,
-  keptAudioPointer,
-} from './files.js'
+  putUploadedAudio,
+  readMeetingFile,
+  removeUnusedAudio,
+  saveUploadedCapture,
+} from './save-capture.js'
 import type { SavedMeeting } from './session-store.js'
 import { MAX_TITLE_LENGTH, meetingVocabulary } from './sessions.js'
 import { DEFAULT_TEMPLATE, type MeetingTemplates } from './templates.js'
@@ -39,6 +36,8 @@ export const SUPPORTED_MEDIA_EXTENSIONS = [
   '.mp3',
   '.wav',
   '.ogg',
+  '.flac',
+  '.aac',
   '.webm',
   '.mp4',
   '.mov',
@@ -49,6 +48,7 @@ export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 export const MAX_RECORDING_SECONDS = 4 * 60 * 60
 export const MAX_PCM_BYTES = MAX_RECORDING_SECONDS * 32_000
 export const MAX_OPEN_UPLOADS = 4
+const SWEEP_INTERVAL_MS = 60_000
 const ABANDONED_UPLOAD_MS = 2 * 60 * 60_000
 const FFMPEG_EXTRACT_TIMEOUT_MS = 10 * 60_000
 const UPLOAD_ID = /^[0-9A-Z]{26}$/
@@ -64,9 +64,12 @@ const UploadMeta = z.object({
   size: z.number().int().positive(),
   receivedBytes: z.number().int().min(0),
   nextIndex: z.number().int().min(0),
+  template: z.string().optional(),
   keepAudio: z.boolean(),
   tz: z.string(),
   createdAt: z.string(),
+  /** A saved note whose requested audio still needs uploading. */
+  saved: z.object({ path: z.string(), transcriptPath: z.string() }).optional(),
 })
 type UploadMeta = z.infer<typeof UploadMeta>
 
@@ -106,11 +109,13 @@ export class MeetingUploads {
   readonly #opts: MeetingUploadsOptions
   readonly #now: () => Date
   readonly #log: (message: string) => void
-  readonly #saves = new KeyedMutex()
+  #sweeper: ReturnType<typeof setInterval> | null = null
   readonly #ownerLocks = new KeyedMutex()
   readonly #uploadLocks = new KeyedMutex()
   readonly #completing = new Map<string, { owner: string; job: Promise<SavedMeeting> }>()
   readonly #activeTemps = new Set<string>()
+  // Successful completion can race a dropped HTTP response. Keep only the result, never audio.
+  readonly #completed = new Map<string, { owner: string; saved: SavedMeeting; expires: number }>()
 
   constructor(opts: MeetingUploadsOptions) {
     this.#opts = opts
@@ -125,7 +130,21 @@ export class MeetingUploads {
 
   /** Cleans up abandoned uploads and orphaned temp dirs left behind by a previous process. */
   async recover(): Promise<number> {
-    return this.#sweepAbandoned(true)
+    const removed = await this.#sweepAbandoned(true)
+    if (!this.#sweeper) {
+      this.#sweeper = setInterval(() => {
+        void this.#sweepAbandoned().catch((err: unknown) => {
+          this.#log(`meeting uploads: cleaning abandoned uploads failed: ${err}`)
+        })
+      }, SWEEP_INTERVAL_MS)
+      this.#sweeper.unref()
+    }
+    return removed
+  }
+
+  close(): void {
+    if (this.#sweeper) clearInterval(this.#sweeper)
+    this.#sweeper = null
   }
 
   async start(
@@ -135,6 +154,7 @@ export class MeetingUploads {
       size: number
       space?: string | undefined
       title?: string | undefined
+      template?: string | undefined
       keepAudio?: boolean | undefined
       tz?: string | undefined
     },
@@ -163,6 +183,10 @@ export class MeetingUploads {
       throw new HotsauceError('bad_request', 'Keeping audio isn’t set up on this server')
     }
     const space = await this.#resolveSpace(principal, input.space)
+    const template = await this.#opts.templates.getTemplate(
+      principal,
+      input.template ?? DEFAULT_TEMPLATE,
+    )
     await this.#sweepAbandoned()
     const owner = principal.email.toLowerCase()
     return this.#ownerLocks.run(owner, async () => {
@@ -182,6 +206,7 @@ export class MeetingUploads {
         space,
         filename: path.basename(input.filename).slice(0, 260),
         ext,
+        template: template.id,
         title: cleanTitle(input.title) || titleFromFilename(input.filename),
         size: input.size,
         receivedBytes: 0,
@@ -190,6 +215,7 @@ export class MeetingUploads {
         tz,
         createdAt: this.#now().toISOString(),
       }
+      this.#activeTemps.add(id)
       try {
         await mkdir(dir, { recursive: true })
         await this.#writeMeta(meta)
@@ -197,6 +223,8 @@ export class MeetingUploads {
       } catch (err) {
         await rm(dir, { recursive: true, force: true }).catch(() => {})
         throw err
+      } finally {
+        this.#activeTemps.delete(id)
       }
       return { id, chunkSize: UPLOAD_CHUNK_BYTES }
     })
@@ -252,6 +280,20 @@ export class MeetingUploads {
         }
         return { job: existing.job }
       }
+      const receipt = this.#completed.get(id)
+      if (receipt && receipt.expires > this.#now().getTime()) {
+        if (!isMemberEmail(principal, receipt.owner)) {
+          throw new HotsauceError('forbidden', 'This upload belongs to someone else')
+        }
+        const { space, path } = receipt.saved
+        await this.#resolveSpace(principal, space)
+        const note = await readMeetingFile(this.#opts.git, space, path)
+        if (!note || parseFrontmatter(note.content).data.id !== id) {
+          this.#completed.delete(id)
+          throw new HotsauceError('not_found', 'The saved meeting moved or was deleted')
+        }
+        return { job: Promise.resolve(receipt.saved) }
+      }
       const meta = await this.#ownedMeta(principal, id)
       await this.#resolveSpace(principal, meta.space)
       if (meta.receivedBytes !== meta.size) {
@@ -285,6 +327,18 @@ export class MeetingUploads {
         throw new HotsauceError('forbidden', 'This upload belongs to someone else')
       }
       await rm(this.#dir(id), { recursive: true, force: true })
+    })
+  }
+
+  /** Deleting a saved note also revokes a failed upload's retry and removes its PCM. */
+  async dropPendingAudio(space: string, id: string): Promise<void> {
+    await this.#uploadLocks.run(id, async () => {
+      await this.#completing.get(id)?.job.catch(() => {})
+      if (this.#completed.get(id)?.saved.space === space) this.#completed.delete(id)
+      const meta = await this.#readMeta(id)
+      if (meta?.saved && meta.space === space) {
+        await rm(this.#dir(id), { recursive: true, force: true })
+      }
     })
   }
 
@@ -378,25 +432,99 @@ export class MeetingUploads {
 
   async #finishUpload(principal: Principal, meta: UploadMeta): Promise<SavedMeeting> {
     const dir = this.#dir(meta.id)
+    const pcmPath = path.join(dir, 'audio.pcm')
+    const sourcePath = this.#sourcePath(meta.id, meta.ext)
+    let pending = Boolean(meta.saved)
     try {
-      return await this.#transcribeSource(principal, {
-        space: meta.space,
-        title: meta.title,
-        sourcePath: this.#sourcePath(meta.id, meta.ext),
-        pcmPath: path.join(dir, 'audio.pcm'),
-        keepAudio: meta.keepAudio,
-        tz: meta.tz,
-      })
+      const result = meta.saved
+        ? await this.#retryAudio(meta, meta.saved, pcmPath)
+        : await this.#transcribeSource(principal, {
+            id: meta.id,
+            space: meta.space,
+            title: meta.title,
+            template: meta.template,
+            sourcePath,
+            pcmPath,
+            keepAudio: meta.keepAudio,
+            tz: meta.tz,
+          })
+      if (result.audioFailed) {
+        meta.saved = { path: result.path, transcriptPath: result.transcriptPath }
+        await this.#writeMeta(meta)
+      } else {
+        this.#completed.set(meta.id, {
+          owner: meta.owner,
+          saved: result,
+          expires: this.#now().getTime() + ABANDONED_UPLOAD_MS,
+        })
+      }
+      pending = Boolean(result.audioFailed)
+      return result
+    } catch (err) {
+      if (err instanceof HotsauceError && err.code === 'not_found') pending = false
+      throw err
     } finally {
-      await rm(dir, { recursive: true, force: true })
+      if (pending) await rm(sourcePath, { force: true })
+      else await rm(dir, { recursive: true, force: true })
     }
+  }
+
+  /** A second complete() retries just the audio, never transcription or note creation. */
+  async #retryAudio(
+    meta: UploadMeta,
+    saved: { path: string; transcriptPath: string },
+    pcmPath: string,
+  ): Promise<SavedMeeting> {
+    const { space, id } = meta
+    const { git, audioStore } = this.#opts
+    const note = await readMeetingFile(git, space, saved.path)
+    if (!note || parseFrontmatter(note.content).data.id !== id) {
+      throw new HotsauceError('not_found', 'The saved meeting moved or was deleted')
+    }
+    const result = { space, ...saved }
+    if (!audioStore) return { ...result, audioFailed: true }
+    const path = keptAudioPath(id)
+    try {
+      const pointer = await readMeetingFile(git, space, path)
+      const content =
+        pointer?.content ??
+        keptAudioPointer({
+          id,
+          note: saved.path,
+          ...(await putUploadedAudio(space, id, {
+            store: audioStore,
+            pcmPath,
+            pcmBytes: (await stat(pcmPath)).size,
+          })),
+        })
+      const commit = await git.commit(space, {
+        changes: [{ path, content }],
+        guards: [
+          { path: saved.path, blobOid: note.blobOid },
+          { path, blobOid: pointer?.blobOid ?? null },
+        ],
+        author: { name: meta.ownerName, email: meta.owner },
+        message: formatCommitMessage({ app: 'meetings', verb: 'keep audio', title: meta.title }),
+      })
+      if (commit.status === 'conflict') throw new HotsauceError('conflict', 'Meeting changed')
+    } catch (err) {
+      await removeUnusedAudio(git, space, id, audioStore, this.#log)
+      this.#log(`meeting upload ${id}: retrying audio failed: ${err}`)
+      return { ...result, audioFailed: true }
+    }
+    await this.#opts.afterCommit(space).catch((err: unknown) => {
+      this.#log(`meeting upload ${id}: indexing after saving audio failed: ${err}`)
+    })
+    return result
   }
 
   async #transcribeSource(
     principal: Principal,
     args: {
+      id?: string
       space: string
       title: string
+      template?: string | undefined
       sourcePath: string
       pcmPath: string
       keepAudio: boolean
@@ -423,9 +551,12 @@ export class MeetingUploads {
       bytes: pcmBytes,
       vocabulary,
     })
-    const template = await this.#opts.templates.getTemplate(principal, DEFAULT_TEMPLATE)
+    const template = await this.#opts.templates.getTemplate(
+      principal,
+      args.template ?? DEFAULT_TEMPLATE,
+    )
     const now = this.#now()
-    const noteId = newId()
+    const noteId = args.id ?? newId()
     const input: CaptureInput = {
       id: noteId,
       title: args.title,
@@ -441,60 +572,28 @@ export class MeetingUploads {
       segments,
     }
 
-    const paths = await this.#saves.run(args.space, async () => {
-      const free = await this.#freePaths(args.space, input)
-      const result = await this.#opts.git.commit(args.space, {
-        changes: captureFiles(input, free),
-        author: { name: principal.name, email: principal.email },
-        message: formatCommitMessage({ app: 'meetings', verb: 'capture', title: args.title }),
-      })
-      if (result.status === 'conflict') {
-        throw new HotsauceError('internal', 'Unexpected conflict while saving the meeting note')
-      }
-      return free
-    })
-
-    if (args.keepAudio && this.#opts.audioStore) {
-      try {
-        const key = keptAudioKey(args.space, noteId, 'them')
-        const totalBytes = pcmBytes + WAV_HEADER_BYTES
-        await this.#opts.audioStore.put(
-          key,
-          wavStream(args.pcmPath, pcmBytes),
-          totalBytes,
-          'audio/wav',
-        )
-        const pointer = keptAudioPointer({
-          id: noteId,
-          note: paths.note,
-          store: this.#opts.audioStore.kind,
-          tracks: { them: { key, bytes: totalBytes, seconds: pcmSeconds(pcmBytes) } },
-        })
-        await this.#saves.run(args.space, async () => {
-          const result = await this.#opts.git.commit(args.space, {
-            changes: [{ path: keptAudioPath(noteId), content: pointer }],
-            author: { name: principal.name, email: principal.email },
-            message: formatCommitMessage({
-              app: 'meetings',
-              verb: 'keep audio',
-              title: args.title,
-            }),
-          })
-          if (result.status === 'conflict') {
-            throw new HotsauceError('internal', 'Unexpected conflict while keeping audio')
-          }
-        })
-      } catch (err) {
-        this.#log(`meeting upload ${noteId}: keeping audio failed: ${err}`)
-      }
-    }
+    const { paths, audioFailed } = await saveUploadedCapture(
+      this.#opts.git,
+      args.space,
+      input,
+      { name: principal.name, email: principal.email },
+      args.keepAudio && this.#opts.audioStore
+        ? { store: this.#opts.audioStore, pcmPath: args.pcmPath, pcmBytes }
+        : null,
+      this.#log,
+    )
 
     try {
       await this.#opts.afterCommit(args.space)
     } catch (err) {
       this.#log(`meeting upload ${noteId}: indexing after save failed: ${err}`)
     }
-    return { space: args.space, path: paths.note, transcriptPath: paths.transcript }
+    return {
+      space: args.space,
+      path: paths.note,
+      transcriptPath: paths.transcript,
+      ...(audioFailed || (args.keepAudio && !this.#opts.audioStore) ? { audioFailed: true } : {}),
+    }
   }
 
   #assertAvailable(): void {
@@ -573,6 +672,10 @@ export class MeetingUploads {
   }
 
   async #sweepAbandoned(atStartup = false): Promise<number> {
+    const now = this.#now().getTime()
+    for (const [id, receipt] of this.#completed) {
+      if (receipt.expires <= now) this.#completed.delete(id)
+    }
     let ids: string[]
     try {
       ids = await readdir(this.#root)
@@ -583,43 +686,26 @@ export class MeetingUploads {
     const cutoff = this.#now().getTime() - ABANDONED_UPLOAD_MS
     let removed = 0
     for (const id of ids) {
-      if (this.#completing.has(id) || this.#activeTemps.has(id)) continue
-      try {
-        const dir = this.#dir(id)
-        const info = await stat(dir)
-        // At startup, any temp dir with no meta.json belonged to a killed transcribeFile() run.
-        const orphan = atStartup && (await this.#readMeta(id)) === null
-        if (orphan || info.mtimeMs < cutoff) {
-          await rm(dir, { recursive: true, force: true })
-          removed++
+      await this.#uploadLocks.run(id, async () => {
+        // A chunk can refresh the directory timestamp, or complete() can start a transcription,
+        // while we're waiting for the lock. Check both after acquiring it.
+        if (this.#completing.has(id) || this.#activeTemps.has(id)) return
+        try {
+          const dir = this.#dir(id)
+          const info = await stat(dir)
+          const orphan = atStartup && (await this.#readMeta(id)) === null
+          if (orphan || info.mtimeMs < cutoff) {
+            await rm(dir, { recursive: true, force: true })
+            removed++
+          }
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+            this.#log(`meeting upload ${id}: cleanup failed: ${err}`)
+          }
         }
-      } catch {
-        // Already removed.
-      }
+      })
     }
     return removed
-  }
-
-  async #freePaths(space: string, input: CaptureInput): Promise<CapturePaths> {
-    for (let n = 1; n < 1000; n++) {
-      const paths = capturePaths(input, n)
-      const note = await this.#read(space, paths.note)
-      if (note !== null) {
-        if (parseFrontmatter(note).data.id === input.id) return paths
-        continue
-      }
-      if ((await this.#read(space, paths.transcript)) === null) return paths
-    }
-    throw new HotsauceError('conflict', `Too many meetings called "${input.title}" that day`)
-  }
-
-  async #read(space: string, filePath: string): Promise<string | null> {
-    try {
-      return (await this.#opts.git.readFile(space, filePath)).content
-    } catch (err) {
-      if (err instanceof HotsauceError && err.code === 'not_found') return null
-      throw err
-    }
   }
 }
 

@@ -7,7 +7,38 @@ import DictateCore
 /// Selected text + dictate, docs/PLAN-dictate-selected-text.md R1).
 /// Never reads password fields; never logged; never kept.
 enum TextAround {
-    struct Around: Sendable {
+    /// AXUIElement is retained only as an immutable identity for CFEqual. All AX reads
+    /// use a newly obtained focused element on the background task.
+    struct Around: @unchecked Sendable {
+        let element: AXUIElement
+        var range: NSRange?
+        let rawSelection: String?
+        var incomplete: Bool
+        var hasSelection: Bool { incomplete || rawSelection != nil }
+
+        /// Verify the field and untouched text around the original selection or insertion point.
+        func sameTarget(in current: Around?) -> Bool {
+            guard let current, !incomplete, isEditable, current.isEditable, !current.incomplete,
+                  before.utf16.elementsEqual(current.before.utf16),
+                  after.utf16.elementsEqual(current.after.utf16) else { return false }
+            return SelectedText.unchanged(
+                sameField: CFEqual(element, current.element), original: rawSelection, range: range,
+                current: current.rawSelection, currentRange: current.range
+            )
+        }
+
+        func containsInsertion(_ text: String, in current: Around?) -> Bool {
+            guard let current, let range, let caret = current.range,
+                  current.isEditable, !current.hasSelection, caret.length == 0,
+                  after.utf16.elementsEqual(current.after.utf16),
+                  range.location <= Int.max - text.utf16.count,
+                  caret.location == range.location + text.utf16.count,
+                  CFEqual(element, current.element) else { return false }
+            let expected = (before + text) as NSString
+            let suffix = expected.substring(from: max(0, expected.length - TextAround.beforeLimit))
+            return !suffix.isEmpty && current.before.utf16.elementsEqual(suffix.utf16)
+        }
+
         var before: String
         var after: String
         /// Trimmed highlighted text (<= 4,000 chars), or nil when nothing is highlighted.
@@ -46,39 +77,42 @@ enum TextAround {
         }
         guard !late() else { return nil }
         let rawSelected: String? = copy(element, kAXSelectedTextAttribute)
-        let selected = SelectedText.normalize(rawSelected)
-        let editable = isElementEditable(element)
-        guard !late() else {
-            return selected.map { Around(before: "", after: "", selected: $0, isEditable: editable) }
-        }
-        guard let rangeValue: AXValue = copy(element, kAXSelectedTextRangeAttribute),
-              AXValueGetType(rangeValue) == .cfRange else {
-            return selected.map { Around(before: "", after: "", selected: $0, isEditable: editable) }
-        }
+        let oversized = (rawSelected?.utf16.count ?? 0) > SelectedText.maxLength
+        let raw = oversized || rawSelected?.isEmpty == true ? nil : rawSelected
+        var result = Around(
+            element: element, range: nil, rawSelection: raw, incomplete: oversized,
+            before: "", after: "", selected: SelectedText.editableContext(raw),
+            isEditable: isElementEditable(element)
+        )
+        guard !late(), let value: AXValue = copy(element, kAXSelectedTextRangeAttribute),
+              AXValueGetType(value) == .cfRange else { return result }
         var selection = CFRange()
-        guard AXValueGetValue(rangeValue, .cfRange, &selection), selection.location >= 0 else {
-            return selected.map { Around(before: "", after: "", selected: $0, isEditable: editable) }
-        }
-
+        guard AXValueGetValue(value, .cfRange, &selection), selection.location >= 0, selection.length >= 0,
+              selection.length <= Int.max - selection.location else { return result }
         let start = selection.location
-        let end = selection.location + max(selection.length, 0)
+        let end = start + selection.length
+        result.range = NSRange(location: start, length: selection.length)
+        if selection.length != (raw?.utf16.count ?? 0) {
+            result.incomplete = true
+            result.selected = nil
+        }
+        guard !late() else { return result }
         let beforeStart = max(0, start - beforeLimit)
         let total: Int? = copy(element, kAXNumberOfCharactersAttribute)
-        guard !late() else {
-            return selected.map { Around(before: "", after: "", selected: $0, isEditable: editable) }
+        guard !late() else { return result }
+        if let before = string(element, CFRange(location: beforeStart, length: start - beforeStart)) {
+            result.before = before
+            guard !late() else { return result }
+            let afterLength = total.map { max(0, min(afterLimit, $0 - end)) } ?? afterLimit
+            result.after = afterLength > 0 ? (string(element, CFRange(location: end, length: afterLength)) ?? "") : ""
+        } else if let total, total <= wholeValueLimit, !late(),
+                  let value: String = copy(element, kAXValueAttribute) {
+            let text = value as NSString
+            guard end <= text.length else { return result }
+            result.before = text.substring(with: NSRange(location: beforeStart, length: start - beforeStart))
+            result.after = text.substring(with: NSRange(location: end, length: min(afterLimit, text.length - end)))
         }
-        guard let before = string(element, CFRange(location: beforeStart, length: start - beforeStart)) else {
-            guard let total, total <= wholeValueLimit, !late() else {
-                return selected.map { Around(before: "", after: "", selected: $0, isEditable: editable) }
-            }
-            return fromValue(element, start: start, end: end, selected: selected, isEditable: editable)
-        }
-        guard !late() else {
-            return Around(before: before, after: "", selected: selected, isEditable: editable)
-        }
-        let afterLength = total.map { max(0, min(afterLimit, $0 - end)) } ?? afterLimit
-        let after = afterLength > 0 ? (string(element, CFRange(location: end, length: afterLength)) ?? "") : ""
-        return Around(before: before, after: after, selected: selected, isEditable: editable)
+        return result
     }
 
     /// True when the element can be edited in place (e.g. text box, compose area); false for
@@ -110,21 +144,6 @@ enum TextAround {
             }
         }
         return false
-    }
-
-    /// Apps that don't answer the range question often still give the whole value.
-    private static func fromValue(_ element: AXUIElement, start: Int, end: Int, selected: String?, isEditable: Bool) -> Around? {
-        guard let value: String = copy(element, kAXValueAttribute) else {
-            return selected.map { Around(before: "", after: "", selected: $0, isEditable: isEditable) }
-        }
-        let text = value as NSString
-        guard start <= text.length, end <= text.length else {
-            return selected.map { Around(before: "", after: "", selected: $0, isEditable: isEditable) }
-        }
-        let beforeStart = max(0, start - beforeLimit)
-        let before = text.substring(with: NSRange(location: beforeStart, length: start - beforeStart))
-        let after = text.substring(with: NSRange(location: end, length: min(afterLimit, text.length - end)))
-        return Around(before: before, after: after, selected: selected, isEditable: isEditable)
     }
 
     private static func string(_ element: AXUIElement, _ range: CFRange) -> String? {

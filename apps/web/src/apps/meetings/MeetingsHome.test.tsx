@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { api as client } from '../../api/client'
 import { meetingsApi } from '../../api/meetings'
 import type { MeetingSummary } from '../../api/types'
 import { mockApi, server } from '../../test/mockServer'
@@ -730,6 +731,47 @@ describe('the ask bar on Home (PLAN-recipes R11)', () => {
 })
 
 describe('Upload recording', () => {
+  it('requires an explicit Team selection when the personal space is missing', async () => {
+    const me = await client.me()
+    const spaces = me.spaces.filter((s) => s.kind === 'team')
+    server.use(http.get('/api/me', () => HttpResponse.json({ ...me, spaces })))
+    renderApp('/meetings')
+    await userEvent.click(await screen.findByTestId('upload-recording'))
+    const destination = await screen.findByTestId('upload-recording-space')
+    fireEvent.change(screen.getByTestId('upload-recording-input'), {
+      target: { files: [new File(['audio'], 'Private.wav')] },
+    })
+    expect(destination).toHaveValue('')
+    const submit = screen.getByTestId('upload-recording-submit')
+    expect(submit).toBeDisabled()
+    await userEvent.selectOptions(destination, 'team')
+    expect(destination).toHaveValue('team')
+    expect(submit).toBeEnabled()
+  })
+
+  it('retries retention on the same upload without creating another meeting', async () => {
+    const complete = vi.spyOn(meetingsApi, 'completeUpload').mockResolvedValueOnce({
+      space: 'ada',
+      path: 'meetings/test.md',
+      transcriptPath: 'meetings/test.transcript.md',
+      audioFailed: true,
+    })
+    try {
+      renderApp('/meetings')
+      await userEvent.click(await screen.findByTestId('upload-recording'))
+      await userEvent.click(await screen.findByTestId('upload-recording-keep-audio'))
+      fireEvent.change(screen.getByTestId('upload-recording-input'), {
+        target: { files: [new File(['audio'], 'Test.wav')] },
+      })
+      await userEvent.click(screen.getByTestId('upload-recording-submit'))
+      await userEvent.click(await screen.findByText('Retry keeping audio'))
+      await waitFor(() => expect(complete).toHaveBeenCalledTimes(2))
+      expect(complete.mock.calls[1]?.[0]).toBe(complete.mock.calls[0]?.[0])
+    } finally {
+      complete.mockRestore()
+    }
+  })
+
   it('uploads an audio recording from Meetings home and lands on the new meeting note', async () => {
     const api = mockApi()
     const { router } = renderApp('/meetings')

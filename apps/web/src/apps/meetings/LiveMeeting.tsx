@@ -33,6 +33,7 @@ import { LiveAssistPane } from './components/LiveAssistPane'
 import { LiveTranscript } from './components/LiveTranscript'
 import { MeetingTitle } from './components/MeetingTitle'
 import { RecordingIndicator } from './components/RecordingIndicator'
+import { TranscriptRecovery } from './components/TranscriptRecovery'
 import {
   TranscriptTools,
   TranscriptView,
@@ -43,7 +44,13 @@ import { groupSegments } from './components/transcriptGroups'
 import { type LiveAssistCard, useLiveAssist } from './components/useLiveAssist'
 import { attendeeName, timeLabel } from './format'
 import { beginLive, currentLive, type LiveMeeting as Meeting, stopSession } from './live/controller'
-import { type LiveSnapshot, patchLive, useLive } from './live/liveState'
+import {
+  type LiveSnapshot,
+  missingTranscript,
+  patchLive,
+  type SaveOptions,
+  useLive,
+} from './live/liveState'
 import { getLiveAssistAutoStart } from './liveAssistPrefs'
 import { meetCallCode } from './meetEvent'
 
@@ -143,11 +150,13 @@ function SaveUnsaved({ session }: { session: MeetingSession }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const save = async () => {
+  const { notify } = useSession()
+  const save = async (opts: SaveOptions = {}) => {
     setSaving(true)
     setError(null)
     try {
-      const saved = await stopSession(session.id)
+      const saved = await stopSession(session.id, opts)
+      if (saved.transcriptMissing) notify('No transcript was received for this recording.')
       navigate(meetingUrl(saved.space, saved.path), { replace: true, state: { enhance: true } })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The meeting didn’t save. Try again.')
@@ -161,7 +170,7 @@ function SaveUnsaved({ session }: { session: MeetingSession }) {
         This meeting stopped before its notes were saved.
       </h1>
       <p className="mt-2 text-sm text-ink-soft">
-        {product()} still has the notes and the transcript. Save them to open the note.
+        Save the available notes and transcript to open the note.
       </p>
       {error ? (
         <p role="alert" className="mt-3 text-sm text-ember-strong">
@@ -169,14 +178,18 @@ function SaveUnsaved({ session }: { session: MeetingSession }) {
         </p>
       ) : null}
       <div className="mt-5 flex flex-wrap gap-3">
-        <button
-          type="button"
-          onClick={() => void save()}
-          disabled={saving}
-          className={primaryButton}
-        >
-          {saving ? 'Saving…' : 'Save it now'}
-        </button>
+        {error && missingTranscript(error) ? (
+          <TranscriptRecovery message={error} busy={saving} save={save} />
+        ) : (
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={saving}
+            className={primaryButton}
+          >
+            {saving ? 'Saving…' : 'Save it now'}
+          </button>
+        )}
         <Link to="/meetings" className={secondaryButton}>
           All meetings
         </Link>
@@ -244,19 +257,22 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   const isResuming = Boolean(meeting.session.resuming)
   const [keepAudio, setKeepAudio] = useState<boolean | null>(null)
   const [assistAvailable, setAssistAvailable] = useState(true)
-  const [assistEnabled, setAssistEnabled] = useState(false)
-  const [assistOpen, setAssistOpen] = useState(false)
+  const userId = session.me?.principal.userId
+  const assistEnabled = live.assist?.enabled ?? false
+  const enableOnOpen = assistAvailable && !live.assist?.turnedOff
+  const [assistOpen, setAssistOpen] = useState(assistEnabled)
   useEffect(() => {
     let active = true
     meetingsApi.settings().then(
       ({ keepAudio: ka, liveAssist }) => {
         if (!active) return
-        if (!isResuming && ka.available) setKeepAudio(meeting.keepAudio ?? ka.byDefault)
+        if (ka.available) setKeepAudio(meeting.keepAudio ?? ka.byDefault)
         const avail = liveAssist?.available ?? true
         setAssistAvailable(avail)
-        if (avail && getLiveAssistAutoStart()) {
-          setAssistEnabled(true)
-          setAssistOpen(true)
+        if (userId && !meeting.snapshot?.assist) {
+          const enabled = avail && getLiveAssistAutoStart(userId)
+          meeting.setAssistEnabled(enabled, true)
+          if (enabled) setAssistOpen(true)
         }
       },
       () => {},
@@ -264,7 +280,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
     return () => {
       active = false
     }
-  }, [meeting, isResuming])
+  }, [meeting, userId])
   // If viewport grows from compact (Assist tab) to desktop, keep Assist visible as the right pane.
   useEffect(() => {
     if (!shell.compact && view === 'assist') {
@@ -277,22 +293,18 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
     meeting.setKeepAudio(keep)
   }
   const teamSpace = session.spaces.find((s) => s.kind === 'team')
-  const [spaceKind, setSpaceKind] = useState<'team' | 'personal'>(() =>
-    teamSpace && meeting.session.space === teamSpace.name ? 'team' : 'personal',
-  )
-  const [flippingSpace, setFlippingSpace] = useState(false)
+  const spaceKind =
+    live.savingTo ?? (meeting.session.space === (teamSpace?.name ?? 'team') ? 'team' : 'personal')
+  useEffect(() => {
+    meeting.rememberSpace(spaceKind)
+  }, [meeting, spaceKind])
   const toggleSpace = async () => {
-    if (!teamSpace || flippingSpace || stopping || ended) return
-    const next: 'team' | 'personal' = spaceKind === 'team' ? 'personal' : 'team'
-    setFlippingSpace(true)
+    if (!teamSpace || isResuming || live.syncingSpace || stopping || ended) return
+    const next = spaceKind === 'team' ? 'personal' : 'team'
     try {
-      const updated = await meetingsApi.setSessionSpace(meeting.session.id, next)
-      meeting.session.space = updated.space
-      setSpaceKind(next)
+      await meeting.setSpace(next)
     } catch {
-      session.notify('Couldn’t change where this meeting saves. Try again.')
-    } finally {
-      setFlippingSpace(false)
+      session.notify('Couldn’t confirm the change. Stop on this device to save to Personal.')
     }
   }
   const [initialNotes] = useState(() => meeting.notesText)
@@ -309,6 +321,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   const assist = useLiveAssist({
     sessionId: meeting.session.id,
     segments,
+    since: live.assist?.since,
     myName,
     recording: live.state === 'recording',
     singleMic: live.captureMode === 'mic-only',
@@ -319,8 +332,8 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   const openAssist = useCallback(() => {
     if (shell.compact) setView('assist')
     else setAssistOpen(true)
-    if (assistAvailable) setAssistEnabled(true)
-  }, [shell.compact, assistAvailable])
+    if (assistAvailable) meeting.setAssistEnabled(true)
+  }, [shell.compact, assistAvailable, meeting])
 
   const toggleAssist = useCallback(() => {
     if (shell.compact) {
@@ -328,7 +341,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
         setView('notes')
       } else {
         setView('assist')
-        if (assistAvailable) setAssistEnabled(true)
+        if (enableOnOpen) meeting.setAssistEnabled(true)
       }
       return
     }
@@ -336,13 +349,14 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
       setAssistOpen(false)
     } else {
       setAssistOpen(true)
-      if (assistAvailable) setAssistEnabled(true)
+      if (enableOnOpen) meeting.setAssistEnabled(true)
     }
-  }, [shell.compact, view, assistOpen, assistAvailable])
+  }, [shell.compact, view, assistOpen, enableOnOpen, meeting])
 
   useShortcut('recording.assist', () => void toggleAssist())
 
   const ended = live.state === 'saved' || live.state === 'stopped'
+  const saveError = stopError ?? (missingTranscript(live.error) ? live.error : null)
 
   const addCardToNotes = useCallback(
     (card: LiveAssistCard) => {
@@ -362,11 +376,15 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
     [assist, meeting, notify, stopping, ended],
   )
 
-  const stop = async () => {
+  const stop = async (opts: SaveOptions = {}) => {
     setStopping(true)
     setStopError(null)
     try {
-      const saved = await meeting.stop(keepAudio === null ? {} : { keepAudio })
+      const saved = await meeting.stop({
+        ...(keepAudio === null ? {} : { keepAudio }),
+        ...opts,
+      })
+      if (saved.transcriptMissing) notify('No transcript was received for this recording.')
       navigate(meetingUrl(saved.space, saved.path), {
         replace: true,
         state: saved.unchanged ? null : { enhance: true },
@@ -505,12 +523,12 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
             <span className="hidden sm:inline">Pause</span>
           </button>
         )}
-        {teamSpace && !shell.compact ? (
+        {!isResuming && teamSpace && !shell.compact ? (
           <button
             type="button"
             data-testid="live-space-toggle"
             onClick={() => void toggleSpace()}
-            disabled={stopping || ended || flippingSpace}
+            disabled={stopping || ended || live.syncingSpace}
             title={
               spaceKind === 'team'
                 ? 'Saves to Team (shared). Click to make Personal.'
@@ -547,7 +565,15 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           {stopping ? 'Saving…' : 'Stop'}
         </button>
       </header>
-      {teamSpace && shell.compact ? (
+      {isResuming ? (
+        <div
+          data-testid="live-space-fixed"
+          className="border-b border-ash/70 bg-paper px-4 py-1.5 text-xs text-ink-soft"
+        >
+          Saving to {spaceKind === 'team' ? 'Team' : 'Personal'}. The original note determines who
+          can access this recording.
+        </div>
+      ) : teamSpace && shell.compact ? (
         <div className="flex items-center justify-between border-b border-ash/70 bg-paper px-4 py-1.5 text-xs text-ink-soft">
           <span>
             Saving to{' '}
@@ -559,7 +585,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
             type="button"
             data-testid="live-space-toggle"
             onClick={() => void toggleSpace()}
-            disabled={stopping || ended || flippingSpace}
+            disabled={stopping || ended || live.syncingSpace}
             className="font-medium text-ember-strong underline underline-offset-2 disabled:opacity-50"
           >
             Switch to {spaceKind === 'team' ? 'Personal' : 'Team'}
@@ -634,7 +660,9 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           </button>
         </Banner>
       ) : null}
-      {live.lostTrack === 'me' && live.capturing && live.captureMode === 'mic-only' ? (
+      {(live.lostTrack === 'me' || (live.micStalled && live.state === 'recording')) &&
+      live.capturing &&
+      live.captureMode === 'mic-only' ? (
         <Banner>
           <span className="flex-1">
             {product()} stopped hearing your microphone. Everything recorded up to now is safe.
@@ -668,17 +696,21 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           </button>
         </Banner>
       ) : null}
-      {stopError ? (
+      {saveError ? (
         <Banner>
-          <span className="flex-1">{stopError}</span>
-          <button
-            type="button"
-            onClick={() => void stop()}
-            disabled={stopping}
-            className="underline"
-          >
-            Try again
-          </button>
+          <span className="flex-1">{saveError}</span>
+          {missingTranscript(saveError) ? (
+            <TranscriptRecovery message={saveError} busy={stopping} save={stop} />
+          ) : (
+            <button
+              type="button"
+              onClick={() => void stop()}
+              disabled={stopping}
+              className="underline"
+            >
+              Try again
+            </button>
+          )}
         </Banner>
       ) : live.error ? (
         <Banner>
@@ -692,7 +724,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
             view={view}
             onView={(next) => {
               setView(next)
-              if (next === 'assist' && assistAvailable) setAssistEnabled(true)
+              if (next === 'assist' && enableOnOpen) meeting.setAssistEnabled(true)
             }}
             shortcut={formatSpec(shortcut('recording.transcript').keys[0] ?? '').join('')}
             assistTab={
@@ -748,7 +780,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
                 error={assist.error}
                 compact
                 onEnable={openAssist}
-                onDisable={() => setAssistEnabled(false)}
+                onDisable={() => meeting.setAssistEnabled(false)}
                 onAnswerLast={assist.answerLastQuestion}
                 onAsk={assist.askCustom}
                 onDigDeeper={assist.digDeeper}
@@ -776,7 +808,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
             error={assist.error}
             compact={false}
             onEnable={openAssist}
-            onDisable={() => setAssistEnabled(false)}
+            onDisable={() => meeting.setAssistEnabled(false)}
             onClose={() => setAssistOpen(false)}
             onAnswerLast={assist.answerLastQuestion}
             onAsk={assist.askCustom}

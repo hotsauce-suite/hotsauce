@@ -29,6 +29,7 @@ export default function PhoneConnectRoute() {
   const workspace = ios && params.get('view') === 'workspace'
   const today = ios && params.get('view') === 'today'
   const [email, setEmail] = useState<string | null>(null)
+  const [recording, setRecording] = useState(false)
   const [phase, setPhase] = useState<'confirm' | 'working' | 'done'>('confirm')
   const [link, setLink] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -65,7 +66,7 @@ export default function PhoneConnectRoute() {
           ? await dictationApi.connectPhone('iPhone Today')
           : ios
             ? await dictationApi.connectIphone('iPhone')
-            : await dictationApi.connectPhone('Android phone')
+            : await dictationApi.connectPhone('Android phone', recording)
       const callback = ios ? iosCallback(state, token) : phoneCallback(state, token)
       setLink(callback)
       setPhase('done')
@@ -149,14 +150,25 @@ export default function PhoneConnectRoute() {
           </>
         ) : email ? (
           <>
-            Let this phone’s widgets show your next meeting, today’s tasks and the weather, and
-            record voice notes and in-person meetings with the screen off for{' '}
+            Let this phone show your next meeting, tasks and weather and mark tasks complete for{' '}
             <span className="font-medium text-ink">{email}</span>.
           </>
         ) : (
-          'Let this phone’s widgets show your next meeting, today’s tasks and the weather, and record voice notes and in-person meetings with the screen off.'
+          'Let this phone show your next meeting, tasks and weather and mark tasks complete.'
         )}
       </p>
+      {!ios && (
+        <label className="mt-4 flex items-start gap-2 text-ink">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={recording}
+            disabled={phase === 'working'}
+            onChange={(event) => setRecording(event.target.checked)}
+          />
+          Also allow recording voice notes and in-person meetings, including with the screen off.
+        </label>
+      )}
       <button
         type="button"
         onClick={allow}
@@ -183,7 +195,7 @@ export default function PhoneConnectRoute() {
             ? 'Disconnect Today any time from the iPhone app.'
             : ios
               ? `It can only dictate. You can disconnect it any time from the app or Settings → ${product()} Apps.`
-              : 'The phone can only show widgets, tick tasks, and record voice notes or meetings — never read your docs or notes. You can disconnect it any time from the app.'}
+              : 'The phone can’t read your docs or notes. You can disconnect it any time from the app.'}
       </p>
     </DesktopPage>
   )

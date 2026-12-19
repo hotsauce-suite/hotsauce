@@ -13,6 +13,10 @@ export interface SavedMeeting {
   transcriptPath: string
   /** True when stopping a continued meeting committed no new audio, transcript lines, or notes. */
   unchanged?: boolean
+  /** A media upload saved its note, but the caller needs to keep the original recording. */
+  audioFailed?: boolean
+  /** A resumed take had audio but no final speech segments. */
+  transcriptMissing?: boolean
 }
 
 const SessionMeta = z.object({
@@ -48,6 +52,7 @@ const SessionMeta = z.object({
       path: z.string(),
       transcriptPath: z.string(),
       noteId: z.string(),
+      originalRecorder: z.boolean().optional(),
       priorDurationMin: z.number(),
       timeOffsetMs: z.number(),
     })

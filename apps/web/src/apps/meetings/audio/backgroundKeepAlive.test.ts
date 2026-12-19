@@ -11,6 +11,49 @@ describe('backgroundKeepAlive', () => {
     expect(raw.length).toBe(44 + 16_000)
   })
 
+  it('refreshes the lock-screen title after rename, pause, resume and rollback', () => {
+    vi.stubGlobal(
+      'MediaMetadata',
+      class {
+        constructor(init: MediaMetadataInit) {
+          Object.assign(this, init)
+        }
+      },
+    )
+    const mediaSession = {
+      metadata: null as MediaMetadata | null,
+      playbackState: 'none' as MediaSessionPlaybackState,
+      setActionHandler: vi.fn(),
+    }
+    try {
+      const keepAlive = startBackgroundKeepAlive({
+        title: 'Original',
+        voiceNote: false,
+        paused: false,
+        onPause: vi.fn(),
+        onResume: vi.fn(),
+        onStop: vi.fn(),
+        force: true,
+        createAudio: () => {
+          throw new Error('No audio element')
+        },
+        mediaSession,
+      })
+      keepAlive.setTitle('New title')
+      expect(mediaSession.metadata?.title).toBe('New title')
+      keepAlive.setPaused(true)
+      keepAlive.setPaused(false)
+      expect(mediaSession.metadata?.title).toBe('New title')
+      keepAlive.setTitle('Original')
+      expect(mediaSession.metadata?.title).toBe('Original')
+      keepAlive.stop()
+      keepAlive.setTitle('Late rename')
+      expect(mediaSession.metadata).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('wires lock-screen Media Session handlers and silent audio playback on mobile', () => {
     const handlers = new Map<MediaSessionAction, MediaSessionActionHandler | null>()
     const mediaSession = {

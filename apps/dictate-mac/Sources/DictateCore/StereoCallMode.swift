@@ -106,10 +106,12 @@ public enum StereoCallMode {
     }
 
     /// Left and right volumes to put back after a mode switch, from what they were before it.
-    /// The driver can come back with its own call-mode level or lean to one side; music must sound
-    /// the same as before. Nil when nothing was saved or nothing changed.
+    /// Correct a louder or unbalanced driver level at the switch. A quieter level or a newly
+    /// silenced channel may be intentional and must never get turned back up.
     public static func volumesToRestore(saved: [Float], now: [Float]) -> [Float]? {
-        guard !saved.isEmpty, saved.count == now.count else { return nil }
+        guard saved.count == now.count, let oldPeak = saved.max(), let peak = now.max(),
+              peak >= oldPeak, !zip(saved, now).contains(where: { $0 > 0 && $1 == 0 })
+        else { return nil }
         let changed = zip(saved, now).contains { abs($0 - $1) > 0.01 }
         return changed ? saved.map { min(max($0, 0), 1) } : nil
     }

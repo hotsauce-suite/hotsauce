@@ -3,11 +3,19 @@ import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { meetingsApi } from '../../../api/meetings'
 import { mockApi, server } from '../../../test/mockServer'
+import * as background from '../audio/backgroundKeepAlive'
 import type { Capture } from '../audio/capture'
 import { type Recorder, startRecorder } from '../audio/recorder'
 import { AudioRing } from '../audio/ring-buffer'
 import { skippedKey } from '../audio/socket'
-import { beginLive, currentLive, notesDraftKey, unsentAudio } from './controller'
+import {
+  beginLive,
+  CALL_END_MS,
+  currentLive,
+  notesDraftKey,
+  stopSession,
+  unsentAudio,
+} from './controller'
 import { getLive } from './liveState'
 
 globalThis.IDBKeyRange = IDBKeyRange
@@ -42,6 +50,110 @@ afterEach(async () => {
 })
 
 describe('LiveMeeting', () => {
+  it.each(['lock screen', 'call end'])(
+    'saves privately on %s while the switch from Team is pending',
+    async (source) => {
+      const meeting = await live()
+      await vi.waitFor(() => expect(meeting.socket.status).toBe('live'))
+      meeting.rememberSpace('team')
+      const change = vi.spyOn(meetingsApi, 'setSessionSpace')
+      let finish = () => {}
+      change.mockImplementationOnce(
+        () =>
+          new Promise<{ space: string }>((resolve) => {
+            finish = () => resolve({ space: 'ada' })
+          }),
+      )
+      const stop = vi.spyOn(meetingsApi, 'stop').mockResolvedValueOnce({
+        space: 'ada',
+        path: 'meeting.md',
+        transcriptPath: 'transcript.md',
+      })
+      const keepAlive = vi.spyOn(background, 'startBackgroundKeepAlive')
+      let endCall = () => {}
+      try {
+        await meeting.attachCapture({
+          ...fakeCapture(),
+          onCallEnded: (listener) => {
+            endCall = listener
+            return () => {}
+          },
+        })
+        const pending = meeting.setSpace('personal')
+        expect(getLive()?.savingTo).toBe('personal')
+        if (source === 'lock screen') {
+          keepAlive.mock.calls[0]?.[0].onStop()
+        } else {
+          vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+          endCall()
+          await vi.advanceTimersByTimeAsync(CALL_END_MS)
+          vi.useRealTimers()
+        }
+        await vi.waitFor(() =>
+          expect(stop).toHaveBeenCalledWith(
+            meeting.session.id,
+            expect.objectContaining({ space: 'personal' }),
+          ),
+        )
+        finish()
+        await pending
+      } finally {
+        vi.useRealTimers()
+        keepAlive.mockRestore()
+        change.mockRestore()
+        stop.mockRestore()
+      }
+    },
+  )
+
+  it.each(['muted', 'resume rejected'])('detects a stall after unlock (%s)', async (reason) => {
+    const meeting = await live()
+    await vi.waitFor(() => expect(meeting.socket.status).toBe('live'))
+    const ensureRunning = vi.fn(async () => {
+      if (reason === 'resume rejected') throw new Error('suspended')
+    })
+    vi.mocked(startRecorder).mockResolvedValueOnce({ ...fakeRecorder(), ensureRunning })
+    const mic = { muted: reason === 'muted' }
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    try {
+      await meeting.attachCapture({
+        ...fakeCapture(),
+        streams: { me: { getAudioTracks: () => [mic] } as unknown as MediaStream },
+      })
+      const frame = vi.mocked(startRecorder).mock.calls.at(-1)?.[1]
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(ensureRunning).toHaveBeenCalled()
+      vi.advanceTimersByTime(2000)
+      if (mic.muted) frame?.('me', new Uint8Array(3200))
+      vi.advanceTimersByTime(1000)
+      expect(getLive()?.micStalled).toBe(true)
+      mic.muted = false
+      frame?.('me', new Uint8Array(3200))
+      vi.advanceTimersByTime(500)
+      expect(getLive()?.micStalled).toBe(false)
+      await meeting.pause()
+      vi.advanceTimersByTime(5000)
+      expect(getLive()?.micStalled).toBe(false)
+      await meeting.dispose()
+    } finally {
+      vi.useRealTimers()
+      visibility.mockRestore()
+    }
+  })
+
+  it('a new Assist boundary excludes pending audio and partial turns on both tracks', async () => {
+    const meeting = await live()
+    meeting.setAssistEnabled(true)
+    meeting.setAssistEnabled(false)
+    meeting.socket.seedTranscript([
+      { track: 'them', speaker: 'Bob', at: 200, durationMs: 100, text: 'Private', final: false },
+    ])
+    meeting.socket.sendAudio('me', new Uint8Array(3200))
+    meeting.setAssistEnabled(true)
+    expect(meeting.snapshot?.assist?.since).toEqual({ them: 300, me: 100 })
+  })
+
   it('asks before the tab closes only while it is capturing and recording', async () => {
     const meeting = await live()
     expect(unloadPrompts()).toBe(false)
@@ -234,6 +346,36 @@ describe('LiveMeeting', () => {
       await vi.waitFor(() => expect(getLive()?.state).toBe('paused'))
       expect(recorder.setPaused).toHaveBeenLastCalledWith(true)
     })
+  })
+
+  it('replays both buffered tracks before a Stop on Home after reload', async () => {
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    try {
+      const session = await meetingsApi.createSession({ title: 'Reload' })
+      const ring = new AudioRing()
+      const fake = mockApi().meetings.sessions.get(session.id)
+      if (!fake) throw new Error('no session')
+      await ring.append(session.id, 'me', 0, new Uint8Array(6400))
+      await ring.append(session.id, 'them', 0, new Uint8Array(3200))
+      fake.received.me = 3200
+      await stopSession(session.id)
+      expect(fake.received).toEqual({ me: 6400, them: 3200 })
+      expect(fake.state).toBe('saved')
+      await vi.waitFor(async () => expect(await ring.end(session.id, 'me')).toBe(0))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('warns before saving a partial recording after a reload', async () => {
+    const session = await meetingsApi.createSession({ title: 'Missing audio' })
+    localStorage.setItem(skippedKey(session.id), '{"me":3200,"them":0}')
+    await expect(stopSession(session.id)).rejects.toThrow(/Some audio was lost/)
+    expect(mockApi().meetings.sessions.get(session.id)?.state).toBe('recording')
+    expect(localStorage.getItem(skippedKey(session.id))).not.toBeNull()
+    await stopSession(session.id)
+    expect(mockApi().meetings.sessions.get(session.id)?.state).toBe('saved')
+    expect(localStorage.getItem(skippedKey(session.id))).toBeNull()
   })
 
   it('beginLive keeps one meeting per page', async () => {

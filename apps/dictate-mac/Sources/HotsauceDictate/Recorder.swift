@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import CoreAudio
 import CoreMedia
@@ -84,8 +85,8 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private var heardBuffer = false
     private var heardUsable = false
     private var toldNoAudio = false
-    /// This take's mic is a webcam's: the camera to turn on if it stays silent.
-    private var wakeCamera: WebcamMic.Camera?
+    /// Only an unambiguous match may be turned on without asking the member.
+    private var wakeCameras: [WebcamMic.Camera] = []
     /// While waking the camera (or waiting on the Camera prompt), "no audio" waits until this
     /// system uptime.
     private var wakeUntil: TimeInterval?
@@ -185,7 +186,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         heardBuffer = false
         heardUsable = false
         toldNoAudio = false
-        wakeCamera = nil
+        wakeCameras = []
         wakeUntil = nil
         woke = false
         wakeTried = false
@@ -223,11 +224,12 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         }
 
         // Is this mic a webcam's? Looked up first (a quick list), so the silence check has it.
-        if let camera = WebcamMic.camera(forMic: info.name, transport: info.transport, cameras: Self.externalCameras()) {
-            lock.lock()
-            if generation == gen { wakeCamera = camera }
-            lock.unlock()
-        }
+        let candidates = WebcamMic.candidates(
+            forMic: info.name, uid: info.uid, transport: info.transport, cameras: Self.externalCameras()
+        )
+        lock.lock()
+        if generation == gen { wakeCameras = candidates }
+        lock.unlock()
 
         guard let captureDevice = AVCaptureDevice(uniqueID: info.uid) else {
             DispatchQueue.main.async { [weak self] in self?.reportNoAudio(generation: gen) }
@@ -293,20 +295,14 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
             return
         }
         // A webcam that needed its camera on before gets it at once, so the first words count.
-        if let camera = cameraToWake(generation: gen), WebcamMic.needsWake(info.uid),
+        if candidates.count == 1, WebcamMic.needsWake(info.uid),
            AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
             lock.lock()
-            wakeTried = true
+            let ready = recording && generation == gen && !wakeTried && !heardUsable
+            if ready { wakeTried = true }
             lock.unlock()
-            startWake(camera, generation: gen, announce: false)
+            if ready { startWake(candidates[0], generation: gen, announce: false) }
         }
-    }
-
-    /// This take's webcam camera, if its mic is a webcam's (looked up before the mic opens).
-    private func cameraToWake(generation gen: UInt64) -> WebcamMic.Camera? {
-        lock.lock()
-        defer { lock.unlock() }
-        return generation == gen ? wakeCamera : nil
     }
 
     /// The cameras plugged into the Mac (not the built-in one), for matching to the mic.
@@ -329,11 +325,25 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
                 heardUsable: heardUsable,
                 atNoAudioTimeout: atNoAudioTimeout
             )
-        guard ok, let camera = wakeCamera else {
+        guard ok, !wakeCameras.isEmpty else {
             lock.unlock()
             return
         }
         wakeTried = true
+        let options = wakeCameras
+        if options.count > 1 && (status == .authorized || status == .notDetermined) {
+            wakeUntil = ProcessInfo.processInfo.systemUptime + WebcamMic.permissionGrace
+            lock.unlock()
+            let choice = MainActor.assumeIsolated { chooseCamera(options, generation: gen) }
+            guard let chosen = choice else { return wakeFailed(generation: gen) }
+            lock.lock()
+            guard recording, generation == gen, !heardUsable else {
+                lock.unlock()
+                return
+            }
+            wakeCameras = [chosen]
+        }
+        let camera = wakeCameras[0]
         let now = ProcessInfo.processInfo.systemUptime
         switch status {
         case .authorized: wakeUntil = now + WebcamMic.wakeGrace
@@ -360,6 +370,30 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         default:
             onCameraBlocked?()
         }
+    }
+
+    /// On main, outside the audio lock. Cancel is the default so Return can't start a camera.
+    @MainActor private func chooseCamera(_ options: [WebcamMic.Camera], generation gen: UInt64) -> WebcamMic.Camera? {
+        let alert = NSAlert()
+        alert.messageText = "Which webcam should wake this microphone?"
+        alert.informativeText = "These cameras match the silent microphone. The camera runs only during dictation. No picture is saved. If you’re unsure, cancel and unplug the other camera."
+        alert.addButton(withTitle: "Cancel")
+        for camera in options { alert.addButton(withTitle: "\(camera.name) (\(camera.id))") }
+        // A released key, a resumed take or a mic that starts hearing makes the prompt obsolete.
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self, weak alert] _ in
+            MainActor.assumeIsolated {
+                guard let self, let alert, NSApp.modalWindow === alert.window else { return }
+                self.lock.lock()
+                let waiting = self.recording && self.generation == gen && !self.heardUsable
+                    && WebcamMic.isWaking(now: ProcessInfo.processInfo.systemUptime, wakeUntil: self.wakeUntil)
+                self.lock.unlock()
+                if !waiting { NSApp.abortModal() }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        defer { timer.invalidate() }
+        let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue - 1
+        return options.indices.contains(index) ? options[index] : nil
     }
 
     /// The camera couldn't be turned on: stop holding back "no audio", and report immediately only
@@ -527,7 +561,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         heardBuffer = false
         heardUsable = false
         toldNoAudio = false
-        wakeCamera = nil
+        wakeCameras = []
         wakeUntil = nil
         woke = false
         wakeTried = false

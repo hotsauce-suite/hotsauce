@@ -9,7 +9,9 @@ import {
   meetingsApi,
   TRANSCRIBABLE_MEDIA_EXTENSIONS,
   UPLOAD_MAX_BYTES,
+  uncertainUpload,
 } from '../../../api/meetings'
+import type { StopResult } from '../../../api/types'
 import { Dialog } from '../../../components/Dialog'
 import { GoogleDriveBrowser } from '../../../components/GoogleDriveBrowser'
 import { Icon } from '../../../components/Icon'
@@ -27,13 +29,10 @@ type Phase = 'idle' | 'uploading' | 'transcribing'
 export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const session = useSession()
-  const personalSpace =
-    session.spaces.find((s) => s.kind === 'personal')?.name ?? session.spaces[0]?.name ?? ''
-  const [space, setSpace] = useState(personalSpace)
-  const [spaceEdited, setSpaceEdited] = useState(false)
-  useEffect(() => {
-    if (!spaceEdited && personalSpace) setSpace(personalSpace)
-  }, [personalSpace, spaceEdited])
+  const personalSpace = session.spaces.find((s) => s.kind === 'personal')?.name
+  const [selection, setSelection] = useState<string | null>(null)
+  const selected = selection ?? personalSpace
+  const space = session.spaces.find((s) => s.name === selected)?.name ?? ''
   const [file, setFile] = useState<File | null>(null)
   const [title, setTitle] = useState('')
   const [titleEdited, setTitleEdited] = useState(false)
@@ -41,6 +40,8 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
   const [keepAudio, setKeepAudio] = useState(false)
   const [phase, setPhase] = useState<Phase>('idle')
   const [progress, setProgress] = useState(0)
+  const [pending, setPending] = useState<string | null>(null)
+  const [retry, setRetry] = useState<{ id: string; saved: StopResult } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [fromDrive, setFromDrive] = useState(false)
@@ -112,9 +113,50 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
     onClose()
   }
 
+  const openNote = (saved: StopResult) => {
+    onClose()
+    navigate(meetingUrl(saved.space, saved.path), { state: { enhance: true } })
+  }
+
+  // A retry finishes the original upload. Starting over would create a second meeting note.
+  const finish = async (id: string, signal: AbortSignal) => {
+    setPhase('transcribing')
+    let saved: StopResult
+    try {
+      saved = await meetingsApi.completeUpload(id, signal)
+    } catch (err) {
+      if (!signal.aborted && !retry && uncertainUpload(err)) setPending(id)
+      throw err
+    }
+    if (signal.aborted) return
+    abortRef.current = null
+    uploadIdRef.current = null
+    setPending(null)
+    if (saved.audioFailed) {
+      setRetry({ id, saved })
+      setPhase('idle')
+    } else {
+      openNote(saved)
+    }
+  }
+
+  const retryAudio = async (id: string) => {
+    const controller = new AbortController()
+    abortRef.current = controller
+    setError(null)
+    try {
+      await finish(id, controller.signal)
+    } catch (err) {
+      if (controller.signal.aborted) return
+      abortRef.current = null
+      setError(errorMessage(err))
+      setPhase('idle')
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!file || phase !== 'idle') return
+    if (!file || !space || phase !== 'idle') return
     if (settings?.upload?.available === false) {
       setError('Speech transcription isn’t set up on this server.')
       return
@@ -126,13 +168,14 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
     setPhase('uploading')
     setProgress(0)
 
+    let completing = false
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
       const started = await meetingsApi.startUpload(
         {
           filename: file.name,
           size: file.size,
-          ...(space ? { space } : {}),
+          space,
           ...(title.trim() ? { title: title.trim() } : {}),
           keepAudio: Boolean(settings?.keepAudio.available && keepAudio),
           tz,
@@ -148,15 +191,11 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
         index += 1
         setProgress(Math.min(100, Math.round((end / file.size) * 100)))
       }
-      setPhase('transcribing')
-      const saved = await meetingsApi.completeUpload(started.id, controller.signal)
-      abortRef.current = null
-      uploadIdRef.current = null
-      onClose()
-      navigate(meetingUrl(saved.space, saved.path), { state: { enhance: true } })
+      completing = true
+      await finish(started.id, controller.signal)
     } catch (err) {
       const activeId = uploadIdRef.current
-      const wasTranscribing = phaseRef.current === 'transcribing'
+      const wasTranscribing = completing || phaseRef.current === 'transcribing'
       abortRef.current = null
       uploadIdRef.current = null
       if (activeId && !wasTranscribing) void meetingsApi.abortUpload(activeId).catch(() => {})
@@ -168,6 +207,56 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
 
   const busy = phase !== 'idle'
   const unavailable = settings?.upload?.available === false
+
+  if (pending) {
+    return (
+      <Dialog title="Check upload" onClose={onClose} closable={!busy}>
+        <p role="alert">
+          We couldn’t confirm the save. Check this upload again or look for the note in Meetings
+          before uploading another copy.
+        </p>
+        {error ? <p role="alert">{error}</p> : null}
+        <button
+          type="button"
+          className={primaryButton}
+          disabled={busy}
+          onClick={() => void retryAudio(pending)}
+        >
+          Check upload
+        </button>
+      </Dialog>
+    )
+  }
+
+  if (retry) {
+    return (
+      <Dialog title="Recording transcribed" onClose={onClose} closable={!busy}>
+        <p role="alert" className="text-sm text-ink">
+          Your note was saved, but the audio couldn’t be kept. Retry here or open the note without
+          audio.
+        </p>
+        {error ? <p role="alert">{error}</p> : null}
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            className={secondaryButton}
+            disabled={busy}
+            onClick={() => openNote(retry.saved)}
+          >
+            Open note
+          </button>
+          <button
+            type="button"
+            className={primaryButton}
+            disabled={busy}
+            onClick={() => void retryAudio(retry.id)}
+          >
+            {busy ? 'Retrying…' : 'Retry keeping audio'}
+          </button>
+        </div>
+      </Dialog>
+    )
+  }
 
   return (
     <Dialog
@@ -294,30 +383,31 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
           />
         </div>
 
-        {session.spaces.length > 1 ? (
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={spaceId} className="text-xs font-medium text-ink-soft">
-              Save to
-            </label>
-            <select
-              id={spaceId}
-              value={space}
-              disabled={busy}
-              onChange={(e) => {
-                setSpace(e.target.value)
-                setSpaceEdited(true)
-              }}
-              data-testid="upload-recording-space"
-              className="h-10 rounded-lg border border-ash bg-paper px-3 text-sm text-ink disabled:opacity-60"
-            >
-              {session.spaces.map((s) => (
-                <option key={s.name} value={s.name}>
-                  {s.kind === 'personal' ? 'Personal' : s.name === 'team' ? 'Team' : s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={spaceId} className="text-xs font-medium text-ink-soft">
+            Save to
+          </label>
+          <select
+            id={spaceId}
+            value={space}
+            disabled={busy}
+            required
+            onChange={(e) => setSelection(e.target.value)}
+            data-testid="upload-recording-space"
+            className="h-10 rounded-lg border border-ash bg-paper px-3 text-sm text-ink disabled:opacity-60"
+          >
+            {!space ? (
+              <option value="" disabled>
+                Choose a destination
+              </option>
+            ) : null}
+            {session.spaces.map((s) => (
+              <option key={s.name} value={s.name}>
+                {s.kind === 'personal' ? 'Personal' : s.name === 'team' ? 'Team' : s.name}
+              </option>
+            ))}
+          </select>
+        </div>
 
         {settings?.keepAudio.available ? (
           <label className="flex items-center gap-2 text-sm text-ink">
@@ -383,7 +473,7 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
           <button
             type="submit"
             className={primaryButton}
-            disabled={!file || busy || unavailable}
+            disabled={!file || !space || busy || unavailable}
             data-testid="upload-recording-submit"
           >
             {phase === 'uploading'

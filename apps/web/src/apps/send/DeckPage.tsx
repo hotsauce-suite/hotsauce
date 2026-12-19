@@ -416,6 +416,9 @@ export default function DeckPage() {
                       Visits
                     </h2>
                     <p className="text-xs text-ink-soft">
+                      {deck.analytics.totalVisits > deck.analytics.visits.length
+                        ? `Showing the latest ${deck.analytics.visits.length} visits. `
+                        : null}
                       Click any visit to see their exact time per page above.
                     </p>
                   </div>

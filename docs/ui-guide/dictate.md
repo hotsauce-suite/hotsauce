@@ -19,7 +19,7 @@ Dictate turns speech into clean text: hold a key on a Mac and talk into any app,
 3. Change the key under Shortcut and sounds, or Hotkey in the Mac app’s menu bar menu. You can also set an optional **Write it out key** in Settings → Dictate to hold or double-tap for a single Write it out dictation without changing your default mode.
 4. Settings → Dictate → **Mode** sets your default; switching modes from the Mac menu bar or clicking the mode badge on the floating bar applies to the next dictation only and snaps back afterward.
 5. In hands-free dictation (double-tap your key), click the pause button on the floating bar (or open `hotsauce://dictate/pause`) to pause and release your microphone, then click Resume to keep talking—or press your dictation key to finish what you already said.
-6. Highlight text in any app and dictate in Clean up or Write it out (with AI cleanup on) to edit that text by voice (“make this shorter”, “turn this into bullets”) or draft a reply to a highlighted message. The floating bar shows a “With selected text” badge; editable text is replaced in place, and replies to read-only text are copied to your clipboard ready to paste. (Off in Literal mode and never reads password fields.)
+6. Highlight text in any app and dictate in Clean up or Write it out (with AI cleanup on) to edit that text by voice (“make this shorter”, “turn this into bullets”) or draft a reply to a highlighted message. The floating bar shows a “With selected text” badge; editable text is replaced in place, and replies to read-only text are copied to your clipboard ready to paste. (Off in Literal mode and never reads password fields.) A failed edit leaves the original selection intact. For long selections, edit a shorter passage at a time.
 7. With newer AirPods (Pro 2 and later, AirPods 4) as the Mac’s mic, the Mac app keeps them ready in stereo call mode so dictation starts at once; they go back to music mode after 10 quiet minutes. With older AirPods or another Bluetooth headset, Dictate records with the Mac’s own mic instead. To dictate through such a headset anyway, pick it in Settings → [Dictate](/settings/dictate) → Microphone for dictation.
 
 ## Dictate on an iPhone
@@ -58,7 +58,7 @@ Open Dictate → Words, add names and terms to your list or the team’s, approv
 ## Quick dictate in the browser
 
 1. Open [Dictate](/dictate) and pick **Clean**, **Fast**, or **Write it out**.
-2. Press **Tap to dictate**, speak, and press **Stop & finish**. The cleaned text copies automatically and syncs to your recent dictations list; on phones, press **Share** to send it to any app.
+2. Press **Tap to dictate**, wait until you see Listening, speak, and press **Stop & finish**. The cleaned text copies automatically and syncs to your recent dictations list; on phones, press **Share** to send it to any app.
 3. Set an optional **How I write** note in Settings → Dictate to guide Write it out’s tone.
 
 ## Expand spoken phrases with Snippets
@@ -67,7 +67,7 @@ Open Dictate → **Snippets** and add a spoken phrase (such as “my booking lin
 
 ## Try a recent Mac dictation again
 
-Under Dictate → On this Mac → **Recent dictations**, click **Try again** on any entry to re-run it as **Clean up (Careful)**, **Write it out** (shaped for the app it came from), or **As spoken** without re-dictating. The entry updates in place so **Copy** and **Paste** use the new version right away, and **Switch back** returns to what was originally saved.
+Under Dictate → On this Mac → **Recent dictations**, click **Try again** on any entry to re-run it as **Clean up (Careful)**, **Write it out** (shaped for the app it came from), or **As spoken** without re-dictating. The entry updates in place so **Copy** and **Paste** use the new version right away, and **Switch back** returns to what was originally saved. Retry is available only for the same account and workspace. If the rewrite fails, the previous text stays in place.
 
 ## What you can't do here
 

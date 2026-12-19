@@ -39,11 +39,11 @@ public enum DictateHandoff {
         return age >= 0 && age <= window
     }
 
-    /// Only a Mac with no Dictate connection is connected by signing in. One connected to this
-    /// server needs nothing; one connected elsewhere keeps it (replacing it silently would move the
-    /// member's dictations), and the Dictate page's Connect this Mac asks before replacing.
+    /// The same server may now be signed in as another member. Obtain a fresh token
+    /// to verify its owner; the app confirms any change before switching accounts.
+    /// A separate workspace connection is never replaced by sign-in.
     public static func needed(connection: URL?, server: URL) -> Bool {
-        connection == nil
+        connection == nil || connection == server
     }
 
     /// Whether a message may use the bridge: the suite's own main frame, on the finish page both by

@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import fc from 'fast-check'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { dictationApi } from '../../api/dictation'
 import { DICTATIONS_CHANGED, parseMacDictations } from '../../lib/macDictations'
 import { FakeMac, sampleDictations } from '../../test/fakeMac'
@@ -16,6 +16,18 @@ const withHistory = (history = sampleDictations()) => {
 }
 
 describe('Dictate → On this Mac', () => {
+  beforeEach(() => {
+    vi.spyOn(dictationApi, 'words').mockResolvedValue({
+      mine: [],
+      team: [],
+      account: 'sam@example.com',
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('is not there in a browser, or in a Mac app that has no history to share (R1)', async () => {
     const { container } = render(<MacDictations bridge={null} />)
     expect(container).toBeEmptyDOMElement()
@@ -155,6 +167,59 @@ describe('Dictate → On this Mac', () => {
     expect(screen.getByRole('menuitem', { name: 'Clean up (Careful)' })).toBeInTheDocument()
   })
 
+  it('hides unowned rows and drops already loaded rows when the web account changes', async () => {
+    const mac = withHistory()
+    render(<MacDictations bridge={mac} />)
+    await screen.findByTestId('mac-dictations-list')
+    vi.mocked(dictationApi.words).mockResolvedValue({
+      mine: [],
+      team: [],
+      account: 'other@example.com',
+    })
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await waitFor(() => expect(screen.queryByTestId('mac-dictations')).toBeNull())
+    expect(screen.queryByText('Shipping Dictate to the team today')).toBeNull()
+  })
+
+  it('refuses stale clipboard actions and local restores after an account change', async () => {
+    const user = userEvent.setup()
+    const mac = withHistory()
+    render(<MacDictations bridge={mac} />)
+    await screen.findByTestId('mac-dictations-list')
+    mac.settings.account = 'other@example.com'
+    await user.click(screen.getAllByRole('button', { name: 'Copy dictation from Slack' })[0]!)
+    await user.click(screen.getByRole('button', { name: 'Paste dictation from Notes' }))
+    await user.click(screen.getAllByRole('button', { name: 'Try again for Slack' })[0]!)
+    await user.click(screen.getByRole('menuitem', { name: 'As spoken' }))
+    expect(await screen.findByText(/original account/)).toBeInTheDocument()
+    expect(mac.copied).toEqual([])
+    expect(mac.pasted).toEqual([])
+    expect(mac.requests.some((r) => r.type === 'updateDictation')).toBe(false)
+  })
+
+  it.each(['Mac', 'web', 'legacy'])('blocks a mismatched %s account', async (side) => {
+    const user = userEvent.setup()
+    const mac = withHistory()
+    const clean = vi.spyOn(dictationApi, 'clean')
+    render(<MacDictations bridge={mac} />)
+    await screen.findByTestId('mac-dictations-list')
+    if (side === 'Mac') mac.settings.account = 'other@example.com'
+    if (side === 'legacy') mac.settings.account = null
+    if (side === 'web') {
+      vi.mocked(dictationApi.words).mockResolvedValueOnce({
+        mine: [],
+        team: [],
+        account: 'other@example.com',
+      })
+    }
+    await user.click(screen.getAllByRole('button', { name: 'Try again for Slack' })[0]!)
+    await user.click(screen.getByRole('menuitem', { name: 'Write it out' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('original account')
+    expect(clean).not.toHaveBeenCalled()
+  })
+
   it('shows a clear alert when the Mac refuses to update a retried dictation', async () => {
     const user = userEvent.setup()
     const mac = withHistory()
@@ -166,7 +231,10 @@ describe('Dictate → On this Mac', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t update')
   })
 
-  it('keeps the existing row untouched if the server returns an uncleaned fallback on retry', async () => {
+  it.each([
+    ['Clean up (Careful)', 'Couldn’t clean that up'],
+    ['Write it out', 'Couldn’t write that out'],
+  ])('keeps the existing row untouched on a %s fallback', async (name, message) => {
     const user = userEvent.setup()
     const spy = vi.spyOn(dictationApi, 'clean').mockResolvedValueOnce({
       text: 'uh shipping dictate',
@@ -178,13 +246,38 @@ describe('Dictate → On this Mac', () => {
       render(<MacDictations bridge={mac} />)
       await screen.findByTestId('mac-dictations-list')
       await user.click(screen.getAllByRole('button', { name: 'Try again for Slack' })[0]!)
-      await user.click(screen.getByRole('menuitem', { name: 'Clean up (Careful)' }))
-      expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t clean that up')
+      await user.click(screen.getByRole('menuitem', { name }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(message)
       expect(screen.getByText('Shipping Dictate to the team today')).toBeInTheDocument()
       expect(mac.requests.some((r) => r.type === 'updateDictation')).toBe(false)
     } finally {
       spy.mockRestore()
     }
+  })
+
+  it('collapses Recent dictations from its header and remembers it (R10)', async () => {
+    const user = userEvent.setup()
+    const first = render(<MacDictations bridge={withHistory()} />)
+    const header = await screen.findByRole('button', { name: 'Recent dictations' })
+    // Open by default.
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    await screen.findByTestId('mac-dictations-list')
+    await user.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('mac-dictations-list')).toBeNull()
+    expect(screen.queryByRole('searchbox', { name: 'Search dictations' })).toBeNull()
+    // The numbers above stay.
+    expect(screen.getByTestId('mac-dictations-tiles')).toBeInTheDocument()
+    first.unmount()
+
+    // Closed again next time.
+    render(<MacDictations bridge={withHistory()} />)
+    const again = await screen.findByRole('button', { name: 'Recent dictations' })
+    expect(again).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('mac-dictations-list')).toBeNull()
+    await user.click(again)
+    expect(await screen.findByTestId('mac-dictations-list')).toBeInTheDocument()
+    expect(localStorage.getItem(RECENT_KEY)).toBeNull()
   })
 })
 
@@ -245,31 +338,6 @@ describe('parseMacDictations', () => {
       at[path.at(-1)!] = value
       expect(parseMacDictations(reply), path.join('.')).toBeNull()
     }
-  })
-
-  it('collapses Recent dictations from its header and remembers it (R10)', async () => {
-    const user = userEvent.setup()
-    const first = render(<MacDictations bridge={withHistory()} />)
-    const header = await screen.findByRole('button', { name: 'Recent dictations' })
-    // Open by default.
-    expect(header).toHaveAttribute('aria-expanded', 'true')
-    await screen.findByTestId('mac-dictations-list')
-    await user.click(header)
-    expect(header).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByTestId('mac-dictations-list')).toBeNull()
-    expect(screen.queryByRole('searchbox', { name: 'Search dictations' })).toBeNull()
-    // The numbers above stay.
-    expect(screen.getByTestId('mac-dictations-tiles')).toBeInTheDocument()
-    first.unmount()
-
-    // Closed again next time.
-    render(<MacDictations bridge={withHistory()} />)
-    const again = await screen.findByRole('button', { name: 'Recent dictations' })
-    expect(again).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByTestId('mac-dictations-list')).toBeNull()
-    await user.click(again)
-    expect(await screen.findByTestId('mac-dictations-list')).toBeInTheDocument()
-    expect(localStorage.getItem(RECENT_KEY)).toBeNull()
   })
 
   it('never throws, whatever the Mac answers', () => {

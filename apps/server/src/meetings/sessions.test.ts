@@ -2,13 +2,16 @@ import { mkdtemp, readdir, readFile, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
-import { parseFrontmatter } from '@hotsauce/format'
+import { parseFrontmatter, renameSpeakers } from '@hotsauce/format'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Change, CommitResult } from '../git/index.js'
 import { type AudioStore, LocalAudioStore } from './audio/index.js'
 import { FakeCalendar } from './calendar/fake.js'
+import { TranscriptCleanup } from './cleanup/cleanup.js'
+import { FakeRetranscriber } from './cleanup/retranscriber.js'
+import { deleteMeeting } from './delete.js'
 import { audioFrame } from './frames.js'
 import {
   MAX_OPEN_SESSIONS,
@@ -33,21 +36,37 @@ class MemoryRepo {
   readonly files = new Map<string, string>()
   commits = 0
   failNextPush = false
+  beforeCommit: (() => void) | undefined
   last: { author: { name: string; email: string }; message: string } | null = null
 
   async readFile(_space: string, path: string): Promise<{ content: string; blobOid: string }> {
     const content = this.files.get(path)
     if (content === undefined) throw new HotsauceError('not_found', path)
-    return { content, blobOid: 'blob' }
+    return { content, blobOid: content }
   }
 
   async commit(
     _space: string,
-    args: { changes: Change[]; author: { name: string; email: string }; message: string },
+    args: {
+      changes: Change[]
+      author: { name: string; email: string }
+      message: string
+      guards?: Array<{ path: string; blobOid: string | null }>
+    },
   ): Promise<CommitResult> {
     // Long enough for a concurrent stop to look for free paths meanwhile.
     await new Promise((resolve) => setTimeout(resolve, 10))
-    for (const change of args.changes) this.files.set(change.path, String(change.content))
+    this.beforeCommit?.()
+    this.beforeCommit = undefined
+    for (const guard of args.guards ?? []) {
+      if ((this.files.get(guard.path) ?? null) !== guard.blobOid) {
+        throw new HotsauceError('conflict', 'A related file changed')
+      }
+    }
+    for (const change of args.changes) {
+      if (change.content === null) this.files.delete(change.path)
+      else this.files.set(change.path, String(change.content))
+    }
     this.commits++
     this.last = { author: args.author, message: args.message }
     if (this.failNextPush) {
@@ -150,6 +169,19 @@ describe('MeetingSessions.stop', () => {
     expect(b.transcriptPath).toBe(b.path.replace(/\.md$/, '.transcript.md'))
     const idOf = (path: string) => parseFrontmatter(repo.files.get(path) ?? '').data.id
     expect([idOf(a.path), idOf(b.path)]).toEqual([first.id, second.id])
+  })
+
+  it('uses the final Stop destination even if an earlier change is still resolving', async () => {
+    const session = await sessions.create(ALICE, { space: 'team' })
+    const lateUpdate = sessions.setSpace(session.id, ALICE, 'team')
+    const saving = sessions.stop(session.id, { space: 'personal' }, ALICE)
+    await expect(lateUpdate).rejects.toMatchObject({ code: 'conflict' })
+    const saved = await saving
+    expect(saved.space).toBe('alice')
+    const take = await sessions.create(ALICE, { resume: saved })
+    await expect(sessions.stop(take.id, { space: 'team' }, ALICE)).rejects.toMatchObject({
+      code: 'bad_request',
+    })
   })
 
   it('saves the notes Stop carries, and refuses notes sent after Stop began', async () => {
@@ -747,6 +779,123 @@ describe('continue recording on a finished meeting (docs/PLAN-meeting-continue-r
     expect(saved2.path).not.toBe(saved.path)
     expect(repo.files.get(saved.path)).toBe('# Unrelated doc\n')
     expect(repo.files.get(saved2.transcriptPath)).toContain('me segment 1')
+  })
+
+  it('retries a failed push after a restart without appending the same take twice', async () => {
+    const first = await sessions.create(ALICE, { title: 'Weekly' })
+    const saved = await sessions.stop(first.id, { notes: 'First' })
+    const take = await sessions.create(ALICE, { resume: saved })
+    const conn = await sessions.attachAudio(take.id, { send: () => {}, close: () => {} })
+    conn.audio(audioFrame('me', new Uint8Array(32_000)))
+    expect(conn.resumeFrom.me).toBe(32_000)
+    repo.failNextPush = true
+    await expect(sessions.stop(take.id, { notes: 'Again' })).rejects.toThrow(/push/)
+    const committed = new Map(repo.files)
+    await sessions.close()
+    sessions = openSessions()
+    await sessions.recover()
+    expect(await sessions.stop(take.id)).toEqual(saved)
+    expect(repo.files).toEqual(committed)
+    expect(repo.commits).toBe(3)
+    expect(repo.files.get(`.hearth/meetings/raw/${first.id}.md`)).toBe('First\n\nAgain')
+  })
+
+  it('rebuilds the entire continuation after pulled note, transcript and raw edits', async () => {
+    const first = await sessions.create(ALICE, { title: 'Shared' })
+    const saved = await sessions.stop(first.id)
+    const take = await sessions.create(ALICE, { resume: saved })
+    const conn = await sessions.attachAudio(take.id, { send: () => {}, close: () => {} })
+    conn.audio(audioFrame('me', new Uint8Array(32_000)))
+    const raw = `.hearth/meetings/raw/${first.id}.md`
+    repo.beforeCommit = () => {
+      repo.files.set(saved.path, `${repo.files.get(saved.path)}\nNew paragraph\n`)
+      repo.files.set(saved.transcriptPath, '[00:01:00] **Me:** edited\n')
+      repo.files.set(raw, 'Their note')
+    }
+    await sessions.stop(take.id, { notes: 'My note' })
+    expect(repo.files.get(saved.path)).toContain('New paragraph')
+    expect(repo.files.get(saved.transcriptPath)).toContain('[00:01:00] **Me:** edited')
+    expect(repo.files.get(saved.transcriptPath)).toContain('[00:01:01] **Me:**')
+    expect(repo.files.get(raw)).toBe('Their note\n\nMy note')
+  })
+
+  it('distinguishes another recorder and a new set of diarized speakers', async () => {
+    await sessions.close()
+    sessions = openSessions(null, { transcriber: new FakeTranscriber({ speakers: 1 }) })
+    const first = await sessions.create(ALICE, { title: 'Call', space: 'team' })
+    const conn = await sessions.attachAudio(first.id, { send: () => {}, close: () => {} })
+    conn.audio(audioFrame('them', new Uint8Array(32_000)))
+    const saved = await sessions.stop(first.id)
+    const bob = { ...ALICE, email: 'bob@example.test', name: 'Bob' }
+    const take = await sessions.create(bob, { resume: saved })
+    const next = await sessions.attachAudio(take.id, { send: () => {}, close: () => {} })
+    next.audio(audioFrame('me', new Uint8Array(32_000)))
+    next.audio(audioFrame('them', new Uint8Array(32_000)))
+    await sessions.stop(take.id)
+    const transcript = repo.files.get(saved.transcriptPath) ?? ''
+    const renamed = renameSpeakers(transcript, { 'Speaker 1': 'Dana' })
+    expect(renamed).toContain('**Dana:**')
+    expect(renamed).toContain('**Bob:**')
+    expect(renamed).toContain('**Speaker 2:**')
+  })
+
+  it('retains and deletes separate recordings even during a transcription outage', async () => {
+    await sessions.close()
+    const store = new LocalAudioStore(join(dir, 'store'))
+    sessions = openSessions(store)
+    const first = await sessions.create(ALICE, { title: 'Call' })
+    const conn = await sessions.attachAudio(first.id, { send: () => {}, close: () => {} })
+    conn.audio(audioFrame('me', new Uint8Array(32_000)))
+    const saved = await sessions.stop(first.id, { keepAudio: true })
+    await sessions.close()
+    const retranscriber = new FakeRetranscriber({ fail: true })
+    sessions = openSessions(store, {
+      transcriber: {
+        start: async () => ({
+          sendAudio: () => {},
+          finish: async () => {},
+          on: () => () => {},
+        }),
+      },
+      cleanup: new TranscriptCleanup({
+        git: repo,
+        afterCommit: async () => {},
+        retranscriber,
+        llm: null,
+        model: 'test',
+        log: () => {},
+      }),
+    })
+    const take = await sessions.create(ALICE, { resume: saved })
+    const next = await sessions.attachAudio(take.id, { send: () => {}, close: () => {} })
+    next.audio(audioFrame('me', new Uint8Array(32_000)))
+    await expect(sessions.stop(take.id)).rejects.toThrow(/No transcript/)
+    expect(retranscriber.calls).toHaveLength(0)
+    expect(await readdir(join(dir, 'sessions', take.id))).toContain('me.pcm')
+    const result = await sessions.stop(take.id, { keepAudio: true })
+    expect(result.transcriptMissing).toBe(true)
+    await sessions.settled()
+    expect(retranscriber.calls).toHaveLength(1)
+    const fm = parseFrontmatter(repo.files.get(saved.path) ?? '').data
+    expect(fm.kept_takes).toEqual([take.id])
+    const pointer = (id: string) => `.hearth/meetings/audio/${id}.yaml`
+    expect(repo.files.get(pointer(first.id))).toContain(`/${first.id}/me.wav`)
+    expect(repo.files.get(pointer(take.id))).toContain(`/${take.id}/me.wav`)
+    await deleteMeeting(
+      {
+        git: repo,
+        sessions,
+        audioStore: store,
+        afterCommit: async () => {},
+        writablePath: (path) => path,
+      },
+      ALICE,
+      saved,
+    )
+    for (const id of [first.id, take.id]) {
+      expect(repo.files.has(pointer(id))).toBe(false)
+      expect(await store.get(`meetings/alice/${id}/me.wav`)).toBeNull()
+    }
   })
 
   it('marks empty continuation as unchanged so UI can skip redundant auto-enhance', async () => {

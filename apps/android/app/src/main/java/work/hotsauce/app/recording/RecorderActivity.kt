@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -369,6 +370,7 @@ private fun RecorderScreen(
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = when {
+                                    snapshot.microphoneFailed -> "Microphone stopped"
                                     snapshot.interrupted -> "Paused during phone call"
                                     snapshot.phase == RecordingPhase.PAUSED -> "Paused"
                                     else -> "Recording"
@@ -381,7 +383,8 @@ private fun RecorderScreen(
                                 style = MaterialTheme.typography.displayMedium.copy(fontFamily = FontFamily.Monospace),
                             )
                             Text(
-                                "You can lock your screen — Hotsauce keeps recording in the background, with Pause and Stop on your lock screen.",
+                                if (snapshot.microphoneFailed) "No audio is being recorded."
+                                else "You can lock your screen — Hotsauce keeps recording in the background, with Pause and Stop on your lock screen.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
@@ -444,13 +447,32 @@ private fun RecorderScreen(
                     snapshot.problem?.let {
                         Text(it, color = MaterialTheme.colorScheme.error)
                     }
-                    if (snapshot.sessionId != null) {
+                    val pending = snapshot.pendingSave
+                    if (pending != null) {
                         Button(onClick = onRetrySave, modifier = Modifier.fillMaxWidth()) {
-                            Text("Retry save")
+                            Text(if (pending.needsPartialConsent) "Save available audio" else "Retry save")
                         }
-                    }
-                    OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
-                        Text("Start over")
+                        var discard by remember { mutableStateOf(false) }
+                        OutlinedButton(onClick = { discard = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Discard unsaved audio")
+                        }
+                        if (discard) {
+                            AlertDialog(
+                                onDismissRequest = { discard = false },
+                                title = { Text("Discard this phone’s unsaved audio?") },
+                                confirmButton = { Button(onClick = onReset) { Text("Discard") } },
+                                dismissButton = { OutlinedButton(onClick = { discard = false }) { Text("Cancel") } },
+                            )
+                        }
+                    } else {
+                        if (snapshot.needsReconnect) {
+                            Button(onClick = { onReset(); onConnect() }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Reconnect to allow recording")
+                            }
+                        }
+                        OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
+                            Text("Start over")
+                        }
                     }
                 }
             }

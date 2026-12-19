@@ -7,8 +7,21 @@ import Foundation
 /// Lowers or mutes the default output while dictating and puts it back after, only if the member
 /// didn't move it meanwhile. Devices without a volume control (some HDMI and USB outputs) are left.
 enum OutputVolume {
+    // The headset switches on a background queue. Keep its one-time correction and our
+    // read/save/write together so a switch cannot undo Lower or Mute mid-operation.
+    private static let volumeLock = NSLock()
+
+    static func unlessQuieted(_ body: () -> Void) {
+        volumeLock.lock()
+        defer { volumeLock.unlock() }
+        guard QuietedVolume.saved() == nil else { return }
+        body()
+    }
+
     /// Called as the mic starts; remembers what to put back, also on disk for a crash.
     static func quiet(_ choice: QuietAudio) {
+        volumeLock.lock()
+        defer { volumeLock.unlock() }
         guard choice != .off, QuietedVolume.saved() == nil, let volume = read(),
               let quiet = choice.quietVolume(from: volume), quiet < volume
         else { return }
@@ -22,6 +35,8 @@ enum OutputVolume {
 
     /// Called as the mic stops (finished, sent or cancelled).
     static func restore() {
+        volumeLock.lock()
+        defer { volumeLock.unlock() }
         guard let quieted = QuietedVolume.saved() else { return }
         QuietedVolume.clear()
         let currentUID = AudioInputs.defaultOutputUID()

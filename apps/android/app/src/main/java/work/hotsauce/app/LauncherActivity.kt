@@ -36,7 +36,8 @@ class LauncherActivity : Activity() {
             finish()
             return
         }
-        val askToConnect = !connected && (intent?.getBooleanExtra(EXTRA_CONNECT, false) == true || !store.offeredConnect)
+        // A previously connected widget-only phone needs fresh consent to record.
+        val askToConnect = intent?.getBooleanExtra(EXTRA_CONNECT, false) == true || (!connected && !store.offeredConnect)
         val path = if (askToConnect) {
             store.offeredConnect = true
             "/phone/connect?state=${store.nonce.start()}"

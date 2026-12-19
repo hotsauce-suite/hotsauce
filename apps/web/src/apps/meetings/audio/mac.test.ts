@@ -177,6 +177,7 @@ describe('frames → recorder', () => {
 
   it('silences only me frames when mic is muted while preserving byte length and them audio', async () => {
     const bridge = fakeBridge()
+    ;(window as W).hearthMac = { meetingAudio: 3 }
     const capture = await captureMac(bridge)
     const sent: Array<[string, Uint8Array]> = []
     const recorder = frameRecorder(framesOf(capture), (track, bytes) =>
@@ -186,7 +187,7 @@ describe('frames → recorder', () => {
     recorder.setMicMuted(true)
     send({ session: 's1', type: 'frames', me: b64(pcm(3000, -3000)), them: b64(pcm(4000, -4000)) })
     recorder.setMicMuted(false)
-    send({ session: 's1', type: 'frames', me: b64(pcm(5000, -5000)) })
+    send({ session: 's1', type: 'frames', me: b64(pcm(5000, -5000)), micRevision: 2 })
     await recorder.stop()
     capture.stop()
 
@@ -202,6 +203,48 @@ describe('frames → recorder', () => {
     // After unmute: me has audio again
     expect(sent[4]![0]).toBe('me')
     expect(pcmPeak(sent[4]![1])).toBeGreaterThan(0)
+  })
+
+  it('rejects queued and untagged mic batches across a quick mute/unmute', async () => {
+    ;(window as W).hearthMac = { meetingAudio: 3 }
+    const bridge = fakeBridge()
+    const capture = await captureMac(bridge)
+    const sent: Uint8Array[] = []
+    const recorder = frameRecorder(framesOf(capture), (_, bytes) => sent.push(bytes))
+    const tone = b64(new Uint8Array(2400).fill(57))
+    const batch = { session: 's1', type: 'frames', me: tone }
+    recorder.setMicMuted(true)
+    recorder.setMicMuted(false)
+    expect(bridge.postMessage).toHaveBeenCalledWith({
+      type: 'mute-mic',
+      session: 's1',
+      revision: 1,
+    })
+    expect(bridge.postMessage).toHaveBeenCalledWith({
+      type: 'unmute-mic',
+      session: 's1',
+      revision: 2,
+    })
+    send(batch)
+    send({ ...batch, micRevision: 0 })
+    send({ ...batch, micRevision: 1, them: tone })
+    send({ ...batch, micRevision: 2 })
+    expect(sent.map((pcm) => pcm.byteLength)).toEqual([2400, 2400, 2400, 2400, 2400])
+    expect(sent.map((pcm) => pcm[0])).toEqual([0, 0, 0, 57, 57])
+    await recorder.stop()
+    capture.stop()
+  })
+
+  it('silences the untagged boundary batch from an older app', async () => {
+    const capture = await captureMac(fakeBridge())
+    const sent: Uint8Array[] = []
+    const recorder = frameRecorder(framesOf(capture), (_, bytes) => sent.push(bytes))
+    recorder.setMicMuted(true)
+    recorder.setMicMuted(false)
+    send({ session: 's1', type: 'frames', me: b64(new Uint8Array(2400).fill(57)) })
+    expect(sent[0]).toEqual(new Uint8Array(2400))
+    await recorder.stop()
+    capture.stop()
   })
 })
 

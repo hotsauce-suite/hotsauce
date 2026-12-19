@@ -156,6 +156,10 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
         } catch {
           return
         }
+        if (message.type === 'sync') {
+          client.send(JSON.stringify({ type: 'synced', resumeFrom: { ...session.received } }))
+          return
+        }
         if (message.type === 'notes' && typeof message.text === 'string') {
           session.rawNotes = message.text
         }

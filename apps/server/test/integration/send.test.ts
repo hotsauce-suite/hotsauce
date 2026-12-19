@@ -280,6 +280,20 @@ describe('Send (docs/PLAN-send.md Slice 1)', () => {
       body: JSON.stringify({ page: 1, durationMs: 9_000 }),
     })
 
+    // Moving just the source keeps both previews and viewer permissions intact.
+    await api('POST', `/api/files/item/alice/${stored.id}/move`, { json: { to: 'team' } })
+    const pdfUrl = `/api/send-view/${token}/pdf`
+    expect((await app.request(pdfUrl)).status).toBe(401)
+    const pdf = await app.request(pdfUrl, { headers: { cookie } })
+    expect(pdf.status).toBe(200)
+    expect(new Uint8Array(await pdf.arrayBuffer())).toEqual(new Uint8Array(pdfBytes))
+    const download = await app.request(`${pdfUrl}?download=1`, { headers: { cookie } })
+    expect(download.status).toBe(403)
+    const preview = await app.request(`/api/send/${deck.space}/${deck.id}/source.pdf`, {
+      headers: { 'x-hearth-dev-user': ALICE },
+    })
+    expect(preview.status).toBe(200)
+
     // Move to Team space; Bob can now see it AND its analytics survived the move.
     const moved = await api<{ deck: { space: string; id: string } }>(
       'POST',

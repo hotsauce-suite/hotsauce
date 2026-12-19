@@ -92,8 +92,14 @@ export function LinkDialog({
       name: name.trim(),
       requireEmail,
       allowDownload,
-      expiresAt: resolveExpiry(expiryChoice, customDate),
     }
+    // The date input drops the exact time. Keep the stored instant on unrelated edits.
+    const sameExpiry =
+      link &&
+      (link.expiresAt
+        ? expiryChoice === 'custom' && customDate === toDateInput(link.expiresAt)
+        : expiryChoice === 'never')
+    if (!sameExpiry) payload.expiresAt = resolveExpiry(expiryChoice, customDate)
     if (link) {
       if (passcodeMode === 'clear') payload.passcode = null
       else if (passcodeMode === 'set' && passcode.trim()) payload.passcode = passcode.trim()

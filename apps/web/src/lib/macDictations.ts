@@ -21,6 +21,8 @@ export const SEARCH_LIMIT = 200
 export const DICTATIONS_CHANGED = 'hotsauce:mac-dictations'
 
 export interface MacDictation {
+  /** Only present when the Mac has verified the original workspace and account. */
+  account?: string
   id: string
   /** Milliseconds since 1970. */
   date: number
@@ -39,6 +41,7 @@ export interface MacDictation {
 }
 
 export interface MacDictations {
+  account?: string
   range: DictationRange
   stats: {
     dictations: number
@@ -109,6 +112,7 @@ export function parseMacDictations(reply: unknown): MacDictations | null {
     )
       return null
     list.push({
+      ...(text(reply.account) && reply.account.trim() ? { account: reply.account } : {}),
       id: r.id,
       date: r.date,
       text: r.text,
@@ -127,6 +131,7 @@ export function parseMacDictations(reply: unknown): MacDictations | null {
     if (typeof url === 'string' && url.startsWith('data:image/png;base64,')) iconMap[bundle] = url
   }
   return {
+    ...(text(reply.account) && reply.account.trim() ? { account: reply.account } : {}),
     range: reply.range,
     stats: {
       dictations: stats.dictations,

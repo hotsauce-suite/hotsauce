@@ -19,7 +19,7 @@ Click Send in the left bar (or All apps → Organize → Send), or press {key:go
 ## Share links and access controls
 
 1. Open a deck in Send and press **New link** to create a named link (for example, one per investor or customer).
-2. Choose whether to **Require email to view**, set an optional **Passcode**, pick when the link **Expires**, and toggle **Allow PDF download** (off by default).
+2. Choose whether to **Require email to view**, set an optional **Passcode**, pick when the link **Expires**, and toggle **Allow PDF download** (off by default). Changing another setting leaves the original expiry in place.
 3. Press **Copy link** to copy the `/d/…` address, **Edit** to change its rules, or **Turn off** to stop it immediately.
 
 ## View slide analytics

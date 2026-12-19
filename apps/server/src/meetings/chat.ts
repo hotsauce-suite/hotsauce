@@ -5,10 +5,12 @@ import type { GitStore } from '../git/index.js'
 import type { Index, MeaningHit } from '../index/index.js'
 import type { Search } from '../search/index.js'
 import type { SpaceService } from '../spaces/index.js'
+import { assertMeetingContent } from './content-scope.js'
 import { folderPrefix, matchesCompany, matchesPerson } from './list.js'
 import type { LLM, LLMUsage } from './llm/types.js'
 
 export interface ChatScope {
+  meetingsOnly?: boolean
   space?: string
   meetingPath?: string
   folder?: string
@@ -88,6 +90,9 @@ export class MeetingChat {
     const { question, scope } = input
     const spaces = await this.#scopeSpaces(principal, scope)
     const { files, meaning } = await this.#candidates(question, spaces, scope)
+    if (scope.meetingsOnly) {
+      for (const file of files) assertMeetingContent(file.path)
+    }
     const chunks = (await Promise.all(files.map((f) => this.#chunksOf(f.space, f.path)))).flat()
     const picked = this.#pick(question, chunks, scope.meetingPath !== undefined, meaning)
     if (picked.length === 0) {
@@ -130,12 +135,8 @@ export class MeetingChat {
     if (files !== null) return { files, meaning: [] }
     // Uploaded files' text (Hotsauce Files, §18.3) answers too: a contract, a deck; and the
     // readable copies of saved links (§23).
-    const kinds: Array<'meeting' | 'transcript' | 'file' | 'link'> = [
-      'meeting',
-      'transcript',
-      'file',
-      'link',
-    ]
+    const kinds: Array<'meeting' | 'transcript' | 'file' | 'link'> = ['meeting', 'transcript']
+    if (!scope.meetingsOnly) kinds.push('file', 'link')
     const byWords = this.#index
       .search(question, { spaces, kinds, anyTerm: true, limit: MAX_FILES, prefix })
       .map((hit) => ({ space: hit.space, path: hit.path }))

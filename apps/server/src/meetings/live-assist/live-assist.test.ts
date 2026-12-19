@@ -178,6 +178,7 @@ describe('Live assist server engine', () => {
                 kind: 'answer',
                 topic: 'Pricing tiers',
                 prompt: 'What are our enterprise pricing tiers?',
+                turn: 1,
                 quote: 'Can you remind us of your enterprise pricing?',
               }),
             },
@@ -212,6 +213,51 @@ describe('Live assist server engine', () => {
     expect(result.kind).toBe('answer')
     expect(result.topic).toBe('Pricing tiers')
     expect(addUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it('checks the triggering question against its actual turn on separated tracks', async () => {
+    const question = 'When is the launch?'
+    const detect = (turn: number, singleMic = false) =>
+      detectLiveAssistOpportunity(
+        {
+          provider: 'anthropic',
+          model: 'test',
+          store: { addUsage: vi.fn() },
+          client: {
+            messages: {
+              create: vi.fn().mockResolvedValue({
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({
+                      trigger: true,
+                      kind: 'answer',
+                      prompt: question,
+                      quote: question,
+                      turn,
+                    }),
+                  },
+                ],
+                usage: { input_tokens: 20, output_tokens: 10 },
+              }),
+            },
+          } as unknown as Pick<Anthropic, 'messages'>,
+        },
+        ALICE,
+        '',
+        {
+          recentTranscript: [
+            { track: 'them', speaker: 'Bob', text: 'Hello' },
+            { track: 'me', speaker: 'Alice', text: question },
+          ],
+          coveredTopics: [],
+          singleMic,
+        },
+      )
+    expect((await detect(2)).trigger).toBe(false)
+    expect((await detect(1)).trigger).toBe(false)
+    expect((await detect(3)).trigger).toBe(false)
+    expect((await detect(2, true)).trigger).toBe(true)
   })
 
   it('R4: extractSources deduplicates workspace and web links cleanly', () => {

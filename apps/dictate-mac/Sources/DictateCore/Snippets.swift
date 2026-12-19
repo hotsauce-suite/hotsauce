@@ -87,6 +87,28 @@ public enum Snippets {
         return out
     }
 
+    /// A committed phrase can still be the beginning of a longer trigger. Keep that
+    /// suffix pending in the cumulative transcript until another chunk or the final result.
+    static func settledPrefix(of text: String, snippets: [VoiceSnippet]) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !snippets.isEmpty, !trimmed.isEmpty else { return trimmed }
+        let words = trimmed.split(whereSeparator: \.isWhitespace)
+        var end = trimmed.endIndex
+        for snippet in snippets {
+            let trigger = normalized(snippet.trigger).split(separator: " ")
+            guard trigger.count > 1 else { continue }
+            for length in stride(from: min(trigger.count - 1, words.count), through: 1, by: -1) {
+                let suffix = words.suffix(length)
+                guard let first = suffix.first, first.startIndex < end else { break }
+                if zip(suffix, trigger).allSatisfy({ $0.0.lowercased() == $0.1 }) {
+                    end = first.startIndex
+                    break
+                }
+            }
+        }
+        return String(trimmed[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func normalized(_ s: String) -> String {
         s.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
     }

@@ -8,6 +8,40 @@ describe('SendStore (apps/server/src/send/store.ts)', () => {
     store = null
   })
 
+  it('caps visit details without losing any visits from totals and page stats', () => {
+    let nowMs = Date.parse('2026-12-18T10:00:00.000Z')
+    store = new SendStore(':memory:', { now: () => new Date(nowMs) })
+    for (let i = 1; i <= 501; i++) {
+      nowMs++
+      const { visitId } = store.startSession({
+        token: 'tok1234567890123456',
+        deckSpace: 'team',
+        deckId: 'deck',
+        linkId: 'link',
+        linkName: 'Demo',
+        version: 1,
+        totalPages: 2,
+        viewerEmail: `viewer${i}@example.org`,
+        userAgent: null,
+      })
+      store.recordPage(visitId, 1, 100)
+      if (i === 1) {
+        store.recordPage(visitId, 2, 10_000)
+        store.markDownloaded(visitId)
+      }
+      if (i < 499) continue
+      const stats = store.analytics('team', 'deck', 2)
+      expect(stats.totalVisits).toBe(i)
+      expect(stats.visits).toHaveLength(Math.min(500, i))
+      expect(stats.uniqueViewers).toBe(i)
+      expect(stats.downloads).toBe(1)
+      expect(stats.avgDurationMs).toBe(120)
+      expect(stats.avgCompletion).toBe(50)
+      expect(stats.pages[0]?.views).toBe(i)
+      expect(stats.pages[1]).toEqual({ page: 2, views: 1, totalMs: 10_000, avgMs: 10_000 })
+    }
+  })
+
   it('tracks sessions, page dwell times, completion, downloads, and revocation', () => {
     let nowMs = Date.parse('2026-12-18T10:00:00.000Z')
     store = new SendStore(':memory:', { now: () => new Date(nowMs) })

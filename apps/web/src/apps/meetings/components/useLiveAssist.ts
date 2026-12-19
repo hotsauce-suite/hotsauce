@@ -6,7 +6,7 @@ import {
   type LiveAssistTurn,
   meetingsApi,
 } from '../../../api/meetings'
-import type { TranscriptSegment } from '../../../api/types'
+import type { Track, TranscriptSegment } from '../../../api/types'
 
 export interface LiveAssistCard {
   id: string
@@ -43,6 +43,7 @@ function toRecentTurns(
 export function useLiveAssist({
   sessionId,
   segments,
+  since,
   myName,
   recording,
   singleMic,
@@ -51,6 +52,7 @@ export function useLiveAssist({
 }: {
   sessionId: string
   segments: readonly TranscriptSegment[]
+  since: Record<Track, number> | undefined
   myName: string | null
   recording: boolean
   singleMic: boolean
@@ -62,8 +64,9 @@ export function useLiveAssist({
   const [error, setError] = useState<string | null>(null)
   const [unreadCount, setUnreadCount] = useState(0)
 
-  const segmentsRef = useRef(segments)
-  segmentsRef.current = segments
+  // One consent boundary for detection, manual questions and follow-up requests.
+  const segmentsRef = useRef<readonly TranscriptSegment[]>([])
+  segmentsRef.current = enabled && since ? segments.filter((s) => s.at >= since[s.track]) : []
   const cardsRef = useRef(cards)
   cardsRef.current = cards
   const visibleRef = useRef(visible)
@@ -94,6 +97,7 @@ export function useLiveAssist({
   // Abort any in-flight stream or detect request when turned off or unmounted.
   useEffect(() => {
     if (enabled) return
+    lastCheckedFinalsRef.current = 0
     detectAbortRef.current?.abort()
     detectAbortRef.current = null
     abortRef.current?.abort()

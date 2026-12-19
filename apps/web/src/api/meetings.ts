@@ -58,12 +58,19 @@ export const TRANSCRIBABLE_MEDIA_EXTENSIONS = [
   '.mp3',
   '.wav',
   '.ogg',
+  '.flac',
+  '.aac',
   '.webm',
   '.mp4',
   '.mov',
 ] as const
 
 export const UPLOAD_MAX_BYTES = 500 * 1024 * 1024
+
+/** The server may already have saved the note. Retrying must keep the original upload id. */
+export function uncertainUpload(err: unknown): boolean {
+  return err instanceof HotsauceApiError && (err.status === 0 || err.status >= 500)
+}
 
 export function isTranscribableMediaFilename(name: string): boolean {
   const lower = name.trim().toLowerCase()
@@ -217,8 +224,16 @@ export const meetingsApi = {
     request<MeetingSession>(`${session(id)}/resume`, { method: 'POST', json: {} }),
 
   /** `notes`, when given, replaces the session's raw notes before it is saved. */
-  stop: (id: string, opts: { keepAudio?: boolean; notes?: string; title?: string } = {}) =>
-    request<StopResult>(`${session(id)}/stop`, { method: 'POST', json: opts }),
+  stop: (
+    id: string,
+    opts: {
+      keepAudio?: boolean
+      notes?: string
+      title?: string
+      space?: 'team' | 'personal'
+      allowMissingTranscript?: boolean
+    } = {},
+  ) => request<StopResult>(`${session(id)}/stop`, { method: 'POST', json: opts }),
 
   /** Deletes a meeting note with its transcript, raw notes and kept audio, in one commit. */
   /** Folders (docs/PLAN-meeting-folders.md). */
@@ -295,6 +310,7 @@ export const meetingsApi = {
       size: number
       space?: string
       title?: string
+      template?: string
       keepAudio?: boolean
       tz?: string
     },

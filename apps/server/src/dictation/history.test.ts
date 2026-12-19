@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { HotsauceError } from '../errors.js'
 import {
   addQuickHistory,
   clearQuickHistory,
@@ -19,7 +20,7 @@ function fakeDeps() {
       git: {
         readFile: async (_space: string, path: string) => {
           const content = files.get(path)
-          if (content === undefined) throw new Error('ENOENT')
+          if (content === undefined) throw new HotsauceError('not_found', 'Missing history')
           return { content, blobOid: 'b', headOid: 'h' }
         },
         commit: async (
@@ -77,6 +78,41 @@ describe('Quick Dictate history & writing style', () => {
 
     await clearQuickHistory(deps, PRINCIPAL, AUTHOR)
     expect(await listQuickHistory(deps, PRINCIPAL)).toEqual([])
+  })
+
+  it('serializes additions, deletions and clearing across devices', async () => {
+    const { deps } = fakeDeps()
+    const add = (text: string) => addQuickHistory(deps, PRINCIPAL, AUTHOR, { text, mode: 'clean' })
+    const [phone, desktop] = await Promise.all([add('phone'), add('desktop')])
+    const list = () => listQuickHistory(deps, PRINCIPAL)
+    expect(await list()).toEqual([desktop, phone])
+    const [, next] = await Promise.all([
+      deleteQuickHistoryItem(deps, PRINCIPAL, AUTHOR, phone.id),
+      add('next'),
+    ])
+    expect(await list()).toEqual([next, desktop])
+    const [, last] = await Promise.all([clearQuickHistory(deps, PRINCIPAL, AUTHOR), add('last')])
+    expect(await list()).toEqual([last])
+  })
+
+  it('reapplies a conflicting change and never overwrites an unreadable history', async () => {
+    const { deps, files } = fakeDeps()
+    const commit = deps.git.commit
+    let attempts = 0
+    deps.git.commit = async (space, req) => {
+      if (++attempts === 1) {
+        files.set(HISTORY_PATH, JSON.stringify([{ id: 'remote', text: 'remote' }]))
+        throw new HotsauceError('conflict', 'changed remotely')
+      }
+      return commit(space, req)
+    }
+    await addQuickHistory(deps, PRINCIPAL, AUTHOR, { text: 'local', mode: 'clean' })
+    const list = await listQuickHistory(deps, PRINCIPAL)
+    expect(list.map((item) => item.text)).toEqual(['local', 'remote'])
+    files.set(HISTORY_PATH, 'broken')
+    await expect(clearQuickHistory(deps, PRINCIPAL, AUTHOR)).rejects.toThrow()
+    expect(files.get(HISTORY_PATH)).toBe('broken')
+    expect(attempts).toBe(2)
   })
 
   it('persists and reads the optional How I write style note', async () => {
