@@ -34,3 +34,18 @@ went out before the release, the owner ticked the switch on the old version, and
 every existing members-only link at that organization was public. Next time: when a change gives an
 existing setting a new meaning, either use a new setting key, or hold any "go flip it" page until
 the release is confirmed live, and say on the page what the switch does on older versions.
+
+## Folder picker: New folder (Dec 20, 2026, #431)
+
+- The server's `POST /folder` succeeds silently when the folder already exists (it rewrites
+  `.gitkeep`), so the duplicate check has to live in the client, compare case-insensitively and
+  wait for the folder listing to load; otherwise a fast type-and-Enter commits noise.
+- In **Move to…**, the folder a doc already sits in is "disabled" (you can't move it where it is).
+  The reviewer suggested turning New folder off in disabled folders; the real-browser run showed
+  that breaks the main case, making a subfolder right where the doc is. Keep confirm and create
+  rules separate.
+- Escape in a text box inside `Dialog` must call `preventDefault()`; `useFocusTrap` skips its
+  close on a prevented Escape. When an inline form unmounts, move focus back to a dialog button,
+  or Tab can escape the modal.
+- The page has two "New folder" buttons while the picker is open (sidebar + dialog): scope
+  Playwright lookups to `getByRole('dialog')`.

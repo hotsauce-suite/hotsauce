@@ -25,12 +25,13 @@ Docs are documents written in Markdown, in the team space or your own.
 ## Move a doc to another folder
 
 1. In the sidebar, right-click the doc → **Move to…** → pick the folder → Move here.
-2. Or drag the doc onto a folder in the sidebar.
+2. The folder isn't there yet? Press **New folder** at the bottom of the picker, type a name, then Enter. It's made inside the folder shown and opened, so Move here puts the doc straight in it.
+3. Or drag the doc onto a folder in the sidebar.
 
 ## Move a doc from Personal to Team
 
 1. Open the doc in your personal space.
-2. Press Share at the top → **Share to team…** → pick a team folder → Share to this folder.
+2. Press Share at the top → **Share to team…** → pick a team folder → Share to this folder. **New folder** in the picker makes a team folder first if you need one.
 3. It moves to the team space. Links to it keep working.
 
 ## Delete a doc
