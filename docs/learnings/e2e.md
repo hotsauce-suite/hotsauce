@@ -39,3 +39,6 @@
 - **Unit tests that type into a whole-app render pay one render per key.** Under `--coverage` on a
   4-core runner that pushed `FeedbackScreenshots` S7 past the 5 s timeout once. When the typing
   itself isn't under test, `user.click` then `user.paste` puts the words in with one change.
+- **`timeout` around `playwright install --with-deps` leaves apt running.** It kills pnpm, not the
+  `sudo apt-get` under it, so on a slow mirror every retry failed on the dpkg lock and the shard
+  died before a single spec ran. The retry now waits for the lock to clear first.

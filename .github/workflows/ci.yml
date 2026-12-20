@@ -188,10 +188,17 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            if timeout 240 pnpm exec playwright install --with-deps chromium webkit; then
+            if timeout 420 pnpm exec playwright install --with-deps chromium webkit; then
               exit 0
             fi
             echo "playwright install attempt $attempt failed, retrying..."
+            # timeout stops pnpm but not the apt-get it started under sudo, which keeps the dpkg
+            # lock and fails every retry. Let it finish (or give up on it) first.
+            for _ in $(seq 1 60); do
+              sudo fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 || break
+              sleep 5
+            done
+            sudo pkill -x apt-get && sudo dpkg --configure -a || true
             sleep 5
           done
           exit 1
