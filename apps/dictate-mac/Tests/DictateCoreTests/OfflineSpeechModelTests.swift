@@ -113,8 +113,9 @@ import Testing
         FileManager.default.temporaryDirectory.appendingPathComponent("speech-model-\(UUID().uuidString)", isDirectory: true)
     }
 
-    private func installer(_ base: URL, serve: [String: String]) -> SpeechModelInstaller {
-        SpeechModelInstaller(base: base, files: files, url: { URL(string: "https://example.test/\($0.path)")! }) { from, to, progress in
+    // The disk is faked too: a CI Mac with little room left must not fail these (R2).
+    private func installer(_ base: URL, serve: [String: String], free: Int64? = 1_000_000_000_000) -> SpeechModelInstaller {
+        SpeechModelInstaller(base: base, files: files, url: { URL(string: "https://example.test/\($0.path)")! }, freeSpace: { _ in free }) { from, to, progress in
             let path = String(from.path.dropFirst())
             guard let body = serve[path] else { throw URLError(.fileDoesNotExist) }
             try Data(body.utf8).write(to: to)
@@ -148,6 +149,23 @@ import Testing
         #expect(!installer.isInstalled)
         #expect(!FileManager.default.fileExists(atPath: installer.folder.path))
         #expect(!FileManager.default.fileExists(atPath: installer.folder.appendingPathExtension("partial").path))
+    }
+
+    @Test func installsNothingWhenTheDiskIsNearlyFull() async {
+        let base = base()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let installer = installer(base, serve: bodies, free: 100_000_000)
+        await #expect(throws: SpeechModelInstaller.Failure.noSpace) { try await installer.download { _, _ in } }
+        #expect(!installer.isInstalled)
+        #expect(!FileManager.default.fileExists(atPath: installer.folder.appendingPathExtension("partial").path))
+    }
+
+    @Test func installsWhenTheMacWontSayHowMuchIsFree() async throws {
+        let base = base()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let installer = installer(base, serve: bodies, free: nil)
+        try await installer.download { _, _ in }
+        #expect(installer.isInstalled)
     }
 
     @Test func installsNothingWhenTheNetworkFails() async {

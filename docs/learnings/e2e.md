@@ -30,3 +30,15 @@
   the one before, re-reads and commits again. Locally that is 0.2 to 0.4 s a commit; on a busy CI
   runner each took about 2 s, so the third save of `tasks.spec.ts` "edits in the detail panel"
   landed after the 5 s poll. A wait for N saves needs room for N commits.
+- **A `<textarea>` "contains" what you typed before anything is saved.** React keeps a controlled
+  textarea's `defaultValue` (its text content) in step with its value, so
+  `expect(section).toContainText(typed)` passes while the edit form is still open. The Dictate
+  snippets spec did that, then reloaded with the save still in flight, and the reload cancelled it:
+  red on every run once the save got a little slower (2026-12-20). Wait for the saved row and the
+  closed form (`toHaveCount(0)` on the edit field), never for text that an input also holds.
+- **Unit tests that type into a whole-app render pay one render per key.** Under `--coverage` on a
+  4-core runner that pushed `FeedbackScreenshots` S7 past the 5 s timeout once. When the typing
+  itself isn't under test, `user.click` then `user.paste` puts the words in with one change.
+- **`timeout` around `playwright install --with-deps` leaves apt running.** It kills pnpm, not the
+  `sudo apt-get` under it, so on a slow mirror every retry failed on the dpkg lock and the shard
+  died before a single spec ran. The retry now waits for the lock to clear first.

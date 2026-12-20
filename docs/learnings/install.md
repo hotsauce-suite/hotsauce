@@ -56,3 +56,11 @@ Learnings from making Hotsauce one-click and agent installable (`docs/PLAN-one-c
   people back to the button.
 - The install test runs the wrangler path and can't see this: it's a dashboard page, with no API
   to drive it.
+
+## "Please enable R2" is the test account, not the guide (2026-12-20)
+
+- From 0.138.0 on (Dec 19) every install test's cloudflare job failed at `r2 bucket create` with
+  Cloudflare error 10042, "Please enable R2 through the Cloudflare Dashboard": R2 had been turned
+  off on the test account. Nothing in the repo can fix that; only the account's owner can, in the
+  dashboard. The cleanup step then also failed, because `wrangler containers list --json` answered
+  with an error instead of a list; it now skips anything that isn't a list.
