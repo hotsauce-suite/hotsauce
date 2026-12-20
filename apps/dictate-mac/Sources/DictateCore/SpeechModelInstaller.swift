@@ -23,20 +23,30 @@ public actor SpeechModelInstaller {
     private let files: [OfflineSpeechModel.File]
     private let url: @Sendable (OfflineSpeechModel.File) -> URL
     private let fetch: Fetch
+    private let freeSpace: @Sendable (URL) -> Int64?
     private var running: Task<Void, Error>?
 
-    /// `base`: Application Support/Hotsauce/SpeechModels. `files` and `url` are the model's own
-    /// unless a test passes others.
+    /// `base`: Application Support/Hotsauce/SpeechModels. `files`, `url` and `freeSpace` are the
+    /// model's own and the Mac's real disk unless a test passes others.
     public init(
         base: URL,
         files: [OfflineSpeechModel.File] = OfflineSpeechModel.files,
         url: @escaping @Sendable (OfflineSpeechModel.File) -> URL = { OfflineSpeechModel.url(for: $0) },
+        freeSpace: @escaping @Sendable (URL) -> Int64? = SpeechModelInstaller.volumeFreeSpace,
         fetch: @escaping Fetch
     ) {
         self.base = base
         self.files = files
         self.url = url
+        self.freeSpace = freeSpace
         self.fetch = fetch
+    }
+
+    /// Bytes free for important use on the volume holding `base`, or nil when the Mac won't say.
+    public static let volumeFreeSpace: @Sendable (URL) -> Int64? = { base in
+        try? base.ensuringDirectory()
+            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            .volumeAvailableCapacityForImportantUsage
     }
 
     public nonisolated var folder: URL { OfflineSpeechModel.folder(in: base) }
@@ -60,10 +70,9 @@ public actor SpeechModelInstaller {
         if isInstalled { return }
         if let running { return try await running.value }
         let total = files.reduce(0) { $0 + $1.size }
-        let task = Task { [files, url, fetch, folder, partial] in
+        let task = Task { [files, url, fetch, folder, partial, base, freeSpace] in
             let fm = FileManager.default
-            if let free = try? base.ensuringDirectory().resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
-               free < total + 200_000_000 {
+            if let free = freeSpace(base), free < total + 200_000_000 {
                 throw Failure.noSpace
             }
             try? fm.removeItem(at: partial)

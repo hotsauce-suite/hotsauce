@@ -162,7 +162,7 @@ jobs:
       - name: Delete the test container, the Worker, and empty its bucket within a day
         if: always()
         run: |
-          ids="$($WRANGLER containers list --json | jq -r --arg n "$NAME" '.[] | select((.name // "") | startswith($n)) | .id')"
+          ids="$($WRANGLER containers list --json | jq -r --arg n "$NAME" '(if type == "array" then .[] else empty end) | select((.name // "") | startswith($n)) | .id')"
           for id in $ids; do $WRANGLER containers delete "$id"; done
           $WRANGLER delete --name "$NAME" --force || true
           $WRANGLER r2 bucket lifecycle add "$NAME" expire-all --expire-days 1 --force || true

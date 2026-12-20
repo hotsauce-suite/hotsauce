@@ -225,13 +225,19 @@ test('Dictate snippets: add, edit, persist, and expand via /api/dictation/clean'
   await mine.getByLabel('Trigger phrase for My snippets').fill(trigger)
   await mine.getByLabel('Replacement text for My snippets').fill(expansion)
   await mine.getByRole('button', { name: 'Add snippet' }).click()
-  await expect(mine).toContainText(`“${trigger}”`)
-  await expect(mine).toContainText(expansion)
+  // A <textarea> carries its value as text, so the section "contains" the typed text before the
+  // save lands. Wait for the saved row (and the emptied form), not just the text.
+  const row = mine.getByRole('listitem').filter({ hasText: `“${trigger}”` })
+  await expect(row).toContainText(expansion)
+  await expect(mine.getByLabel('Replacement text for My snippets')).toHaveValue('')
 
   await mine.getByRole('button', { name: `Edit snippet ${trigger}` }).click()
   await mine.getByLabel('Edit replacement text').fill(editedExpansion)
   await mine.getByRole('button', { name: 'Save' }).click()
-  await expect(mine).toContainText(editedExpansion)
+  // Saved: the edit form closes and the row shows the new text. Reloading before then would
+  // cancel the save in flight.
+  await expect(mine.getByLabel('Edit replacement text')).toHaveCount(0)
+  await expect(row).toContainText(editedExpansion)
 
   await page.reload()
   await expect(mine).toContainText(`“${trigger}”`)

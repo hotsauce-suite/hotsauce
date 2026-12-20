@@ -60,3 +60,12 @@ Learnings from the Granola-style app menu (`docs/PLAN-mac-app-menu.md`).
   (Broadcaster.announce) and the existing hotsauceMacUpdate bridge, no new channel needed. Tell people about Hotsauce → Check for Updates… in the meantime.
 
 - **"Up to date" read as "the update didn't arrive" (Dec 12).** A web-only release (0.83.1) made no new Mac app (`sameAppSince`), so Check for Updates said build 190 was the newest while Haven ran 0.83.1. Morgan took that for a missed update. When the app is current but the workspace's `/api/health` version differs, the reply now names both and says the screens come from the workspace. Only a check someone asked for fetches the health version; the quiet checks don't.
+
+## Tests that read the build Mac's own disk (2026-12-20)
+
+- `SpeechModelInstaller` refused with `.noSpace` when the volume had under ~200 MB free for
+  "important usage", and its tests used the real disk, so a GitHub macOS runner short on room
+  failed four of them (and with them the Mac app release). Anything that asks the machine about
+  itself (free space, hardware, locale) is now a parameter with the real answer as its default,
+  and tests pass a fake one. The next re-run on a roomier runner passes either way, which is why
+  it looked like a flake.

@@ -48,8 +48,11 @@ function open(path = '/feedback?from=%2Fdocs') {
   renderApp(path)
 }
 
+// Pasted, not typed: key by key re-renders the whole app 27 times, which on a busy CI runner
+// with coverage on outlasted the 5 s test timeout. The words, not the typing, are under test.
 async function write(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(await screen.findByTestId('feedback-text'), 'The chart on Today is blank')
+  await user.click(await screen.findByTestId('feedback-text'))
+  await user.paste('The chart on Today is blank')
 }
 
 describe('Send feedback screenshots', () => {
