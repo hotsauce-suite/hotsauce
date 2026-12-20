@@ -63,9 +63,9 @@ Learnings from the Granola-style app menu (`docs/PLAN-mac-app-menu.md`).
 
 ## Tests that read the build Mac's own disk (2026-12-20)
 
-- `SpeechModelInstaller` refused with `.noSpace` when the volume had under ~200 MB free for
-  "important usage", and its tests used the real disk, so a GitHub macOS runner short on room
-  failed four of them (and with them the Mac app release). Anything that asks the machine about
-  itself (free space, hardware, locale) is now a parameter with the real answer as its default,
-  and tests pass a fake one. The next re-run on a roomier runner passes either way, which is why
+- `SpeechModelInstaller` refuses with `.noSpace` when the volume has less than the download plus
+  200 MB free for "important usage", and its tests used the real disk, so a GitHub macOS runner short on room
+  failed four of them (and with them the Mac app release). Free space is now a parameter with the
+  real answer as its default, and tests pass a fake one. Do the same for anything else that asks
+  the machine about itself (hardware, locale). The next re-run on a roomier runner passes either way, which is why
   it looked like a flake.

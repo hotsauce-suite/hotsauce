@@ -162,7 +162,14 @@ jobs:
       - name: Delete the test container, the Worker, and empty its bucket within a day
         if: always()
         run: |
-          ids="$($WRANGLER containers list --json | jq -r --arg n "$NAME" '(if type == "array" then .[] else empty end) | select((.name // "") | startswith($n)) | .id')"
+          # An error answer (not a list) only matters once a Worker was deployed: then fail.
+          list="$($WRANGLER containers list --json || true)"
+          if ! printf '%s' "$list" | jq -e 'type == "array"' >/dev/null 2>&1; then
+            echo "Couldn't list containers: $list" >&2
+            if [ -n "${URL:-}" ]; then exit 1; fi
+            list='[]'
+          fi
+          ids="$(printf '%s' "$list" | jq -r --arg n "$NAME" '.[] | select((.name // "") | startswith($n)) | .id')"
           for id in $ids; do $WRANGLER containers delete "$id"; done
           $WRANGLER delete --name "$NAME" --force || true
           $WRANGLER r2 bucket lifecycle add "$NAME" expire-all --expire-days 1 --force || true
