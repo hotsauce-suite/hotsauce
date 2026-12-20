@@ -33,6 +33,7 @@ describe('FolderPicker', () => {
     await waitFor(() => expect(teamFolders()).toContain('docs/plans/q1-budget/.gitkeep'))
     expect(await screen.findByRole('button', { name: 'q1-budget' })).toHaveClass('font-medium')
     expect(screen.queryByLabelText('New folder name')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Move here' })).toHaveFocus()
 
     await userEvent.click(screen.getByRole('button', { name: 'Move here' }))
     expect(onConfirm).toHaveBeenCalledWith('docs/plans/q1-budget')
@@ -55,7 +56,7 @@ describe('FolderPicker', () => {
     await userEvent.click(screen.getByRole('button', { name: 'New folder' }))
     await userEvent.type(screen.getByLabelText('New folder name'), 'Plans{Enter}')
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'There’s already a folder called “plans” here.',
+      'There’s already something called “plans” here.',
     )
     expect(mockApi().repo.space('team').commits.length).toBe(commits)
   })
@@ -76,5 +77,37 @@ describe('FolderPicker', () => {
     await userEvent.type(screen.getByLabelText('New folder name'), 'x{Escape}')
     expect(screen.queryByLabelText('New folder name')).toBeNull()
     expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'New folder' })).toHaveFocus()
+  })
+  it('New folder works in the folder the item is already in', async () => {
+    // Moving docs/welcome.md: "docs" itself can't be chosen, but a new folder inside it can.
+    const onConfirm = vi.fn()
+    renderWithSession(
+      <FolderPicker
+        space="team"
+        title="Pick"
+        confirmLabel="Move here"
+        disabled={(f) => f === 'docs'}
+        onConfirm={onConfirm}
+        onClose={() => {}}
+      />,
+    )
+    await screen.findByRole('button', { name: 'plans' })
+    expect(screen.getByRole('button', { name: 'Move here' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'New folder' }))
+    await userEvent.type(screen.getByLabelText('New folder name'), 'Old Drafts{Enter}')
+    await screen.findByRole('button', { name: 'old-drafts' })
+    await userEvent.click(screen.getByRole('button', { name: 'Move here' }))
+    expect(onConfirm).toHaveBeenCalledWith('docs/old-drafts')
+  })
+
+  it('pressing Enter twice makes the folder once', async () => {
+    renderPicker()
+    await screen.findByRole('button', { name: 'plans' })
+    const commits = mockApi().repo.space('team').commits.length
+    await userEvent.click(screen.getByRole('button', { name: 'New folder' }))
+    await userEvent.type(screen.getByLabelText('New folder name'), 'Twice{Enter}{Enter}')
+    await screen.findByRole('button', { name: 'twice' })
+    expect(mockApi().repo.space('team').commits.length).toBe(commits + 1)
   })
 })

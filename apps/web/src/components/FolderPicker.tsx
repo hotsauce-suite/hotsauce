@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import { basename, DOCS_ROOT, dirname, joinPath } from '../lib/paths'
 import { useSession } from '../state/session'
@@ -46,35 +46,65 @@ export function FolderPicker({
   const crumbs = folder.split('/').map((_, i, parts) => parts.slice(0, i + 1).join('/'))
   const blocked = disabled?.(folder) ?? false
 
+  const newFolderButton = useRef<HTMLButtonElement>(null)
+  const confirmButton = useRef<HTMLButtonElement>(null)
+  // Set synchronously so a second Enter can't send a second request.
+  const creating = useRef(false)
+  // The folder shown now, read after an await: a crumb clicked mid-request wins.
+  const shown = useRef(folder)
+  shown.current = folder
+  // When the name box closes, put focus back inside the dialog rather than on <body>.
+  const [focusAfter, setFocusAfter] = useState<'new' | 'confirm' | null>(null)
+  useEffect(() => {
+    if (focusAfter === 'new') newFolderButton.current?.focus()
+    if (focusAfter === 'confirm') confirmButton.current?.focus()
+    if (focusAfter) setFocusAfter(null)
+  }, [focusAfter])
+
   const go = (next: string) => {
     setFolder(next)
     setNaming(false)
+    setNewName('')
     setError(null)
   }
 
+  const closeNaming = () => {
+    setNaming(false)
+    setNewName('')
+    setError(null)
+    setFocusAfter('new')
+  }
+
   const createFolder = async () => {
-    if (busy) return
+    if (creating.current) return
     if (!newName.trim()) {
       setError('Type a name for the folder.')
       return
     }
-    const slug = await slugify(newName)
-    if ((entries ?? []).some((e) => basename(e.path) === slug)) {
-      setError(`There’s already a folder called “${slug}” here.`)
-      return
-    }
-    const path = joinPath(folder, slug)
-    setBusy(true)
-    setError(null)
+    // Check names only once the folder's listing has loaded.
+    if (entries === undefined) return
+    creating.current = true
+    const from = folder
     try {
+      const slug = await slugify(newName)
+      if (entries.some((e) => basename(e.path).toLowerCase() === slug)) {
+        setError(`There’s already something called “${slug}” here.`)
+        return
+      }
+      const path = joinPath(from, slug)
+      setBusy(true)
+      setError(null)
       await api.createFolder(space, path)
       tree.refreshPaths(space, [`${path}/.gitkeep`])
+      if (shown.current !== from) return
       setNaming(false)
       setNewName('')
       setFolder(path)
+      setFocusAfter('confirm')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Couldn’t create the folder. Try again.')
     } finally {
+      creating.current = false
       setBusy(false)
     }
   }
@@ -119,6 +149,8 @@ export function FolderPicker({
             // biome-ignore lint/a11y/noAutofocus: the name box opens to be typed in, like a file manager.
             autoFocus
             aria-label="New folder name"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'folder-picker-error' : undefined}
             placeholder="Folder name"
             value={newName}
             onChange={(event) => {
@@ -129,15 +161,13 @@ export function FolderPicker({
               if (event.key !== 'Escape') return
               // Close the name box, not the whole picker.
               event.preventDefault()
-              setNaming(false)
-              setNewName('')
-              setError(null)
+              closeNaming()
             }}
             className="h-8 min-w-0 flex-1 rounded-md border border-ember bg-paper-raised px-2 text-sm text-ink outline-none"
           />
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || entries === undefined}
             className="rounded-lg bg-ember px-3 py-1.5 text-sm font-medium text-paper-raised hover:bg-ember-strong disabled:opacity-50"
           >
             Create
@@ -177,13 +207,14 @@ export function FolderPicker({
         )}
       </ul>
       {error ? (
-        <p role="alert" className="mb-3 text-sm text-ember-strong">
+        <p id="folder-picker-error" role="alert" className="mb-3 text-sm text-ember-strong">
           {error}
         </p>
       ) : null}
       <div className="flex items-center justify-end gap-2">
         <button
           type="button"
+          ref={newFolderButton}
           data-testid="picker-new-folder"
           onClick={() => {
             setNaming(true)
@@ -204,6 +235,7 @@ export function FolderPicker({
         </button>
         <button
           type="button"
+          ref={confirmButton}
           onClick={confirm}
           disabled={busy || blocked}
           className="rounded-lg bg-ember px-3.5 py-2 text-sm font-medium text-paper-raised hover:bg-ember-strong disabled:opacity-50"
