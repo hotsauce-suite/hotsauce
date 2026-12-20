@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.140.0",
+      "date": "2026-12-20",
+      "notes": [
+        {
+          "text": "The folder picker for Move to… and Share to team… has a New folder button, so you can move or share into a folder that doesn't exist yet."
+        },
+        {
+          "text": "Site: refreshed the Send app preview loop and poster on hotsauce.work."
+        }
+      ]
+    },
+    {
       "version": "0.139.0",
       "date": "2026-12-19",
       "notes": [
