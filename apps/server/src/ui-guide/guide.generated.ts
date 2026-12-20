@@ -131,11 +131,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Move a doc to another folder',
-        body: '1. In the sidebar, right-click the doc → **Move to…** → pick the folder → Move here.\n2. Or drag the doc onto a folder in the sidebar.',
+        body: "1. In the sidebar, right-click the doc → **Move to…** → pick the folder → Move here.\n2. The folder isn't there yet? Press **New folder** at the bottom of the picker, type a name, then Enter. It's made inside the folder shown and opened, so Move here puts the doc straight in it.\n3. Or drag the doc onto a folder in the sidebar.",
       },
       {
         heading: 'Move a doc from Personal to Team',
-        body: '1. Open the doc in your personal space.\n2. Press Share at the top → **Share to team…** → pick a team folder → Share to this folder.\n3. It moves to the team space. Links to it keep working.',
+        body: '1. Open the doc in your personal space.\n2. Press Share at the top → **Share to team…** → pick a team folder → Share to this folder. **New folder** in the picker makes a team folder first if you need one.\n3. It moves to the team space. Links to it keep working.',
       },
       {
         heading: 'Delete a doc',
@@ -224,7 +224,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Move a meeting note from Personal to Team',
-        body: 'Open the note → Share at the top → **Share to team…** → pick a team folder → Share to this folder.',
+        body: 'Open the note → Share at the top → **Share to team…** → pick a team folder → Share to this folder. **New folder** in the picker makes a team folder first if you need one.',
       },
       {
         heading: 'Share a meeting note',

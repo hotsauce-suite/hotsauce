@@ -63,7 +63,7 @@ Open the note and change its title at the top. The name in the list follows.
 
 ## Move a meeting note from Personal to Team
 
-Open the note → Share at the top → **Share to team…** → pick a team folder → Share to this folder.
+Open the note → Share at the top → **Share to team…** → pick a team folder → Share to this folder. **New folder** in the picker makes a team folder first if you need one.
 
 ## Share a meeting note
 
