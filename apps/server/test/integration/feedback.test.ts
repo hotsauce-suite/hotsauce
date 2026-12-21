@@ -110,6 +110,40 @@ describe('Send feedback API', () => {
     expect(bobs.items.map((i: { number: number }) => i.number)).toEqual([2])
   })
 
+  // docs/PLAN-feedback-everyone.md R2.
+  it("shows everyone's items to every member, each marked with its sender", async () => {
+    for (const as of [ALICE, BOB]) {
+      await call('POST', '/api/feedback', {
+        as,
+        json: { kind: 'idea', text: `An idea from ${as}`, context: {} },
+      })
+    }
+    tracker.ask(1, 'Which page did you mean?')
+    const res = await call('GET', '/api/feedback/all', { as: BOB })
+    expect(res.status).toBe(200)
+    const { items } = await res.json()
+    expect(items.map((i: { number: number }) => i.number)).toEqual([2, 1])
+    expect(items[0]).toMatchObject({ number: 2, mine: true, from: 'Bob' })
+    expect(items[1]).toMatchObject({ number: 1, mine: false, from: 'Alice', status: 'needs info' })
+    // Only Alice can answer, so only Alice sees the question.
+    expect(items[1].question).toBeUndefined()
+    const alices = (await (await call('GET', '/api/feedback/all', { as: ALICE })).json()).items
+    expect(alices[1]).toMatchObject({ mine: true, question: 'Which page did you mean?' })
+  })
+
+  it('lists everyone only for a signed-in session', async () => {
+    expect((await call('GET', '/api/feedback/all')).status).toBe(401)
+    const made = await (
+      await call('POST', '/api/tokens', { as: ALICE, json: { name: 'agent' } })
+    ).json()
+    expect((await call('GET', '/api/feedback/all', { token: made.token })).status).toBe(403)
+  })
+
+  it('has no board link unless one is set (R1)', async () => {
+    const status = await (await call('GET', '/api/feedback/status', { as: ALICE })).json()
+    expect(status).toEqual({ enabled: true, boardUrl: null })
+  })
+
   it('lets only the submitter answer, and moves the item back to new (R6)', async () => {
     await call('POST', '/api/feedback', {
       as: ALICE,
@@ -173,7 +207,7 @@ describe('Send feedback API', () => {
     const status = await offApp.request('/api/feedback/status', {
       headers: { 'x-hearth-dev-user': ALICE },
     })
-    expect(await status.json()).toEqual({ enabled: false })
+    expect(await status.json()).toEqual({ enabled: false, boardUrl: null })
     const filed = await offApp.request('/api/feedback', {
       method: 'POST',
       headers: { 'x-hearth-dev-user': ALICE, 'content-type': 'application/json' },

@@ -3,7 +3,7 @@ import { HotsauceError } from '../errors.js'
 import { FakeLLM } from '../meetings/index.js'
 import { Clarifier, parseClarified } from './clarify.js'
 import { redactSecrets } from './redact.js'
-import { Feedback, untrusted } from './service.js'
+import { Feedback, senderOf, untrusted } from './service.js'
 import { GitHubTracker, MemoryTracker, statusOf } from './tracker.js'
 
 const ALICE = {
@@ -258,6 +258,49 @@ describe('a just-filed item', () => {
     await tracker.setStatus(filed.number, 'needs decision')
     t += 31_000
     expect((await feedback.mine(ALICE)).map((i) => i.status)).toEqual(['needs decision'])
+  })
+})
+
+// docs/PLAN-feedback-everyone.md R1, R2.
+describe("everyone's feedback and the board link", () => {
+  const make = (boardUrl: string | null, tracker: MemoryTracker | null = new MemoryTracker()) =>
+    new Feedback({
+      clarifier: new Clarifier({ llm: new FakeLLM(() => 'unused'), model: 'm' }),
+      tracker,
+      secret: 'x'.repeat(32),
+      boardUrl,
+    })
+
+  it('gives the board address only while feedback is on', () => {
+    expect(make('https://board.example/1').boardUrl).toBe('https://board.example/1')
+    expect(make(null).boardUrl).toBeNull()
+    expect(make('https://board.example/1', null).boardUrl).toBeNull()
+  })
+
+  it('reads the sender from the filed body', () => {
+    expect(senderOf('x\n\n**Kind:** Bug · **From:** Alice Smith · **Page:** Docs\n')).toBe(
+      'Alice Smith',
+    )
+    expect(senderOf('**Kind:** Idea · **From:** Bob\n')).toBe('Bob')
+    expect(senderOf('**Kind:** Idea · **From:** a member · **App:** X')).toBe('')
+    expect(senderOf('no meta line')).toBe('')
+  })
+
+  it("lists everyone's items newest first, with the question on your own only", async () => {
+    const tracker = new MemoryTracker()
+    const feedback = make(null, tracker)
+    const BOB = { ...ALICE, userId: 'u2', email: 'bob@example.test', name: 'Bob' }
+    await feedback.submit(ALICE, { kind: 'bug', text: 'one', answers: [], context: {} })
+    await feedback.submit(BOB, { kind: 'idea', text: 'two', answers: [], context: {} })
+    tracker.ask(1, 'Which page?')
+    feedback.forgetCache()
+    const forBob = await feedback.everyone(BOB)
+    expect(forBob.map((i) => [i.number, i.from, i.mine, i.question])).toEqual([
+      [2, 'Bob', true, undefined],
+      [1, 'Alice', false, undefined],
+    ])
+    const forAlice = await feedback.everyone(ALICE)
+    expect(forAlice[1]).toMatchObject({ mine: true, question: 'Which page?' })
   })
 })
 

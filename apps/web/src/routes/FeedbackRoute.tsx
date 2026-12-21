@@ -2,10 +2,10 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { HotsauceApiError } from '../api/client'
 import {
-  type FeedbackItem,
   type FeedbackKind,
   feedbackApi,
   type QA,
+  type SharedFeedbackItem,
   STATUS_TEXT,
 } from '../api/feedback'
 import {
@@ -15,6 +15,7 @@ import {
 } from '../apps/meetings/components/common'
 import { product } from '../brand/product'
 import { Icon } from '../components/Icon'
+import { ListBar, ListPanel, ListScope, type ListTab } from '../components/ListBar'
 import { clearPageShot, pageShot } from '../feedback/pageShot'
 import { ScreenshotPicker, useScreenshots } from '../feedback/Screenshots'
 
@@ -40,14 +41,15 @@ export default function FeedbackRoute() {
   const [qa, setQa] = useState<QA[]>([])
   const [round, setRound] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const [items, setItems] = useState<FeedbackItem[] | null>(null)
+  const [items, setItems] = useState<SharedFeedbackItem[] | null>(null)
+  const [boardUrl, setBoardUrl] = useState<string | null>(null)
   // The picture taken as they opened this page, offered but not attached (plan S6).
   const [page, setPage] = useState(() => pageShot(from))
   const [busy, setBusy] = useState(false)
   const screenshots = useScreenshots(page, busy)
 
   const load = useCallback(() => {
-    feedbackApi.mine().then(
+    feedbackApi.everyone().then(
       (r) => setItems(r.items),
       () => setItems([]),
     )
@@ -58,6 +60,7 @@ export default function FeedbackRoute() {
     feedbackApi.status().then(
       (s) => {
         setEnabled(s.enabled)
+        setBoardUrl(s.enabled && s.boardUrl?.startsWith('https://') ? s.boardUrl : null)
         if (s.enabled) load()
       },
       () => setEnabled(false),
@@ -149,6 +152,18 @@ export default function FeedbackRoute() {
             Report something broken or suggest an idea for {product()}. If it needs more detail
             we’ll ask a quick question, then the team picks it up. You can follow it below.
           </p>
+          {boardUrl ? (
+            <a
+              href={boardUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="feedback-board-link"
+              className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-ember-strong hover:underline"
+            >
+              Open the feedback board
+              <Icon name="external" className="size-3.5" />
+            </a>
+          ) : null}
 
           {enabled === false ? (
             <p
@@ -305,40 +320,55 @@ export default function FeedbackRoute() {
             </p>
           ) : null}
 
-          {enabled ? <YourFeedback items={items} onChanged={load} /> : null}
+          {enabled ? <FeedbackList items={items} onChanged={load} /> : null}
         </div>
       </div>
     </>
   )
 }
 
-function YourFeedback({
+type Whose = 'everyone' | 'mine'
+
+const WHOSE_TABS: ListTab<Whose>[] = [
+  { id: 'everyone', label: 'Everyone', testId: 'feedback-tab-everyone' },
+  { id: 'mine', label: 'Yours', testId: 'feedback-tab-mine' },
+]
+
+/** Everyone's feedback, or only yours (docs/PLAN-feedback-everyone.md R4). */
+function FeedbackList({
   items,
   onChanged,
 }: {
-  items: FeedbackItem[] | null
+  items: SharedFeedbackItem[] | null
   onChanged: () => void
 }) {
+  const [whose, setWhose] = useState<Whose>('everyone')
+  const shown = items?.filter((i) => whose === 'everyone' || i.mine) ?? null
   return (
-    <>
-      <h3 className="mt-10 text-sm font-semibold text-ink-soft">Your feedback</h3>
-      {items === null ? null : items.length === 0 ? (
-        <p className="mt-2 text-sm text-ink-faint">Nothing sent yet.</p>
-      ) : (
-        <ul
-          data-testid="feedback-list"
-          className="mt-2 divide-y divide-ash/70 rounded-xl border border-ash"
-        >
-          {items.map((item) => (
-            <FeedbackRow key={item.number} item={item} onChanged={onChanged} />
-          ))}
-        </ul>
-      )}
-    </>
+    <ListScope>
+      <h3 className="mt-10 mb-2 text-sm font-semibold text-ink-soft">Feedback so far</h3>
+      <ListBar tabs={WHOSE_TABS} tab={whose} onTab={setWhose} tabsLabel="Whose feedback" />
+      <ListPanel tab={whose}>
+        {shown === null ? null : shown.length === 0 ? (
+          <p className="mt-2 text-sm text-ink-faint">
+            {whose === 'mine' ? 'You haven’t sent any yet.' : 'Nothing sent yet.'}
+          </p>
+        ) : (
+          <ul
+            data-testid="feedback-list"
+            className="mt-2 divide-y divide-ash/70 rounded-xl border border-ash"
+          >
+            {shown.map((item) => (
+              <FeedbackRow key={item.number} item={item} onChanged={onChanged} />
+            ))}
+          </ul>
+        )}
+      </ListPanel>
+    </ListScope>
   )
 }
 
-function FeedbackRow({ item, onChanged }: { item: FeedbackItem; onChanged: () => void }) {
+function FeedbackRow({ item, onChanged }: { item: SharedFeedbackItem; onChanged: () => void }) {
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -375,10 +405,12 @@ function FeedbackRow({ item, onChanged }: { item: FeedbackItem; onChanged: () =>
         </span>
       </div>
       <p className="mt-0.5 text-xs text-ink-faint">
-        {item.kind === 'bug' ? 'Bug' : 'Idea'} · sent{' '}
+        {item.kind === 'bug' ? 'Bug' : 'Idea'} ·{' '}
+        <span data-testid="feedback-from">{item.mine ? 'you' : item.from || 'a teammate'}</span>{' '}
+        sent it{' '}
         {new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
       </p>
-      {item.status === 'needs info' && item.question ? (
+      {item.mine && item.status === 'needs info' && item.question ? (
         <form onSubmit={(e) => void send(e)} className="mt-3 flex flex-col gap-2">
           <p
             data-testid="feedback-question"

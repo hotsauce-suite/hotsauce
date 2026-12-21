@@ -738,6 +738,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
           ? createFeedbackTracker(config)
           : overrides.feedbackTracker,
       secret: config.WEBHOOK_SECRET,
+      boardUrl: config.FEEDBACK_BOARD_URL ?? null,
     }),
     boards: new Boards({ git, index, spaces, syncer }),
     people: new People({

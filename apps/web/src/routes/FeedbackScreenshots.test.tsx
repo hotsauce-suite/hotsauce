@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
   server.use(
     http.get('/api/feedback/status', () => HttpResponse.json({ enabled: true })),
-    http.get('/api/feedback/mine', () => HttpResponse.json({ items: [] })),
+    http.get('/api/feedback/all', () => HttpResponse.json({ items: [] })),
     http.post('/api/feedback/clarify', () =>
       HttpResponse.json({ ready: true, title: 'Chart blank', summary: 'The chart is blank.' }),
     ),

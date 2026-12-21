@@ -273,6 +273,13 @@ export const ConfigSchema = z
       .regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/, 'FEEDBACK_REPO must look like owner/name')
       .optional(),
     FEEDBACK_GITHUB_TOKEN: z.string().optional(),
+    // Where the team sorts the feedback (a GitHub project board, say): Send feedback links to it.
+    // Shown to every member, so only set an address they can open (docs/PLAN-feedback-everyone.md).
+    FEEDBACK_BOARD_URL: z
+      .string()
+      .url()
+      .refine((u) => u.startsWith('https://'), 'FEEDBACK_BOARD_URL must start with https://')
+      .optional(),
     FEEDBACK_MODEL: z.string().min(1).default('claude-haiku-5-5'),
   })
   .transform((c) => {

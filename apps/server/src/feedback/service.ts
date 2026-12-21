@@ -60,6 +60,13 @@ export interface FeedbackItem {
   question?: string
 }
 
+/** An item on the shared list (docs/PLAN-feedback-everyone.md R2): who sent it, and whether it was you. */
+export interface SharedFeedbackItem extends FeedbackItem {
+  /** The sender's name as filed; empty when the issue doesn't say. */
+  from: string
+  mine: boolean
+}
+
 export class Feedback {
   readonly #clarifier: Clarifier
   readonly #tracker: FeedbackTracker | null
@@ -68,6 +75,7 @@ export class Feedback {
   readonly #checks = new Set<Promise<void>>()
   readonly #secret: string
   readonly #now: () => number
+  readonly #boardUrl: string | null
   readonly #hits = new Map<string, number[]>()
   #listed: { at: number; issues: Promise<TrackedIssue[]> } | null = null
   /** Issues filed here that GitHub's list may not show yet (it lags a new issue by seconds). */
@@ -80,6 +88,8 @@ export class Feedback {
     duplicates?: DuplicateFinder | null
     /** Keys the submitter tag; the instance's webhook secret is fine. */
     secret: string
+    /** The team's board, linked from Send feedback (docs/PLAN-feedback-everyone.md R1). */
+    boardUrl?: string | null
     now?: () => number
   }) {
     this.#clarifier = opts.clarifier
@@ -87,6 +97,12 @@ export class Feedback {
     this.#duplicates = opts.duplicates ?? null
     this.#secret = opts.secret
     this.#now = opts.now ?? Date.now
+    this.#boardUrl = opts.boardUrl ?? null
+  }
+
+  /** The board's address while feedback is on; null otherwise. */
+  get boardUrl(): string | null {
+    return this.enabled ? this.#boardUrl : null
   }
 
   /** The in-memory tracker in development and test (the e2e hooks drive it); else null. */
@@ -243,32 +259,51 @@ export class Feedback {
     const tracker = this.#tracked()
     const tag = this.#tag(p)
     const issues = (await this.#list(tracker)).filter((i) => hasTag(i.body, tag))
+    return Promise.all(issues.map((i) => this.#item(tracker, i, true)))
+  }
+
+  /**
+   * Everyone's feedback, newest first (docs/PLAN-feedback-everyone.md R2). The team's question is
+   * only on the member's own items: they alone can answer it.
+   */
+  async everyone(p: Principal): Promise<SharedFeedbackItem[]> {
+    const tracker = this.#tracked()
+    const tag = this.#tag(p)
     return Promise.all(
-      issues.map(async (i) => {
-        const status = statusOf(i)
-        const item: FeedbackItem = {
-          number: i.number,
-          url: i.url,
-          title: i.title,
-          kind: i.labels.includes('bug') ? 'bug' : 'idea',
-          status,
-          createdAt: i.createdAt,
-        }
-        if (status === 'needs info') {
-          const question = (await tracker.comments(i.number))
-            .filter(
-              (c) =>
-                c.team &&
-                !c.body.includes(REPLY_MARKER) &&
-                !c.body.includes(OLD_REPLY_MARKER) &&
-                !c.body.includes(DUPLICATE_MARKER),
-            )
-            .at(-1)
-          if (question) item.question = question.body.slice(0, 4000)
-        }
-        return item
+      (await this.#list(tracker)).map(async (i) => {
+        const mine = hasTag(i.body, tag)
+        return { ...(await this.#item(tracker, i, mine)), from: senderOf(i.body), mine }
       }),
     )
+  }
+
+  async #item(
+    tracker: FeedbackTracker,
+    i: TrackedIssue,
+    withQuestion: boolean,
+  ): Promise<FeedbackItem> {
+    const status = statusOf(i)
+    const item: FeedbackItem = {
+      number: i.number,
+      url: i.url,
+      title: i.title,
+      kind: i.labels.includes('bug') ? 'bug' : 'idea',
+      status,
+      createdAt: i.createdAt,
+    }
+    if (withQuestion && status === 'needs info') {
+      const question = (await tracker.comments(i.number))
+        .filter(
+          (c) =>
+            c.team &&
+            !c.body.includes(REPLY_MARKER) &&
+            !c.body.includes(OLD_REPLY_MARKER) &&
+            !c.body.includes(DUPLICATE_MARKER),
+        )
+        .at(-1)
+      if (question) item.question = question.body.slice(0, 4000)
+    }
+    return item
   }
 
   /** Plan R6: the submitter answers the team's question. */
@@ -408,6 +443,12 @@ function screenshotSection(s: UploadedScreenshots): string {
 
 const tagLine = (tag: string) => `<!-- hotsauce-submitter: ${tag} -->`
 /** Issues filed before 0.15 carry the tag as `hearth-submitter`. */
+/** The name on an issue's "**From:**" line, which `issueBody` writes (already plain). */
+export function senderOf(body: string): string {
+  const name = /\*\*From:\*\* ([^\n]*?)(?: · |\n|$)/.exec(body)?.[1]?.trim() ?? ''
+  return name === 'a member' ? '' : name.slice(0, 100)
+}
+
 const hasTag = (body: string, tag: string) =>
   body.includes(tagLine(tag)) || body.includes(`<!-- hearth-submitter: ${tag} -->`)
 
