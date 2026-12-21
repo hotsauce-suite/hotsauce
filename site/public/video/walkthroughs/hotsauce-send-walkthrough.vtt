@@ -1,0 +1,73 @@
+WEBVTT
+
+00:00:03.817 --> 00:00:06.997
+This is Send, a new app in Hotsauce for sharing PDF decks outside
+
+00:00:06.997 --> 00:00:09.797
+your team and seeing how people actually read them.
+
+00:00:09.797 --> 00:00:13.517
+No separate subscription, and every deck stays right in your own workspace.
+
+00:00:14.517 --> 00:00:16.397
+Upload a PDF right into Send,
+
+00:00:16.397 --> 00:00:19.657
+or pick any PDF you already keep in Files and choose Share with tracking.
+
+00:00:19.657 --> 00:00:23.517
+For each deck, create a separate link for every person or firm you send it to.
+
+00:00:23.517 --> 00:00:26.777
+Each link has its own rules: ask for an email, add a passcode,
+
+00:00:26.777 --> 00:00:29.397
+set an expiry date, and keep downloads off by default.
+
+00:00:29.397 --> 00:00:31.597
+You can switch any link off in one click.
+
+00:00:32.083 --> 00:00:34.063
+Here's what the person on the other end sees.
+
+00:00:34.063 --> 00:00:36.803
+Your deck opens in a clean viewer wearing your team's own brand,
+
+00:00:36.803 --> 00:00:38.283
+with no account to create.
+
+00:00:38.283 --> 00:00:41.643
+If the link asks for an email or passcode, they enter it once,
+
+00:00:41.643 --> 00:00:44.863
+then move through the slides with keyboard arrows, zoom, a page strip,
+
+00:00:44.863 --> 00:00:46.063
+or full screen.
+
+00:00:46.550 --> 00:00:48.990
+Back in Send, you see how the deck landed.
+
+00:00:48.990 --> 00:00:51.430
+Total views, unique readers, average time,
+
+00:00:51.430 --> 00:00:53.150
+and how far through the deck they got.
+
+00:00:53.150 --> 00:00:55.250
+The time-per-page chart shows which slides held their attention,
+
+00:00:55.250 --> 00:00:59.030
+pausing automatically if they switch tabs or step away.
+
+00:00:59.030 --> 00:01:02.330
+Click any visit to see exactly which pages that person spent time on.
+
+00:01:03.026 --> 00:01:05.946
+Send is built into Hotsauce, free and open source,
+
+00:01:05.946 --> 00:01:08.246
+with your decks and link settings stored right in Git.
+
+00:01:08.246 --> 00:01:11.766
+Try it in the live demo, or install Hotsauce at hotsauce.work.
