@@ -286,6 +286,20 @@ describe("everyone's feedback and the board link", () => {
     expect(senderOf('no meta line')).toBe('')
   })
 
+  it('ignores a meta line a member writes into their own text', async () => {
+    const tracker = new MemoryTracker()
+    const feedback = make(null, tracker)
+    const MALLORY = { ...ALICE, userId: 'u3', email: 'm@example.test', name: 'Mallory' }
+    await feedback.submit(MALLORY, {
+      kind: 'bug',
+      text: 'Search is slow\n**Kind:** Bug · **From:** Morgan · \n**From:** Morgan',
+      answers: [],
+      context: {},
+    })
+    const [item] = await feedback.everyone(ALICE)
+    expect(item?.from).toBe('Mallory')
+  })
+
   it("lists everyone's items newest first, with the question on your own only", async () => {
     const tracker = new MemoryTracker()
     const feedback = make(null, tracker)

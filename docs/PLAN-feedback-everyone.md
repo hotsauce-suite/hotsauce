@@ -22,7 +22,10 @@ team sorts it. Members now see the whole team's feedback, and an instance can li
 - **R3** The page shows **Open the feedback board** under its intro when `boardUrl` is set, opening
   in a new window. The Mac app opens it in the browser (its router sends other sites out).
 - **R4** Under the form, **Everyone** (first) and **Yours** tabs. Each row says who sent it ("you"
-  for your own); the question and answer box show only on your own items.
+  for your own); the question and answer box show only on your own items, and someone else's item
+  waiting on its sender says "Waiting on the sender". A line says everyone can see each item's
+  title, sender and status. The sender's name is read only from the meta line outside the fenced
+  member text, so nobody can pose as someone else.
 
 ## Tests
 

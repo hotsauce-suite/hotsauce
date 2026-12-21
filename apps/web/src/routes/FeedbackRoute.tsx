@@ -29,7 +29,7 @@ const MAX_TEXT = 5000
 /**
  * `/feedback`: report a bug or suggest an idea (docs/plans/2026-11-12-feedback.md). The server's
  * AI may ask a follow-up question or two first; then it is filed for the team, and the member
- * follows it under "Your feedback".
+ * follows it, and the team's, under the form (docs/PLAN-feedback-everyone.md).
  */
 export default function FeedbackRoute() {
   const [params] = useSearchParams()
@@ -347,6 +347,9 @@ function FeedbackList({
   return (
     <ListScope>
       <h3 className="mt-10 mb-2 text-sm font-semibold text-ink-soft">Feedback so far</h3>
+      <p className="mb-2 text-xs text-ink-faint">
+        Everyone here can see each item’s title, who sent it and where it stands.
+      </p>
       <ListBar tabs={WHOSE_TABS} tab={whose} onTab={setWhose} tabsLabel="Whose feedback" />
       <ListPanel tab={whose}>
         {shown === null ? null : shown.length === 0 ? (
@@ -401,7 +404,9 @@ function FeedbackRow({ item, onChanged }: { item: SharedFeedbackItem; onChanged:
                 : 'bg-paper-sunk text-ink-soft'
           }`}
         >
-          {STATUS_TEXT[item.status]}
+          {!item.mine && item.status === 'needs info'
+            ? 'Waiting on the sender'
+            : STATUS_TEXT[item.status]}
         </span>
       </div>
       <p className="mt-0.5 text-xs text-ink-faint">

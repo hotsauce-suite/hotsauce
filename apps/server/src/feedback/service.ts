@@ -442,13 +442,35 @@ function screenshotSection(s: UploadedScreenshots): string {
 }
 
 const tagLine = (tag: string) => `<!-- hotsauce-submitter: ${tag} -->`
-/** Issues filed before 0.15 carry the tag as `hearth-submitter`. */
-/** The name on an issue's "**From:**" line, which `issueBody` writes (already plain). */
+
+/**
+ * The name on an issue's meta line (`**Kind:** … · **From:** name`), which `issueBody` writes
+ * outside the fenced member text. Fenced blocks are skipped, so a member can't write a meta line
+ * of their own into their text and pose as someone else.
+ */
 export function senderOf(body: string): string {
-  const name = /\*\*From:\*\* ([^\n]*?)(?: · |\n|$)/.exec(body)?.[1]?.trim() ?? ''
-  return name === 'a member' ? '' : name.slice(0, 100)
+  const outside: string[] = []
+  let fence: string | null = null
+  for (const line of body.split('\n')) {
+    if (fence) {
+      if (line === fence) fence = null
+      continue
+    }
+    const open = /^(`{3,})text$/.exec(line)
+    if (open?.[1]) fence = open[1]
+    else outside.push(line)
+  }
+  for (const line of outside) {
+    const m = /^\*\*Kind:\*\* (?:Bug|Idea) · \*\*From:\*\* (.*?)(?: · \*\*|$)/.exec(line)
+    if (m) {
+      const name = (m[1] ?? '').trim()
+      return name === 'a member' ? '' : name.slice(0, 100)
+    }
+  }
+  return ''
 }
 
+/** Issues filed before 0.15 carry the tag as `hearth-submitter`. */
 const hasTag = (body: string, tag: string) =>
   body.includes(tagLine(tag)) || body.includes(`<!-- hearth-submitter: ${tag} -->`)
 

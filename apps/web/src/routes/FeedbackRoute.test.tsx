@@ -54,6 +54,9 @@ describe('Send feedback lists', () => {
     expect(within(rows[1] as HTMLElement).getByTestId('feedback-from')).toHaveTextContent('you')
     // Only the sender answers the team's question.
     expect(within(rows[0] as HTMLElement).queryByTestId('feedback-reply')).toBeNull()
+    expect(within(rows[0] as HTMLElement).getByTestId('feedback-status')).toHaveTextContent(
+      'Waiting on the sender',
+    )
     expect(within(rows[1] as HTMLElement).getByTestId('feedback-question')).toHaveTextContent(
       'Which PDF?',
     )
