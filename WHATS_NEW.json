@@ -1,6 +1,28 @@
 {
   "releases": [
     {
+      "version": "0.141.4",
+      "date": "2026-12-21",
+      "notes": [
+        {
+          "text": "Settings → Dictate now lets you rank a **Microphone priority** list (automatically picking the highest connected mic) and includes a live **Test mic level** meter.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Left Option, Left Command, Left Control, and Left Shift are now available as distinct dictation and Write-it-out shortcut keys alongside the right-side modifiers.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Call detection now shows a floating **Call ended** card when a call finishes, including a **Call ended — still recording?** reminder with **Stop & save** and **Keep recording** for manually started recordings.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Dictation pasting now tags temporary clipboard writes with full clipboard-manager ignore markers so Raycast, Paste, Maccy, and Alfred stay clutter-free.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.141.3",
       "date": "2026-12-21",
       "notes": [
