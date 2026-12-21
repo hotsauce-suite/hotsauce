@@ -1,5 +1,6 @@
 import AppKit
 import DictateCore
+import UniformTypeIdentifiers
 
 /// The screenshot tool (docs/PLAN-screenshots.md slice 2): the shortcut grabs every display, the
 /// overlay picks what to keep, and the shot goes to the clipboard, the screenshots folder and the
@@ -144,6 +145,58 @@ final class ScreenshotController {
         case .none: break
         case .dismiss: cancel()
         case .start: start()
+        }
+    }
+
+    // MARK: Open or paste a picture (docs/PLAN-screenshots.md R18)
+
+    /// File → Open Image in Editor…: any picture, marked up like a capture. Saving writes a new
+    /// file in the screenshots folder; the original is never changed.
+    func openImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.prompt = "Edit"
+        panel.message = "Choose a picture to mark up."
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { [weak self] response in
+            MainActor.assumeIsolated {
+                guard response == .OK, let url = panel.url, let self else { return }
+                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+                    self.showMessage("Couldn’t open \(url.lastPathComponent)")
+                    return
+                }
+                self.openInEditor(data)
+            }
+        }
+    }
+
+    /// File → Edit Image from Clipboard: a copied picture, or a copied picture file.
+    func editClipboardImage() {
+        let pasteboard = NSPasteboard.general
+        if let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) {
+            openInEditor(data)
+        } else if let url = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first,
+                  let data = try? Data(contentsOf: url, options: .mappedIfSafe) {
+            openInEditor(data)
+        } else {
+            showMessage("Copy a picture first, then try again")
+        }
+    }
+
+    private func openInEditor(_ data: Data) {
+        switch ScreenshotImport.image(from: data) {
+        case let .failure(failure):
+            showMessage(ScreenshotImport.message(failure))
+        case let .success(image):
+            guard let png = ScreenshotImage.png(image) else {
+                showMessage(ScreenshotImport.message(.notAnImage))
+                return
+            }
+            let shot = Screenshot(image: image, png: png, fileURL: nil, takenAt: Date())
+            recent.add(shot)
+            edit(shot)
         }
     }
 
