@@ -79,6 +79,7 @@ export function MeetingHeader({
   autoEnhance,
   onAutoEnhance,
   onEnhancing,
+  enhanceSignal = 0,
 }: {
   doc: DocumentHandle
   space: string
@@ -88,6 +89,8 @@ export function MeetingHeader({
   onAutoEnhance: () => void
   /** An enhance started or ended; the page holds the editor read-only meanwhile. */
   onEnhancing: (running: boolean) => void
+  /** Incremented when another panel (e.g. speaker rename nudge) requests Re-enhance. */
+  enhanceSignal?: number
 }) {
   const { state } = doc
   const online = useOnline()
@@ -183,6 +186,7 @@ export function MeetingHeader({
   }
 
   const autoRan = useRef(false)
+  const lastSignal = useRef(enhanceSignal)
   const ready = state.status === 'ready'
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, when the note is ready.
   useEffect(() => {
@@ -191,6 +195,14 @@ export function MeetingHeader({
     onAutoEnhance()
     void enhance(false)
   }, [autoEnhance, ready])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: triggered explicitly by signal increment.
+  useEffect(() => {
+    if (enhanceSignal === lastSignal.current) return
+    lastSignal.current = enhanceSignal
+    if (!ready || !online || phase.name === 'enhancing') return
+    void enhance(false)
+  }, [enhanceSignal])
 
   if (!ready || !meta.isMeeting) return null
   const enhancing = phase.name === 'enhancing'

@@ -40,6 +40,7 @@ function MeetingDocument({ space, path }: { space: string; path: string }) {
   const navigate = useNavigate()
   const autoEnhance = (location.state as { enhance?: boolean } | null)?.enhance === true
   const [enhancing, setEnhancing] = useState(false)
+  const [enhanceSignal, setEnhanceSignal] = useState(0)
   const extensions = useMemo(() => [aiRanges()], [])
   const panels = useMemo<ExtraPanel[]>(
     () => [
@@ -49,11 +50,18 @@ function MeetingDocument({ space, path }: { space: string; path: string }) {
         icon: 'transcript',
         testId: 'transcript-toggle',
         render: (close, doc) => (
-          <TranscriptPanel space={space} notePath={path} doc={doc} onClose={close} />
+          <TranscriptPanel
+            space={space}
+            notePath={path}
+            doc={doc}
+            onClose={close}
+            enhancing={enhancing}
+            onEnhance={() => setEnhanceSignal((n) => n + 1)}
+          />
         ),
       },
     ],
-    [space, path],
+    [space, path, enhancing],
   )
 
   return (
@@ -73,6 +81,7 @@ function MeetingDocument({ space, path }: { space: string; path: string }) {
           space={space}
           path={path}
           autoEnhance={autoEnhance}
+          enhanceSignal={enhanceSignal}
           onEnhancing={setEnhancing}
           // So a reload doesn't enhance again.
           onAutoEnhance={() =>

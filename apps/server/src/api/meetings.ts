@@ -1,3 +1,6 @@
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { Readable } from 'node:stream'
 import { suggestFolders, suggestNote } from '@hotsauce/format'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
@@ -6,6 +9,7 @@ import { z } from 'zod'
 import { DEFAULT_ASSISTANT_MODEL } from '../assistant/index.js'
 import { commentRemovals } from '../comments/index.js'
 import { HotsauceError } from '../errors.js'
+import { LocalAudioStore } from '../meetings/audio/index.js'
 import {
   attachMeeting,
   completeActionItem,
@@ -39,6 +43,7 @@ import {
   streamLiveAssist,
 } from '../meetings/live-assist/index.js'
 import { PushSubscriptionSchema, platformOf } from '../meetings/reminders/index.js'
+import { parseRange } from './clips.js'
 import { type AppDeps, type AppEnv, authorOf } from './env.js'
 import { linksInto, transcriptFollows } from './files.js'
 import { afterCommit, writablePath } from './save.js'
@@ -158,10 +163,11 @@ export function meetingRoutes(deps: AppDeps) {
             space: z.string().min(1),
             id: z.string().regex(/^[0-9A-Z]{26}$/),
             track: z.enum(['me', 'them']),
+            inline: z.enum(['0', '1']).optional(),
           }),
         ),
         async (c) => {
-          const { space, id, track } = c.req.valid('query')
+          const { space, id, track, inline } = c.req.valid('query')
           assertAccess(c.get('principal'), space)
           const store = meetings.audioStore
           if (!store) throw new HotsauceError('not_found', 'Kept audio isn’t set up on this server')
@@ -176,13 +182,50 @@ export function meetingRoutes(deps: AppDeps) {
           if (kept.store !== store.kind) {
             throw new HotsauceError('not_found', `This audio is in ${kept.store} storage`)
           }
+          const disposition =
+            inline === '1' ? 'inline' : `attachment; filename="${id}-${track}.wav"`
+          if (store instanceof LocalAudioStore) {
+            const file = store.pathOf(key)
+            let size: number
+            try {
+              size = (await stat(file)).size
+            } catch (err) {
+              if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+                throw new HotsauceError('not_found', `${key} is missing from the audio store`)
+              }
+              throw err
+            }
+            const headers: Record<string, string> = {
+              'Content-Type': 'audio/wav',
+              'Accept-Ranges': 'bytes',
+              'Content-Disposition': disposition,
+              'Cache-Control': 'private, max-age=3600',
+            }
+            const rangeHeader = c.req.header('range')
+            if (size === 0) {
+              if (rangeHeader) {
+                return c.body(null, 416, { ...headers, 'Content-Range': 'bytes */0' })
+              }
+              return c.body(new Uint8Array(0), 200, { ...headers, 'Content-Length': '0' })
+            }
+            const range = parseRange(rangeHeader, size)
+            if (range === 'unsatisfiable') {
+              return c.body(null, 416, { ...headers, 'Content-Range': `bytes */${size}` })
+            }
+            const { start, end } = range ?? { start: 0, end: size - 1 }
+            const body = Readable.toWeb(createReadStream(file, { start, end }))
+            headers['Content-Length'] = String(end - start + 1)
+            if (range) headers['Content-Range'] = `bytes ${start}-${end}/${size}`
+            return c.body(body as ReadableStream<Uint8Array>, range ? 206 : 200, headers)
+          }
           const object = await store.get(key)
           if (!object)
             throw new HotsauceError('not_found', `${key} is missing from the audio store`)
           return c.body(object.body, 200, {
             'Content-Type': 'audio/wav',
+            'Accept-Ranges': 'none',
             'Content-Length': String(object.size),
-            'Content-Disposition': `attachment; filename="${id}-${track}.wav"`,
+            'Content-Disposition': disposition,
             'Cache-Control': 'private, max-age=3600',
           })
         },

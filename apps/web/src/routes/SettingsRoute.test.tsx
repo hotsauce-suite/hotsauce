@@ -82,6 +82,38 @@ describe('Settings: access tokens', () => {
     expect(await tokensApi.list()).toEqual([])
   })
 
+  it('one-click Copy setup prompt creates a token once, re-copies without duplicating, and clears on revoke', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    renderApp('/settings/connections')
+
+    const btn = await screen.findByTestId('copy-setup-prompt')
+    await user.click(btn)
+
+    const banner = await screen.findByTestId('setup-prompt-copied')
+    expect(banner.textContent).toContain('Copied! Paste it into Claude Code, Cursor, or Codex.')
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(writeText.mock.calls[0]?.[0]).toContain('/mcp')
+    expect(writeText.mock.calls[0]?.[0]).toContain('Authorization header: Bearer hth_')
+
+    const items = await screen.findAllByTestId('token-item')
+    expect(items).toHaveLength(1)
+
+    // Clicking the button again re-copies the same prompt without minting a second token.
+    await user.click(btn)
+    expect(writeText).toHaveBeenCalledTimes(2)
+    expect(await tokensApi.list()).toHaveLength(1)
+
+    // Revoking the token clears the setup prompt banner.
+    await user.click(within(items[0] as HTMLElement).getByTestId('token-revoke'))
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'))
+    await waitFor(() => expect(screen.queryByTestId('setup-prompt-copied')).not.toBeInTheDocument())
+  })
+
   it('is linked from the account menu', async () => {
     const { router } = renderApp('/docs')
     await userEvent.click(await screen.findByTestId('account-menu'))
