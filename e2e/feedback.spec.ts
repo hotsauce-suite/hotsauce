@@ -2,7 +2,8 @@ import { uid } from './fixtures'
 import { expect, test } from './meetings-fixtures'
 
 // Send feedback (docs/plans/2026-11-12-feedback.md): a vague report gets a question first, then
-// it is filed and shows in "Your feedback"; when the team asks a question, the member answers it.
+// it is filed and shows in the team's list (docs/PLAN-feedback-everyone.md R4); when the team asks
+// a question, the member answers it.
 
 test('a member sends a bug, answers the follow-up, and answers the team later', async ({
   page,
@@ -27,6 +28,10 @@ test('a member sends a bug, answers the follow-up, and answers the team later', 
 
   const item = page.getByTestId('feedback-item').filter({ hasText: `Search broke ${id}` })
   await expect(item.getByTestId('feedback-status')).toHaveText('Received')
+  await expect(item.getByTestId('feedback-from')).toHaveText('you')
+  await page.getByTestId('feedback-tab-mine').click()
+  await expect(item).toBeVisible()
+  await page.getByTestId('feedback-tab-everyone').click()
 
   // The team asks a question.
   const number = await item.getAttribute('data-number')

@@ -37,6 +37,13 @@ Most apps have two places: **Team**, shared with everyone in your organization, 
 - Clips are the exception: deleting a clip can’t be undone.
 - For a doc or meeting note, **History** at the top of the page lists every saved version; pick one and press Restore to go back to it.
 
+## Send feedback
+
+1. Click your initials or photo at the bottom of the left bar → **Help and feedback** → **Send feedback**. In the Mac app it is also under Help.
+2. Pick Something’s broken or I have an idea, write it, and press **Send**. If it needs more detail you get a quick question first.
+3. Under the form, **Everyone** lists what the whole team has sent, with who sent it and where it stands. **Yours** shows only your own. When the team asks you a question, answer it in the box under your item.
+4. If your admin set one up, **Open the feedback board** at the top opens the team’s board in a new window (in the Mac app, in your browser).
+
 ## Troubleshooting
 
 ### Where did my deleted note go?

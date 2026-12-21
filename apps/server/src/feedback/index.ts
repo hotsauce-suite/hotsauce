@@ -24,6 +24,8 @@ export {
   FILE_LIMIT_PER_HOUR,
   MAX_CLARIFY_ROUNDS,
   REPLY_MARKER,
+  type SharedFeedbackItem,
+  senderOf,
   untrusted,
 } from './service.js'
 export {

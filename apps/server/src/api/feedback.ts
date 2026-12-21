@@ -97,7 +97,7 @@ export function feedbackRoutes(deps: Pick<AppDeps, 'feedback'>) {
   const service = deps.feedback
   return new Hono<AppEnv>()
     .basePath('/feedback')
-    .get('/status', (c) => c.json({ enabled: service.enabled }))
+    .get('/status', (c) => c.json({ enabled: service.enabled, boardUrl: service.boardUrl }))
     .post(
       '/clarify',
       valid(
@@ -123,6 +123,10 @@ export function feedbackRoutes(deps: Pick<AppDeps, 'feedback'>) {
     .get('/mine', async (c) => {
       const principal = sessionOnly(c.get('principal'))
       return c.json({ items: await service.mine(principal) })
+    })
+    .get('/all', async (c) => {
+      const principal = sessionOnly(c.get('principal'))
+      return c.json({ items: await service.everyone(principal) })
     })
     .post(
       '/:number/reply',

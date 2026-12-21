@@ -31,6 +31,13 @@ export interface FeedbackItem {
   question?: string
 }
 
+/** An item on the shared list (docs/PLAN-feedback-everyone.md R2). */
+export interface SharedFeedbackItem extends FeedbackItem {
+  /** The sender's name; empty when the item doesn't say. */
+  from: string
+  mine: boolean
+}
+
 const BASE = '/api/feedback'
 const EXT: Record<string, string> = {
   'image/png': 'png',
@@ -40,7 +47,8 @@ const EXT: Record<string, string> = {
 }
 
 export const feedbackApi = {
-  status: () => request<{ enabled: boolean }>(`${BASE}/status`),
+  /** `boardUrl`: where the team sorts feedback, when this instance names one. */
+  status: () => request<{ enabled: boolean; boardUrl?: string | null }>(`${BASE}/status`),
   clarify: (body: { kind: FeedbackKind; text: string; answers: QA[]; round: number }) =>
     request<Clarified>(`${BASE}/clarify`, { method: 'POST', json: body }),
   /**
@@ -69,6 +77,8 @@ export const feedbackApi = {
     return request<{ number: number; url: string }>(BASE, { method: 'POST', form })
   },
   mine: () => request<{ items: FeedbackItem[] }>(`${BASE}/mine`),
+  /** Everyone's feedback, newest first, each marked with its sender. */
+  everyone: () => request<{ items: SharedFeedbackItem[] }>(`${BASE}/all`),
   reply: (number: number, text: string) =>
     request<{ ok: true }>(`${BASE}/${number}/reply`, { method: 'POST', json: { text } }),
 }
