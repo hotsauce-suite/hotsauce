@@ -26,7 +26,7 @@ struct CaptureMarks {
     /// The one-line how-to at the top, until the first drag.
     var showsHint = false
 
-    static let hint = "Drag for an area  ·  Click a window  ·  Click the desktop for the whole screen  ·  Esc to cancel"
+    static let hint = "Drag for an area  ·  Click a window  ·  Click the desktop for the whole screen  ·  R last area  ·  T 3-second timer  ·  Esc to cancel"
 
     /// The overlay is always dark, so its colours are the theme's night ones.
     private static func color(_ color: Color, alpha: CGFloat = 1) -> NSColor {
@@ -142,6 +142,10 @@ final class CaptureOverlay {
     var onPick: (FrozenDisplay, CaptureSelection) -> Void = { _, _ in }
     /// Esc, a right-click, or the shortcut pressed again (when the key tap isn't running).
     var onCancel: () -> Void = {}
+    /// R: the last dragged area again, from these frames (R16).
+    var onLastArea: (FrozenScreens) -> Void = { _ in }
+    /// T: close, wait three seconds, then capture again (R17).
+    var onTimer: () -> Void = {}
     var shortcut: () -> ScreenshotShortcut = { .default }
 
     private var panels: [NSPanel] = []
@@ -176,6 +180,8 @@ final class CaptureOverlay {
             view.frame = CGRect(origin: .zero, size: display.screen.frame.size)
             view.onPick = { [weak self] selection in self?.onPick(display, selection) }
             view.onCancel = { [weak self] in self?.onCancel() }
+            view.marks.onLastArea = { [weak self] in self?.onLastArea(frozen) }
+            view.marks.onTimer = { [weak self] in self?.onTimer() }
             view.shortcut = { [weak self] in self?.shortcut() ?? .default }
             panel.contentView = view
             panel.setFrame(display.screen.frame, display: false)
@@ -250,6 +256,8 @@ final class CaptureOverlayView: NSView {
 final class CaptureMarksView: NSView {
     var onPick: (CaptureSelection) -> Void = { _ in }
     var onCancel: () -> Void = {}
+    var onLastArea: () -> Void = {}
+    var onTimer: () -> Void = {}
     var shortcut: () -> ScreenshotShortcut = { .default }
 
     private let display: CaptureDisplay
@@ -353,6 +361,15 @@ final class CaptureMarksView: NSView {
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 || shortcut().matches(keyCode: Int64(event.keyCode), flags: UInt64(event.modifierFlags.rawValue)) {
             onCancel()
+            return
+        }
+        // Plain R and T, not while a drag is under way.
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard modifiers.isEmpty, dragStart == nil else { return }
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "r": onLastArea()
+        case "t": onTimer()
+        default: break
         }
     }
 

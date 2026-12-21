@@ -13,6 +13,7 @@
   `apps/dictate-mac/Tests/DictateCoreTests/ScreenshotShareTests.swift` and
   `apps/web/src/routes/settings/ThisMacPage.test.tsx`. Help page
   `site/public/help/screenshots.html`.
+- 2026-12-21: round 2 settled with the owner (below, "Round 2"). Slice 5 (R16, R17) in progress.
 - Not yet checked on a real screen by a person: live capture, the editor's mouse and keys, Share.
 
 ## What it is
@@ -93,6 +94,26 @@ Mac app:
 - R14 (slice 4) Share uploads through the page and copies the link; failures say what to do.
 - R15 (slice 4) Settings → This Mac has the shortcut, the folder, and "after a capture" choices.
 
+Round 2, to replace Shottr (owner, 2026-12-21; comparison https://claude.ai/artifact/NAQP3Sq6zVpYBHAJRAJi5t).
+Colour picker, ruler and QR reading are left out: the owner doesn't use them.
+
+- R16 (slice 5) Repeat the last area: a dragged area is remembered across launches (clicking a
+  window or the desktop leaves it alone); R in the overlay or File → Capture Last Area captures it
+  again on the display holding most of it, and says so when that display is gone (tested on
+  `LastCaptureArea`).
+- R17 (slice 5) Timer: T in the overlay, File → Take Screenshot in 3 Seconds or the menu bar item
+  count down 3, 2, 1 in a badge that is gone before the grab, then show the overlay. The shortcut
+  takes it at once; Esc stops it (countdown tested on `ScreenshotTimer`).
+- R18 (slice 6) Open or paste any image into the editor (File → Open Image…, Edit Image from
+  Clipboard, a file dropped on the Dock icon); Save writes a new file in the screenshots folder.
+- R19 (slice 7) Pixelate and spotlight. Pixelate must not leak what it covers (see the note in
+  Status about averages): its blocks get colours that don't come from the pixels under them, and a
+  test checks the exported pixels. Spotlight dims everything outside its box.
+- R20 (slice 8) Backdrops: a gradient background, padding, rounded corners and a shadow, a few
+  presets, off by default; the export includes it.
+- R21 (slice 9) Scrolling capture: pick an area, the app scrolls (or you scroll) and stitches one
+  tall picture; the frame matching is pure and tested on synthetic frames.
+
 ## Slices
 
 1. Server and web: R1 to R6. Shared files: `packages/format/src/files.ts`,
@@ -102,3 +123,9 @@ Mac app:
 3. Mac: editor.
 4. Mac: Share, Settings → This Mac (`MacSettingsBridge.swift`, `ThisMacPage.tsx`), help docs,
    landing page, STATUS.
+5. Mac: repeat last area, timer (R16, R17). Shared files: `MainMenu.swift`, `AppDelegate.swift`
+   (one menu bar item).
+6. Mac: open or paste an image (R18).
+7. Mac: pixelate and spotlight (R19).
+8. Mac: backdrops (R20).
+9. Mac: scrolling capture (R21).
