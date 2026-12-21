@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.141.2",
+      "date": "2026-12-21",
+      "notes": [
+        {
+          "text": "Dictate pastes directly into browsers, Electron apps, and other text boxes again instead of falling back to \"Copied — press ⌘V\".",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.141.1",
       "date": "2026-12-21",
       "notes": [
