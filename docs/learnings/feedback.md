@@ -66,3 +66,7 @@
 - Turning a private list public also publishes everything already in it. Say so on the page.
 - Local e2e here needs `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium`: the repo pins a newer
   Playwright than the container's browser.
+- Two generated copies trail doc edits: after changing `docs/ui-guide/` run
+  `UPDATE_UI_GUIDE=1 pnpm exec vitest run --project web apps/web/src/guide/uiGuide.test.ts`, and
+  after changing a help article run `node scripts/update-help-keywords.mjs`. CI's unit job fails
+  on either.
