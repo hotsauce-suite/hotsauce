@@ -56,3 +56,13 @@
   the summary block (`summaryOf`) are enough, and keep the submitter tag and screenshots out.
 - The server package has no fast-check; a small seeded loop does the property test instead of
   adding a dependency.
+
+## Showing feedback to everyone (2026-12-21)
+
+- The sender's name lives only in the issue body's meta line, and the member's own summary and
+  words sit above and below it in fences. A plain `**From:**` regex over the body read a name a
+  member typed into their text, so anyone could post as someone else. Read structured lines only
+  outside fenced member text (`senderOf`), and test with the marker inside the text.
+- Turning a private list public also publishes everything already in it. Say so on the page.
+- Local e2e here needs `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium`: the repo pins a newer
+  Playwright than the container's browser.
