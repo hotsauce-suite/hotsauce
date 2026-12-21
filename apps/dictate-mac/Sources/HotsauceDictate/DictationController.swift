@@ -1677,10 +1677,14 @@ final class DictationController {
             let around = await current.around.value
             let hasSelection = around?.hasSelection == true
             let editable = around?.isEditable == true
-            // A previously empty caret can now be a selection in a different tab of the same app.
-            // If the field can't be verified, keep the text on the clipboard without pressing Return.
-            let fresh = editable ? await Inserter.readAround(pid: pid) : nil
-            let unchanged = (hasSelection && !editable) || around?.sameTarget(in: fresh) == true
+            let fresh = (hasSelection && !editable) ? nil : await Inserter.readAround(pid: pid)
+            let unchanged = SelectedText.targetSafeToPaste(
+                hasSelectedText: hasSelection,
+                isEditable: editable,
+                canVerifyCaret: around?.canVerifyTarget == true,
+                sameTarget: around?.sameTarget(in: fresh) == true,
+                freshHasSelection: fresh?.hasSelection == true
+            )
             let delivery = SelectedText.delivery(
                 hasSelectedText: hasSelection,
                 isEditable: editable,
