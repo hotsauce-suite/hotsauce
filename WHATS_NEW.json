@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.141.3",
+      "date": "2026-12-21",
+      "notes": [
+        {
+          "text": "Dictate: **Per-app modes** in Settings → Dictate let you set reusable formatting rules (with Coding, Email, and Chat starters plus your own custom modes) that automatically activate based on the Mac app you're writing in."
+        }
+      ]
+    },
+    {
       "version": "0.141.2",
       "date": "2026-12-21",
       "notes": [
