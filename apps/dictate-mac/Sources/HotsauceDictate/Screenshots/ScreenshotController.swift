@@ -163,6 +163,8 @@ final class ScreenshotController {
     /// R in the overlay, or the menu item once the frames are in: the last area of these frames.
     private func repeatLastArea(in frozen: FrozenScreens) {
         guard let area = LastCaptureArea.load(defaults) else {
+            // The pill sits under the overlay, so close it to say why.
+            cancel()
             showMessage("Drag an area once, then R repeats it")
             return
         }
@@ -259,10 +261,10 @@ final class ScreenshotController {
     private func keep(_ selection: CaptureSelection, of frozen: FrozenDisplay) {
         session.end()
         overlay.close()
-        LastCaptureArea.remember(selection, in: defaults)
         guard let image = ScreenshotImage.crop(frozen.image, display: frozen.display, to: selection.rect),
               let png = ScreenshotImage.png(image)
         else { return }
+        LastCaptureArea.remember(selection, in: defaults)
         let takenAt = Date()
         // Settings → This Mac → Screenshots chooses what happens next (R15).
         let after = ScreenshotAfterCapture.load(defaults)

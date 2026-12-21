@@ -34,7 +34,8 @@ final class ScreenshotCountdown {
             backing: .buffered,
             defer: false
         )
-        panel.level = .statusBar
+        // Above open menus, which are what the timer is often for.
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.isOpaque = false
         panel.backgroundColor = .clear

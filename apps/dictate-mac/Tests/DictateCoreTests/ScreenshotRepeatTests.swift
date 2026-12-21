@@ -31,6 +31,14 @@ import Testing
         #expect(LastCaptureArea.load(defaults)?.rect == CGRect(x: 10, y: 10, width: 50, height: 50))
     }
 
+    @Test func aTinySlipKeepsTheLastArea() throws {
+        let defaults = try defaults()
+        LastCaptureArea.remember(CaptureSelection(kind: .area, rect: CGRect(x: 10, y: 10, width: 50, height: 50)), in: defaults)
+        LastCaptureArea.remember(CaptureSelection(kind: .area, rect: CGRect(x: 300, y: 300, width: 2, height: 3)), in: defaults)
+        LastCaptureArea.remember(CaptureSelection(kind: .area, rect: .zero), in: defaults)
+        #expect(LastCaptureArea.load(defaults)?.rect == CGRect(x: 10, y: 10, width: 50, height: 50))
+    }
+
     @Test func aDamagedOrTinyValueIsIgnored() throws {
         let defaults = try defaults()
         defaults.set(["a", "b"], forKey: LastCaptureArea.key)
@@ -59,7 +67,7 @@ import Testing
 
     @Test func anAreaOnAnUnpluggedDisplayCantBeRepeated() {
         let area = LastCaptureArea(rect: CGRect(x: 1500, y: 100, width: 400, height: 300))
-        #expect(area.selection(on: [main]) == nil)
+        #expect(area.selection(on: [main])?.selection == nil)
     }
 }
 

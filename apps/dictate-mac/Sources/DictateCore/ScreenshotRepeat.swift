@@ -18,7 +18,8 @@ public struct LastCaptureArea: Equatable, Sendable {
 
     /// Only a dragged area is remembered: clicking a window or the desktop leaves the last area as it was.
     public static func remember(_ selection: CaptureSelection, in defaults: UserDefaults) {
-        guard selection.kind == .area else { return }
+        // A slip of a few points never replaces a good area.
+        guard selection.kind == .area, selection.rect.width >= smallest, selection.rect.height >= smallest else { return }
         LastCaptureArea(rect: selection.rect).store(in: defaults)
     }
 
