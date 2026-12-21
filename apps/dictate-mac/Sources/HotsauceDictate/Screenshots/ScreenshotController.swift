@@ -163,38 +163,68 @@ final class ScreenshotController {
         panel.begin { [weak self] response in
             MainActor.assumeIsolated {
                 guard response == .OK, let url = panel.url, let self else { return }
-                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
-                    self.showMessage("Couldn’t open \(url.lastPathComponent)")
-                    return
-                }
-                self.openInEditor(data)
+                self.openFile(url, fromClipboard: false)
             }
         }
     }
 
-    /// File → Edit Image from Clipboard: a copied picture, or a copied picture file.
+    /// File → Edit Image from Clipboard: a copied picture file, or a copied picture. A file copied
+    /// in Finder also puts its icon on the clipboard, so the file comes first.
     func editClipboardImage() {
         let pasteboard = NSPasteboard.general
-        if let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) {
-            openInEditor(data)
-        } else if let url = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first,
-                  let data = try? Data(contentsOf: url, options: .mappedIfSafe) {
-            openInEditor(data)
-        } else {
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        if let url = urls.first {
+            openFile(url, fromClipboard: true)
+            return
+        }
+        let imageType = (pasteboard.types ?? []).first { UTType($0.rawValue)?.conforms(to: .image) == true }
+        guard let imageType, let data = pasteboard.data(forType: imageType) else {
             showMessage("Copy a picture first, then try again")
+            return
+        }
+        openInEditor(data, fromClipboard: true)
+    }
+
+    private func openFile(_ url: URL, fromClipboard: Bool) {
+        let values = try? url.resourceValues(forKeys: [.contentTypeKey, .fileSizeKey])
+        guard values?.contentType?.conforms(to: .image) == true else {
+            showMessage(ScreenshotImport.message(.notAnImage))
+            return
+        }
+        if let size = values?.fileSize, size > ScreenshotImport.maxBytes {
+            showMessage(ScreenshotImport.message(.tooLarge))
+            return
+        }
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+            showMessage("Couldn’t open \(url.lastPathComponent)")
+            return
+        }
+        openInEditor(data, fromClipboard: fromClipboard)
+    }
+
+    /// Decodes and encodes off the main thread: a big photo takes a second or two.
+    private func openInEditor(_ data: Data, fromClipboard: Bool) {
+        let clipboardCount = NSPasteboard.general.changeCount
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let result = ScreenshotImport.image(from: data)
+            let png = (try? result.get()).flatMap { ScreenshotImage.png($0) }
+            await self?.openDecoded(result, png: png, fromClipboard: fromClipboard, clipboardCount: clipboardCount)
         }
     }
 
-    private func openInEditor(_ data: Data) {
-        switch ScreenshotImport.image(from: data) {
+    private func openDecoded(_ result: Result<CGImage, ScreenshotImport.Failure>, png: Data?, fromClipboard: Bool, clipboardCount: Int) {
+        switch result {
         case let .failure(failure):
             showMessage(ScreenshotImport.message(failure))
         case let .success(image):
-            guard let png = ScreenshotImage.png(image) else {
+            guard let png else {
                 showMessage(ScreenshotImport.message(.notAnImage))
                 return
             }
             let shot = Screenshot(image: image, png: png, fileURL: nil, takenAt: Date())
+            // A pasted picture goes back on the clipboard with its marks when the editor saves or
+            // closes, unless something else has been copied since.
+            if fromClipboard { copiedCapture = (shot.id, clipboardCount) }
             recent.add(shot)
             edit(shot)
         }

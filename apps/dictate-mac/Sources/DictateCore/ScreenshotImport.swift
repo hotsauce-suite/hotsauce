@@ -11,27 +11,41 @@ public enum ScreenshotImport {
         case tooLarge
     }
 
-    /// Bigger files or pictures are refused before decoding, so a stray huge file can't stall the app.
+    /// Bigger files are refused before decoding, so a stray huge file can't stall the app.
     public static let maxBytes = 200 * 1024 * 1024
-    public static let maxSide = 16_384
+    /// Pictures with more pixels than this (64 MP, about a 48 MP phone photo plus room) are
+    /// scaled down to fit, so one import can't take gigabytes of memory.
+    public static let maxPixels = 64_000_000
 
-    public static func image(from data: Data, maxSide: Int = maxSide, maxBytes: Int = maxBytes) -> Result<CGImage, Failure> {
+    /// The longest side, in pixels, a picture of this size opens at.
+    public static func fittedSide(width: Int, height: Int, maxPixels: Int = Self.maxPixels) -> Int {
+        let longest = max(width, height)
+        let pixels = Double(width) * Double(height)
+        guard pixels > Double(maxPixels) else { return longest }
+        return max(1, Int((Double(longest) * (Double(maxPixels) / pixels).squareRoot()).rounded(.down)))
+    }
+
+    public static func image(from data: Data, maxPixels: Int = Self.maxPixels, maxBytes: Int = Self.maxBytes) -> Result<CGImage, Failure> {
         guard data.count <= maxBytes else { return .failure(.tooLarge) }
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else {
+            return .failure(.notAnImage)
+        }
+        // HEIC and friends can hold several pictures; the primary one is what Photos shows.
+        let index = CGImageSourceGetPrimaryImageIndex(source)
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
               let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
               let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
               width > 0, height > 0
         else { return .failure(.notAnImage) }
-        guard width <= maxSide, height <= maxSide else { return .failure(.tooLarge) }
-        // A full-size "thumbnail" with the transform is ImageIO's way to apply the orientation.
+        // A "thumbnail" with the transform is ImageIO's way to apply the orientation; its size
+        // caps the pixels.
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: max(width, height),
+            kCGImageSourceThumbnailMaxPixelSize: fittedSide(width: width, height: height, maxPixels: maxPixels),
             kCGImageSourceShouldCacheImmediately: true,
         ]
-        guard let upright = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+        guard let upright = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary),
               let plain = redraw(upright)
         else { return .failure(.notAnImage) }
         return .success(plain)
