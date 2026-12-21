@@ -100,4 +100,30 @@ public enum SelectedText {
             : "Copied — press ⌘V"
         return .copyOnly(message: message)
     }
+
+    /// Decides whether the insertion target is still safe to paste into.
+    ///
+    /// - Selected-text edits overwrite highlighted text, so they require positive proof that the
+    ///   original field, range, and text are unchanged (`sameTarget == true`).
+    /// - Plain dictations in apps that exposed a verifiable editable caret (`canVerifyCaret == true`)
+    ///   also require `sameTarget == true` so switching tabs or moving the cursor won't paste in
+    ///   the wrong spot.
+    /// - Plain dictations in apps that don't expose editable Accessibility ranges (browsers,
+    ///   Electron/contenteditable editors, terminals, custom inputs) still paste into the same app
+    ///   as long as no new selection appeared while dictating (`freshHasSelection == false`).
+    public static func targetSafeToPaste(
+        hasSelectedText: Bool,
+        isEditable: Bool,
+        canVerifyCaret: Bool,
+        sameTarget: Bool,
+        freshHasSelection: Bool
+    ) -> Bool {
+        if hasSelectedText {
+            return !isEditable || sameTarget
+        }
+        if canVerifyCaret {
+            return sameTarget
+        }
+        return !freshHasSelection
+    }
 }

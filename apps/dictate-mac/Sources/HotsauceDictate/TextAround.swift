@@ -15,6 +15,9 @@ enum TextAround {
         let rawSelection: String?
         var incomplete: Bool
         var hasSelection: Bool { incomplete || rawSelection != nil }
+        /// True when Accessibility gave enough information (an editable field with a known caret or
+        /// selection range) to prove whether the target changed before pasting.
+        var canVerifyTarget: Bool { isEditable && !incomplete && range != nil }
 
         /// Verify the field and untouched text around the original selection or insertion point.
         func sameTarget(in current: Around?) -> Bool {
