@@ -968,6 +968,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Paste last dictation", #selector(pasteLast), enabled: !history.isEmpty))
         if !Brand.isVoice {
             menu.addItem(screenshotMenuItem(title: "Take screenshot"))
+            let timer = screenshotMoreItems()[0]
+            timer.title = "Take screenshot in 3 seconds"
+            menu.addItem(timer)
         }
         if controller.failed != nil {
             menu.addItem(item("Retry last dictation", #selector(retryLast)))

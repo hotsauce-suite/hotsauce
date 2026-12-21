@@ -17,6 +17,9 @@ final class ScreenshotController {
     /// Bumped by each capture and each cancel, so a grab that finishes late can't act on a newer one.
     private var generation = 0
     private let overlay = CaptureOverlay()
+    private let countdown = ScreenshotCountdown()
+    /// The 3-second timer under way (R17); a new capture or Esc ends it.
+    private var timerTask: Task<Void, Never>?
     let preview = ScreenshotPreview()
     private let prompt = ScreenRecordingPrompt()
     private(set) var recent = RecentCaptures<Screenshot>()
@@ -44,6 +47,11 @@ final class ScreenshotController {
         overlay.shortcut = { [weak self] in self?.shortcut ?? .default }
         overlay.onCancel = { [weak self] in self?.cancel() }
         overlay.onPick = { [weak self] display, selection in self?.keep(selection, of: display) }
+        overlay.onLastArea = { [weak self] frozen in self?.repeatLastArea(in: frozen) }
+        overlay.onTimer = { [weak self] in
+            self?.cancel()
+            self?.takeScreenshotAfterTimer()
+        }
         preview.onCopy = { [weak self] shot in self?.copy(shot) }
         prompt.relaunch = { [weak self] in self?.relaunch() }
         preview.onEdit = { [weak self] shot in self?.edit(shot) }
@@ -122,7 +130,7 @@ final class ScreenshotController {
             shortcutPressed()
             return true
         case .escape:
-            guard session.isActive else { return false }
+            guard session.isActive || timerTask != nil else { return false }
             cancel()
             return true
         }
@@ -130,11 +138,68 @@ final class ScreenshotController {
 
     /// The shortcut, or Take Screenshot in a menu: starts a capture, or ends the one on screen.
     func shortcutPressed() {
+        // The shortcut during the timer takes the shot now.
+        stopTimer()
         switch session.shortcutPressed() {
         case .none: break
         case .dismiss: cancel()
         case .start: start()
         }
+    }
+
+    // MARK: Repeat the last area and the timer (docs/PLAN-screenshots.md R16, R17)
+
+    /// File → Capture Last Area: grabs the screen and keeps the last dragged area, with no overlay.
+    func captureLastArea() {
+        guard LastCaptureArea.load(defaults) != nil else {
+            showMessage("Drag an area once, then this repeats it")
+            return
+        }
+        if session.isActive { cancel() } else { stopTimer() }
+        guard session.shortcutPressed() == .start else { return }
+        start(repeatingLastArea: true)
+    }
+
+    /// R in the overlay, or the menu item once the frames are in: the last area of these frames.
+    private func repeatLastArea(in frozen: FrozenScreens) {
+        guard let area = LastCaptureArea.load(defaults) else {
+            showMessage("Drag an area once, then R repeats it")
+            return
+        }
+        guard let picked = area.selection(on: frozen.displays.map(\.display)) else {
+            cancel()
+            showMessage("The last area was on a screen that isn’t connected")
+            return
+        }
+        keep(picked.selection, of: frozen.displays[picked.display])
+    }
+
+    /// Take Screenshot in 3 Seconds, or T in the overlay: a countdown, then the usual overlay over
+    /// whatever is on screen by then (an open menu, a hover).
+    func takeScreenshotAfterTimer() {
+        if session.isActive { cancel() }
+        stopTimer()
+        generation += 1
+        let mine = generation
+        onCapturingChange(true)
+        timerTask = Task { @MainActor [weak self] in
+            for seconds in ScreenshotTimer.countdown {
+                guard let self, self.generation == mine, !Task.isCancelled else { return }
+                self.countdown.show(seconds)
+                try? await Task.sleep(for: .seconds(1))
+            }
+            guard let self, self.generation == mine, !Task.isCancelled else { return }
+            self.stopTimer()
+            self.shortcutPressed()
+        }
+    }
+
+    private func stopTimer() {
+        guard timerTask != nil else { return }
+        timerTask?.cancel()
+        timerTask = nil
+        countdown.hide()
+        if !session.isActive { onCapturingChange(false) }
     }
 
     /// This run of the app, for remembering when Screen Recording was last explained.
@@ -146,16 +211,20 @@ final class ScreenshotController {
 
     /// Tries the capture first: macOS's quick check can be stale or wrong, so only a capture that
     /// really fails for permission brings up the explanation.
-    private func start() {
+    private func start(repeatingLastArea: Bool = false) {
         generation += 1
         let mine = generation
         Task { @MainActor in
             do {
-                let frozen = try await ScreenCapture.grab(excluding: preview.windowNumbers.union(overlay.windowNumbers))
+                let frozen = try await ScreenCapture.grab(excluding: preview.windowNumbers.union(overlay.windowNumbers).union(countdown.windowNumbers))
                 // Esc during the grab (or a newer capture since): never show this one.
                 guard mine == generation, session.phase == .capturing else { return }
                 session.captured()
                 screenRecordingMemory.forget()
+                if repeatingLastArea {
+                    repeatLastArea(in: frozen)
+                    return
+                }
                 overlay.show(frozen, ownPID: ProcessInfo.processInfo.processIdentifier)
             } catch ScreenCapture.Failure.notAllowed {
                 guard mine == generation else { return }
@@ -182,6 +251,7 @@ final class ScreenshotController {
 
     private func cancel() {
         generation += 1
+        stopTimer()
         session.end()
         overlay.close()
     }
@@ -189,6 +259,7 @@ final class ScreenshotController {
     private func keep(_ selection: CaptureSelection, of frozen: FrozenDisplay) {
         session.end()
         overlay.close()
+        LastCaptureArea.remember(selection, in: defaults)
         guard let image = ScreenshotImage.crop(frozen.image, display: frozen.display, to: selection.rect),
               let png = ScreenshotImage.png(image)
         else { return }

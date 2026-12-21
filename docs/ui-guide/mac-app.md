@@ -15,7 +15,7 @@ The Mac app puts Hotsauce in its own window and menu bar, dictates into any app,
 ## The menu bar menus
 
 - **Hotsauce**: About, Check for Updates…, Settings… (⌘ ,), Switch Workspace…, Open at Login, Show in Menu Bar, Restart Hotsauce, Services, Hide Hotsauce, Hide Others, Show All, Quit Completely (⌥ ⌘ Q) and Quit Hotsauce (⌘ Q, which keeps it running in the menu bar).
-- **File**: Take Screenshot, Edit Last Screenshot, Recent Screenshots (No screenshots yet until you take one), Share Screenshot, Export… (⌘ ⇧ E, the open doc as Word or PDF), Move to Folder… (⌘ ⇧ M, files the open meeting note) and Close Window.
+- **File**: Take Screenshot, Take Screenshot in 3 Seconds, Capture Last Area, Edit Last Screenshot, Recent Screenshots (No screenshots yet until you take one), Share Screenshot, Export… (⌘ ⇧ E, the open doc as Word or PDF), Move to Folder… (⌘ ⇧ M, files the open meeting note) and Close Window.
 - **Edit**: Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Delete and Select All.
 - **View**: Reload Page, Actual Size, Zoom In, Zoom Out, Present (⌥ ⌘ P, the open doc as slides) and Enter Full Screen.
 - **Go**: Back, Forward, Home, Year in Review, then every app; ⌘ 1 to ⌘ 9 open the first nine.
@@ -52,6 +52,7 @@ File → Export… saves the open doc or meeting note as Word or PDF. View → P
 ## Take and share a screenshot
 
 1. Press ⌥ ⇧ 4 (or File → Take Screenshot). Drag an area, click a window, or click the desktop for the whole screen.
+   While the screen is dimmed, R captures the last area you dragged again and T starts a 3-second timer (also File → Capture Last Area and File → Take Screenshot in 3 Seconds, or the menu bar icon → Take screenshot in 3 seconds).
 2. In the preview, Edit marks it up and Share uploads it and copies a link.
 3. File → Edit Last Screenshot and Recent Screenshots reopen recent shots; File → Share Screenshot shares the one being edited.
 

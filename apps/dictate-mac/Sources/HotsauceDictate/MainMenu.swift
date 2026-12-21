@@ -34,6 +34,7 @@ extension AppDelegate: NSMenuItemValidation {
         let file = submenu("File", in: main)
         if !Brand.isVoice {
             file.addItem(screenshotMenuItem(title: "Take Screenshot"))
+            for item in screenshotMoreItems() { file.addItem(item) }
             for item in screenshotEditItems() { file.addItem(item) }
             file.addItem(withTitle: "Share Screenshot", action: #selector(EditorCanvas.shareScreenshot(_:)), keyEquivalent: "")
             file.addItem(.separator())

@@ -20,6 +20,28 @@ extension AppDelegate {
         return true
     }
 
+    /// Take Screenshot in 3 Seconds and Capture Last Area (docs/PLAN-screenshots.md R16, R17).
+    func screenshotMoreItems() -> [NSMenuItem] {
+        let timer = NSMenuItem(title: "Take Screenshot in 3 Seconds", action: #selector(takeScreenshotAfterTimer), keyEquivalent: "")
+        timer.target = self
+        let last = NSMenuItem(title: "Capture Last Area", action: #selector(captureLastArea), keyEquivalent: "")
+        last.target = self
+        return [timer, last]
+    }
+
+    @objc func takeScreenshotAfterTimer() {
+        // The countdown starts once the menu has closed.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            self?.screenshots.takeScreenshotAfterTimer()
+        }
+    }
+
+    @objc func captureLastArea() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            self?.screenshots.captureLastArea()
+        }
+    }
+
     @objc func takeScreenshot() {
         // Let the menu finish closing first, so it isn't in the picture.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
