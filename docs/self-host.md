@@ -10,7 +10,7 @@ Hotsauce is one small server: a Node process, a folder of git repositories and a
 Install Hotsauce for my company by following https://hotsauce.work/install.md. Ask me before anything that needs my accounts, payment or DNS.
 ```
 
-The guide lives in this repository at `site/public/install.md`; change it with the install it describes. After every release the **Install test** workflow (`.github/workflows/install-test.yml`) installs Hotsauce from scratch with `install.sh`, again with a Claude agent given only that prompt, and on a test Cloudflare account.
+The guide lives in this repository at `site/public/install.md`; change it with the install it describes. After every release the **Install test** workflow (`.github/workflows/install-test.yml`) installs Hotsauce from scratch with `install.sh`, and again with a Claude agent given only that prompt. A third install, on a test Cloudflare account, is paused and runs only by hand.
 
 ## Fly.io (about $6 a month)
 
