@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.141.1",
+      "date": "2026-12-21",
+      "notes": [
+        {
+          "text": "Settings → Connections has a one-click **Copy setup prompt** button that creates a personal token and copies a pasteable prompt to connect Claude Code, Cursor, or Codex."
+        },
+        {
+          "text": "Meetings: press **Listen** beside any speaker in the transcript's **Who’s who?** card (when audio was kept) to hear a short voice sample before naming them, plus a one-click **Update summary** nudge after renaming speakers."
+        }
+      ]
+    },
+    {
       "version": "0.141.0",
       "date": "2026-12-21",
       "notes": [
