@@ -1,6 +1,22 @@
 export { type CleanupResult, cleanTranscript } from './cleaner.js'
 export { authenticateDevice } from './device-auth.js'
 export {
+  DEFAULT_DICTATION_MODES,
+  type DictationCustomMode,
+  defaultDictationModes,
+  MAX_CUSTOM_MODES,
+  MAX_MODE_APP_CHARS,
+  MAX_MODE_APPS,
+  MAX_MODE_INSTRUCTIONS_CHARS,
+  MAX_MODE_NAME_CHARS,
+  MODES_PATH,
+  matchDictationMode,
+  parseDictationModes,
+  readDictationModes,
+  sanitizeModes,
+  writeDictationModes,
+} from './modes.js'
+export {
   buildCleanupPrompt,
   CLEANUP_SYSTEM,
   CLEANUP_WITH_SELECTION_SYSTEM,

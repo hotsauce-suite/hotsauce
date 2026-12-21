@@ -15,16 +15,24 @@ import {
   CLEANUP_CHOICES,
   DEVICE_KINDS,
   DICTATION_MIME_TYPES,
+  defaultDictationModes,
+  MAX_CUSTOM_MODES,
   MAX_HEARD_AS_PER_WORD,
+  MAX_MODE_APP_CHARS,
+  MAX_MODE_APPS,
+  MAX_MODE_INSTRUCTIONS_CHARS,
+  MAX_MODE_NAME_CHARS,
   MAX_SELECTED_TEXT,
   MAX_SNIPPET_EXPANSION_LENGTH,
   MAX_SNIPPET_TRIGGER_LENGTH,
   MAX_SNIPPETS_PER_LIST,
   MAX_WORD_LENGTH,
   MAX_WORDS_PER_LIST,
+  readDictationModes,
   SEND_KEYS,
   SOUND_THEMES,
   SPEECH_CHOICES,
+  writeDictationModes,
 } from '../dictation/index.js'
 import {
   dismissWordSuggestion,
@@ -516,6 +524,65 @@ export function dictationRoutes(deps: AppDeps) {
             c.req.valid('json').style,
           )
           return c.json({ style })
+        },
+      )
+      .get('/modes', async (c) => {
+        const principal = sessionOnly(c.get('principal'))
+        const modes = await readDictationModes({ git: deps.git, spaces: deps.spaces }, principal)
+        return c.json({ modes, defaults: defaultDictationModes() })
+      })
+      .put(
+        '/modes',
+        valid(
+          'json',
+          z.strictObject({
+            modes: z
+              .array(
+                z.strictObject({
+                  id: z.string().max(60),
+                  name: z
+                    .string()
+                    .trim()
+                    .min(1)
+                    .max(MAX_MODE_NAME_CHARS)
+                    .refine(
+                      (n) => !/[\r\n<>]/.test(n),
+                      'a mode name has no line breaks or angle brackets',
+                    ),
+                  baseMode: z.enum(['clean', 'literal', 'voice']),
+                  instructions: z.string().max(MAX_MODE_INSTRUCTIONS_CHARS),
+                  apps: z
+                    .array(
+                      z
+                        .string()
+                        .trim()
+                        .min(1)
+                        .max(MAX_MODE_APP_CHARS)
+                        .refine(
+                          (a) => !/[\r\n<>]/.test(a),
+                          'an app name has no line breaks or angle brackets',
+                        ),
+                    )
+                    .max(MAX_MODE_APPS),
+                  enabled: z.boolean(),
+                }),
+              )
+              .max(MAX_CUSTOM_MODES),
+          }),
+        ),
+        async (c) => {
+          const principal = sessionOnly(c.get('principal'))
+          const modes = await writeDictationModes(
+            {
+              git: deps.git,
+              spaces: deps.spaces,
+              afterCommit: (space) => deps.syncer.afterHeadChanged(space),
+            },
+            principal,
+            authorOf(principal),
+            c.req.valid('json').modes,
+          )
+          return c.json({ modes, defaults: defaultDictationModes() })
         },
       )
   )
