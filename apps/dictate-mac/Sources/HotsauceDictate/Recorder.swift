@@ -62,6 +62,14 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
 
     /// The microphone picked in Settings → This Mac, by its UID; nil records from the Mac's default input.
     var preferredInput: () -> String? = { nil }
+    var priorityInputs: () -> [String] = { [] }
+
+    private func resolvedPriorityUIDs() -> [String] {
+        let list = priorityInputs().filter { !$0.isEmpty }
+        if !list.isEmpty { return list }
+        if let single = preferredInput(), !single.isEmpty { return [single] }
+        return []
+    }
 
     /// Owned exclusively by `control` queue.
     private var controlSession: AVCaptureSession?
@@ -159,7 +167,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     @discardableResult
     func start(lidClosed: Bool = false) throws -> StartInfo {
         if isActive { cancel() }
-        let resolution = AudioInputs.resolveInput(preferredUID: preferredInput(), lidClosed: lidClosed)
+        let resolution = AudioInputs.resolveInput(priorityUIDs: resolvedPriorityUIDs(), lidClosed: lidClosed)
         let info: AudioDeviceInfo
         let fallbackReason: String?
         switch resolution {
@@ -533,7 +541,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     /// Re-opens the microphone after `pause()` and continues appending to the buffered recording.
     @discardableResult
     func resume(lidClosed: Bool = false) throws -> StartInfo {
-        let resolution = AudioInputs.resolveInput(preferredUID: preferredInput(), lidClosed: lidClosed)
+        let resolution = AudioInputs.resolveInput(priorityUIDs: resolvedPriorityUIDs(), lidClosed: lidClosed)
         let info: AudioDeviceInfo
         let fallbackReason: String?
         switch resolution {

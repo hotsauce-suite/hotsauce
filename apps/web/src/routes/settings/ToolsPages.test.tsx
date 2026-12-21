@@ -198,13 +198,18 @@ describe('Settings → Tools → Dictate', () => {
     const mac = new FakeMac({
       ...defaultMacSettings(),
       microphoneChoice: 'gone',
+      microphonePriority: ['gone'],
       keepMicReady: true,
     })
     showDictate(mac)
-    await screen.findByLabelText('Microphone for dictation')
-    expect(screen.getByText(/isn’t connected/)).toBeInTheDocument()
-    await userEvent.selectOptions(screen.getByLabelText('Microphone for dictation'), 'usb-yeti')
-    expect(mac.requests).toContainEqual({ type: 'set', key: 'microphone', value: 'usb-yeti' })
+    await screen.findByTestId('mac-microphone-priority')
+    expect(screen.getByText(/None of your preferred microphones are connected/)).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByTestId('mac-microphone'), 'usb-yeti')
+    expect(mac.requests).toContainEqual({
+      type: 'set',
+      key: 'microphonePriority',
+      value: ['gone', 'usb-yeti'],
+    })
     await userEvent.selectOptions(screen.getByLabelText('Dictate with a mouse button'), 'forward')
     expect(mac.requests).toContainEqual({ type: 'set', key: 'mouseButton', value: 'forward' })
     const keep = screen.getByTestId('mac-keepMicReady')

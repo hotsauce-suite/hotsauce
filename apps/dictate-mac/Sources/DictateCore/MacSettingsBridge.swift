@@ -20,6 +20,8 @@ public enum MacSettingsBridge {
         case historyDays(Int)
         /// A microphone's UID, or nil for the Mac's default.
         case microphone(String?)
+        /// Ordered list of preferred microphone UIDs (highest priority first; empty means Mac's default).
+        case microphonePriority([String])
         /// Screenshots (docs/PLAN-screenshots.md R15). A chord the Mac refuses changes nothing.
         case screenshotShortcut(ScreenshotShortcut)
         case screenshotCopy(Bool)
@@ -133,6 +135,15 @@ public enum MacSettingsBridge {
             if value is NSNull { return .microphone(nil) }
             guard let uid = value as? String, !uid.isEmpty, uid.count <= 512 else { return nil }
             return .microphone(uid)
+        case "microphonePriority":
+            guard let list = value as? [String], list.count <= 20 else { return nil }
+            var seen = Set<String>()
+            var cleaned: [String] = []
+            for uid in list {
+                guard !uid.isEmpty, uid.count <= 512 else { return nil }
+                if seen.insert(uid).inserted { cleaned.append(uid) }
+            }
+            return .microphonePriority(cleaned)
         case "screenshotShortcut":
             guard let text = value as? String, text.count <= 16 else { return nil }
             return ScreenshotShortcut(parsing: text).map(Change.screenshotShortcut)
@@ -212,6 +223,8 @@ public enum MacSettingsBridge {
         public var liveText: LiveTextMode = .preview
         /// Optional second modifier key for a single Write it out dictation (docs/PLAN-dictate-mode-shortcut.md).
         public var writeOutHotkey: Hotkey? = nil
+        /// Ordered list of preferred microphone UIDs (empty means Mac's default).
+        public var microphonePriority: [String] = []
 
         public struct Screenshots: Equatable, Sendable {
             public var shortcut: ScreenshotShortcut
@@ -273,6 +286,7 @@ public enum MacSettingsBridge {
             reply["needsYouCount"] = needsYouCount
             reply["liveText"] = liveText.rawValue
             reply["writeOutHotkey"] = writeOutHotkey?.rawValue ?? "off"
+            reply["microphonePriority"] = microphonePriority
             // The web offers only the modes this app knows (Write it out came in later).
             reply["modes"] = DictationMode.allCases.map(\.rawValue)
             return reply

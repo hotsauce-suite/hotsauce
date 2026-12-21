@@ -40,6 +40,7 @@ const settingsArb: fc.Arbitrary<MacSettings> = fc.record({
   }),
   mouseButton: fc.option(fc.constantFrom(...MOUSE_BUTTONS.map((b) => b.id)), { nil: null }),
   microphoneChoice: fc.option(fc.string(), { nil: null }),
+  microphonePriority: fc.array(fc.string({ minLength: 1 })),
   microphones: fc.array(fc.record({ id: fc.string(), name: fc.string() })),
   permissions: fc.record({
     microphone: fc.boolean(),
@@ -75,7 +76,7 @@ describe('parseMacSettings', () => {
     const bad: unknown[] = [
       null,
       'on',
-      { ...defaultMacSettings(), hotkey: 'leftOption' },
+      { ...defaultMacSettings(), hotkey: 'capsLock' },
       { ...defaultMacSettings(), mode: 'loud' },
       { ...defaultMacSettings(), historyDays: 14 },
       { ...defaultMacSettings(), edgeGlow: 'yes' },

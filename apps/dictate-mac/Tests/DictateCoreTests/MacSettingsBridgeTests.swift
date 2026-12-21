@@ -36,14 +36,16 @@ import Testing
         #expect(set("writeOutHotkey", "off") == .set(.writeOutHotkey(nil)))
         #expect(set("writeOutHotkey", NSNull()) == .set(.writeOutHotkey(nil)))
         #expect(set("writeOutHotkey", "fn") == .set(.writeOutHotkey(.fn)))
+        #expect(set("hotkey", "leftOption") == .set(.hotkey(.leftOption)))
+        #expect(set("microphonePriority", ["usb-1", "built-in"]) == .set(.microphonePriority(["usb-1", "built-in"])))
     }
 
     @Test func refusesAnythingElse() {
         let bad: [Any] = [
             "get",
             ["type": "get", "extra": 1],
-            ["type": "set", "key": "hotkey", "value": "leftOption"],
-            ["type": "set", "key": "writeOutHotkey", "value": "leftOption"],
+            ["type": "set", "key": "hotkey", "value": "capsLock"],
+            ["type": "set", "key": "writeOutHotkey", "value": "capsLock"],
             ["type": "set", "key": "mode", "value": "loud"],
             ["type": "set", "key": "liveText", "value": "stream"],
             ["type": "set", "key": "edgeGlow", "value": NSNumber(value: 1)],
