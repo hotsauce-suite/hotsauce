@@ -59,6 +59,7 @@ import {
   FakeDictationTranscriber,
   teamChatNames,
 } from './dictation/index.js'
+import { readDictationModes } from './dictation/modes.js'
 import { createEmbedder, type Embedder, EmbedWorker } from './embed/index.js'
 import {
   Clarifier,
@@ -537,6 +538,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
           (await writeOut.write(principal, { points, place, spellings, context })).text
       : null,
   )
+  dictation.setModesResolver((principal) => readDictationModes({ git, spaces }, principal))
   // Briefcast (docs/plans/2026-11-12-briefcast.md): a spoken briefing each weekday morning.
   const speaker =
     overrides.speaker ??

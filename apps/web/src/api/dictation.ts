@@ -135,6 +135,15 @@ export const dictationApi = {
   writingStyle: () => request<{ style: string }>('/api/dictation/style'),
   setWritingStyle: (style: string) =>
     request<{ style: string }>('/api/dictation/style', { method: 'PUT', json: { style } }),
+  modes: () =>
+    request<{ modes: DictationCustomMode[]; defaults: DictationCustomMode[] }>(
+      '/api/dictation/modes',
+    ),
+  setModes: (modes: DictationCustomMode[]) =>
+    request<{ modes: DictationCustomMode[]; defaults: DictationCustomMode[] }>(
+      '/api/dictation/modes',
+      { method: 'PUT', json: { modes } },
+    ),
   dismissSuggestion: (word: string) =>
     request<void>('/api/dictation/suggestions/dismiss', { method: 'POST', json: { word } }),
   setHeardAs: (scope: WordScope, word: string, heard: string[]) =>
@@ -163,6 +172,15 @@ export const dictationApi = {
       method: 'POST',
       json: body,
     }),
+}
+
+export interface DictationCustomMode {
+  id: string
+  name: string
+  baseMode: 'clean' | 'literal' | 'voice'
+  instructions: string
+  apps: string[]
+  enabled: boolean
 }
 
 /** The link the Mac app opens to connect itself; also the code to paste when it isn't installed. */

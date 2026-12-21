@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { dictationApi } from '../../api/dictation'
 import { DictateModels } from '../../apps/dictate/DictateModels'
+import { DictateModesSection } from '../../apps/dictate/DictateModesSection'
 import { DictateShortcuts } from '../../apps/dictate/DictateShortcuts'
 import { product } from '../../brand/product'
 import { SettingsCard } from '../../components/SettingsCard'
@@ -73,6 +74,23 @@ export default function DictateSettingsPage({
         <p className="mt-2 text-ink-soft">Yours only, synced across the browser and every Mac.</p>
         <SettingsCard>
           <DictateShortcuts compact />
+        </SettingsCard>
+      </section>
+
+      <section
+        id="dictate-modes"
+        aria-labelledby="dictate-modes-title"
+        className="mt-12 scroll-mt-6"
+      >
+        <h2 id="dictate-modes-title" className={settingsSectionTitle}>
+          Per-app modes
+        </h2>
+        <p className="mt-2 text-ink-soft">
+          Automatically switch how your dictations are formatted based on which Mac app you’re
+          writing in. Stored in your personal space.
+        </p>
+        <SettingsCard>
+          <DictateModesSection />
         </SettingsCard>
       </section>
 

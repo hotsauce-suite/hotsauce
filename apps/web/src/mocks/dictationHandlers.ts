@@ -3,6 +3,7 @@
 import { type AnyHandler, HttpResponse, http } from 'msw'
 import type {
   CleanupChoice,
+  DictationCustomMode,
   DictationDevice,
   DictationSnippet,
   SendKey,
@@ -10,6 +11,38 @@ import type {
 } from '../api/dictation'
 import { SOUND_THEMES, type SoundTheme } from '../lib/dictateSounds'
 import type { FakeUser } from './fakeRepo'
+
+type MockDictationMode = DictationCustomMode
+
+const DEFAULT_MOCK_MODES: readonly MockDictationMode[] = [
+  {
+    id: 'coding',
+    name: 'Coding',
+    baseMode: 'clean',
+    instructions:
+      'Preserve file names, code identifiers, CLI flags, and technical terms exactly as spoken. No smart quotes or added flourishes.',
+    apps: ['Cursor', 'Visual Studio Code', 'Xcode', 'Terminal', 'iTerm2', 'Ghostty', 'Warp', 'Zed'],
+    enabled: true,
+  },
+  {
+    id: 'email',
+    name: 'Email',
+    baseMode: 'clean',
+    instructions:
+      'Write complete, properly punctuated sentences separated into short, clear paragraphs.',
+    apps: ['Mail', 'Gmail', 'Superhuman', 'Outlook', 'Spark'],
+    enabled: true,
+  },
+  {
+    id: 'chat',
+    name: 'Chat',
+    baseMode: 'clean',
+    instructions:
+      'Keep it short, casual, and conversational. Skip trailing periods on single short sentences.',
+    apps: ['Slack', 'Messages', 'WhatsApp', 'Discord', 'Telegram', 'Signal'],
+    enabled: true,
+  },
+]
 
 const TEAM_SEED = [
   'Acme',
@@ -44,6 +77,7 @@ export function dictationHandlers(opts: {
     Array<{ id: string; text: string; mode: 'clean' | 'literal' | 'voice'; createdAt: string }>
   >()
   const styles = new Map<string, string>()
+  const customModes = new Map<string, MockDictationMode[]>()
   const dismissedSuggestions = new Map<string, Set<string>>()
   let next = 1
   // What a Hotsauce server with Deepgram and Anthropic keys answers (docs/PLAN-dictate-models.md).
@@ -249,6 +283,30 @@ export function dictationHandlers(opts: {
         const style = (body.style ?? '').trim()
         styles.set(user.email, style)
         return HttpResponse.json({ style })
+      }),
+    ),
+    http.get(
+      '/api/dictation/modes',
+      authed(({ user }) => {
+        const current =
+          customModes.get(user.email) ??
+          DEFAULT_MOCK_MODES.map((m) => ({ ...m, apps: [...m.apps] }))
+        return HttpResponse.json({
+          modes: current,
+          defaults: DEFAULT_MOCK_MODES.map((m) => ({ ...m, apps: [...m.apps] })),
+        })
+      }),
+    ),
+    http.put(
+      '/api/dictation/modes',
+      authed(async ({ request, user }) => {
+        const body = (await request.json()) as { modes?: MockDictationMode[] }
+        const next = Array.isArray(body.modes) ? body.modes : []
+        customModes.set(user.email, next)
+        return HttpResponse.json({
+          modes: next,
+          defaults: DEFAULT_MOCK_MODES.map((m) => ({ ...m, apps: [...m.apps] })),
+        })
       }),
     ),
     http.put(

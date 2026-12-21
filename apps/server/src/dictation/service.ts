@@ -2,6 +2,7 @@ import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { LLM } from '../meetings/llm/types.js'
 import { cleanTranscript } from './cleaner.js'
+import { DEFAULT_DICTATION_MODES, type DictationCustomMode, matchDictationMode } from './modes.js'
 import { type DictationStyle, styleForApp } from './prompt.js'
 import { RateLimiter } from './rate-limit.js'
 import type {
@@ -304,6 +305,10 @@ export interface CleanupContext {
   appBundle?: string | undefined
   /** Highlighted text in the focused Mac app (<= 4,000 chars) for editing or replying. */
   selectedText?: string | undefined
+  /** Optional instructions from a matched per-app Dictation Mode. */
+  customInstructions?: string | undefined
+  /** Whether the matched mode has user-customized instructions (skips short-utterance bypass). */
+  hasCustomModeInstructions?: boolean | undefined
   /**
    * `mac`: Apple's recognizer on the Mac, which punctuates little (P3).
    * `mac-model`: the downloaded on-device speech model, which punctuates and drops fillers itself.
@@ -355,6 +360,8 @@ export interface DictateResult {
   cleaned: boolean
   durationMs: number
   ms: { asr: number; llm: number }
+  /** Name of the per-app Dictation Mode that auto-activated for this dictation, if any. */
+  matchedMode?: string | undefined
 }
 
 /** Hotsauce Dictate on the server (ARCHITECTURE §9): transcribe, then clean, with the member's words. */
@@ -369,6 +376,7 @@ export class Dictation {
   readonly #chatNames: string[]
   #writer: VoiceWriter | null = null
   #voiceTimeoutMs = VOICE_TIMEOUT_MS
+  #modesResolver: ((principal: Principal) => Promise<DictationCustomMode[]>) | null = null
   readonly #limiter = new RateLimiter(RATE_LIMIT_PER_MINUTE, 60_000)
   readonly #tokenLimiter = new RateLimiter(15, 60_000)
   readonly #log: (message: string) => void
@@ -403,6 +411,13 @@ export class Dictation {
   setVoiceWriter(writer: VoiceWriter | null, timeoutMs = VOICE_TIMEOUT_MS): void {
     this.#writer = writer
     this.#voiceTimeoutMs = timeoutMs
+  }
+
+  /** Loads the member's per-app Dictation Modes from their personal space. */
+  setModesResolver(
+    resolver: ((principal: Principal) => Promise<DictationCustomMode[]>) | null,
+  ): void {
+    this.#modesResolver = resolver
   }
 
   /** The member's cleanup choice and the models in use (R1). */
@@ -653,28 +668,64 @@ export class Dictation {
     let cleanup: { text: string; cleaned: boolean; skipped: boolean }
     let speculated = false
     const force = Boolean(heard.force || heard.cleanup !== undefined)
-    if (heard.force && heard.mode !== 'literal') {
+    let matched: DictationCustomMode | null = null
+    if (this.#modesResolver && (heard.appName || heard.appBundle)) {
+      try {
+        const modes = await this.#modesResolver(principal)
+        matched = matchDictationMode(modes, { name: heard.appName, bundle: heard.appBundle })
+      } catch {
+        matched = null
+      }
+    }
+    const defaultStarter = matched
+      ? DEFAULT_DICTATION_MODES.find((d) => d.id === matched.id)
+      : undefined
+    const customInstructions = matched?.instructions.trim() || undefined
+    // Treat as custom (bypassing short-utterance skip & speculation) when instructions differ from
+    // the built-in starter OR when the matched app is not one of that starter's default apps.
+    const appIsStarterDefault =
+      defaultStarter !== undefined &&
+      defaultStarter.apps.some(
+        (a) =>
+          a.toLowerCase() === (heard.appName?.trim().toLowerCase() ?? '') ||
+          a.toLowerCase() === (heard.appBundle?.trim().toLowerCase() ?? ''),
+      )
+    const hasCustomModeInstructions = Boolean(
+      customInstructions &&
+        (customInstructions !== defaultStarter?.instructions || !appIsStarterDefault),
+    )
+    const effectiveHeard: typeof heard = matched
+      ? {
+          ...heard,
+          // Only let an app mode override the base mode when the request came in on the default
+          // 'clean' mode (and not a forced Try-again switch); explicit 'voice' or 'literal' stays respected.
+          mode: !force && heard.mode === 'clean' ? matched.baseMode : heard.mode,
+          customInstructions,
+          hasCustomModeInstructions,
+        }
+      : heard
+    if (effectiveHeard.force && effectiveHeard.mode !== 'literal') {
       if (!this.#cleanupAvailable) {
         throw new HotsauceError('not_configured', 'AI cleanup isn’t set up on this server.')
       }
-      if (heard.mode === 'voice' && !this.#writer) {
+      if (effectiveHeard.mode === 'voice' && !this.#writer) {
         throw new HotsauceError('not_configured', 'Write it out isn’t available on this server.')
       }
     }
     const mode =
-      heard.selectedText?.trim() && heard.mode === 'voice' && !this.#writer
+      effectiveHeard.selectedText?.trim() && effectiveHeard.mode === 'voice' && !this.#writer
         ? 'literal'
-        : this.#modeFor(principal, heard.mode, force)
+        : this.#modeFor(principal, effectiveHeard.mode, force)
     if (mode === 'literal' || raw === '') {
       cleanup = { text: raw, cleaned: false, skipped: true }
     } else if (mode === 'voice') {
       // A writer that fails falls back to the cleanup: both inside the budget (S5).
-      const voice = this.#voice(principal, raw, heard, style)
+      const voice = this.#voice(principal, raw, effectiveHeard, style)
       cleanup = budgetMs === undefined ? await voice : await this.#within(voice, raw, budgetMs)
     } else {
-      speculated = speculation?.transcript === raw
+      speculated = !hasCustomModeInstructions && speculation?.transcript === raw
       const pending =
-        speculated && speculation ? speculation.result : this.#clean(principal, raw, heard)
+        speculated && speculation ? speculation.result : this.#clean(principal, raw, effectiveHeard)
       cleanup = budgetMs === undefined ? await pending : await this.#within(pending, raw, budgetMs)
     }
     // What the member waited for: with a speculation, only what was left of it after key-up.
@@ -688,6 +739,7 @@ export class Dictation {
       cleaned: cleanup.cleaned,
       durationMs: heard.durationMs,
       ms: { asr: heard.asrMs, llm: llmMs },
+      ...(matched ? { matchedMode: matched.name } : {}),
     }
     // Year in review's count of words (docs/PLAN-year-in-review.md R9); never the text.
     // Re-running an existing dictation (force: true) doesn't double-count words.
@@ -781,7 +833,12 @@ export class Dictation {
     )
     const selected = context.selectedText?.trim().slice(0, MAX_SELECTED_TEXT) || undefined
     const force = Boolean(context.force || context.cleanup !== undefined)
-    if (!force && !selected && skipsCleanup(raw, context.language, context.source)) {
+    if (
+      !force &&
+      !selected &&
+      !context.hasCustomModeInstructions &&
+      skipsCleanup(raw, context.language, context.source)
+    ) {
       // Deepgram has punctuated it already and there's nothing to fix: the model would only add
       // latency (it was most of the wait).
       return { text: tidyShort(raw, style, dictionary), cleaned: false, skipped: true }
@@ -797,6 +854,7 @@ export class Dictation {
         ...this.snippets(principal.userId).map((s) => s.trigger),
       ],
       selectedText: selected,
+      customInstructions: context.customInstructions,
     })
     return { ...cleaned, skipped: false }
   }
