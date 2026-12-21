@@ -46,15 +46,39 @@ public enum InputPolicy {
         lidClosed: Bool,
         stereoReadyUIDs: Set<String> = []
     ) -> InputResolution {
-        if let preferredUID, !preferredUID.isEmpty {
-            if let picked = available.first(where: { $0.uid == preferredUID }) {
-                return .selected(picked)
+        let priority = preferredUID.flatMap { $0.isEmpty ? nil : [$0] } ?? []
+        return resolve(
+            priorityUIDs: priority,
+            available: available,
+            defaultUID: defaultUID,
+            lidClosed: lidClosed,
+            stereoReadyUIDs: stereoReadyUIDs
+        )
+    }
+
+    /// Resolves the best available microphone using an ordered priority list (`priorityUIDs`),
+    /// falling back to the Mac's default policy only when no prioritized devices are configured.
+    public static func resolve(
+        priorityUIDs: [String],
+        available: [AudioDeviceInfo],
+        defaultUID: String?,
+        lidClosed: Bool,
+        stereoReadyUIDs: Set<String> = []
+    ) -> InputResolution {
+        let ordered = priorityUIDs.filter { !$0.isEmpty }
+        if !ordered.isEmpty {
+            for uid in ordered {
+                if let picked = available.first(where: { $0.uid == uid }) {
+                    return .selected(picked)
+                }
             }
-            // Pinned mic is disconnected: with lid open, fall back visibly to the Mac's built-in
-            // mic if present. Never silently open a Bluetooth headset mic when a non-Bluetooth mic
-            // was explicitly pinned.
+            // Prioritized mics are disconnected: with lid open, fall back visibly to the Mac's built-in
+            // mic if present. Never silently open a Bluetooth headset mic when explicit mics were prioritized.
             if !lidClosed, let builtIn = available.first(where: { $0.transport == .builtIn }) {
-                return .fallback(builtIn, reason: "Saved mic disconnected — using \(builtIn.name)")
+                let reason = ordered.count == 1
+                    ? "Saved mic disconnected — using \(builtIn.name)"
+                    : "Preferred mics disconnected — using \(builtIn.name)"
+                return .fallback(builtIn, reason: reason)
             }
             return .unavailable(message: pinnedUnavailableMessage)
         }

@@ -23,8 +23,10 @@ public struct CallWatch: Sendable {
     public enum Action: Equatable, Sendable {
         /// Offer to take notes; `app` is the name of the app on the call.
         case offerNotes(app: String)
-        /// The call that recording `session` started during has ended.
+        /// The call that recording `session` started during has ended (auto-stop countdown).
         case callEnded(session: String)
+        /// A call ended while a manually started recording `session` is still running (remind only; never auto-stop).
+        case manualCallEnded(session: String)
         /// A call ended with nothing to stop: withdraw the offer.
         case callOver
         /// A call began but no offer was made, and why (so a missed offer can be explained).
@@ -42,7 +44,7 @@ public struct CallWatch: Sendable {
         case idle
         /// `lastSeen` is the latest tick the app held the mic; `since` stays the first.
         case starting(since: Date, lastSeen: Date, app: String)
-        /// `before` was already recording when the call began, and is never stopped for it;
+        /// `before` was already recording when the call began, and is never auto-stopped for it;
         /// `during` is the latest recording that started during the call.
         case inCall(began: Date, before: String?, during: String?)
         case ending(since: Date, began: Date, before: String?, during: String?)
@@ -107,8 +109,13 @@ public struct CallWatch: Sendable {
                 return nil
             }
             phase = .idle
-            if let during, recording == during, since.timeIntervalSince(began) >= Self.minimumCall {
-                return .callEnded(session: during)
+            if since.timeIntervalSince(began) >= Self.minimumCall {
+                if let during, recording == during {
+                    return .callEnded(session: during)
+                }
+                if let before, recording == before {
+                    return .manualCallEnded(session: before)
+                }
             }
             return .callOver
         }

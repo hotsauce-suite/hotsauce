@@ -26,18 +26,26 @@ public final class ShortcutLease {
 /// The key held to dictate. Each is a modifier, seen as `flagsChanged` events.
 public enum Hotkey: String, CaseIterable, Codable, Sendable {
     case rightOption
+    case leftOption
     case rightCommand
+    case leftCommand
     case fn
     case rightControl
+    case leftControl
     case rightShift
+    case leftShift
 
     public var title: String {
         switch self {
         case .rightOption: "Right Option (⌥)"
+        case .leftOption: "Left Option (⌥)"
         case .rightCommand: "Right Command (⌘)"
+        case .leftCommand: "Left Command (⌘)"
         case .fn: "Fn / Globe"
         case .rightControl: "Right Control (⌃)"
+        case .leftControl: "Left Control (⌃)"
         case .rightShift: "Right Shift (⇧)"
+        case .leftShift: "Left Shift (⇧)"
         }
     }
 
@@ -45,34 +53,46 @@ public enum Hotkey: String, CaseIterable, Codable, Sendable {
     public var shortName: String {
         switch self {
         case .rightOption: "Right ⌥"
+        case .leftOption: "Left ⌥"
         case .rightCommand: "Right ⌘"
+        case .leftCommand: "Left ⌘"
         case .fn: "Fn"
         case .rightControl: "Right ⌃"
+        case .leftControl: "Left ⌃"
         case .rightShift: "Right ⇧"
+        case .leftShift: "Left ⇧"
         }
     }
 
-    /// The virtual key code macOS reports for the key (kVK_RightOption, kVK_RightCommand, kVK_Function, kVK_RightControl, kVK_RightShift).
+    /// The virtual key code macOS reports for each distinct left/right modifier key.
     public var keyCode: Int64 {
         switch self {
         case .rightOption: 61
+        case .leftOption: 58
         case .rightCommand: 54
+        case .leftCommand: 55
         case .fn: 63
         case .rightControl: 62
+        case .leftControl: 59
         case .rightShift: 60
+        case .leftShift: 56
         }
     }
 
-    /// The flag bit that is set while this exact key is down. The right-hand modifiers use the
-    /// device-dependent bits (NX_DEVICERALTKEYMASK, NX_DEVICERCMDKEYMASK), so holding the
-    /// left-hand key too doesn't hide a release.
+    /// The flag bit that is set while this exact key is down. Left and right modifiers use their
+    /// distinct device-dependent bits (NX_DEVICE{L,R}*KEYMASK), so holding the opposite side
+    /// never hides a release.
     public var flagMask: UInt64 {
         switch self {
-        case .rightOption: 0x0000_0040
-        case .rightCommand: 0x0000_0010
+        case .rightOption: 0x0000_0040 // NX_DEVICERALTKEYMASK
+        case .leftOption: 0x0000_0020 // NX_DEVICELALTKEYMASK
+        case .rightCommand: 0x0000_0010 // NX_DEVICERCMDKEYMASK
+        case .leftCommand: 0x0000_0008 // NX_DEVICELCMDKEYMASK
         case .fn: 0x0080_0000 // kCGEventFlagMaskSecondaryFn
         case .rightControl: 0x0000_2000 // NX_DEVICERCTLKEYMASK
+        case .leftControl: 0x0000_0001 // NX_DEVICELCTLKEYMASK
         case .rightShift: 0x0000_0004 // NX_DEVICERSHIFTKEYMASK
+        case .leftShift: 0x0000_0002 // NX_DEVICELSHIFTKEYMASK
         }
     }
 

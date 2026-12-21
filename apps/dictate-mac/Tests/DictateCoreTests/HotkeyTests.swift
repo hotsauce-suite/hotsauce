@@ -139,7 +139,7 @@ import Testing
     @Test func everyKeyIsDistinctAndSaved() {
         #expect(Set(Hotkey.allCases.map(\.keyCode)).count == Hotkey.allCases.count)
         for key in Hotkey.allCases { #expect(Hotkey(rawValue: key.rawValue) == key) }
-        #expect(Hotkey.allCases.count == 5)
+        #expect(Hotkey.allCases.count == 9)
     }
 
     @Test func pauseAndResumeOnlyWorkInHandsFree() {

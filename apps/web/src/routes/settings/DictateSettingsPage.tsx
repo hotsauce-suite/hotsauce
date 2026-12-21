@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { dictationApi } from '../../api/dictation'
 import { DictateModels } from '../../apps/dictate/DictateModels'
 import { DictateModesSection } from '../../apps/dictate/DictateModesSection'
@@ -266,33 +266,22 @@ function MacDictationSettings({ bridge }: { bridge: MacSettingsBridge }) {
           </MacRow>
         ) : null}
         <MacRow
-          label="Microphone for dictation"
+          label="Microphone priority"
           hint={
-            settings.microphoneChoice &&
-            !settings.microphones.some((m) => m.id === settings.microphoneChoice)
-              ? 'The one you picked isn’t connected. Reconnect it or pick another so dictation doesn’t switch to a Bluetooth headset.'
-              : 'With newer AirPods (Pro 2 and later, AirPods 4) Mac’s default uses them and keeps them ready, so dictation starts at once and music stays in stereo. Older AirPods and other Bluetooth headsets take a few seconds to start, so Mac’s default uses the Mac’s own mic instead; pick the headset here to dictate through it anyway. Meeting recording follows the Mac’s default microphone.'
+            settings.microphonePriority.length > 0 &&
+            !settings.microphonePriority.some((uid) =>
+              settings.microphones.some((m) => m.id === uid),
+            )
+              ? 'None of your preferred microphones are connected. Reconnect one or add another so dictation doesn’t switch to a Bluetooth headset.'
+              : 'Hotsauce picks the highest connected microphone in your list. When the list is empty, Mac’s default uses newer AirPods (Pro 2+, AirPods 4) in stereo call mode and skips older Bluetooth headsets.'
           }
         >
-          <select
-            aria-label="Microphone for dictation"
-            data-testid="mac-microphone"
-            value={settings.microphoneChoice ?? ''}
-            aria-disabled={busy}
-            onChange={(e) => void change('microphone', e.target.value || null)}
-            className="h-9 max-w-64 rounded-lg border border-ash-strong bg-paper-raised px-2 text-sm"
-          >
-            <option value="">Mac’s default</option>
-            {settings.microphones.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-            {settings.microphoneChoice &&
-            !settings.microphones.some((m) => m.id === settings.microphoneChoice) ? (
-              <option value={settings.microphoneChoice}>Not connected</option>
-            ) : null}
-          </select>
+          <MicrophonePriorityControl
+            priority={settings.microphonePriority}
+            microphones={settings.microphones}
+            busy={busy}
+            onChange={(next) => void change('microphonePriority', next)}
+          />
         </MacRow>
         {settings.mouseButton ? (
           <MacRow
@@ -479,6 +468,235 @@ function MacDictationSettings({ bridge }: { bridge: MacSettingsBridge }) {
           ) : null}
         </MacRow>
       </MacSection>
+    </div>
+  )
+}
+
+function MicrophonePriorityControl({
+  priority,
+  microphones,
+  busy,
+  onChange,
+}: {
+  priority: string[]
+  microphones: { id: string; name: string }[]
+  busy: boolean
+  onChange: (next: string[]) => void
+}) {
+  const byId = new Map(microphones.map((m) => [m.id, m.name]))
+  const availableToAdd = microphones.filter((m) => !priority.includes(m.id))
+
+  const move = (index: number, delta: -1 | 1) => {
+    const target = index + delta
+    if (target < 0 || target >= priority.length) return
+    const next = [...priority]
+    const item = next[index]
+    const swap = next[target]
+    if (!item || !swap) return
+    next[index] = swap
+    next[target] = item
+    onChange(next)
+  }
+
+  const remove = (uid: string) => {
+    onChange(priority.filter((id) => id !== uid))
+  }
+
+  const add = (uid: string) => {
+    if (!uid || priority.includes(uid)) return
+    onChange([...priority, uid])
+  }
+
+  return (
+    <div data-testid="mac-microphone-priority" className="flex w-full max-w-80 flex-col gap-2">
+      {priority.length > 0 ? (
+        <ol className="divide-y divide-ash/60 rounded-lg border border-ash bg-paper-raised">
+          {priority.map((uid, index) => {
+            const name = byId.get(uid)
+            const connected = name !== undefined
+            return (
+              <li
+                key={uid}
+                data-testid="mac-microphone-priority-item"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm"
+              >
+                <span className="w-4 shrink-0 font-mono text-xs text-ink-faint">{index + 1}.</span>
+                <span
+                  className={`min-w-0 flex-1 truncate ${connected ? 'text-ink' : 'text-ink-faint'}`}
+                  title={name ?? 'Not connected'}
+                >
+                  {name ?? 'Not connected'}
+                </span>
+                {!connected ? (
+                  <span className="shrink-0 text-[11px] text-ink-faint">Unplugged</span>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={busy || index === 0}
+                  aria-label={`Move ${name ?? 'microphone'} up`}
+                  onClick={() => move(index, -1)}
+                  className="rounded px-1 py-0.5 text-xs text-ink-soft hover:bg-paper-sunk hover:text-ink disabled:opacity-30"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || index === priority.length - 1}
+                  aria-label={`Move ${name ?? 'microphone'} down`}
+                  onClick={() => move(index, 1)}
+                  className="rounded px-1 py-0.5 text-xs text-ink-soft hover:bg-paper-sunk hover:text-ink disabled:opacity-30"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`Remove ${name ?? 'microphone'}`}
+                  onClick={() => remove(uid)}
+                  className="rounded px-1 py-0.5 text-xs text-ink-soft hover:bg-paper-sunk hover:text-ember-strong"
+                >
+                  ×
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+      ) : (
+        <p className="text-xs text-ink-soft">Using Mac’s default microphone.</p>
+      )}
+
+      {availableToAdd.length > 0 ? (
+        <select
+          aria-label="Add microphone to priority list"
+          data-testid="mac-microphone"
+          value=""
+          disabled={busy}
+          onChange={(e) => {
+            if (e.target.value) add(e.target.value)
+          }}
+          className="h-9 rounded-lg border border-ash-strong bg-paper-raised px-2 text-sm text-ink"
+        >
+          <option value="">
+            {priority.length === 0 ? 'Mac’s default (add a preferred mic…)' : '+ Add microphone…'}
+          </option>
+          {availableToAdd.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+      ) : null}
+
+      <MicLevelMeter />
+    </div>
+  )
+}
+
+/** Optional live microphone level bar right inside Settings → Dictate. Only opens the mic while active. */
+function MicLevelMeter() {
+  const [testing, setTesting] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [level, setLevel] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const cleanupRef = useRef<(() => void) | null>(null)
+  const mountedRef = useRef(true)
+  const runIdRef = useRef(0)
+
+  const stop = () => {
+    runIdRef.current += 1
+    cleanupRef.current?.()
+    cleanupRef.current = null
+    setStarting(false)
+    setTesting(false)
+    setLevel(0)
+  }
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      runIdRef.current += 1
+      cleanupRef.current?.()
+      cleanupRef.current = null
+    }
+  }, [])
+
+  const start = async () => {
+    if (starting || testing) return
+    setError(null)
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('Microphone testing isn’t available in this browser.')
+      return
+    }
+    const runId = ++runIdRef.current
+    setStarting(true)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (!mountedRef.current || runIdRef.current !== runId) {
+        for (const t of stream.getTracks()) t.stop()
+        return
+      }
+      const context = new AudioContext()
+      const source = context.createMediaStreamSource(stream)
+      const analyser = context.createAnalyser()
+      analyser.fftSize = 256
+      source.connect(analyser)
+      const data = new Uint8Array(analyser.frequencyBinCount)
+      let rafId = 0
+      let alive = true
+
+      const tick = () => {
+        if (!alive) return
+        analyser.getByteTimeDomainData(data)
+        let sum = 0
+        for (let i = 0; i < data.length; i++) {
+          const v = ((data[i] ?? 128) - 128) / 128
+          sum += v * v
+        }
+        const rms = Math.sqrt(sum / data.length)
+        setLevel(Math.min(100, Math.round(rms * 320)))
+        rafId = window.requestAnimationFrame(tick)
+      }
+      rafId = window.requestAnimationFrame(tick)
+
+      cleanupRef.current = () => {
+        alive = false
+        window.cancelAnimationFrame(rafId)
+        for (const t of stream.getTracks()) t.stop()
+        void context.close().catch(() => {})
+      }
+      setStarting(false)
+      setTesting(true)
+    } catch {
+      if (!mountedRef.current || runIdRef.current !== runId) return
+      setStarting(false)
+      setError('Allow microphone access to test your input level.')
+    }
+  }
+
+  return (
+    <div data-testid="mic-level-meter" className="flex flex-col gap-1.5 pt-1">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          data-testid="mic-level-toggle"
+          disabled={starting}
+          onClick={() => (testing ? stop() : void start())}
+          className="rounded-md border border-ash-strong bg-paper-raised px-2.5 py-1 text-xs font-medium text-ink hover:border-ember disabled:opacity-60"
+        >
+          {starting ? 'Starting…' : testing ? 'Stop mic test' : 'Test mic level'}
+        </button>
+        {testing ? (
+          <meter
+            aria-label="Live microphone level"
+            min={0}
+            max={100}
+            value={Math.max(4, level)}
+            className="h-2.5 flex-1 accent-ember"
+          />
+        ) : null}
+      </div>
+      {error ? <p className="text-xs text-ember-strong">{error}</p> : null}
     </div>
   )
 }

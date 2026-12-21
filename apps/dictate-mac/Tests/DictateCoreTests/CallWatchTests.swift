@@ -141,7 +141,7 @@ import Testing
         // An in-person meeting recording the Mac takes a FaceTime call in the middle.
         var watch = CallWatch()
         _ = run(&watch, from: 0, for: 120, app: "FaceTime", recording: "inperson")
-        #expect(run(&watch, from: 120, for: 40, app: nil, recording: "inperson") == [.callOver])
+        #expect(run(&watch, from: 120, for: 40, app: nil, recording: "inperson") == [.manualCallEnded(session: "inperson")])
     }
 
     @Test func noEndWhenTheRecordingStoppedOrTheCallWasShort() {

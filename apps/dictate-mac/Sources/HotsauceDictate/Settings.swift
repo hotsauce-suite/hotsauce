@@ -51,8 +51,33 @@ final class Settings {
 
     /// The microphone dictation records from, by its Core Audio UID; nil is the Mac's default.
     var microphoneUID: String? {
-        get { defaults.string(forKey: "microphoneUID") }
-        set { defaults.set(newValue, forKey: "microphoneUID") }
+        get { microphonePriority.first }
+        set {
+            if let uid = newValue, !uid.isEmpty {
+                microphonePriority = [uid]
+            } else {
+                microphonePriority = []
+            }
+        }
+    }
+
+    /// Ordered list of preferred microphone Core Audio UIDs; empty means Mac's default.
+    /// Automatically migrates any legacy single `microphoneUID` if no priority list was saved yet.
+    var microphonePriority: [String] {
+        get {
+            if let saved = defaults.stringArray(forKey: "microphonePriority") {
+                return saved.filter { !$0.isEmpty }
+            }
+            if let legacy = defaults.string(forKey: "microphoneUID"), !legacy.isEmpty {
+                return [legacy]
+            }
+            return []
+        }
+        set {
+            let cleaned = newValue.filter { !$0.isEmpty }
+            defaults.set(cleaned, forKey: "microphonePriority")
+            defaults.set(cleaned.first, forKey: "microphoneUID")
+        }
     }
 
     /// The menu bar icon; on by default. With it off the app is reached from Applications.

@@ -342,7 +342,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   },
   {
     id: 'mac-microphone',
-    title: 'Microphone for dictation',
+    title: 'Microphone priority',
     ...DICTATE_MAC,
     summary: 'Which microphone dictation records from.',
     words: ['mic', 'input', 'headset', 'airpods', 'usb', 'audio device'],

@@ -43,16 +43,22 @@ enum AudioInputs {
 
     /// Resolves the microphone to open in one Core Audio pass, applying `InputPolicy`.
     static func resolveInput(preferredUID: String?, lidClosed: Bool) -> InputResolution {
+        let priority = preferredUID.flatMap { $0.isEmpty ? nil : [$0] } ?? []
+        return resolveInput(priorityUIDs: priority, lidClosed: lidClosed)
+    }
+
+    /// Resolves the best connected microphone from an ordered priority list (`priorityUIDs`).
+    static func resolveInput(priorityUIDs: [String], lidClosed: Bool) -> InputResolution {
         let available = availableInputs()
         let defaultUID = defaultInput().flatMap { string($0, kAudioDevicePropertyDeviceUID) }
         // Newer AirPods can switch to stereo call mode, which `HeadsetReady` keeps ready between
         // dictations, so the Mac's default headset is worth using (docs/PLAN-airpods-instant-mic.md).
         // Only read when it matters: "Mac's default" with a Bluetooth default (this runs on every press).
         let defaultIsBluetooth = available.first { $0.uid == defaultUID }?.transport == .bluetooth
-        let stereoReady = (preferredUID ?? "").isEmpty && defaultIsBluetooth
+        let stereoReady = priorityUIDs.isEmpty && defaultIsBluetooth
             ? BluetoothHeadset.stereoReadyInputUIDs(available.filter { $0.uid == defaultUID }) : []
         return InputPolicy.resolve(
-            preferredUID: preferredUID, available: available, defaultUID: defaultUID, lidClosed: lidClosed, stereoReadyUIDs: stereoReady
+            priorityUIDs: priorityUIDs, available: available, defaultUID: defaultUID, lidClosed: lidClosed, stereoReadyUIDs: stereoReady
         )
     }
 

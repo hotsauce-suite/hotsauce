@@ -408,6 +408,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if uid == nil || AudioInputs.all().contains(where: { $0.id == uid }) {
                         self.settings.microphoneUID = uid
                     }
+                case let .microphonePriority(uids):
+                    self.settings.microphonePriority = uids
                 case let .quietAudio(choice): self.settings.quietAudio = choice
                 case let .mouseButton(button):
                     MouseButton.save(button)
@@ -507,6 +509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             snapshot.needsYouCount = Brand.isVoice ? false : self.settings.needsYouCount
             snapshot.liveText = self.settings.liveText
             snapshot.writeOutHotkey = self.settings.writeOutHotkey
+            snapshot.microphonePriority = self.settings.microphonePriority
             done(snapshot)
         }
     }

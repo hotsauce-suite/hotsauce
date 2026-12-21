@@ -25,9 +25,15 @@ export class FakeMac implements MacSettingsBridge {
     if (this.silent) return null
     if (request.type === 'set' && !this.refuse.has(request.key)) {
       const shots = this.settings.screenshots
-      if (request.key === 'microphone')
-        this.settings.microphoneChoice = request.value as string | null
-      else if (request.key === 'screenshotShortcut') {
+      if (request.key === 'microphone') {
+        const uid = request.value as string | null
+        this.settings.microphoneChoice = uid
+        this.settings.microphonePriority = uid ? [uid] : []
+      } else if (request.key === 'microphonePriority') {
+        const list = request.value as string[]
+        this.settings.microphonePriority = list
+        this.settings.microphoneChoice = list[0] ?? null
+      } else if (request.key === 'screenshotShortcut') {
         // As the Mac does: a chord it refuses leaves the old one.
         if (shots && chordRefusal(request.value as string) === null)
           this.settings.screenshots = { ...shots, shortcut: request.value as string }
@@ -213,6 +219,7 @@ export function defaultMacSettings(): MacSettings {
     modes: ['clean', 'literal', 'voice'],
     mouseButton: 'off',
     microphoneChoice: null,
+    microphonePriority: [],
     microphones: [
       { id: 'BuiltInMicrophoneDevice', name: 'MacBook Pro Microphone' },
       { id: 'usb-yeti', name: 'Yeti Stereo Microphone' },

@@ -36,7 +36,7 @@ public enum SendKey: String, CaseIterable, Codable, Sendable {
 
 /// Whether holding ⇧ as a dictation finishes sends it (R10): not when ⇧ is the dictation key.
 public func shiftSends(shiftHeld: Bool, hotkey: Hotkey, endingKey: Hotkey? = nil, paused: Bool = false) -> Bool {
-    shiftHeld && hotkey != .rightShift && endingKey != .rightShift && !paused
+    shiftHeld && hotkey != .rightShift && hotkey != .leftShift && endingKey != .rightShift && endingKey != .leftShift && !paused
 }
 
 /// The member's send key and sounds as last heard from the server, so the first key press after a

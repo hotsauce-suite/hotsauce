@@ -104,6 +104,7 @@ final class DictationController {
         self.history = history
         _ = NetworkWatch.shared // starts watching now, so the first key press has an answer
         recorder.preferredInput = { [settings] in settings.microphoneUID }
+        recorder.priorityInputs = { [settings] in settings.microphonePriority }
         recorder.onLevel = { [weak self] level in
             guard let self else { return }
             self.overlay.model.push(level: level)

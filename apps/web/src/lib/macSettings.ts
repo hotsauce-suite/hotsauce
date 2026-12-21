@@ -6,10 +6,14 @@
 
 export const HOTKEYS = [
   { id: 'rightOption', label: 'Right Option (⌥)' },
+  { id: 'leftOption', label: 'Left Option (⌥)' },
   { id: 'rightCommand', label: 'Right Command (⌘)' },
+  { id: 'leftCommand', label: 'Left Command (⌘)' },
   { id: 'fn', label: 'Fn / Globe' },
   { id: 'rightControl', label: 'Right Control (⌃)' },
+  { id: 'leftControl', label: 'Left Control (⌃)' },
   { id: 'rightShift', label: 'Right Shift (⇧)' },
+  { id: 'leftShift', label: 'Left Shift (⇧)' },
 ] as const
 
 export type HotkeyId = (typeof HOTKEYS)[number]['id']
@@ -60,6 +64,8 @@ export interface MacSettings {
   historyDays: HistoryDays
   /** The microphone dictation records from, by its id; null is the Mac's default. */
   microphoneChoice: string | null
+  /** Ordered preferred microphone UIDs (highest priority first; empty means Mac's default). */
+  microphonePriority: string[]
   /** The microphones this Mac has now. */
   microphones: { id: string; name: string }[]
   permissions: {
@@ -114,6 +120,7 @@ export interface MacSettingValues {
   showInMenuBar: boolean
   historyDays: HistoryDays
   microphone: string | null
+  microphonePriority: string[]
   screenshotShortcut: string
   screenshotCopy: boolean
   screenshotSave: boolean
@@ -235,6 +242,11 @@ export function parseMacSettings(reply: unknown): MacSettings | null {
     menuBarIconHidden: r.menuBarIconHidden as boolean,
     historyDays: r.historyDays as HistoryDays,
     microphoneChoice: r.microphoneChoice as string | null,
+    microphonePriority: Array.isArray(r.microphonePriority)
+      ? r.microphonePriority.filter((u): u is string => typeof u === 'string' && u.length > 0)
+      : typeof r.microphoneChoice === 'string' && r.microphoneChoice
+        ? [r.microphoneChoice]
+        : [],
     microphones: (mics as { id: string; name: string }[]).map(({ id, name }) => ({ id, name })),
     permissions: {
       microphone: p.microphone,

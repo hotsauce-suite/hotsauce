@@ -21,6 +21,8 @@ final class CallDetector {
     private var timer: Timer?
     /// Tag identifying cards shown by call detection, so hiding never clears a proactive reminder card.
     private static let offerTag = "call"
+    /// Tag identifying floating call-ended cards.
+    private static let callEndTag = "call-end"
     /// Serial background queue for Core Audio and Accessibility IPC so slow browsers never stall UI.
     private let probeQueue = DispatchQueue(label: "dev.hotsauce.dictate.calls", qos: .utility)
     private var probing = false
@@ -92,8 +94,43 @@ final class CallDetector {
             record(callApp, "call ended while recording")
             withdrawOffer()
             suite.meetingCallEnded(session: session)
+            let appLabel = callApp ?? "Call"
+            offer.show(
+                title: "Call ended",
+                subtitle: "\(appLabel) · Stopping notes in 30 seconds",
+                primaryLabel: "Open \(Brand.name)",
+                showFor: 30,
+                tag: Self.callEndTag,
+                primaryAction: { [weak self] in
+                    self?.suite.show()
+                }
+            )
             notify(id: "call-end", title: "The call ended",
                    body: "\(Brand.name) stops taking notes in 30 seconds. Open \(Brand.name) to keep recording.",
+                   path: nil, app: callApp)
+        case .manualCallEnded(let session):
+            record(callApp, "call ended while manually recording")
+            withdrawOffer()
+            let appLabel = callApp ?? "Meeting"
+            offer.show(
+                title: "Call ended — still recording?",
+                subtitle: appLabel,
+                primaryLabel: "Stop & save",
+                secondaryLabel: "Keep recording",
+                showFor: 60,
+                tag: Self.callEndTag,
+                primaryAction: { [weak self] in
+                    guard let self else { return }
+                    self.record(self.callApp, "stop & save pressed on manual call-end card")
+                    self.suite.meetingCallEnded(session: session)
+                    self.suite.show()
+                },
+                secondaryAction: { [weak self] in
+                    self?.record(self?.callApp, "keep recording pressed on manual call-end card")
+                }
+            )
+            notify(id: "call-end-manual", title: "Call ended — still recording?",
+                   body: "\(appLabel) ended while \(Brand.name) is still recording. Open \(Brand.name) to stop and save.",
                    path: nil, app: callApp)
         case .callOver:
             record(callApp, "call ended")
