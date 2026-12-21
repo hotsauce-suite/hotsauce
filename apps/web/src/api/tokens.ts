@@ -107,3 +107,40 @@ export function codexConfig(origin: string): string {
 export function codexExport(token: string): string {
   return `export ${codexTokenVar()}="${token}"`
 }
+
+/** A clear default token label for one-click agent setup, e.g. "Agent setup (Dec 21)". */
+export function agentSetupTokenName(now: Date = new Date()): string {
+  const month = now.toLocaleString('en-US', { month: 'short' })
+  return `Agent setup (${month} ${now.getDate()})`
+}
+
+/**
+ * A self-contained prompt someone can paste straight into Claude Code, Cursor, Codex, or another
+ * local AI agent so the agent connects itself to this workspace's MCP server and verifies access.
+ */
+export function agentSetupPrompt(
+  origin: string,
+  token: string,
+  productName: string = product(),
+): string {
+  const slug = connectorName(productName)
+  const url = mcpUrl(origin)
+  const envVar = codexTokenVar()
+  return [
+    `Connect yourself to my ${productName} workspace using its remote MCP server, then verify the connection works.`,
+    '',
+    `Connector name: ${slug}`,
+    `MCP server URL: ${url}`,
+    `Authorization header: Bearer ${token}`,
+    '',
+    'Use the setup that matches the tool you are running in:',
+    `- Claude Code: run \`claude mcp add --transport http --scope user ${slug} ${url} --header "Authorization: Bearer ${token}"\``,
+    `- Cursor: add "${slug}" with \`url\` "${url}" and \`headers.Authorization\` "Bearer ${token}" inside \`mcpServers\` in \`~/.cursor/mcp.json\``,
+    `- Codex: add \`[mcp_servers.${slug}]\` with \`url = "${url}"\` and \`bearer_token_env_var = "${envVar}"\` to \`~/.codex/config.toml\`, and export \`${envVar}="${token}"\` in my shell profile`,
+    '- Other MCP client: configure a Streamable HTTP MCP server with the URL and Authorization header above.',
+    '',
+    'Important:',
+    '- Treat the token like a password. Never commit it to git or paste it into any file inside a repository.',
+    `- Once connected, run a quick read-only check (such as searching ${productName} or listing my recent meetings) and confirm you can reach my workspace.`,
+  ].join('\n')
+}

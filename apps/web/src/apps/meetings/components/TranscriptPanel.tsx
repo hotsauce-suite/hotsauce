@@ -4,16 +4,20 @@ import {
   type TranscriptLine,
   transcriptPathFor,
 } from '@hotsauce/format'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api, HotsauceApiError } from '../../../api/client'
-import { meetingsApi } from '../../../api/meetings'
+import { type AudioTrack, meetingsApi } from '../../../api/meetings'
 import { hotsauceSocket } from '../../../api/ws'
 import { product } from '../../../brand/product'
+import { Icon } from '../../../components/Icon'
+import { NEEDS_CONNECTION } from '../../../components/Offline'
 import { SidePanel } from '../../../components/SidePanel'
 import type { DocumentHandle } from '../../../hooks/useDocument'
+import { useOnline } from '../../../lib/connection'
 import { meetingUrl } from '../../../lib/paths'
 import { formatClock } from '../format'
+import { previewTrackFor, previewWindow, sampleForSpeaker } from './speakerPreview'
 
 type Loaded =
   | { status: 'loading' }
@@ -49,33 +53,51 @@ export function TranscriptPanel({
   notePath,
   doc,
   onClose,
+  enhancing = false,
+  onEnhance,
 }: {
   space: string
   notePath: string
   doc: DocumentHandle
   onClose: () => void
+  enhancing?: boolean
+  onEnhance?: () => void
 }) {
   const { state, getText } = doc
+  const online = useOnline()
   // Undefined until the note has loaded; null when it names no transcript.
   // biome-ignore lint/correctness/useExhaustiveDependencies: frontmatter can only change on these.
-  const path = useMemo(
-    () =>
-      state.status === 'ready'
-        ? transcriptPathFor(notePath, parseFrontmatter(getText()).data)
-        : undefined,
-    [notePath, getText, state.status, state.loadKey, state.revision, state.lastCommittedAt],
-  )
-  // biome-ignore lint/correctness/useExhaustiveDependencies: frontmatter can only change on these.
-  const who = useMemo(
-    () => (state.status === 'ready' ? whoIsWho(parseFrontmatter(getText()).data) : NO_ONE),
+  const noteFrontmatter = useMemo(
+    () => (state.status === 'ready' ? parseFrontmatter(getText()).data : null),
     [getText, state.status, state.loadKey, state.revision, state.lastCommittedAt],
   )
+  const path = useMemo(
+    () => (noteFrontmatter ? transcriptPathFor(notePath, noteFrontmatter) : undefined),
+    [notePath, noteFrontmatter],
+  )
+  const who = useMemo(
+    () => (noteFrontmatter ? whoIsWho(noteFrontmatter) : NO_ONE),
+    [noteFrontmatter],
+  )
+  const meetingId =
+    noteFrontmatter && typeof noteFrontmatter.id === 'string' ? noteFrontmatter.id : null
+  const isEnhanced = useMemo(() => {
+    if (!noteFrontmatter) return false
+    const ranges = Array.isArray(noteFrontmatter.ai_ranges) ? noteFrontmatter.ai_ranges : []
+    const models =
+      typeof noteFrontmatter.models === 'object' && noteFrontmatter.models !== null
+        ? noteFrontmatter.models
+        : {}
+    return ranges.length > 0 || 'enhance' in models
+  }, [noteFrontmatter])
+
   const [naming, setNaming] = useState<string | null>(null)
   const [nameError, setNameError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [version, setVersion] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
+  const [enhanceNudge, setEnhanceNudge] = useState(false)
   const activeNoteRef = useRef<string | null>(`${space}\0${notePath}`)
   useEffect(() => {
     const current = `${space}\0${notePath}`
@@ -84,11 +106,14 @@ export function TranscriptPanel({
     setNameError(null)
     setSaving(false)
     setRefreshing(false)
+    setEnhanceNudge(false)
     setLoaded({ status: 'loading' })
     return () => {
       if (activeNoteRef.current === current) activeNoteRef.current = null
     }
   }, [space, notePath])
+
+  const preview = useVoicePreview(space, meetingId, loaded.status === 'ready' ? loaded.lines : [])
 
   const chooseSpeaker = (label: string | null) => {
     setNameError(null)
@@ -106,7 +131,9 @@ export function TranscriptPanel({
     try {
       await meetingsApi.nameSpeakers(space, notePath, names, loaded.blobOid)
       if (activeNoteRef.current !== targetNote) return
+      preview.stop()
       setNaming(null)
+      if (isEnhanced && onEnhance) setEnhanceNudge(true)
       // The change notification can arrive late or be missed while disconnected.
       refresh()
     } catch (err) {
@@ -187,6 +214,39 @@ export function TranscriptPanel({
       ) : null}
       {loaded.status === 'ready' && path ? (
         <>
+          {enhanceNudge && onEnhance ? (
+            <div
+              data-testid="rename-enhance-nudge"
+              className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-ember/40 bg-ember-wash/40 px-3 py-2 text-sm"
+            >
+              <span className="text-ink">
+                Speakers updated. Refresh the summary with the new names?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="rename-enhance-apply"
+                  disabled={enhancing || !online}
+                  {...(online ? {} : { title: NEEDS_CONNECTION })}
+                  onClick={() => {
+                    setEnhanceNudge(false)
+                    onEnhance()
+                  }}
+                  className="inline-flex items-center gap-1 rounded bg-ember px-2.5 py-1 text-xs font-semibold text-paper-raised hover:bg-ember-strong disabled:opacity-60"
+                >
+                  <Icon name="sparkle" className="size-3" />
+                  {enhancing ? 'Updating…' : 'Update summary'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEnhanceNudge(false)}
+                  className="text-xs text-ink-soft underline hover:text-ink"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          ) : null}
           <WhoIsWho
             key={naming}
             speakers={speakersIn(loaded.lines)}
@@ -195,6 +255,7 @@ export function TranscriptPanel({
             attendees={who.attendees}
             saving={saving || refreshing}
             error={refreshing && nameError ? 'Updating the transcript…' : nameError}
+            preview={preview}
             onName={chooseSpeaker}
             onSave={rename}
           />
@@ -279,6 +340,228 @@ function speakersIn(lines: TranscriptLine[]): string[] {
   return out
 }
 
+interface VoicePreviewState {
+  available: boolean
+  playing: string | null
+  loading: string | null
+  error: string | null
+  hasSample: (speaker: string) => boolean
+  toggle: (speaker: string) => void
+  stop: () => void
+}
+
+/** Plays a short (~7s) voice clip for any speaker when the meeting kept audio. */
+function useVoicePreview(
+  space: string,
+  meetingId: string | null,
+  lines: TranscriptLine[],
+): VoicePreviewState {
+  const [track, setTrack] = useState<AudioTrack | null>(null)
+  const [playing, setPlaying] = useState<string | null>(null)
+  const [loading, setLoading] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const urlRef = useRef<string | null>(null)
+  const urlPromiseRef = useRef<Promise<string> | null>(null)
+  const stopAtRef = useRef<number | null>(null)
+  const seqRef = useRef(0)
+
+  const cleanupAudio = useCallback(() => {
+    seqRef.current += 1
+    stopAtRef.current = null
+    urlPromiseRef.current = null
+    if (audioRef.current) {
+      audioRef.current.pause()
+      audioRef.current.src = ''
+      audioRef.current = null
+    }
+    if (urlRef.current) {
+      URL.revokeObjectURL(urlRef.current)
+      urlRef.current = null
+    }
+    setPlaying(null)
+    setLoading(null)
+    setError(null)
+  }, [])
+
+  useEffect(() => {
+    cleanupAudio()
+    setTrack(null)
+    if (!meetingId) return
+    let live = true
+    meetingsApi
+      .keptAudio(space, meetingId)
+      .then((tracks) => {
+        if (live) setTrack(previewTrackFor(tracks))
+      })
+      .catch(() => {
+        if (live) setTrack(null)
+      })
+    return () => {
+      live = false
+      cleanupAudio()
+    }
+  }, [space, meetingId, cleanupAudio])
+
+  const stop = useCallback(() => {
+    seqRef.current += 1
+    stopAtRef.current = null
+    audioRef.current?.pause()
+    setPlaying(null)
+    setLoading(null)
+  }, [])
+
+  const hasSample = useCallback(
+    (speaker: string) => track !== null && sampleForSpeaker(lines, speaker) !== null,
+    [track, lines],
+  )
+
+  const toggle = useCallback(
+    (speaker: string) => {
+      if (!meetingId || !track) return
+      if (playing === speaker || loading === speaker) {
+        stop()
+        return
+      }
+      const sample = sampleForSpeaker(lines, speaker)
+      if (!sample) return
+      const seq = ++seqRef.current
+      setError(null)
+      // Clear stopAt BEFORE pausing/seeking so an in-flight timeupdate from a previous speaker
+      // can never trigger a spurious pause before the seek lands.
+      stopAtRef.current = null
+      const { start, stop: stopAt } = previewWindow(sample.at)
+
+      // Create/prime the audio element synchronously inside the click handler so iOS/Safari
+      // preserves user-gesture activation across the async blob fetch.
+      let audio = audioRef.current
+      if (!audio) {
+        audio = new Audio()
+        audio.addEventListener('timeupdate', () => {
+          if (stopAtRef.current !== null && audio && audio.currentTime >= stopAtRef.current) {
+            audio.pause()
+            stopAtRef.current = null
+            setPlaying(null)
+          }
+        })
+        audio.addEventListener('ended', () => {
+          stopAtRef.current = null
+          setPlaying(null)
+        })
+        audioRef.current = audio
+      } else {
+        audio.pause()
+      }
+
+      const startPlayback = async (el: HTMLAudioElement) => {
+        const seekAndPlay = async () => {
+          if (seqRef.current !== seq) return
+          const target =
+            Number.isFinite(el.duration) && el.duration > 0
+              ? Math.min(start, Math.max(0, el.duration - 0.5))
+              : start
+          el.currentTime = target
+          stopAtRef.current = stopAt
+          await el.play()
+          if (seqRef.current !== seq) {
+            el.pause()
+            stopAtRef.current = null
+            return
+          }
+          setLoading(null)
+          setPlaying(speaker)
+        }
+        if (el.readyState >= 1) {
+          await seekAndPlay()
+        } else {
+          await new Promise<void>((resolve, reject) => {
+            const onMeta = () => {
+              el.removeEventListener('loadedmetadata', onMeta)
+              el.removeEventListener('error', onErr)
+              resolve()
+            }
+            const onErr = () => {
+              el.removeEventListener('loadedmetadata', onMeta)
+              el.removeEventListener('error', onErr)
+              reject(new Error('Could not play the audio clip.'))
+            }
+            el.addEventListener('loadedmetadata', onMeta)
+            el.addEventListener('error', onErr)
+          })
+          await seekAndPlay()
+        }
+      }
+
+      const run = async () => {
+        try {
+          setPlaying(null)
+          setLoading(speaker)
+          let url = urlRef.current
+          if (!url) {
+            if (!urlPromiseRef.current) {
+              urlPromiseRef.current = meetingsApi
+                .audio(space, meetingId, track)
+                .then((blob) => URL.createObjectURL(blob))
+                .catch((err) => {
+                  urlPromiseRef.current = null
+                  throw err
+                })
+            }
+            url = await urlPromiseRef.current
+            if (seqRef.current !== seq) {
+              // Keep the fetched URL cached if we're still on the same meeting, else revoke it.
+              if (audioRef.current === audio && !urlRef.current) urlRef.current = url
+              else if (urlRef.current !== url) URL.revokeObjectURL(url)
+              return
+            }
+            urlRef.current = url
+          }
+          if (audio.src !== url) audio.src = url
+          await startPlayback(audio)
+        } catch (err) {
+          if (seqRef.current !== seq) return
+          stopAtRef.current = null
+          setLoading(null)
+          setPlaying(null)
+          setError(err instanceof Error ? err.message : 'Could not play the voice sample.')
+        }
+      }
+      void run()
+    },
+    [meetingId, track, playing, loading, lines, space, stop],
+  )
+
+  return { available: track !== null, playing, loading, error, hasSample, toggle, stop }
+}
+
+function SpeakerPreviewButton({
+  speaker,
+  preview,
+}: {
+  speaker: string
+  preview: VoicePreviewState
+}) {
+  if (!preview.hasSample(speaker)) return null
+  const isPlaying = preview.playing === speaker
+  const isLoading = preview.loading === speaker
+  return (
+    <button
+      type="button"
+      data-testid="speaker-preview"
+      data-speaker={speaker}
+      aria-label={
+        isPlaying ? `Pause voice sample for ${speaker}` : `Play voice sample for ${speaker}`
+      }
+      title={isPlaying ? 'Pause voice sample' : 'Listen to a short sample of this voice'}
+      onClick={() => preview.toggle(speaker)}
+      className="inline-flex items-center gap-1 rounded-full border border-ash bg-paper-raised px-2 py-0.5 text-xs text-ink-soft hover:border-ember hover:text-ink"
+    >
+      <Icon name={isPlaying ? 'pause' : 'play'} className="size-3" />
+      <span>{isLoading ? 'Loading…' : isPlaying ? 'Playing' : 'Listen'}</span>
+    </button>
+  )
+}
+
 /**
  * Above the transcript: Claude's guesses to confirm with one click, and, while a label is being
  * named, the attendees to pick from or a name to type.
@@ -290,6 +573,7 @@ function WhoIsWho({
   attendees,
   saving,
   error,
+  preview,
   onName,
   onSave,
 }: {
@@ -299,6 +583,7 @@ function WhoIsWho({
   attendees: string[]
   saving: boolean
   error: string | null
+  preview: VoicePreviewState
   onName: (label: string | null) => void
   onSave: (names: Record<string, string>) => void
 }) {
@@ -307,6 +592,7 @@ function WhoIsWho({
     Object.entries(guesses).filter(([label]) => speakers.includes(label)),
   )
   const unnamed = speakers.filter((s) => /^Speaker \d+$/.test(s))
+  const unguessedUnnamed = unnamed.filter((s) => !(s in open))
   if (naming === null && Object.keys(open).length === 0 && unnamed.length === 0) {
     return error ? <p className="px-4 pt-3 text-sm text-ember-strong">{error}</p> : null
   }
@@ -319,9 +605,10 @@ function WhoIsWho({
         <>
           <p className="font-semibold text-ink">Who’s who?</p>
           {Object.keys(open).length > 0 ? (
-            <ul className="mt-1 space-y-1">
+            <ul className="mt-1 space-y-1.5">
               {Object.entries(open).map(([label, name]) => (
-                <li key={label} className="flex flex-wrap items-center gap-x-2">
+                <li key={label} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <SpeakerPreviewButton speaker={label} preview={preview} />
                   <span className="text-ink-soft">
                     {label} sounds like <span className="text-ink">{name}</span>
                   </span>
@@ -344,9 +631,29 @@ function WhoIsWho({
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="mt-1 text-ink-soft">Click a speaker’s label to give them a name.</p>
-          )}
+          ) : null}
+          {unguessedUnnamed.length > 0 ? (
+            preview.available ? (
+              <ul className="mt-1.5 space-y-1.5">
+                {unguessedUnnamed.map((label) => (
+                  <li key={label} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <SpeakerPreviewButton speaker={label} preview={preview} />
+                    <span className="font-medium text-ink">{label}</span>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      className="text-ember-strong underline"
+                      onClick={() => onName(label)}
+                    >
+                      Name
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : Object.keys(open).length === 0 ? (
+              <p className="mt-1 text-ink-soft">Click a speaker’s label to give them a name.</p>
+            ) : null
+          ) : null}
           {Object.keys(open).length > 1 ? (
             <button
               type="button"
@@ -365,7 +672,10 @@ function WhoIsWho({
             if (!saving && typed.trim()) onSave({ [naming]: typed.trim() })
           }}
         >
-          <p className="font-semibold text-ink">Who is {naming}?</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-ink">Who is {naming}?</p>
+            <SpeakerPreviewButton speaker={naming} preview={preview} />
+          </div>
           {attendees.length > 0 ? (
             <div className="mt-1 flex flex-wrap gap-1">
               {attendees.map((a) => (
@@ -417,6 +727,7 @@ function WhoIsWho({
           </p>
         </form>
       )}
+      {preview.error ? <p className="mt-1 text-xs text-ember-strong">{preview.error}</p> : null}
       {error ? <p className="mt-1 text-ember-strong">{error}</p> : null}
     </div>
   )

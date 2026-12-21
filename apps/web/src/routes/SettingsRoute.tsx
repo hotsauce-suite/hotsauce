@@ -1,12 +1,12 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router'
 import { HotsauceApiError } from '../api/client'
-import { type AccessToken, tokensApi } from '../api/tokens'
+import { type AccessToken, agentSetupPrompt, agentSetupTokenName, tokensApi } from '../api/tokens'
 import { primaryButton, secondaryButton } from '../apps/meetings/components/common'
 import { SkySceneSettings } from '../apps/today/sky/SkyScenePicker'
 import { WeatherSettingsSection } from '../apps/today/WeatherSettings'
 import { product } from '../brand/product'
-import { NewToken } from '../components/AiToolSetup'
+import { CopyBlock, NewToken } from '../components/AiToolSetup'
 import { AndroidAppCard } from '../components/AndroidApp'
 import { AppearanceSettings } from '../components/AppearanceSettings'
 import { useSignOut } from '../components/AppRail'
@@ -99,8 +99,15 @@ function AiToolsSection() {
   const [tokens, setTokens] = useState<AccessToken[] | null>(null)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [copyingPrompt, setCopyingPrompt] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<(AccessToken & { token: string }) | null>(null)
+  const [setupPrompt, setSetupPrompt] = useState<{
+    tokenId: string
+    tokenName: string
+    prompt: string
+    copied: boolean
+  } | null>(null)
   const { confirm, dialog: confirmDialog } = useConfirm()
 
   const load = useCallback(() => {
@@ -116,12 +123,47 @@ function AiToolsSection() {
     setBusy(true)
     setError(null)
     try {
+      setSetupPrompt(null)
       setCreated(await tokensApi.create(name))
       load()
     } catch (err) {
       setError(messageOf(err))
     } finally {
       setBusy(false)
+    }
+  }
+
+  const writeClipboard = async (text: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+        return true
+      }
+    } catch {
+      // Clipboard denied or unfocused; fall back to showing the copy block.
+    }
+    return false
+  }
+
+  const copySetupPrompt = async () => {
+    if (setupPrompt) {
+      const copied = await writeClipboard(setupPrompt.prompt)
+      setSetupPrompt((cur) => (cur ? { ...cur, copied } : null))
+      return
+    }
+    setCopyingPrompt(true)
+    setError(null)
+    try {
+      setCreated(null)
+      const token = await tokensApi.create(agentSetupTokenName())
+      const prompt = agentSetupPrompt(window.location.origin, token.token)
+      const copied = await writeClipboard(prompt)
+      setSetupPrompt({ tokenId: token.id, tokenName: token.name, prompt, copied })
+      load()
+    } catch (err) {
+      setError(messageOf(err))
+    } finally {
+      setCopyingPrompt(false)
     }
   }
 
@@ -136,7 +178,8 @@ function AiToolsSection() {
     setError(null)
     try {
       await tokensApi.revoke(token.id)
-      if (created?.id === token.id) setCreated(null)
+      setCreated((cur) => (cur?.id === token.id ? null : cur))
+      setSetupPrompt((cur) => (cur?.tokenId === token.id ? null : cur))
       load()
     } catch (err) {
       setError(messageOf(err))
@@ -182,12 +225,79 @@ function AiToolsSection() {
       </details>
 
       <SettingsCard testId="ai-tools-card">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 border-b border-ash/70 ${settingsRowPad}`}
+        >
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-semibold text-ink">Quick setup for AI agents</h3>
+            <p className="mt-0.5 text-sm text-ink-soft">
+              Creates a personal token and copies a prompt you can paste straight into Claude Code,
+              Cursor, or Codex.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="copy-setup-prompt"
+            disabled={copyingPrompt || busy}
+            onClick={() => void copySetupPrompt()}
+            className={primaryButton}
+          >
+            <Icon name={setupPrompt?.copied ? 'check' : 'copy'} />
+            {copyingPrompt
+              ? 'Creating…'
+              : setupPrompt?.copied
+                ? 'Copied setup prompt'
+                : 'Copy setup prompt'}
+          </button>
+        </div>
+
+        {setupPrompt ? (
+          <SettingsBlock className="bg-ember-wash/40">
+            <div data-testid="setup-prompt-copied" className="text-sm text-ink">
+              <p className="font-medium">
+                {setupPrompt.copied
+                  ? `Copied! Paste it into Claude Code, Cursor, or Codex.`
+                  : `Copy the setup prompt below and paste it into Claude Code, Cursor, or Codex.`}
+              </p>
+              <p className="mt-1 text-ink-soft">
+                Created token “{setupPrompt.tokenName}” — revoke it below anytime. {product()} won’t
+                show this prompt again once you close it.
+              </p>
+              {!setupPrompt.copied ? (
+                <CopyBlock testId="setup-prompt-fallback" text={setupPrompt.prompt} />
+              ) : null}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {setupPrompt.copied ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void writeClipboard(setupPrompt.prompt).then((copied) => {
+                        setSetupPrompt((cur) => (cur ? { ...cur, copied } : null))
+                      })
+                    }}
+                    className={`${secondaryButton} h-9`}
+                  >
+                    Copy again
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setSetupPrompt(null)}
+                  className={`${secondaryButton} h-9`}
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </SettingsBlock>
+        ) : null}
+
         <form
           onSubmit={(e) => void create(e)}
           className={`flex flex-wrap items-end gap-2 ${settingsRowPad}`}
         >
           <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm text-ink-soft">
-            Token name
+            Or create a named token manually
             <input
               data-testid="token-name"
               value={name}
@@ -200,8 +310,8 @@ function AiToolsSection() {
           <button
             type="submit"
             data-testid="token-create"
-            disabled={busy || name.trim() === ''}
-            className={primaryButton}
+            disabled={busy || copyingPrompt || name.trim() === ''}
+            className={secondaryButton}
           >
             <Icon name="plus" />
             Create token

@@ -104,6 +104,12 @@ Open [Ask across meetings](/meetings/ask) and type a question, like “what did 
 1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.
 2. Drop in or choose an MP3, M4A, WAV, OGG, WebM, FLAC, AAC, MP4 or MOV file (up to 200 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**. If the note saves but the audio fails, keep the original file. Press **Retry keeping audio** within two hours to add playback without creating a duplicate note.
 
+## Name speakers in a transcript
+
+1. Open the meeting note and open the **Transcript** panel.
+2. Under Who’s who?, press **Listen** beside any speaker (when the meeting kept audio) to hear a short voice sample, then confirm a guess or click a speaker label to type or pick their name.
+3. After renaming speakers on an enhanced note, press **Update summary** to refresh the notes with the new names.
+
 ## Import from Granola
 
 Open [Import from Granola](/meetings/import) and follow the steps there.
