@@ -298,6 +298,11 @@ describe("everyone's feedback and the board link", () => {
     })
     const [item] = await feedback.everyone(ALICE)
     expect(item?.from).toBe('Mallory')
+    // An issue edited on GitHub comes back with CRLF line endings.
+    const issue = tracker.issues[0]
+    if (issue) issue.body = issue.body.replace(/\n/g, '\r\n')
+    feedback.forgetCache()
+    expect((await feedback.everyone(ALICE))[0]?.from).toBe('Mallory')
   })
 
   it("lists everyone's items newest first, with the question on your own only", async () => {

@@ -451,7 +451,7 @@ const tagLine = (tag: string) => `<!-- hotsauce-submitter: ${tag} -->`
 export function senderOf(body: string): string {
   const outside: string[] = []
   let fence: string | null = null
-  for (const line of body.split('\n')) {
+  for (const line of body.split(/\r?\n/)) {
     if (fence) {
       if (line === fence) fence = null
       continue
