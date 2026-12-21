@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.141.0",
+      "date": "2026-12-21",
+      "notes": [
+        {
+          "text": "Send feedback now shows what everyone on the team has sent, with who sent it and where it stands, under Everyone and Yours tabs."
+        },
+        {
+          "text": "Send feedback can link to your team's feedback board, when your admin sets its address."
+        },
+        {
+          "text": "Site: published the December 18 updates post and narrated feature walkthrough videos for Hotsauce Voice, Send, and Live assist at hotsauce.work/updates/2026-12-18."
+        }
+      ]
+    },
+    {
       "version": "0.140.0",
       "date": "2026-12-20",
       "notes": [
