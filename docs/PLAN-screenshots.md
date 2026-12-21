@@ -13,7 +13,9 @@
   `apps/dictate-mac/Tests/DictateCoreTests/ScreenshotShareTests.swift` and
   `apps/web/src/routes/settings/ThisMacPage.test.tsx`. Help page
   `site/public/help/screenshots.html`.
-- 2026-12-21: round 2 settled with the owner (below, "Round 2"). Slice 5 (R16, R17) merged as #439. Slice 6 (R18) in progress.
+- 2026-12-21: round 2 settled with the owner (below, "Round 2"). Slice 5 (R16, R17) merged as #439. Slice 6 (R18) merged as #440. Slice 7
+  (R19) follows it; tests in `ScreenshotEditorTests.swift`: `pixelateLooksTheSameWhateverIsUnderIt`,
+  `aSpotlightDimsOnlyWhatIsOutsideIt`.
 - Not yet checked on a real screen by a person: live capture, the editor's mouse and keys, Share.
 
 ## What it is

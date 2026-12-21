@@ -28,6 +28,11 @@ Learnings from building the screenshot tool (`docs/PLAN-screenshots.md`).
 - **The cloud can't compile Swift.** The Mac session wrote and tested Swift; the cloud did the
   server, web, docs, reviews and merges. Splitting files by owner (Mac: `apps/dictate-mac` and
   the This Mac page; cloud: `site/`, `docs/`) avoided collisions while both worked.
+- **A Mac check that never starts is not a failure of the code.** When GitHub has no free Mac, the
+  job is cancelled after 15 minutes with "not acquired by Runner" and no log. Look at the check's
+  annotations, and look again later: nothing wakes the thread for a cancelled job.
+- **Pixelate can be safe if its blocks are invented.** Export the same pixelated area over
+  different pictures and require identical pixels inside it; that proves nothing leaks.
 - **Remote Control sessions pause on the plan's usage limit** and resume by themselves. Don't
   restart or re-hand the work.
 - **A switch that is on in Privacy & Security may belong to another copy of the app.** macOS

@@ -513,6 +513,99 @@ struct SeededGenerator: RandomNumberGenerator {
         #expect(stride(from: 0, to: inside.count, by: 3).allSatisfy { inside[$0] == 0x1D })
     }
 
+    @Test func pixelateLooksTheSameWhateverIsUnderIt() throws {
+        // R19: no block's colour comes from the covered pixels, so different pictures under the
+        // same pixelation export identical pixels inside it.
+        let area = CGRect(x: 12, y: 12, width: 36, height: 36)
+        var outputs: [[UInt8]] = []
+        for pattern in [checker, inverted, stripes] {
+            var d = ShotDocument(sourceWidth: 60, sourceHeight: 60)
+            d.add(.pixelate(area), color: ShotPalette.defaultColor, width: 6)
+            let out = try pixels(try #require(ShotRenderer.exportPNG(d, source: try image(60, 60, pattern))))
+            outputs.append(region(out, area))
+            let corner = region(out, CGRect(x: 0, y: 0, width: 12, height: 12))
+            let expected = (0..<12).flatMap { y in (0..<12).flatMap { x in [pattern(x, y).0, pattern(x, y).1, pattern(x, y).2] } }
+            #expect(corner == expected)
+        }
+        #expect(outputs[0] == outputs[1] && outputs[1] == outputs[2])
+        // It reads as blocks: more than one shade, and every pixel a made-up grey.
+        let inside = outputs[0]
+        #expect(Set(stride(from: 0, to: inside.count, by: 3).map { inside[$0] }).count > 1)
+        #expect(stride(from: 0, to: inside.count, by: 3).allSatisfy { inside[$0] == inside[$0 + 1] && inside[$0] >= 110 && inside[$0] <= 220 })
+    }
+
+    @Test func pixelateIsKeptForCopyTextAndSpotlightIsNot() {
+        var d = ShotDocument(sourceWidth: 60, sourceHeight: 60)
+        d.add(.pixelate(CGRect(x: 10, y: 10, width: 20, height: 20)), color: ShotPalette.defaultColor, width: 6)
+        d.add(.spotlight(CGRect(x: 0, y: 0, width: 30, height: 30)), color: ShotPalette.defaultColor, width: 6)
+        #expect(d.redactionsOnly.layers.map(\.shape) == [.pixelate(CGRect(x: 10, y: 10, width: 20, height: 20))])
+        #expect(ShotTool.forKey("p") == .pixelate)
+        #expect(ShotTool.forKey("s") == .spotlight)
+        #expect(ShotGeometry.shape(for: .pixelate, from: CGPoint(x: 0.5, y: 0.5), to: CGPoint(x: 10.2, y: 10.2), shift: false) == .pixelate(CGRect(x: 0, y: 0, width: 11, height: 11)))
+    }
+
+    @Test func aSpotlightDimsOnlyWhatIsOutsideIt() throws {
+        let white = try image(60, 60) { _, _ in (255, 255, 255) }
+        var d = ShotDocument(sourceWidth: 60, sourceHeight: 60)
+        d.add(.spotlight(CGRect(x: 15, y: 15, width: 30, height: 30)), color: ShotPalette.defaultColor, width: 6)
+        let out = try pixels(try #require(ShotRenderer.exportPNG(d, source: white)))
+        let inside = region(out, CGRect(x: 22, y: 22, width: 16, height: 16))
+        #expect(inside.allSatisfy { $0 == 255 })
+        let outside = region(out, CGRect(x: 0, y: 0, width: 10, height: 10))
+        #expect(outside.allSatisfy { $0 >= 105 && $0 <= 125 })
+    }
+
+    @Test func aSpotlightDoesntBlockPickingWhatItLights() {
+        var d = ShotDocument(sourceWidth: 100, sourceHeight: 100)
+        d.add(.rectangle(CGRect(x: 20, y: 20, width: 20, height: 20)), color: ShotPalette.defaultColor, width: 6)
+        d.add(.spotlight(CGRect(x: 10, y: 10, width: 80, height: 80)), color: ShotPalette.defaultColor, width: 6)
+        #expect(ShotGeometry.layer(at: CGPoint(x: 30, y: 30), in: d, tolerance: 2)?.shape == .rectangle(CGRect(x: 20, y: 20, width: 20, height: 20)))
+        #expect(ShotGeometry.layer(at: CGPoint(x: 70, y: 70), in: d, tolerance: 2)?.shape.isSpotlight == true)
+    }
+
+    @Test func aSpotlightLeavesSeeThroughPartsSeeThrough() throws {
+        let context = try #require(CGContext(
+            data: nil, width: 60, height: 60, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        let empty = try #require(context.makeImage())
+        var d = ShotDocument(sourceWidth: 60, sourceHeight: 60)
+        d.add(.spotlight(CGRect(x: 15, y: 15, width: 30, height: 30)), color: ShotPalette.defaultColor, width: 6)
+        let out = try pixels(try #require(ShotRenderer.exportPNG(d, source: empty)))
+        #expect(out.bytes.allSatisfy { $0 == 0 })
+    }
+
+    @Test func aPixelationMovedOffTheGridOrPastTheEdgeStillHidesWholePixels() throws {
+        var outputs: [[UInt8]] = []
+        for pattern in [checker, inverted] {
+            var d = ShotDocument(sourceWidth: 60, sourceHeight: 60)
+            d.add(.pixelate(CGRect(x: 10.5, y: 10.5, width: 19, height: 19)), color: ShotPalette.defaultColor, width: 6)
+            d.add(.pixelate(CGRect(x: 40, y: 10, width: 40, height: 20)), color: ShotPalette.defaultColor, width: 6)
+            let out = try pixels(try #require(ShotRenderer.exportPNG(d, source: try image(60, 60, pattern))))
+            outputs.append(region(out, CGRect(x: 10, y: 10, width: 20, height: 20)) + region(out, CGRect(x: 40, y: 10, width: 20, height: 20)))
+        }
+        #expect(outputs[0] == outputs[1])
+    }
+
+    @Test func aSliverMakesNeitherAPixelationNorASpotlight() {
+        for tool in [ShotTool.pixelate, .spotlight] {
+            #expect(ShotGeometry.shape(for: tool, from: .zero, to: CGPoint(x: 200, y: 0), shift: false) == nil)
+            #expect(ShotGeometry.shape(for: tool, from: .zero, to: CGPoint(x: 200, y: 3), shift: false) == nil)
+            #expect(ShotGeometry.shape(for: tool, from: .zero, to: CGPoint(x: 200, y: 20), shift: false) != nil)
+        }
+    }
+
+    @Test func twoSpotlightsDontDimEachOther() throws {
+        let white = try image(80, 40) { _, _ in (255, 255, 255) }
+        var d = ShotDocument(sourceWidth: 80, sourceHeight: 40)
+        d.add(.spotlight(CGRect(x: 5, y: 5, width: 30, height: 30)), color: ShotPalette.defaultColor, width: 6)
+        d.add(.spotlight(CGRect(x: 45, y: 5, width: 30, height: 30)), color: ShotPalette.defaultColor, width: 6)
+        let out = try pixels(try #require(ShotRenderer.exportPNG(d, source: white)))
+        #expect(region(out, CGRect(x: 12, y: 12, width: 16, height: 16)).allSatisfy { $0 == 255 })
+        #expect(region(out, CGRect(x: 52, y: 12, width: 16, height: 16)).allSatisfy { $0 == 255 })
+        #expect(region(out, CGRect(x: 38, y: 12, width: 4, height: 16)).allSatisfy { $0 < 130 })
+    }
+
     @Test func aRedactionOverFractionalPixelsCoversTheWholePixels() throws {
         let source = try image(20, 20, checker)
         var d = ShotDocument(sourceWidth: 20, sourceHeight: 20)

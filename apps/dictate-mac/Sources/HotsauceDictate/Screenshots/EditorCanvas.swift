@@ -127,13 +127,20 @@ final class EditorCanvas: NSView, NSTextViewDelegate {
             textView.textColor = NSColor(cgColor: color.cgColor)
             return
         }
-        if !selection.isEmpty { change { $0.setColor(selection, color) } }
+        let styled = styledSelection
+        if !styled.isEmpty { change { $0.setColor(styled, color) } }
     }
 
     func applyWidth(_ width: CGFloat) {
         self.width = width
         guard editingText == nil else { return }
-        if !selection.isEmpty { change { $0.setWidth(selection, width) } }
+        let styled = styledSelection
+        if !styled.isEmpty { change { $0.setWidth(styled, width) } }
+    }
+
+    /// The selected layers a colour or width changes, so picking one never adds an empty undo step.
+    private var styledSelection: Set<Int> {
+        Set(document.layers.filter { selection.contains($0.id) && $0.shape.usesStyle }.map(\.id))
     }
 
     func deleteSelection() {
@@ -379,7 +386,7 @@ final class EditorCanvas: NSView, NSTextViewDelegate {
             var id = 0
             change { id = $0.add(.step(center: p, radius: radius, number: 0), color: color, width: width) }
             selection = [id]
-        case .arrow, .rectangle, .ellipse, .highlighter, .redact:
+        case .arrow, .rectangle, .ellipse, .highlighter, .redact, .pixelate, .spotlight:
             selection = []
             drag = .creating(start: p, end: p, path: [p], shift: shift)
         case .crop:
