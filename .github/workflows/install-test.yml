@@ -1,6 +1,6 @@
 name: Install test
 
-# After every release, install Hotsauce from scratch the three ways a new organization would
+# After every release, install Hotsauce from scratch the ways a new organization would
 # (docs/PLAN-one-click-install.md), each on a machine or account with nothing on it, and check it
 # with the checks at the end of hotsauce.work/install.md (scripts/check-install.sh):
 #
@@ -11,6 +11,9 @@ name: Install test
 #   warns when that differs from this release's copy. Needs the repository secret ANTHROPIC_API_KEY.
 # - cloudflare: the guide's wrangler path on a test Cloudflare account (Workers Paid, R2 on), then
 #   deletes the Worker. Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+#   PAUSED after releases since 2026-12-21, by the owner's choice: R2 is off on the test account.
+#   It runs only by hand, with "cloudflare" ticked. To bring it back, turn R2 on for that account,
+#   run it by hand until it's green, then give the job the same `if` as the other two.
 #
 # A job whose secrets aren't set fails with a warning naming them, so a missing test never looks
 # like a passing one. Run it by hand from the Actions tab too.
@@ -19,6 +22,11 @@ on:
     workflows: [Release]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      cloudflare:
+        description: Also run the Cloudflare install (paused after releases; needs R2 on the test account)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -113,7 +121,8 @@ jobs:
 
   cloudflare:
     needs: released
-    if: github.event_name == 'workflow_dispatch' || needs.released.outputs.new == 'true'
+    # Paused after releases: see the top of this file.
+    if: github.event_name == 'workflow_dispatch' && inputs.cloudflare
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

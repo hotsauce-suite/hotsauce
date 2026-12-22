@@ -64,3 +64,7 @@ Learnings from making Hotsauce one-click and agent installable (`docs/PLAN-one-c
   off on the test account. Nothing in the repo can fix that; only the account's owner can, in the
   dashboard. The cleanup step then also failed, because `wrangler containers list --json` answered
   with an error instead of a list; it now skips anything that isn't a list.
+- Paused 2026-12-21 by the owner's choice until Hotsauce is marketed: the job no longer runs after
+  releases, so nothing checks the Cloudflare install automatically. After changing `wrangler.jsonc`,
+  the container or the guide's Cloudflare steps, turn R2 on and run the workflow by hand with
+  "cloudflare" ticked. The top of `install-test.yml` says how to bring it back for good.

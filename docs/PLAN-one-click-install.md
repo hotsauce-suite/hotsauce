@@ -28,7 +28,8 @@ button, the agent prompt, the curl script and the README can't drift apart.
   agent (the prompt with a copy button), Fly.io, Docker (the curl line).
 - `.github/workflows/install-test.yml`: after every release, a scripted install with install.sh,
   then a Claude agent given only the landing page's prompt, on a fresh GitHub runner; and a
-  Cloudflare deploy to a test account, torn down afterwards.
+  Cloudflare deploy to a test account, torn down afterwards (paused since 2026-12-21, by hand
+  only; see the top of the workflow).
 
 ## Requirements
 
@@ -58,7 +59,8 @@ button, the agent prompt, the curl script and the README can't drift apart.
 12. After every release, the install test runs install.sh on a fresh runner and checks
     requirement 5 and the setup link; then, given `ANTHROPIC_API_KEY`, a Claude agent with only the
     landing page's prompt installs it again and the same checks run; and given the Cloudflare
-    secrets, it deploys to a test account, checks `/api/health`, and deletes the Worker and bucket.
+    secrets, it deploys to a test account, checks `/api/health`, and deletes the Worker and bucket
+    (paused since 2026-12-21: this part runs only by hand).
     A missing secret fails that job with a warning naming it, never a pass or skip that hides it.
 13. README, docs/self-host.md and the landing page FAQ describe these paths and no longer say every
     install needs someone at a terminal.
