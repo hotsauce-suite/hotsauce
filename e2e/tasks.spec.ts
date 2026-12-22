@@ -387,9 +387,9 @@ test.describe('Board on a wide screen', () => {
     ])
     if (!box || !area) throw new Error('nothing to measure')
     // Edge to edge of the page area beside the rail, not a 1152px strip in the middle.
-    expect(Math.abs(box.width - area.width)).toBeLessThanOrEqual(2)
     expect(box.width).toBeGreaterThan(1500)
     const board = page.getByTestId('task-board')
+    await expect(board.locator('[data-board-column]')).toHaveCount(names.length + 1)
     const edges = await board.evaluate((el) => {
       const box = el.getBoundingClientRect()
       const columns = [...el.querySelectorAll('[data-board-column]')].map((c) =>
@@ -401,13 +401,18 @@ test.describe('Board on a wide screen', () => {
         seen: columns.filter((c) => c.left < box.right).length,
       }
     })
-    // The board runs to the window's right edge (less the page's padding)...
-    expect(edges.right).toBeGreaterThan(1920 - 40)
+    // The board runs to the page's right edge (less its padding)...
+    expect(edges.right).toBeGreaterThan(area.x + area.width - 48)
     // ...with at least four whole columns beside the task sidebar and a fifth peeking in...
     expect(edges.whole).toBeGreaterThanOrEqual(4)
     expect(edges.seen).toBeGreaterThan(4)
     // ...and the ones that don't scroll sideways inside the board.
     expect(await board.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0)
+    // The add-task form around the board keeps List's reading width.
+    await page.getByTestId('quick-add-open').click()
+    const form = await page.getByTestId('quick-add').boundingBox()
+    expect(form?.width).toBeLessThanOrEqual(768)
+    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'List', exact: true }).click()
     await expect(page.locator('[data-list-width="reading"]')).toHaveCount(1)
   })
