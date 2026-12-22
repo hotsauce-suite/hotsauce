@@ -139,10 +139,11 @@ export function ListBar<T extends string>({
 }
 
 /**
- * The two widths a list page comes in (requirement 17): rows of text read best in one centered
- * column; cards run as wide as the window allows.
+ * The widths a list page comes in (requirement 17): rows of text read best in one centered
+ * column; grids of cards run wide; a board of columns (Tasks' Board view) takes the whole window,
+ * so as many columns show as fit.
  */
-const WIDTHS = { reading: 'max-w-3xl', gallery: 'max-w-6xl' } as const
+const WIDTHS = { reading: 'max-w-3xl', gallery: 'max-w-6xl', full: 'max-w-none' } as const
 
 export function ListColumn({
   width,

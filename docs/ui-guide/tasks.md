@@ -20,7 +20,7 @@ Tasks is your to-do list, with due dates, projects and the team’s shared tasks
 ## Use sections in List or Board
 
 1. Open [Inbox](/tasks) or a project. Choose **Add section**, type a name and press Enter.
-2. Choose **Board** to see a column for each section. **No section** comes first. Swipe sideways on a phone. Choose **List** to stack the same groups vertically. Each list remembers your view across devices.
+2. Choose **Board** to see a column for each section. **No section** comes first. The board uses the full width of the page, so a wide screen shows more columns; scroll sideways for the rest, or swipe on a phone. Choose **List** to stack the same groups vertically. Each list remembers your view across devices.
 3. Choose **+ Add task** in a column, or type `Send the deck fri /In_review` to add it to In review. Use the Section picker for names with punctuation.
 4. Drag a card to a new position or column. With a keyboard, open a task, tab to **Section**, enter the name and press Enter. Clear that field to move it to No section.
 5. Use the section’s **•••** menu to rename, move or delete it. Deleting a section keeps its tasks in No section. Drag a column heading to change the column order.

@@ -214,6 +214,8 @@ export default function TasksPage() {
     view.id === 'project' ? view.space : view.id === 'inbox' ? (spaces.personal ?? '') : ''
   const sections = useSections(space, view.id === 'project' ? view.project : '', notify)
   const board = !!space && sections.layout === 'board'
+  // Board takes the whole window for its columns; the rows around it keep List's reading width.
+  const readable = board ? 'max-w-3xl' : ''
   const [target, setTarget] = useState('')
   useEffect(() => {
     if (listUrl) setTarget('')
@@ -677,7 +679,7 @@ export default function TasksPage() {
           data-view={view.id}
           className="min-h-0 flex-1 overflow-y-auto"
         >
-          <ListColumn width={board ? 'gallery' : 'reading'} className="pb-28">
+          <ListColumn width={board ? 'full' : 'reading'} className="pb-28">
             <ListBar
               tabs={TABS}
               tab={view.id === 'project' ? null : view.id}
@@ -701,12 +703,14 @@ export default function TasksPage() {
                 </div>
               ) : null}
 
-              {view.id === 'inbox' || view.id === 'all' ? tidy.line : null}
+              {view.id === 'inbox' || view.id === 'all' ? (
+                <div className={readable}>{tidy.line}</div>
+              ) : null}
               {space && !q.trim() && (
                 <SectionToolbar key={listUrl} board={board} save={saveSections} names={names} />
               )}
               {view.id !== 'done' ? (
-                <div className="mb-5">
+                <div className={`mb-5 ${readable}`}>
                   <QuickAdd
                     key={viewUrl(view)}
                     defaultSection={target}
@@ -735,7 +739,11 @@ export default function TasksPage() {
               {list.error && list.tasks?.length === 0 ? (
                 <LoadError things="tasks" onRetry={list.reload} />
               ) : tasks === null ? (
-                <div aria-hidden="true" className="space-y-2" data-testid="tasks-loading">
+                <div
+                  aria-hidden="true"
+                  className={`space-y-2 ${readable}`}
+                  data-testid="tasks-loading"
+                >
                   {[0, 1, 2].map((n) => (
                     <div key={n} className="h-12 rounded-xl bg-paper-sunk/60" />
                   ))}
@@ -909,18 +917,22 @@ export default function TasksPage() {
               )}
 
               {view.id === 'today' && !searching ? (
-                <FromMeetings today={today} tz={tz} onAdded={added} onError={notify} />
+                <div className={readable}>
+                  <FromMeetings today={today} tz={tz} onAdded={added} onError={notify} />
+                </div>
               ) : null}
 
               {view.id === 'project' && !searching ? (
-                <ProjectDone
-                  space={view.space}
-                  project={view.project}
-                  today={today}
-                  now={now}
-                  onOpen={openTask}
-                  onError={notify}
-                />
+                <div className={readable}>
+                  <ProjectDone
+                    space={view.space}
+                    project={view.project}
+                    today={today}
+                    now={now}
+                    onOpen={openTask}
+                    onError={notify}
+                  />
+                </div>
               ) : null}
 
               <p className="mt-10 hidden text-[0.72rem] text-ink-faint md:block">
