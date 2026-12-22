@@ -25,7 +25,7 @@
 .voice-hero h1{margin:0 0 14px;font:800 clamp(38px,6vw,58px)/1.02 var(--display);letter-spacing:-.035em}
 .voice-hero .lede{margin:0 auto;max-width:40em;color:var(--muted);font-size:18px}
 .voice-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:24px 0 0}
-.voice-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 22px;border-radius:99px;font:700 15.5px var(--sans);text-decoration:none;border:2px solid var(--line);color:var(--ink);background:var(--card);box-shadow:4px 4px 0 var(--hard);transition:transform .12s,box-shadow .12s}
+.voice-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 22px;border-radius:99px;font:700 15.5px var(--sans);text-decoration:none;border:2px solid var(--line);color:var(--ink);background:var(--card);box-shadow:4px 4px 0 var(--hard);cursor:pointer;transition:transform .12s,box-shadow .12s}
 .voice-btn:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--hard)}
 .voice-btn.primary{background:var(--rust);color:var(--rust-ink)}
 .voice-steps{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
@@ -44,7 +44,13 @@
 .voice-copy{flex:none;margin:10px 10px 0 0;font:700 12.5px var(--sans);padding:6px 12px;border-radius:99px;border:1.5px solid #ffffff4d;background:#ffffff14;color:var(--code-ink);cursor:pointer}
 .voice-copy:hover{background:#ffffff29}
 .voice-main :not(pre)>code{white-space:normal;overflow-wrap:anywhere}
-@media (max-width:640px){.voice-card{padding:20px}}
+#dictate-walkthrough{width:min(1100px,94vw,calc((100dvh - 120px) * 16 / 9));max-width:none;padding:0;border:2px solid var(--line);border-radius:16px;background:#000;box-shadow:8px 8px 0 var(--hard);overflow:visible}
+#dictate-walkthrough::backdrop{background:rgba(10,18,20,.72)}
+#dictate-walkthrough video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:14px}
+#dictate-walkthrough .x{position:absolute;top:-18px;right:-18px;width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:var(--card);color:var(--ink);font:700 20px/1 var(--sans);cursor:pointer;box-shadow:3px 3px 0 var(--hard)}
+#dictate-walkthrough .open-raw{position:absolute;left:0;bottom:-44px;display:inline-flex;align-items:center;gap:6px;color:#fff8ee;font:600 14.5px var(--sans);text-decoration:none;padding:6px 2px}
+#dictate-walkthrough .open-raw:hover,#dictate-walkthrough .open-raw:focus-visible{text-decoration:underline}
+@media (max-width:640px){.voice-card{padding:20px}#dictate-walkthrough .x{top:-50px;right:0}}
 </style>
 </head>
 <body>
@@ -68,6 +74,7 @@
   <p class="lede">Hotsauce Voice runs from the exact same container image as Hotsauce (<code>ghcr.io/hotsauce-suite/hotsauce:latest</code>), turned into a focused Meetings + Dictation app with one environment variable: <code>APP_EDITION=voice</code>.</p>
   <div class="voice-actions">
     <a class="voice-btn primary" href="/download/voice-mac">Download Hotsauce Voice for Mac</a>
+    <button class="voice-btn" type="button" id="watch-dictate-walkthrough">Watch Dictate walkthrough (4:45)</button>
     <a class="voice-btn" href="https://github.com/hotsauce-suite/hotsauce/blob/main/docs/hotsauce-voice-deploy.md">View on GitHub</a>
   </div>
 </div>
@@ -131,6 +138,11 @@ fly volumes create hotsauce_voice_data --size 5 --region sjc -a hotsauce-voice</
   <span><a href="/">Home</a> · <a href="/why">Why Hotsauce</a> · <a href="/voice">Hotsauce Voice</a> · <a href="/help/">Help</a> · <a href="/faq">FAQ</a> · <a href="https://github.com/hotsauce-suite/hotsauce/blob/main/docs/self-host.md">Self-host guide</a> · <a href="https://github.com/hotsauce-suite/hotsauce/issues">Report a problem</a></span>
 </footer>
 </div>
+<dialog id="dictate-walkthrough" aria-label="Hotsauce Dictate walkthrough video">
+  <button type="button" class="x" aria-label="Close the video">×</button>
+  <video controls playsinline preload="none" poster="/video/walkthroughs/hotsauce-dictate-thumb.jpg" src="/video/walkthroughs/hotsauce-dictate-walkthrough.mp4"><track kind="captions" src="/video/walkthroughs/hotsauce-dictate-walkthrough.vtt" srclang="en" label="English"></video>
+  <a class="open-raw" href="/video/walkthroughs/hotsauce-dictate-walkthrough.mp4" target="_blank" rel="noopener">Open video file <span aria-hidden="true">↗</span></a>
+</dialog>
 <script>
 for (const box of document.querySelectorAll('.voice-cmd')) {
   const btn = box.querySelector('.voice-copy')
@@ -141,6 +153,21 @@ for (const box of document.querySelectorAll('.voice-cmd')) {
       btn.textContent = 'Copied'
       setTimeout(() => { btn.textContent = 'Copy' }, 1800)
     } catch {}
+  })
+}
+{
+  const trigger = document.getElementById('watch-dictate-walkthrough')
+  const dlg = document.getElementById('dictate-walkthrough')
+  const vid = dlg.querySelector('video')
+  trigger.addEventListener('click', () => {
+    dlg.showModal()
+    vid.play().catch(() => {})
+  })
+  dlg.querySelector('.x').addEventListener('click', () => dlg.close())
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close() })
+  dlg.addEventListener('close', () => {
+    vid.pause()
+    trigger.focus()
   })
 }
 </script>

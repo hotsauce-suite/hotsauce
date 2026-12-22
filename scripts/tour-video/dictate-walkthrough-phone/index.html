@@ -1,0 +1,212 @@
+<!doctype html>
+<!-- Interactive iPhone scene for the comprehensive Hotsauce Dictate walkthrough:
+     Shows 3 phone dictation methods side-by-side / sequentially:
+     1) Hotsauce Dictate iOS keyboard (TestFlight) typing straight into Messages
+     2) Apple Shortcuts Back Tap / Action Button copying clean text with zero install
+     3) Mobile Hotsauce Quick Dictate + screen-off Voice note lock-screen controls
+     Anchored at top (height 680px) so it stays cleanly above the bottom 115px caption band. -->
+<html lang="en"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1600px;height:900px;overflow:hidden;font-family:-apple-system,"DM Sans",system-ui,sans-serif;color:#16262d}
+body{background:#efe7dd;background-image:radial-gradient(circle at 22% 28%,rgba(169,78,38,.16),transparent 48%),radial-gradient(circle at 78% 70%,rgba(31,77,58,.14),transparent 46%);display:flex;align-items:flex-start;justify-content:center;padding-top:34px}
+.stage{display:flex;align-items:center;gap:56px}
+
+/* Left callout cards describing the 3 ways to dictate on phone */
+.cards{width:540px;display:flex;flex-direction:column;gap:18px}
+.kicker{font:700 13px "DM Sans",sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#a94e26}
+.heading{font:800 38px/1.08 "Bricolage Grotesque",sans-serif;letter-spacing:-.03em;color:#16262d;margin-bottom:4px}
+.card{background:#fffbf4;border:2px solid rgba(22,38,45,.15);border-radius:18px;padding:18px 20px;transition:all .28s;opacity:.52;transform:scale(.98)}
+.card.active{opacity:1;transform:none;border-color:#16262d;box-shadow:5px 5px 0 #16262d;background:#fff}
+.card .tag{display:inline-block;font:700 11.5px "DM Sans",sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#a94e26;background:#f8e2de;padding:3px 9px;border-radius:999px;margin-bottom:7px}
+.card h3{font:800 20px "Bricolage Grotesque",sans-serif;color:#16262d;margin-bottom:4px}
+.card p{font:400 14.5px/1.45 "DM Sans",sans-serif;color:#46565b}
+
+/* iPhone frame */
+.phone{width:356px;height:692px;border-radius:48px;background:#141414;padding:12px;box-shadow:0 28px 72px rgba(22,38,45,.28)}
+.scr{width:100%;height:100%;border-radius:38px;overflow:hidden;position:relative;background:#fff;display:flex;flex-direction:column}
+.island{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:96px;height:24px;border-radius:14px;background:#111;z-index:20}
+.st{display:flex;justify-content:space-between;padding:14px 24px 8px;color:#16262d;font:600 13.5px -apple-system,"DM Sans",sans-serif;position:relative;z-index:5}
+
+/* View 1: Messages + Hotsauce Dictate keyboard */
+.view{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;pointer-events:none;transition:opacity .32s}
+.view.show{opacity:1;pointer-events:auto}
+.msg-hdr{padding:4px 18px 12px;text-align:center;border-bottom:1px solid #ece8e3;background:#f8f7f5}
+.msg-hdr .av{width:34px;height:34px;border-radius:50%;background:#1f4d3a;color:#fff;font:700 14px "DM Sans",sans-serif;display:grid;place-items:center;margin:0 auto 4px}
+.msg-hdr b{font:600 13.5px "DM Sans",sans-serif;color:#16262d}
+.bubbles{flex:1;padding:14px 16px;display:flex;flex-direction:column;gap:10px;justify-content:flex-end;background:#fff}
+.bub{max-width:82%;padding:10px 14px;border-radius:18px;font:400 14px/1.4 -apple-system,"DM Sans",sans-serif}
+.bub.them{background:#e9e9eb;color:#1d1d1f;align-self:flex-start;border-bottom-left-radius:5px}
+.bub.me{background:#1982fc;color:#fff;align-self:flex-end;border-bottom-right-radius:5px;opacity:0;transform:translateY(8px);transition:all .25s}
+.bub.me.on{opacity:1;transform:none}
+.msg-in{margin:8px 14px 10px;border:1.5px solid #d5d5da;border-radius:20px;padding:8px 14px;min-height:38px;font:400 14px/1.35 -apple-system,"DM Sans",sans-serif;color:#1d1d1f;display:flex;align-items:center}
+.msg-in .ph{color:#a0a0a6}
+.caret{display:inline-block;width:2px;height:16px;background:#1982fc;vertical-align:-3px;animation:b 1s steps(1) infinite}
+@keyframes b{50%{opacity:0}}
+
+/* Hotsauce Dictate iOS Keyboard (mirrors KeyboardView.swift) */
+.kb{height:242px;background:#f2ece4;border-top:1px solid #dfd6cb;padding:12px 14px 18px;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+.kb-top{width:100%;display:flex;justify-content:space-between;align-items:center;font:600 12px "DM Sans",sans-serif;color:#5c564f}
+.kb-brand{color:#a94e26;font-weight:700}
+.kb-mid{display:flex;align-items:center;justify-content:center;gap:24px;flex:1}
+.kb-cancel{width:38px;height:38px;border-radius:50%;background:rgba(22,38,45,.1);color:#16262d;display:grid;place-items:center;font:700 15px sans-serif;opacity:0;transition:opacity .2s}
+.kb-cancel.on{opacity:1}
+.kb-mic{width:76px;height:76px;border-radius:50%;background:#c9401c;color:#fff;display:grid;place-items:center;box-shadow:0 8px 22px rgba(201,64,28,.35);transition:all .2s;position:relative}
+.kb-mic.rec{background:#d92d20;transform:scale(1.08);box-shadow:0 0 0 12px rgba(217,45,32,.18),0 10px 26px rgba(217,45,32,.4)}
+.kb-mic.work{background:#16262d}
+.kb-mic svg{width:30px;height:30px}
+.kb-row{width:100%;display:grid;grid-template-columns:46px 1fr 46px 68px;gap:8px}
+.kb-key{height:38px;border-radius:9px;background:#fff;box-shadow:0 1px 0 rgba(0,0,0,.18);display:grid;place-items:center;font:600 13px "DM Sans",sans-serif;color:#16262d}
+.kb-key.ret{background:#16262d;color:#fff4e2}
+
+/* View 2: Apple Shortcuts Back Tap / Action Button */
+.home-bg{background:linear-gradient(160deg,#1b3136,#2d4843 45%,#7e462d);color:#fff}
+.home-bg .st{color:#fff}
+.banner{margin:18px 14px 0;background:rgba(255,251,244,.96);color:#16262d;border-radius:22px;padding:14px 16px;box-shadow:0 14px 36px rgba(0,0,0,.35);transform:translateY(-20px);opacity:0;transition:all .3s}
+.banner.on{transform:none;opacity:1}
+.banner-top{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.banner-ic{width:28px;height:28px;border-radius:8px;background:#a94e26;color:#fff;display:grid;place-items:center;font:700 14px sans-serif}
+.banner-top b{font:700 14px "DM Sans",sans-serif;flex:1}
+.banner-top span{font:500 12px "DM Sans",sans-serif;color:#687478}
+.banner p{font:400 13.5px/1.4 "DM Sans",sans-serif;color:#2c3b40}
+.shortcut-pill{margin:auto 22px 44px;background:rgba(255,255,255,.15);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.22);border-radius:22px;padding:18px 20px;color:#fff;text-align:center}
+.shortcut-pill b{display:block;font:700 16px "Bricolage Grotesque",sans-serif;margin-bottom:6px}
+.shortcut-pill span{font:400 13px/1.45 "DM Sans",sans-serif;color:rgba(255,255,255,.85)}
+.tap-ring{width:64px;height:64px;border-radius:50%;border:3px solid rgba(255,244,226,.85);margin:38px auto 12px;display:grid;place-items:center;font:700 12px "DM Sans",sans-serif;color:#fff4e2;box-shadow:0 0 0 12px rgba(255,244,226,.14)}
+
+/* View 3: Screen-off Voice note lock screen */
+.lock-bg{background:linear-gradient(165deg,#17292c,#0e181b 60%,#2c1c17);color:#fff}
+.lock-bg .st{color:#fff}
+.lock-time{text-align:center;font:300 66px/1 "DM Sans",sans-serif;margin-top:34px;letter-spacing:-.03em}
+.lock-day{text-align:center;font:500 15px "DM Sans",sans-serif;color:rgba(255,255,255,.78);margin-top:8px}
+.live-card{margin:auto 18px 42px;background:rgba(255,255,255,.12);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.18);border-radius:24px;padding:18px}
+.live-top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.live-dot{width:10px;height:10px;border-radius:50%;background:#ef5a3c;box-shadow:0 0 0 5px rgba(239,90,60,.25)}
+.live-top b{font:700 14.5px "DM Sans",sans-serif;flex:1}
+.live-top span{font:500 13px "DM Sans",sans-serif;color:rgba(255,255,255,.75)}
+.live-ctls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.live-ctls div{text-align:center;padding:10px;border-radius:12px;font:600 14px "DM Sans",sans-serif;background:rgba(255,255,255,.16)}
+.live-ctls div.stop{background:#c9401c}
+</style></head><body>
+
+<div class="stage">
+  <div class="cards">
+    <div class="kicker">Phone dictation</div>
+    <div class="heading">Three ways to talk on the go</div>
+    <div class="card active" id="c1">
+      <span class="tag">TestFlight iOS App</span>
+      <h3>Hotsauce Dictate keyboard</h3>
+      <p>Switch to the Hotsauce keyboard in Messages, Mail, or Slack and tap the mic to drop clean text right at your cursor — no pasting.</p>
+    </div>
+    <div class="card" id="c2">
+      <span class="tag">Zero App Store Install</span>
+      <h3>Apple Shortcuts · Back Tap or Action Button</h3>
+      <p>Double-tap the back of your iPhone or press the Action Button. Your words clean up with your word lists and land on the clipboard.</p>
+    </div>
+    <div class="card" id="c3">
+      <span class="tag">Mobile Web &amp; Native</span>
+      <h3>Quick Dictate &amp; Screen-Off Voice Notes</h3>
+      <p>Dictate in your phone browser or tap once to record a long walk with your screen locked — get a title, summary, and to-dos.</p>
+    </div>
+  </div>
+
+  <div class="phone"><div class="scr">
+    <div class="island"></div>
+
+    <!-- View 1: iOS Keyboard -->
+    <div class="view show" id="v1">
+      <div class="st"><span>9:41</span><span>5G ▮</span></div>
+      <div class="msg-hdr"><div class="av">P</div><b>Priya Natarajan</b></div>
+      <div class="bubbles">
+        <div class="bub them">Did you get a chance to check with Dana on the Acme kickoff date?</div>
+        <div class="bub me" id="sentBub"></div>
+      </div>
+      <div class="msg-in"><span class="ph" id="kbPh">iMessage</span><span id="kbTyped"></span><span class="caret"></span></div>
+      <div class="kb">
+        <div class="kb-top"><span class="kb-brand">Hotsauce Dictate</span><span id="kbStatus">Tap to talk · Clean up</span></div>
+        <div class="kb-mid">
+          <div class="kb-cancel" id="kbCancel">✕</div>
+          <div class="kb-mic" id="kbMic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5-3a1 1 0 1 0-2 0 3 3 0 0 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11Z"/></svg></div>
+          <div style="width:38px"></div>
+        </div>
+        <div class="kb-row">
+          <div class="kb-key">🌐</div>
+          <div class="kb-key">space</div>
+          <div class="kb-key">⌫</div>
+          <div class="kb-key ret">send</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- View 2: Apple Shortcuts Back Tap -->
+    <div class="view home-bg" id="v2">
+      <div class="st"><span>9:42</span><span>5G ▮</span></div>
+      <div class="banner" id="scBanner">
+        <div class="banner-top">
+          <div class="banner-ic">H</div>
+          <b>Dictate · Copied to Clipboard</b>
+          <span>now</span>
+        </div>
+        <p>“Let’s move the Acme review to Wednesday at 2 PM and send Rajiv the updated deck.”</p>
+      </div>
+      <div class="tap-ring">2× TAP</div>
+      <div class="shortcut-pill">
+        <b>Back Tap / Action Button</b>
+        <span>Triggered via Apple Shortcuts · Uses your Hotsauce word list &amp; AI cleanup</span>
+      </div>
+    </div>
+
+    <!-- View 3: Lock Screen Voice Note -->
+    <div class="view lock-bg" id="v3">
+      <div class="st"><span>9:45</span><span>5G ▮</span></div>
+      <div class="lock-time">9:45</div>
+      <div class="lock-day">Tuesday, December 22</div>
+      <div class="live-card">
+        <div class="live-top">
+          <span class="live-dot"></span>
+          <b>Voice note · Hotsauce</b>
+          <span id="recClock">02:14</span>
+        </div>
+        <div class="live-ctls">
+          <div>Pause</div>
+          <div class="stop">Stop</div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id)
+window.showStep = (n) => {
+  for (let i = 1; i <= 3; i++) {
+    $(`c${i}`).classList.toggle('active', i === n)
+    $(`v${i}`).classList.toggle('show', i === n)
+  }
+}
+window.kbRecord = () => {
+  $('kbMic').className = 'kb-mic rec'
+  $('kbCancel').classList.add('on')
+  $('kbStatus').textContent = 'Listening…'
+}
+window.kbWriteUp = () => {
+  $('kbMic').className = 'kb-mic work'
+  $('kbCancel').classList.remove('on')
+  $('kbStatus').textContent = 'Writing it up…'
+}
+window.kbLand = (text) => {
+  $('kbMic').className = 'kb-mic'
+  $('kbStatus').textContent = 'Tap to talk · Clean up'
+  $('kbPh').style.display = 'none'
+  $('kbTyped').textContent = text
+}
+window.kbSend = () => {
+  $('sentBub').textContent = $('kbTyped').textContent
+  $('sentBub').classList.add('on')
+  $('kbTyped').textContent = ''
+  $('kbPh').style.display = ''
+}
+window.showShortcutBanner = () => $('scBanner').classList.add('on')
+</script>
+</body></html>

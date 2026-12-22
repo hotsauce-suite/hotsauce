@@ -103,13 +103,13 @@ h1 em{font-style:normal;color:var(--rust);text-shadow:.05em .05em 0 color-mix(in
 .watch .play svg{width:14px;height:14px;margin-left:2px}
 .watch small{font:500 13px var(--mono);color:var(--muted)}
 .watch:focus-visible{outline:3px solid var(--rust);outline-offset:3px;border-radius:8px}
-#tour-video{width:min(1100px,94vw);max-width:none;padding:0;border:2px solid var(--line);border-radius:16px;background:#000;box-shadow:8px 8px 0 var(--hard);overflow:visible}
-#tour-video::backdrop{background:rgba(10,18,20,.72)}
-#tour-video video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:14px}
-#tour-video .x{position:absolute;top:-18px;right:-18px;width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:var(--card);color:var(--ink);font:700 20px/1 var(--sans);cursor:pointer;box-shadow:3px 3px 0 var(--hard)}
-@media (max-width:600px){#tour-video .x{top:-50px;right:0}}
-#tour-video .yt{position:absolute;left:0;bottom:-46px;display:inline-flex;align-items:center;gap:8px;color:#fff8ee;font:600 15px var(--sans);text-decoration:none;padding:8px 2px}
-#tour-video .yt:hover,#tour-video .yt:focus-visible{text-decoration:underline}
+#tour-video,#dictate-walkthrough{width:min(1100px,94vw,calc((100dvh - 120px) * 16 / 9));max-width:none;padding:0;border:2px solid var(--line);border-radius:16px;background:#000;box-shadow:8px 8px 0 var(--hard);overflow:visible}
+#tour-video::backdrop,#dictate-walkthrough::backdrop{background:rgba(10,18,20,.72)}
+#tour-video video,#dictate-walkthrough video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:14px}
+#tour-video .x,#dictate-walkthrough .x{position:absolute;top:-18px;right:-18px;width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:var(--card);color:var(--ink);font:700 20px/1 var(--sans);cursor:pointer;box-shadow:3px 3px 0 var(--hard)}
+@media (max-width:600px){#tour-video .x,#dictate-walkthrough .x{top:-50px;right:0}}
+#tour-video .yt,#dictate-walkthrough .yt{position:absolute;left:0;bottom:-46px;display:inline-flex;align-items:center;gap:8px;color:#fff8ee;font:600 15px var(--sans);text-decoration:none;padding:8px 2px}
+#tour-video .yt:hover,#tour-video .yt:focus-visible,#dictate-walkthrough .yt:hover,#dictate-walkthrough .yt:focus-visible{text-decoration:underline}
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:26px 0 0;padding:0;list-style:none}
 .chips li{font:700 13.5px var(--sans);padding:5px 13px;border-radius:99px;border:2px solid var(--line);transform:rotate(-2deg)}
 .chips li:nth-child(1){background:var(--spruce);color:var(--spruce-ink)}
@@ -197,7 +197,7 @@ h2{font:800 clamp(36px,5.2vw,58px)/1 var(--display);margin:0 0 16px;letter-spaci
 #app-info .try[hidden]{display:none}
 #app-info .try-btn{display:inline-flex;align-items:center;gap:6px;font:700 15px var(--sans);color:var(--rust-ink);background:var(--rust);border:2px solid var(--line);border-radius:99px;padding:8px 16px;cursor:pointer;box-shadow:3px 3px 0 var(--hard)}
 #app-info .try-btn:focus-visible,#app-info .newtab:focus-visible{outline:3px solid var(--rust);outline-offset:3px}
-#app-info .try span{flex:1 1 220px}
+#app-info .try>span{flex:1 1 220px}
 #app-info .newtab{font-weight:700;color:var(--ink)}
 #app-info .livebar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:64px;padding:10px 70px 10px 24px;border-bottom:2px solid var(--line);background:var(--paper-2);font-size:14px;color:var(--muted)}
 #app-info .livebar[hidden]{display:none}
@@ -861,6 +861,7 @@ fly volumes create hotsauce_voice_data --size 5 --region sjc -a hotsauce-voice</
   <div class="livebar" hidden><b>Live demo</b><span>Sample data, nothing is saved.</span><a class="newtab" href="https://demo.hotsauce.work" target="_blank" rel="noopener">Open in a new tab ↗</a></div>
   <div class="clip"><video muted loop playsinline controls preload="none"></video></div>
   <div class="try" hidden><button type="button" class="try-btn">Try it yourself <span aria-hidden="true">→</span></button><span>The real app with sample data, right here in your browser. Nothing you do is saved.</span></div>
+  <div class="try walkthrough" hidden><button type="button" class="try-btn walkthrough-btn">Watch full walkthrough (4:45) <span aria-hidden="true">→</span></button><span>Mac global dictation, Write it out, per-app modes, offline speech, words, snippets, browser, and iPhone.</span></div>
   <div class="body">
     <div>
       <h3 id="app-info-title">Hotsauce app</h3>
@@ -881,7 +882,8 @@ fly volumes create hotsauce_voice_data --size 5 --region sjc -a hotsauce-voice</
   const dlg = document.getElementById('app-info')
   const vid = dlg.querySelector('video')
   const clip = dlg.querySelector('.clip')
-  const tryBar = dlg.querySelector('.try')
+  const tryBar = dlg.querySelector('.try:not(.walkthrough)')
+  const walkBar = dlg.querySelector('.walkthrough')
   const liveBar = dlg.querySelector('.livebar')
   const newTab = liveBar.querySelector('.newtab')
   let demoUrl = null
@@ -899,6 +901,16 @@ fly volumes create hotsauce_voice_data --size 5 --region sjc -a hotsauce-voice</
     tryBar.hidden = true
     liveBar.hidden = false
     dlg.scrollTop = 0
+  })
+  let handingOff = false
+  walkBar.querySelector('.walkthrough-btn').addEventListener('click', () => {
+    const wDlg = document.getElementById('dictate-walkthrough')
+    const wVid = wDlg.querySelector('video')
+    wDlg._returnFocus = opener
+    handingOff = true
+    dlg.close()
+    wDlg.showModal()
+    wVid.play().catch(() => {})
   })
   const resetDemo = () => {
     clip.querySelector('iframe')?.remove()
@@ -928,6 +940,7 @@ fly volumes create hotsauce_voice_data --size 5 --region sjc -a hotsauce-voice</
     resetDemo()
     demoUrl = a.demo ? dlg.dataset.demo + a.demo : null
     tryBar.hidden = !demoUrl
+    walkBar.hidden = card.dataset.app !== 'dictate'
     if (demoUrl) newTab.href = demoUrl
     dlg.showModal()
     dlg.scrollTop = 0
@@ -950,7 +963,8 @@ fly volumes create hotsauce_voice_data --size 5 --region sjc -a hotsauce-voice</
     vid.removeAttribute('src')
     vid.load()
     if (location.hash.startsWith('#app-')) history.replaceState(null, '', location.pathname + location.search)
-    opener?.focus()
+    if (handingOff) handingOff = false
+    else opener?.focus()
   })
   const fromHash = () => {
     const deep = /^#app-([\w-]+)$/.exec(location.hash)
@@ -966,6 +980,11 @@ fly volumes create hotsauce_voice_data --size 5 --region sjc -a hotsauce-voice</
   <video controls playsinline preload="none" poster="/video/hotsauce-tour-poster.jpg" src="/video/hotsauce-tour.mp4"><track kind="captions" src="/video/hotsauce-tour.vtt" srclang="en" label="English"></video>
   <a class="yt" href="https://youtu.be/XoSW7xjzyT4" target="_blank" rel="noopener">Watch on YouTube <span aria-hidden="true">↗</span></a>
 </dialog>
+<dialog id="dictate-walkthrough" aria-label="Hotsauce Dictate walkthrough video">
+  <button type="button" class="x" aria-label="Close the video">×</button>
+  <video controls playsinline preload="none" poster="/video/walkthroughs/hotsauce-dictate-thumb.jpg" src="/video/walkthroughs/hotsauce-dictate-walkthrough.mp4"><track kind="captions" src="/video/walkthroughs/hotsauce-dictate-walkthrough.vtt" srclang="en" label="English"></video>
+  <a class="yt" href="/video/walkthroughs/hotsauce-dictate-walkthrough.mp4" target="_blank" rel="noopener">Open video file <span aria-hidden="true">↗</span></a>
+</dialog>
 <script>
 // Tour video: opens in a dialog, stops when it closes
 {
@@ -976,6 +995,19 @@ fly volumes create hotsauce_voice_data --size 5 --region sjc -a hotsauce-voice</
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close() })
   dlg.addEventListener('close', () => vid.pause())
   if (location.hash === '#watch') { dlg.showModal() }
+}
+{
+  const dlg = document.getElementById('dictate-walkthrough')
+  const vid = dlg.querySelector('video')
+  dlg.querySelector('.x').addEventListener('click', () => dlg.close())
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close() })
+  dlg.addEventListener('close', () => {
+    vid.pause()
+    const target = dlg._returnFocus
+    dlg._returnFocus = null
+    target?.focus()
+  })
+  if (location.hash === '#watch-dictate') { dlg.showModal() }
 }
 // Light and dark mode: follows the system until the visitor picks one
 const root = document.documentElement
