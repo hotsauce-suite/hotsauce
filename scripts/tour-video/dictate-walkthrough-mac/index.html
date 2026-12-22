@@ -1,0 +1,330 @@
+<!doctype html>
+<!-- Interactive Mac desktop scenes for the comprehensive Hotsauce Dictate walkthrough.
+     Drawn from apps/dictate-mac/Sources/HotsauceDictate/Overlay.swift, EdgeGlow.swift,
+     and AppDelegate.swift so every pill badge, glow, live caption, and menu matches the app.
+     Kept above the bottom ~115px caption safe zone at 1600x900 CSS pixels. -->
+<html lang="en"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Mono:wght@400;500&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1600px;height:900px;overflow:hidden;font-family:-apple-system,"DM Sans",system-ui,sans-serif;color:#1d1d1f}
+body{background:#23323b;background-image:radial-gradient(circle at 78% 70%,rgba(214,120,60,.45),transparent 52%),radial-gradient(circle at 16% 22%,rgba(55,115,98,.55),transparent 46%)}
+
+/* macOS Menu Bar */
+.menubar{position:absolute;top:0;left:0;right:0;height:28px;background:rgba(255,255,255,.22);backdrop-filter:blur(12px);display:flex;align-items:center;gap:20px;padding:0 18px;font:600 13.5px -apple-system,"DM Sans",sans-serif;color:#fff;z-index:10}
+.menubar .n{font-weight:400}
+.menubar .r{margin-left:auto;display:flex;gap:16px;align-items:center;font-weight:500}
+.mb{display:flex;align-items:center;gap:5px;padding:2px 8px;border-radius:5px;transition:background .15s}
+.mb.on{background:rgba(255,255,255,.32)}
+.mb.ember svg{color:#ff8456}
+.mb svg{width:15px;height:17px;color:#fff}
+
+/* Menu Bar Dropdown */
+.menu{position:absolute;top:30px;right:158px;width:300px;padding:6px;border-radius:10px;background:rgba(246,244,242,.97);box-shadow:0 18px 50px rgba(0,0,0,.4),0 0 0 1px rgba(0,0,0,.15);font:13.5px -apple-system,"DM Sans",sans-serif;opacity:0;transform:translateY(-6px);transition:all .16s;z-index:20;pointer-events:none}
+.menu.on{opacity:1;transform:none}
+.menu div{padding:5px 12px;border-radius:5px;display:flex;justify-content:space-between;align-items:center}
+.menu .d{color:#86807b;font-size:12.5px}
+.menu .h{background:#c9401c;color:#fff;font-weight:600}
+.menu hr{border:0;border-top:1px solid #dcd8d4;margin:5px 10px}
+.menu .k{color:#86807b;font-size:12px}
+.menu .h .k{color:rgba(255,255,255,.85)}
+
+/* Window container — ends at y=690 so pill (y=620..760) stays above bottom 115px caption band */
+.win{position:absolute;left:240px;top:64px;width:1120px;height:596px;border-radius:14px;background:#fff;box-shadow:0 30px 80px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.2);display:none;flex-direction:column;overflow:hidden}
+.win.show{display:flex}
+.bar{height:40px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#f3f1ef;border-bottom:1px solid #e4e0dc}
+.bar i{width:12px;height:12px;border-radius:50%;display:block}
+.bar i:nth-child(1){background:#ff5f57}.bar i:nth-child(2){background:#febc2e}.bar i:nth-child(3){background:#28c840}
+.bar b{margin-left:14px;font-size:14.5px;color:#2c2926}
+.bar .sub{margin-left:auto;font-size:12.5px;color:#7a746e}
+
+/* Slack window */
+.feed{flex:1;padding:22px 30px;display:flex;flex-direction:column;gap:18px;justify-content:flex-end}
+.msg{display:flex;gap:13px;align-items:flex-start;font-size:16.5px;line-height:1.48}
+.msg .av{width:38px;height:38px;border-radius:9px;flex:none;display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px}
+.msg .who{font-weight:700;font-size:15px;margin-bottom:2px}.msg .who span{font-weight:400;color:#8a8580;font-size:13px;margin-left:6px}
+.msg.new{opacity:0;transform:translateY(10px);transition:all .3s}
+.msg.new.on{opacity:1;transform:none}
+.composer{margin:0 24px 22px;border:1.5px solid #d5cfc8;border-radius:11px;min-height:68px;padding:16px 18px;font-size:17px;line-height:1.5;color:#1d1d1f;background:#fff;position:relative}
+.composer .ph{color:#a39d97}
+.composer .live-ghost{color:#8c8680}
+.caret{display:inline-block;width:2px;height:20px;background:#c9401c;vertical-align:-4px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* Mail window */
+.mail-body{padding:26px 40px;flex:1;display:flex;flex-direction:column;gap:14px;background:#faf8f4}
+.mail-meta{display:flex;flex-direction:column;gap:5px;padding-bottom:14px;border-bottom:1px solid #e6dfd5;font-size:14.5px;color:#6c655f}
+.mail-meta b{color:#1d1d1f;font-weight:600}
+.mail-text{font-size:17.5px;line-height:1.65;color:#1d1d1f;max-width:960px;white-space:pre-line}
+.mail-text .interim{color:#8e8882}
+.sel-span{border-radius:4px;padding:1px 3px;transition:background .25s}
+.sel-span.hi{background:#cfe3ff}
+
+/* Incoming email card for Reply-by-voice */
+.incoming-card{background:#fff;border:1px solid #e4ddd3;border-radius:12px;padding:18px 22px;box-shadow:0 4px 16px rgba(0,0,0,.04)}
+.incoming-card .from{font:600 14px "DM Sans",sans-serif;color:#5a544e;margin-bottom:8px;display:flex;justify-content:space-between}
+.incoming-card .quote{font-size:16.5px;line-height:1.6;color:#222}
+.reply-box{margin-top:8px;background:#fff;border:1.5px solid #d5cfc8;border-radius:12px;padding:16px 20px;min-height:120px;font-size:16.5px;line-height:1.55;color:#1d1d1f}
+.reply-box .ph{color:#a09992}
+
+/* Edge glow canvas around .win (win is at left:240, top:64, w:1120, h:596; pad 20px each side) */
+#glow{position:absolute;left:220px;top:44px;width:1160px;height:636px;pointer-events:none;opacity:0;transition:opacity .18s;z-index:8}
+
+/* Floating Dictation Pill + Live Caption Card (sits above bottom caption band!) */
+.hud{position:absolute;left:50%;top:676px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:15;pointer-events:none}
+.live-card{width:560px;padding:10px 16px;border-radius:14px;background:rgba(34,27,23,.95);box-shadow:0 0 0 1px rgba(255,255,255,.1) inset,0 10px 28px rgba(0,0,0,.38);font:500 14.5px/1.45 -apple-system,"DM Sans",sans-serif;color:#fff;opacity:0;transform:translateY(8px);transition:all .2s;display:none}
+.live-card.on{display:block;opacity:1;transform:none}
+.live-card .interim{color:rgba(255,255,255,.52)}
+
+.pill{height:42px;padding:0 16px;border-radius:21px;background:rgba(36,29,25,.95);box-shadow:0 0 0 1px rgba(255,255,255,.11) inset,0 10px 28px rgba(0,0,0,.42);display:flex;align-items:center;gap:10px;opacity:0;transform:translateY(14px);transition:all .2s;color:#fff}
+.pill.on{opacity:1;transform:none}
+.pill .dot{width:9px;height:9px;border-radius:50%;background:#ff6b3d;box-shadow:0 0 0 4px rgba(255,107,61,.25);flex:none}
+.pill.paused .dot{background:#f2b64c;box-shadow:0 0 0 4px rgba(242,182,76,.22)}
+.pill .bars{display:flex;align-items:center;gap:3px;height:22px}
+.pill .bars i{width:3px;border-radius:2px;background:#ed9945;height:4px;transition:height .07s ease-out}
+.pill.paused .bars,.pill.work .bars,.pill.msg .bars{display:none}
+.pill.work .dot,.pill.msg .dot{display:none}
+.pill .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;animation:spin .8s linear infinite;display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pill.work .spin{display:block}
+.pill .status{font:500 13.5px -apple-system,"DM Sans",sans-serif;color:rgba(255,255,255,.92);display:none;white-space:nowrap}
+.pill.paused .status,.pill.work .status,.pill.msg .status{display:block}
+
+/* Interactive Pill Badges */
+.p-badge{font:600 12px "DM Sans",sans-serif;padding:4px 10px;border-radius:999px;white-space:nowrap;display:none}
+.p-badge.show{display:inline-flex;align-items:center;gap:5px}
+.p-badge.sel{background:rgba(104,168,255,.22);color:#a9d1ff;border:1px solid rgba(104,168,255,.32)}
+.p-badge.mode{background:rgba(255,255,255,.12);color:rgba(255,255,255,.92);border:1px solid rgba(255,255,255,.14)}
+.p-badge.mode.override{background:rgba(242,182,76,.24);color:#ffd580;border-color:rgba(242,182,76,.45)}
+.p-badge.pause{background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
+.p-badge.pause.resume{background:rgba(242,182,76,.28);color:#ffd98a}
+
+/* Key hint badge (top-right inside desktop so it never touches captions) */
+.key{position:absolute;right:56px;top:76px;padding:12px 18px;border-radius:14px;background:rgba(255,255,255,.96);box-shadow:0 12px 32px rgba(0,0,0,.35);font:600 18px -apple-system,"DM Sans",sans-serif;color:#1d1d1f;display:flex;gap:8px;align-items:center;opacity:0;transform:scale(.92);transition:all .2s;z-index:16}
+.key.on{opacity:1;transform:none}
+.key kbd{font:600 16px -apple-system,"DM Sans",sans-serif;border:1.5px solid #cfc9c3;border-bottom-width:3.5px;border-radius:7px;padding:3px 10px;background:#fff;color:#1d1d1f}
+</style></head><body>
+
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+  <symbol id="mono" viewBox="16 3 32 58"><rect x="24" y="3" width="16" height="9" rx="3" fill="currentColor"/><path d="M27 13.4h10v6.6c0 3 11 6 11 16v18a7 7 0 0 1-7 7H23a7 7 0 0 1-7-7V36c0-10 11-13 11-16z" fill="currentColor"/></symbol>
+</defs></svg>
+
+<div class="menubar">
+  <span id="mbApp">Slack</span>
+  <span class="n">File</span><span class="n">Edit</span><span class="n">View</span><span class="n">Window</span><span class="n">Help</span>
+  <span class="r">
+    <span class="mb" id="mbBottle"><svg aria-hidden="true"><use href="#mono"/></svg></span>
+    <span>Tue Dec 22&nbsp; 9:41 AM</span>
+  </span>
+</div>
+
+<div class="menu" id="menu">
+  <div class="d" id="menuStatus">Dictate — hold Right Option (⌥)</div><hr>
+  <div id="mClean"><span>Mode: Clean up</span><span class="k">✓</span></div>
+  <div id="mLiteral"><span>Mode: Literal</span><span class="k"></span></div>
+  <div id="mVoice"><span>Mode: Write it out</span><span class="k"></span></div><hr>
+  <div><span>Hotkey: Right Option (⌥)</span><span class="k">▸</span></div>
+  <div><span>Dictate…</span><span class="k"></span></div>
+  <div><span>Settings…</span><span class="k">⌘,</span></div>
+</div>
+
+<!-- Scene A: Slack window -->
+<div class="win show" id="winSlack">
+  <div class="bar"><i></i><i></i><i></i><b># pilot</b><span class="sub">Fieldwork</span></div>
+  <div class="feed">
+    <div class="msg"><div class="av" style="background:#1f4d3a">P</div><div><div class="who">Priya Natarajan <span>9:32 AM</span></div>Dana says Acme is fine with annual billing if they can opt out after the pilot. Does Tuesday work for kickoff?</div></div>
+    <div class="msg new" id="sent1"><div class="av" style="background:#a94e26">A</div><div><div class="who">Ada Lovelace <span>9:41 AM</span></div><span id="sent1Text"></span></div></div>
+    <div class="msg new" id="sent2"><div class="av" style="background:#a94e26">A</div><div><div class="who">Ada Lovelace <span>9:42 AM</span></div><span id="sent2Text"></span></div></div>
+  </div>
+  <div class="composer" id="slackBox"><span class="ph" id="slackPh">Message #pilot</span><span id="slackBefore"></span><span id="slackTyped"></span><span class="caret"></span><span id="slackAfter"></span></div>
+</div>
+
+<!-- Scene B: Mail draft window (for Live typing + Write it out + Highlight to edit) -->
+<div class="win" id="winMail">
+  <div class="bar"><i></i><i></i><i></i><b id="mailBarTitle">New Message — Pilot Kickoff</b><span class="sub">Mail</span></div>
+  <div class="mail-body" id="mailBody">
+    <div class="mail-meta">
+      <div><b>To:</b> Alex Rivera &lt;alex@acme.example&gt;</div>
+      <div><b>Subject:</b> <span id="mailSubj">Pilot kickoff and next steps</span></div>
+    </div>
+    <div class="mail-text" id="mailDraft"></div>
+  </div>
+</div>
+
+<!-- Scene C: Incoming email + reply box (for Reply-by-voice) -->
+<div class="win" id="winReply">
+  <div class="bar"><i></i><i></i><i></i><b>Inbox — Re: Pilot timeline</b><span class="sub">Mail</span></div>
+  <div class="mail-body">
+    <div class="incoming-card">
+      <div class="from"><span><b>Alex Rivera</b> &lt;alex@acme.example&gt;</span><span>9:18 AM</span></div>
+      <div class="quote"><span class="sel-span" id="incomingSel">Hi Ada — our security team signed off this morning. Can we still start the pilot next Thursday, and should we invite Sam from Finance to review the annual billing terms?</span></div>
+    </div>
+    <div class="reply-box" id="replyBox"><span class="ph" id="replyPh">Click Reply or paste your drafted reply…</span><span id="replyText"></span></div>
+  </div>
+</div>
+
+<canvas id="glow" width="2320" height="1272"></canvas>
+
+<div class="hud">
+  <div class="live-card" id="liveCard"><span id="liveSettled"></span><span class="interim" id="liveInterim"></span></div>
+  <div class="pill" id="pill">
+    <div class="dot"></div>
+    <div class="spin"></div>
+    <span class="p-badge sel" id="badgeSel">With selected text</span>
+    <div class="bars" id="bars"></div>
+    <span class="status" id="pillStatus">Writing it up…</span>
+    <span class="p-badge mode" id="badgeMode">Clean up</span>
+    <span class="p-badge pause" id="badgePause">Pause</span>
+  </div>
+</div>
+
+<div class="key" id="key"></div>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const bars = $('bars')
+for (let i = 0; i < 18; i++) bars.appendChild(document.createElement('i'))
+const levels = Array(18).fill(0)
+let mode = 'off', level = 0, t0 = performance.now()
+const cv = $('glow'), g = cv.getContext('2d')
+const F = { x: 40, y: 40, w: 2240, h: 1192, r: 28 }
+function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r) }
+
+function frame(now) {
+  const t = (now - t0) / 1000
+  g.clearRect(0, 0, cv.width, cv.height)
+  if (mode !== 'off') {
+    const pulse = mode === 'work' ? 0.45 + 0.4 * (0.5 + 0.5 * Math.sin(t * Math.PI * 2 / 1.1)) : mode === 'paused' ? 0.3 : 1
+    g.globalAlpha = pulse
+    g.save(); rr(F.x, F.y, F.w, F.h, F.r); g.clip()
+    for (const [x0, y0, x1, y1] of [[0, F.y, 0, F.y + 44], [0, F.y + F.h, 0, F.y + F.h - 44], [F.x, 0, F.x + 44, 0], [F.x + F.w, 0, F.x + F.w - 44, 0]]) {
+      const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(255,189,71,.45)'); gr.addColorStop(1, 'rgba(255,189,71,0)')
+      g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height)
+    }
+    if (mode === 'listen') {
+      const h = 26 + 150 * level
+      for (let x = F.x; x < F.x + F.w; x += 6) {
+        const n = Math.sin(x * 0.013 + t * 6) * 0.5 + Math.sin(x * 0.031 - t * 9) * 0.3 + Math.sin(x * 0.007 + t * 2.3) * 0.2
+        const fh = Math.max(8, h * (0.55 + 0.45 * n))
+        const gr = g.createLinearGradient(0, F.y + F.h, 0, F.y + F.h - fh)
+        gr.addColorStop(0, 'rgba(255,194,77,.95)'); gr.addColorStop(0.5, 'rgba(245,143,41,.75)'); gr.addColorStop(1, 'rgba(168,79,38,0)')
+        g.fillStyle = gr; g.fillRect(x, F.y + F.h - fh, 7, fh)
+      }
+    }
+    g.restore()
+    g.shadowColor = 'rgba(255,189,71,.95)'; g.shadowBlur = 20; g.lineWidth = 4; g.strokeStyle = 'rgb(255,189,71)'
+    rr(F.x, F.y, F.w, F.h, F.r); g.stroke(); g.shadowBlur = 0; g.globalAlpha = 1
+  }
+  if (mode === 'listen') {
+    const v = Math.max(0, Math.sin(t * 7.3) * 0.5 + Math.sin(t * 3.1) * 0.35 + 0.25) * (Math.sin(t * 0.9) > -0.85 ? 1 : 0.1)
+    level = level * 0.6 + v * 0.4
+    levels.shift(); levels.push(Math.min(1, Math.sqrt(level) * 1.1))
+    bars.childNodes.forEach((b, i) => { b.style.height = `${4 + levels[i] * 18}px` })
+  }
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+
+window.showWin = (id, appName) => {
+  for (const w of ['winSlack', 'winMail', 'winReply']) $(w).classList.toggle('show', w === id)
+  if (appName) $('mbApp').textContent = appName
+}
+window.showKey = (html) => { $('key').innerHTML = html; $('key').classList.add('on') }
+window.hideKey = () => $('key').classList.remove('on')
+window.showMenu = (on, active = 'mClean') => {
+  $('menu').classList.toggle('on', on)
+  $('mbBottle').classList.toggle('on', on)
+  for (const id of ['mClean', 'mLiteral', 'mVoice']) $(id).classList.toggle('h', id === active)
+}
+window.setBadges = ({ sel = false, modeLabel = '', modeOverride = false, pause = '' } = {}) => {
+  $('badgeSel').classList.toggle('show', !!sel)
+  $('badgeMode').classList.toggle('show', !!modeLabel)
+  if (modeLabel) $('badgeMode').textContent = modeLabel
+  $('badgeMode').classList.toggle('override', !!modeOverride)
+  $('badgePause').classList.toggle('show', !!pause)
+  if (pause) $('badgePause').textContent = pause
+  $('badgePause').classList.toggle('resume', pause === 'Resume')
+}
+window.setLive = (settled, interim = '') => {
+  const lc = $('liveCard')
+  if (!settled && !interim) { lc.classList.remove('on'); return }
+  $('liveSettled').textContent = settled
+  $('liveInterim').textContent = interim ? (settled ? ' ' : '') + interim : ''
+  lc.classList.add('on')
+}
+window.listen = () => {
+  mode = 'listen'; cv.style.opacity = 1
+  $('mbBottle').classList.add('ember')
+  $('pill').className = 'pill on'
+}
+window.pausePill = () => {
+  mode = 'paused'; cv.style.opacity = 0.35
+  $('pill').className = 'pill on paused'
+  $('pillStatus').textContent = 'Paused'
+  window.setBadges({ modeLabel: $('badgeMode').classList.contains('show') ? $('badgeMode').textContent : '', pause: 'Resume' })
+}
+window.writeUp = (label = 'Writing it up…') => {
+  mode = 'work'; cv.style.opacity = 1
+  $('pill').className = 'pill on work'
+  $('pillStatus').textContent = label
+  $('liveCard').classList.remove('on')
+}
+window.pillMessage = (msg) => {
+  mode = 'off'; cv.style.opacity = 0
+  $('mbBottle').classList.remove('ember')
+  $('liveCard').classList.remove('on')
+  window.setBadges({})
+  $('pill').className = 'pill on msg'
+  $('pillStatus').textContent = msg
+}
+window.hidePill = () => {
+  mode = 'off'; cv.style.opacity = 0
+  $('mbBottle').classList.remove('ember')
+  $('liveCard').classList.remove('on')
+  $('pill').className = 'pill'
+}
+window.setSlackMidSentence = (before, after) => {
+  $('slackPh').style.display = 'none'
+  $('slackBefore').textContent = before
+  $('slackTyped').textContent = ''
+  $('slackAfter').textContent = after
+}
+window.landSlack = async (text, keepSurrounding = false) => {
+  window.hidePill()
+  $('slackPh').style.display = 'none'
+  if (!keepSurrounding) { $('slackBefore').textContent = ''; $('slackAfter').textContent = '' }
+  const out = $('slackTyped')
+  out.textContent = ''
+  for (const w of text.split(' ')) {
+    out.textContent += (out.textContent ? ' ' : '') + w
+    await new Promise((r) => setTimeout(r, 28))
+  }
+}
+window.sendSlack = (slot = 1) => {
+  const full = $('slackBefore').textContent + $('slackTyped').textContent + $('slackAfter').textContent
+  $(`sent${slot}Text`).textContent = full
+  $(`sent${slot}`).classList.add('on')
+  $('slackBefore').textContent = ''
+  $('slackTyped').textContent = ''
+  $('slackAfter').textContent = ''
+  $('slackPh').style.display = ''
+}
+window.setMailDraft = (html) => { $('mailDraft').innerHTML = html }
+window.typeMailLive = async (chunks) => {
+  const el = $('mailDraft')
+  for (const [settled, interim] of chunks) {
+    el.innerHTML = `${settled}<span class="interim">${interim ? ' ' + interim : ''}</span><span class="caret"></span>`
+    await new Promise((r) => setTimeout(r, 420))
+  }
+}
+window.highlightMail = (on) => {
+  const s = document.querySelector('#mailDraft .sel-span')
+  if (s) s.classList.toggle('hi', on)
+}
+window.highlightIncoming = (on) => $('incomingSel').classList.toggle('hi', on)
+window.pasteReply = (text) => {
+  $('replyPh').style.display = 'none'
+  $('replyText').textContent = text
+}
+</script>
+</body></html>
