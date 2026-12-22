@@ -13,7 +13,7 @@
   `apps/dictate-mac/Tests/DictateCoreTests/ScreenshotShareTests.swift` and
   `apps/web/src/routes/settings/ThisMacPage.test.tsx`. Help page
   `site/public/help/screenshots.html`.
-- 2026-12-21: round 2 settled with the owner (below, "Round 2"). Slice 5 (R16, R17) in progress.
+- 2026-12-21: round 2 settled with the owner (below, "Round 2"). Slice 5 (R16, R17) merged as #439. Slice 6 (R18) in progress.
 - Not yet checked on a real screen by a person: live capture, the editor's mouse and keys, Share.
 
 ## What it is
@@ -104,8 +104,10 @@ Colour picker, ruler and QR reading are left out: the owner doesn't use them.
 - R17 (slice 5) Timer: T in the overlay, File → Take Screenshot in 3 Seconds or the menu bar item
   count down 3, 2, 1 in a badge that is gone before the grab, then show the overlay. The shortcut
   takes it at once; Esc stops it (countdown tested on `ScreenshotTimer`).
-- R18 (slice 6) Open or paste any image into the editor (File → Open Image…, Edit Image from
-  Clipboard, a file dropped on the Dock icon); Save writes a new file in the screenshots folder.
+- R18 (slice 6) Open or paste any image into the editor (File → Open Image in Editor…, Edit Image
+  from Clipboard); it is turned upright and redrawn as sRGB, huge or broken files are refused with
+  a message (tested on `ScreenshotImport`), and Save writes a new file in the screenshots folder,
+  never over the original. (A file dropped on the Dock icon still goes to Files, as before.)
 - R19 (slice 7) Pixelate and spotlight. Pixelate must not leak what it covers (see the note in
   Status about averages): its blocks get colours that don't come from the pixels under them, and a
   test checks the exported pixels. Spotlight dims everything outside its box.

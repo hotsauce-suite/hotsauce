@@ -26,7 +26,19 @@ extension AppDelegate {
         timer.target = self
         let last = NSMenuItem(title: "Capture Last Area", action: #selector(captureLastArea), keyEquivalent: "")
         last.target = self
-        return [timer, last]
+        let open = NSMenuItem(title: "Open Image in Editor…", action: #selector(openImageInEditor), keyEquivalent: "")
+        open.target = self
+        let paste = NSMenuItem(title: "Edit Image from Clipboard", action: #selector(editClipboardImage), keyEquivalent: "")
+        paste.target = self
+        return [timer, last, open, paste]
+    }
+
+    @objc func openImageInEditor() {
+        screenshots.openImage()
+    }
+
+    @objc func editClipboardImage() {
+        screenshots.editClipboardImage()
     }
 
     @objc func takeScreenshotAfterTimer() {
