@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.141.7",
+      "date": "2026-12-22",
+      "notes": [
+        {
+          "text": "Mark up any picture, not just screenshots: File → Open Image in Editor… or File → Edit Image from Clipboard. Saving makes a new file and leaves the original alone.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Added a full narrated walkthrough video for Hotsauce Dictate on hotsauce.work (`/help/dictate`, the Dictate app modal on the homepage, and `/voice`) covering Mac, browser, and iPhone dictation end-to-end."
+        }
+      ]
+    },
+    {
       "version": "0.141.6",
       "date": "2026-12-22",
       "notes": [
