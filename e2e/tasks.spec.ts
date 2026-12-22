@@ -364,6 +364,55 @@ test('Board moves a task to another column and remembers the layout', async ({ p
   await expect(ready.getByText(card, { exact: true })).toBeVisible()
 })
 
+test.describe('Board on a wide screen', () => {
+  test.use({ viewport: { width: 1920, height: 1000 } })
+  test('the columns take the whole window and the rest scroll sideways; List keeps its column', async ({
+    page,
+    member,
+  }) => {
+    const id = uid()
+    const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'].map(
+      (n) => `${n}${id}`,
+    )
+    for (const name of names) await quick(member, `Card ${name} /${name}`)
+    await page.goto('/tasks')
+    // List view reads in one centered column (PLAN-consistency, requirement 17).
+    await expect(page.locator('[data-list-width="reading"]')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Board', exact: true }).click()
+    const column = page.locator('[data-list-width="full"]')
+    await expect(column).toHaveCount(1)
+    const [box, area] = await Promise.all([
+      column.boundingBox(),
+      column.locator('..').boundingBox(),
+    ])
+    if (!box || !area) throw new Error('nothing to measure')
+    // Edge to edge of the page area beside the rail, not a 1152px strip in the middle.
+    expect(Math.abs(box.width - area.width)).toBeLessThanOrEqual(2)
+    expect(box.width).toBeGreaterThan(1500)
+    const board = page.getByTestId('task-board')
+    const edges = await board.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const columns = [...el.querySelectorAll('[data-board-column]')].map((c) =>
+        c.getBoundingClientRect(),
+      )
+      return {
+        right: box.right,
+        whole: columns.filter((c) => c.right <= box.right + 1).length,
+        seen: columns.filter((c) => c.left < box.right).length,
+      }
+    })
+    // The board runs to the window's right edge (less the page's padding)...
+    expect(edges.right).toBeGreaterThan(1920 - 40)
+    // ...with at least four whole columns beside the task sidebar and a fifth peeking in...
+    expect(edges.whole).toBeGreaterThanOrEqual(4)
+    expect(edges.seen).toBeGreaterThan(4)
+    // ...and the ones that don't scroll sideways inside the board.
+    expect(await board.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0)
+    await page.getByRole('button', { name: 'List', exact: true }).click()
+    await expect(page.locator('[data-list-width="reading"]')).toHaveCount(1)
+  })
+})
+
 test('empty section changes reach another signed-in session without reloading', async ({
   page,
   browser,

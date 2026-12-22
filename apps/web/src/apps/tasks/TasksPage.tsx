@@ -677,7 +677,7 @@ export default function TasksPage() {
           data-view={view.id}
           className="min-h-0 flex-1 overflow-y-auto"
         >
-          <ListColumn width={board ? 'gallery' : 'reading'} className="pb-28">
+          <ListColumn width={board ? 'full' : 'reading'} className="pb-28">
             <ListBar
               tabs={TABS}
               tab={view.id === 'project' ? null : view.id}
