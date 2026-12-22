@@ -155,6 +155,8 @@ public struct ShotDocument: Codable, Equatable, Sendable {
     public private(set) var crop: CGRect?
     /// Back to front.
     public private(set) var layers: [ShotLayer] = []
+    /// The gradient behind the picture; nil for none.
+    public var backdrop: ShotBackdrop?
     private var nextID = 1
 
     public init(sourceWidth: Int, sourceHeight: Int) {
@@ -163,10 +165,12 @@ public struct ShotDocument: Codable, Equatable, Sendable {
     }
 
     public var sourceBounds: CGRect { CGRect(x: 0, y: 0, width: sourceWidth, height: sourceHeight) }
-    /// What is shown and exported.
+    /// The part of the capture that is shown and exported.
     public var visibleRect: CGRect { crop ?? sourceBounds }
+    /// The whole exported picture: the visible part, plus its backdrop's room.
+    public var framedRect: CGRect { backdrop == nil ? visibleRect : ShotBackdrop.frame(around: visibleRect) }
     /// Anything to save over the plain capture.
-    public var isEdited: Bool { !layers.isEmpty || crop != nil }
+    public var isEdited: Bool { !layers.isEmpty || crop != nil || backdrop != nil }
 
     public func layer(_ id: Int) -> ShotLayer? { layers.first { $0.id == id } }
     public var allIDs: Set<Int> { Set(layers.map(\.id)) }
@@ -241,6 +245,7 @@ public struct ShotDocument: Codable, Equatable, Sendable {
     public var redactionsOnly: ShotDocument {
         var copy = self
         copy.layers = layers.filter(\.shape.hides)
+        copy.backdrop = nil
         return copy
     }
 
@@ -548,6 +553,11 @@ public enum ShotGeometry {
             let p = $0.position(in: rect)
             return abs(p.x - point.x) <= tolerance && abs(p.y - point.y) <= tolerance
         }
+    }
+
+    /// The point itself, or the closest one in the rect.
+    public static func nearest(_ p: CGPoint, in rect: CGRect) -> CGPoint {
+        CGPoint(x: min(max(p.x, rect.minX), rect.maxX), y: min(max(p.y, rect.minY), rect.maxY))
     }
 
     /// The shape a drag with a drawing tool makes, or nil for a drag too small to keep.

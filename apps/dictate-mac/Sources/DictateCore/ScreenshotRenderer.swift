@@ -205,9 +205,9 @@ public enum ShotRenderer {
         }
     }
 
-    /// The flattened picture at source pixel size, cropped: what is copied, saved and shared.
+    /// The flattened picture at source pixel size, cropped, on its backdrop if it has one: what is copied, saved and shared.
     public static func export(_ document: ShotDocument, source: CGImage) -> CGImage? {
-        let visible = document.visibleRect
+        let visible = document.framedRect
         guard let context = CGContext(
             data: nil, width: Int(visible.width), height: Int(visible.height), bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
@@ -215,7 +215,7 @@ public enum ShotRenderer {
         context.translateBy(x: 0, y: visible.height)
         context.scaleBy(x: 1, y: -1)
         context.translateBy(x: -visible.minX, y: -visible.minY)
-        draw(document, source: source, in: context)
+        drawFramed(document, source: source, in: context)
         return context.makeImage()
     }
 

@@ -3,7 +3,7 @@ import CoreText
 import DictateCore
 
 /// `HotsauceDictate --render-screenshot-editor <folder>`: the editor window with one of each
-/// layer (light and dark, and in Crop), the flattened export of that document, a redaction
+/// layer (light and dark, in Crop, and on a backdrop), the flattened export of that document, a redaction
 /// before/after pair, and Copy Text's result on a made-up picture, without the app running.
 @MainActor
 enum EditorRender {
@@ -41,6 +41,13 @@ enum EditorRender {
 
         guard let flattened = ShotRenderer.exportPNG(document, source: source) else { return fail("couldn’t export") }
         try? flattened.write(to: out.appendingPathComponent("screenshot-editor-export.png"))
+
+        // The same shot on a backdrop, in the editor and exported.
+        document.backdrop = .ember
+        let framed = ScreenshotEditor(shot: shot, document: document)
+        framed.canvas.tool = .select
+        _ = snapshot(framed, appearance: .aqua, to: out.appendingPathComponent("screenshot-editor-backdrop.png"))
+        try? ShotRenderer.exportPNG(document, source: source)?.write(to: out.appendingPathComponent("screenshot-backdrop-export.png"))
 
         // Redaction before and after, over text that matters.
         guard let secret = textPicture(["Account 4421 9087 3310", "Password: hunter2-correct-horse", "Balance £12,408.17"]) else { return fail("couldn’t draw text") }

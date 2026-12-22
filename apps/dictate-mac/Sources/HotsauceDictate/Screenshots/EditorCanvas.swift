@@ -66,6 +66,7 @@ final class EditorCanvas: NSView, NSTextViewDelegate {
     private var drag = Drag.none
 
     private var textView: NSTextView?
+    private var cachedBackdrop: (backdrop: ShotBackdrop, picture: CGRect, image: CGImage)?
     private var editingText: (id: Int?, origin: CGPoint, fontSize: CGFloat, color: ShotColor, before: ShotDocument)?
 
     static let handleSize: CGFloat = 9
@@ -143,6 +144,14 @@ final class EditorCanvas: NSView, NSTextViewDelegate {
         Set(document.layers.filter { selection.contains($0.id) && $0.shape.usesStyle }.map(\.id))
     }
 
+    /// The gradient behind the picture, or none.
+    func applyBackdrop(_ backdrop: ShotBackdrop?) {
+        commitText()
+        if tool == .crop { applyCrop() }
+        change { $0.backdrop = backdrop }
+        refit(keepZoom: true)
+    }
+
     func deleteSelection() {
         guard !selection.isEmpty else { return }
         change { $0.delete(selection) }
@@ -168,7 +177,7 @@ final class EditorCanvas: NSView, NSTextViewDelegate {
     // MARK: Zoom
 
     private var backingScale: CGFloat { window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2 }
-    private var content: CGRect { tool == .crop ? document.sourceBounds : document.visibleRect }
+    private var content: CGRect { tool == .crop ? document.sourceBounds : document.framedRect }
 
     func refit(keepZoom: Bool = false) {
         if keepZoom, userZoomed {
@@ -247,11 +256,26 @@ final class EditorCanvas: NSView, NSTextViewDelegate {
             shownDocument.add(shape, color: tool == .redact ? ShotPalette.redactColor : color, width: width)
         }
         let skipping: Set<Int> = editingText?.id.map { [$0] } ?? []
-        ShotRenderer.draw(shownDocument, source: source, in: context, skipping: skipping)
+        // Crop shows the whole capture, so the backdrop waits until it is done.
+        if tool == .crop {
+            ShotRenderer.draw(shownDocument, source: source, in: context, skipping: skipping)
+        } else {
+            ShotRenderer.drawFramed(shownDocument, source: source, in: context, skipping: skipping, behind: backdropBehind())
+        }
         context.restoreGState()
 
         if let cropRect { drawCrop(cropRect, in: context) }
         drawSelection(in: context)
+    }
+
+    /// The backdrop's gradient and shadow, drawn again only when it or the crop changes.
+    private func backdropBehind() -> CGImage? {
+        guard let backdrop = document.backdrop else { cachedBackdrop = nil; return nil }
+        let picture = document.visibleRect
+        if let cached = cachedBackdrop, cached.backdrop == backdrop, cached.picture == picture { return cached.image }
+        guard let image = ShotRenderer.backdropImage(backdrop, around: picture) else { return nil }
+        cachedBackdrop = (backdrop, picture, image)
+        return image
     }
 
     private func drawCrop(_ rect: CGRect, in context: CGContext) {
@@ -378,21 +402,27 @@ final class EditorCanvas: NSView, NSTextViewDelegate {
         case .text:
             if let hit = ShotGeometry.layer(at: p, in: document, tolerance: tolerance), case .text = hit.shape {
                 beginEditingText(hit)
-            } else {
+            } else if onPicture(p) {
                 beginNewText(at: p)
             }
         case .step:
+            guard onPicture(p) else { return }
             let radius = max(18, width * 3.5)
             var id = 0
             change { id = $0.add(.step(center: p, radius: radius, number: 0), color: color, width: width) }
             selection = [id]
         case .arrow, .rectangle, .ellipse, .highlighter, .redact, .pixelate, .spotlight:
             selection = []
-            drag = .creating(start: p, end: p, path: [p], shift: shift)
+            // From the backdrop's room, a drag starts at the picture's edge.
+            let start = document.backdrop == nil ? p : ShotGeometry.nearest(p, in: document.visibleRect)
+            drag = .creating(start: start, end: start, path: [start], shift: shift)
         case .crop:
             break
         }
     }
+
+    /// Marks sit on the picture; one dropped on the backdrop around it would never be seen.
+    private func onPicture(_ p: CGPoint) -> Bool { document.backdrop == nil || document.visibleRect.contains(p) }
 
     override func mouseDragged(with event: NSEvent) {
         let p = sourcePoint(event)
