@@ -138,7 +138,9 @@ https://claude.ai/artifact/RwNw6CiwRzJgynzKJHYSeq
     under the row.
 17. Two widths (`ListColumn`): rows of text (Tasks, Meetings, Links, Forms, Tables, Pages,
     Check-ins, People) sit in one centered column; grids of cards (Clips, Boards, Notes, Files)
-    run wide. Every list of one kind measures the same.
+    run wide. Every list of one kind measures the same. Tasks' Board view is the one exception:
+    its columns take the whole window, so as many fit as the screen allows, and the rest scroll
+    sideways.
 18. On a phone the row stacks: tabs, then the search under them at full width. Files has its
     search on a phone, and Notes' search is out of the top bar. Nothing scrolls sideways.
 19. The app videos, README screenshots, help pages and the tour video show the row.

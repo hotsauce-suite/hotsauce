@@ -1,0 +1,104 @@
+[
+  {
+    "id": "meet-dictate",
+    "app": "Meet Hotsauce Dictate",
+    "new": true,
+    "shots": [["dictateWalkHero", 1]],
+    "screen": "Full Hotsauce workspace open to Dictate: Talk anywhere you can type, Quick Dictate pad, and sidebar.",
+    "vo": "Typing slows you down, and most good voice tools charge a monthly seat fee and keep your audio on someone else's servers. Hotsauce Dictate is different: talk anywhere you can type, on your Mac, in your browser, or on your iPhone. It's free, open source, runs on your own server with your own API keys, and works inside full Hotsauce or standalone in Hotsauce Voice."
+  },
+  {
+    "id": "mac-anywhere",
+    "app": "Dictate anywhere on your Mac",
+    "new": true,
+    "shots": [["dictateWalkMacCore", 1]],
+    "screen": "Mac desktop scene: Slack #pilot with warm edge glow and voice flames, 18-bar floating pill, mid-sentence smart spacing, double-tap hands-free Pause/Resume, and Space to send.",
+    "vo": "On a Mac, click into Slack, Mail, a doc, or the terminal and hold Right Option — or pick any of nine keys, a mouse side button, or trigger it from Raycast, Shortcuts, or a Stream Deck. A warm glow frames the window while you talk. Dictate drops the ums, fixes corrections like Tuesday, no wait, Wednesday, and checks the text around your cursor so mid-sentence dictation gets spacing and capitals right. Double-tap to go hands-free, click Pause on the pill anytime to step away and Resume later, and tap Space while talking to paste and hit Return automatically."
+  },
+  {
+    "id": "live-and-write",
+    "app": "Live text & Write it out",
+    "new": true,
+    "shots": [["dictateWalkMacLive", "start"], ["dictateWalkHowIWrite", "even"]],
+    "voiceFirst": true,
+    "screen": "Mac Mail draft showing Floating preview live captions in the pill, Live typing at the cursor, one-off Write it out mode turning rough points into a finished email, then How I write style note in Settings.",
+    "vo": "Watch words stream live in the floating pill, or turn on Live typing so settled phrases type straight at your cursor without touching your clipboard. Switch modes right from the menu bar, by clicking the pill's mode badge for a single dictation, or with a dedicated Write it out hotkey. Choose Clean up for polished prose, Literal for exact words, or Write it out to turn rough spoken bullet points into a finished email or message in your own voice. You can even add a personal How I write note in Settings to guide your tone."
+  },
+  {
+    "id": "per-app-modes",
+    "app": "Per-app modes",
+    "new": true,
+    "shots": [["dictateWalkPerAppModes", 1]],
+    "screen": "Settings -> Dictate -> Per-app modes showing Coding, Email, and Chat starters with plain-English instructions and Mac app chips.",
+    "vo": "Different apps call for different writing. Under Per-app modes, Hotsauce ships with editable starters for Coding, Email, and Chat, and lets you create up to twenty custom modes with plain-English instructions. Dictate into Cursor or the terminal and it preserves file names, flags, and identifiers without smart quotes. Switch to Mail for crisp paragraphs, or Slack for casual messages without stiff trailing periods."
+  },
+  {
+    "id": "highlight-edit",
+    "app": "Highlight to edit or reply",
+    "new": true,
+    "shots": [["dictateWalkMacSelected", 1]],
+    "screen": "Mac Mail scene: highlight a draft paragraph, pill shows With selected text badge, say Make this shorter and punchier to rewrite in place; then highlight an incoming email in Write it out mode to copy a draft reply.",
+    "vo": "Need to tighten something you already wrote? Highlight any text on your Mac and hold your dictation key. The pill shows With selected text, so you can say make this shorter, turn this into bullets, or fix the grammar, and it rewrites the selection right in place. Highlight an incoming email or a paragraph in a PDF in Write it out mode to draft a reply in your voice — and Hotsauce never reads password fields."
+  },
+  {
+    "id": "words-snippets",
+    "app": "Words & Snippets",
+    "new": true,
+    "shots": [["dictateWalkWords", "start"], ["dictateWalkSnippets", "Snippets"]],
+    "voiceFirst": true,
+    "screen": "Dictate -> Words showing My words, Team words, Also heard as spellings, one-tap calendar/meeting suggestions, and Wispr Flow / Aqua Voice import; then Snippets expanding spoken triggers.",
+    "vo": "Your vocabulary stays accurate across every app. Add names and acronyms to My words or shared Team words, and click any word to map common mishearings like Rajeev to Rajiv — cached locally so they even work offline. Hotsauce also spots new names and terms from your calendar and meetings as one-tap suggestions, and lets you import existing word lists from Wispr Flow or Aqua Voice in seconds. Under Snippets, turn spoken triggers like my booking link or office address into full links and multi-line text, synced everywhere."
+  },
+  {
+    "id": "privacy-offline-audio",
+    "app": "Privacy, offline & audio polish",
+    "new": true,
+    "shots": [["dictateWalkModels", "start"], ["dictateWalkAudioSettings", "Under"]],
+    "voiceFirst": true,
+    "screen": "Settings -> Dictate -> Models showing Deepgram Nova-3, Cohere Transcribe 2 Nano offline speech on Mac, On this Mac only mode, and Cleanup tiers; then Microphone priority, AirPods stereo keep-ready, audio ducking, and sound cues.",
+    "vo": "Dictate uses Deepgram Nova-3 online for speed and accuracy, and gives you a free on-device model on Apple Silicon Macs: Cohere Transcribe 2 Nano, handling fourteen languages right on your Neural Engine. Switch Speech to On this Mac only and your voice never leaves your computer — even with no internet on a plane, dictation keeps working and marks the pill On this Mac. Pick Fast, Careful, or Off for AI cleanup, and never worry about audio retention because recordings aren't stored. Under audio settings, rank your preferred microphones, keep newer AirPods ready in stereo without degrading music, lower or mute playing audio while you talk, and choose subtle sound cues."
+  },
+  {
+    "id": "stats-history-retry",
+    "app": "Stats, history & Try again",
+    "new": true,
+    "shots": [["dictateWalkMacHistory", 1]],
+    "screen": "Dictate -> On this Mac dashboard showing total words, time saved, average WPM, top apps, monthly activity heatmap, and searchable Recent dictations with Try again, Copy, and Paste.",
+    "vo": "Open Dictate inside the Mac app and your private On this Mac dashboard tracks total words, time saved against typing, average speaking speed, top apps, and a monthly activity heatmap — stored locally on your Mac for seven, thirty, or ninety days, never uploaded. Search any past dictation to copy or paste it back, or click Try again to re-run your original spoken words with Careful cleanup, Write it out, or exactly as spoken."
+  },
+  {
+    "id": "browser-inline",
+    "app": "In your browser & across Hotsauce",
+    "new": true,
+    "shots": [["dictateWalkWebPad", "start"], ["dictateWalkInline", "inline"]],
+    "voiceFirst": true,
+    "screen": "Quick Dictate pad at top of /dictate streaming live text with auto-copy and synced history; then inline Dictate button inside Check-ins/Ask streaming muted-grey words right at the cursor.",
+    "vo": "You don't even need the Mac app to start talking. Right at the top of Dictate in any browser, Quick Dictate gives you Clean, Fast, and Write it out modes with live streaming, automatic clipboard copy, and your last fifty dictations synced privately across devices. And across Hotsauce, look for the inline Dictate button inside Ask, Check-ins, and Comments — your words stream right at the cursor and clean up automatically when you stop."
+  },
+  {
+    "id": "phone-voice-notes",
+    "app": "On your phone & Voice notes",
+    "new": true,
+    "shots": [["dictateWalkPhone", "start"], ["dictateWalkVoiceNotes", "Voice"]],
+    "voiceFirst": true,
+    "screen": "Interactive iPhone scene showing Hotsauce Dictate keyboard typing straight into Messages, Apple Shortcuts Back Tap notification, and screen-off recording; then Dictate -> Voice notes showing title, summary, and to-dos.",
+    "vo": "Away from your desk, you have three ways to dictate on your phone. Install the Hotsauce iPhone app on TestFlight to add the Hotsauce Dictate keyboard and speak directly into any app with no pasting. Prefer zero installs? Connect an Apple Shortcut once and double-tap the back of your iPhone or press the Action Button to copy clean text using your same word lists. Or open Hotsauce on mobile for Quick Dictate and Voice notes — one tap keeps recording with your screen locked and turns a walk into a titled summary and to-dos."
+  },
+  {
+    "id": "setup",
+    "app": "Quick setup",
+    "new": true,
+    "shots": [["dictateWalkSetup", "start"], ["dictateWalkKeyTest", "built"]],
+    "voiceFirst": true,
+    "screen": "Mac app guided onboarding (Connect, Dictate practice box, Permissions, Done with offline model download) followed by Settings -> Dictate -> Test dictation key latency check.",
+    "vo": "Getting started on a Mac takes about a minute. The guided setup connects your workspace, gives you a live practice box to test your hotkey, walks through permissions, and offers a one-click download for the offline speech model — plus a built-in key test in Settings anytime you want to check mic latency."
+  },
+  {
+    "id": "close",
+    "app": "Hotsauce Dictate",
+    "new": false,
+    "shots": [],
+    "screen": "End card: Hotsauce Dictate at hotsauce.work and github.com/hotsauce-suite/hotsauce.",
+    "vo": "Hotsauce Dictate is free, open source, and built on plain files you own — available inside the full Hotsauce suite or standalone in Hotsauce Voice. Try the live demo or run it on your own server at hotsauce dot work."
+  }
+]

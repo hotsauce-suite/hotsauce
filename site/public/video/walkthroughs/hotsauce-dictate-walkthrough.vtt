@@ -1,0 +1,289 @@
+WEBVTT
+
+00:00:03.350 --> 00:00:06.650
+Typing slows you down, and most good voice tools charge a monthly
+
+00:00:06.650 --> 00:00:09.550
+seat fee and keep your audio on someone else's servers.
+
+00:00:09.550 --> 00:00:12.830
+Hotsauce Dictate is different: talk anywhere you can type, on your Mac,
+
+00:00:12.830 --> 00:00:14.990
+in your browser, or on your iPhone.
+
+00:00:14.990 --> 00:00:19.370
+It's free, open source, runs on your own server with your own API keys,
+
+00:00:19.370 --> 00:00:22.770
+and works inside full Hotsauce or standalone in Hotsauce Voice.
+
+00:00:23.317 --> 00:00:25.497
+On a Mac, click into Slack, Mail, a doc,
+
+00:00:25.497 --> 00:00:28.957
+or the terminal and hold Right Option — or pick any of nine keys,
+
+00:00:28.957 --> 00:00:33.037
+a mouse side button, or trigger it from Raycast, Shortcuts, or a Stream Deck.
+
+00:00:33.037 --> 00:00:35.617
+A warm glow frames the window while you talk.
+
+00:00:35.617 --> 00:00:39.917
+Dictate drops the ums, fixes corrections like Tuesday, no wait, Wednesday,
+
+00:00:39.917 --> 00:00:43.617
+and checks the text around your cursor so mid-sentence dictation gets
+
+00:00:43.617 --> 00:00:45.397
+spacing and capitals right.
+
+00:00:45.397 --> 00:00:46.877
+Double-tap to go hands-free,
+
+00:00:46.877 --> 00:00:50.377
+click Pause on the pill anytime to step away and Resume later,
+
+00:00:50.377 --> 00:00:53.637
+and tap Space while talking to paste and hit Return automatically.
+
+00:00:54.264 --> 00:00:56.564
+Watch words stream live in the floating pill,
+
+00:00:56.564 --> 00:00:59.704
+or turn on Live typing so settled phrases type straight at your
+
+00:00:59.704 --> 00:01:02.024
+cursor without touching your clipboard.
+
+00:01:02.024 --> 00:01:03.344
+Switch modes right from the menu bar,
+
+00:01:03.344 --> 00:01:05.864
+by clicking the pill's mode badge for a single dictation,
+
+00:01:05.864 --> 00:01:07.484
+or with a dedicated Write it out hotkey.
+
+00:01:07.484 --> 00:01:11.544
+Choose Clean up for polished prose, Literal for exact words,
+
+00:01:11.544 --> 00:01:14.704
+or Write it out to turn rough spoken bullet points into a finished
+
+00:01:14.704 --> 00:01:16.804
+email or message in your own voice.
+
+00:01:16.804 --> 00:01:21.384
+You can even add a personal How I write note in Settings to guide your tone.
+
+00:01:21.854 --> 00:01:23.874
+Different apps call for different writing.
+
+00:01:23.874 --> 00:01:27.854
+Under Per-app modes, Hotsauce ships with editable starters for Coding, Email,
+
+00:01:27.854 --> 00:01:30.574
+and Chat, and lets you create up to twenty custom modes with
+
+00:01:30.574 --> 00:01:31.214
+plain-English instructions.
+
+00:01:31.214 --> 00:01:36.214
+Dictate into Cursor or the terminal and it preserves file names, flags,
+
+00:01:36.214 --> 00:01:37.734
+and identifiers without smart quotes.
+
+00:01:37.734 --> 00:01:40.234
+Switch to Mail for crisp paragraphs,
+
+00:01:40.234 --> 00:01:43.894
+or Slack for casual messages without stiff trailing periods.
+
+00:01:44.454 --> 00:01:47.874
+Need to tighten something you already wrote?
+
+00:01:47.874 --> 00:01:50.734
+Highlight any text on your Mac and hold your dictation key.
+
+00:01:50.734 --> 00:01:54.634
+The pill shows With selected text, so you can say make this shorter,
+
+00:01:54.634 --> 00:01:56.954
+turn this into bullets, or fix the grammar,
+
+00:01:56.954 --> 00:01:59.134
+and it rewrites the selection right in place.
+
+00:01:59.134 --> 00:02:02.114
+Highlight an incoming email or a paragraph in a PDF in Write it out
+
+00:02:02.114 --> 00:02:05.174
+mode to draft a reply in your voice — and Hotsauce never reads
+
+00:02:05.174 --> 00:02:06.514
+password fields.
+
+00:02:06.987 --> 00:02:09.887
+Your vocabulary stays accurate across every app.
+
+00:02:09.887 --> 00:02:12.647
+Add names and acronyms to My words or shared Team words,
+
+00:02:12.647 --> 00:02:16.467
+and click any word to map common mishearings like Rajeev to Rajiv —
+
+00:02:16.467 --> 00:02:18.687
+cached locally so they even work offline.
+
+00:02:18.687 --> 00:02:21.347
+Hotsauce also spots new names and terms from your calendar and
+
+00:02:21.347 --> 00:02:22.147
+meetings as one-tap suggestions,
+
+00:02:22.147 --> 00:02:26.987
+and lets you import existing word lists from Wispr Flow or Aqua Voice
+
+00:02:26.987 --> 00:02:27.967
+in seconds.
+
+00:02:27.967 --> 00:02:31.107
+Under Snippets, turn spoken triggers like my booking link or office
+
+00:02:31.107 --> 00:02:34.427
+address into full links and multi-line text, synced everywhere.
+
+00:02:34.911 --> 00:02:37.971
+Dictate uses Deepgram Nova-3 online for speed and accuracy,
+
+00:02:37.971 --> 00:02:40.431
+and gives you a free on-device model on Apple Silicon Macs: Cohere
+
+00:02:40.431 --> 00:02:44.551
+Transcribe 2 Nano, handling fourteen languages right on your Neural Engine.
+
+00:02:44.551 --> 00:02:47.911
+Switch Speech to On this Mac only and your voice never leaves your
+
+00:02:47.911 --> 00:02:50.331
+computer — even with no internet on a plane,
+
+00:02:50.331 --> 00:02:53.711
+dictation keeps working and marks the pill On this Mac.
+
+00:02:53.711 --> 00:02:55.911
+Pick Fast, Careful, or Off for AI cleanup,
+
+00:02:55.911 --> 00:02:59.591
+and never worry about audio retention because recordings aren't stored.
+
+00:02:59.591 --> 00:03:01.751
+Under audio settings, rank your preferred microphones,
+
+00:03:01.751 --> 00:03:05.291
+keep newer AirPods ready in stereo without degrading music,
+
+00:03:05.291 --> 00:03:09.051
+lower or mute playing audio while you talk, and choose subtle sound cues.
+
+00:03:09.522 --> 00:03:12.362
+Open Dictate inside the Mac app and your private On this Mac
+
+00:03:12.362 --> 00:03:15.862
+dashboard tracks total words, time saved against typing,
+
+00:03:15.862 --> 00:03:17.482
+average speaking speed, top apps,
+
+00:03:17.482 --> 00:03:20.702
+and a monthly activity heatmap — stored locally on your Mac for seven, thirty,
+
+00:03:20.702 --> 00:03:22.362
+or ninety days, never uploaded.
+
+00:03:22.362 --> 00:03:24.742
+Search any past dictation to copy or paste it back,
+
+00:03:24.742 --> 00:03:28.842
+or click Try again to re-run your original spoken words with Careful cleanup,
+
+00:03:28.842 --> 00:03:31.002
+Write it out, or exactly as spoken.
+
+00:03:31.571 --> 00:03:34.051
+You don't even need the Mac app to start talking.
+
+00:03:34.051 --> 00:03:37.371
+Right at the top of Dictate in any browser, Quick Dictate gives you Clean,
+
+00:03:37.371 --> 00:03:40.511
+Fast, and Write it out modes with live streaming, automatic clipboard copy,
+
+00:03:40.511 --> 00:03:44.051
+and your last fifty dictations synced privately across devices.
+
+00:03:44.051 --> 00:03:47.911
+And across Hotsauce, look for the inline Dictate button inside Ask, Check-ins,
+
+00:03:47.911 --> 00:03:51.091
+and Comments — your words stream right at the cursor and clean up
+
+00:03:51.091 --> 00:03:52.651
+automatically when you stop.
+
+00:03:53.125 --> 00:03:56.285
+Away from your desk, you have three ways to dictate on your phone.
+
+00:03:56.285 --> 00:03:58.945
+Install the Hotsauce iPhone app on TestFlight to add the Hotsauce
+
+00:03:58.945 --> 00:04:02.725
+Dictate keyboard and speak directly into any app with no pasting.
+
+00:04:02.725 --> 00:04:04.465
+Prefer zero installs?
+
+00:04:04.465 --> 00:04:07.425
+Connect an Apple Shortcut once and double-tap the back of your iPhone
+
+00:04:07.425 --> 00:04:11.765
+or press the Action Button to copy clean text using your same word lists.
+
+00:04:11.765 --> 00:04:15.545
+Or open Hotsauce on mobile for Quick Dictate and Voice notes — one
+
+00:04:15.545 --> 00:04:18.685
+tap keeps recording with your screen locked and turns a walk into a
+
+00:04:18.685 --> 00:04:20.145
+titled summary and to-dos.
+
+00:04:20.692 --> 00:04:22.792
+Getting started on a Mac takes about a minute.
+
+00:04:22.792 --> 00:04:24.572
+The guided setup connects your workspace,
+
+00:04:24.572 --> 00:04:28.232
+gives you a live practice box to test your hotkey, walks through permissions,
+
+00:04:28.232 --> 00:04:31.192
+and offers a one-click download for the offline speech model — plus a
+
+00:04:31.192 --> 00:04:34.252
+built-in key test in Settings anytime you want to check mic latency.
+
+00:04:34.825 --> 00:04:36.965
+Hotsauce Dictate is free, open source,
+
+00:04:36.965 --> 00:04:40.165
+and built on plain files you own — available inside the full Hotsauce
+
+00:04:40.165 --> 00:04:42.065
+suite or standalone in Hotsauce Voice.
+
+00:04:42.065 --> 00:04:45.405
+Try the live demo or run it on your own server at hotsauce.work.

@@ -2159,6 +2159,994 @@ export const shots = {
       await wait(2400)
     }
   },
+
+  // --- Comprehensive Hotsauce Dictate walkthrough shots ---
+
+  async dictateWalkHero({ page, signIn, startCapture, wait, moveTo, point }) {
+    await signIn()
+    await page.goto(`${B}/dictate`)
+    await page.getByTestId('quick-dictate-pad').waitFor()
+    await wait(900)
+    await startCapture()
+    await moveTo(820, 260, 10)
+    await wait(900)
+    const hero = page.locator('#get-it')
+    await hero.evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+    await wait(1200)
+    await point(page.getByRole('heading', { name: /Talk anywhere you can type/i }), { ms: 700 })
+    await wait(1400)
+    await point(page.getByTestId('dictate-connect'), { ms: 650 })
+    await wait(2200)
+  },
+
+  async dictateWalkMacCore({ page, startCapture, wait, moveTo }) {
+    await page.goto(new URL('./dictate-walkthrough-mac/index.html', import.meta.url).href)
+    await page.evaluate(() => document.fonts.ready)
+    await wait(500)
+    await startCapture()
+    await moveTo(1480, 820, 10)
+    const run = (fn, arg) => page.evaluate(fn, arg)
+    // Beat 1: Hold Right Option -> edge glow + flames + 18-bar pill -> drops ums & self-correction
+    await wait(600)
+    await run(() => window.showKey('hold <kbd>right ⌥</kbd>'))
+    await wait(500)
+    await run(() => {
+      window.setBadges({ modeLabel: 'Clean up' })
+      window.listen()
+    })
+    await wait(1500)
+    await run(() => window.setLive('Um, let’s do Tuesday, no wait,', 'Wednesday at two…'))
+    await wait(2100)
+    await run(() => {
+      window.hideKey()
+      window.writeUp('Writing it up…')
+    })
+    await wait(1200)
+    await run(() =>
+      window.landSlack(
+        'Let’s do Wednesday at 2 PM — annual billing works with a clean opt-out after the pilot.',
+      ),
+    )
+    await wait(1500)
+    await run(() => window.sendSlack(1))
+    await wait(900)
+
+    // Beat 2: Mid-sentence smart spacing & capitalization
+    await run(() =>
+      window.setSlackMidSentence('I will send the updated deck to ', ' before the kickoff.'),
+    )
+    await wait(700)
+    await run(() => {
+      window.showKey('hold <kbd>right ⌥</kbd>')
+      window.setBadges({ modeLabel: 'Clean up' })
+      window.listen()
+    })
+    await wait(1600)
+    await run(() => {
+      window.hideKey()
+      window.writeUp('Writing it up…')
+    })
+    await wait(900)
+    await run(() => window.landSlack('Dana and Rajiv', true))
+    await wait(1400)
+    await run(() => window.sendSlack(2))
+    await wait(800)
+
+    // Beat 3: Double-tap hands-free -> Pause -> Resume -> tap Space to send automatically
+    await run(() => window.showKey('double-tap <kbd>right ⌥</kbd> hands-free'))
+    await wait(600)
+    await run(() => {
+      window.setBadges({ modeLabel: 'Clean up', pause: 'Pause' })
+      window.listen()
+    })
+    await wait(1400)
+    await run(() => window.setLive('I’ll bring the pilot timeline and', 'budget numbers…'))
+    await wait(1100)
+    await moveTo(960, 725, 500)
+    await run(() => window.pausePill())
+    await wait(1600)
+    await run(() => {
+      window.setBadges({ modeLabel: 'Clean up', pause: 'Pause' })
+      window.listen()
+    })
+    await wait(1200)
+    await run(() => window.showKey('tap <kbd>Space</kbd> to send'))
+    await wait(900)
+    await run(() => {
+      window.hideKey()
+      window.writeUp('Sending…')
+    })
+    await wait(900)
+    await run(() => window.landSlack('I’ll bring the pilot timeline and budget numbers too.'))
+    await wait(450)
+    await run(() => window.sendSlack(2))
+    await wait(1200)
+  },
+
+  async dictateWalkMacLive({ page, startCapture, wait, moveTo }) {
+    await page.goto(new URL('./dictate-walkthrough-mac/index.html', import.meta.url).href)
+    await page.evaluate(() => document.fonts.ready)
+    await page.evaluate(() => {
+      window.showWin('winMail', 'Mail')
+      window.setMailDraft('Hi Alex,<br><br><span class="caret"></span>')
+    })
+    await wait(500)
+    await startCapture()
+    await moveTo(1460, 800, 10)
+    const run = (fn, arg) => page.evaluate(fn, arg)
+
+    // Beat 1: Floating preview in pill
+    await run(() => {
+      window.showKey('Live text · Floating preview')
+      window.setBadges({ modeLabel: 'Clean up' })
+      window.listen()
+    })
+    await wait(700)
+    await run(() => window.setLive('Thanks for jumping on', 'earlier today…'))
+    await wait(1300)
+    await run(() =>
+      window.setLive('Thanks for jumping on earlier today. Here is the', 'quick recap…'),
+    )
+    await wait(1200)
+
+    // Beat 2: Live typing straight at the cursor
+    await run(() => {
+      window.setLive('', '')
+      window.showKey('Live typing · straight at cursor')
+    })
+    await run(() =>
+      window.typeMailLive([
+        ['Hi Alex,\n\nThanks for jumping on earlier today.', 'Here is the quick'],
+        [
+          'Hi Alex,\n\nThanks for jumping on earlier today. Here is the quick recap',
+          'from our call.',
+        ],
+        [
+          'Hi Alex,\n\nThanks for jumping on earlier today. Here is the quick recap from our call.',
+          '',
+        ],
+      ]),
+    )
+    await wait(900)
+    await run(() => {
+      window.hideKey()
+      window.hidePill()
+    })
+    await wait(600)
+
+    // Beat 3: Switch mode via menu bar / pill badge / dedicated Write it out hotkey
+    await run(() => window.showMenu(true, 'mVoice'))
+    await wait(1400)
+    await run(() => window.showMenu(false))
+    await run(() => {
+      window.setMailDraft('<span class="caret"></span>')
+      window.showKey('hold <kbd>right ⌘</kbd> Write it out')
+      window.setBadges({ modeLabel: 'Write it out', modeOverride: true })
+      window.listen()
+    })
+    await wait(900)
+    await run(() =>
+      window.setLive('Thursday works, I’ll bring the deck,', 'ask Sam about the budget…'),
+    )
+    await wait(2400)
+    await run(() => {
+      window.hideKey()
+      window.writeUp('Writing in your voice…')
+    })
+    await wait(1400)
+    await run(() => {
+      window.hidePill()
+      window.setMailDraft(
+        'Hi Alex,<br><br>Thursday works great on our end. I’ll bring the updated pilot deck, and could you loop in Sam to walk through the budget questions?<br><br>Best,<br>Ada',
+      )
+    })
+    await wait(2200)
+  },
+
+  async dictateWalkHowIWrite({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await signIn()
+    await page.goto(`${B}/settings/dictate`)
+    await page.getByTestId('settings-dictate').waitFor()
+    const styleSec = page.locator('#dictate-style')
+    await styleSec.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await wait(700)
+    await startCapture()
+    await moveTo(760, 420, 10)
+    const ta = styleSec.locator('textarea')
+    await click(ta, { ms: 550, after: 300 })
+    await ta.fill('Direct, warm, short paragraphs. Skip stiff sign-offs; use "Best," or "Thanks,".')
+    await wait(500)
+    const saveBtn = styleSec.getByRole('button', { name: /Save/i })
+    if (await saveBtn.isVisible().catch(() => false)) {
+      await click(saveBtn, { ms: 500, after: 1400 })
+    }
+    await wait(1400)
+  },
+
+  async dictateWalkPerAppModes({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await signIn()
+    await page.goto(`${B}/settings/dictate`)
+    await page.getByTestId('dictate-modes-section').waitFor()
+    const sec = page.locator('#dictate-modes')
+    await sec.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await wait(800)
+    await startCapture()
+    await moveTo(760, 260, 10)
+    await wait(900)
+    const rows = page.getByTestId('dictate-mode-row')
+    const count = await rows.count()
+    for (let i = 0; i < Math.min(3, count); i++) {
+      await point(rows.nth(i), { ms: 650, fx: 0.35, fy: 0.5 })
+      await wait(1100)
+    }
+    const editBtn = rows.first().getByRole('button', { name: /Edit/i })
+    if (await editBtn.isVisible().catch(() => false)) {
+      await click(editBtn, { ms: 600, after: 900 })
+      const instr = page.getByTestId('dictate-mode-instructions')
+      if (await instr.isVisible().catch(() => false)) {
+        await point(instr, { ms: 650, fx: 0.45, fy: 0.5 })
+      }
+      await wait(2600)
+    }
+    await wait(1500)
+  },
+
+  async dictateWalkMacSelected({ page, startCapture, wait, moveTo }) {
+    await page.goto(new URL('./dictate-walkthrough-mac/index.html', import.meta.url).href)
+    await page.evaluate(() => document.fonts.ready)
+    await page.evaluate(() => {
+      window.showWin('winMail', 'Mail')
+      window.setMailDraft(
+        'Hi Alex,<br><br><span class="sel-span">Thanks for the call earlier. I wanted to follow up and let you know that we are ready to start the pilot on January 12 and we can do annual billing with a clean exit right after the pilot if it does not feel like the right fit for your team.</span><br><br>Best,<br>Ada',
+      )
+    })
+    await wait(500)
+    await startCapture()
+    await moveTo(1480, 820, 10)
+    const run = (fn, arg) => page.evaluate(fn, arg)
+
+    // Beat 1: Highlight paragraph -> With selected text -> "Make this shorter and punchier"
+    await wait(700)
+    await run(() => window.highlightMail(true))
+    await wait(900)
+    await run(() => {
+      window.showKey('hold <kbd>right ⌥</kbd>')
+      window.setBadges({ sel: true, modeLabel: 'Clean up' })
+      window.listen()
+    })
+    await wait(700)
+    await run(() => window.setLive('Make this shorter', 'and punchier…'))
+    await wait(2400)
+    await run(() => {
+      window.hideKey()
+      window.writeUp('Rewriting selection…')
+    })
+    await wait(1300)
+    await run(() => {
+      window.hidePill()
+      window.setMailDraft(
+        'Hi Alex,<br><br>Great talking earlier. We’re set to start the pilot on January 12 with annual billing and a clean opt-out after the pilot.<br><br>Best,<br>Ada',
+      )
+    })
+    await wait(2200)
+
+    // Beat 2: Highlight incoming email -> Write it out -> Reply copied
+    await run(() => window.showWin('winReply', 'Mail'))
+    await wait(800)
+    await run(() => window.highlightIncoming(true))
+    await wait(900)
+    await run(() => {
+      window.showKey('Write it out · reply')
+      window.setBadges({ sel: true, modeLabel: 'Write it out', modeOverride: true })
+      window.listen()
+    })
+    await wait(700)
+    await run(() =>
+      window.setLive('Yes Thursday works, definitely invite Sam,', 'I will send the summary…'),
+    )
+    await wait(2400)
+    await run(() => {
+      window.hideKey()
+      window.writeUp('Drafting reply…')
+    })
+    await wait(1200)
+    await run(() => {
+      window.highlightIncoming(false)
+      window.pillMessage('Reply copied — paste in your reply box')
+    })
+    await wait(1100)
+    await run(() =>
+      window.pasteReply(
+        'Great news on security sign-off! Next Thursday still works for us, and yes, let’s definitely loop in Sam from Finance — I’ll send over the billing summary ahead of time.',
+      ),
+    )
+    await wait(2200)
+  },
+
+  async dictateWalkWords({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await installDeepgramLabelFix(page)
+    await signIn()
+    await page.route('**/api/dictation/words', async (route) => {
+      if (route.request().method() === 'GET') {
+        const res = await route.fetch()
+        const data = await res.json()
+        data.suggestions = ['Fieldwork', 'Natarajan', 'Cohere', 'SOC2']
+        await route.fulfill({ response: res, json: data })
+      } else {
+        await route.continue()
+      }
+    })
+    await page.goto(`${B}/dictate`)
+    await page.locator('#words').waitFor()
+    const myBox = page.getByTestId('dictate-words-mine')
+    await myBox.waitFor()
+    if ((await myBox.getByText('Rajiv', { exact: false }).count()) === 0) {
+      const inp = myBox.getByRole('textbox').first()
+      await inp.fill('Rajiv')
+      await myBox.getByRole('button', { name: /^Add$/i }).click()
+      await wait(500)
+    }
+    await page.locator('#words').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await wait(700)
+    await startCapture()
+    await moveTo(760, 260, 10)
+    await wait(600)
+    const rajivBtn = myBox.getByRole('button', { name: /Rajiv/i }).first()
+    if (await rajivBtn.isVisible().catch(() => false)) {
+      await click(rajivBtn, { ms: 600, after: 600 })
+      const heard = page.getByTestId('dictate-heard-as-mine')
+      if (await heard.isVisible().catch(() => false)) {
+        const hinp = heard.locator('input').first()
+        if (
+          (await heard.getByText('Rajeev').count()) === 0 &&
+          (await hinp.isVisible().catch(() => false))
+        ) {
+          await click(hinp, { ms: 450, after: 200 })
+          await hinp.fill('Rajeev')
+          await hinp.press('Enter')
+          await wait(700)
+        }
+        await point(heard, { ms: 550, fx: 0.4, fy: 0.5 })
+        await wait(1500)
+      }
+    }
+    const sugg = page.getByTestId('dictate-word-suggestions')
+    if (await sugg.isVisible().catch(() => false)) {
+      await sugg.evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+      await wait(700)
+      const firstChip = page.getByTestId('dictate-suggestion-chip').first()
+      const approveBtn = firstChip.locator('button').first()
+      await click(approveBtn, { ms: 600, after: 1100 })
+    }
+    const impBtn = page.getByRole('button', { name: /Import…/i }).first()
+    if (await impBtn.isVisible().catch(() => false)) {
+      await point(impBtn, { ms: 650 })
+      await wait(1600)
+    }
+  },
+
+  async dictateWalkSnippets({ page, signIn, startCapture, wait, moveTo, point }) {
+    await installDeepgramLabelFix(page)
+    await signIn()
+    await page.goto(`${B}/dictate`)
+    await page.locator('#snippets').waitFor()
+    const mySnip = page.getByTestId('dictate-snippets-mine')
+    await mySnip.waitFor()
+    if ((await mySnip.getByText('my booking link', { exact: false }).count()) === 0) {
+      await mySnip.getByPlaceholder(/my booking link/i).fill('my booking link')
+      await mySnip
+        .getByPlaceholder(/Paste this text/i)
+        .fill('https://hotsauce.example.com/book/ada')
+      await mySnip.getByRole('button', { name: /Add snippet/i }).click()
+      await wait(500)
+    }
+    const teamSnip = page.getByTestId('dictate-snippets-team')
+    if ((await teamSnip.getByText('office address', { exact: false }).count()) === 0) {
+      await teamSnip.getByPlaceholder(/my booking link/i).fill('office address')
+      await teamSnip
+        .getByPlaceholder(/Paste this text/i)
+        .fill('Fieldwork Labs\n548 Market St, Suite 400\nSan Francisco, CA 94104')
+      await teamSnip.getByRole('button', { name: /Add snippet/i }).click()
+      await wait(500)
+    }
+    await page.locator('#snippets').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await wait(700)
+    await startCapture()
+    await moveTo(760, 260, 10)
+    await wait(600)
+    await point(mySnip.getByText('my booking link', { exact: false }).first(), { ms: 650 })
+    await wait(1600)
+    await point(teamSnip.getByText('office address', { exact: false }).first(), { ms: 650 })
+    await wait(2400)
+  },
+
+  async dictateWalkModels({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await installDemoMacBridge(page)
+    await installDeepgramLabelFix(page)
+    await signIn()
+    await page.goto(`${B}/settings/dictate`)
+    await page.getByTestId('settings-dictate').waitFor()
+    await page.locator('#dictate-models').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await wait(800)
+    await startCapture()
+    await moveTo(760, 220, 10)
+    await wait(900)
+    const cohere = page.getByText(/Cohere Transcribe 2 Nano/i).first()
+    if (await cohere.isVisible().catch(() => false)) {
+      await point(cohere, { ms: 700 })
+      await wait(2000)
+    }
+    const onMacRadio = page.getByRole('radio', { name: /On this Mac only/i }).first()
+    if (await onMacRadio.isVisible().catch(() => false)) {
+      await click(onMacRadio, { ms: 650, after: 2200 })
+    }
+    const carefulRadio = page.getByRole('radio', { name: /Careful/i }).first()
+    if (await carefulRadio.isVisible().catch(() => false)) {
+      await point(carefulRadio, { ms: 650 })
+      await wait(1500)
+    }
+    const onlineRadio = page.getByRole('radio', { name: /Online/i }).first()
+    if (await onlineRadio.isVisible().catch(() => false)) {
+      await click(onlineRadio, { ms: 550, after: 1200 })
+    }
+  },
+
+  async dictateWalkAudioSettings({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await installDemoMacBridge(page)
+    await signIn()
+    await page.goto(`${B}/settings/dictate`)
+    await page.getByTestId('settings-dictate').waitFor()
+    const micSec = page.getByTestId('mac-microphone-priority')
+    await micSec.waitFor()
+    await micSec.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await wait(800)
+    await startCapture()
+    await moveTo(780, 260, 10)
+    await wait(600)
+    await point(micSec, { ms: 650, fx: 0.4, fy: 0.4 })
+    await wait(1500)
+    const quiet = page.getByTestId('mac-quiet-audio')
+    if (await quiet.isVisible().catch(() => false)) {
+      await quiet.evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+      await wait(700)
+      await point(quiet, { ms: 600 })
+      await wait(1400)
+    }
+    const shortcuts = page.locator('#dictate-shortcuts')
+    await shortcuts.evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+    await wait(800)
+    const chime = shortcuts.getByText('Chime', { exact: true }).first()
+    if (await chime.isVisible().catch(() => false)) {
+      await click(chime, { ms: 550, after: 1200 })
+    }
+    await wait(1400)
+  },
+
+  async dictateWalkMacHistory({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await installDemoMacBridge(page)
+    await page.route('**/api/dictation/clean', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          text: 'Hi Alex — Thursday works great for the kickoff. I will bring the updated pilot deck, and let’s loop in Sam to walk through the budget.',
+          cleaned: true,
+        }),
+      })
+    })
+    await signIn()
+    await page.goto(`${B}/dictate`)
+    const macSec = page.getByTestId('mac-dictations')
+    await macSec.waitFor()
+    await macSec.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await wait(900)
+    await startCapture()
+    await moveTo(760, 220, 10)
+    await wait(700)
+    await point(page.getByTestId('mac-dictations-tiles'), { ms: 650, fx: 0.3, fy: 0.5 })
+    await wait(1500)
+    await point(page.getByTestId('mac-dictations-sources'), { ms: 650, fx: 0.4, fy: 0.4 })
+    await wait(1300)
+    await point(page.getByTestId('mac-dictations-month'), { ms: 650, fx: 0.5, fy: 0.5 })
+    await wait(1400)
+    const list = page.getByTestId('mac-dictations-list')
+    await list.evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+    await wait(900)
+    const tryAgain = list.getByRole('button', { name: /Try again/i }).first()
+    if (await tryAgain.isVisible().catch(() => false)) {
+      await click(tryAgain, { ms: 600, after: 900 })
+      const writeItem = page.getByRole('menuitem', { name: /Write it out/i }).first()
+      if (await writeItem.isVisible().catch(() => false)) {
+        await click(writeItem, { ms: 550, after: 1800 })
+      }
+    }
+    await wait(1600)
+  },
+
+  async dictateWalkWebPad({ page, signIn, startCapture, wait, moveTo, point, click }) {
+    await page.route('**/api/dictation/history', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            items: [
+              {
+                id: 'h1',
+                text: 'Yes, the pilot starts January 12 with annual billing and a clean opt-out after the pilot.',
+                mode: 'clean',
+                createdAt: new Date(Date.now() - 18 * 60_000).toISOString(),
+              },
+              {
+                id: 'h2',
+                text: 'Hi Sam — could you send over the updated Q1 hardware numbers before Thursday’s review? Thanks!',
+                mode: 'voice',
+                createdAt: new Date(Date.now() - 3 * 3600_000).toISOString(),
+              },
+              {
+                id: 'h3',
+                text: 'Remind Priya to invite Dana and Rajiv to the Acme kickoff.',
+                mode: 'literal',
+                createdAt: new Date(Date.now() - 26 * 3600_000).toISOString(),
+              },
+            ],
+          }),
+        })
+      } else {
+        await route.continue()
+      }
+    })
+    await signIn()
+    await page.goto(`${B}/dictate`)
+    await page.getByTestId('quick-dictate-pad').waitFor()
+    await page.evaluate(() => {
+      const cleanLine =
+        'Yes, the pilot starts January 12 with annual billing and a clean opt-out after the pilot.'
+      const fix = () => {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const t = w.currentNode.textContent
+          const u = t
+            .replace(/(?:[Mm]e segment \d+\s*)+/g, cleanLine)
+            .replaceAll('Fake Default Audio Input', 'MacBook Pro Microphone')
+          if (u !== t) w.currentNode.textContent = u
+        }
+        for (const ta of document.querySelectorAll('textarea')) {
+          if (/[Mm]e segment \d+/.test(ta.value)) ta.value = cleanLine
+        }
+      }
+      fix()
+      new MutationObserver(fix).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      })
+      setInterval(fix, 120)
+    })
+    await wait(700)
+    await startCapture()
+    await moveTo(760, 260, 10)
+    await click(page.getByTestId('dictate-mode-literal'), { ms: 450, after: 450 })
+    await click(page.getByTestId('dictate-mode-voice'), { ms: 450, after: 550 })
+    await click(page.getByTestId('dictate-mode-clean'), { ms: 450, after: 450 })
+    const startBtn = page.getByTestId('quick-dictate-start')
+    if (await startBtn.isVisible().catch(() => false)) {
+      await click(startBtn, { ms: 500, after: 1800 })
+      const stopBtn = page.getByTestId('quick-dictate-stop')
+      if (await stopBtn.isVisible().catch(() => false)) {
+        await click(stopBtn, { ms: 450, after: 1500 })
+      }
+    }
+    const hist = page.getByTestId('quick-dictate-history')
+    if (await hist.isVisible().catch(() => false)) {
+      await point(hist, { ms: 600, fx: 0.4, fy: 0.35 })
+    }
+    await wait(1400)
+  },
+
+  async dictateWalkInline({ page, signIn, startCapture, wait, moveTo, click }) {
+    await page.addInitScript(() => {
+      const partialLine = 'What did we decide about the Acme pilot start date'
+      const finalLine =
+        'What did we decide about the Acme pilot start date and annual billing terms?'
+      const OrigWS = window.WebSocket
+      function WrappedWS(url, protocols) {
+        const ws = protocols ? new OrigWS(url, protocols) : new OrigWS(url)
+        if (String(url).includes('/ws/dictation')) {
+          const rewrite = (ev) => {
+            if (typeof ev.data !== 'string') return ev
+            try {
+              const msg = JSON.parse(ev.data)
+              if (msg.type === 'partial') {
+                msg.text = partialLine
+                msg.interim = 'and annual billing…'
+              } else if (msg.type === 'result') {
+                msg.text = finalLine
+              } else {
+                return ev
+              }
+              return new MessageEvent('message', { data: JSON.stringify(msg) })
+            } catch {
+              return ev
+            }
+          }
+          const origAdd = ws.addEventListener.bind(ws)
+          ws.addEventListener = (type, fn, opts) => {
+            if (type === 'message' && typeof fn === 'function') {
+              return origAdd(type, (ev) => fn(rewrite(ev)), opts)
+            }
+            return origAdd(type, fn, opts)
+          }
+        }
+        return ws
+      }
+      WrappedWS.prototype = OrigWS.prototype
+      Object.assign(WrappedWS, {
+        CONNECTING: OrigWS.CONNECTING,
+        OPEN: OrigWS.OPEN,
+        CLOSING: OrigWS.CLOSING,
+        CLOSED: OrigWS.CLOSED,
+      })
+      window.WebSocket = WrappedWS
+    })
+    await signIn()
+    await page.goto(`${B}/docs`)
+    await wait(900)
+    await page.keyboard.press('Meta+j')
+    await wait(700)
+    const dictateBtn = page.getByRole('button', { name: /Dictate/i }).first()
+    await dictateBtn.waitFor()
+    await wait(500)
+    await startCapture()
+    await moveTo(780, 320, 10)
+    await wait(500)
+    await click(dictateBtn, { ms: 600, after: 2400 })
+    const stopBtn = page.getByRole('button', { name: /Stop/i }).first()
+    if (await stopBtn.isVisible().catch(() => false)) {
+      await click(stopBtn, { ms: 500, after: 2000 })
+    }
+    await wait(1600)
+  },
+
+  async dictateWalkPhone({ page, startCapture, wait, moveTo }) {
+    await page.goto(new URL('./dictate-walkthrough-phone/index.html', import.meta.url).href)
+    await page.evaluate(() => document.fonts.ready)
+    await wait(500)
+    await startCapture()
+    await moveTo(1480, 820, 10)
+    const run = (fn, arg) => page.evaluate(fn, arg)
+
+    // Step 1: Hotsauce Dictate iOS keyboard
+    await wait(800)
+    await run(() => window.kbRecord())
+    await wait(2400)
+    await run(() => window.kbWriteUp())
+    await wait(1100)
+    await run(() =>
+      window.kbLand('Yes! Dana confirmed January 12 works for kickoff and annual billing is good.'),
+    )
+    await wait(1200)
+    await run(() => window.kbSend())
+    await wait(1200)
+
+    // Step 2: Apple Shortcuts Back Tap / Action Button
+    await run(() => window.showStep(2))
+    await wait(900)
+    await run(() => window.showShortcutBanner())
+    await wait(4400)
+
+    // Step 3: Screen-off Voice note lock-screen controls
+    await run(() => window.showStep(3))
+    await wait(3200)
+  },
+
+  async dictateWalkVoiceNotes({ page, signIn, startCapture, wait, moveTo, point }) {
+    await page.route('**/api/meetings', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([
+            {
+              space: 'personal',
+              path: 'meetings/2026-12-22-walk-notes-acme-pilot.md',
+              title: 'Walk notes — Acme pilot kickoff & Q1 priorities',
+              date: '2026-12-22T09:15:00-08:00',
+              duration_min: 3,
+              attendees: [],
+              companies: [],
+              template: 'voice-note',
+              hasTranscript: true,
+              folder: null,
+            },
+            {
+              space: 'personal',
+              path: 'meetings/2026-12-21-onboarding-checklist.md',
+              title: 'Quick thoughts on onboarding checklist',
+              date: '2026-12-21T16:40:00-08:00',
+              duration_min: 2,
+              attendees: [],
+              companies: [],
+              template: 'voice-note',
+              hasTranscript: true,
+              folder: null,
+            },
+          ]),
+        })
+      } else {
+        await route.continue()
+      }
+    })
+    await signIn()
+    await page.goto(`${B}/dictate/voice`)
+    await wait(900)
+    await startCapture()
+    await moveTo(760, 260, 10)
+    await wait(800)
+    const noteLink = page.getByText(/Acme pilot kickoff/i).first()
+    if (await noteLink.isVisible().catch(() => false)) {
+      await point(noteLink, { ms: 700 })
+    }
+    await wait(3200)
+  },
+
+  async dictateWalkSetup({ page, startCapture, wait, moveTo, click }) {
+    await page.goto(new URL('./mac-setup/index.html', import.meta.url).href)
+    await page.evaluate(() => document.fonts.ready)
+    await wait(500)
+    await startCapture()
+    await moveTo(720, 440, 10)
+    await wait(700)
+    await page.evaluate(() => window.show(1))
+    await wait(1200)
+    await click(page.getByTestId('next'), { ms: 450, after: 350 })
+    await page.evaluate(() => window.show(3))
+    await wait(2400)
+    await click(page.getByTestId('next'), { ms: 450, after: 350 })
+    await page.evaluate(() => window.show(4))
+    await wait(2000)
+    await click(page.getByTestId('next'), { ms: 450, after: 350 })
+    await page.evaluate(() => window.show(5))
+    await wait(2200)
+  },
+
+  async dictateWalkKeyTest({ page, signIn, startCapture, wait, moveTo, click }) {
+    await installDemoMacBridge(page)
+    await signIn()
+    await page.goto(`${B}/settings/dictate`)
+    const box = page.getByTestId('mac-dictation-test')
+    await box.waitFor()
+    await box.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await wait(700)
+    await startCapture()
+    await moveTo(760, 380, 10)
+    const ta = page.getByTestId('mac-dictation-test-box')
+    await click(ta, { ms: 550, after: 400 })
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent('hotsauce:dictation-test', { detail: { stage: 'pressed' } }),
+      ),
+    )
+    await wait(700)
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent('hotsauce:dictation-test', {
+          detail: { stage: 'listening', mic: 'Shure MV7', ms: 68 },
+        }),
+      ),
+    )
+    await wait(1100)
+    await page.evaluate(() => {
+      window.dispatchEvent(
+        new CustomEvent('hotsauce:dictation-test', { detail: { stage: 'released' } }),
+      )
+      window.dispatchEvent(
+        new CustomEvent('hotsauce:dictation-test', { detail: { stage: 'text', ms: 290 } }),
+      )
+    })
+    await ta.fill('Testing right option — fast, clean, and ready to go.')
+    await wait(2200)
+  },
+}
+
+/** Replaces the dev server's "Test transcriber" placeholder with the production Deepgram Nova-3 label. */
+async function installDeepgramLabelFix(page) {
+  await page.addInitScript(() => {
+    const fix = () => {
+      if (!document.body) return
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      while (w.nextNode()) {
+        const t = w.currentNode.textContent
+        if (t && t.includes('Test transcriber')) {
+          w.currentNode.textContent = t.replaceAll('Test transcriber', 'Deepgram Nova-3')
+        }
+      }
+    }
+    const start = () => {
+      fix()
+      new MutationObserver(fix).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      })
+    }
+    if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start)
+    else start()
+  })
+}
+
+/** Stubs the Mac app WKWebView bridges so Dictate's "On this Mac" dashboard, offline model card, and Mac settings render cleanly in headless Chromium. */
+async function installDemoMacBridge(page) {
+  await page.addInitScript(() => {
+    let settings = {
+      hotkey: 'rightOption',
+      writeOutHotkey: 'rightCommand',
+      mode: 'clean',
+      modes: ['clean', 'literal', 'voice'],
+      edgeGlow: true,
+      meetingReminders: true,
+      offerCallNotes: true,
+      callNotesSupported: true,
+      openAtLogin: true,
+      showInMenuBar: true,
+      menuBarIconHidden: false,
+      historyDays: 30,
+      microphoneChoice: 'shure-mv7',
+      microphonePriority: ['shure-mv7', 'macbook-mic', 'airpods-pro'],
+      microphones: [
+        { id: 'shure-mv7', name: 'Shure MV7' },
+        { id: 'macbook-mic', name: 'MacBook Pro Microphone' },
+        { id: 'airpods-pro', name: 'Ada’s AirPods Pro' },
+      ],
+      permissions: {
+        microphone: true,
+        accessibility: true,
+        location: true,
+        notifications: 'on',
+      },
+      connected: true,
+      account: 'ada@example.test',
+      screenshots: null,
+      quietAudio: 'lower',
+      keepMicReady: null,
+      mouseButton: 'back',
+      needsYouCount: true,
+      liveText: 'preview',
+    }
+    const now = Date.now()
+    let records = [
+      {
+        id: 'd1',
+        date: now - 14 * 60_000,
+        text: 'Thursday works, I’ll bring the deck, ask Sam about the budget.',
+        raw: 'um Thursday works I will bring the deck ask Sam about the budget',
+        originalText: null,
+        originalCleaned: null,
+        app: 'Mail',
+        bundle: 'com.apple.mail',
+        cleaned: true,
+        onDevice: false,
+      },
+      {
+        id: 'd2',
+        date: now - 52 * 60_000,
+        text: 'Let’s do Wednesday at 2 PM — annual billing works with a clean opt-out after the pilot.',
+        raw: 'let us do Tuesday no wait Wednesday at 2 pm annual billing works with a clean opt out after the pilot',
+        originalText: null,
+        originalCleaned: null,
+        app: 'Slack',
+        bundle: 'com.tinyspeck.slackmacgap',
+        cleaned: true,
+        onDevice: false,
+      },
+      {
+        id: 'd3',
+        date: now - 3 * 3600_000,
+        text: 'Update applySnippets to skip trailing punctuation after URLs and run pnpm test.',
+        raw: 'update apply snippets to skip trailing punctuation after URLs and run pnpm test',
+        originalText: null,
+        originalCleaned: null,
+        app: 'Cursor',
+        bundle: 'com.todesktop.230313mzl4w4u92',
+        cleaned: true,
+        onDevice: true,
+      },
+      {
+        id: 'd4',
+        date: now - 6 * 3600_000,
+        text: 'Sent Rajiv and Dana the Fieldwork pilot summary ahead of kickoff.',
+        raw: 'sent Rajeev and Dana the fieldwork pilot summary ahead of kickoff',
+        originalText: null,
+        originalCleaned: null,
+        app: 'Hotsauce',
+        bundle: 'dev.hotsauce.dictate',
+        cleaned: true,
+        onDevice: false,
+      },
+    ]
+    const monthStart = new Date(2026, 11, 1).getTime()
+    const levels = [2, 3, 4, 2, 1, 0, 0, 3, 4, 4, 3, 2, 0, 1, 4, 3, 4, 2, 3, 0, 0, 4]
+    const days = Array.from({ length: 31 }, (_, i) => ({
+      words: i < levels.length ? levels[i] * 320 : 0,
+      level: i < levels.length ? levels[i] : 0,
+    }))
+    window.webkit = {
+      messageHandlers: {
+        hotsauceMacSettings: {
+          async postMessage(msg) {
+            if (msg.type === 'hello' || msg.type === 'helloDictations') return { ok: true }
+            if (msg.type === 'get') return settings
+            if (msg.type === 'set') {
+              settings = { ...settings, [msg.key]: msg.value }
+              return settings
+            }
+            if (msg.type === 'dictations') {
+              const q = (msg.search || '').toLowerCase()
+              const filtered = q
+                ? records.filter(
+                    (r) =>
+                      r.text.toLowerCase().includes(q) || (r.app || '').toLowerCase().includes(q),
+                  )
+                : records
+              return {
+                account: 'ada@example.test',
+                range: msg.range || 'month',
+                stats: {
+                  dictations: 312,
+                  totalWords: 14820,
+                  timeSavedMinutes: 252,
+                  averageWPM: 148,
+                  topApps: [
+                    { name: 'Slack', bundle: 'com.tinyspeck.slackmacgap', words: 5420 },
+                    { name: 'Mail', bundle: 'com.apple.mail', words: 4180 },
+                    { name: 'Cursor', bundle: 'com.todesktop.230313mzl4w4u92', words: 3110 },
+                    { name: 'Hotsauce', bundle: 'dev.hotsauce.dictate', words: 2110 },
+                  ],
+                },
+                month: {
+                  start: monthStart,
+                  leadingBlanks: 1,
+                  days,
+                  activeDays: 17,
+                },
+                total: records.length,
+                matched: filtered.length,
+                records: filtered,
+                icons: {},
+              }
+            }
+            if (msg.type === 'dictation') return { ok: true }
+            if (msg.type === 'updateDictation') {
+              records = records.map((r) =>
+                r.id === msg.id
+                  ? {
+                      ...r,
+                      originalText: r.originalText ?? r.text,
+                      originalCleaned: r.originalCleaned ?? r.cleaned,
+                      text: msg.text,
+                      cleaned: msg.cleaned,
+                    }
+                  : r,
+              )
+              return { ok: true }
+            }
+            return { ok: true }
+          },
+        },
+        hotsauceSpeechModel: {
+          async postMessage() {
+            return {
+              state: 'installed',
+              name: 'Cohere Transcribe 2 Nano',
+              received: 530_000_000,
+              total: 530_000_000,
+              error: null,
+            }
+          },
+        },
+      },
+    }
+  })
 }
 
 shots.extension.extension = 'apps/extension/dist'
