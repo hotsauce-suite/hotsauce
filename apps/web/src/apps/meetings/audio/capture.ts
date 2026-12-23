@@ -50,6 +50,8 @@ export interface Capture {
   onEnded: (listener: (track: Track) => void) => () => void
   /** The Mac app saw the call this recording runs through end (another app let go of the mic). */
   onCallEnded?: (listener: () => void) => () => void
+  /** The Mac app saw the call it reported ended take the mic back: it wasn't the end after all. */
+  onCallResumed?: (listener: () => void) => () => void
   stop: () => void
 }
 

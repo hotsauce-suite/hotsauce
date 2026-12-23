@@ -226,6 +226,8 @@ export class LiveMeeting {
     this.capture = capture
     capture.onEnded((track) => this.patch({ lostTrack: track }))
     capture.onCallEnded?.(() => this.callEnded())
+    // The call took the mic back during the countdown (a device switch, a breakout room): not the end.
+    capture.onCallResumed?.(() => this.keepRecordingAfterCall())
     const { startRecorder } = await import('../audio/recorder')
     if (replaced()) {
       capture.stop()

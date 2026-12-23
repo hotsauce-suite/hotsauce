@@ -15,11 +15,16 @@ public struct CallWatch: Sendable {
     public static let startGap: TimeInterval = 5
     /// Calls drop the mic for a moment when devices change; that isn't the end.
     public static let endAfter: TimeInterval = 20
-    /// A sure call (a meeting app, or a browser showing Google Meet) holds the mic for the whole
-    /// call, muted or not, and lets go only when the member leaves: its end is believed sooner, so
-    /// notes stop soon after the goodbyes instead of running on (Dec 23). Still long enough for a
-    /// device switch, which lets go for a second or two.
-    public static let sureEndAfter: TimeInterval = 6
+    /// A sure call (a meeting app, or a browser showing Google Meet) is believed over sooner, so
+    /// the stop countdown starts soon after the goodbyes (Dec 23). A longer gap mid-call (a
+    /// Bluetooth switch, a breakout room) is undone by `callResumed` when the mic comes back.
+    public static let sureEndAfter: TimeInterval = 8
+    /// An end also needs this many ticks without the mic, so two lone reads with skipped ticks
+    /// between them (a slow probe, App Nap) can't end a call.
+    public static let endTicks = 4
+    /// The page stops 30 s after `callEnded`: the call taking the mic back within this long
+    /// undoes the end (`callResumed`).
+    public static let resumeWindow: TimeInterval = 35
     /// "The call ended" only follows a call that lasted this long.
     public static let minimumCall: TimeInterval = 60
     /// The same app isn't offered again this soon (a long mute can look like a new call).
@@ -30,6 +35,8 @@ public struct CallWatch: Sendable {
         case offerNotes(app: String)
         /// The call that recording `session` started during has ended (auto-stop countdown).
         case callEnded(session: String)
+        /// The call reported ended took the mic back before the countdown ran out: not the end.
+        case callResumed(session: String)
         /// A call ended while a manually started recording `session` is still running (remind only; never auto-stop).
         case manualCallEnded(session: String)
         /// A call ended with nothing to stop: withdraw the offer.
@@ -53,11 +60,14 @@ public struct CallWatch: Sendable {
         /// `during` is the latest recording that started during the call.
         /// `sure` is whether any tick of the call was surely a call (a meeting app, a Meet window).
         case inCall(began: Date, before: String?, during: String?, sure: Bool)
-        case ending(since: Date, began: Date, before: String?, during: String?, sure: Bool)
+        /// `misses` counts the ticks without the mic since `since`.
+        case ending(since: Date, began: Date, before: String?, during: String?, sure: Bool, misses: Int)
     }
 
     private(set) var phase: Phase = .idle
     private var offered: [String: Date] = [:]
+    /// The last call reported ended, so its return within `resumeWindow` undoes it.
+    private var ended: (session: String, at: Date, began: Date, sure: Bool)?
 
     public init() {}
 
@@ -80,6 +90,13 @@ public struct CallWatch: Sendable {
         switch phase {
         case .idle:
             guard let micApp else { return nil }
+            if let last = ended {
+                ended = nil
+                if recording == last.session, now.timeIntervalSince(last.at) <= Self.resumeWindow {
+                    phase = .inCall(began: last.began, before: nil, during: last.session, sure: last.sure || sure)
+                    return .callResumed(session: last.session)
+                }
+            }
             phase = .starting(since: now, lastSeen: now, app: micApp)
             return sure ? update(micApp: micApp, recording: recording, now: now, sure: true) : nil
         case .starting(let since, let lastSeen, let first):
@@ -102,22 +119,24 @@ public struct CallWatch: Sendable {
             let during = Self.during(recording, before: before, during: during)
             let sure = wasSure || (micApp != nil && sure)
             phase = micApp == nil
-                ? .ending(since: now, began: began, before: before, during: during, sure: sure)
+                ? .ending(since: now, began: began, before: before, during: during, sure: sure, misses: 1)
                 : .inCall(began: began, before: before, during: during, sure: sure)
             return nil
-        case .ending(let since, let began, let before, let during, let wasSure):
+        case .ending(let since, let began, let before, let during, let wasSure, let misses):
             let during = Self.during(recording, before: before, during: during)
             if micApp != nil {
                 phase = .inCall(began: began, before: before, during: during, sure: wasSure || sure)
                 return nil
             }
-            guard now.timeIntervalSince(since) >= (wasSure ? Self.sureEndAfter : Self.endAfter) else {
-                phase = .ending(since: since, began: began, before: before, during: during, sure: wasSure)
+            let misses = misses + 1
+            guard now.timeIntervalSince(since) >= (wasSure ? Self.sureEndAfter : Self.endAfter), misses >= Self.endTicks else {
+                phase = .ending(since: since, began: began, before: before, during: during, sure: wasSure, misses: misses)
                 return nil
             }
             phase = .idle
             if since.timeIntervalSince(began) >= Self.minimumCall {
                 if let during, recording == during {
+                    ended = (during, now, began, wasSure)
                     return .callEnded(session: during)
                 }
                 if let before, recording == before {
@@ -202,6 +221,12 @@ public enum MicApps {
             return service.name
         }
         return browser
+    }
+
+    /// Whether a browser call named `service` is surely a call: a meeting service. Slack huddles and
+    /// Discord in a browser also take the mic for voice messages, like their apps, so they wait.
+    public static func isSureService(_ service: String) -> Bool {
+        ["Google Meet", "Microsoft Teams", "Zoom", "Webex", "Whereby"].contains(service)
     }
 
     /// The app a bundle ID belongs to: a helper process (`com.tinyspeck.slackmacgap.helper`)

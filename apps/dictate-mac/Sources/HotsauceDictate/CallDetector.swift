@@ -109,6 +109,10 @@ final class CallDetector {
             notify(id: "call-end", title: "The call ended",
                    body: "\(Brand.name) stops taking notes in 30 seconds. Open \(Brand.name) to keep recording.",
                    path: nil, app: callApp)
+        case .callResumed(let session):
+            record(callApp, "call took the mic back: stop countdown called off")
+            offer.hide(ifTag: Self.callEndTag)
+            suite.meetingCallResumed(session: session)
         case .manualCallEnded(let session):
             record(callApp, "call ended while manually recording")
             withdrawOffer()
@@ -264,7 +268,7 @@ final class CallDetector {
         // A call in a browser is named for the service in its window ("Google Meet").
         guard MicApps.isBrowser(user.bundleID) else { return (name, MicApps.isMeetingApp(user.bundleID)) }
         let service = MicApps.callName(windowTitles: windowTitles(of: app.processIdentifier, fresh: fresh), browser: name)
-        return (service, service != name)
+        return (service, MicApps.isSureService(service))
     }
 
     /// The titles of an app's windows (each browser window shows its front tab's title), read

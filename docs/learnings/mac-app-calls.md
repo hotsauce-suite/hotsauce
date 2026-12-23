@@ -67,12 +67,15 @@ Learnings from "Take notes on this Zoom call?" (`DictateCore/CallWatch.swift`, `
   `canHide = false`. `status.remindersLastPosted` now records `visible=` and `appHidden=` so the
   next "no reminder" can be read straight from `defaults read dev.hotsauce.dictate`.
 - **Only the last decision was kept, so a miss couldn't be traced.** On Dec 23 a Google Meet
-  recording ran on after the goodbyes. `status.callLastDecision` said only "call ended", and the
-  app wrote nothing to the system log, so whether the recording was stopped by hand first or
-  never matched couldn't be told. Every decision now also goes to the unified log (subsystem
-  `dev.hotsauce.dictate`, category `calls`) and to `status.callDecisions` (the last 30), and a
-  call that ends with nothing to stop says why. Read those first on the next "it didn't stop".
-- **20 s of waiting reads as "it didn't notice".** The end waited 20 s for any call, then the page
-  counted down 30 s more: almost a minute of recording after "bye", with no sign the app had seen
-  the call end. Sure calls (meeting apps, a Meet window) keep the mic for the whole call, muted
-  included, so their end is now believed after 6 s; unsure ones (Slack, WhatsApp) keep 20 s.
+  recording ran on after the goodbyes. `status.callLastDecision` said only "call ended" (nothing
+  to stop) 24 s after the goodbyes, and the app wrote nothing to the system log, so whether the
+  member had already stopped it by hand or the recording never matched the call couldn't be told.
+  Every decision now also goes to the unified log (subsystem `dev.hotsauce.dictate`, category
+  `calls`) and to `status.callDecisions` (the last 30), and a call that ends with nothing to stop
+  says whether anything was recording. Read those first on the next "it didn't stop".
+- **A quick end needs an undo.** 20 s of waiting plus a 30 s countdown is almost a minute of
+  recording after "bye" with no sign the app saw the call end. Sure calls now end after 8 s (and
+  at least 4 reads, so skipped ticks can't fake it), but a Bluetooth switch or a breakout room can
+  leave the mic that long mid-call, so the end is undone (`call-resumed`) if the call takes the mic
+  back within 35 s. Whether Meet and Zoom keep the mic while muted is unverified; the undo is what
+  makes the shorter wait safe either way.

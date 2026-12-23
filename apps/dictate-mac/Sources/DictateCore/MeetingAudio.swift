@@ -87,6 +87,11 @@ public enum MeetingAudio {
         ["session": session, "type": "call-ended"]
     }
 
+    /// The call reported ended took the mic back: the page's stop countdown is called off.
+    public static func callResumedEvent(session: String) -> [String: Any] {
+        ["session": session, "type": "call-resumed"]
+    }
+
     /// Only the Meetings pages may start or hear a recording of the whole Mac.
     public static func isMeetingsPath(_ path: String) -> Bool {
         path == "/meetings" || path.hasPrefix("/meetings/")
