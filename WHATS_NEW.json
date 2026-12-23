@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "0.142.0",
+      "date": "2026-12-23",
+      "notes": [
+        {
+          "text": "Tasks: a **Ramble** mic button sits beside Add task on every list; one tap starts listening."
+        },
+        {
+          "text": "Tasks: say a section's name (\"put that under House\") and Ramble files the task there. Only sections the list already has are used."
+        },
+        {
+          "text": "Tasks: Ramble inside a project adds tasks to that project unless you name another, like typing does."
+        },
+        {
+          "text": "The same button and sections, since the Mac app shows the Tasks page.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.141.10",
       "date": "2026-12-23",
       "notes": [
