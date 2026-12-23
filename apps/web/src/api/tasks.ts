@@ -207,11 +207,12 @@ export const tasksApi = {
 
   remove: (space: string, id: string) => request<void>(one(space, id), { method: 'DELETE' }),
 
-  /** Audio in, proposed tasks out; nothing is saved. */
-  ramble: (audio: Blob, tz: string) =>
+  /** Audio in, proposed tasks out; nothing is saved. `list`: whose sections a task may name. */
+  ramble: (audio: Blob, tz: string, list?: { space: string; project: string }) =>
     request<RambleResult>(`${BASE}/ramble`, {
       method: 'POST',
-      query: { tz },
+      // The list Ramble opened in: the server files tasks only into its sections.
+      query: list ? { tz, space: list.space, project: list.project } : { tz },
       body: audio,
       // The server takes audio/webm, audio/mp4 or audio/wav; codec parameters aren't needed.
       contentType: (audio.type || 'audio/webm').split(';')[0] ?? 'audio/webm',

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { Principal } from '../auth/index.js'
+import { HotsauceError } from '../errors.js'
 import { FakeLLM } from '../meetings/llm/fake.js'
-import { buildRamblePrompt, knownAssignee, parseRambleResponse, Ramble } from './ramble.js'
+import {
+  buildRamblePrompt,
+  knownAssignee,
+  knownSection,
+  parseRambleResponse,
+  Ramble,
+} from './ramble.js'
 
 const ALICE: Principal = {
   userId: 'u-alice',
@@ -157,5 +164,101 @@ describe('members in Ramble', () => {
     expect(kept.due).toBe('2026-11-12')
     expect(kept.tokens.some((t) => t.kind === 'assignee')).toBe(false)
     expect(knownAssignee(priya!, people).assignee).toBe('priya')
+  })
+})
+
+describe('sections in Ramble (PLAN-ramble-sections)', () => {
+  it('carries on with no sections when the list’s file is broken, but refuses a hidden space', async () => {
+    const make = (err: Error) =>
+      new Ramble({
+        dictation: { hear: async () => ({ text: 'Fix it', durationMs: 1 }) },
+        llm: new FakeLLM(() => '<tasks>\nFix it /House\n</tasks>'),
+        model: 'm',
+        tasks: {
+          projects: async () => [],
+          sections: async () => {
+            throw err
+          },
+        },
+        now: () => NOW,
+        log: () => {},
+      })
+    const req = { audio: new Uint8Array(1), mimeType: 'audio/webm', tz: 'UTC', space: 'alice' }
+    const ok = await make(new HotsauceError('conflict', 'Invalid section list')).ramble(ALICE, req)
+    expect(ok.tasks.map((t) => [t.title, t.section])).toEqual([['Fix it', undefined]])
+    await expect(
+      make(new HotsauceError('forbidden', 'no')).ramble(ALICE, req),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+  })
+
+  const parse = (line: string) => {
+    const [task] = parseRambleResponse(`<tasks>\n${line}\n</tasks>`, '2026-11-11') ?? []
+    if (!task) throw new Error(`no task in ${line}`)
+    return task
+  }
+
+  it('R1: lists the sections of the list it was opened in, and asks for /Name from them only', async () => {
+    const { user, system } = buildRamblePrompt({
+      transcript: 'x',
+      today: '2026-11-11',
+      projects: [],
+      sections: ['Top tasks', 'House'],
+    })
+    expect(user).toContain('<sections>\nTop_tasks\nHouse\n</sections>')
+    expect(system).toContain('a section as /Name (only a name listed in <sections>')
+
+    const asked: unknown[] = []
+    const llm = new FakeLLM(() => '<tasks>\nFix the gutter /house\nCall Sam /Garden\n</tasks>')
+    const r = new Ramble({
+      dictation: { hear: async () => ({ text: 'Fix the gutter. Call Sam', durationMs: 1 }) },
+      llm,
+      model: 'm',
+      tasks: {
+        projects: async () => [],
+        sections: async (_p, input) => {
+          asked.push(input)
+          return { sections: ['Top tasks', 'House'], layout: 'board', revision: null }
+        },
+      },
+      now: () => NOW,
+      log: () => {},
+    })
+    const result = await r.ramble(ALICE, {
+      audio: new Uint8Array(1),
+      mimeType: 'audio/webm',
+      tz: 'UTC',
+      space: 'alice',
+    })
+    expect(asked).toEqual([{ space: 'alice', project: '' }])
+    expect(llm.calls[0]?.messages[0]?.content).toContain(
+      '<sections>\nTop_tasks\nHouse\n</sections>',
+    )
+    expect(result.tasks.map((t) => [t.title, t.section])).toEqual([
+      ['Fix the gutter', 'House'],
+      ['Call Sam', undefined],
+    ])
+  })
+
+  it('R2: keeps a known section in the list’s spelling, drops an unknown one or another project’s', () => {
+    const sections = ['Top tasks', 'House']
+    expect(knownSection(parse('Plan the week /top_TASKS'), sections, '').section).toBe('Top tasks')
+    const unknown = knownSection(parse('Call Sam fri /Garden'), sections, '')
+    expect(unknown.section).toBeUndefined()
+    expect(unknown.title).toBe('Call Sam')
+    expect(unknown.due).toBe('2026-11-13')
+    expect(unknown.tokens.some((t) => t.kind === 'section')).toBe(false)
+    expect(knownSection(parse('Send deck #Board /House'), sections, '').section).toBeUndefined()
+    expect(
+      knownSection(parse('Send deck #Board_Prep /House'), sections, 'Board Prep').section,
+    ).toBe('House')
+    // A project spelled differently would be a new project, so its section is dropped.
+    expect(
+      knownSection(parse('Send deck #board_prep /House'), sections, 'Board Prep').section,
+    ).toBe(undefined)
+    // The token is respelled too, so the review keeps "fri" as said.
+    const respelled = knownSection(parse('Plan it fri /top_tasks'), sections, '')
+    expect(respelled.tokens.map((t) => t.text)).toEqual(['fri', '/Top_tasks'])
+    // No list, no sections.
+    expect(knownSection(parse('Fix it /House'), [], '').section).toBeUndefined()
   })
 })

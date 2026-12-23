@@ -715,6 +715,11 @@ export default function TasksPage() {
                     key={viewUrl(view)}
                     defaultSection={target}
                     sectionNames={names}
+                    list={
+                      space
+                        ? { space, project: view.id === 'project' ? view.project : '' }
+                        : undefined
+                    }
                     today={today}
                     tz={tz}
                     me={me}

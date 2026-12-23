@@ -49,6 +49,12 @@ export interface RambleProps {
   people: readonly TaskPerson[]
   spaces: { personal: string | null; team: string | null }
   defaultSpace: SpaceChoice
+  /** The project of the list it opened in, for lines that name none. */
+  defaultProject?: string | undefined
+  /** The list it opened in (Inbox is project ""): a task can be filed under its sections. */
+  list?: { space: string; project: string } | undefined
+  /** That list's sections, spelled exactly. */
+  sectionNames?: readonly string[] | undefined
   onClose: () => void
   onAdded: (task: TaskView) => void
   onError: (message: string) => void
@@ -79,6 +85,8 @@ export function Ramble(props: RambleProps) {
     [],
   )
   const { tz, today } = props
+  // Read once when recording stops; the list can't change while Ramble is open.
+  const list = useRef(props.list)
 
   // Start recording as soon as Ramble opens: the member pressed the mic to talk.
   useEffect(() => {
@@ -104,7 +112,7 @@ export function Ramble(props: RambleProps) {
           if (discard.current || cancelled) return
           const audio = new Blob(chunks, { type: rec.mimeType || mimeType || 'audio/webm' })
           setPhase({ kind: 'thinking' })
-          tasksApi.ramble(audio, tz).then(
+          tasksApi.ramble(audio, tz, list.current).then(
             (result) => {
               if (cancelled) return
               const reparse = (text: string) => parseQuickAdd(text, { today })
@@ -173,7 +181,7 @@ export function Ramble(props: RambleProps) {
     assignsSomeoneElse(parseQuickAdd(text, { today }), props.people, props.me)
   // A line filed under one of the team's projects (and none of yours) belongs with that project.
   const inTeamProject = (text: string) => {
-    const project = parseQuickAdd(text, { today }).project?.toLowerCase()
+    const project = (parseQuickAdd(text, { today }).project ?? props.defaultProject)?.toLowerCase()
     if (!project) return false
     const named = projects.filter((p) => p.name.toLowerCase() === project)
     return (
@@ -194,12 +202,21 @@ export function Ramble(props: RambleProps) {
           ? props.spaces.team
           : props.spaces.personal
       try {
+        const filed = fileSection(
+          withoutOtherSection(line.text, space, props.list?.space, today),
+          props.sectionNames ?? [],
+          today,
+        )
         const body: Parameters<typeof tasksApi.quick>[0] = {
-          text: line.text,
+          text: filed.text,
           tz,
           source: { kind: 'voice' },
         }
+        if (filed.section) body.section = filed.section
         if (space) body.space = space
+        // Inside a project, a line that names none goes to that project, as typed quick add does.
+        if (props.defaultProject && !parseQuickAdd(line.text, { today }).project)
+          body.project = props.defaultProject
         const task = await tasksApi.quick(body)
         props.onAdded(task)
         setLines((all) => all.filter((l) => l.id !== line.id))
@@ -314,6 +331,7 @@ export function Ramble(props: RambleProps) {
                   key={line.id}
                   line={line}
                   today={today}
+                  defaultProject={props.defaultProject}
                   onChange={(next) =>
                     setLines((all) => all.map((l) => (l.id === line.id ? { ...l, ...next } : l)))
                   }
@@ -354,16 +372,59 @@ export function Ramble(props: RambleProps) {
   )
 }
 
+/**
+ * The line without its section when it goes to another space than the list Ramble opened in, as
+ * typed quick add does: that list's section isn't one there, and Ramble never makes a section.
+ */
+export function withoutOtherSection(
+  text: string,
+  space: string | null,
+  listSpace: string | undefined,
+  today: string,
+): string {
+  const token = parseQuickAdd(text, { today }).tokens.find((t) => t.kind === 'section')
+  if (!token || (listSpace && space === listSpace)) return text
+  return `${text.slice(0, token.from)}${text.slice(token.to)}`.replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * A `/Section` that names one of the list's sections, sent as that exact name instead of a token:
+ * `/Top_tasks` reads back as "Top tasks", so a section really called "Top_tasks" would otherwise
+ * be missed and a new one made.
+ */
+export function fileSection(
+  text: string,
+  sectionNames: readonly string[],
+  today: string,
+): { text: string; section?: string } {
+  const token = parseQuickAdd(text, { today }).tokens.find((t) => t.kind === 'section')
+  if (!token) return { text }
+  const key = (n: string) =>
+    n
+      .replace(/[\s_]+/g, ' ')
+      .trim()
+      .toLowerCase()
+  const name = sectionNames.find((n) => key(n) === key(token.text.slice(1)))
+  if (!name) return { text }
+  const rest = `${text.slice(0, token.from)}${text.slice(token.to)}`.replace(/\s+/g, ' ').trim()
+  return { text: rest, section: name }
+}
+
 function RambleLine({
   line,
   today,
+  defaultProject,
   onChange,
 }: {
   line: Line
   today: string
+  defaultProject?: string | undefined
   onChange: (next: Partial<Line>) => void
 }) {
   const parsed = useParsed(line.text, today)
+  const chips = chipsFor(parsed, today)
+  if (defaultProject && !parsed.project)
+    chips.push({ kind: 'project', label: `#${defaultProject}` })
   return (
     <li
       data-testid="ramble-line"
@@ -384,7 +445,7 @@ function RambleLine({
           label="Proposed task"
           testId="ramble-line-input"
         />
-        <ChipRow chips={chipsFor(parsed, today)} />
+        <ChipRow chips={chips} />
       </div>
     </li>
   )

@@ -24,6 +24,12 @@ const SectionChange = Scope.extend({
 })
 const Title = z.string().trim().min(1).max(500)
 const Zone = z.string().min(1).max(100)
+/** Ramble's zone, and the list it was opened in (whose sections a task can be filed under). */
+const RambleQuery = z.object({
+  tz: Zone.default('UTC'),
+  space: z.string().min(1).optional(),
+  project: z.string().max(200).optional(),
+})
 const Label = z.string().trim().min(1).max(100)
 
 /** The fields of a task a client can set; `null` clears one. */
@@ -145,7 +151,7 @@ export function taskRoutes(deps: Pick<AppDeps, 'tasks'>) {
         return c.json(task, 201)
       },
     )
-    .post('/ramble', valid('query', z.object({ tz: Zone.default('UTC') })), async (c) => {
+    .post('/ramble', valid('query', RambleQuery), async (c) => {
       const mimeType =
         (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
       if (!(DICTATION_MIME_TYPES as readonly string[]).includes(mimeType)) {
@@ -161,7 +167,7 @@ export function taskRoutes(deps: Pick<AppDeps, 'tasks'>) {
       const result = await ramble.ramble(c.get('principal'), {
         audio,
         mimeType: mimeType.includes('wav') ? 'audio/wav' : mimeType,
-        tz: c.req.valid('query').tz,
+        ...c.req.valid('query'),
       })
       c.header('Cache-Control', 'no-store')
       return c.json(result)

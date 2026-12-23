@@ -674,17 +674,41 @@ export function taskHandlers(deps: TaskHandlerDeps): AnyHandler[] {
 
     http.post(
       '/api/tasks/ramble',
-      authed(async ({ request, url }) => {
+      authed(async ({ request, url, user }) => {
         const type = (request.headers.get('content-type') ?? '').split(';')[0]
         if (!['audio/webm', 'audio/mp4', 'audio/wav'].includes(type ?? '')) {
           return error(415, 'bad_request', 'Send audio/webm, audio/mp4 or audio/wav')
         }
         await request.arrayBuffer()
         const today = localNow(new Date(), url.searchParams.get('tz') || 'UTC').date
-        return HttpResponse.json({
-          transcript: fake.ramble.transcript,
-          tasks: fake.ramble.lines.map((line) => parseQuickAdd(line, { today })),
+        // Like the server: a section is kept only when it is one of the list's own.
+        const space = url.searchParams.get('space')
+        const project = url.searchParams.get('project') ?? ''
+        if (space && !canAccess(user, space)) {
+          return error(403, 'forbidden', 'You cannot open this space')
+        }
+        const names = new Set(space ? columns.get(JSON.stringify([space, project])) : [])
+        if (space) {
+          for (const t of visibleTasks(user)) {
+            if (t.space === space && (t.project ?? '') === project && t.section)
+              names.add(t.section)
+          }
+        }
+        const key = (n: string) =>
+          n
+            .replace(/[\s_]+/g, ' ')
+            .trim()
+            .toLowerCase()
+        const tasks = fake.ramble.lines.map((line) => {
+          const t = parseQuickAdd(line, { today })
+          if (!t.section) return t
+          const name = [...names].find((n) => key(n) === key(t.section ?? ''))
+          if (name && (!t.project || key(t.project) === key(project)))
+            return { ...t, section: name }
+          const { section: _drop, ...rest } = t
+          return { ...rest, tokens: t.tokens.filter((k) => k.kind !== 'section') }
         })
+        return HttpResponse.json({ transcript: fake.ramble.transcript, tasks })
       }),
     ),
 
