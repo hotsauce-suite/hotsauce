@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import CoreAudio
 import DictateCore
+import OSLog
 import UserNotifications
 
 /// "Meeting detected · Take notes" when a call starts, and "the call ended" while one is recording
@@ -133,7 +134,9 @@ final class CallDetector {
                    body: "\(appLabel) ended while \(Brand.name) is still recording. Open \(Brand.name) to stop and save.",
                    path: nil, app: callApp)
         case .callOver:
-            record(callApp, "call ended")
+            record(callApp, suite.recordingMeetingSession == nil
+                ? "call ended (nothing recording)"
+                : "call ended (the recording didn’t start during this call, or the call was under a minute)")
             withdrawOffer()
         case .skipped(let name, .recording):
             callApp = name
@@ -152,9 +155,20 @@ final class CallDetector {
     /// missed offer: "<ISO time> <app> <decision>".
     nonisolated static let decisionKey = "status.callLastDecision"
 
+    /// The last few decisions, newest last, so a call that wasn't stopped can be traced through its
+    /// whole story (offer, take notes, end), not only its last step:
+    /// `defaults read <bundle id> status.callDecisions`.
+    nonisolated static let historyKey = "status.callDecisions"
+    nonisolated static let historyLimit = 30
+    private static let logger = Logger(subsystem: "dev.hotsauce.dictate", category: "calls")
+
     private func record(_ app: String?, _ decision: String) {
         let line = "\(ISO8601DateFormatter().string(from: Date())) \(app ?? "call") \(decision)"
         UserDefaults.standard.set(line, forKey: Self.decisionKey)
+        var history = UserDefaults.standard.stringArray(forKey: Self.historyKey) ?? []
+        history.append(line)
+        UserDefaults.standard.set(Array(history.suffix(Self.historyLimit)), forKey: Self.historyKey)
+        Self.logger.notice("\(line, privacy: .public)")
     }
 
     /// "Meeting detected" with one button, like Granola's (docs/PLAN-granola-calls.md): Take notes

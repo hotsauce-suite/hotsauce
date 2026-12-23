@@ -15,6 +15,11 @@ public struct CallWatch: Sendable {
     public static let startGap: TimeInterval = 5
     /// Calls drop the mic for a moment when devices change; that isn't the end.
     public static let endAfter: TimeInterval = 20
+    /// A sure call (a meeting app, or a browser showing Google Meet) holds the mic for the whole
+    /// call, muted or not, and lets go only when the member leaves: its end is believed sooner, so
+    /// notes stop soon after the goodbyes instead of running on (Dec 23). Still long enough for a
+    /// device switch, which lets go for a second or two.
+    public static let sureEndAfter: TimeInterval = 6
     /// "The call ended" only follows a call that lasted this long.
     public static let minimumCall: TimeInterval = 60
     /// The same app isn't offered again this soon (a long mute can look like a new call).
@@ -46,8 +51,9 @@ public struct CallWatch: Sendable {
         case starting(since: Date, lastSeen: Date, app: String)
         /// `before` was already recording when the call began, and is never auto-stopped for it;
         /// `during` is the latest recording that started during the call.
-        case inCall(began: Date, before: String?, during: String?)
-        case ending(since: Date, began: Date, before: String?, during: String?)
+        /// `sure` is whether any tick of the call was surely a call (a meeting app, a Meet window).
+        case inCall(began: Date, before: String?, during: String?, sure: Bool)
+        case ending(since: Date, began: Date, before: String?, during: String?, sure: Bool)
     }
 
     private(set) var phase: Phase = .idle
@@ -85,27 +91,28 @@ public struct CallWatch: Sendable {
             let app = sure ? micApp : first
             phase = .starting(since: since, lastSeen: now, app: app)
             guard sure || now.timeIntervalSince(since) >= Self.startAfter else { return nil }
-            phase = .inCall(began: since, before: recording, during: nil)
+            phase = .inCall(began: since, before: recording, during: nil, sure: sure)
             guard recording == nil else { return .skipped(app: app, reason: .recording) }
             if let last = offered[app], now.timeIntervalSince(last) < Self.offerCooldown {
                 return .skipped(app: app, reason: .cooldown)
             }
             offered[app] = now
             return .offerNotes(app: app)
-        case .inCall(let began, let before, let during):
+        case .inCall(let began, let before, let during, let wasSure):
             let during = Self.during(recording, before: before, during: during)
+            let sure = wasSure || (micApp != nil && sure)
             phase = micApp == nil
-                ? .ending(since: now, began: began, before: before, during: during)
-                : .inCall(began: began, before: before, during: during)
+                ? .ending(since: now, began: began, before: before, during: during, sure: sure)
+                : .inCall(began: began, before: before, during: during, sure: sure)
             return nil
-        case .ending(let since, let began, let before, let during):
+        case .ending(let since, let began, let before, let during, let wasSure):
             let during = Self.during(recording, before: before, during: during)
             if micApp != nil {
-                phase = .inCall(began: began, before: before, during: during)
+                phase = .inCall(began: began, before: before, during: during, sure: wasSure || sure)
                 return nil
             }
-            guard now.timeIntervalSince(since) >= Self.endAfter else {
-                phase = .ending(since: since, began: began, before: before, during: during)
+            guard now.timeIntervalSince(since) >= (wasSure ? Self.sureEndAfter : Self.endAfter) else {
+                phase = .ending(since: since, began: began, before: before, during: during, sure: wasSure)
                 return nil
             }
             phase = .idle
