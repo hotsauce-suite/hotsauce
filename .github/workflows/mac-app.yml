@@ -159,7 +159,12 @@ jobs:
         run: swift test
       - name: Install dmgbuild's runner
         if: steps.plan.outputs.build_it == 'true'
-        run: brew install uv
+        # Not from Homebrew, which has no ready-made uv for Intel Macs and compiles it for ages.
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/uv"
+          "$RUNNER_TEMP/uv/bin/pip" install --quiet --only-binary :all: uv==0.13.13
+          echo "$RUNNER_TEMP/uv/bin" >> "$GITHUB_PATH"
       - name: Build and sign
         if: steps.plan.outputs.build_it == 'true'
         working-directory: apps/dictate-mac
