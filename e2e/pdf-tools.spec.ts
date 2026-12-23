@@ -170,6 +170,8 @@ test('protect, unlock, edit/strip metadata, and combine PDFs with bookmarks', as
   page,
   member,
 }) => {
+  // Ten saves in a row take 22 to 30 s on a CI runner, right at the default 30 s limit.
+  test.setTimeout(90_000)
   const id = uid()
   const baseName = `brief-${id}.pdf`
   const extraName = `appendix-${id}.pdf`
