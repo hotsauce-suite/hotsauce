@@ -32,6 +32,7 @@ Learnings from building the screenshot tool (`docs/PLAN-screenshots.md`).
   job is cancelled after 15 minutes with "not acquired by Runner" and no log. Look at the check's
   annotations, and look again later: nothing wakes the thread for a cancelled job.
   Pull requests and publishing now use an Intel Mac, which has its own queue; the app is built for both.
+  On Intel, `brew install` can compile for a very long time where Apple silicon downloads: prefer pip wheels.
 - **Pixelate can be safe if its blocks are invented.** Export the same pixelated area over
   different pictures and require identical pixels inside it; that proves nothing leaks.
 - **Swift does run in the cloud, minus Apple's frameworks.** download.swift.org is reachable: unpack
