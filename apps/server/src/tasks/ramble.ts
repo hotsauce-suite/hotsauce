@@ -1,6 +1,7 @@
 import { localNow, type ParsedTask, parseQuickAdd, weekday } from '@hotsauce/format'
 import type { Principal } from '../auth/index.js'
 import type { Dictation } from '../dictation/index.js'
+import { HotsauceError } from '../errors.js'
 import { rambleLines } from '../meetings/llm/fake.js'
 import type { LLM } from '../meetings/llm/types.js'
 import { assertTimeZone } from '../meetings/zoned-time.js'
@@ -90,6 +91,18 @@ export class Ramble {
     this.#log = deps.log ?? console.warn
   }
 
+  /** The list's sections; a space the member can't see is refused, a broken list is just none. */
+  async #sectionsOf(principal: Principal, space: string, project: string): Promise<string[]> {
+    if (!this.#tasks.sections) return []
+    try {
+      return (await this.#tasks.sections(principal, { space, project })).sections
+    } catch (err) {
+      if (err instanceof HotsauceError && err.code === 'forbidden') throw err
+      this.#log('ramble: could not read the list’s sections; filing into none')
+      return []
+    }
+  }
+
   async ramble(
     principal: Principal,
     req: {
@@ -104,10 +117,7 @@ export class Ramble {
     assertTimeZone(req.tz)
     const project = req.project ?? ''
     // Checked before listening, so a space the member can't see costs no transcription.
-    const sections =
-      req.space && this.#tasks.sections
-        ? (await this.#tasks.sections(principal, { space: req.space, project })).sections
-        : []
+    const sections = req.space ? await this.#sectionsOf(principal, req.space, project) : []
     const heard = await this.#dictation.hear(principal, {
       audio: req.audio,
       mimeType: req.mimeType,
@@ -193,9 +203,14 @@ export function knownSection(
 ): ParsedTask {
   if (!task.section) return task
   const name = sections.find((s) => sectionKey(s) === sectionKey(task.section ?? ''))
-  const sameProject = !task.project || sectionKey(task.project) === sectionKey(project)
+  // Exact, as quick add files it: "#launch" would make a new project, not the list's "Launch".
+  const sameProject = !task.project || task.project === project
   if (name && sameProject) {
-    return name === task.section ? task : { ...task, section: name }
+    if (name === task.section) return task
+    const text = `/${name.replace(/\s+/g, '_')}`
+    // The token too, so the review line keeps the words as said ("fri", not a date).
+    const tokens = task.tokens.map((t) => (t.kind === 'section' ? { ...t, text } : t))
+    return { ...task, section: name, tokens }
   }
   const { section: _drop, ...rest } = task
   return { ...rest, tokens: task.tokens.filter((t) => t.kind !== 'section') }

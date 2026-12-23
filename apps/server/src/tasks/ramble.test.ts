@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Principal } from '../auth/index.js'
+import { HotsauceError } from '../errors.js'
 import { FakeLLM } from '../meetings/llm/fake.js'
 import {
   buildRamblePrompt,
@@ -167,6 +168,29 @@ describe('members in Ramble', () => {
 })
 
 describe('sections in Ramble (PLAN-ramble-sections)', () => {
+  it('carries on with no sections when the list’s file is broken, but refuses a hidden space', async () => {
+    const make = (err: Error) =>
+      new Ramble({
+        dictation: { hear: async () => ({ text: 'Fix it', durationMs: 1 }) },
+        llm: new FakeLLM(() => '<tasks>\nFix it /House\n</tasks>'),
+        model: 'm',
+        tasks: {
+          projects: async () => [],
+          sections: async () => {
+            throw err
+          },
+        },
+        now: () => NOW,
+        log: () => {},
+      })
+    const req = { audio: new Uint8Array(1), mimeType: 'audio/webm', tz: 'UTC', space: 'alice' }
+    const ok = await make(new HotsauceError('conflict', 'Invalid section list')).ramble(ALICE, req)
+    expect(ok.tasks.map((t) => [t.title, t.section])).toEqual([['Fix it', undefined]])
+    await expect(
+      make(new HotsauceError('forbidden', 'no')).ramble(ALICE, req),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+  })
+
   const parse = (line: string) => {
     const [task] = parseRambleResponse(`<tasks>\n${line}\n</tasks>`, '2026-11-11') ?? []
     if (!task) throw new Error(`no task in ${line}`)
@@ -225,8 +249,15 @@ describe('sections in Ramble (PLAN-ramble-sections)', () => {
     expect(unknown.tokens.some((t) => t.kind === 'section')).toBe(false)
     expect(knownSection(parse('Send deck #Board /House'), sections, '').section).toBeUndefined()
     expect(
-      knownSection(parse('Send deck #board_prep /House'), sections, 'Board Prep').section,
+      knownSection(parse('Send deck #Board_Prep /House'), sections, 'Board Prep').section,
     ).toBe('House')
+    // A project spelled differently would be a new project, so its section is dropped.
+    expect(
+      knownSection(parse('Send deck #board_prep /House'), sections, 'Board Prep').section,
+    ).toBe(undefined)
+    // The token is respelled too, so the review keeps "fri" as said.
+    const respelled = knownSection(parse('Plan it fri /top_tasks'), sections, '')
+    expect(respelled.tokens.map((t) => t.text)).toEqual(['fri', '/Top_tasks'])
     // No list, no sections.
     expect(knownSection(parse('Fix it /House'), [], '').section).toBeUndefined()
   })

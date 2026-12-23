@@ -178,9 +178,9 @@ describe('Ramble', () => {
 describe('Ramble into sections (PLAN-ramble-sections)', () => {
   it('R4-R6: one tap starts it; a named section of the list is kept, the project is the list’s', async () => {
     const fake = mockApi().tasks
-    let query: URLSearchParams | null = null
+    const sent: { query: URLSearchParams | null } = { query: null }
     server.events.on('request:start', ({ request }) => {
-      if (request.url.includes('/api/tasks/ramble')) query = new URL(request.url).searchParams
+      if (request.url.includes('/api/tasks/ramble')) sent.query = new URL(request.url).searchParams
     })
     renderApp('/tasks/project/team/Launch')
     await screen.findAllByTestId('task-row')
@@ -197,8 +197,8 @@ describe('Ramble into sections (PLAN-ramble-sections)', () => {
     await userEvent.click(stop)
 
     const review = await screen.findByTestId('ramble-review')
-    expect(query?.get('space')).toBe('team')
-    expect(query?.get('project')).toBe('Launch')
+    expect(sent.query?.get('space')).toBe('team')
+    expect(sent.query?.get('project')).toBe('Launch')
     const inputs = within(review).getAllByTestId('ramble-line-input') as HTMLInputElement[]
     // R4: the list's spelling of the section; an unknown one is left off.
     expect(inputs.map((i) => i.value)).toEqual(['Send the brief /Draft', 'Call Sam'])
@@ -219,5 +219,22 @@ describe('Ramble into sections (PLAN-ramble-sections)', () => {
       ['Send the brief', 'team', 'Launch', 'Draft'],
       ['Call Sam', 'team', 'Launch', null],
     ])
+  })
+})
+
+describe('withoutOtherSection', () => {
+  it('keeps a section in the list’s own space and drops it anywhere else', async () => {
+    const { withoutOtherSection } = await import('./Ramble')
+    const d = '2026-12-23'
+    expect(withoutOtherSection('Fix the gutter /House fri', 'alex', 'alex', d)).toBe(
+      'Fix the gutter /House fri',
+    )
+    expect(withoutOtherSection('Fix the gutter /House fri', 'team', 'alex', d)).toBe(
+      'Fix the gutter fri',
+    )
+    expect(withoutOtherSection('Fix the gutter /House', 'team', undefined, d)).toBe(
+      'Fix the gutter',
+    )
+    expect(withoutOtherSection('Call Sam', 'team', 'alex', d)).toBe('Call Sam')
   })
 })

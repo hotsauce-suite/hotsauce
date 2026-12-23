@@ -201,7 +201,7 @@ export function Ramble(props: RambleProps) {
           : props.spaces.personal
       try {
         const body: Parameters<typeof tasksApi.quick>[0] = {
-          text: line.text,
+          text: withoutOtherSection(line.text, space, props.list?.space, today),
           tz,
           source: { kind: 'voice' },
         }
@@ -362,6 +362,21 @@ export function Ramble(props: RambleProps) {
       ) : null}
     </section>
   )
+}
+
+/**
+ * The line without its section when it goes to another space than the list Ramble opened in, as
+ * typed quick add does: that list's section isn't one there, and Ramble never makes a section.
+ */
+export function withoutOtherSection(
+  text: string,
+  space: string | null,
+  listSpace: string | undefined,
+  today: string,
+): string {
+  const token = parseQuickAdd(text, { today }).tokens.find((t) => t.kind === 'section')
+  if (!token || (listSpace && space === listSpace)) return text
+  return `${text.slice(0, token.from)}${text.slice(token.to)}`.replace(/\s+/g, ' ').trim()
 }
 
 function RambleLine({

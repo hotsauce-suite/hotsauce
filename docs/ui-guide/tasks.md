@@ -15,7 +15,7 @@ Tasks is your to-do list, with due dates, projects and the team’s shared tasks
 
 1. Press {key:tasks.quickAdd} (or New task) and type it. Words like “tomorrow 3pm”, “p1” or “#project” set the date, priority and project.
 2. Press Enter.
-3. To say tasks out loud instead, choose **Ramble** (the mic beside Add task, or in the New task form). Talk, choose **Stop**, check the list and choose **Add**. Name a section, such as “put that under House”, to file a task there; only sections the list already has are used. Ramble inside a project adds tasks to that project unless you name another.
+3. To say tasks out loud instead, choose **Ramble** (the mic beside Add task, or in the New task form). Talk, choose **Stop**, untick any you don’t want and add the rest. Name a section, such as “put that under House”, to file a task there; only sections the list already has are used (Inbox and projects have sections; Today, Upcoming and All don't). Ramble inside a project adds tasks to that project unless you name another.
 
 ## Use sections in List or Board
 
