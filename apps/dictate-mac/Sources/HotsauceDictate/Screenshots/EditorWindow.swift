@@ -33,6 +33,7 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
     private var toolButtons: [ShotTool: NSButton] = [:]
     private var swatches: [SwatchButton] = []
     private let widths = NSSegmentedControl()
+    private let backdrops = NSPopUpButton(frame: .zero, pullsDown: true)
     private let shareButton = NSButton()
     private let status = NSTextField(labelWithString: "")
     private let shareSpinner = NSProgressIndicator()
@@ -75,7 +76,7 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
     }
 
     /// Room for every tool, colour and button in the toolbar.
-    private static let minWidth: CGFloat = 1050
+    private static let minWidth: CGFloat = 1110
 
     /// The picture at most 80% of the screen, at no more than actual size.
     private static func initialFrame(for image: CGImage) -> NSRect {
@@ -137,6 +138,8 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
         widths.setAccessibilityLabel("Line width")
         widths.controlSize = .small
 
+        makeBackdropMenu()
+
         status.font = .systemFont(ofSize: 12, weight: .medium)
         status.textColor = .secondaryLabelColor
         status.lineBreakMode = .byTruncatingTail
@@ -161,7 +164,7 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let row = NSStackView(views: [tools, divider(), colors, widths, spacer, status, copyText, copy, save, shareSpinner, shareButton])
+        let row = NSStackView(views: [tools, divider(), colors, widths, backdrops, spacer, status, copyText, copy, save, shareSpinner, shareButton])
         row.spacing = 10
         row.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -191,6 +194,47 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
             banner.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
         ])
         return root
+    }
+
+    /// The Backdrop menu: none, then each gradient with a swatch of it.
+    private func makeBackdropMenu() {
+        backdrops.controlSize = .small
+        backdrops.bezelStyle = .rounded
+        backdrops.toolTip = "Put the picture on a backdrop"
+        backdrops.setAccessibilityLabel("Backdrop")
+        let menu = NSMenu()
+        // A pull-down shows its first item as the button's face.
+        let face = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        face.image = NSImage(systemSymbolName: "photo.artframe", accessibilityDescription: "Backdrop")
+            ?? NSImage(systemSymbolName: "photo", accessibilityDescription: "Backdrop")
+        face.tag = -2
+        menu.addItem(face)
+        let none = NSMenuItem(title: "No Backdrop", action: #selector(pickBackdrop(_:)), keyEquivalent: "")
+        none.target = self
+        none.tag = -1
+        menu.addItem(none)
+        menu.addItem(.separator())
+        for (index, backdrop) in ShotBackdrop.allCases.enumerated() {
+            let item = NSMenuItem(title: backdrop.name, action: #selector(pickBackdrop(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            item.image = Self.swatchImage(backdrop)
+            menu.addItem(item)
+        }
+        backdrops.menu = menu
+        // The checkmarks follow the document (refreshControls), not the last click.
+        (backdrops.cell as? NSPopUpButtonCell)?.altersStateOfSelectedItem = false
+        backdrops.widthAnchor.constraint(equalToConstant: 48).isActive = true
+    }
+
+    private static func swatchImage(_ backdrop: ShotBackdrop) -> NSImage {
+        NSImage(size: NSSize(width: 22, height: 14), flipped: true) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.addPath(CGPath(roundedRect: rect, cornerWidth: 3, cornerHeight: 3, transform: nil))
+            context.clip()
+            ShotRenderer.drawGradient(backdrop, over: rect, in: context)
+            return true
+        }
     }
 
     /// The name the shared picture gets.
@@ -282,6 +326,8 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
         for swatch in swatches { swatch.isChosen = swatch.color == shownColor }
         let shownWidth = selected.count == 1 ? selected[0].width : canvas.width
         widths.selectedSegment = ShotPalette.widths.firstIndex(of: shownWidth) ?? 1
+        let shownBackdrop = canvas.document.backdrop.flatMap { ShotBackdrop.allCases.firstIndex(of: $0) } ?? -1
+        for item in backdrops.menu?.items ?? [] where item.action != nil { item.state = item.tag == shownBackdrop ? .on : .off }
         window.isDocumentEdited = hasUnsavedChanges
     }
 
@@ -300,6 +346,13 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
     @objc private func pickWidth(_ sender: NSSegmentedControl) {
         canvas.applyWidth(ShotPalette.widths[max(0, sender.selectedSegment)])
         refreshControls()
+    }
+
+    @objc private func pickBackdrop(_ sender: NSMenuItem) {
+        let all = ShotBackdrop.allCases
+        canvas.applyBackdrop(all.indices.contains(sender.tag) ? all[sender.tag] : nil)
+        refreshControls()
+        window.makeFirstResponder(canvas)
     }
 
     @objc private func copyPressed() { copyPicture() }

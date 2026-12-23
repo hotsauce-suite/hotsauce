@@ -175,7 +175,7 @@ read into one calm page, a few lines each, grouped by topic, with Archive the re
 | **Share pages** | Share a read-only link to a doc, note, meeting, clip or file with your team or someone outside, ending when you choose, or publish a page. |
 | **Clips** | Loom-style screen recordings with your camera in the video, a transcript with speaker names, trimming, one-click Summarize and Action items, speed control and a shared library. |
 | **Dictate** | Hold a key on your Mac (or tap the mic on your iPhone), talk, and clean punctuated text lands wherever your cursor is; a warm glow around the window shows it’s listening. Team word lists keep names spelled right. Teach it how names get misheard ("Rajeev" is written "Rajiv"). Switch the Mac app's Mode to **Write it out** and a few spoken points paste as a finished message in your own voice. With no connection, the Mac still types what you say, on the device (Cohere Transcribe or Apple, without the clean-up). |
-| **Screenshots** | One shortcut in the Mac app captures an area, a window or the whole screen. Add arrows, numbered steps, spotlights and redactions, copy the text in the picture, and share a link that deletes itself after 30 days. |
+| **Screenshots** | One shortcut in the Mac app captures an area, a window or the whole screen. Add arrows, numbered steps, spotlights, redactions and a backdrop, copy the text in the picture, and share a link that deletes itself after 30 days. |
 | **Briefcast** | A five-minute audio briefing each weekday morning: your meetings, what changed and what's due, in your podcast app. |
 
 <picture>
