@@ -72,8 +72,24 @@ final class ScrollingCapture {
         let expected = Int((CGFloat(step) * display.scaleY).rounded())
         if driver.next == .scroll { park() }
         var reason = ScrollDriver.Reason.end
+        do {
+            reason = try await collect(grabber, worker, &driver, step: step, expected: expected)
+        } catch {
+            // What is joined so far is worth keeping.
+            if Task.isCancelled || error is CancellationError { throw error }
+            reason = .interrupted
+        }
+        try Task.checkCancellation()
+        bar.say("Putting it together…")
+        guard let image = await worker.image() else { return .failed }
+        return .picture(image, note: reason.note)
+    }
 
-        loop: while !finishRequested {
+    /// Scrolls or watches until the page ends, or Done, and says why it stopped.
+    private func collect(
+        _ grabber: ScreenCapture.Grabber, _ worker: ScrollWorker, _ driver: inout ScrollDriver, step: Int, expected: Int
+    ) async throws -> ScrollDriver.Reason {
+        while !finishRequested {
             try Task.checkCancellation()
             switch driver.next {
             case .scroll:
@@ -97,36 +113,46 @@ final class ScrollingCapture {
                 driver.after(outcome)
             case .watch:
                 let height = await worker.height
-                bar.say("Scroll down slowly, then press Done · \(height.formatted()) px tall")
-                let image = try await grabber.grab()
+                bar.say(driver.hasLostPlace
+                    ? "Lost the place. Scroll back up a little."
+                    : "Scroll down slowly, then click Done · \(height.formatted()) px tall")
+                let image = try await grab(grabber)
                 let outcome = await worker.watch(image)
                 driver.after(outcome)
                 try await Task.sleep(for: .milliseconds(40))
             case let .finish(why):
-                reason = why
-                break loop
+                return why
             }
         }
-        if finishRequested, driver.next == .watch {
-            // The last bit scrolled just before Done.
-            let image = try await settled(grabber, worker)
-            _ = await worker.add(image, expected: nil)
+        guard driver.next == .watch else { return .end }
+        // The last bit scrolled just before Done.
+        let image = try await settled(grabber, worker)
+        switch await worker.add(image, expected: nil) {
+        case .lost: return .lostPlace
+        case .full: return .full
+        case .still, .added, .waiting: return .end
         }
-        try Task.checkCancellation()
-        bar.say("Putting it together…")
-        guard let image = await worker.image() else { return .failed }
-        return .picture(image, note: finishRequested ? nil : reason.note)
+    }
+
+    /// One frame, with a second try: a display that changes for a moment can refuse one.
+    private func grab(_ grabber: ScreenCapture.Grabber) async throws -> CGImage {
+        do {
+            return try await grabber.grab()
+        } catch {
+            try await Task.sleep(for: .milliseconds(200))
+            return try await grabber.grab()
+        }
     }
 
     /// Grabs until two frames in a row are the same (smooth scrolling has stopped), or a second
     /// has gone by (something on the page never stops).
     private func settled(_ grabber: ScreenCapture.Grabber, _ worker: ScrollWorker) async throws -> CGImage {
         try await Task.sleep(for: .milliseconds(120))
-        var image = try await grabber.grab()
+        var image = try await grab(grabber)
         for _ in 0..<8 {
             try Task.checkCancellation()
             try await Task.sleep(for: .milliseconds(70))
-            let next = try await grabber.grab()
+            let next = try await grab(grabber)
             if await worker.areSame(image, next) { return next }
             image = next
         }
@@ -208,7 +234,7 @@ final class ScrollingBar {
 
     var windowNumbers: Set<Int> { Set(panels.map(\.windowNumber)) }
 
-    static let size = CGSize(width: 460, height: 44)
+    static let size = CGSize(width: 530, height: 44)
     private static let border: CGFloat = 3
 
     func show(around rect: CGRect, on screen: NSScreen) {

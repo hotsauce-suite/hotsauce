@@ -2,14 +2,16 @@ import CoreGraphics
 import Foundation
 
 /// Joins the frames of a scrolling area into one tall picture (docs/PLAN-screenshots.md R21). Each
-/// frame adds only the rows that are new, from just above anything fixed at the bottom; the fixed
-/// part goes in once, at the end, and a fixed header appears once, at the top.
+/// frame adds only the rows that are new, from a little above anything fixed at the bottom; the
+/// bottom goes in once, at the end, and a fixed header appears once, at the top.
 public struct ScrollStitcher {
     private struct Strip {
-        /// The bottom `rows + fixed` rows of its frame.
+        /// The bottom `rows + below` rows of its frame.
         var image: CGImage
         var rows: Int
-        var fixed: Int
+        /// What is fixed at the bottom, and some more when there is room: a browser shows a link's
+        /// address in the bottom corner, and a footer can look shorter in one frame than another.
+        var below: Int
     }
 
     public let width: Int
@@ -42,17 +44,19 @@ public struct ScrollStitcher {
         case let .moved(rows, fixed):
             if !steady, rows < frameHeight / 3 { return .waiting }
             guard height + rows <= maxHeight else { return .full }
-            guard let strip = Self.copy(image, top: frameHeight - rows - fixed, rows: rows + fixed) else { return .lost }
-            strips.append(Strip(image: strip, rows: rows, fixed: fixed))
+            // Not so much more that a fixed header at the top gets in.
+            let below = fixed + min(frameHeight / 10, max(0, frameHeight * 7 / 10 - rows - fixed))
+            guard let strip = Self.copy(image, top: frameHeight - rows - below, rows: rows + below) else { return .lost }
+            strips.append(Strip(image: strip, rows: rows, below: below))
             height += rows
             last = frame
             return .added
         }
     }
 
-    /// The tall picture. What stayed put at the bottom of every frame is the footer.
+    /// The tall picture. The bottom of the frames, with any footer, comes from the last one.
     public func image() -> CGImage? {
-        guard let lastStrip = strips.last, let footer = strips.map(\.fixed).min() else { return first }
+        guard let lastStrip = strips.last, let footer = strips.map(\.below).min() else { return first }
         guard let context = Self.context(width: width, height: height, like: first) else { return nil }
         var top = 0
         func place(_ image: CGImage, from: Int, rows: Int) {
@@ -61,7 +65,7 @@ public struct ScrollStitcher {
             top += rows
         }
         place(first, from: 0, rows: frameHeight - footer)
-        for strip in strips { place(strip.image, from: strip.fixed - footer, rows: strip.rows) }
+        for strip in strips { place(strip.image, from: strip.below - footer, rows: strip.rows) }
         place(lastStrip.image, from: lastStrip.image.height - footer, rows: footer)
         return context.makeImage()
     }

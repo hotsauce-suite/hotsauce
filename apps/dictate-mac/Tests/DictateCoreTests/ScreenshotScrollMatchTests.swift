@@ -115,8 +115,21 @@ struct ScrollPage {
             return
         }
         #expect(rows == 80)
-        // The footer, and maybe a blank row or two above it.
-        #expect(fixed >= 30 && fixed < 40)
+        #expect(fixed == 30)
+    }
+
+    @Test func aFooterWhoseNumberChangesIsStillAFooter() {
+        let chrome = ScrollPage(seed: 42)
+        for (number, distance) in [(1, 37), (2, 80), (3, 120)] {
+            func frame(_ offset: Int, _ digit: Int) -> ScrollFrame {
+                page.frame(at: offset) { gray in
+                    paint(&gray, rows: 0..<240, columns: 0..<80, from: chrome)
+                    paint(&gray, rows: 210..<240, from: chrome)
+                    for y in 228..<236 { for x in 200..<216 { gray[y * page.width + x] = UInt8(digit * 60) } }
+                }
+            }
+            #expect(ScrollMatcher.match(frame(100, 0), frame(100 + distance, number)) == .moved(rows: distance, fixedBottom: 30))
+        }
     }
 
     @Test func aRepeatingPatternTakesTheExpectedDistance() {
@@ -126,7 +139,7 @@ struct ScrollPage {
             for y in 0..<240 where (y + offset) % 20 < 6 { for x in 20..<200 { gray[y * 240 + x] = 60 } }
             return ScrollFrame(gray: gray, width: 240, height: 240)!
         }
-        #expect(ScrollMatcher.match(frame(0), frame(90), expected: 90) == .moved(rows: 90, fixedBottom: 4))
+        #expect(ScrollMatcher.match(frame(0), frame(90), expected: 90) == .moved(rows: 90, fixedBottom: 0))
         guard case let .moved(rows, _) = ScrollMatcher.match(frame(0), frame(90)) else {
             Issue.record("no match")
             return
@@ -199,15 +212,30 @@ struct ScrollPage {
     @Test func scrollsUntilThePageStopsMoving() {
         #expect(run(true, []) == .scroll)
         #expect(run(true, [.added, .added]) == .scroll)
-        #expect(run(true, [.added, .still]) == .scroll)
-        #expect(run(true, [.added, .still, .added, .still]) == .scroll)
-        #expect(run(true, [.added, .still, .still]) == .finish(.end))
+        // Looks again before scrolling again: the page may only be slow.
+        #expect(run(true, [.added, .still]) == .lookAgain)
+        #expect(run(true, [.added, .still, .added]) == .scroll)
+        #expect(run(true, [.added, .still, .still]) == .scroll)
+        #expect(run(true, [.added, .still, .still, .still]) == .lookAgain)
+        #expect(run(true, [.added, .still, .still, .still, .still]) == .finish(.end))
+    }
+
+    @Test func saysWhenThePersonScrolledTooFar() {
+        func lost(_ outcomes: [ScrollDriver.Outcome]) -> Bool {
+            var driver = ScrollDriver(canScroll: false)
+            for outcome in outcomes { driver.after(outcome) }
+            return driver.hasLostPlace
+        }
+        #expect(!lost([.added, .lost, .lost]))
+        #expect(lost([.added, .lost, .lost, .lost]))
+        #expect(!lost([.added, .lost, .lost, .lost, .still]))
+        #expect(!lost([.added, .lost, .lost, .lost, .added]))
     }
 
     @Test func handsOverWhenThePageDoesntAnswer() {
-        #expect(run(true, [.still, .still]) == .watch)
+        #expect(run(true, [.still, .still, .still, .still]) == .watch)
         #expect(run(true, [.lost, .lost, .lost, .lost]) == .watch)
-        #expect(run(true, [.still, .still, .added, .still, .still, .still]) == .watch)
+        #expect(run(true, [.still, .still, .still, .still, .added, .still, .still, .still, .still]) == .watch)
     }
 
     @Test func looksAgainBeforeGivingUp() {

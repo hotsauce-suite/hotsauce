@@ -11,27 +11,30 @@ import Testing
 
     func image(_ gray: [UInt8], width: Int = 240) throws -> CGImage {
         let height = gray.count / width
-        var bytes = [UInt8](repeating: 255, count: gray.count * 4)
-        for (i, value) in gray.enumerated() { for channel in 0..<3 { bytes[i * 4 + channel] = value } }
-        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        let context = try #require(CGContext(
-            data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
+        let context = try canvas(width, height)
+        let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        for (i, value) in gray.enumerated() {
+            for channel in 0..<3 { bytes[i * 4 + channel] = value }
+            bytes[i * 4 + 3] = 255
+        }
         return try #require(context.makeImage())
     }
 
     /// The red channel, row by row from the top.
     func gray(_ image: CGImage) throws -> [UInt8] {
-        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        let context = try #require(CGContext(
-            data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
-            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
+        let context = try canvas(image.width, image.height)
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         context.flush()
-        return stride(from: 0, to: bytes.count, by: 4).map { bytes[$0] }
+        let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        return (0..<(image.width * image.height)).map { bytes[$0 * 4] }
+    }
+
+    private func canvas(_ width: Int, _ height: Int) throws -> CGContext {
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        return try #require(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
     }
 
     @Test func framesJoinIntoThePageItself() throws {
@@ -56,6 +59,29 @@ import Testing
         for offset in [71, 142, 213, 260] { #expect(stitcher.add(try frame(offset)) == .added) }
         let joined = try #require(stitcher.image())
         #expect(try gray(joined) == chrome.view(at: 0, rows: 30) + page.view(at: 0, rows: 260 + 186) + chrome.view(at: 500, rows: 24))
+    }
+
+    @Test func aFooterWhoseNumberChangesAppearsOnce() throws {
+        func frame(_ offset: Int, _ digit: Int) -> [UInt8] {
+            var gray = page.view(at: offset, rows: 210) + chrome.view(at: 500, rows: 30)
+            for y in 226..<234 { for x in 200..<216 { gray[y * 240 + x] = UInt8(digit * 60) } }
+            return gray
+        }
+        var stitcher = try #require(ScrollStitcher(first: try image(frame(0, 0))))
+        for (digit, offset) in [(1, 71), (2, 142), (3, 213)] { #expect(stitcher.add(try image(frame(offset, digit))) == .added) }
+        #expect(try gray(try #require(stitcher.image())) == page.view(at: 0, rows: 213) + frame(213, 3))
+    }
+
+    @Test func aLinksAddressInTheCornerStaysOutOfTheMiddle() throws {
+        // What a browser shows at the bottom left while the pointer is on a link: a new one each time.
+        func frame(_ offset: Int, link: Int) -> [UInt8] {
+            var gray = page.view(at: offset, rows: 240)
+            for y in 222..<240 { for x in 0..<80 { gray[y * 240 + x] = UInt8(link) } }
+            return gray
+        }
+        var stitcher = try #require(ScrollStitcher(first: try image(page.view(at: 0, rows: 240))))
+        for (link, offset) in [(200, 71), (150, 142), (100, 213)] { #expect(stitcher.add(try image(frame(offset, link: link))) == .added) }
+        #expect(try gray(try #require(stitcher.image())) == page.view(at: 0, rows: 213) + frame(213, link: 100))
     }
 
     @Test func aFrameThatDoesntFitChangesNothing() throws {

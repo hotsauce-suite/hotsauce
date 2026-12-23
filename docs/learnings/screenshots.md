@@ -40,6 +40,8 @@ Learnings from building the screenshot tool (`docs/PLAN-screenshots.md`).
 - **Test picture matching on real pages.** Made-up pages passed at once. Browser screenshots at 2x,
   scrolled by known distances, then showed three wrong joins: tables with look-alike rows, a
   floating button hiding the evidence, and scrolling back up. Prefer refusing a frame to guessing.
+  Then sweep hundreds of made-up cases (footers, sidebars, distances): that found answers a few
+  rows off, because an edge compared alone also fits a few rows into anything thick.
 - **Remote Control sessions pause on the plan's usage limit** and resume by themselves. Don't
   restart or re-hand the work.
 - **A switch that is on in Privacy & Security may belong to another copy of the app.** macOS
