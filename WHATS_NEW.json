@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "0.142.1",
+      "date": "2026-12-23",
+      "notes": [
+        {
+          "text": "Notes from a Zoom, Teams, FaceTime or Google Meet call start their stop countdown a few seconds after you leave the call, not 20 seconds later.",
+          "area": "Mac app"
+        },
+        {
+          "text": "If a call drops the mic for a moment and comes back (switching to AirPods, a breakout room), the stop countdown is called off by itself.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.142.0",
       "date": "2026-12-23",
       "notes": [
