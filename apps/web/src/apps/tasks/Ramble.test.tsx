@@ -238,3 +238,19 @@ describe('withoutOtherSection', () => {
     expect(withoutOtherSection('Call Sam', 'team', 'alex', d)).toBe('Call Sam')
   })
 })
+
+describe('fileSection', () => {
+  it('sends a section by its exact name, so an underscore in the name survives', async () => {
+    const { fileSection } = await import('./Ramble')
+    const d = '2026-12-23'
+    expect(fileSection('Plan it /Top_tasks fri', ['Top_tasks'], d)).toEqual({
+      text: 'Plan it fri',
+      section: 'Top_tasks',
+    })
+    expect(fileSection('Plan it /top_tasks', ['Top tasks'], d)).toEqual({
+      text: 'Plan it',
+      section: 'Top tasks',
+    })
+    expect(fileSection('Plan it /Garden', ['Top tasks'], d)).toEqual({ text: 'Plan it /Garden' })
+  })
+})

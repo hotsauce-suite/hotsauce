@@ -309,6 +309,7 @@ export function QuickAdd(props: QuickAddProps) {
         defaultSpace={choice}
         defaultProject={props.defaultProject}
         list={props.list}
+        sectionNames={props.sectionNames}
         onClose={() => {
           setRambling(false)
           if (oneTap.current) props.onOpenChange(false)

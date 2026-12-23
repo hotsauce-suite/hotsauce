@@ -53,6 +53,8 @@ export interface RambleProps {
   defaultProject?: string | undefined
   /** The list it opened in (Inbox is project ""): a task can be filed under its sections. */
   list?: { space: string; project: string } | undefined
+  /** That list's sections, spelled exactly. */
+  sectionNames?: readonly string[] | undefined
   onClose: () => void
   onAdded: (task: TaskView) => void
   onError: (message: string) => void
@@ -200,11 +202,17 @@ export function Ramble(props: RambleProps) {
           ? props.spaces.team
           : props.spaces.personal
       try {
+        const filed = fileSection(
+          withoutOtherSection(line.text, space, props.list?.space, today),
+          props.sectionNames ?? [],
+          today,
+        )
         const body: Parameters<typeof tasksApi.quick>[0] = {
-          text: withoutOtherSection(line.text, space, props.list?.space, today),
+          text: filed.text,
           tz,
           source: { kind: 'voice' },
         }
+        if (filed.section) body.section = filed.section
         if (space) body.space = space
         // Inside a project, a line that names none goes to that project, as typed quick add does.
         if (props.defaultProject && !parseQuickAdd(line.text, { today }).project)
@@ -377,6 +385,29 @@ export function withoutOtherSection(
   const token = parseQuickAdd(text, { today }).tokens.find((t) => t.kind === 'section')
   if (!token || (listSpace && space === listSpace)) return text
   return `${text.slice(0, token.from)}${text.slice(token.to)}`.replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * A `/Section` that names one of the list's sections, sent as that exact name instead of a token:
+ * `/Top_tasks` reads back as "Top tasks", so a section really called "Top_tasks" would otherwise
+ * be missed and a new one made.
+ */
+export function fileSection(
+  text: string,
+  sectionNames: readonly string[],
+  today: string,
+): { text: string; section?: string } {
+  const token = parseQuickAdd(text, { today }).tokens.find((t) => t.kind === 'section')
+  if (!token) return { text }
+  const key = (n: string) =>
+    n
+      .replace(/[\s_]+/g, ' ')
+      .trim()
+      .toLowerCase()
+  const name = sectionNames.find((n) => key(n) === key(token.text.slice(1)))
+  if (!name) return { text }
+  const rest = `${text.slice(0, token.from)}${text.slice(token.to)}`.replace(/\s+/g, ' ').trim()
+  return { text: rest, section: name }
 }
 
 function RambleLine({

@@ -339,7 +339,9 @@ export function lineFor(task: ParsedTask, reparse: (text: string) => ParsedTask)
   }
   if (task.priority && task.priority < 4) parts.push(`p${task.priority}`)
   if (task.project) parts.push(`#${task.project.replace(/\s+/g, '_')}`)
-  if (task.section) parts.push(`/${task.section.replace(/\s+/g, '_')}`)
+  // A name a token can't carry (punctuation) is left off; the Section picker files those.
+  const section = task.section && `/${task.section.replace(/\s+/g, '_')}`
+  if (section && reparse(section).section) parts.push(section)
   for (const l of task.labels ?? []) parts.push(`@${l}`)
   if (task.assignee) parts.push(`+${task.assignee}`)
   return parts.filter(Boolean).join(' ')
