@@ -34,6 +34,12 @@ Learnings from building the screenshot tool (`docs/PLAN-screenshots.md`).
   Pull requests now use an Intel Mac, which has its own queue; publishing still uses Apple silicon.
 - **Pixelate can be safe if its blocks are invented.** Export the same pixelated area over
   different pictures and require identical pixels inside it; that proves nothing leaks.
+- **Swift does run in the cloud, minus Apple's frameworks.** download.swift.org is reachable: unpack
+  the Ubuntu toolchain, symlink a Foundation-only file and its test into a scratch package, and
+  `swift test` takes seconds. Keep the hard logic in such files and only the drawing in AppKit.
+- **Test picture matching on real pages.** Made-up pages passed at once. Browser screenshots at 2x,
+  scrolled by known distances, then showed three wrong joins: tables with look-alike rows, a
+  floating button hiding the evidence, and scrolling back up. Prefer refusing a frame to guessing.
 - **Remote Control sessions pause on the plan's usage limit** and resume by themselves. Don't
   restart or re-hand the work.
 - **A switch that is on in Privacy & Security may belong to another copy of the app.** macOS

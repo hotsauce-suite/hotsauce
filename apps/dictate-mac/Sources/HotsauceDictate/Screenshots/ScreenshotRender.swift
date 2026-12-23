@@ -25,12 +25,14 @@ enum ScreenshotRender {
         let frozen = FrozenDisplay(display: display, image: frame, screen: NSScreen.main ?? NSScreen())
         let states: [(String, CGPoint, CGPoint?)] = [
             ("screenshot-overlay-idle", CGPoint(x: 1360, y: 820), nil),
+            ("screenshot-overlay-scrolling", CGPoint(x: 1360, y: 820), nil),
             ("screenshot-overlay-window", CGPoint(x: 900, y: 520), nil),
             ("screenshot-overlay-dragging", CGPoint(x: 700, y: 430), CGPoint(x: 260, y: 160)),
         ]
         for (name, pointer, start) in states {
             let marks = CaptureMarksView(frozen: frozen, windows: CaptureGeometry.pickableWindows(windows, ownPID: 999))
             marks.simulate(pointer: pointer, dragFrom: start)
+            marks.scrolling = name.hasSuffix("scrolling")
             guard let image = draw(size: screen, { context in
                 drawImage(frame, in: CGRect(origin: .zero, size: screen), context: context)
                 marks.marks().draw(in: CGRect(origin: .zero, size: screen))

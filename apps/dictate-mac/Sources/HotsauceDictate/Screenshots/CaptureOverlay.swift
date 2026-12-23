@@ -25,8 +25,11 @@ struct CaptureMarks {
     var readout: Readout?
     /// The one-line how-to at the top, until the first drag.
     var showsHint = false
+    /// Choosing what to scroll (R21) rather than what to capture as it is.
+    var scrolling = false
 
-    static let hint = "Drag for an area  ·  Click a window  ·  Click the desktop for the whole screen  ·  R last area  ·  T 3-second timer  ·  Esc to cancel"
+    static let hint = "Drag for an area  ·  Click a window  ·  Click the desktop for the whole screen  ·  R last area  ·  S scrolling page  ·  T 3-second timer  ·  Esc to cancel"
+    static let scrollingHint = "Scrolling page: drag over the part that scrolls, or click its window  ·  R last area  ·  S back to a normal shot  ·  Esc to cancel"
 
     /// The overlay is always dark, so its colours are the theme's night ones.
     private static func color(_ color: Color, alpha: CGFloat = 1) -> NSColor {
@@ -103,9 +106,10 @@ struct CaptureMarks {
     }
 
     private func drawHint(in bounds: CGRect) {
-        let size = pillSize(for: Self.hint, font: Self.hintFont)
+        let hint = scrolling ? Self.scrollingHint : Self.hint
+        let size = pillSize(for: hint, font: Self.hintFont)
         let origin = CGPoint(x: bounds.midX - size.width / 2, y: bounds.minY + max(48, bounds.height * 0.08))
-        drawPill(Self.hint, font: Self.hintFont, in: CGRect(origin: origin, size: size))
+        drawPill(hint, font: Self.hintFont, in: CGRect(origin: origin, size: size))
     }
 
     static let readoutFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
@@ -147,15 +151,19 @@ final class CaptureOverlay {
     /// T: close, wait three seconds, then capture again (R17).
     var onTimer: () -> Void = {}
     var shortcut: () -> ScreenshotShortcut = { .default }
+    /// S: what is picked next is scrolled and captured whole (R21).
+    private(set) var isScrolling = false
 
     private var panels: [NSPanel] = []
+    private var marks: [CaptureMarksView] = []
     private var cursorPushed = false
 
     var isVisible: Bool { !panels.isEmpty }
     var windowNumbers: Set<Int> { Set(panels.map(\.windowNumber)) }
 
-    func show(_ frozen: FrozenScreens, ownPID: Int32) {
+    func show(_ frozen: FrozenScreens, ownPID: Int32, scrolling: Bool = false) {
         close()
+        isScrolling = scrolling
         let windows = CaptureGeometry.pickableWindows(frozen.windows, ownPID: ownPID)
         let mouse = NSEvent.mouseLocation
         let animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -182,6 +190,9 @@ final class CaptureOverlay {
             view.onCancel = { [weak self] in self?.onCancel() }
             view.marks.onLastArea = { [weak self] in self?.onLastArea(frozen) }
             view.marks.onTimer = { [weak self] in self?.onTimer() }
+            view.marks.onScrolling = { [weak self] in self?.toggleScrolling() }
+            view.marks.scrolling = scrolling
+            marks.append(view.marks)
             view.shortcut = { [weak self] in self?.shortcut() ?? .default }
             panel.contentView = view
             panel.setFrame(display.screen.frame, display: false)
@@ -210,10 +221,19 @@ final class CaptureOverlay {
         let closed = panels
         DispatchQueue.main.async { _ = closed }
         panels = []
+        marks = []
+        isScrolling = false
         if cursorPushed {
             NSCursor.pop()
             cursorPushed = false
         }
+    }
+}
+
+extension CaptureOverlay {
+    fileprivate func toggleScrolling() {
+        isScrolling.toggle()
+        for view in marks { view.scrolling = isScrolling }
     }
 }
 
@@ -258,6 +278,8 @@ final class CaptureMarksView: NSView {
     var onCancel: () -> Void = {}
     var onLastArea: () -> Void = {}
     var onTimer: () -> Void = {}
+    var onScrolling: () -> Void = {}
+    var scrolling = false { didSet { needsDisplay = true } }
     var shortcut: () -> ScreenshotShortcut = { .default }
 
     private let display: CaptureDisplay
@@ -363,11 +385,12 @@ final class CaptureMarksView: NSView {
             onCancel()
             return
         }
-        // Plain R and T, not while a drag is under way.
+        // Plain R, S and T, not while a drag is under way.
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         guard modifiers.isEmpty, dragStart == nil else { return }
         switch event.charactersIgnoringModifiers?.lowercased() {
         case "r": onLastArea()
+        case "s": onScrolling()
         case "t": onTimer()
         default: break
         }
@@ -380,6 +403,7 @@ final class CaptureMarksView: NSView {
     /// The marks for where the pointer is now.
     func marks() -> CaptureMarks {
         var marks = CaptureMarks()
+        marks.scrolling = scrolling
         guard let pointer else { return marks }
         let origin = display.frame.origin
         func local(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: -origin.x, dy: -origin.y) }

@@ -676,6 +676,17 @@ public struct ShotViewTransform: Equatable, Sendable {
         return centered(content: content, in: view, zoom: zoom)
     }
 
+    /// How a picture opens: whole, unless it is so tall (a scrolling page) that whole would be a
+    /// thin strip; then as wide as fits, from the top.
+    public static func opening(content: CGRect, in view: CGSize, margin: CGFloat, backingScale: CGFloat) -> ShotViewTransform {
+        let whole = fitted(content: content, in: view, margin: margin, backingScale: backingScale)
+        let wide = min(max(1, view.width - margin * 2) / max(1, content.width), 1 / max(1, backingScale))
+        guard content.height > content.width * 2, wide > whole.zoom * 2 else { return whole }
+        var top = centered(content: content, in: view, zoom: wide)
+        top.origin.y = margin
+        return top
+    }
+
     /// Showing a different part of the source (entering or leaving Crop) at the same zoom, with
     /// every source point staying where it is on screen.
     public func withContent(_ newContent: CGRect) -> ShotViewTransform {
