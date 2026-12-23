@@ -640,6 +640,15 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         }
     }
 
+    /// Tells the recording page its call came back, so the stop countdown is called off.
+    func meetingCallResumed(session: String) {
+        if #available(macOS 14.2, *), let capture = meetingCapture as? MeetingCapture, capture.session == session {
+            sendMeetingEvent(MeetingAudio.callResumedEvent(session: session))
+        } else if followedCallSession == session {
+            sendMeetingEvent(MeetingAudio.callResumedEvent(session: session))
+        }
+    }
+
     /// Ends any meeting recording: the page stopped it, or the page itself went away.
     func stopMeetingCapture() {
         guard let capture = meetingCapture else { return }

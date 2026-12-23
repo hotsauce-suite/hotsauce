@@ -6,12 +6,13 @@ import Testing
     let t0 = Date(timeIntervalSince1970: 1_000_000)
 
     /// Runs one update per 2 s tick from `start` for `seconds`, returning every action.
-    func run(_ watch: inout CallWatch, from start: TimeInterval, for seconds: TimeInterval, app: String?, recording: String?) -> [CallWatch.Action] {
+    func run(_ watch: inout CallWatch, from start: TimeInterval, for seconds: TimeInterval, app: String?, recording: String?,
+             sure: Bool = false, tick: TimeInterval = 2) -> [CallWatch.Action] {
         var actions: [CallWatch.Action] = []
         var at = start
         while at < start + seconds {
-            if let action = watch.update(micApp: app, recording: recording, now: t0.addingTimeInterval(at)) { actions.append(action) }
-            at += 2
+            if let action = watch.update(micApp: app, recording: recording, now: t0.addingTimeInterval(at), sure: sure) { actions.append(action) }
+            at += tick
         }
         return actions
     }
@@ -135,6 +136,70 @@ import Testing
         // The member took notes.
         #expect(run(&watch, from: 10, for: 120, app: "Zoom", recording: "m1").isEmpty)
         #expect(run(&watch, from: 130, for: 40, app: nil, recording: "m1") == [.callEnded(session: "m1")])
+    }
+
+    @Test func theEndOfASureCallIsBelievedWithinSecondsOfLeaving() {
+        // A Google Meet in Chrome, recorded from its offer (Dec 23): the notes ran on after the
+        // goodbyes; the app waits only 8 s, not 20, before starting the stop countdown.
+        var watch = CallWatch()
+        #expect(run(&watch, from: 0, for: 2, app: "Google Meet", recording: nil, sure: true, tick: 1) == [.offerNotes(app: "Google Meet")])
+        #expect(run(&watch, from: 2, for: 600, app: "Google Meet", recording: "m1", sure: true, tick: 1).isEmpty)
+        // The member leaves at 602: reported on the tick 8 s later, not 20 s later.
+        #expect(run(&watch, from: 602, for: 8, app: nil, recording: "m1", tick: 1).isEmpty)
+        #expect(watch.update(micApp: nil, recording: "m1", now: t0.addingTimeInterval(610)) == .callEnded(session: "m1"))
+    }
+
+    @Test func aCallThatTakesTheMicBackDuringTheCountdownIsResumed() {
+        // A Bluetooth switch or a breakout room left the mic for longer than 8 s mid-call.
+        var watch = CallWatch()
+        _ = run(&watch, from: 0, for: 2, app: "Zoom", recording: nil, sure: true, tick: 1)
+        _ = run(&watch, from: 2, for: 300, app: "Zoom", recording: "m1", sure: true, tick: 1)
+        #expect(run(&watch, from: 302, for: 12, app: nil, recording: "m1", tick: 1) == [.callEnded(session: "m1")])
+        #expect(watch.update(micApp: "Zoom", recording: "m1", now: t0.addingTimeInterval(320), sure: true) == .callResumed(session: "m1"))
+        #expect(watch.isInCall)
+        // Still the call's own recording: its real end is reported again.
+        #expect(run(&watch, from: 321, for: 300, app: "Zoom", recording: "m1", sure: true, tick: 1).isEmpty)
+        #expect(run(&watch, from: 621, for: 12, app: nil, recording: "m1", tick: 1) == [.callEnded(session: "m1")])
+    }
+
+    @Test func aCallBackAfterTheCountdownIsANewCall() {
+        var watch = CallWatch()
+        _ = run(&watch, from: 0, for: 2, app: "Zoom", recording: nil, sure: true, tick: 1)
+        _ = run(&watch, from: 2, for: 300, app: "Zoom", recording: "m1", sure: true, tick: 1)
+        _ = run(&watch, from: 302, for: 12, app: nil, recording: nil, tick: 1)
+        // The notes stopped; Zoom comes back later: a new call, not a resume.
+        #expect(watch.update(micApp: "Zoom", recording: nil, now: t0.addingTimeInterval(400), sure: true) == .skipped(app: "Zoom", reason: .cooldown))
+    }
+
+    @Test func twoLoneEmptyReadsDoNotEndACall() {
+        // Ticks were skipped (a slow probe): two reads 9 s apart both miss the mic, nothing between.
+        var watch = CallWatch()
+        _ = run(&watch, from: 0, for: 2, app: "Google Meet", recording: nil, sure: true, tick: 1)
+        _ = run(&watch, from: 2, for: 300, app: "Google Meet", recording: "m1", sure: true, tick: 1)
+        #expect(watch.update(micApp: nil, recording: "m1", now: t0.addingTimeInterval(302)) == nil)
+        #expect(watch.update(micApp: nil, recording: "m1", now: t0.addingTimeInterval(311)) == nil)
+        #expect(watch.update(micApp: "Google Meet", recording: "m1", now: t0.addingTimeInterval(312), sure: true) == nil)
+        #expect(watch.isInCall)
+    }
+
+    @Test func aSureCallSurvivesADeviceSwitch() {
+        // AirPods connecting: Meet lets go of the mic for a few seconds and takes it back.
+        var watch = CallWatch()
+        _ = run(&watch, from: 0, for: 2, app: "Google Meet", recording: nil, sure: true, tick: 1)
+        _ = run(&watch, from: 2, for: 118, app: "Google Meet", recording: "m1", sure: true, tick: 1)
+        #expect(run(&watch, from: 120, for: 4, app: nil, recording: "m1", tick: 1).isEmpty)
+        #expect(run(&watch, from: 124, for: 60, app: "Google Meet", recording: "m1", sure: true, tick: 1).isEmpty)
+        #expect(watch.isInCall)
+        #expect(run(&watch, from: 184, for: 12, app: nil, recording: "m1", tick: 1) == [.callEnded(session: "m1")])
+    }
+
+    @Test func aCallThatWasNeverSureStillWaitsTwentySeconds() {
+        // Slack or WhatsApp also record voice notes and switch devices: their end waits as before.
+        var watch = CallWatch()
+        _ = run(&watch, from: 0, for: 10, app: "Slack", recording: nil)
+        _ = run(&watch, from: 10, for: 110, app: "Slack", recording: "m1")
+        #expect(run(&watch, from: 120, for: 18, app: nil, recording: "m1").isEmpty)
+        #expect(run(&watch, from: 138, for: 10, app: nil, recording: "m1") == [.callEnded(session: "m1")])
     }
 
     @Test func aRecordingRunningBeforeTheCallIsNeverStoppedForIt() {

@@ -57,10 +57,14 @@ export function followMacCall(capture: Capture, meeting: string, win: Window = w
   const bridge = macBridgeV2(win)
   if (!bridge || capture.onCallEnded || !meeting) return capture
   const listeners = new Set<() => void>()
+  const resumedListeners = new Set<() => void>()
   const onEvent = (event: Event) => {
     const detail = (event as CustomEvent<MacEvent>).detail
-    if (detail?.session === meeting && detail.type === 'call-ended') {
+    if (detail?.session !== meeting) return
+    if (detail.type === 'call-ended') {
       for (const listener of listeners) listener()
+    } else if (detail.type === 'call-resumed') {
+      for (const listener of resumedListeners) listener()
     }
   }
   win.addEventListener(MAC_AUDIO_EVENT, onEvent)
@@ -72,12 +76,17 @@ export function followMacCall(capture: Capture, meeting: string, win: Window = w
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    onCallResumed: (listener) => {
+      resumedListeners.add(listener)
+      return () => resumedListeners.delete(listener)
+    },
     stop: () => {
       capture.stop()
       if (stopped) return
       stopped = true
       win.removeEventListener(MAC_AUDIO_EVENT, onEvent)
       listeners.clear()
+      resumedListeners.clear()
       void bridge.postMessage({ type: 'stop', session: meeting }).catch(() => {})
     },
   }
@@ -89,6 +98,7 @@ type MacEvent =
   | { session: string; type: 'frames'; me?: string; them?: string; micRevision?: number }
   | { session: string; type: 'ended'; track: Track }
   | { session: string; type: 'call-ended' }
+  | { session: string; type: 'call-resumed' }
 
 const FAILURES: CaptureFailure[] = ['denied', 'no-mic', 'unsupported']
 
@@ -132,6 +142,7 @@ export async function captureMac(
   const frameListeners = new Set<(track: Track, pcm: Uint8Array) => void>()
   const endedListeners = new Set<(track: Track) => void>()
   const callEndedListeners = new Set<() => void>()
+  const callResumedListeners = new Set<() => void>()
   let stopped = false
 
   const onEvent = (event: Event) => {
@@ -152,6 +163,8 @@ export async function captureMac(
       for (const listener of endedListeners) listener(detail.track)
     } else if (detail.type === 'call-ended') {
       for (const listener of callEndedListeners) listener()
+    } else if (detail.type === 'call-resumed') {
+      for (const listener of callResumedListeners) listener()
     }
   }
   win.addEventListener(MAC_AUDIO_EVENT, onEvent)
@@ -192,12 +205,17 @@ export async function captureMac(
       callEndedListeners.add(listener)
       return () => callEndedListeners.delete(listener)
     },
+    onCallResumed: (listener) => {
+      callResumedListeners.add(listener)
+      return () => callResumedListeners.delete(listener)
+    },
     stop: () => {
       if (stopped) return
       stopped = true
       win.removeEventListener(MAC_AUDIO_EVENT, onEvent)
       frameListeners.clear()
       callEndedListeners.clear()
+      callResumedListeners.clear()
       void bridge.postMessage({ type: 'stop', session }).catch(() => {})
     },
   }

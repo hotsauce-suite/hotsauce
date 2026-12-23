@@ -107,6 +107,19 @@ describe('captureMac', () => {
     expect(callEnded).toHaveBeenCalledTimes(1)
   })
 
+  it('passes on that the call came back, for this session only', async () => {
+    const capture = await captureMac(fakeBridge())
+    const resumed = vi.fn()
+    capture.onCallResumed?.(resumed)
+    send({ session: 'old', type: 'call-resumed' })
+    expect(resumed).not.toHaveBeenCalled()
+    send({ session: 's1', type: 'call-resumed' })
+    expect(resumed).toHaveBeenCalledTimes(1)
+    capture.stop()
+    send({ session: 's1', type: 'call-resumed' })
+    expect(resumed).toHaveBeenCalledTimes(1)
+  })
+
   it('stop tells the app to stop, once, and ignores later events', async () => {
     const bridge = fakeBridge()
     const capture = await captureMac(bridge)
@@ -293,6 +306,11 @@ describe('a meeting that follows the call (started from the call notice)', () =>
     expect(ended).not.toHaveBeenCalled()
     send({ session: 'm1', type: 'call-ended' })
     expect(ended).toHaveBeenCalledTimes(1)
+    const resumed = vi.fn()
+    followed.onCallResumed?.(resumed)
+    send({ session: 'other', type: 'call-resumed' })
+    send({ session: 'm1', type: 'call-resumed' })
+    expect(resumed).toHaveBeenCalledTimes(1)
 
     followed.stop()
     expect(inner.stop).toHaveBeenCalled()

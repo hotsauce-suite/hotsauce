@@ -378,6 +378,37 @@ describe('LiveMeeting', () => {
     expect(localStorage.getItem(skippedKey(session.id))).toBeNull()
   })
 
+  it('a call that takes the mic back during the countdown keeps recording', async () => {
+    const meeting = await live()
+    const stop = vi.spyOn(meetingsApi, 'stop')
+    let endCall = () => {}
+    let resumeCall = () => {}
+    await meeting.attachCapture({
+      ...fakeCapture(),
+      onCallEnded: (listener) => {
+        endCall = listener
+        return () => {}
+      },
+      onCallResumed: (listener) => {
+        resumeCall = listener
+        return () => {}
+      },
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      endCall()
+      expect(getLive()?.callEndsAt).toBeTypeOf('number')
+      await vi.advanceTimersByTimeAsync(CALL_END_MS / 2)
+      resumeCall()
+      expect(getLive()?.callEndsAt).toBeNull()
+      await vi.advanceTimersByTimeAsync(CALL_END_MS)
+      expect(stop).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      stop.mockRestore()
+    }
+  })
+
   it('beginLive keeps one meeting per page', async () => {
     const first = await live()
     expect(beginLive(first.session)).toBe(first)
