@@ -1,6 +1,6 @@
 # Plan: Ramble files tasks into sections, and a one-tap Ramble button on Tasks
 
-**Status:** building, Dec 23, 2026.
+**Status:** built Dec 23, 2026 (hotsauce #454). Every requirement has a passing test; the Tasks loop video was re-recorded with the one-tap button.
 
 A teammate asked to log tasks by talking into the Tasks page. Ramble already turns a spoken list
 into tasks, but it was hidden inside the Add task form and ignored sections. Morgan approved both

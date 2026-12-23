@@ -529,8 +529,8 @@ export const shots = {
     await wait(500)
     await page.keyboard.press('Escape')
     await wait(800)
-    await click(page.getByTestId('quick-add-open'), { after: 500 })
-    await click(page.getByTestId('ramble-open'), { after: 3600 })
+    // The one-tap mic beside Add task starts Ramble listening.
+    await click(page.getByTestId('ramble-start'), { after: 3600 })
     await click(page.getByTestId('ramble-stop'))
     await page.getByTestId('ramble-review').waitFor({ timeout: 15000 })
     await wait(2200)
