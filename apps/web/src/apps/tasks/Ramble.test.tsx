@@ -174,3 +174,50 @@ describe('Ramble', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('That recording is too long')
   })
 })
+
+describe('Ramble into sections (PLAN-ramble-sections)', () => {
+  it('R4-R6: one tap starts it; a named section of the list is kept, the project is the list’s', async () => {
+    const fake = mockApi().tasks
+    let query: URLSearchParams | null = null
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.includes('/api/tasks/ramble')) query = new URL(request.url).searchParams
+    })
+    renderApp('/tasks/project/team/Launch')
+    await screen.findAllByTestId('task-row')
+    for (const t of fake.tasks.values()) if (t.project === 'Launch') t.section = 'Draft'
+    fake.ramble = {
+      transcript: 'Send the brief under draft. Call Sam in the garden section.',
+      lines: ['Send the brief /draft', 'Call Sam /Garden'],
+    }
+
+    // R6: the one-tap button beside Add task starts listening at once.
+    await userEvent.click(screen.getByTestId('ramble-start'))
+    const stop = await screen.findByTestId('ramble-stop')
+    await waitFor(() => expect(stop).toBeEnabled())
+    await userEvent.click(stop)
+
+    const review = await screen.findByTestId('ramble-review')
+    expect(query?.get('space')).toBe('team')
+    expect(query?.get('project')).toBe('Launch')
+    const inputs = within(review).getAllByTestId('ramble-line-input') as HTMLInputElement[]
+    // R4: the list's spelling of the section; an unknown one is left off.
+    expect(inputs.map((i) => i.value)).toEqual(['Send the brief /Draft', 'Call Sam'])
+    const [first] = within(review).getAllByTestId('ramble-line')
+    expect(
+      within(first as HTMLElement)
+        .getAllByTestId('quick-chip')
+        .map((c) => c.textContent),
+    ).toEqual(['/Draft', '#Launch'])
+
+    await userEvent.click(screen.getByTestId('ramble-add'))
+    await waitFor(() => expect(screen.queryByTestId('ramble')).not.toBeInTheDocument())
+    // Back to the Add task row, not the typing form.
+    expect(screen.getByTestId('quick-add-open')).toBeInTheDocument()
+    const added = [...fake.tasks.values()].filter((t) => t.source?.kind === 'voice')
+    // R5: lines that name no project go to the list's project.
+    expect(added.map((t) => [t.title, t.space, t.project, t.section ?? null])).toEqual([
+      ['Send the brief', 'team', 'Launch', 'Draft'],
+      ['Call Sam', 'team', 'Launch', null],
+    ])
+  })
+})

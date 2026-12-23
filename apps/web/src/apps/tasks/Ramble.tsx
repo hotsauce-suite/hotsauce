@@ -49,6 +49,10 @@ export interface RambleProps {
   people: readonly TaskPerson[]
   spaces: { personal: string | null; team: string | null }
   defaultSpace: SpaceChoice
+  /** The project of the list it opened in, for lines that name none. */
+  defaultProject?: string | undefined
+  /** The list it opened in (Inbox is project ""): a task can be filed under its sections. */
+  list?: { space: string; project: string } | undefined
   onClose: () => void
   onAdded: (task: TaskView) => void
   onError: (message: string) => void
@@ -79,6 +83,8 @@ export function Ramble(props: RambleProps) {
     [],
   )
   const { tz, today } = props
+  // Read once when recording stops; the list can't change while Ramble is open.
+  const list = useRef(props.list)
 
   // Start recording as soon as Ramble opens: the member pressed the mic to talk.
   useEffect(() => {
@@ -104,7 +110,7 @@ export function Ramble(props: RambleProps) {
           if (discard.current || cancelled) return
           const audio = new Blob(chunks, { type: rec.mimeType || mimeType || 'audio/webm' })
           setPhase({ kind: 'thinking' })
-          tasksApi.ramble(audio, tz).then(
+          tasksApi.ramble(audio, tz, list.current).then(
             (result) => {
               if (cancelled) return
               const reparse = (text: string) => parseQuickAdd(text, { today })
@@ -173,7 +179,7 @@ export function Ramble(props: RambleProps) {
     assignsSomeoneElse(parseQuickAdd(text, { today }), props.people, props.me)
   // A line filed under one of the team's projects (and none of yours) belongs with that project.
   const inTeamProject = (text: string) => {
-    const project = parseQuickAdd(text, { today }).project?.toLowerCase()
+    const project = (parseQuickAdd(text, { today }).project ?? props.defaultProject)?.toLowerCase()
     if (!project) return false
     const named = projects.filter((p) => p.name.toLowerCase() === project)
     return (
@@ -200,6 +206,9 @@ export function Ramble(props: RambleProps) {
           source: { kind: 'voice' },
         }
         if (space) body.space = space
+        // Inside a project, a line that names none goes to that project, as typed quick add does.
+        if (props.defaultProject && !parseQuickAdd(line.text, { today }).project)
+          body.project = props.defaultProject
         const task = await tasksApi.quick(body)
         props.onAdded(task)
         setLines((all) => all.filter((l) => l.id !== line.id))
@@ -314,6 +323,7 @@ export function Ramble(props: RambleProps) {
                   key={line.id}
                   line={line}
                   today={today}
+                  defaultProject={props.defaultProject}
                   onChange={(next) =>
                     setLines((all) => all.map((l) => (l.id === line.id ? { ...l, ...next } : l)))
                   }
@@ -357,13 +367,18 @@ export function Ramble(props: RambleProps) {
 function RambleLine({
   line,
   today,
+  defaultProject,
   onChange,
 }: {
   line: Line
   today: string
+  defaultProject?: string | undefined
   onChange: (next: Partial<Line>) => void
 }) {
   const parsed = useParsed(line.text, today)
+  const chips = chipsFor(parsed, today)
+  if (defaultProject && !parsed.project)
+    chips.push({ kind: 'project', label: `#${defaultProject}` })
   return (
     <li
       data-testid="ramble-line"
@@ -384,7 +399,7 @@ function RambleLine({
           label="Proposed task"
           testId="ramble-line-input"
         />
-        <ChipRow chips={chipsFor(parsed, today)} />
+        <ChipRow chips={chips} />
       </div>
     </li>
   )

@@ -479,6 +479,29 @@ describe('ramble', () => {
   })
 })
 
+describe('ramble into sections (PLAN-ramble-sections R3)', () => {
+  it('files into the list’s own sections only, and refuses a space the member can’t see', async () => {
+    await api('POST', '/api/tasks/sections', {
+      json: { space: 'team', project: 'Launch', sections: ['Draft'] },
+    })
+    respond = () => '<tasks>\nSend it /draft\nCall Sam /Nope\n</tasks>'
+    const url = `/api/tasks/ramble?tz=${encodeURIComponent(TZ)}&space=team&project=Launch`
+    const result = await api('POST', url, { body: new Uint8Array(4000), type: 'audio/webm' })
+    expect(
+      result.tasks.map((t: { title: string; section?: string }) => [t.title, t.section]),
+    ).toEqual([
+      ['Send it', 'Draft'],
+      ['Call Sam', undefined],
+    ])
+    await api('POST', '/api/tasks/ramble?space=alice&project=', {
+      as: BOB,
+      body: new Uint8Array(4000),
+      type: 'audio/webm',
+      status: 403,
+    })
+  })
+})
+
 describe('Todoist import', () => {
   it('imports from the API with a token, once', async () => {
     todoist.pages = {

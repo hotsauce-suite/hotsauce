@@ -182,6 +182,8 @@ export interface QuickAddProps {
   defaultProject?: string | undefined
   sectionNames?: string[]
   defaultSection?: string
+  /** The list it opened in (Inbox is project ""), whose sections Ramble can file into. */
+  list?: { space: string; project: string } | undefined
   /** Today's list adds tasks due today unless the line says when. */
   dueTodayByDefault?: boolean
   open: boolean
@@ -215,6 +217,8 @@ export function QuickAdd(props: QuickAddProps) {
   const [choice, setChoice] = useState<SpaceChoice>(props.defaultSpace)
   const [busy, setBusy] = useState(false)
   const [rambling, setRambling] = useState(false)
+  // Ramble started from the one-tap button closes back to the Add task row, not the form.
+  const oneTap = useRef(false)
   const { startRambling, onRambleStarted } = props
   useEffect(() => {
     if (!startRambling) return
@@ -263,17 +267,34 @@ export function QuickAdd(props: QuickAddProps) {
 
   if (!props.open) {
     return (
-      <button
-        type="button"
-        data-testid="quick-add-open"
-        onClick={() => props.onOpenChange(true)}
-        className="group flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[0.95rem] text-ink-soft hover:text-ember-strong"
-      >
-        <span className="flex size-5 items-center justify-center rounded-full text-ember group-hover:bg-ember group-hover:text-paper-raised">
-          <Icon name="plus" className="size-3.5" />
-        </span>
-        Add task
-      </button>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          data-testid="quick-add-open"
+          onClick={() => props.onOpenChange(true)}
+          className="group flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 text-left text-[0.95rem] text-ink-soft hover:text-ember-strong"
+        >
+          <span className="flex size-5 items-center justify-center rounded-full text-ember group-hover:bg-ember group-hover:text-paper-raised">
+            <Icon name="plus" className="size-3.5" />
+          </span>
+          Add task
+        </button>
+        {/* One tap to say tasks out loud: opens quick add straight into Ramble, listening. */}
+        <button
+          type="button"
+          data-testid="ramble-start"
+          title="Say your tasks out loud"
+          onClick={() => {
+            oneTap.current = true
+            setRambling(true)
+            props.onOpenChange(true)
+          }}
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm text-ink-soft hover:bg-paper-sunk hover:text-ink"
+        >
+          <Icon name="mic" className="size-4" />
+          Ramble
+        </button>
+      </div>
     )
   }
 
@@ -286,7 +307,13 @@ export function QuickAdd(props: QuickAddProps) {
         people={props.people}
         spaces={props.spaces}
         defaultSpace={choice}
-        onClose={() => setRambling(false)}
+        defaultProject={props.defaultProject}
+        list={props.list}
+        onClose={() => {
+          setRambling(false)
+          if (oneTap.current) props.onOpenChange(false)
+          oneTap.current = false
+        }}
         onAdded={props.onAdded}
         onError={props.onError}
       />
@@ -345,7 +372,10 @@ export function QuickAdd(props: QuickAddProps) {
         <button
           type="button"
           data-testid="ramble-open"
-          onClick={() => setRambling(true)}
+          onClick={() => {
+            oneTap.current = false
+            setRambling(true)
+          }}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-ash px-2.5 text-sm text-ink-soft hover:border-ember hover:text-ink"
         >
           <Icon name="mic" className="size-3.5" />

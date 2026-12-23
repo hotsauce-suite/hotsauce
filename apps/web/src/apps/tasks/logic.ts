@@ -339,6 +339,7 @@ export function lineFor(task: ParsedTask, reparse: (text: string) => ParsedTask)
   }
   if (task.priority && task.priority < 4) parts.push(`p${task.priority}`)
   if (task.project) parts.push(`#${task.project.replace(/\s+/g, '_')}`)
+  if (task.section) parts.push(`/${task.section.replace(/\s+/g, '_')}`)
   for (const l of task.labels ?? []) parts.push(`@${l}`)
   if (task.assignee) parts.push(`+${task.assignee}`)
   return parts.filter(Boolean).join(' ')

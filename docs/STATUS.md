@@ -39,7 +39,7 @@ Screen and camera recordings with a transcript, trimming, Summarize and Action i
 Needs the speech and AI keys and `ffmpeg` on the server; video lives on the volume or in R2/S3.
 
 ### Tasks
-Inbox and projects have List and Board layouts, sections and manual ordering. Quick add reads /Section. Tasks support one level of subtasks with progress, inline completion, family Undo, inherited project/section, recurrence and reminders. Todoist imports preserve and update families. Ramble turns a voice note into tasks; Todoist import. Tidy (`docs/PLAN-tidy.md`): the member's own open tasks with no date, not repeating, not given to someone else, without subtasks or comments, made 30+ days ago, can go to the trash after a review (line above Inbox at five or more, More → Tidy up… any time; Undo and Recently tidied bring them back).
+Inbox and projects have List and Board layouts, sections and manual ordering. Quick add reads /Section. Tasks support one level of subtasks with progress, inline completion, family Undo, inherited project/section, recurrence and reminders. Todoist imports preserve and update families. Ramble turns a voice note into tasks (one-tap mic beside Add task; files into the list's existing sections and, inside a project, that project: `docs/PLAN-ramble-sections.md`); Todoist import. Tidy (`docs/PLAN-tidy.md`): the member's own open tasks with no date, not repeating, not given to someone else, without subtasks or comments, made 30+ days ago, can go to the trash after a review (line above Inbox at five or more, More → Tidy up… any time; Undo and Recently tidied bring them back).
 Needs nothing extra; Ramble needs the speech and AI keys.
 
 ### Notes
