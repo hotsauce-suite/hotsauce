@@ -16,6 +16,12 @@ public enum ShotRenderer {
         context.scaleBy(x: 1, y: -1)
         context.draw(source, in: document.sourceBounds)
         context.restoreGState()
+        // Spotlights dim the picture once, under every other layer, so arrows and text stay bright.
+        let spots: [CGRect] = document.layers.compactMap { layer in
+            guard !skipping.contains(layer.id), case let .spotlight(r) = layer.shape else { return nil }
+            return r.standardized
+        }
+        drawSpotlights(spots, over: document.sourceBounds, in: context)
         for layer in document.layers where !skipping.contains(layer.id) {
             draw(layer, in: context)
         }
@@ -72,12 +78,83 @@ public enum ShotRenderer {
             CTLineDraw(line, context)
         case let .redact(r):
             drawRedaction(ShotGeometry.integral(r), color: layer.color, in: context)
+        case let .pixelate(r):
+            drawMosaic(ShotGeometry.integral(r), seed: UInt64(max(0, layer.id)), in: context)
+        case .spotlight:
+            break // Drawn for the whole document, before the layers.
         }
     }
 
+    /// How dark a spotlight makes everything outside it.
+    public static let spotlightDim: CGFloat = 0.55
+
+    /// One dim over the picture with every spotlight's box cut out, so overlapping spotlights
+    /// don't dim each other.
+    static func drawSpotlights(_ spots: [CGRect], over bounds: CGRect, in context: CGContext) {
+        guard !spots.isEmpty else { return }
+        context.saveGState()
+        // Only where the picture has pixels: see-through parts of an opened image stay see-through.
+        context.setBlendMode(.sourceAtop)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        context.setFillColor(CGColor(gray: 0, alpha: spotlightDim))
+        context.fill(bounds)
+        context.setBlendMode(.clear)
+        for spot in spots {
+            let radius = min(12, min(spot.width, spot.height) / 4)
+            context.addPath(CGPath(roundedRect: spot, cornerWidth: radius, cornerHeight: radius, transform: nil))
+            context.fillPath()
+        }
+        context.endTransparencyLayer()
+        context.restoreGState()
+    }
+
+    /// The side of a pixelation block for a region: about a fifth of its shorter side, at least 6.
+    public static func mosaicBlock(for rect: CGRect) -> CGFloat {
+        max(6, (min(rect.width, rect.height) / 5).rounded())
+    }
+
+    /// Opaque blocks in made-up greys, like a pixelated picture. Unlike a real pixelation, no
+    /// block's colour comes from the pixels under it (averages of hidden pixels can be matched
+    /// back to text), so this hides as completely as Redact.
+    static func drawMosaic(_ rect: CGRect, seed: UInt64, in context: CGContext) {
+        guard rect.width > 0, rect.height > 0 else { return }
+        context.saveGState()
+        context.setShouldAntialias(false)
+        context.setBlendMode(.copy)
+        context.clip(to: rect)
+        // A solid base first, so hiding never depends on the blocks meeting at a fractional zoom.
+        context.setFillColor(CGColor(srgbRed: 0.6, green: 0.6, blue: 0.63, alpha: 1))
+        context.fill(rect)
+        let block = mosaicBlock(for: rect)
+        let columns = Int((rect.width / block).rounded(.up))
+        let rows = Int((rect.height / block).rounded(.up))
+        for row in 0..<rows {
+            for column in 0..<columns {
+                let shade = mosaicShade(seed: seed, column: column, row: row)
+                context.setFillColor(CGColor(srgbRed: shade, green: shade, blue: shade + 0.03, alpha: 1))
+                context.fill(CGRect(x: rect.minX + CGFloat(column) * block, y: rect.minY + CGFloat(row) * block, width: block, height: block))
+            }
+        }
+        context.restoreGState()
+    }
+
+    /// A grey from 0.45 to 0.85, the same every time for the same block.
+    static func mosaicShade(seed: UInt64, column: Int, row: Int) -> CGFloat {
+        let c = UInt64(truncatingIfNeeded: column)
+        let r = UInt64(truncatingIfNeeded: row)
+        var x: UInt64 = seed &* 0x9E37_79B9_7F4A_7C15
+        x = x &+ (c &* 0xBF58_476D_1CE4_E5B9)
+        x = x &+ (r &* 0x94D0_49BB_1331_11EB)
+        x = (x ^ (x >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        x = (x ^ (x >> 27)) &* 0x94D0_49BB_1331_11EB
+        x ^= x >> 31
+        return 0.45 + CGFloat(x % 1000) / 1000 * 0.4
+    }
+
     /// Opaque, with no antialiasing, over whole pixels: nothing of what was under it survives.
-    /// (A pixelated mode was tried and removed: averages of hidden pixels on a grid aligned to the
-    /// region can be matched against known fonts, so only a solid block is offered.)
+    /// (A pixelated mode built from the hidden pixels was tried and removed: averages of hidden
+    /// pixels on a grid aligned to the region can be matched against known fonts. Pixelate now
+    /// draws made-up blocks instead; see `drawMosaic`.)
     static func drawRedaction(_ rect: CGRect, color: ShotColor, in context: CGContext) {
         context.setShouldAntialias(false)
         context.setBlendMode(.copy)

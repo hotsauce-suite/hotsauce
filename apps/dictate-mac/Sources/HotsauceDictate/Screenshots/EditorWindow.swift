@@ -55,7 +55,7 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
         super.init()
         window.title = shot.fileURL?.deletingPathExtension().lastPathComponent ?? "Screenshot"
         window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 980, height: 480)
+        window.minSize = NSSize(width: Self.minWidth, height: 480)
         window.delegate = self
         window.contentView = makeContent()
         window.center()
@@ -74,12 +74,15 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
         window.makeFirstResponder(canvas)
     }
 
+    /// Room for every tool, colour and button in the toolbar.
+    private static let minWidth: CGFloat = 1050
+
     /// The picture at most 80% of the screen, at no more than actual size.
     private static func initialFrame(for image: CGImage) -> NSRect {
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let scale = NSScreen.main?.backingScaleFactor ?? 2
         let picture = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
-        let width = min(max(screen.width * 0.8, 980), max(1000, picture.width + 48))
+        let width = min(max(screen.width * 0.8, minWidth), max(minWidth, picture.width + 48))
         let height = min(screen.height * 0.8, max(480, picture.height + 48 + EditorToolbar.height))
         return NSRect(x: 0, y: 0, width: width, height: height)
     }
@@ -256,6 +259,8 @@ final class ScreenshotEditor: NSObject, NSWindowDelegate {
         case .highlighter: "highlighter"
         case .step: "1.circle"
         case .redact: "rectangle.inset.filled"
+        case .pixelate: "checkerboard.rectangle"
+        case .spotlight: "flashlight.on.fill"
         case .crop: "crop"
         }
     }

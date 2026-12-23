@@ -54,7 +54,7 @@ public enum ShotPalette {
 
 /// The tools, with the key that picks each.
 public enum ShotTool: String, CaseIterable, Codable, Sendable {
-    case select, arrow, rectangle, ellipse, text, highlighter, step, redact, crop
+    case select, arrow, rectangle, ellipse, text, highlighter, step, redact, pixelate, spotlight, crop
 
     public var key: Character {
         switch self {
@@ -66,6 +66,8 @@ public enum ShotTool: String, CaseIterable, Codable, Sendable {
         case .highlighter: "h"
         case .step: "n"
         case .redact: "x"
+        case .pixelate: "p"
+        case .spotlight: "s"
         case .crop: "c"
         }
     }
@@ -80,6 +82,8 @@ public enum ShotTool: String, CaseIterable, Codable, Sendable {
         case .highlighter: "Highlighter"
         case .step: "Numbered step"
         case .redact: "Redact"
+        case .pixelate: "Pixelate"
+        case .spotlight: "Spotlight"
         case .crop: "Crop"
         }
     }
@@ -102,6 +106,31 @@ public enum ShotShape: Codable, Equatable, Sendable {
     case step(center: CGPoint, radius: CGFloat, number: Int)
     /// An opaque block over whole pixels.
     case redact(CGRect)
+    /// Looks pixelated, but its blocks' colours never come from the pixels under it (R19).
+    case pixelate(CGRect)
+    /// Dims everything outside this box (R19).
+    case spotlight(CGRect)
+
+    /// Whether the picked colour and line width change how it looks.
+    public var usesStyle: Bool {
+        switch self {
+        case .pixelate, .spotlight: false
+        default: true
+        }
+    }
+
+    public var isSpotlight: Bool {
+        if case .spotlight = self { return true }
+        return false
+    }
+
+    /// Hides what is under it for good: kept when Copy Text reads the picture.
+    public var hides: Bool {
+        switch self {
+        case .redact, .pixelate: true
+        default: false
+        }
+    }
 }
 
 public struct ShotLayer: Codable, Equatable, Identifiable, Sendable {
@@ -211,10 +240,7 @@ public struct ShotDocument: Codable, Equatable, Sendable {
     /// untouched capture, so text under a redaction is never read back out.
     public var redactionsOnly: ShotDocument {
         var copy = self
-        copy.layers = layers.compactMap { layer in
-            guard case .redact = layer.shape else { return nil }
-            return layer
-        }
+        copy.layers = layers.filter(\.shape.hides)
         return copy
     }
 
@@ -241,6 +267,8 @@ extension ShotShape {
         case let .highlighter(points): return .highlighter(points: points.map(p))
         case let .step(center, radius, number): return .step(center: p(center), radius: radius, number: number)
         case let .redact(r): return .redact(r.offsetBy(dx: d.dx, dy: d.dy))
+        case let .pixelate(r): return .pixelate(r.offsetBy(dx: d.dx, dy: d.dy))
+        case let .spotlight(r): return .spotlight(r.offsetBy(dx: d.dx, dy: d.dy))
         }
     }
 }
@@ -310,7 +338,7 @@ extension ShotLayer {
     public var bounds: CGRect {
         switch shape {
         case let .arrow(from, to): return ShotGeometry.rect(from, to)
-        case let .rectangle(r), let .ellipse(r), let .redact(r): return r.standardized
+        case let .rectangle(r), let .ellipse(r), let .redact(r), let .pixelate(r), let .spotlight(r): return r.standardized
         case let .text(origin, string, size): return CGRect(origin: origin, size: ShotText.size(string, fontSize: size))
         case let .highlighter(points):
             guard let first = points.first else { return .zero }
@@ -354,7 +382,7 @@ extension ShotLayer {
             let nx = (point.x - box.midX) / (box.width / 2)
             let ny = (point.y - box.midY) / (box.height / 2)
             return nx * nx + ny * ny <= 1
-        case .rectangle, .redact, .text:
+        case .rectangle, .redact, .pixelate, .spotlight, .text:
             return bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
         }
     }
@@ -372,6 +400,10 @@ extension ShotLayer {
             layer.shape = .ellipse(ShotGeometry.resize(bounds, handle, to: point, constraint: shift ? .square : .free, minSize: 4))
         case .redact:
             layer.shape = .redact(ShotGeometry.resize(bounds, handle, to: point, constraint: shift ? .square : .free, minSize: 4))
+        case .pixelate:
+            layer.shape = .pixelate(ShotGeometry.resize(bounds, handle, to: point, constraint: shift ? .square : .free, minSize: 4))
+        case .spotlight:
+            layer.shape = .spotlight(ShotGeometry.resize(bounds, handle, to: point, constraint: shift ? .square : .free, minSize: 8))
         case let .highlighter(points):
             let old = bounds
             let new = ShotGeometry.resize(old, handle, to: point, constraint: shift ? .proportional : .free, minSize: 1)
@@ -497,7 +529,9 @@ public enum ShotGeometry {
 
     /// The topmost layer under a point.
     public static func layer(at point: CGPoint, in document: ShotDocument, tolerance: CGFloat) -> ShotLayer? {
-        document.layers.last { $0.contains(point, tolerance: tolerance) }
+        // A spotlight is drawn under every other layer, so it is picked only when nothing else is there.
+        document.layers.last { !$0.shape.isSpotlight && $0.contains(point, tolerance: tolerance) }
+            ?? document.layers.last { $0.contains(point, tolerance: tolerance) }
     }
 
     /// The handle of a selected layer under a point.
@@ -527,6 +561,9 @@ public enum ShotGeometry {
         case .rectangle: return big ? .rectangle(r) : nil
         case .ellipse: return big ? .ellipse(r) : nil
         case .redact: return big ? .redact(integral(r)) : nil
+        // A sliver would hide nothing, or dim the whole picture with no visible opening.
+        case .pixelate: return r.width >= 4 && r.height >= 4 ? .pixelate(integral(r)) : nil
+        case .spotlight: return r.width >= 8 && r.height >= 8 ? .spotlight(r) : nil
         case .highlighter:
             if shift { return .highlighter(points: [start, end]) }
             let points = path.isEmpty ? [start, end] : path

@@ -26,6 +26,8 @@ enum EditorRender {
         document.add(.step(center: CGPoint(x: 1120, y: 560), radius: 26, number: 0), color: ember, width: 6)
         document.add(.step(center: CGPoint(x: 160, y: 590), radius: 26, number: 0), color: ShotPalette.colors[2].color, width: 6)
         document.add(.redact(CGRect(x: 200, y: 330, width: 420, height: 60)), color: ShotPalette.redactColor, width: 6)
+        document.add(.pixelate(CGRect(x: 200, y: 410, width: 420, height: 60)), color: ember, width: 6)
+        document.add(.spotlight(CGRect(x: 1100, y: 440, width: 600, height: 400)), color: ember, width: 6)
 
         for (name, appearance) in [("screenshot-editor-light", NSAppearance.Name.aqua), ("screenshot-editor-dark", .darkAqua)] {
             let editor = ScreenshotEditor(shot: shot, document: document)
