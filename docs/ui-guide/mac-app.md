@@ -15,7 +15,7 @@ The Mac app puts Hotsauce in its own window and menu bar, dictates into any app,
 ## The menu bar menus
 
 - **Hotsauce**: About, Check for Updates…, Settings… (⌘ ,), Switch Workspace…, Open at Login, Show in Menu Bar, Restart Hotsauce, Services, Hide Hotsauce, Hide Others, Show All, Quit Completely (⌥ ⌘ Q) and Quit Hotsauce (⌘ Q, which keeps it running in the menu bar).
-- **File**: Take Screenshot, Take Screenshot in 3 Seconds, Capture Last Area, Open Image in Editor…, Edit Image from Clipboard, Edit Last Screenshot, Recent Screenshots (No screenshots yet until you take one), Share Screenshot, Export… (⌘ ⇧ E, the open doc as Word or PDF), Move to Folder… (⌘ ⇧ M, files the open meeting note) and Close Window.
+- **File**: Take Screenshot, Take Screenshot in 3 Seconds, Capture Last Area, Capture Scrolling Page, Open Image in Editor…, Edit Image from Clipboard, Edit Last Screenshot, Recent Screenshots (No screenshots yet until you take one), Share Screenshot, Export… (⌘ ⇧ E, the open doc as Word or PDF), Move to Folder… (⌘ ⇧ M, files the open meeting note) and Close Window.
 - **Edit**: Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Delete and Select All.
 - **View**: Reload Page, Actual Size, Zoom In, Zoom Out, Present (⌥ ⌘ P, the open doc as slides) and Enter Full Screen.
 - **Go**: Back, Forward, Home, Year in Review, then every app; ⌘ 1 to ⌘ 9 open the first nine.
@@ -53,6 +53,7 @@ File → Export… saves the open doc or meeting note as Word or PDF. View → P
 
 1. Press ⌥ ⇧ 4 (or File → Take Screenshot). Drag an area, click a window, or click the desktop for the whole screen.
    While the screen is dimmed, R captures the last area you dragged again and T starts a 3-second timer (also File → Capture Last Area and File → Take Screenshot in 3 Seconds, or the menu bar icon → Take screenshot in 3 seconds).
+   For a page longer than the screen, press S while the screen is dimmed (or File → Capture Scrolling Page), then drag over the part that scrolls or click its window. The app scrolls to the end and joins one tall picture. Stop sooner with the shortcut again, or move the pointer off the page and click Done; Esc or Cancel keeps nothing. If the page doesn't scroll by itself, scroll it slowly yourself and click Done. Without Accessibility switched on you always scroll, and only the bar's Done and Cancel work, not the keyboard.
 2. In the preview, Edit marks it up and Share uploads it and copies a link. In the editor, P pixelates an area for good, X covers it with a solid block, and S puts a spotlight on a box by dimming the rest. The Backdrop menu in its toolbar (the framed picture button) puts the shot on a gradient with rounded corners and a shadow; No Backdrop takes it off.
 3. To mark up a picture that isn't a screenshot, use File → Open Image in Editor… or copy it and choose File → Edit Image from Clipboard. Saving makes a new file in the screenshots folder; the original is left alone. A pasted picture goes back on the clipboard with its marks when the editor closes. Photos over about 64 megapixels open scaled down.
 4. File → Edit Last Screenshot and Recent Screenshots reopen recent shots; File → Share Screenshot shares the one being edited.

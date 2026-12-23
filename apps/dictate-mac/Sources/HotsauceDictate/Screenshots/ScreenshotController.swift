@@ -21,6 +21,8 @@ final class ScreenshotController {
     private let countdown = ScreenshotCountdown()
     /// The 3-second timer under way (R17); a new capture or Esc ends it.
     private var timerTask: Task<Void, Never>?
+    /// The page being scrolled and captured (R21); Esc ends it, the shortcut keeps what it has.
+    private var scrolling: ScrollingCapture?
     let preview = ScreenshotPreview()
     private let prompt = ScreenRecordingPrompt()
     private(set) var recent = RecentCaptures<Screenshot>()
@@ -131,7 +133,7 @@ final class ScreenshotController {
             shortcutPressed()
             return true
         case .escape:
-            guard session.isActive || timerTask != nil else { return false }
+            guard session.isActive || timerTask != nil || scrolling != nil else { return false }
             cancel()
             return true
         }
@@ -139,6 +141,10 @@ final class ScreenshotController {
 
     /// The shortcut, or Take Screenshot in a menu: starts a capture, or ends the one on screen.
     func shortcutPressed() {
+        if let scrolling {
+            scrolling.finish()
+            return
+        }
         // The shortcut during the timer takes the shot now.
         stopTimer()
         switch session.shortcutPressed() {
@@ -234,6 +240,7 @@ final class ScreenshotController {
 
     /// File → Capture Last Area: grabs the screen and keeps the last dragged area, with no overlay.
     func captureLastArea() {
+        guard scrolling == nil else { return }
         guard LastCaptureArea.load(defaults) != nil else {
             showMessage("Drag an area once, then this repeats it")
             return
@@ -262,6 +269,7 @@ final class ScreenshotController {
     /// Take Screenshot in 3 Seconds, or T in the overlay: a countdown, then the usual overlay over
     /// whatever is on screen by then (an open menu, a hover).
     func takeScreenshotAfterTimer() {
+        guard scrolling == nil else { return }
         if session.isActive { cancel() }
         stopTimer()
         generation += 1
@@ -296,7 +304,7 @@ final class ScreenshotController {
 
     /// Tries the capture first: macOS's quick check can be stale or wrong, so only a capture that
     /// really fails for permission brings up the explanation.
-    private func start(repeatingLastArea: Bool = false) {
+    private func start(repeatingLastArea: Bool = false, scrolling: Bool = false) {
         generation += 1
         let mine = generation
         Task { @MainActor in
@@ -310,7 +318,7 @@ final class ScreenshotController {
                     repeatLastArea(in: frozen)
                     return
                 }
-                overlay.show(frozen, ownPID: ProcessInfo.processInfo.processIdentifier)
+                overlay.show(frozen, ownPID: ProcessInfo.processInfo.processIdentifier, scrolling: scrolling)
             } catch ScreenCapture.Failure.notAllowed {
                 guard mine == generation else { return }
                 session.end()
@@ -339,22 +347,88 @@ final class ScreenshotController {
         stopTimer()
         session.end()
         overlay.close()
+        if let scrolling {
+            scrolling.cancel()
+            self.scrolling = nil
+            onCapturingChange(false)
+        }
+    }
+
+    // MARK: Scrolling capture (docs/PLAN-screenshots.md R21)
+
+    /// File → Capture Scrolling Page: the overlay, already choosing what to scroll.
+    func captureScrollingPage() {
+        guard scrolling == nil else { return }
+        if session.isActive { cancel() } else { stopTimer() }
+        guard session.shortcutPressed() == .start else { return }
+        start(scrolling: true)
+    }
+
+    private func scroll(_ selection: CaptureSelection, of frozen: FrozenDisplay) {
+        let smallest = ScrollDriver.smallestArea
+        guard selection.rect.width >= smallest.width, selection.rect.height >= smallest.height else {
+            showMessage("Drag a bigger area over the part that scrolls")
+            return
+        }
+        LastCaptureArea.remember(selection, in: defaults)
+        generation += 1
+        let mine = generation
+        let capture = ScrollingCapture(rect: selection.rect, of: frozen) { [weak self] end in
+            guard let self, self.generation == mine else { return }
+            self.scrolling = nil
+            self.onCapturingChange(self.session.isActive)
+            switch end {
+            case .failed: self.showMessage("Couldn’t capture the scrolling page")
+            case let .picture(image, note): self.keepScrolled(image, note: note, on: frozen.screen)
+            }
+        }
+        capture.onCancel = { [weak self] in self?.cancel() }
+        scrolling = capture
+        onCapturingChange(true)
+        capture.start(excluding: preview.windowNumbers)
+    }
+
+    /// A tall picture takes a moment to encode, so that happens off the main thread.
+    private func keepScrolled(_ image: CGImage, note: String?, on screen: NSScreen) {
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let png = ScreenshotImage.png(image)
+            await self?.deliverScrolled(image, png: png, note: note, on: screen)
+        }
+    }
+
+    private func deliverScrolled(_ image: CGImage, png: Data?, note: String?, on screen: NSScreen) {
+        guard let png else {
+            showMessage("Couldn’t capture the scrolling page")
+            return
+        }
+        deliver(image, png: png, on: screen)
+        if let note, !(ScreenshotAfterCapture.load(defaults).preview && preview.showNote(note)) { showMessage(note) }
     }
 
     private func keep(_ selection: CaptureSelection, of frozen: FrozenDisplay) {
+        let scrolls = overlay.isScrolling
         session.end()
         overlay.close()
+        if scrolls {
+            scroll(selection, of: frozen)
+            return
+        }
         guard let image = ScreenshotImage.crop(frozen.image, display: frozen.display, to: selection.rect),
               let png = ScreenshotImage.png(image)
         else { return }
         LastCaptureArea.remember(selection, in: defaults)
+        deliver(image, png: png, on: frozen.screen)
+    }
+
+    /// A finished shot goes where Settings says.
+    private func deliver(_ image: CGImage, png: Data, on screen: NSScreen) {
         let takenAt = Date()
         // Settings → This Mac → Screenshots chooses what happens next (R15).
         let after = ScreenshotAfterCapture.load(defaults)
         let shot = Screenshot(image: image, png: png, fileURL: after.save ? save(png, takenAt: takenAt) : nil, takenAt: takenAt)
         if after.copy { copy(shot) }
         recent.add(shot)
-        if after.preview { preview.show(shot, on: frozen.screen) }
+        if after.preview { preview.show(shot, on: screen) }
     }
 
     // MARK: Share (docs/PLAN-screenshots.md R14)

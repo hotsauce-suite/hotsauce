@@ -51,6 +51,8 @@ final class EditorCanvas: NSView, NSTextViewDelegate {
     private(set) var transform = ShotViewTransform(content: .zero, zoom: 1, origin: .zero)
     /// Until the person zooms or scrolls, a resize refits the picture.
     private var userZoomed = false
+    /// ⌘0 was pressed: a tall picture is shown whole rather than from its top.
+    private var showsWhole = false
     /// The crop being edited while the Crop tool is on, in source pixels.
     private(set) var cropRect: CGRect?
 
@@ -184,13 +186,15 @@ final class EditorCanvas: NSView, NSTextViewDelegate {
             transform = transform.withContent(content)
         } else {
             userZoomed = false
-            transform = .fitted(content: content, in: bounds.size, margin: 24, backingScale: backingScale)
+            transform = showsWhole
+                ? .fitted(content: content, in: bounds.size, margin: 24, backingScale: backingScale)
+                : .opening(content: content, in: bounds.size, margin: 24, backingScale: backingScale)
         }
         positionTextView()
         needsDisplay = true
     }
 
-    func zoomToFit() { userZoomed = false; refit() }
+    func zoomToFit() { userZoomed = false; showsWhole = true; refit() }
 
     func zoomActualSize() {
         userZoomed = true

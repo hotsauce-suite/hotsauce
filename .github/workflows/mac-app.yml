@@ -32,8 +32,7 @@ jobs:
   check:
     if: github.event_name == 'pull_request'
     # An Intel Mac: GitHub's Apple silicon ones (macos-latest) are often all taken, and a job that
-    # gets none in 15 minutes is cancelled. The build makes both halves of the app either way, and
-    # publish runs the same tests on Apple silicon before anything ships.
+    # gets none in 15 minutes is cancelled. The build makes both halves of the app either way.
     runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
@@ -63,8 +62,9 @@ jobs:
       github.repository == 'hotsauce-suite/hotsauce' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))
-    runs-on: macos-latest
-    timeout-minutes: 45
+    # Intel, as for the check above: the same macOS and Xcode, and the app holds both halves.
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     permissions:
       contents: write
       actions: write

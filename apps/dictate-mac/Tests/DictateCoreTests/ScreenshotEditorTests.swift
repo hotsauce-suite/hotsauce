@@ -360,6 +360,17 @@ struct SeededGenerator: RandomNumberGenerator {
 }
 
 @Suite struct ShotViewTransformTests {
+    @Test func aVeryTallPictureOpensFromItsTopAtAReadableWidth() {
+        let tall = CGRect(x: 0, y: 0, width: 2000, height: 20_000)
+        let view = CGSize(width: 1048, height: 800)
+        let opening = ShotViewTransform.opening(content: tall, in: view, margin: 24, backingScale: 2)
+        #expect(opening.zoom == 0.5)
+        #expect(opening.origin == CGPoint(x: 24, y: 24))
+        // An ordinary shot opens whole, as before.
+        let shot = CGRect(x: 0, y: 0, width: 2000, height: 1600)
+        #expect(ShotViewTransform.opening(content: shot, in: view, margin: 24, backingScale: 2) == .fitted(content: shot, in: view, margin: 24, backingScale: 2))
+    }
+
     let content = CGRect(x: 0, y: 0, width: 2000, height: 1000)
 
     @Test func roundTripsAtAnyZoom() {

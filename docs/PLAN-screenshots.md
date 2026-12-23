@@ -15,8 +15,9 @@
   `site/public/help/screenshots.html`.
 - 2026-12-21: round 2 settled with the owner (below, "Round 2"). Slice 5 (R16, R17) merged as #439. Slice 6 (R18) merged as #440. Slice 7
   (R19) merged as #449; tests in `ScreenshotEditorTests.swift`: `pixelateLooksTheSameWhateverIsUnderIt`,
-  `aSpotlightDimsOnlyWhatIsOutsideIt`. Slice 8 (R20) follows; tests in
-  `ScreenshotBackdropTests.swift`.
+  `aSpotlightDimsOnlyWhatIsOutsideIt`. Slice 8 (R20) merged as #450; tests in
+  `ScreenshotBackdropTests.swift`. Slice 9 (R21) follows; tests in
+  `ScreenshotScrollMatchTests.swift` and `ScreenshotScrollStitcherTests.swift`.
 - Not yet checked on a real screen by a person: live capture, the editor's mouse and keys, Share.
 
 ## What it is
@@ -117,7 +118,8 @@ Colour picker, ruler and QR reading are left out: the owner doesn't use them.
 - R20 (slice 8) Backdrops: a gradient background, padding, rounded corners and a shadow, a few
   presets, off by default; the export includes it.
 - R21 (slice 9) Scrolling capture: pick an area, the app scrolls (or you scroll) and stitches one
-  tall picture; the frame matching is pure and tested on synthetic frames.
+  tall picture; the frame matching is pure and tested on synthetic frames. S in the overlay or
+  File → Capture Scrolling Page. A frame that doesn't line up is never joined.
 
 ## Slices
 

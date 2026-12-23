@@ -20,17 +20,20 @@ extension AppDelegate {
         return true
     }
 
-    /// Take Screenshot in 3 Seconds and Capture Last Area (docs/PLAN-screenshots.md R16, R17).
+    /// Take Screenshot in 3 Seconds, Capture Last Area and Capture Scrolling Page
+    /// (docs/PLAN-screenshots.md R16, R17, R21).
     func screenshotMoreItems() -> [NSMenuItem] {
         let timer = NSMenuItem(title: "Take Screenshot in 3 Seconds", action: #selector(takeScreenshotAfterTimer), keyEquivalent: "")
         timer.target = self
+        let scrolling = NSMenuItem(title: "Capture Scrolling Page", action: #selector(captureScrollingPage), keyEquivalent: "")
+        scrolling.target = self
         let last = NSMenuItem(title: "Capture Last Area", action: #selector(captureLastArea), keyEquivalent: "")
         last.target = self
         let open = NSMenuItem(title: "Open Image in Editor…", action: #selector(openImageInEditor), keyEquivalent: "")
         open.target = self
         let paste = NSMenuItem(title: "Edit Image from Clipboard", action: #selector(editClipboardImage), keyEquivalent: "")
         paste.target = self
-        return [timer, last, open, paste]
+        return [timer, last, scrolling, open, paste]
     }
 
     @objc func openImageInEditor() {
@@ -51,6 +54,12 @@ extension AppDelegate {
     @objc func captureLastArea() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             self?.screenshots.captureLastArea()
+        }
+    }
+
+    @objc func captureScrollingPage() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            self?.screenshots.captureScrollingPage()
         }
     }
 
