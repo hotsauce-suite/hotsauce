@@ -25,9 +25,15 @@ describe('Index files by id', () => {
       'team',
       Array.from({ length: 50 }, (_, i) => doc(`docs/d${i}.md`, `id${i}`)),
     )
-    const plan = index.queryPlan('fileById', 'team', 'id7')
-    expect(plan.join('\n')).toContain('USING INDEX files_space_id (space=? AND id=?)')
-    expect(plan.join('\n')).not.toContain('sqlite_autoindex_files_1')
+    // Names the index, not SQLite's wording, which changes between versions.
+    const plan = index.queryPlan('fileById', 'team', 'id7').join('\n')
+    expect(plan).toMatch(/\bfiles_space_id\b/)
+    expect(plan).not.toMatch(/\bsqlite_autoindex_files_1\b/)
+  })
+
+  it('plans only its own named statements', () => {
+    expect(() => index.queryPlan('constructor')).toThrow('No index statement named constructor')
+    expect(() => index.queryPlan('DROP TABLE files')).toThrow('No index statement named')
   })
 
   it('keeps every file sharing an id in path order (binary), comments and other spaces aside', () => {
