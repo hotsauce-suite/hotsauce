@@ -26,7 +26,7 @@
     "@signpdf/placeholder-pdf-lib": "3.3.0",
     "@signpdf/utils": "3.3.0",
     "harfbuzzjs": "1.6.4",
-    "node-forge": "1.4.4",
+    "node-forge": "1.4.5",
     "pdf-lib": "1.17.1",
     "zod": "^4.6.7"
   },
