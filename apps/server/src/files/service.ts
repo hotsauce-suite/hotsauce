@@ -6,7 +6,6 @@ import { finished } from 'node:stream/promises'
 import {
   cleanFileName,
   cleanFolder,
-  FILES_FOLDER,
   FILES_FOLDERS_PATH,
   FileFrontmatter,
   FrontmatterError,
@@ -966,6 +965,8 @@ export class Files {
     const changes: Change[] = []
     const inside = this.#records(space).filter((f) => isInFolder(f.folder, a))
     for (const { view: f, content } of await this.#readAll(space, inside)) {
+      // Moved out of the folder in Git since the index last looked: leave it be.
+      if (!isInFolder(f.folder, a)) continue
       changes.push({
         path: f.path,
         content: patchFrontmatter(content, { folder: moved(f.folder) }),
@@ -992,6 +993,7 @@ export class Files {
     const changes: Change[] = []
     const inside = this.#records(space).filter((f) => isInFolder(f.folder, clean))
     for (const { view: f, content } of await this.#readAll(space, inside)) {
+      if (!isInFolder(f.folder, clean)) continue
       changes.push(...trashChanges(f.path, content, this.#now()))
     }
     const saved = await this.#savedFolders(space)
@@ -1046,21 +1048,30 @@ export class Files {
   }
 
   /**
-   * The pointer text of each of `files`, in order, as `#read` gives it, read from Git at HEAD in a
-   * fixed number of git processes rather than two per file. Which files are listed still comes
-   * from the index; their content never does, since the index can lag Git and a commit writes
-   * these contents over whatever is there.
+   * The pointer text of each of `files`, in order, as `#read` gives it: read from Git at the local
+   * HEAD (the commit `#read` reads), one `ls-tree` per 200 pointers and one `cat-file --batch`
+   * rather than two git processes per file, and only these files' pointers. Which files are
+   * listed still comes from the index; their content never does, since the index can lag Git and
+   * a commit writes these contents over whatever is there. A pointer not found this way is read
+   * with `#read`, so it fails the same way. Each `view` is the pointer as Git has it, so callers
+   * see its folder at HEAD rather than the index's.
    */
   async #readAll(space: string, files: FileView[]) {
     const out: Array<{ view: FileView; content: string }> = []
     if (files.length === 0) return out
-    const snapshot = await this.#deps.git.readDirectorySnapshot(space, FILES_FOLDER)
-    const byPath = new Map(snapshot.files.map((f) => [f.path, f]))
+    const paths = files.flatMap((f) => (FILE_ID.test(f.id) ? [filePointerPath(f.id)] : []))
+    const head = await this.#deps.git.headOid(space)
+    const oids = await this.#deps.git.blobOids(space, head, paths)
+    const blobs = await this.#deps.git.readBlobsBatch(space, [...oids.values()])
     for (const f of files) {
       const p = filePointerPath(f.id)
-      const hit = FILE_ID.test(f.id) ? byPath.get(p) : undefined
-      const cur = hit ? this.#pointer(space, p, hit) : await this.#read(space, f.id)
-      out.push({ view: f, content: cur.content })
+      const blobOid = FILE_ID.test(f.id) ? oids.get(p) : undefined
+      const content = blobOid ? blobs.get(blobOid) : undefined
+      const cur =
+        blobOid && content !== undefined
+          ? this.#pointer(space, p, { content, blobOid })
+          : await this.#read(space, f.id)
+      out.push({ view: cur.view, content: cur.content })
     }
     return out
   }

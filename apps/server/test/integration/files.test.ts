@@ -403,7 +403,7 @@ describe('renaming and deleting a folder (one read for every pointer)', () => {
     expect(await head()).toBe(before)
   })
 
-  it('reads a pointer the snapshot doesn’t have the old way (gone from Git: not found)', async () => {
+  it('reads a pointer Git at HEAD doesn’t list the old way (gone from Git: not found)', async () => {
     const kept = await upload('kept.txt', strToU8('k'), { folder: 'Gone' })
     const gone = await upload('gone.txt', strToU8('g'), { folder: 'Gone' })
     await services.git.commit('team', {
@@ -420,6 +420,71 @@ describe('renaming and deleting a folder (one read for every pointer)', () => {
     expect(spy.mock.calls.map(([, p]) => p)).toContain(`files/${gone.id}.md`)
     spy.mockRestore()
     expect(await catFile(bare('team'), 'main', `files/${kept.id}.md`)).toContain('folder: Gone\n')
+  })
+
+  it('reads only the folder’s own pointers, never one outside it', async () => {
+    const inside = [
+      await upload('in1.txt', strToU8('1'), { folder: 'Mine' }),
+      await upload('in2.txt', strToU8('2'), { folder: 'Mine/Sub' }),
+    ]
+    const outside = await upload('out.txt', strToU8('o'), { folder: 'Other' })
+    const outsideOid = (await services.git.readFile('team', `files/${outside.id}.md`)).blobOid
+    const head = (await runGit(bare('team'), ['rev-parse', 'main'])).trim()
+    const oids = vi.spyOn(services.git, 'blobOids')
+    const blobs = vi.spyOn(services.git, 'readBlobsBatch')
+    const commit = vi.spyOn(services.git, 'commit')
+    await api('PATCH', '/api/files/folders', { json: { space: 'team', from: 'Mine', to: 'Ours' } })
+    const committedAt = commit.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY
+    const before = <T extends { mock: { calls: unknown[][]; invocationCallOrder: number[] } }>(
+      spy: T,
+    ) => spy.mock.calls.filter((_, i) => (spy.mock.invocationCallOrder[i] ?? 0) < committedAt)
+    const oidCalls = before(oids)
+    expect(oidCalls).toHaveLength(1)
+    // Pinned to the HEAD the old one-by-one reads used: the local clone's, before the commit.
+    expect(oidCalls[0]?.[1]).toBe(head)
+    expect([...((oidCalls[0]?.[2] ?? []) as string[])].sort()).toEqual(
+      inside.map((f) => `files/${f.id}.md`).sort(),
+    )
+    const blobCalls = before(blobs)
+    expect(blobCalls).toHaveLength(1)
+    expect(blobCalls[0]?.[1] as string[]).toHaveLength(2)
+    expect(blobCalls[0]?.[1] as string[]).not.toContain(outsideOid)
+    oids.mockRestore()
+    blobs.mockRestore()
+    commit.mockRestore()
+    expect(await catFile(bare('team'), 'main', `files/${outside.id}.md`)).toContain(
+      'folder: Other\n',
+    )
+  })
+
+  it('leaves alone a file moved out of the folder in Git that the index hasn’t seen', async () => {
+    const stays = await upload('stays.txt', strToU8('s'), { folder: 'Box' })
+    const left = await upload('left.txt', strToU8('l'), { folder: 'Box' })
+    const p = `files/${left.id}.md`
+    const { content } = await services.git.readFile('team', p)
+    await services.git.commit('team', {
+      changes: [{ path: p, content: patchFrontmatter(content, { folder: 'Elsewhere' }) }],
+      author: { name: 'Bob', email: BOB },
+      message: 'files: move "left.txt"',
+      trusted: true,
+    })
+    // The index still has it in Box.
+    const row = services.index.listFiles({ space: 'team', kind: 'file' }).find((r) => r.path === p)
+    expect(row?.frontmatter?.folder).toBe('Box')
+    const moved = (await services.git.readFile('team', p)).content
+
+    await api('PATCH', '/api/files/folders', { json: { space: 'team', from: 'Box', to: 'Crate' } })
+    expect(await catFile(bare('team'), 'main', p)).toBe(moved)
+    expect(await catFile(bare('team'), 'main', `files/${stays.id}.md`)).toContain('folder: Crate\n')
+
+    await api('DELETE', '/api/files/folders', {
+      json: { space: 'team', folder: 'Crate' },
+      status: 204,
+    })
+    expect(await catFile(bare('team'), 'main', p)).toBe(moved)
+    const tree = await runGit(bare('team'), ['ls-tree', '-r', '--name-only', 'main'])
+    expect(tree).toMatch(new RegExp(`^\\.trash/.+/files/${stays.id}\\.md$`, 'm'))
+    expect(tree).not.toMatch(new RegExp(`^\\.trash/.+/files/${left.id}\\.md$`, 'm'))
   })
 })
 
