@@ -12,6 +12,8 @@ import {
 import type { PeopleDeps, PersonSummary } from './service.js'
 
 const path = '.hearth/people-enrichment.json'
+/** Parsed settings kept, one per personal space, beside the head cache's text. */
+const MAX_PARSED = 500
 const fact = z.object({
   value: z.string().min(1).max(120),
   url: z.string().url().startsWith('https://'),
@@ -49,15 +51,22 @@ export function identity(p: PersonSummary) {
 
 export class Enrichment {
   private active = new Set<string>()
+  /** The last text read for each space and what it parsed to, so a list parses it once. */
+  private parsed = new Map<string, { content: string; data: State }>()
   constructor(
-    private deps: Pick<PeopleDeps, 'git' | 'spaces' | 'syncer'>,
+    private deps: Pick<PeopleDeps, 'git' | 'spaces' | 'syncer' | 'cache'>,
     private provider: () => Pick<MeetingResearch, 'hasBudget' | 'profile'> | null,
   ) {}
-  private async read(member: Principal) {
+  private async space(member: Principal) {
     const space = (await this.deps.spaces.visibleSpaces(member)).find(
       (s) => s.kind === 'personal',
     )?.name
     if (!space || member.via) throw new HotsauceError('forbidden', 'Requires a personal space')
+    return space
+  }
+  /** From git, with the blob id a save writes against. */
+  private async read(member: Principal) {
+    const space = await this.space(member)
     try {
       const file = await this.deps.git.readFile(space, path)
       return { space, blobOid: file.blobOid, data: state.parse(JSON.parse(file.content)) }
@@ -68,13 +77,35 @@ export class Enrichment {
     }
   }
 
+  /**
+   * What the list and pages show from: through the head cache when there is one (no git while
+   * nothing changed), parsed once per text. Saves never start from this; they read git.
+   */
+  private async settings(member: Principal): Promise<State | null> {
+    const { cache, git } = this.deps
+    if (!cache) return (await this.read(member)).data
+    const space = await this.space(member)
+    const content = await cache.readFile(git, space, path)
+    if (content === null) return null
+    const hit = this.parsed.get(space)
+    if (hit?.content === content) return hit.data
+    const data = state.parse(JSON.parse(content))
+    this.parsed.delete(space)
+    this.parsed.set(space, { content, data })
+    if (this.parsed.size > MAX_PARSED) {
+      const oldest = this.parsed.keys().next().value
+      if (oldest !== undefined) this.parsed.delete(oldest)
+    }
+    return data
+  }
+
   async attach(member: Principal, people: PersonSummary[]) {
     if (member.via || !this.provider()) return
-    const current = await this.read(member).catch(() => null)
-    if (!current?.data.enabled) return
+    const current = await this.settings(member).catch(() => null)
+    if (!current?.enabled) return
     for (const p of people) {
       const id = identity(p)
-      const item = id && current.data.entries[id.key]
+      const item = id && current.entries[id.key]
       if (!item || !fresh(item, Date.now())) continue
       const facts = { ...item.facts }
       for (const k of ['role', 'organization', 'location'] as const)
@@ -110,6 +141,7 @@ export class Enrichment {
       })
       if (result.status === 'conflict')
         throw new HotsauceError('conflict', 'Research settings changed. Reload to retry.')
+      this.deps.cache?.clear(space, path)
       await this.deps.syncer.afterHeadChanged(space)
     }
     if (action === 'disable' || action === 'enable') {
