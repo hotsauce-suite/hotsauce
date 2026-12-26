@@ -31,6 +31,18 @@ pnpm build && pnpm test:e2e
 
 Add or update tests with every behavior change. Specs drive the real built app; prefer that over mocks for user-facing flows.
 
+### How CI splits the tests
+
+CI runs unit tests on 3 runners, integration tests on 5 and browser specs on 8. Vitest's shards are balanced by each file's last measured time in `scripts/vitest/test-durations.json` (`scripts/vitest/shard.ts`), so a new test file needs no change: it runs, counted at the median time, until the times are refreshed. Integration times are best taken from a CI log, where the Forgejo tests run too. When one shard grows clearly slower than the others, refresh the times from a JSON report:
+
+```sh
+pnpm test:unit --reporter=json --outputFile=/tmp/unit.json
+pnpm exec vitest run --project server-integration --reporter=json --outputFile=/tmp/int.json
+node scripts/vitest/update-durations.mjs /tmp/unit.json /tmp/int.json
+```
+
+Coverage runs on pushes to `main` only; pull requests skip it to keep the jsdom tests clear of their 5 s limit.
+
 ### The UI guide
 
 `docs/ui-guide/` says, app by app, where things are and which button, menu or key does them. Ask and connected AI tools answer "how do I…?" from it (the `how_to` tool), and each workspace gets a copy at `docs/hotsauce-ui-guide.md` in its team space. When you add, rename or remove a button, menu item, keyboard shortcut, screen or app, change the guide in the same pull request, then refresh the server's copy:

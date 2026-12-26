@@ -1,6 +1,10 @@
 import type { Page, Route } from '@playwright/test'
 import { expect, newForm, replaceLine, signIn, test, uid } from './fixtures'
 
+// Every test here signs in its own member and only reads pages, so the file's 120-odd tests may be
+// split across CI shards and workers instead of running as one block on one shard.
+test.describe.configure({ mode: 'parallel' })
+
 // docs/PLAN-consistency.md, requirements 1–5: every app's list says the same thing when it
 // can't load ("Couldn't load … Try again", which loads it without reloading the page) and shows
 // the same kind of empty screen, never the empty one while the list has in fact failed.

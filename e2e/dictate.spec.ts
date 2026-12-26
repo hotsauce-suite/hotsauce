@@ -168,6 +168,9 @@ test('the Mac app: with a build, Today offers it until closed', async ({ page, u
 test('Dictate: a word keeps its “also heard as” spellings', async ({ page }) => {
   await page.goto('/dictate')
   const mine = page.getByTestId('dictate-words-mine')
+  // Enter does nothing until the list has loaded (the Add button is disabled), and the box is
+  // already typeable, so a slow load used to swallow the word.
+  await expect(mine.getByRole('list').first()).toBeVisible()
   await mine.getByRole('textbox').fill('Rajiv')
   await mine.getByRole('textbox').press('Enter')
   await mine.getByRole('button', { name: 'Rajiv: also heard as' }).click()
