@@ -47,7 +47,10 @@ export function openActionItems(content: string): ActionItem[] {
 /**
  * `GET /api/meetings/action-items`: open checklist items from the member's meetings, newest
  * meeting first. "Their" meetings are the notes in their personal space and team notes that list
- * them as an attendee. Reads the newest ACTION_ITEM_MEETINGS notes from Git.
+ * them as an attendee. Reads the newest ACTION_ITEM_MEETINGS notes through `git.readFile`; the
+ * API passes the search index's copy of each body (`indexReader`), so listing spawns no Git.
+ * Ticking (completeActionItem) still reads Git and checks the line, so a stale index can only
+ * cause a "changed, reload" conflict, never a wrong tick.
  */
 export async function listActionItems(
   deps: { index: Pick<Index, 'listFiles'>; git: Pick<GitStore, 'readFile'> },
