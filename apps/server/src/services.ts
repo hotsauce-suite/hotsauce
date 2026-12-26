@@ -757,6 +757,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       networkAI:
         overrides.llm || config.LLM_PROVIDER !== 'none' ? { llm, model: config.TASKS_MODEL } : null,
       git,
+      cache: fileCache,
       index,
       spaces,
       syncer,

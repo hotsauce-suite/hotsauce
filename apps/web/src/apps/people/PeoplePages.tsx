@@ -13,7 +13,7 @@ import {
   peopleApi,
   personUrl,
 } from '../../api/people'
-import { hotsauceSocket } from '../../api/ws'
+import { type ChangedEvent, hotsauceSocket } from '../../api/ws'
 import { product } from '../../brand/product'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon, type IconName } from '../../components/Icon'
@@ -37,8 +37,17 @@ const REFRESH_DEBOUNCE_MS = 500
 const SEARCH_DEBOUNCE_MS = 150
 
 /**
- * Loads `fetcher`, again when `key` changes and after changes elsewhere; only the newest answer
- * is shown, so a slow older one never replaces a newer one.
+ * What People is built from (the server's `#gather`): meeting notes, People files, tasks and the
+ * reader's own research file. A change anywhere else leaves every People page as it was.
+ */
+const PEOPLE_FOLDERS = ['meetings/', 'people/', 'tasks/', '.hearth/tasks/']
+const ENRICHMENT_PATH = '.hearth/people-enrichment.json'
+const touchesPeople = (event: ChangedEvent) =>
+  event.paths.some((p) => p === ENRICHMENT_PATH || PEOPLE_FOLDERS.some((f) => p.startsWith(f)))
+
+/**
+ * Loads `fetcher`, again when `key` changes, after a change People is built from and on reconnect;
+ * only the newest answer is shown, so a slow older one never replaces a newer one.
  */
 function useLive<T>(
   fetcher: () => Promise<T>,
@@ -76,7 +85,9 @@ function useLive<T>(
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => void load(), REFRESH_DEBOUNCE_MS)
     }
-    const offChanged = hotsauceSocket.onChanged(soon)
+    const offChanged = hotsauceSocket.onChanged((event) => {
+      if (touchesPeople(event)) soon()
+    })
     const offReconnect = hotsauceSocket.onReconnect(soon)
     return () => {
       latest.current++
