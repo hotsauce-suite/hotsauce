@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.19",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Morning audio briefs are built with far less background work on the server."
+        }
+      ]
+    },
+    {
       "version": "0.142.18",
       "date": "2026-12-26",
       "notes": [
