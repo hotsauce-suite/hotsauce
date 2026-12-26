@@ -34,8 +34,11 @@ export interface ActivityCommit {
   date: string
   /** The message's first line. */
   subject: string
-  /** `added` for a new file, `changed` for an edit or a rename (the new path); deletions left out. */
-  files: Array<{ path: string; change: 'added' | 'changed' }>
+  /**
+   * `added` for a new file, `changed` for an edit or a rename (the new path, with the old one in
+   * `from`); deletions left out.
+   */
+  files: Array<{ path: string; change: 'added' | 'changed'; from?: string | undefined }>
 }
 
 export type CommitResult =

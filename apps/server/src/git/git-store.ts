@@ -198,6 +198,33 @@ export class GitStore {
     return out
   }
 
+  /**
+   * The blob oid of each of `paths` that is a regular file at `ref`, from one `ls-tree` (per 200
+   * paths). A path that isn't a file there is left out, as `readFile` would answer not_found.
+   */
+  async blobOids(
+    space: string,
+    ref: string,
+    rawPaths: readonly string[],
+  ): Promise<Map<string, string>> {
+    assertRev(ref)
+    const paths = [...new Set(rawPaths.map((p) => normalizeRepoPath(p)))]
+    const out = new Map<string, string>()
+    if (paths.length === 0) return out
+    const dir = this.requireClone(space)
+    const wanted = new Set(paths)
+    for (let i = 0; i < paths.length; i += 200) {
+      const chunk = paths.slice(i, i + 200)
+      const ls = await this.git(dir, ['ls-tree', '-z', '--long', ref, '--', ...chunk], {
+        GIT_LITERAL_PATHSPECS: '1',
+      })
+      for (const e of parseLsTree(ls)) {
+        if (wanted.has(e.path) && isRegularFile(e)) out.set(e.path, e.oid)
+      }
+    }
+    return out
+  }
+
   /** `readFile` for binary files: the blob's bytes, undecoded. */
   async readBlob(
     space: string,
@@ -348,8 +375,10 @@ export class GitStore {
           continue
         }
         if (status.startsWith('R') || status.startsWith('C')) {
+          const from = tokens[i + 1]
           const to = tokens[i + 2]
-          if (to) files.push({ path: to, change: status.startsWith('R') ? 'changed' : 'added' })
+          if (to && status.startsWith('R')) files.push({ path: to, change: 'changed', from })
+          else if (to) files.push({ path: to, change: 'added' })
           i += 3
           continue
         }
