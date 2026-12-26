@@ -86,6 +86,9 @@ export {
  * per file in Git, listed from the index. Every write is a commit authored by the member, but
  * for a file deleting itself (§18.6): that one is "Hotsauce" with the uploader's address.
  */
+/** Pointers per `cat-file --batch` read: 100 × 200k characters stays far below git's output cap. */
+const READ_BATCH = 100
+
 export class Files {
   readonly #deps: FilesDeps
   readonly #now: () => Date
@@ -1062,7 +1065,17 @@ export class Files {
     const paths = files.flatMap((f) => (FILE_ID.test(f.id) ? [filePointerPath(f.id)] : []))
     const head = await this.#deps.git.headOid(space)
     const oids = await this.#deps.git.blobOids(space, head, paths)
-    const blobs = await this.#deps.git.readBlobsBatch(space, [...oids.values()])
+    // In bounded batches: a pointer holds up to MAX_FILE_TEXT_CHARS of text, and one `cat-file`
+    // answer past git's output cap would fail the whole rename or delete.
+    const blobs = new Map<string, string>()
+    const all = [...oids.values()]
+    for (let i = 0; i < all.length; i += READ_BATCH) {
+      for (const [oid, text] of await this.#deps.git.readBlobsBatch(
+        space,
+        all.slice(i, i + READ_BATCH),
+      ))
+        blobs.set(oid, text)
+    }
     for (const f of files) {
       const p = filePointerPath(f.id)
       const blobOid = FILE_ID.test(f.id) ? oids.get(p) : undefined
