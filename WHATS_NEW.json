@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.11",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Starting a meeting, uploading a recording or attaching one to a meeting gets a little quicker when your team has custom meeting templates."
+        }
+      ]
+    },
+    {
       "version": "0.142.10",
       "date": "2026-12-26",
       "notes": [
