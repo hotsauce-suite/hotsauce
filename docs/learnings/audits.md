@@ -84,6 +84,8 @@ Learnings from the December review's leftovers (`docs/PLAN-security-leftovers.md
   last forwarded entry). `getConnInfo` from `@hono/node-server/conninfo` gives the socket address.
 - **A Mac fix that defers an action needs a matching "now do it" hook.** Skipping a workspace switch
   during a recording stopped the cut-off, but nothing applied the switch afterwards. Check "when
-  does the deferred thing happen?" for every guard you add.
+  does the deferred thing happen?" for every guard you add. And "the recording stopped" is not
+  "the meeting is saved": the web page releases the mic before it saves, so switching the page then
+  could cut off the save. The Mac app now opens the new workspace the next time the window is shown.
 - **The full `pnpm test` doesn't fit a 10-minute container run.** Run the affected files locally and
   let CI run the whole suite.

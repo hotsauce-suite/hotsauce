@@ -121,11 +121,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         suite.signInWithBrowser = { [weak self] in self?.startBrowserSignIn() }
         suite.serverMoved = { [weak self] old, new in self?.serverMoved(from: old, to: new) }
         suite.changeWorkspace = { [weak self] in self?.onboarding.showWorkspace() }
-        // A workspace picked mid-recording waited for the recording to end (saveWorkspace).
-        suite.onRecordingEnded = { [weak self] in
-            guard let self, let server = self.suiteServer else { return }
-            self.suite.setServer(server)
-        }
         suite.signedIn = { [weak self] in
             self?.settings.appSignedIn = true
             self?.onboarding.model.refresh()
@@ -1393,7 +1388,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             signInSheet.cancel()
         }
         settings.suiteServer = server
-        if suite.recordingMeetingSession == nil { suite.setServer(server) }
+        if suite.recordingMeetingSession == nil {
+            suite.pendingServer = nil
+            suite.setServer(server)
+        } else {
+            // Opened once the recording is over and the window is shown again (SuiteWindow).
+            suite.pendingServer = server
+        }
         // A different workspace may offer a different Mac app (M7).
         updater.offer(nil, server: nil)
         checkForUpdate()

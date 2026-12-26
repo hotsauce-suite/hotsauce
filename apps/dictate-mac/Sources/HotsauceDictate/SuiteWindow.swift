@@ -242,6 +242,7 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     }
 
     func show() {
+        applyPendingServer()
         loadIfNeeded()
         retryNow()
         NSApp.activate(ignoringOtherApps: true)
@@ -624,16 +625,23 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
         didSet { if followedCallSession == nil { recordingMayHaveEnded() } }
     }
 
-    /// Called once no meeting is being recorded here any more, so a workspace change saved during
-    /// the recording can be applied now (AppDelegate).
-    var onRecordingEnded: (() -> Void)?
+    /// A workspace picked while a meeting was being recorded (AppDelegate.saveWorkspace). It isn't
+    /// opened when the recording stops, since the page is still saving the meeting then; it opens
+    /// the next time the window is shown with nothing recording.
+    var pendingServer: URL?
 
     /// Checked on the next turn, so a recording that a new start replaces doesn't count as ended.
     private func recordingMayHaveEnded() {
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.recordingMeetingSession == nil else { return }
-            self.onRecordingEnded?()
+            guard let self, self.recordingMeetingSession == nil, self.pendingServer != nil else { return }
+            self.showMessage("\(Brand.name) opens the new workspace the next time you open this window.")
         }
+    }
+
+    private func applyPendingServer() {
+        guard let server = pendingServer, recordingMeetingSession == nil else { return }
+        pendingServer = nil
+        setServer(server)
     }
 
     /// The meeting recording in this window (paused counts), by its session: the "Any app on this
