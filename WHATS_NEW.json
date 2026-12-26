@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.10",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Opening a doc is a little quicker."
+        }
+      ]
+    },
+    {
       "version": "0.142.9",
       "date": "2026-12-26",
       "notes": [
