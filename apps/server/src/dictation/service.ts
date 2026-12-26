@@ -845,17 +845,24 @@ export class Dictation {
     }
     const choice = context.cleanup ?? this.store.cleanupChoice(principal.userId)
     const model = choice === 'careful' ? this.#carefulModel : this.#model
-    const cleaned = await cleanTranscript(this.#llm, model, {
-      transcript: raw,
-      style,
-      appName: context.appName,
-      dictionary: [
-        ...withHeardAs(dictionary, this.fixes(principal.userId)),
-        ...this.snippets(principal.userId).map((s) => s.trigger),
-      ],
-      selectedText: selected,
-      customInstructions: context.customInstructions,
-    })
+    const cleaned = await cleanTranscript(
+      this.#llm,
+      model,
+      {
+        transcript: raw,
+        style,
+        appName: context.appName,
+        dictionary: [
+          ...withHeardAs(dictionary, this.fixes(principal.userId)),
+          ...this.snippets(principal.userId).map((s) => s.trigger),
+        ],
+        selectedText: selected,
+        customInstructions: context.customInstructions,
+      },
+      undefined,
+      undefined,
+      choice === 'careful' ? 'medium' : 'low',
+    )
     return { ...cleaned, skipped: false }
   }
 }

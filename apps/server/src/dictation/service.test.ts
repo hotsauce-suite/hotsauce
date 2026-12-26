@@ -524,11 +524,13 @@ describe('Try again overrides (docs/PLAN-dictate-try-again.md)', () => {
     const store = new DictationStore(':memory:')
     store.setCleanupChoice(MEMBER.userId, 'off')
     const models: string[] = []
+    const efforts: (string | undefined)[] = []
     const service = new Dictation({
       store,
       transcriber: { transcribe: async () => ({ text: '', durationMs: 0 }) },
       llm: new FakeLLM((req) => {
         models.push(req.model)
+        efforts.push(req.effort)
         return '<cleaned>Cleaned carefully.</cleaned>'
       }),
       model: 'fast-model',
@@ -546,6 +548,8 @@ describe('Try again overrides (docs/PLAN-dictate-try-again.md)', () => {
     expect(careful.cleaned).toBe(true)
     expect(careful.text).toBe('Cleaned carefully.')
     expect(models).toEqual(['careful-model'])
+    // Careful thinks more than Fast (docs/PLAN-speed-cost-hunt.md requirement 3).
+    expect(efforts).toEqual(['medium'])
 
     const voice = await service.cleanText(MEMBER, {
       text: 'tell alex we ship tomorrow',
