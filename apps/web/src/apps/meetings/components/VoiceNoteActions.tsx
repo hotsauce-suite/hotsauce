@@ -64,7 +64,11 @@ export function VoiceNoteActions({
     try {
       // What's on screen first: the to-dos are read from the note as saved. Only to-dos no task
       // came from yet, so sending twice adds nothing twice.
-      await doc.commit()
+      const saved = await doc.commit()
+      if (saved === 'conflict' || saved === 'error' || saved === 'taken') {
+        notify('Couldn’t save your latest changes, so nothing was sent. Try again.')
+        return
+      }
       const mine = (await tasksApi.fromMeetings({ space, path })).find(
         (m) => m.space === space && m.path === path,
       )
