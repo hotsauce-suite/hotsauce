@@ -221,7 +221,7 @@ export class Tidy {
         space: l.space,
         id: l.id,
         title: l.title || l.url,
-        detail: `${l.site ? `${l.site} · ` : ''}saved ${shortDate(l.saved)}`,
+        detail: `${l.site ? `${l.site} · ` : ''}saved ${shortDate(l.saved, now)}`,
       }))
     }
     if (app === 'tasks') {
@@ -238,7 +238,7 @@ export class Tidy {
           space: t.space,
           id: t.id,
           title: t.title || 'Untitled task',
-          detail: `${t.project ? `${t.project} · ` : ''}added ${shortDate(t.created)}`,
+          detail: `${t.project ? `${t.project} · ` : ''}added ${shortDate(t.created, now)}`,
         }))
     }
     const files = this.#d.files
@@ -248,7 +248,7 @@ export class Tidy {
       space: f.space,
       id: f.id,
       title: f.name,
-      detail: `${f.folder ? `${f.folder} · ` : ''}copy uploaded ${shortDate(f.createdAt)}`,
+      detail: `${f.folder ? `${f.folder} · ` : ''}copy uploaded ${shortDate(f.createdAt, now)}`,
     }))
   }
 
@@ -386,8 +386,9 @@ export function runLabel(app: TidyApp, count: number): string {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** "Oct 2", or "Oct 2, 2025" outside this year's dates (UTC is close enough for a hint). */
-function shortDate(iso: string): string {
+export function shortDate(iso: string, now: Date): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return 'a while ago'
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`
+  const day = `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`
+  return d.getUTCFullYear() === now.getUTCFullYear() ? day : `${day}, ${d.getUTCFullYear()}`
 }

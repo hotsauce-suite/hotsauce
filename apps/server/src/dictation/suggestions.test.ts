@@ -1,3 +1,4 @@
+import { HotsauceError } from '../errors.js'
 import { describe, expect, it } from 'vitest'
 import {
   DISMISSED_SUGGESTIONS_PATH,
@@ -46,7 +47,7 @@ describe('extractWordSuggestions', () => {
       git: {
         readFile: async (_space: string, path: string) => {
           const content = files.get(path)
-          if (content === undefined) throw new Error('ENOENT')
+          if (content === undefined) throw new HotsauceError('not_found', 'missing')
           return { content, blobOid: 'b', headOid: 'h' }
         },
         commit: async (
@@ -78,5 +79,36 @@ describe('extractWordSuggestions', () => {
     await dismissWordSuggestion(deps, principal, author, 'AcmeCorp')
     expect(files.has(DISMISSED_SUGGESTIONS_PATH)).toBe(true)
     expect(await readDismissedSuggestions(deps, principal)).toEqual(['AcmeCorp'])
+  })
+
+  it('never wipes the dismissed list when reading it fails during a dismiss', async () => {
+    let content = '["Acme"]\n'
+    let failRead = false
+    const deps = {
+      git: {
+        readFile: async () => {
+          if (failRead) throw new Error('git is busy')
+          return { content, blobOid: 'b', headOid: 'h' }
+        },
+        commit: async (
+          _space: string,
+          req: { changes: Array<{ path: string; content: string | Uint8Array | null }> },
+        ) => {
+          const next = req.changes[0]?.content
+          if (typeof next === 'string') content = next
+          return { status: 'committed' as const, oid: 'c1', blobOid: 'b1' }
+        },
+      },
+      spaces: {
+        visibleSpaces: async () => [{ name: 'p', kind: 'personal' as const, label: 'Personal' }],
+      },
+    }
+    const principal = { userId: 'u1', email: 'a@x.test', name: 'A', handle: 'a', isAdmin: false }
+    failRead = true
+    await expect(
+      dismissWordSuggestion(deps, principal, { name: 'A', email: 'a@x.test' }, 'Globex'),
+    ).rejects.toThrow('git is busy')
+    failRead = false
+    expect(await readDismissedSuggestions(deps, principal)).toEqual(['Acme'])
   })
 })
