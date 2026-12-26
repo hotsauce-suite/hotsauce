@@ -13,6 +13,12 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
   Tidy's file) go through `HeadFileCache` (apps/server/src/git/head-file-cache.ts): keyed by the
   space's indexed HEAD, cleared by the owning service right after its commit. Keep only text in
   it: anything whose blob id is a write's revision (the tasks sections file, Tidy's write) reads git.
+- **Parsed index rows go stale only when the index says so.** Tasks' records and the meeting rows
+  (`meetingRows`, apps/server/src/meetings/rows.ts) are kept per space and keyed on
+  `index.changeCount(space)`, read before the rows. Keep them deep-frozen and keep only what the
+  index holds: anything that follows the sign-in record (`homeEmail`) or the clock is worked out by
+  the caller on every call. Today read every meeting row twice per load; now it reads none when
+  nothing changed (2,000 meetings: Today 24 → 14 ms, the Meetings list 12 → 4 ms).
 - **Index blob ids can lag git.** For anything that must match a git diff or skip deleted files,
   resolve blob ids from git at the same head (`ls-tree <head> -- paths`), then batch-read them.
   Keep a per-file fallback when the batch misses or throws.

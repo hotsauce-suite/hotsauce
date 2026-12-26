@@ -162,7 +162,10 @@ describe('listActionItems', () => {
 
   it('skips a note the index lists but has no body for, as it skips a missing Git file', async () => {
     const { index } = fixture()
-    const listed = { listFiles: index.listFiles.bind(index) }
+    const listed = {
+      listFiles: index.listFiles.bind(index),
+      changeCount: index.changeCount.bind(index),
+    }
     const reader = indexReader({ bodyAt: () => null })
     expect(await listActionItems({ index: listed, git: reader }, alice, spaces)).toEqual([])
     index.close()

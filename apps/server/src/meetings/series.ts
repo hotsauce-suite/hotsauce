@@ -3,6 +3,7 @@ import type { Principal } from '../auth/index.js'
 import type { GitStore } from '../git/index.js'
 import type { Index } from '../index/index.js'
 import type { SpaceService } from '../spaces/index.js'
+import { meetingRows } from './rows.js'
 
 /** How many earlier notes of a series Enhance sees, and how much of each. */
 export const SERIES_CONTEXT_NOTES = 3
@@ -26,7 +27,7 @@ const MIN_GAP_MS = 60 * 60_000
  */
 export async function previousInSeries(
   deps: {
-    index: Pick<Index, 'listFiles'>
+    index: Pick<Index, 'listFiles' | 'changeCount'>
     git: Pick<GitStore, 'readFile'>
     spaces: Pick<SpaceService, 'visibleSpaces'>
   },
@@ -41,7 +42,7 @@ export async function previousInSeries(
   const sources =
     target?.kind === 'personal' ? visible : visible.filter((s) => s.name === note.space)
   for (const space of sources) {
-    for (const file of deps.index.listFiles({ space: space.name, kind: 'meeting' })) {
+    for (const file of meetingRows(deps.index, space.name).meetings) {
       const fm = file.frontmatter
       if (fm?.type !== 'meeting' || fm.calendar_series_id !== note.seriesId) continue
       if (space.name === note.space && file.path === note.path) continue
