@@ -296,6 +296,8 @@ describe('sending and signing from a link (R11–R16)', () => {
       json: { blobOid: env.blobOid },
     })
     const token = tokenOf(sent.links[0].url)
+    // Too much to send says so with "too large", not "bad request".
+    await publicApi('POST', `/api/sign-link/${token}/decline`, { reason: 'x'.repeat(20_000) }, 413)
     const out = await publicApi('POST', `/api/sign-link/${token}/decline`, {
       reason: '  Wrong   start date ',
     })
