@@ -239,6 +239,59 @@ describe('Indexer', () => {
     expect(index.getFile('team', 'assets/x.png')).toBeNull()
   })
 
+  it('incremental() reads many paths in bounded batches, and on its own any a batch misses', async () => {
+    const batches: number[] = []
+    const singles: string[] = []
+    let skip = ''
+    class BatchGit extends MemoryGit {
+      async readBlobsBatch(space: string, oids: readonly string[]) {
+        batches.push(oids.length)
+        const wanted = new Set(oids)
+        const out = new Map<string, string>()
+        for (const e of await this.listAll(space)) {
+          if (e.oid && wanted.has(e.oid) && e.oid !== skip) {
+            out.set(e.oid, (await super.readFile(space, e.path)).content)
+          }
+        }
+        return out
+      }
+      override async readFile(space: string, path: string) {
+        singles.push(path)
+        return super.readFile(space, path)
+      }
+    }
+    const batched = new BatchGit()
+    batched.seed('team', teamCorpus)
+    const many = new Indexer(batched, index)
+    await many.full('team')
+    batches.length = 0
+    singles.length = 0
+
+    const changed = ['docs/hiring/plan.md', '.trash/x.md', 'docs/roadmap.md']
+    batched.write('team', 'docs/hiring/plan.md', null)
+    for (let i = 0; i < 1200; i++) {
+      batched.write('team', `docs/bulk/${i}.md`, `# Bulk ${i}\n`)
+      changed.push(`docs/bulk/${i}.md`, `docs/bulk/${i}.md`)
+    }
+    skip = blobOid('# Bulk 7\n')
+    await many.incremental('team', changed)
+
+    expect(batches).toEqual([500, 500, 201])
+    expect(singles).toEqual(['docs/bulk/7.md'])
+    expect(index.getFile('team', 'docs/bulk/7.md')?.title).toBe('Bulk 7')
+    expect(index.getFile('team', 'docs/bulk/1199.md')?.title).toBe('Bulk 1199')
+    expect(index.getFile('team', 'docs/roadmap.md')?.title).toBe('Roadmap')
+    expect(index.getFile('team', 'docs/hiring/plan.md')).toBeNull()
+    expect(index.getSyncState('team')?.headOid).toBe(await batched.headOid('team'))
+
+    // One or two paths still read on their own: a full listing would cost more.
+    batches.length = 0
+    batched.write('team', 'docs/roadmap.md', '# Roadmap 2\n')
+    await many.incremental('team', ['docs/roadmap.md', 'docs/bulk/1.md'])
+    expect(batches).toEqual([])
+    expect(index.getFile('team', 'docs/roadmap.md')?.title).toBe('Roadmap 2')
+  })
+
   it('full() indexes a repo with no commits as empty and records no sync point', async () => {
     class EmptyGit extends MemoryGit {
       override async headOid(space: string): Promise<string> {

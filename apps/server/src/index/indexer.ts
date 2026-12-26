@@ -20,6 +20,10 @@ export interface GitReader {
 
 // Bounds concurrent `git` processes during a full walk.
 const READ_CONCURRENCY = 8
+// From this many changed paths, one `ls-tree` plus batched reads beat two `git` processes a path.
+const BATCH_FROM = 3
+// Files per `git cat-file --batch`, so a big change never holds every blob in memory at once.
+const BATCH_READ_SIZE = 500
 
 export class Indexer {
   readonly #git: GitReader
@@ -75,10 +79,46 @@ export class Indexer {
   async incremental(space: string, paths: string[]): Promise<void> {
     const head = await this.#git.headOid(space)
     const wanted = [...new Set(paths)].filter(isIndexable)
-    const { found, missing } = await this.#readMany(space, wanted)
+    const { found, missing } =
+      wanted.length >= BATCH_FROM && this.#git.readBlobsBatch
+        ? await this.#readBatched(space, wanted, this.#git.readBlobsBatch.bind(this.#git))
+        : await this.#readMany(space, wanted)
     this.#index.upsertFiles(space, found)
     this.#index.removeFiles(space, missing)
     this.#index.setSyncState(space, head)
+  }
+
+  /** `#readMany` for many paths: their oids from one listing, their text in a few batched reads. */
+  async #readBatched(
+    space: string,
+    paths: string[],
+    readBlobsBatch: NonNullable<GitReader['readBlobsBatch']>,
+  ): Promise<{ found: IndexFile[]; missing: string[] }> {
+    const wanted = new Set(paths)
+    const listed = new Map<string, string | undefined>()
+    for (const e of await this.#git.listAll(space)) {
+      if (e.type === 'file' && wanted.has(e.path)) listed.set(e.path, e.oid)
+    }
+    const found: IndexFile[] = []
+    // Not listed at HEAD (deleted, or a symlink): what `readFile` calls not_found.
+    const missing = paths.filter((path) => !listed.has(path))
+    const fallback: string[] = []
+    const present = [...listed]
+    for (let i = 0; i < present.length; i += BATCH_READ_SIZE) {
+      const chunk = present.slice(i, i + BATCH_READ_SIZE)
+      const blobs = await readBlobsBatch(
+        space,
+        chunk.flatMap(([, oid]) => (oid ? [oid] : [])),
+      )
+      for (const [path, oid] of chunk) {
+        const content = oid ? blobs.get(oid) : undefined
+        if (oid && content !== undefined) found.push({ path, content, blobOid: oid })
+        else fallback.push(path)
+      }
+    }
+    // Anything the batch missed is read on its own, as before.
+    const rest = await this.#readMany(space, fallback)
+    return { found: [...found, ...rest.found], missing: [...missing, ...rest.missing] }
   }
 
   async #readMany(
