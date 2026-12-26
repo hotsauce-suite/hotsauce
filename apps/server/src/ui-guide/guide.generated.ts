@@ -264,7 +264,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Upload an audio or video recording',
-        body: '1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.\n2. Drop in or choose an MP3, M4A, WAV, OGG, WebM, FLAC, AAC, MP4 or MOV file (up to 200 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**. If the note saves but the audio fails, keep the original file. Press **Retry keeping audio** within two hours to add playback without creating a duplicate note.',
+        body: "1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.\n2. Drop in or choose an MP3, M4A, WAV, OGG, WebM, FLAC, AAC, MP4 or MOV file (up to 500 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**. When your workspace can keep audio, tick or untick **Keep audio on the meeting note** (it starts at the workspace's default). If the note saves but the audio fails, keep the original file. Press **Retry keeping audio** within two hours to add playback without creating a duplicate note.",
       },
       {
         heading: 'Name speakers in a transcript',

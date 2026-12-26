@@ -1,11 +1,12 @@
-import { isIP } from 'node:net'
+import { BlockList, isIP } from 'node:net'
+import { getConnInfo } from '@hono/node-server/conninfo'
 import {
   MAX_DECLINE_REASON,
   MAX_DRAWN_SIGNATURE_CHARS,
   MAX_FIELDS,
   MAX_SIGNERS,
 } from '@hotsauce/format'
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import { HotsauceError } from '../errors.js'
@@ -259,21 +260,63 @@ export function signLinkRoutes(deps: Pick<AppDeps, 'sign'>) {
 }
 
 /** Where a request came from, for the audit trail. */
-function metaOf(c: { req: { header: (name: string) => string | undefined } }) {
+function metaOf(c: Context) {
+  let peer: string | undefined
+  try {
+    peer = getConnInfo(c).remote.address
+  } catch {
+    // Not served by Node (tests call the app directly): no socket to ask.
+  }
   return {
-    ip: signerIp((n) => c.req.header(n)),
+    ip: signerIp((n) => c.req.header(n), process.env, peer),
     agent: c.req.header('user-agent')?.slice(0, 500) ?? null,
   }
 }
 
+/** Addresses a proxy on the same machine or private network connects from. */
+const PRIVATE = new BlockList()
+for (const [net, bits] of [
+  ['10.0.0.0', 8],
+  ['172.16.0.0', 12],
+  ['192.168.0.0', 16],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['100.64.0.0', 10],
+] as const)
+  PRIVATE.addSubnet(net, bits, 'ipv4')
+for (const [net, bits] of [
+  ['::1', 128],
+  ['fc00::', 7],
+  ['fe80::', 10],
+] as const)
+  PRIVATE.addSubnet(net, bits, 'ipv6')
+
+function isPrivate(ip: string): boolean {
+  const v = isIP(ip)
+  return v === 4 ? PRIVATE.check(ip, 'ipv4') : v === 6 ? PRIVATE.check(ip, 'ipv6') : false
+}
+
 /**
- * The address a signing came from, for the audit trail: Fly's client header, else the first
- * forwarded address, kept only when it is a real IP address (anything else is left out).
+ * The address a signing came from, for the audit trail, kept in full and only when it is a real IP
+ * address. Only what the platform's own proxy sets is trusted, since a signer can send any header:
+ * Cloudflare's edge sets cf-connecting-ip and Fly's proxy sets fly-client-ip. On a self-hosted
+ * install, a request that reaches the server straight from the internet (no proxy, or one that's
+ * bypassed) is recorded by the connection's own address; one from a proxy on a private address is
+ * recorded by the last x-forwarded-for entry, the one that proxy added (earlier entries come from
+ * the signer's request).
  */
-export function signerIp(header: (name: string) => string | undefined): string | null {
-  for (const raw of [header('fly-client-ip'), header('x-forwarded-for')?.split(',')[0]]) {
-    const ip = raw?.trim() ?? ''
-    if (ip && isIP(ip)) return ip
+export function signerIp(
+  header: (name: string) => string | undefined,
+  env: Record<string, string | undefined> = process.env,
+  peer?: string,
+): string | null {
+  let raw: string | undefined
+  if (env.HOTSAUCE_PLATFORM === 'cloudflare') raw = header('cf-connecting-ip')
+  else if (env.FLY_APP_NAME) raw = header('fly-client-ip')
+  else {
+    const from = peer?.replace(/^::ffff:(?=\d+\.)/i, '')
+    raw = from && !isPrivate(from) ? from : (header('x-forwarded-for')?.split(',').at(-1) ?? from)
   }
-  return null
+  const ip = raw?.trim() ?? ''
+  return ip && isIP(ip) ? ip : null
 }
