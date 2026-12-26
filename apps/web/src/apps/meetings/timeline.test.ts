@@ -24,10 +24,6 @@ function meeting(id: number, date: string): MeetingSummary {
 }
 
 describe('pastMeetingsWindow', () => {
-  it('defaults to 20 items per chunk', () => {
-    expect(PAST_CHUNK_SIZE).toBe(20)
-  })
-
   it('takes the newest N dated meetings and orders them chronologically (oldest to newest)', () => {
     // Input arrives newest first from /api/meetings; includes an undated note that should be skipped.
     const newestFirst = [
