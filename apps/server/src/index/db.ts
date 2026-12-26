@@ -125,6 +125,11 @@ export class Index {
   #pruneNeeded = true
   /** The current model's vectors in memory, loaded at the first search by meaning. */
   #vectors: { model: string; store: VectorStore } | null = null
+  /** Per space, moved by every write to its files (see changeCount). */
+  readonly #changes = new Map<string, number>()
+  /** Moves when another connection (the reindex command) has committed to the index file. */
+  #outsideWrites = 0
+  #dataVersion: number | null = null
 
   /** `file` is a path, or ':memory:'. */
   constructor(file: string, opts: IndexOptions = {}) {
@@ -174,6 +179,7 @@ export class Index {
       for (const { path } of had) if (!keep.has(path)) this.#deleteFile(space, path)
       for (const file of files) this.#writeFile(space, file, mtime)
     })()
+    this.#bump(space)
     this.#changed()
   }
 
@@ -182,6 +188,7 @@ export class Index {
     this.#db.transaction(() => {
       for (const file of files) this.#writeFile(space, file, mtime)
     })()
+    this.#bump(space)
     this.#changed()
   }
 
@@ -192,7 +199,25 @@ export class Index {
         if (this.#deleteFile(space, p)) deleted = true
       }
     })()
+    this.#bump(space)
     if (deleted) this.#changed()
+  }
+
+  /**
+   * A number that moves whenever `space`'s indexed files may have changed (an upsert, a removal
+   * or a reindex), so a reader can keep what it built from them until it does. A commit by
+   * another connection to the same file (the `reindex` command run while the server is up)
+   * moves every space's count, seen through SQLite's `data_version`.
+   */
+  changeCount(space: string): number {
+    const version = this.#db.pragma('data_version', { simple: true }) as number
+    if (this.#dataVersion !== null && version !== this.#dataVersion) this.#outsideWrites++
+    this.#dataVersion = version
+    return (this.#changes.get(space) ?? 0) + this.#outsideWrites
+  }
+
+  #bump(space: string): void {
+    this.#changes.set(space, (this.#changes.get(space) ?? 0) + 1)
   }
 
   /** Called after files change, so search by meaning can embed what's new. Returns an unsubscribe. */

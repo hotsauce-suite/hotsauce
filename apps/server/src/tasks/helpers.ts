@@ -129,7 +129,14 @@ export type TasksGit = Pick<
 >
 export type TasksIndex = Pick<
   Index,
-  'listFiles' | 'search' | 'listSpaces' | 'bodies' | 'bodyAt' | 'getFile' | 'filesById'
+  | 'listFiles'
+  | 'search'
+  | 'listSpaces'
+  | 'bodies'
+  | 'bodyAt'
+  | 'getFile'
+  | 'filesById'
+  | 'changeCount'
 >
 
 export interface TasksDeps {
@@ -254,7 +261,8 @@ export function toView(
     section: fm.section ?? null,
     parent: fm.parent ?? null,
     completionId: typeof fm.completion_id === 'string' ? fm.completion_id : null,
-    labels: fm.labels ?? [],
+    // A copy: the record's labels are shared with every list until the task changes.
+    labels: [...(fm.labels ?? [])],
     assignee: fm.assignee?.toLowerCase() ?? null,
     createdBy: fm.created_by.toLowerCase(),
     created: fm.created,
