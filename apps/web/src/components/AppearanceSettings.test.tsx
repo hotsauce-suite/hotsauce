@@ -133,7 +133,7 @@ describe('Appearance: themes of your own', () => {
     await user.type(await screen.findByTestId('theme-prompt'), 'midnight')
     await user.click(screen.getByTestId('theme-make'))
     await router.navigate('/tasks')
-    await screen.findByTestId('tasks-app', {}, { timeout: 3000 }).catch(() => undefined)
+    await screen.findByTestId('tasks-page')
     answer?.()
     await new Promise((r) => setTimeout(r, 50))
     expect(root.hasAttribute('data-theme')).toBe(false)

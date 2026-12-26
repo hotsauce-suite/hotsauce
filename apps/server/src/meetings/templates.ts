@@ -107,12 +107,12 @@ export function loadBuiltinTemplates(dir = BUILTIN_DIR): TemplateDoc[] {
  */
 export class MeetingTemplates {
   readonly #builtins: TemplateDoc[]
-  readonly #git: Pick<GitStore, 'listTree' | 'readFile'>
+  readonly #git: Pick<GitStore, 'listTree' | 'readFile' | 'readBlobsBatch'>
   readonly #spaces: Pick<SpaceService, 'visibleSpaces'>
   readonly #log: (message: string) => void
 
   constructor(opts: {
-    git: Pick<GitStore, 'listTree' | 'readFile'>
+    git: Pick<GitStore, 'listTree' | 'readFile' | 'readBlobsBatch'>
     spaces: Pick<SpaceService, 'visibleSpaces'>
     builtins?: TemplateDoc[]
     log?: (message: string) => void
@@ -147,10 +147,18 @@ export class MeetingTemplates {
     const files = (await this.#git.listTree(space, TEMPLATES_DIR)).filter(
       (e) => e.type === 'file' && e.path.toLowerCase().endsWith('.md'),
     )
+    // One `cat-file --batch` for every file; if it fails (output too big), each is read alone.
+    const blobs = await this.#git
+      .readBlobsBatch(
+        space,
+        files.flatMap((f) => (f.oid ? [f.oid] : [])),
+      )
+      .catch(() => new Map<string, string>())
     const templates: TemplateDoc[] = []
     for (const file of files) {
       try {
-        const { content } = await this.#git.readFile(space, file.path)
+        const batched = file.oid ? blobs.get(file.oid) : undefined
+        const content = batched ?? (await this.#git.readFile(space, file.path)).content
         const stem = file.path.slice(file.path.lastIndexOf('/') + 1, -'.md'.length)
         templates.push(parseTemplate(content, stem, source))
       } catch (err) {

@@ -1,6 +1,51 @@
 {
   "releases": [
     {
+      "version": "0.142.13",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Hotsauce asks your chat server for thread replies far less often. Replies to older chat messages can take up to an hour (or six hours, after a day) to show up in search and Ask."
+        }
+      ]
+    },
+    {
+      "version": "0.142.12",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "A Meetings tab left open in the background no longer keeps re-reading the calendar; it catches up as soon as you look at it."
+        }
+      ]
+    },
+    {
+      "version": "0.142.11",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Starting a meeting, uploading a recording or attaching one to a meeting gets a little quicker when your team has custom meeting templates."
+        }
+      ]
+    },
+    {
+      "version": "0.142.10",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Opening a doc is a little quicker."
+        }
+      ]
+    },
+    {
+      "version": "0.142.9",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Hotsauce left open in a background tab, or the Mac app's hidden window, no longer keeps refreshing Today and the offline copy; it catches up as soon as you look at it."
+        }
+      ]
+    },
+    {
       "version": "0.142.8",
       "date": "2026-12-26",
       "notes": [

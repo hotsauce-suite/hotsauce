@@ -18,7 +18,10 @@ export interface ChatReaderOptions {
   resolve?: (host: string) => Promise<string[]>
   /** How often a pass runs; 0 never starts a timer (tests call `pass()`). */
   intervalMs: number
-  /** How many days back threads are re-read (hourly; the last day's on every pass). */
+  /**
+   * How many days back threads are re-read: every 6 hours. The last day's are re-read hourly,
+   * the last 2 hours' on every pass.
+   */
   threadDays: number
   /** Most pages one room reads in a pass. */
   maxPages?: number
@@ -33,7 +36,13 @@ export const MAX_THREADS_PER_PASS = 2000
 const TIMEOUT_MS = 15_000
 const FIRST_PASS_DELAY_MS = 5_000
 const DAY_MS = 86_400_000
-const WIDE_THREADS_EVERY_MS = 3_600_000
+const HOUR_MS = 3_600_000
+/** Threads of messages under this age are re-read on every pass. */
+const FRESH_THREADS_MS = 2 * HOUR_MS
+/** Threads of messages under a day old are re-read this often. */
+const DAY_THREADS_EVERY_MS = HOUR_MS
+/** Threads up to `threadDays` old are re-read this often. */
+const WIDE_THREADS_EVERY_MS = 6 * HOUR_MS
 
 class ReadError extends Error {}
 
@@ -59,6 +68,8 @@ export class ChatReader {
   readonly #log: (m: string) => void
   /** When each room last re-read its older threads (in memory: a restart just reads them again). */
   readonly #wideThreadsAt = new Map<string, number>()
+  /** When each room last re-read the last day's threads (in memory, like `#wideThreadsAt`). */
+  readonly #dayThreadsAt = new Map<string, number>()
   #timer: NodeJS.Timeout | null = null
   #first: NodeJS.Timeout | null = null
   #running: Promise<void> | null = null
@@ -233,13 +244,20 @@ export class ChatReader {
     if (wholeHistory) {
       await this.#threads(target, this.#store.timeline(target.id))
       this.#wideThreadsAt.set(target.id, this.#now().getTime())
+      this.#dayThreadsAt.set(target.id, this.#now().getTime())
     } else if (backfilled) {
+      // Tiered by the message's age: under 2 hours every pass, under a day hourly, up to
+      // `threadDays` every 6 hours. Replies and edits are seen only when a thread is re-read.
       const now = this.#now().getTime()
       const wide = now - (this.#wideThreadsAt.get(target.id) ?? 0) >= WIDE_THREADS_EVERY_MS
-      const days = wide ? this.#threadDays : 1
-      const since = new Date(now - days * DAY_MS).toISOString()
+      const day = now - (this.#dayThreadsAt.get(target.id) ?? 0) >= DAY_THREADS_EVERY_MS
+      let windowMs = FRESH_THREADS_MS
+      if (day) windowMs = Math.max(windowMs, DAY_MS)
+      if (wide) windowMs = Math.max(windowMs, this.#threadDays * DAY_MS)
+      const since = new Date(now - windowMs).toISOString()
       await this.#threads(target, this.#store.recentTimeline(target.id, since))
       if (wide) this.#wideThreadsAt.set(target.id, now)
+      if (day) this.#dayThreadsAt.set(target.id, now)
     }
   }
 
