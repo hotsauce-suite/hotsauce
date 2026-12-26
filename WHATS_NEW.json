@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.142.27",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Links: the server does less work while you read."
+        },
+        {
+          "text": "Dictate: text appears a little sooner after you let go of the key."
+        }
+      ]
+    },
+    {
       "version": "0.142.26",
       "date": "2026-12-26",
       "notes": [
