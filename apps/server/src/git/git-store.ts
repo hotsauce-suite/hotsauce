@@ -64,6 +64,16 @@ const SYMLINK_MODE = '120000'
 
 type TreeEntry = { mode: string; type: string; oid: string; size: number | null; path: string }
 
+/** One commit attempt's reads at HEAD, each made once (`GitStore.headReads`). */
+interface HeadReads {
+  /** `treeEntry` at HEAD. */
+  entry(path: string): Promise<TreeEntry | null>
+  /** The file at `path` at HEAD with its blob oid, or null unless it is a regular file there. */
+  blob(path: string): Promise<{ blobOid: string; content: string } | null>
+  /** The entries for `paths` when every one was already read, else null. */
+  known(paths: string[]): Promise<(TreeEntry | null)[] | null>
+}
+
 export class GitStore {
   private readonly reposDir: string
   private readonly committer: Author
@@ -781,9 +791,12 @@ export class GitStore {
     const primaryPath = args.base?.path ?? args.changes[0]?.path ?? ''
 
     for (let attempt = 1; attempt <= MAX_PUSH_ATTEMPTS; attempt++) {
-      // 1. Catch up with origin.
-      await this.catchUp(space, dir)
-      const before = await this.revParse(dir, 'HEAD')
+      // 1. Catch up with origin. When it found both heads level, it read HEAD under this lock.
+      const level = await this.catchUp(space, dir)
+      const before = level ? level.local : await this.revParse(dir, 'HEAD')
+      // This attempt's reads at HEAD, made once: nothing moves HEAD before its commit, and a retry
+      // (after a reset) or the next attempt makes new ones.
+      const atHead = this.headReads(dir)
       for (const g of args.guards ?? []) {
         const actual = await this.treeEntry(dir, 'HEAD', g.path)
         if ((actual?.oid ?? null) !== g.blobOid)
@@ -802,11 +815,7 @@ export class GitStore {
 
       // A base names the version the client edited. If that file has since been moved or
       // deleted, writing it would bring the old path back; refuse instead.
-      if (
-        args.base &&
-        !args.allowRecreate &&
-        (await this.treeEntry(dir, 'HEAD', args.base.path)) === null
-      ) {
+      if (args.base && !args.allowRecreate && (await atHead.entry(args.base.path)) === null) {
         throw new HotsauceError(
           'not_found',
           `${args.base.path} was moved or deleted while it was being edited`,
@@ -818,7 +827,7 @@ export class GitStore {
       let merged: string | null = null
       const target = args.base && changes.find((c) => c.path === args.base?.path)
       if (args.base && target && typeof target.content === 'string') {
-        const head = await this.blobAt(dir, 'HEAD', args.base.path)
+        const head = await atHead.blob(args.base.path)
         if (head && head.blobOid !== args.base.blobOid && head.content !== target.content) {
           const baseContent = await this.blobContent(dir, args.base.blobOid)
           const result = await this.mergeFile(dir, target.content, baseContent, head.content)
@@ -845,8 +854,8 @@ export class GitStore {
       }
 
       // 3. Commit (an empty diff commits nothing).
-      if (!args.trusted) await this.guard(dir, changes, args.copiedFrom)
-      await this.writeChanges(dir, changes)
+      if (!args.trusted) await this.guard(changes, atHead, args.copiedFrom)
+      await this.writeChanges(dir, changes, atHead)
       if (await this.hasStagedChanges(dir)) {
         await this.git(dir, ['commit', '--quiet', '--no-verify', '-m', args.message], {
           GIT_AUTHOR_NAME: args.author.name,
@@ -1305,23 +1314,63 @@ export class GitStore {
 
   /** The tree entry for `path` at `rev`, or null when the path or the revision does not exist. */
   private async treeEntry(dir: string, rev: string, path: string): Promise<TreeEntry | null> {
+    const entry = await this.readTreeEntry(dir, rev, path)
+    return entry === 'failed' ? null : entry
+  }
+
+  /** `treeEntry`, keeping apart a read git refused (exit 128: no such revision, or damage). */
+  private async readTreeEntry(
+    dir: string,
+    rev: string,
+    path: string,
+  ): Promise<TreeEntry | null | 'failed'> {
     try {
       const out = await this.git(dir, ['ls-tree', '-z', '--long', rev, '--', path])
       return parseLsTree(out).find((e) => e.path === path) ?? null
     } catch (err) {
-      if (err instanceof GitError && err.exitCode === 128) return null
+      if (err instanceof GitError && err.exitCode === 128) return 'failed'
       throw err
     }
   }
 
-  private async blobAt(
-    dir: string,
-    rev: string,
-    path: string,
-  ): Promise<{ blobOid: string; content: string } | null> {
-    const entry = await this.treeEntry(dir, rev, path)
-    if (entry === null || !isRegularFile(entry)) return null
-    return { blobOid: entry.oid, content: await this.blobContent(dir, entry.oid) }
+  /**
+   * Reads at HEAD that one commit attempt makes several times (the base check, the merge, the
+   * markdown guard and the work-tree write all look at the same file), each made once. Only for
+   * use under the space lock, and only until something moves HEAD.
+   */
+  private headReads(dir: string): HeadReads {
+    const entries = new Map<string, Promise<TreeEntry | null | 'failed'>>()
+    const blobs = new Map<string, Promise<string>>()
+    const read = (path: string) => {
+      let entry = entries.get(path)
+      if (entry === undefined) {
+        entry = this.readTreeEntry(dir, 'HEAD', path)
+        entries.set(path, entry)
+      }
+      return entry
+    }
+    const entry = async (path: string) => {
+      const found = await read(path)
+      return found === 'failed' ? null : found
+    }
+    return {
+      entry,
+      blob: async (path) => {
+        const found = await entry(path)
+        if (found === null || !isRegularFile(found)) return null
+        let content = blobs.get(found.oid)
+        if (content === undefined) {
+          content = this.blobContent(dir, found.oid)
+          blobs.set(found.oid, content)
+        }
+        return { blobOid: found.oid, content: await content }
+      },
+      known: async (paths) => {
+        if (!paths.every((p) => entries.has(p))) return null
+        const found = await Promise.all(paths.map(read))
+        return found.includes('failed') ? null : (found as (TreeEntry | null)[])
+      },
+    }
   }
 
   private async blobContent(dir: string, oid: string): Promise<string> {
@@ -1340,13 +1389,19 @@ export class GitStore {
     return parseLsTree(out).filter((e) => e.path.startsWith(`${folder}/`))
   }
 
-  /** The only place Hotsauce writes into a work tree; every path is re-checked here. */
-  private async writeChanges(dir: string, changes: Change[]): Promise<void> {
+  /**
+   * The only place Hotsauce writes into a work tree; every path is re-checked here. `atHead`
+   * answers for paths this attempt already read at HEAD.
+   */
+  private async writeChanges(dir: string, changes: Change[], atHead?: HeadReads): Promise<void> {
     const paths = changes.map((c) => c.path)
     for (const path of paths) assertRepoPath(path)
-    if ((await this.revParse(dir, 'HEAD')) !== null) {
-      const out = await this.git(dir, ['ls-tree', '-z', '--long', 'HEAD', '--', ...paths])
-      const notFile = parseLsTree(out).find((e) => paths.includes(e.path) && !isRegularFile(e))
+    const known = (await atHead?.known(paths)) ?? null
+    if (known !== null || (await this.revParse(dir, 'HEAD')) !== null) {
+      const entries =
+        known ??
+        parseLsTree(await this.git(dir, ['ls-tree', '-z', '--long', 'HEAD', '--', ...paths]))
+      const notFile = entries.find((e) => e !== null && paths.includes(e.path) && !isRegularFile(e))
       if (notFile) {
         throw new HotsauceError(
           'bad_request',
@@ -1377,8 +1432,8 @@ export class GitStore {
 
   /** Runs `guardMarkdown` on each markdown file about to be written, against the path at HEAD. */
   private async guard(
-    dir: string,
     changes: Change[],
+    atHead: HeadReads,
     copiedFrom?: Map<string, string | null>,
   ): Promise<void> {
     if (!this.guardMarkdown) return
@@ -1390,7 +1445,7 @@ export class GitStore {
           : Buffer.from(change.content).toString('utf8')
       const previous = copiedFrom?.has(change.path)
         ? (copiedFrom.get(change.path) ?? null)
-        : ((await this.blobAt(dir, 'HEAD', change.path))?.content ?? null)
+        : ((await atHead.blob(change.path))?.content ?? null)
       this.guardMarkdown(change.path, text, previous)
     }
   }
