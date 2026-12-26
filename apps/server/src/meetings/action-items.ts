@@ -25,12 +25,20 @@ const OPEN_TASK = /^([ \t]*[-*+][ \t]+)\[ \]([ \t]+)(\S.*)$/
 const TICK_ATTEMPTS = 3
 const CHANGED = 'That action item changed; reload to see the latest'
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
+// The same frontmatter block the index strips (index/extract.ts), so Git and the index agree.
+const FRONTMATTER = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/
 
-/** The open checklist items of a note, skipping fenced code. Line numbers count from 1. */
+/**
+ * The open checklist items of a note, skipping the frontmatter and fenced code. Line numbers
+ * count from 1 and are the file's own.
+ */
 export function openActionItems(content: string): ActionItem[] {
   const items: ActionItem[] = []
   let fence: string | null = null
+  const frontmatter = FRONTMATTER.exec(content)?.[0]
+  const firstBodyLine = frontmatter ? frontmatter.split('\n').length - 1 : 0
   content.split(/\r?\n/).forEach((line, i) => {
+    if (i < firstBodyLine) return
     const marker = FENCE.exec(line)?.[1]
     if (marker) {
       if (fence === null) fence = marker

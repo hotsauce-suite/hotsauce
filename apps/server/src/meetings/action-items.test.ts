@@ -43,6 +43,17 @@ describe('openActionItems', () => {
     expect(openActionItems(note)).toEqual([{ line: 7, text: 'real' }])
   })
 
+  it('skips the frontmatter, even a checklist line or fence in a block scalar', () => {
+    const note = patchFrontmatter('# Sync\n\n- [ ] real\n', {
+      summary: 'Next:\n- [ ] in summary\n```\nx\n',
+    })
+    const lines = note.split('\n')
+    expect(openActionItems(note)).toEqual([{ line: lines.indexOf('- [ ] real') + 1, text: 'real' }])
+    expect(openActionItems('---\r\ntitle: a\r\n---\r\n- [ ] b\r\n')).toEqual([
+      { line: 4, text: 'b' },
+    ])
+  })
+
   it('ignores an empty item', () => {
     expect(openActionItems('- [ ] \n- [ ]')).toEqual([])
   })
