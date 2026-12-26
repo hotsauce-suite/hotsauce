@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.43",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "The app downloads less in the background to keep your offline copy fresh: meeting notes and starred files that haven't changed aren't fetched again."
+        }
+      ]
+    },
+    {
       "version": "0.142.42",
       "date": "2026-12-26",
       "notes": [
