@@ -176,6 +176,31 @@ export class Shares {
 
   /** The file a link opens, re-read from Git so turning it off counts before the index catches up. */
   async open(token: string): Promise<SharedFile> {
+    const file = await this.#resolve(token)
+    const [last] = await this.#deps.git.log(file.space, { path: file.path, limit: 1 })
+    const html =
+      file.kind === 'page'
+        ? (await this.#deps.git.readFile(file.space, file.path.replace(/\.md$/, '.html'))).content
+        : undefined
+    return {
+      ...file,
+      item: {
+        kind: file.kind,
+        title: titleOf(file.path, file.content),
+        markdown: html === undefined ? parseFrontmatter(file.content).body : '',
+        ...(html === undefined ? {} : { html }),
+        updated: last?.date ?? null,
+        updatedBy: last?.author.name ?? null,
+      },
+    }
+  }
+
+  /**
+   * The file a live link points at, without its history or a page's HTML. The file is re-read
+   * from Git and must still carry the token, so turning a link off counts before the index
+   * catches up.
+   */
+  async #resolve(token: string): Promise<Omit<SharedFile, 'item'>> {
     if (!SHARE_TOKEN.test(token)) throw notShared()
     if (this.#deps.links.policy(token)?.ended) throw linkEnded()
     for (const row of this.#deps.index.filesByShareToken(token)) {
@@ -183,33 +208,16 @@ export class Shares {
       if (!target) continue
       const file = await this.#deps.git.readFile(row.space, row.path).catch(() => null)
       if (!file || tokenOf(file.content) !== token) continue
-      const [last] = await this.#deps.git.log(row.space, { path: row.path, limit: 1 })
-      const html =
-        target.kind === 'page'
-          ? (await this.#deps.git.readFile(row.space, row.path.replace(/\.md$/, '.html'))).content
-          : undefined
-      return {
-        space: row.space,
-        path: row.path,
-        kind: target.kind,
-        content: file.content,
-        item: {
-          kind: target.kind,
-          title: titleOf(row.path, file.content),
-          markdown: html === undefined ? parseFrontmatter(file.content).body : '',
-          ...(html === undefined ? {} : { html }),
-          updated: last?.date ?? null,
-          updatedBy: last?.author.name ?? null,
-        },
-      }
+      return { space: row.space, path: row.path, kind: target.kind, content: file.content }
     }
     throw notShared()
   }
 
   /** An image the shared doc itself shows, from its space's `assets/`; anything else is 404. */
   async asset(token: string, src: string): Promise<{ bytes: Buffer; contentType: string }> {
-    const file = await this.open(token)
-    if (file.kind === 'page' || !imageSources(file.item.markdown).has(src)) throw noAsset()
+    const file = await this.#resolve(token)
+    if (file.kind === 'page') throw noAsset()
+    if (!imageSources(parseFrontmatter(file.content).body).has(src)) throw noAsset()
     let path: string
     try {
       path = normalizeRepoPath(resolveRelative(file.path, src))
