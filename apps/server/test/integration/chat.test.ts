@@ -415,6 +415,59 @@ describe('the reader on its own', () => {
     })
   })
 
+  it('re-reads threads less often the older their message is', async () => {
+    const t0 = Date.UTC(2026, 11, 20, 12)
+    let now = t0
+    const at = (msAgo: number) => new Date(t0 - msAgo)
+    const fresh = chat.say('general', 'fresh', 'Rajiv Patel', at(30 * 60_000))
+    const day = chat.say('general', 'today', 'Rajiv Patel', at(5 * 3_600_000))
+    const week = chat.say('general', 'this week', 'Rajiv Patel', at(3 * 86_400_000))
+    const old = chat.say('general', 'old', 'Rajiv Patel', at(10 * 86_400_000))
+    chat.rooms.set(
+      'general',
+      chat.rooms.get('general')!.sort((a, b) => a.at.localeCompare(b.at)),
+    )
+    reader = new ChatReader({
+      rooms: { readTargets: () => [target] },
+      store,
+      fetch: chat.fetch,
+      resolve: async () => addresses,
+      intervalMs: 0,
+      threadDays: 7,
+      now: () => new Date(now),
+      log: () => {},
+    })
+    const threadsAt = async (msAfter: number) => {
+      now = t0 + msAfter
+      chat.requests = []
+      await reader.pass()
+      return chat.requests
+        .map((r) => /thread=(\d+)/.exec(r)?.[1])
+        .filter(Boolean)
+        .sort()
+    }
+    const ids = (...ms: { id: string }[]) => ms.map((m) => m.id).sort()
+    const MIN = 60_000
+    const HOUR = 60 * MIN
+    // The first copy reads every thread.
+    expect(await threadsAt(0)).toEqual(ids(fresh, day, week, old))
+    // Under 2 hours old: every pass.
+    expect(await threadsAt(5 * MIN)).toEqual(ids(fresh))
+    // Under a day old: hourly.
+    expect(await threadsAt(HOUR)).toEqual(ids(fresh, day))
+    expect(await threadsAt(HOUR + 5 * MIN)).toEqual(ids(fresh))
+    // Up to CHAT_THREAD_DAYS old: every 6 hours; older never again.
+    expect(await threadsAt(6 * HOUR)).toEqual(ids(fresh, day, week))
+    // Nothing is under 2 hours old any more, so this pass reads no thread.
+    expect(await threadsAt(6 * HOUR + 5 * MIN)).toEqual([])
+    // A late reply on the week-old message shows up at the next 6-hourly read.
+    chat.reply('general', week.id, 'late reply')
+    expect(await threadsAt(11 * HOUR)).toEqual(ids(fresh, day))
+    expect(texts()).not.toContain('late reply')
+    expect(await threadsAt(12 * HOUR)).toEqual(ids(fresh, day, week))
+    expect(texts()).toContain('late reply')
+  })
+
   it('a thread that fails is skipped; the messages read are kept', async () => {
     const parent = chat.say('general', 'parent', 'Rajiv Patel', new Date(Date.now() - 3_600_000))
     chat.reply('general', parent.id, 'reply')
