@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.30",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Today and every page load a little faster: the server no longer re-reads your screen-break, Today layout, Tidy and word-suggestion settings each time."
+        }
+      ]
+    },
+    {
       "version": "0.142.29",
       "date": "2026-12-26",
       "notes": [
