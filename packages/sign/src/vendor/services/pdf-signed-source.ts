@@ -104,8 +104,10 @@ export function flattenFormUnlessSigned(document: PDFDocument): void {
   try {
     labelFieldAppearanceStreams(document);
     document.getForm().flatten();
-  } catch {
-    // Many source PDFs have no AcroForm. Stamping still produces the final locked view.
+  } catch (error) {
+    // Stamping still produces the final locked view, but a flatten that failed partway can leave
+    // live form fields in it: say so in the server log (any later change still breaks the seal).
+    console.warn('Sign: flattening the form failed;', error instanceof Error ? error.message : error);
   }
 }
 
