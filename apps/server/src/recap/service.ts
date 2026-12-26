@@ -518,6 +518,7 @@ export class Recaps {
           system,
           messages: [{ role: 'user', content: user }],
           maxTokens: 400,
+          effort: 'low',
         })
       ).text
     } catch (err) {
@@ -618,6 +619,7 @@ export class Recaps {
             system,
             messages: [{ role: 'user', content: user }],
             maxTokens: 200,
+            effort: 'low',
           })
         ).text,
       )

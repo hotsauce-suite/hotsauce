@@ -56,6 +56,7 @@ export async function cleanTranscript(
         system,
         messages: [{ role: 'user', content: user }],
         maxTokens,
+        effort: 'low',
       }),
       timeout,
     ]).finally(() => clearTimeout(timer))

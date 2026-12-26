@@ -215,6 +215,49 @@ describe('Live assist server engine', () => {
     expect(addUsage).toHaveBeenCalledTimes(1)
   })
 
+  it('R3: the detector asks for low effort where the model takes it and room to think first', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const requests: Array<Record<string, unknown>> = []
+    const detect = (model: string, reply: Record<string, unknown>) =>
+      detectLiveAssistOpportunity(
+        {
+          provider: 'anthropic',
+          model,
+          store: { addUsage: vi.fn() },
+          client: {
+            messages: {
+              create: vi.fn((params: Record<string, unknown>) => {
+                requests.push(params)
+                return Promise.resolve({ usage: { input_tokens: 20, output_tokens: 10 }, ...reply })
+              }),
+            },
+          } as unknown as Pick<Anthropic, 'messages'>,
+        },
+        ALICE,
+        '',
+        {
+          recentTranscript: [{ track: 'them', speaker: 'Bob', text: 'When is the launch?' }],
+          coveredTopics: [],
+          singleMic: false,
+        },
+      )
+    const none = { content: [{ type: 'text', text: '{"trigger":false}' }], stop_reason: 'end_turn' }
+    await detect('claude-haiku-5-5', none)
+    await detect('claude-haiku-4-5', none)
+    expect(requests[0]).toMatchObject({ max_tokens: 1024, output_config: { effort: 'low' } })
+    expect(requests[1]).toMatchObject({ max_tokens: 1024 })
+    expect(requests[1]).not.toHaveProperty('output_config')
+    expect(requests.some((r) => 'thinking' in r)).toBe(false)
+    expect(warn).not.toHaveBeenCalled()
+
+    const cut = { content: [{ type: 'thinking', thinking: '' }], stop_reason: 'max_tokens' }
+    expect((await detect('claude-haiku-5-5', cut)).trigger).toBe(false)
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/stopped at max_tokens \(1024\) before any text/),
+    )
+    warn.mockRestore()
+  })
+
   it('checks the triggering question against its actual turn on separated tracks', async () => {
     const question = 'When is the launch?'
     const detect = (turn: number, singleMic = false) =>

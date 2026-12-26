@@ -26,6 +26,7 @@ export async function interpret(question: string, ai?: { llm: LLM; model: string
         system: prompt,
         messages: [{ role: 'user', content: question }],
         maxTokens: 240,
+        effort: 'low',
       })
       const parsed = filters.parse(
         JSON.parse(text.trim().replace(/^\x60{3}(?:json)?|\x60{3}$/g, '')),
