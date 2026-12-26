@@ -6,6 +6,7 @@ import { runGit } from '../../src/git/index.js'
 import { FakeLLM, scriptedResponse } from '../../src/meetings/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 // Read-only links (docs/plans/2026-11-12-share-pages.md R1–R6, ARCHITECTURE §20; who a link is
 // for and when it ends: docs/PLAN-outside-links.md, also tested in outside-links.test.ts).
@@ -231,6 +232,82 @@ describe('read-only links', () => {
     // Signed out follows the same rule as the page.
     const anon = await call('GET', `/api/shared/${token}/asset?src=../assets/chart.png`)
     expect(anon.status).toBe(401)
+  })
+
+  describe('an image in a shared doc', () => {
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64',
+    )
+    const IMG = '../assets/chart.png'
+
+    async function sharedReport(): Promise<string> {
+      await services.git.commit('team', {
+        changes: [{ path: 'assets/chart.png', content: png }],
+        author: { name: 'alice', email: ALICE },
+        message: 'assets',
+      })
+      await writeDoc('team', 'docs/report.md', `# Report\n\n![chart](${IMG})\n`)
+      return (await share('team', 'docs/report.md', true)).token
+    }
+    const image = (token: string) =>
+      call('GET', `/api/shared/${token}/asset?src=${encodeURIComponent(IMG)}`, { as: BOB })
+
+    it('is served as it always was, and walks no file history', async () => {
+      const token = await sharedReport()
+      const { result: res, calls } = await countGitSpawns(() => image(token))
+      expect(res.status).toBe(200)
+      expect(res.headers.get('content-type')).toBe('image/png')
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(res.headers.get('content-security-policy')).toBe('sandbox')
+      expect(Buffer.from(await res.arrayBuffer())).toEqual(png)
+      // `updated`/`updatedBy` are for the doc view; an image request never needs them.
+      expect(calls.filter((c) => c.split(' ').includes('log'))).toEqual([])
+    })
+
+    it('stops at once when the doc is unshared, before the index catches up', async () => {
+      const token = await sharedReport()
+      expect((await image(token)).status).toBe(200)
+      // Take the link out in git without telling the syncer: the index still has the token.
+      const file = await services.git.readFile('team', 'docs/report.md')
+      await services.git.commit('team', {
+        changes: [{ path: 'docs/report.md', content: file.content.replace(/^share: .*\n/m, '') }],
+        author: { name: 'alice', email: ALICE },
+        message: 'unshare elsewhere',
+      })
+      expect(services.index.filesByShareToken(token)).toHaveLength(1)
+      expect((await image(token)).status).toBe(404)
+    })
+
+    it('is refused once the link has ended', async () => {
+      const token = await sharedReport()
+      await api('DELETE', `/api/share-links/${token}`, { status: 204 })
+      expect((await image(token)).status).toBe(410)
+    })
+
+    it('is refused for a page link, even when the page names the image', async () => {
+      await services.git.commit('team', {
+        changes: [{ path: 'assets/chart.png', content: png }],
+        author: { name: 'alice', email: ALICE },
+        message: 'assets',
+      })
+      const id = '01JABCDEFGHJKMNPQRSTVWXYZ0'
+      await services.git.commit('team', {
+        changes: [
+          { path: `pages/${id}.html`, content: `<h1>P</h1><img src="${IMG}">` },
+          {
+            path: `pages/${id}.md`,
+            content: `---\nid: ${id}\ntype: page\ntitle: P\n---\n![chart](${IMG})\n`,
+          },
+        ],
+        author: { name: 'alice', email: ALICE },
+        message: 'page',
+      })
+      const { token } = await share('team', `pages/${id}.md`, true)
+      expect((await api('GET', `/api/shared/${token}`, { as: BOB })).kind).toBe('page')
+      expect((await image(token)).status).toBe(404)
+    })
   })
 
   it('a restore never revives a link that was turned off, nor ends one that is on', async () => {
