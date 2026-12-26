@@ -10,6 +10,7 @@ import { ForgejoHost } from '../../src/hosts/index.js'
 import { SNIPPET_CLOSE, SNIPPET_OPEN } from '../../src/index/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { makeTempDir, OutsideEditor, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 const ALICE = 'alice@example.test'
 const BOB = 'bob@example.test'
@@ -389,6 +390,30 @@ describe('files', () => {
     expect((await json('GET', url('team', 'file', { path: 'docs/m.md' }))).content).toBe(
       result.content,
     )
+  })
+
+  it('a save reads the file at HEAD once under the lock, and HEAD once after catching up', async () => {
+    const created = await json('PUT', url('team', 'file'), {
+      json: { path: 'docs/m.md', content: '# M\n\none\n' },
+    })
+    const { result, calls } = await countGitSpawns(() =>
+      json('PUT', url('team', 'file'), {
+        json: {
+          path: 'docs/m.md',
+          content: created.content.replace('one', 'two'),
+          baseBlobOid: created.blobOid,
+        },
+      }),
+    )
+    expect(result.status).toBe('committed')
+    const count = (prefix: string) => calls.filter((c) => c.startsWith(prefix)).length
+    // Under the lock, the base check's read of the file is the one the merge, the markdown guard
+    // and the work-tree write use; the second read is the new blob after the commit.
+    expect(count('ls-tree -z --long HEAD -- docs/m.md')).toBe(2)
+    expect(count('cat-file blob ')).toBe(1)
+    // The push, the new commit's oid and the sync; catching up already read HEAD for the rest.
+    expect(count('rev-parse --verify --quiet HEAD^{commit}')).toBe(3)
+    expect(calls).toHaveLength(17)
   })
 
   it('answers overlapping edits with 409, lists the conflict, and resolving clears it', async () => {
