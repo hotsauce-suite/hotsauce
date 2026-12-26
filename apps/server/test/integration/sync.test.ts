@@ -113,6 +113,40 @@ describe('Syncer', () => {
     expect(services.index.getFile('team', 'docs/brief.md')).toBeNull()
   })
 
+  it('indexes a big outside push: adds, changes and removes every file, skipping the rest', async () => {
+    const editor = await outside('team')
+    const first: Record<string, string> = {}
+    for (let i = 0; i < 40; i++) first[`docs/bulk/doc-${i}.md`] = `# Bulk ${i}\n\nFirst.\n`
+    await editor.push(first)
+    await syncer.syncSpace('team')
+    expect(services.index.listFiles({ space: 'team', prefix: 'docs/bulk/' })).toHaveLength(40)
+
+    // Every kind of change at once, read together in batches.
+    const second: Record<string, string | null> = {}
+    for (let i = 0; i < 40; i++) {
+      if (i % 4 === 0) second[`docs/bulk/doc-${i}.md`] = null
+      else if (i % 4 === 1) second[`docs/bulk/doc-${i}.md`] = `# Bulk ${i} — revised ✓\n`
+    }
+    for (let i = 0; i < 10; i++) second[`docs/bulk/new-${i}.md`] = `# New ${i}\n`
+    second['assets/picture.png'] = 'not markdown'
+    await editor.push(second)
+    await editor.pushSymlinks({ 'docs/bulk/link.md': '/etc/hostname' })
+
+    await syncer.syncSpace('team')
+
+    const rows = services.index.listFiles({ space: 'team', prefix: 'docs/bulk/' })
+    expect(rows).toHaveLength(40 - 10 + 10)
+    expect(services.index.getFile('team', 'docs/bulk/doc-0.md')).toBeNull()
+    expect(services.index.getFile('team', 'docs/bulk/doc-37.md')?.title).toBe('Bulk 37 — revised ✓')
+    expect(services.index.getFile('team', 'docs/bulk/doc-38.md')?.title).toBe('Bulk 38')
+    expect(services.index.getFile('team', 'docs/bulk/new-9.md')?.title).toBe('New 9')
+    expect(services.index.getFile('team', 'docs/bulk/link.md')).toBeNull()
+    expect(services.index.getFile('team', 'assets/picture.png')).toBeNull()
+    const oids = new Map((await services.git.listAll('team')).map((e) => [e.path, e.oid]))
+    for (const row of rows) expect(row.blobOid).toBe(oids.get(row.path))
+    expect(services.index.getSyncState('team')?.headOid).toBe(await services.git.headOid('team'))
+  })
+
   it('indexes outside pushes that a Hotsauce commit fast-forwarded over', async () => {
     const editor = await outside('team')
     await editor.push({ 'docs/outside.md': '# Outside\n' })

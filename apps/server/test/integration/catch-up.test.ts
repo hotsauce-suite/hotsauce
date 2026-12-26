@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { parseVisits, recordVisit, serializeVisits, VISITS_PATH } from '@hotsauce/format'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
 import { FakeLLM } from '../../src/meetings/llm/fake.js'
@@ -259,5 +260,75 @@ describe('renamed docs, AI off and caching', () => {
     })
     expect(await seen(BOB, head)).toEqual({ recorded: true })
     expect(await seen(BOB, head)).toEqual({ recorded: false })
+  })
+})
+
+describe('one history read per open', () => {
+  // Spawned git processes, counted at the store's single `git` entry point.
+  const spawns = () =>
+    vi.spyOn(services.git as unknown as { git: (...a: unknown[]) => Promise<string> }, 'git')
+
+  it('reads the doc history once across opening it and marking it seen', async () => {
+    const first = await catchUp(BOB)
+    await seen(BOB, first.head)
+    await write(DOC, '# Pilot plan\n\nThe budget is in section three.\n', ALICE)
+    const log = vi.spyOn(services.git, 'log')
+    const git = spawns()
+    const view = await catchUp(BOB)
+    expect(await seen(BOB, view.head)).toEqual({ recorded: true })
+    const docLogs = log.mock.calls.filter(([space, o]) => space === 'team' && o?.path === DOC)
+    expect(docLogs).toHaveLength(1)
+    // Opening it again with nothing new, the common case: marking it seen runs no git at all.
+    await catchUp(BOB)
+    git.mockClear()
+    expect(await seen(BOB, view.head)).toEqual({ recorded: false })
+    expect(git).not.toHaveBeenCalled()
+    log.mockRestore()
+    git.mockRestore()
+  })
+
+  it('reads the history again once the space has moved on', async () => {
+    const before = await catchUp(BOB)
+    await write(DOC, '# Pilot plan\n\nThe budget is in section three.\n', ALICE)
+    const log = vi.spyOn(services.git, 'log')
+    // The head Bob saw is no longer the newest: never recorded.
+    expect(await seen(BOB, before.head)).toEqual({ recorded: false })
+    expect(log).toHaveBeenCalledTimes(1)
+    log.mockRestore()
+  })
+
+  it('retries a visit write that raced another device, reading the visits from Git', async () => {
+    const first = await catchUp(BOB)
+    await seen(BOB, first.head)
+    await write(DOC, '# Pilot plan\n\nThe budget is in section three.\n', ALICE)
+    const view = await catchUp(BOB)
+    const commit = services.git.commit.bind(services.git)
+    let raced = false
+    const spy = vi.spyOn(services.git, 'commit').mockImplementation(async (space, args) => {
+      if (!raced && args.changes[0]?.path === VISITS_PATH) {
+        raced = true
+        // Another device records a visit first, straight to Git (the index has not seen it).
+        const file = await services.git.readFile(space, VISITS_PATH)
+        const other = recordVisit(
+          parseVisits(file.content),
+          'team:other',
+          'b'.repeat(40),
+          new Date(),
+        )
+        await commit(space, {
+          changes: [{ path: VISITS_PATH, content: serializeVisits(other) }],
+          author: { name: 'Bob', email: BOB },
+          message: 'other device',
+        })
+      }
+      return commit(space, args)
+    })
+    expect(await seen(BOB, view.head)).toEqual({ recorded: true })
+    expect(spy.mock.calls.filter(([, a]) => a.changes[0]?.path === VISITS_PATH)).toHaveLength(2)
+    const space = spy.mock.calls[0]?.[0] as string
+    const docs = parseVisits((await services.git.readFile(space, VISITS_PATH)).content).docs
+    expect(docs['team:other']?.commit).toBe('b'.repeat(40))
+    expect(Object.values(docs).some((v) => v.commit === view.head)).toBe(true)
+    spy.mockRestore()
   })
 })

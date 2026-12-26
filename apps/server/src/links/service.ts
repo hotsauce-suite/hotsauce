@@ -1139,6 +1139,7 @@ export class Links {
         model: this.#d.model,
         system: TAG_SYSTEM,
         maxTokens: 300,
+        effort: 'low',
         messages: [
           {
             role: 'user',

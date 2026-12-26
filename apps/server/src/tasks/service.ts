@@ -345,7 +345,6 @@ export class Tasks {
   async fromMeetings(
     principal: Principal,
     only?: { space: string; path: string },
-    opts: { fromIndex?: boolean } = {},
   ): Promise<MeetingActionItems[]> {
     const visible = await this.#spaces.visibleSpaces(principal)
     const taken = new Set(
@@ -355,15 +354,12 @@ export class Tasks {
         .map((s) => `${s?.space}\n${s?.path}\n${s?.text?.trim()}`),
     )
     // One note, wherever it is (a team note without the member as attendee, an old one): its
-    // open items, read from Git.
+    // open items, read from Git. The list reads the index's copy of each note's body (no Git
+    // reads, ARCHITECTURE §16).
     const meetings = only
       ? await this.#oneMeeting(visible, only)
       : await listActionItems(
-          {
-            index: this.#index,
-            // Today reads the index's copy of each note's body (no Git reads, ARCHITECTURE §16).
-            git: opts.fromIndex ? indexReader(this.#index) : this.#git,
-          },
+          { index: this.#index, git: indexReader(this.#index) },
           principal,
           visible,
         )

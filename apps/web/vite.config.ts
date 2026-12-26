@@ -8,6 +8,7 @@ import { msw } from 'msw/vite'
 import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { type BuiltAsset, type BuiltChunk, screenFiles } from './src/build/precache.ts'
+import { VERSION_META } from './src/lib/buildVersion.ts'
 import { QUICK_ACTIONS } from './src/lib/phoneShortcuts.ts'
 
 // API_PROXY_TARGET points the dev server at a server on another port (e.g. two checkouts at once).
@@ -150,6 +151,23 @@ function releaseVersion(): string {
   return existsSync(file) ? readFileSync(file, 'utf8').trim() : ''
 }
 
+/**
+ * Writes the release into index.html as <meta name="hotsauce-version"> (src/lib/buildVersion.ts).
+ * It stays out of the scripts, so a release that changes no web code renames none of them.
+ * None for the dev server and the demo: they never reload themselves.
+ */
+function releaseVersionTag(mode: string): Plugin {
+  return {
+    name: 'hotsauce-release-version',
+    apply: 'build',
+    transformIndexHtml() {
+      const version = mode === 'demo' ? '' : releaseVersion()
+      if (!version) return
+      return [{ tag: 'meta', attrs: { name: VERSION_META, content: version }, injectTo: 'head' }]
+    },
+  }
+}
+
 function extensionVersion(): string {
   const file = join(dirname(fileURLToPath(import.meta.url)), '../extension/package.json')
   if (!existsSync(file)) return ''
@@ -157,19 +175,16 @@ function extensionVersion(): string {
   return typeof version === 'string' ? version : ''
 }
 
-export default defineConfig(({ mode, command }) => ({
+export default defineConfig(({ mode }) => ({
   define: {
-    // Empty for the dev server and the demo: they never reload themselves.
     // The Chrome extension's version in this build's download (docs/PLAN-extension-setup.md).
     __EXTENSION_VERSION__: JSON.stringify(extensionVersion()),
-    __HOTSAUCE_VERSION__: JSON.stringify(
-      command === 'build' && mode !== 'demo' ? releaseVersion() : '',
-    ),
   },
   // Secrets (VITE_CLERK_PUBLISHABLE_KEY) live in the repo-root .env.local.
   envDir: '../../',
   plugins: [
     react(),
+    releaseVersionTag(mode),
     excalidrawFonts(),
     ocrFiles(),
     screens.plugin,
