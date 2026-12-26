@@ -135,13 +135,24 @@ describe('boards', () => {
     expect(await catFile(bare('team'), 'main', b.path)).toContain('- Launch checklist')
   })
 
+  it('a save answers the commit it made, which is HEAD, so the editor can skip its own event', async () => {
+    const b = await create({ title: 'Own', space: 'team' })
+    const saved = await api<BoardView & { commitOid?: string }>('PUT', `/api/boards/team/${b.id}`, {
+      json: { scene: scene([el('a', 1)]), baseBlobOid: b.blobOid },
+    })
+    const head = (await runGit(bare('team'), ['rev-parse', 'main'])).trim()
+    expect(saved.commitOid).toMatch(/^[0-9a-f]{40,64}$/)
+    expect(saved.commitOid).toBe(head)
+  })
+
   it('a save with nothing new makes no commit', async () => {
     const b = await create({ title: 'Same', space: 'team', scene: scene([el('a', 1)]) })
     const before = await lastCommit('team')
-    const r = await api<BoardView>('PUT', `/api/boards/team/${b.id}`, {
+    const r = await api<BoardView & { commitOid?: string }>('PUT', `/api/boards/team/${b.id}`, {
       json: { scene: scene([el('a', 1)]), baseBlobOid: b.blobOid },
     })
     expect(r.blobOid).toBe(b.blobOid)
+    expect(r.commitOid).toBeUndefined()
     expect(await lastCommit('team')).toBe(before)
   })
 

@@ -48,9 +48,9 @@ function harness(initial: BoardElement[] = []) {
         ? mergeScenes(server, scene)
         : { ...scene, appState: { ...server.appState, ...scene.appState } }
       oid++
-      return { ...view(server, `b${oid}`), merged }
+      return { ...view(server, `b${oid}`), merged, commitOid: `c${oid}` }
     }),
-    load: async () => view(server, `b${oid}`),
+    load: vi.fn(async () => view(server, `b${oid}`)),
     upload: async (f) => {
       uploads.push(f.id)
       return `assets/2026/11/${f.id}.png`
@@ -76,10 +76,13 @@ function harness(initial: BoardElement[] = []) {
     uploads,
     timers,
     remote: () => server,
-    /** Someone else saves directly on the server. */
+    /** The commit id of the server's latest save, as a socket event carries it. */
+    head: () => `c${oid}`,
+    /** Someone else saves directly on the server; answers their commit id. */
     otherSaves: (scene: BoardScene) => {
       server = mergeScenes(server, scene)
       oid++
+      return `c${oid}`
     },
   }
 }
@@ -207,6 +210,139 @@ describe('BoardSession', () => {
     await h.session.refresh()
     await saving
     await vi.waitFor(() => expect(h.local.elements.map((e) => e.id)).toContain('theirs'))
+  })
+
+  describe('the socket event of a save made here', () => {
+    /** Lets the flush and any refresh it starts finish. */
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0))
+    }
+
+    it('during the save: no reload once the save answers with that commit', async () => {
+      const h = harness([el('a', 1)])
+      h.local.elements.push(el('mine', 1))
+      const saving = h.session.flush()
+      // The server broadcasts before it answers the save.
+      await h.session.refresh(h.head())
+      await saving
+      await settle()
+      expect(h.io.load).not.toHaveBeenCalled()
+      expect(h.session.dirty()).toBe(false)
+    })
+
+    it('someone else’s commit during the save still reloads', async () => {
+      const h = harness([el('a', 1)])
+      h.local.elements.push(el('mine', 1))
+      const saving = h.session.flush()
+      const theirs = h.otherSaves({ elements: [el('theirs', 1)], appState: {}, files: {} })
+      await h.session.refresh(theirs)
+      await saving
+      await settle()
+      expect(h.io.load).toHaveBeenCalledTimes(1)
+      expect(h.local.elements.map((e) => e.id)).toContain('theirs')
+    })
+
+    it('our commit and someone else’s during the save reloads', async () => {
+      const h = harness([el('a', 1)])
+      h.local.elements.push(el('mine', 1))
+      const saving = h.session.flush()
+      await h.session.refresh(h.head())
+      const theirs = h.otherSaves({ elements: [el('theirs', 1)], appState: {}, files: {} })
+      await h.session.refresh(theirs)
+      await saving
+      await settle()
+      expect(h.io.load).toHaveBeenCalledTimes(1)
+      expect(h.local.elements.map((e) => e.id)).toContain('theirs')
+    })
+
+    it('an event after the save with another commit reloads, as before', async () => {
+      const h = harness([el('a', 1)])
+      h.local.elements.push(el('mine', 1))
+      await h.session.flush()
+      const theirs = h.otherSaves({ elements: [el('theirs', 1)], appState: {}, files: {} })
+      await h.session.refresh(theirs)
+      expect(h.io.load).toHaveBeenCalledTimes(1)
+      expect(h.local.elements.map((e) => e.id)).toContain('theirs')
+    })
+
+    it('a refresh without a commit id (a reconnect) during the save reloads', async () => {
+      const h = harness([el('a', 1)])
+      h.local.elements.push(el('mine', 1))
+      const saving = h.session.flush()
+      await h.session.refresh(h.head())
+      await h.session.refresh()
+      await saving
+      await settle()
+      expect(h.io.load).toHaveBeenCalledTimes(1)
+    })
+
+    it('a failed save reloads', async () => {
+      const h = harness([el('a', 1)])
+      h.io.save = vi.fn(async () => {
+        throw new Error('offline')
+      })
+      h.local.elements.push(el('mine', 1))
+      const saving = h.session.flush()
+      await h.session.refresh(h.head())
+      await expect(saving).rejects.toThrow('offline')
+      await settle()
+      expect(h.io.load).toHaveBeenCalledTimes(1)
+    })
+
+    it('a merged save reloads', async () => {
+      const h = harness([el('a', 1)])
+      h.otherSaves({ elements: [el('theirs', 1)], appState: {}, files: {} })
+      h.local.elements.push(el('mine', 1))
+      const saving = h.session.flush()
+      await h.session.refresh(h.head())
+      await saving
+      await settle()
+      expect(h.io.load).toHaveBeenCalledTimes(1)
+    })
+
+    it('a save that answers no commit id (an older server) reloads', async () => {
+      const h = harness([el('a', 1)])
+      const save = h.io.save
+      h.io.save = vi.fn(async (input) => {
+        const { commitOid: _drop, ...rest } = await save(input)
+        return rest
+      })
+      h.local.elements.push(el('mine', 1))
+      const saving = h.session.flush()
+      await h.session.refresh(h.head())
+      await saving
+      await settle()
+      expect(h.io.load).toHaveBeenCalledTimes(1)
+    })
+
+    it('two saves back to back, each with its own event held, skip the reload', async () => {
+      const h = harness([el('a', 1)])
+      const save = h.io.save
+      let release = () => {}
+      // Each save answers only when released, so its event arrives while it is in flight.
+      h.io.save = vi.fn(async (input) => {
+        const res = await save(input)
+        await new Promise<void>((r) => {
+          release = r
+        })
+        return res
+      })
+      h.local.elements.push(el('one', 1))
+      const first = h.session.flush()
+      await h.session.refresh(h.head())
+      h.local.elements.push(el('two', 1))
+      void h.session.flush()
+      await settle()
+      release()
+      await first
+      await settle()
+      await h.session.refresh(h.head())
+      release()
+      await settle()
+      expect(h.remote().elements.map((e) => e.id)).toEqual(['a', 'one', 'two'])
+      expect(h.io.save).toHaveBeenCalledTimes(2)
+      expect(h.io.load).not.toHaveBeenCalled()
+    })
   })
 
   it('closing during a save still saves the change made meanwhile', async () => {

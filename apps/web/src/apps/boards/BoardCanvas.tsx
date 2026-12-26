@@ -345,7 +345,8 @@ export function BoardCanvas({
     })
     // Someone else saved this board: bring their strokes in.
     const offSocket = hotsauceSocket.onChanged((e) => {
-      if (e.space === space && e.paths.includes(path)) void session.refresh().catch(() => {})
+      if (e.space === space && e.paths.includes(path))
+        void session.refresh(e.headOid).catch(() => {})
     })
     const offReconnect = hotsauceSocket.onReconnect(() => void session.refresh().catch(() => {}))
     const onHide = () => {

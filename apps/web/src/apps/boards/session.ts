@@ -31,7 +31,10 @@ export interface LocalScene {
 export type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error'
 
 export interface SessionIO {
-  save(input: { scene: BoardScene; baseBlobOid: string }): Promise<BoardView & { merged: boolean }>
+  save(input: {
+    scene: BoardScene
+    baseBlobOid: string
+  }): Promise<BoardView & { merged: boolean; commitOid?: string }>
   load(): Promise<BoardView>
   /** Stores an image in the board's space; answers its path. */
   upload(file: LocalFile): Promise<string>
@@ -84,6 +87,14 @@ export class BoardSession {
   #saving: Promise<void> | null = null
   #again = false
   #refreshAgain = false
+  /**
+   * The commit ids of the socket events held off while saving; null once one came without an id
+   * (a reconnect) or the session asked itself to look again, which always reloads.
+   */
+  #heldOids: Set<string> | null = new Set()
+  /** The commits this run of saves made (a merged answer adds none), and whether one failed. */
+  readonly #ownCommits = new Set<string>()
+  #saveFailed = false
   #closed = false
 
   constructor(board: BoardView, io: SessionIO) {
@@ -131,21 +142,35 @@ export class BoardSession {
         // A change came in during the save; it is saved even if the board was closed meanwhile.
         this.#again = false
         void this.flush().catch(() => {})
-      } else if (this.#refreshAgain && !this.#closed) {
-        this.#refreshAgain = false
-        void this.refresh().catch(() => {})
+        return
       }
+      // Every held event was one of our own saves: the board is already as the server has it.
+      const onlyOurs =
+        !this.#saveFailed &&
+        this.#heldOids !== null &&
+        this.#heldOids.size > 0 &&
+        [...this.#heldOids].every((oid) => this.#ownCommits.has(oid))
+      const again = this.#refreshAgain && !this.#closed && !onlyOurs
+      this.#refreshAgain = false
+      this.#heldOids = new Set()
+      this.#ownCommits.clear()
+      this.#saveFailed = false
+      if (again) void this.refresh().catch(() => {})
     })
     this.#saving = run
     return run
   }
 
-  /** Someone saved this board (a socket event): bring their changes in, keep ours. */
-  async refresh(): Promise<void> {
+  /**
+   * Someone saved this board (a socket event, with the commit it announces): bring their changes
+   * in, keep ours. Without `headOid` (a reconnect) it always reloads.
+   */
+  async refresh(headOid?: string): Promise<void> {
     if (this.#closed) return
     if (this.#saving) {
-      // Look again once the save is done, so a change from someone else isn't missed.
-      this.#refreshAgain = true
+      // Look again once the save is done, so a change from someone else isn't missed; unless the
+      // event was this save's own commit, which the save's answer already brought.
+      this.#hold(headOid)
       return
     }
     const base = this.#base
@@ -153,7 +178,7 @@ export class BoardSession {
     if (this.#closed || remote.blobOid === this.#base) return
     if (this.#saving || this.#base !== base) {
       // A save ran meanwhile, so `remote` may be older than what we have: look again after it.
-      this.#refreshAgain = true
+      this.#hold(undefined)
       if (!this.#saving) void this.refresh().catch(() => {})
       return
     }
@@ -174,6 +199,12 @@ export class BoardSession {
     this.#closed = true
     if (this.#timer !== null) this.#io.clearTimer(this.#timer)
     this.#timer = null
+  }
+
+  #hold(headOid: string | undefined): void {
+    this.#refreshAgain = true
+    if (headOid === undefined) this.#heldOids = null
+    else this.#heldOids?.add(headOid)
   }
 
   #localSignature(): string {
@@ -218,6 +249,7 @@ export class BoardSession {
         files,
       }
       const res = await this.#io.save({ scene, baseBlobOid: this.#base })
+      if (res.commitOid && !res.merged) this.#ownCommits.add(res.commitOid)
       this.#base = res.blobOid
       if (this.#closed) {
         this.#saved = sig
@@ -230,6 +262,7 @@ export class BoardSession {
       }
       this.#io.onStatus(this.#localSignature() === this.#saved ? 'saved' : 'unsaved')
     } catch (err) {
+      this.#saveFailed = true
       this.#io.onStatus('error', err instanceof Error ? err.message : 'Couldn’t save the board')
       throw err
     }
