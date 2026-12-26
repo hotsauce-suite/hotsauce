@@ -1,3 +1,4 @@
+import type { Request } from '@playwright/test'
 import { expect, parseDocUrl, pressCommandK, test, typeAtEnd, uid, waitForSave } from './fixtures'
 
 // Fast cross-browser smoke suite: runs on both desktop-chromium and desktop-webkit (Safari engine)
@@ -11,6 +12,16 @@ test('core workflow runs cleanly with zero uncaught errors (Today, Docs, Tasks, 
   test.setTimeout(60_000)
   const pageErrors: string[] = []
   page.on('pageerror', (err) => pageErrors.push(err.message))
+  // Safari reports an API request cut off by a reload or navigation as an uncaught error ("Fetch
+  // API cannot load … due to access control checks"), although the page handles its failure.
+  // So the test lets the page's own requests finish before it navigates; any other error still fails it.
+  const inFlight = new Set<Request>()
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname.startsWith('/api/')) inFlight.add(r)
+  })
+  page.on('requestfinished', (r) => inFlight.delete(r))
+  page.on('requestfailed', (r) => inFlight.delete(r))
+  const settle = () => expect.poll(() => inFlight.size, { timeout: 10_000 }).toBe(0)
 
   // 1. Sign-in lands on Today with clock, greeting, and navigation.
   await expect(page).toHaveURL(/\/today$/)
@@ -33,6 +44,7 @@ test('core workflow runs cleanly with zero uncaught errors (Today, Docs, Tasks, 
   expect((await saved).ok()).toBe(true)
   await waitForState('save-state', 'committed', { timeout: 5_000 })
 
+  await settle()
   await page.reload()
   await expect(page.getByTestId('editor-content')).toContainText(marker)
   expect((await api.readFile(doc.space, doc.path))?.content).toContain(marker)
@@ -71,10 +83,12 @@ test('core workflow runs cleanly with zero uncaught errors (Today, Docs, Tasks, 
   await completed
 
   // 5. Theme toggle persists across reload.
+  await settle()
   await page.goto('/settings/appearance')
   const html = page.locator('html')
   await page.getByTestId('theme-picker').getByText('Dark', { exact: true }).click()
   await expect(html).toHaveAttribute('data-theme', 'dark')
+  await settle()
   await page.reload()
   await expect(html).toHaveAttribute('data-theme', 'dark')
   await page.getByTestId('theme-picker').getByText('System', { exact: true }).click()
