@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Index } from './db.js'
 
@@ -41,5 +44,23 @@ describe('Index change counts', () => {
     index.setSyncState('team', 'abc')
     index.addConflict('team', 'refs/conflicts/x', 'docs/a.md')
     expect(index.changeCount('team')).toBe(count)
+  })
+
+  it('move when another process writes the same index file (the reindex command)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'index-changes-'))
+    const server = new Index(path.join(dir, 'index.sqlite'))
+    const cli = new Index(path.join(dir, 'index.sqlite'))
+    try {
+      server.upsertFiles('team', [file('docs/a.md')])
+      const before = server.changeCount('team')
+      cli.reindexSpace('team', [file('docs/b.md')])
+      expect(server.changeCount('team')).toBeGreaterThan(before)
+      const after = server.changeCount('team')
+      expect(server.changeCount('team')).toBe(after)
+    } finally {
+      cli.close()
+      server.close()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

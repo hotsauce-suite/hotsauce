@@ -127,6 +127,9 @@ export class Index {
   #vectors: { model: string; store: VectorStore } | null = null
   /** Per space, moved by every write to its files (see changeCount). */
   readonly #changes = new Map<string, number>()
+  /** Moves when another connection (the reindex command) has committed to the index file. */
+  #outsideWrites = 0
+  #dataVersion: number | null = null
 
   /** `file` is a path, or ':memory:'. */
   constructor(file: string, opts: IndexOptions = {}) {
@@ -202,11 +205,15 @@ export class Index {
 
   /**
    * A number that moves whenever `space`'s indexed files may have changed (an upsert, a removal
-   * or a reindex), so a reader can keep what it built from them until it does. Only this
-   * process writes the index.
+   * or a reindex), so a reader can keep what it built from them until it does. A commit by
+   * another connection to the same file (the `reindex` command run while the server is up)
+   * moves every space's count, seen through SQLite's `data_version`.
    */
   changeCount(space: string): number {
-    return this.#changes.get(space) ?? 0
+    const version = this.#db.pragma('data_version', { simple: true }) as number
+    if (this.#dataVersion !== null && version !== this.#dataVersion) this.#outsideWrites++
+    this.#dataVersion = version
+    return (this.#changes.get(space) ?? 0) + this.#outsideWrites
   }
 
   #bump(space: string): void {
