@@ -169,12 +169,16 @@ export interface RecentItem {
   path: string
   openedAt: string
   title: string | null
+  /** The file's blob id as the server indexed it; null when it isn't indexed, absent from older servers. */
+  blobOid?: string | null
 }
 
 export interface StarItem {
   space: string
   path: string
   title: string | null
+  /** The file's blob id as the server indexed it; null when it isn't indexed, absent from older servers. */
+  blobOid?: string | null
 }
 
 export type ServerEvent =
@@ -383,6 +387,8 @@ export interface MeetingSummary {
   hasTranscript: boolean
   /** The folder it's filed in, or null (docs/PLAN-meeting-folders.md). */
   folder: string | null
+  /** The note's blob id as the server indexed it; absent from older servers and the demo. */
+  blobOid?: string
 }
 
 /** A folder in Meetings: `meetings/<name>/` in one space. */

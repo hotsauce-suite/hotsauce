@@ -7,9 +7,10 @@
 // tab, never alongside a save, never on mobile data or in "save data" mode, never offline, and
 // never while the page is hidden (a background tab or the Mac app's hidden window).
 //
-// Nothing is fetched twice for no reason: a doc the Docs tree lists at the same version the device
-// already holds is only marked used (so it doesn't age out), and a page load within 15 minutes of
-// the last finished warm-up for the same member skips its first round.
+// Nothing is fetched twice for no reason: a file the Docs tree, Recents, Stars or the Meetings list
+// shows at the same version the device already holds is only marked used (so it doesn't age out),
+// and a page load within 15 minutes of the last finished warm-up for the same member skips its
+// first round.
 
 import { api, fileCopyAddress } from '../api/client'
 import { linksApi } from '../api/links'
@@ -64,8 +65,9 @@ function spareConnection(): boolean {
 }
 
 /** The reads one warm-up makes, in order: the lists first, then what they point to (docs
- * opened in the last 30 days, starred docs, unread links, recent meeting notes). A doc the Docs
- * tree (read earlier in the same round) lists at the version the device holds is not re-read. */
+ * opened in the last 30 days, starred docs, unread links, recent meeting notes). A file that the
+ * Docs tree (read earlier in the same round), Recents, Stars or the Meetings list shows at the
+ * version the device holds is not re-read. Only lists the server answered count. */
 export async function warmReads(now = new Date(), onShort: () => void = () => {}): Promise<Read[]> {
   const today = todayIn(memberTimeZone(), now)
   const views: TaskViewSpec[] = [
@@ -87,7 +89,8 @@ export async function warmReads(now = new Date(), onShort: () => void = () => {}
   ]
   const me = await api.me()
   if (me.settings.deviceCopies === false) return []
-  // Each file's current version, as the server's Docs tree lists it (one level: docs/ itself).
+  // Each file's current version, as the server lists it: Recents, Stars and the Meetings list
+  // (below), then the Docs tree (one level: docs/ itself), which reads git and so wins.
   const listed = new Map<string, string>()
   for (const space of me.spaces)
     reads.push(async () => {
@@ -129,6 +132,15 @@ export async function warmReads(now = new Date(), onShort: () => void = () => {}
     linksApi.list({ view: 'unread' }).then(fresh, short({ links: [] })),
     meetingsApi.list({}).then(fresh, short([])),
   ])
+  // An answer from the device copy (offline, or after an error) says nothing about the server now.
+  const versions = (items: ReadonlyArray<{ space: string; path: string; blobOid?: unknown }>) => {
+    if (isFromDevice(items)) return
+    for (const i of items)
+      if (typeof i.blobOid === 'string' && i.blobOid) listed.set(`${i.space}\n${i.path}`, i.blobOid)
+  }
+  versions(recents)
+  versions(stars)
+  versions(meetings)
   for (const r of recents) if (at - Date.parse(r.openedAt) <= RECENT_MS) file(r.space, r.path)
   for (const s of stars) file(s.space, s.path)
   for (const l of links.links.slice(0, 30)) reads.push(() => linksApi.get(l.space, l.id))

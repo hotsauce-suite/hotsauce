@@ -238,6 +238,7 @@ describe('kept meeting rows', () => {
       template: 'default',
       hasTranscript: true,
       folder: null,
+      blobOid: expect.stringMatching(/^[0-9a-f]{40}$/),
     })
     expect(list.find((m) => m.path.endsWith('odd-types.md'))).toEqual({
       space: 'team',
@@ -250,6 +251,7 @@ describe('kept meeting rows', () => {
       template: null,
       hasTranscript: false,
       folder: null,
+      blobOid: expect.stringMatching(/^[0-9a-f]{40}$/),
     })
     expect(s.meetings()).toEqual(list)
 

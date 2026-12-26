@@ -13,7 +13,13 @@ import {
   setCopyOwner,
   wipeCopies,
 } from './deviceCopy'
-import { startWarmingCopy, WARM_EVERY_MS, WARM_MAX_READS, warmDeviceCopy } from './warmCopy'
+import {
+  startWarmingCopy,
+  WARM_EVERY_MS,
+  WARM_MAX_READS,
+  warmDeviceCopy,
+  warmReads,
+} from './warmCopy'
 
 beforeEach(async () => {
   await wipeCopies()
@@ -163,6 +169,152 @@ describe('not fetching again what the device already holds', () => {
     })
     const second = await requestsDuring(() => warmDeviceCopy({ pauseMs: 0 }))
     expect(second).toContain(WELCOME)
+  })
+})
+
+/** Recents, Stars and the Meetings list as a server that names each file's version answers them:
+ * `oid(path)` is the version listed (undefined: none, as an older server or the demo). */
+function listsAt(
+  files: { recents: string[]; stars: string[]; meetings: string[] },
+  oid: (path: string) => string | undefined,
+  status = 200,
+) {
+  const day = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  const at = (path: string) => {
+    const v = oid(path)
+    return v === undefined ? {} : { blobOid: v }
+  }
+  const answer = (body: object[]) =>
+    status === 200 ? HttpResponse.json(body) : new HttpResponse('Bad gateway', { status })
+  server.use(
+    http.get('/api/recents', () =>
+      answer(
+        files.recents.map((path) => ({
+          space: 'team',
+          path,
+          openedAt: day,
+          title: path,
+          ...at(path),
+        })),
+      ),
+    ),
+    http.get('/api/stars', () =>
+      answer(
+        files.stars.map((path) => ({
+          space: 'team',
+          path,
+          title: path,
+          ...at(path),
+        })),
+      ),
+    ),
+    http.get('/api/meetings', () =>
+      answer(
+        files.meetings.map((path) => ({
+          space: 'team',
+          path,
+          title: path,
+          date: day,
+          duration_min: 30,
+          attendees: [],
+          companies: [],
+          template: null,
+          hasTranscript: false,
+          folder: null,
+          ...at(path),
+        })),
+      ),
+    ),
+  )
+}
+
+/** Writes each file and reads it once (so the device holds it); answers each one's version. */
+async function heldFiles(paths: string[]): Promise<Map<string, string>> {
+  const oids = new Map<string, string>()
+  for (const path of paths) {
+    await api.putFile('team', { path, content: `# ${path}\n\nSome words.\n` })
+    const file = await api.readFile('team', path)
+    oids.set(path, file.blobOid)
+  }
+  await settle()
+  return oids
+}
+
+const fileReads = (asked: string[]) => asked.filter((a) => a.includes('/file?path='))
+
+const MEETING = 'meetings/2026-12-20-weekly-sync.md'
+const RECENT = 'docs/eng/recent-plan.md'
+const STARRED = 'docs/eng/starred-spec.md'
+const LISTS = { recents: [RECENT], stars: [STARRED], meetings: [MEETING] }
+const read = (path: string) => `/api/spaces/team/file?path=${path}`
+
+describe('not re-reading what Recents, Stars and the Meetings list show unchanged', () => {
+  it('an unchanged meeting note, starred or recent file is not read again', async () => {
+    await signedIn()
+    const oids = await heldFiles([MEETING, RECENT, STARRED])
+    listsAt(LISTS, (p) => oids.get(p))
+    const asked = await requestsDuring(() => warmDeviceCopy({ pauseMs: 0 }))
+    expect(asked).toContain('/api/meetings')
+    expect(fileReads(asked)).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/recent-plan|starred-spec|weekly-sync/)]),
+    )
+  })
+
+  it('one listed at a different version is read again', async () => {
+    await signedIn()
+    const oids = await heldFiles([MEETING, RECENT, STARRED])
+    listsAt(LISTS, (p) => (p === STARRED ? oids.get(p) : 'f'.repeat(40)))
+    const asked = fileReads(await requestsDuring(() => warmDeviceCopy({ pauseMs: 0 })))
+    expect(asked).toEqual(expect.arrayContaining([read(MEETING), read(RECENT)]))
+    expect(asked).not.toContain(read(STARRED))
+  })
+
+  it('one listed without a version is read again', async () => {
+    await signedIn()
+    await heldFiles([MEETING, RECENT, STARRED])
+    listsAt(LISTS, () => undefined)
+    const asked = fileReads(await requestsDuring(() => warmDeviceCopy({ pauseMs: 0 })))
+    expect(asked).toEqual(expect.arrayContaining([read(MEETING), read(RECENT), read(STARRED)]))
+  })
+
+  it('lists answered from the device copy are not trusted: everything is read again', async () => {
+    await signedIn()
+    const oids = await heldFiles([MEETING, RECENT, STARRED])
+    // A first round keeps the lists, versions and all.
+    listsAt(LISTS, (p) => oids.get(p))
+    await warmDeviceCopy({ pauseMs: 0 })
+    await settle()
+    // Then the server's proxy fails them: the device answers with what it kept.
+    listsAt(LISTS, (p) => oids.get(p), 502)
+    let short = false
+    const reads = await warmReads(new Date(), () => {
+      short = true
+    })
+    expect(short).toBe(true)
+    const asked = fileReads(
+      await requestsDuring(async () => {
+        for (const r of reads) await r().catch(() => {})
+      }),
+    )
+    expect(asked).toEqual(expect.arrayContaining([read(MEETING), read(RECENT), read(STARRED)]))
+  })
+
+  it('30 recent meeting notes and 10 starred files, all unchanged: no file reads', async () => {
+    await signedIn()
+    const meetings = Array.from(
+      { length: 30 },
+      (_, i) => `meetings/2026-12-${String((i % 28) + 1).padStart(2, '0')}-m${i}.md`,
+    )
+    const stars = Array.from({ length: 10 }, (_, i) => `docs/eng/star-${i}.md`)
+    const oids = await heldFiles([...meetings, ...stars])
+    const lists = { recents: [], stars, meetings }
+    // As an older server answers (no versions): every one is read.
+    listsAt(lists, () => undefined)
+    const before = fileReads(await requestsDuring(() => warmDeviceCopy({ pauseMs: 0 })))
+    listsAt(lists, (p) => oids.get(p))
+    const after = fileReads(await requestsDuring(() => warmDeviceCopy({ pauseMs: 0 })))
+    expect(before.length).toBeGreaterThanOrEqual(40)
+    expect(after.length).toBe(before.length - 40)
   })
 })
 

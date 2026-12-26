@@ -839,16 +839,33 @@ describe('search', () => {
 describe('recents and stars', () => {
   it('records and lists them per member, only for spaces they can access', async () => {
     await json('PUT', url('team', 'file'), { json: { path: 'docs/r.md', content: '# Recent\n' } })
+    // HEAD's blob for the file, so the offline copy can tell its copy is current.
+    const blobOid = (
+      await runGit(join(root, 'data', 'repos', 'team'), ['rev-parse', 'HEAD:docs/r.md'])
+    ).trim()
     await json('POST', '/api/recents', { json: { space: 'team', path: 'docs/r.md' } })
     expect(await json('GET', '/api/recents')).toEqual([
-      { space: 'team', path: 'docs/r.md', title: 'Recent', openedAt: expect.any(String) },
+      { space: 'team', path: 'docs/r.md', title: 'Recent', blobOid, openedAt: expect.any(String) },
     ])
     expect(await json('GET', '/api/recents', { as: BOB })).toEqual([])
 
     await json('POST', '/api/stars', { json: { space: 'team', path: 'docs/r.md', starred: true } })
     expect(await json('GET', '/api/stars')).toEqual([
-      { space: 'team', path: 'docs/r.md', title: 'Recent' },
+      { space: 'team', path: 'docs/r.md', title: 'Recent', blobOid },
     ])
+    // A file the index doesn't hold has neither a title nor a version.
+    await json('POST', '/api/stars', {
+      json: { space: 'team', path: 'docs/none.md', starred: true },
+    })
+    expect(await json('GET', '/api/stars')).toContainEqual({
+      space: 'team',
+      path: 'docs/none.md',
+      title: null,
+      blobOid: null,
+    })
+    await json('POST', '/api/stars', {
+      json: { space: 'team', path: 'docs/none.md', starred: false },
+    })
     await json('POST', '/api/stars', { json: { space: 'team', path: 'docs/r.md', starred: false } })
     expect(await json('GET', '/api/stars')).toEqual([])
 
