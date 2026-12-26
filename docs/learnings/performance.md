@@ -22,6 +22,11 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
 - **Index blob ids can lag git.** For anything that must match a git diff or skip deleted files,
   resolve blob ids from git at the same head (`ls-tree <head> -- paths`), then batch-read them.
   Keep a per-file fallback when the batch misses or throws.
+- **A diff already names the blobs.** `git diff --raw -z --no-renames --no-abbrev` gives each
+  changed path's status, new mode and new blob id in the one process that lists the changes, so
+  indexing after a save reads every changed file in one `cat-file --batch` (3 processes in all,
+  whatever the size of the commit). Use `--no-abbrev`, not `--abbrev=40`: the latter cuts SHA-256
+  ids short. Mode `120000`/`160000` and a deleted path are what `readFile` calls not_found.
 - **Hidden tabs and the Mac app's hidden window poll forever** unless told not to. Use
   `refreshWhileVisible` (apps/web/src/hooks/useLiveRefresh.ts) for any interval refresh, and
   throttle the catch-up load when the page comes back so it doesn't load twice.

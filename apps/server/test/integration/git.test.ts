@@ -499,10 +499,11 @@ describe('GitStore: binary files, changed paths, clones', () => {
     const head = await store.headOid('team')
 
     const { result, calls } = await countGitSpawns(() => store.changedFiles('team', seedOid, head))
+    const blob = async (path: string) => (await store.readFile('team', path)).blobOid
     expect(result.sort((x, y) => x.path.localeCompare(y.path))).toEqual([
-      { path: 'docs/a.md', kind: 'M' },
-      { path: 'docs/b.md', kind: 'D' },
-      { path: 'docs/new.md', kind: 'A' },
+      { path: 'docs/a.md', kind: 'M', mode: '100644', oid: await blob('docs/a.md') },
+      { path: 'docs/b.md', kind: 'D', mode: '000000', oid: '0'.repeat(40) },
+      { path: 'docs/new.md', kind: 'A', mode: '100644', oid: await blob('docs/new.md') },
     ])
     expect(calls, calls.join('\n')).toHaveLength(1)
     expect(calls[0]).toMatch(/^diff /)

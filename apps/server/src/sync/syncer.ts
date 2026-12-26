@@ -1,5 +1,5 @@
 import { HotsauceError } from '../errors.js'
-import type { GitStore } from '../git/index.js'
+import type { ChangedFile, GitStore } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import type { Index, Indexer } from '../index/index.js'
 import type { SyncEvent } from './broadcaster.js'
@@ -81,7 +81,7 @@ export class Syncer {
     head: string,
   ): Promise<{ paths: string[]; kinds?: Record<string, string> }> {
     if (last !== null) {
-      let files: Array<{ path: string; kind: string }> | null = null
+      let files: ChangedFile[] | null = null
       try {
         files = await this.#git.changedFiles(space, last, head)
       } catch (err) {
@@ -91,7 +91,8 @@ export class Syncer {
       if (files !== null) {
         const paths = files.map((f) => f.path)
         const kinds = Object.fromEntries(files.map((f) => [f.path, f.kind]))
-        await this.#indexer.incremental(space, paths, head)
+        // The diff already names each new blob, so the indexer reads them all in one process.
+        await this.#indexer.incrementalChanges(space, files, head)
         return { paths, kinds }
       }
     }
