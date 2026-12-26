@@ -1,11 +1,12 @@
 // Open windows pick up a new release on their own (docs/PLAN-reload-after-updates.md).
 // The page notices the server runs another release and reloads at a safe moment.
 
-declare const __HOTSAUCE_VERSION__: string | undefined
+import { readBuildVersion } from './buildVersion'
 
-/** The release this build was made from (vite.config.ts `define`); '' in tests. */
-export const BUILD_VERSION: string =
-  typeof __HOTSAUCE_VERSION__ === 'string' ? __HOTSAUCE_VERSION__ : ''
+/** The release this build was made from (index.html's tag, lib/buildVersion); '' in tests. */
+export const BUILD_VERSION: string = readBuildVersion(
+  typeof document === 'undefined' ? undefined : document,
+)
 
 export const CHECK_EVERY_MS = 10 * 60_000
 export const IDLE_AFTER_MS = 2 * 60_000

@@ -48,6 +48,21 @@ describe('build version (R1)', () => {
     expect(BUILD_VERSION).toBe('')
   })
 
+  it("comes from index.html's hotsauce-version tag, not the scripts", async () => {
+    // A release that changes no web code then renames no script files (the build writes the tag).
+    const meta = document.createElement('meta')
+    meta.name = 'hotsauce-version'
+    meta.content = '1.2.3'
+    document.head.appendChild(meta)
+    try {
+      vi.resetModules()
+      expect((await import('./appUpdate')).BUILD_VERSION).toBe('1.2.3')
+    } finally {
+      meta.remove()
+      vi.resetModules()
+    }
+  })
+
   it('does nothing without a build version', async () => {
     const { watch, deps } = setup({ buildVersion: '' })
     await watch.check()
