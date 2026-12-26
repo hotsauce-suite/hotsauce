@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.32",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Needs you lists who's waiting on you faster in workspaces with many tasks."
+        }
+      ]
+    },
+    {
       "version": "0.142.31",
       "date": "2026-12-26",
       "notes": [
