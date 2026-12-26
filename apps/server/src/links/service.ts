@@ -182,7 +182,7 @@ interface LinkRecord {
 }
 
 type LinksGit = Pick<GitStore, 'readFile' | 'commit'>
-type LinksIndex = Pick<Index, 'listFiles' | 'search' | 'bodies'>
+type LinksIndex = Pick<Index, 'listFiles' | 'search' | 'bodies' | 'getFile'>
 
 export interface LinksDeps {
   git: LinksGit
@@ -435,7 +435,10 @@ export class Links {
     place: { anchor: number; percent: number },
   ): Promise<ReadingPlace> {
     this.#assertAccess(principal, space)
-    await this.#read(space, id)
+    // The web app saves every few seconds while scrolling: check the index, not the article.
+    if (!LINK_ID.test(id) || this.#d.index.getFile(space, linkPath(id))?.kind !== 'link') {
+      throw new HotsauceError('not_found', `No link ${id} in ${space}`)
+    }
     return this.#d.reading.set(principal.userId, id, place, this.#now())
   }
 
