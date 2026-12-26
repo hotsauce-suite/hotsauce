@@ -277,9 +277,10 @@ export async function streamLiveAssist(
 
     const client = deps.client ?? new Anthropic({ apiKey: deps.apiKey })
     const system = buildSystemPrompt(toolbox.instructions, sessionContext, task.kind, input.mode)
-    // Prompt caching. The system prompt carries this card's meeting context, so across cards only
-    // the (sorted, byte-stable) workspace tools repeat: a breakpoint on the last one lets every card
-    // in the meeting read them from cache. Top-level caching covers turns 2+ within a card.
+    // Prompt caching. The system prompt varies with the card's kind, mode and meeting context, so
+    // the (sorted, byte-stable) workspace tools are what reliably repeat across cards: a breakpoint
+    // on the last one lets every card in the meeting read them from cache. Top-level caching covers
+    // turns 2+ within a card.
     const tools: Anthropic.ToolUnion[] = [
       ...toolbox.tools.map(
         (t, i, all): Anthropic.Tool => ({
