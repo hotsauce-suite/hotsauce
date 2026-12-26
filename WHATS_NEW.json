@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.142.39",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Signed documents record the signer's address from the header your host's own proxy sets, so it can't be faked on Cloudflare or self-hosted installs."
+        },
+        {
+          "text": "Meetings → Upload audio keeps the recording only when keeping meeting audio is your workspace's default, and takes files up to 500 MB like the other upload dialog."
+        },
+        {
+          "text": "Changing the workspace address while a meeting is recording no longer stops the recording.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.142.38",
       "date": "2026-12-26",
       "notes": [
