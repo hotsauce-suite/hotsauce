@@ -66,7 +66,7 @@ function spareConnection(): boolean {
 /** The reads one warm-up makes, in order: the lists first, then what they point to (docs
  * opened in the last 30 days, starred docs, unread links, recent meeting notes). A doc the Docs
  * tree (read earlier in the same round) lists at the version the device holds is not re-read. */
-export async function warmReads(now = new Date()): Promise<Read[]> {
+export async function warmReads(now = new Date(), onShort: () => void = () => {}): Promise<Read[]> {
   const today = todayIn(memberTimeZone(), now)
   const views: TaskViewSpec[] = [
     { id: 'inbox' },
@@ -111,12 +111,23 @@ export async function warmReads(now = new Date()): Promise<Read[]> {
       return api.readFile(space, path)
     })
   }
+  // A list that failed, or came from the device copy, means this round can't count as complete.
+  const short =
+    <T>(empty: T) =>
+    (): T => {
+      onShort()
+      return empty
+    }
+  const fresh = <T>(list: T): T => {
+    if (isFromDevice(list)) onShort()
+    return list
+  }
   // Each list read once: kept as it's read, and what it points to follows.
   const [recents, stars, links, meetings] = await Promise.all([
-    api.recents().catch(() => []),
-    api.stars().catch(() => []),
-    linksApi.list({ view: 'unread' }).catch(() => ({ links: [] })),
-    meetingsApi.list({}).catch(() => []),
+    api.recents().then(fresh, short([])),
+    api.stars().then(fresh, short([])),
+    linksApi.list({ view: 'unread' }).then(fresh, short({ links: [] })),
+    meetingsApi.list({}).then(fresh, short([])),
   ])
   for (const r of recents) if (at - Date.parse(r.openedAt) <= RECENT_MS) file(r.space, r.path)
   for (const s of stars) file(s.space, s.path)
@@ -167,7 +178,9 @@ async function warmAll(pause: number): Promise<number> {
   let done = 0
   /** A read failed or was answered from the device: the round didn't refresh everything. */
   let short = false
-  const reads = await warmReads()
+  const reads = await warmReads(new Date(), () => {
+    short = true
+  })
   for (const read of reads) {
     if (done >= WARM_MAX_READS || pageHidden() || !isOnline() || !copyOwner() || !copiesAllowed())
       break

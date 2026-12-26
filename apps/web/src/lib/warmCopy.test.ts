@@ -204,6 +204,16 @@ describe('skipping the first round soon after the last (page reloads)', () => {
     expect(await firstRound()).toEqual([])
   })
 
+  it('runs it when the last round could not list the unread links (a server error)', async () => {
+    await signedIn()
+    await api.addRecent('team', 'docs/welcome.md')
+    server.use(http.get('*/api/links', () => HttpResponse.json({}, { status: 500 })))
+    await warmDeviceCopy({ pauseMs: 0 })
+    await settle()
+    server.resetHandlers()
+    expect(await firstRound()).toContain('/api/me')
+  })
+
   it('runs it for a different member, who never inherits the last one’s round', async () => {
     const who = await signedIn()
     await warmDeviceCopy({ pauseMs: 0 })
