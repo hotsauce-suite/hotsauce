@@ -86,6 +86,9 @@ export {
  * per file in Git, listed from the index. Every write is a commit authored by the member, but
  * for a file deleting itself (§18.6): that one is "Hotsauce" with the uploader's address.
  */
+/** Pointers per `cat-file --batch` read: 100 × 200k characters stays far below git's output cap. */
+const READ_BATCH = 100
+
 export class Files {
   readonly #deps: FilesDeps
   readonly #now: () => Date
@@ -963,11 +966,13 @@ export class Files {
       throw new HotsauceError('bad_request', 'A folder can’t move inside itself')
     const moved = (p: string) => (p === a ? b : `${b}${p.slice(a.length)}`)
     const changes: Change[] = []
-    for (const f of this.#records(space).filter((f) => isInFolder(f.folder, a))) {
-      const cur = await this.#read(space, f.id)
+    const inside = this.#records(space).filter((f) => isInFolder(f.folder, a))
+    for (const { view: f, content } of await this.#readAll(space, inside)) {
+      // Moved out of the folder in Git since the index last looked: leave it be.
+      if (!isInFolder(f.folder, a)) continue
       changes.push({
         path: f.path,
-        content: patchFrontmatter(cur.content, { folder: moved(f.folder) }),
+        content: patchFrontmatter(content, { folder: moved(f.folder) }),
       })
     }
     const saved = await this.#savedFolders(space)
@@ -989,9 +994,10 @@ export class Files {
     const clean = cleanFolder(folder)
     if (!clean) throw new HotsauceError('bad_request', 'Choose a folder')
     const changes: Change[] = []
-    for (const f of this.#records(space).filter((f) => isInFolder(f.folder, clean))) {
-      const cur = await this.#read(space, f.id)
-      changes.push(...trashChanges(f.path, cur.content, this.#now()))
+    const inside = this.#records(space).filter((f) => isInFolder(f.folder, clean))
+    for (const { view: f, content } of await this.#readAll(space, inside)) {
+      if (!isInFolder(f.folder, clean)) continue
+      changes.push(...trashChanges(f.path, content, this.#now()))
     }
     const saved = await this.#savedFolders(space)
     const next = saved.filter((s) => !isInFolder(s, clean))
@@ -1041,6 +1047,50 @@ export class Files {
       }
       throw err
     }
+    return this.#pointer(space, p, file)
+  }
+
+  /**
+   * The pointer text of each of `files`, in order, as `#read` gives it: read from Git at the local
+   * HEAD (the commit `#read` reads), one `ls-tree` per 200 pointers and one `cat-file --batch`
+   * rather than two git processes per file, and only these files' pointers. Which files are
+   * listed still comes from the index; their content never does, since the index can lag Git and
+   * a commit writes these contents over whatever is there. A pointer not found this way is read
+   * with `#read`, so it fails the same way. Each `view` is the pointer as Git has it, so callers
+   * see its folder at HEAD rather than the index's.
+   */
+  async #readAll(space: string, files: FileView[]) {
+    const out: Array<{ view: FileView; content: string }> = []
+    if (files.length === 0) return out
+    const paths = files.flatMap((f) => (FILE_ID.test(f.id) ? [filePointerPath(f.id)] : []))
+    const head = await this.#deps.git.headOid(space)
+    const oids = await this.#deps.git.blobOids(space, head, paths)
+    // In bounded batches: a pointer holds up to MAX_FILE_TEXT_CHARS of text, and one `cat-file`
+    // answer past git's output cap would fail the whole rename or delete.
+    const blobs = new Map<string, string>()
+    const all = [...oids.values()]
+    for (let i = 0; i < all.length; i += READ_BATCH) {
+      for (const [oid, text] of await this.#deps.git.readBlobsBatch(
+        space,
+        all.slice(i, i + READ_BATCH),
+      ))
+        blobs.set(oid, text)
+    }
+    for (const f of files) {
+      const p = filePointerPath(f.id)
+      const blobOid = FILE_ID.test(f.id) ? oids.get(p) : undefined
+      const content = blobOid ? blobs.get(blobOid) : undefined
+      const cur =
+        blobOid && content !== undefined
+          ? this.#pointer(space, p, { content, blobOid })
+          : await this.#read(space, f.id)
+      out.push({ view: cur.view, content: cur.content })
+    }
+    return out
+  }
+
+  /** Checks that `file` is a Files pointer, as every read of one does. */
+  #pointer(space: string, p: string, file: { content: string; blobOid: string }) {
     let parsed: ReturnType<typeof parseFrontmatter>
     try {
       parsed = parseFrontmatter(file.content)
