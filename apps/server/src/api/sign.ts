@@ -267,13 +267,22 @@ function metaOf(c: { req: { header: (name: string) => string | undefined } }) {
 }
 
 /**
- * The address a signing came from, for the audit trail: Fly's client header, else the first
- * forwarded address, kept only when it is a real IP address (anything else is left out).
+ * The address a signing came from, for the audit trail, kept in full and only when it is a real IP
+ * address. Only the header the platform's own proxy sets is trusted, since a signer can send any
+ * header: Cloudflare's edge sets cf-connecting-ip, Fly's proxy sets fly-client-ip, and on a
+ * self-hosted install the last x-forwarded-for entry is the one the install's own proxy added (the
+ * entries before it come from the signer's request).
  */
-export function signerIp(header: (name: string) => string | undefined): string | null {
-  for (const raw of [header('fly-client-ip'), header('x-forwarded-for')?.split(',')[0]]) {
-    const ip = raw?.trim() ?? ''
-    if (ip && isIP(ip)) return ip
-  }
-  return null
+export function signerIp(
+  header: (name: string) => string | undefined,
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  const raw =
+    env.HOTSAUCE_PLATFORM === 'cloudflare'
+      ? header('cf-connecting-ip')
+      : env.FLY_APP_NAME
+        ? header('fly-client-ip')
+        : header('x-forwarded-for')?.split(',').at(-1)
+  const ip = raw?.trim() ?? ''
+  return ip && isIP(ip) ? ip : null
 }
