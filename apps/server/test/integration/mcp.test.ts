@@ -588,6 +588,8 @@ describe('MCP tools', () => {
     it('list_meetings covers her spaces, newest first, with filters', async () => {
       const all = await tool(alice, 'list_meetings')
       expect(all.value.map((m: { title: string }) => m.title)).toEqual(['Kickoff', 'Acme sync'])
+      // The app's list carries each note's blob id for the offline copy; the tool's answer doesn't.
+      for (const m of all.value) expect(m).not.toHaveProperty('blobOid')
       const pat = await tool(alice, 'list_meetings', { person: 'pat@acme.com' })
       expect(pat.value.map((m: { path: string; space: string }) => `${m.space}:${m.path}`)).toEqual(
         ['alice:meetings/2026/11/acme-sync.md'],
