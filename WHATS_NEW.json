@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.5",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Self-hosted servers without a CDN load the app noticeably faster on first visit and on a new device (about a third of the bytes)."
+        }
+      ]
+    },
+    {
       "version": "0.142.4",
       "date": "2026-12-26",
       "notes": [
