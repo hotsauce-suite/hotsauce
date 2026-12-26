@@ -64,7 +64,7 @@ PUBLIC_URL=https://hotsauce.acme.com docker compose up -d
 docker compose logs hotsauce | grep setup
 ```
 
-Put it behind a reverse proxy that terminates HTTPS and passes WebSockets through (Caddy does both with `reverse_proxy localhost:3000`). The proxy needn't compress anything: the server sends the web app's files already compressed (Brotli, or gzip to a browser without it), made when the image is built. Back up the `hotsauce-data` volume. It holds Sign's seal key too (`sign/seal.json`), which the server makes the first time someone signs a PDF. For Sign to email signing links and the finished copies, set `RESEND_API_KEY` (a free [Resend](https://resend.com) key with a verified domain) and `MAIL_FROM` (an address on that domain, like `sign@mail.example.com`); without them, Send shows each link for the sender to copy.
+Put it behind a reverse proxy that terminates HTTPS and passes WebSockets through (Caddy does both with `reverse_proxy localhost:3000`). The proxy needn't compress the web app's files: the server sends them already compressed (Brotli, or gzip for the app's own scripts to a browser without Brotli), made when the image is built. API responses still go out uncompressed, so a proxy that compresses (Caddy's `encode`) still helps there. Back up the `hotsauce-data` volume. It holds Sign's seal key too (`sign/seal.json`), which the server makes the first time someone signs a PDF. For Sign to email signing links and the finished copies, set `RESEND_API_KEY` (a free [Resend](https://resend.com) key with a verified domain) and `MAIL_FROM` (an address on that domain, like `sign@mail.example.com`); without them, Send shows each link for the sender to copy.
 
 ## Staying up to date
 

@@ -14,6 +14,9 @@ const TEXT = /\.(?:js|mjs|css|html|svg|json|wasm)$/
 const MIN_BYTES = 1024
 // Quality 9 is within a few percent of 11 at a fraction of the build time.
 const BROTLI_QUALITY = 9
+// gzip only matters to browsers on plain HTTP (they never offer Brotli there). Big on-demand
+// files (OCR and office wasm) get Brotli only, which keeps about 12 MiB out of the image.
+const MAX_GZIP_BYTES = 256 * 1024
 
 async function precompress(dist) {
   const files = await textFiles(dist)
@@ -32,11 +35,11 @@ async function precompress(dist) {
             [constants.BROTLI_PARAM_SIZE_HINT]: data.length,
           },
         }),
-        gz(data, { level: 9 }),
+        data.length <= MAX_GZIP_BYTES ? gz(data, { level: 9 }) : null,
       ])
       // A copy no smaller than the file is no use (some wasm and svg).
       if (b.length < data.length) await writeFile(`${file}.br`, b)
-      if (g.length < data.length) await writeFile(`${file}.gz`, g)
+      if (g && g.length < data.length) await writeFile(`${file}.gz`, g)
       raw += data.length
       br += Math.min(b.length, data.length)
       n++
