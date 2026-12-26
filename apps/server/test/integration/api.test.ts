@@ -513,6 +513,47 @@ describe('files', () => {
     expect(services.index.getFile('team', 'docs/beta.md')).toBeNull()
   })
 
+  it('move rewrites links in every file of a large space, and leaves the rest byte for byte', async () => {
+    // More files than one batched read, so the rewrite has to cover every batch.
+    const files: Record<string, string> = { 'docs/target.md': '# Target\n' }
+    for (let i = 0; i < 520; i++) {
+      files[`docs/many/doc-${String(i).padStart(4, '0')}.md`] =
+        i % 3 === 0
+          ? `# Doc ${i} — café ✓\n\nSee [the target](../target.md) and [again](<../target.md>).\n`
+          : `# Doc ${i} — no links here ✓\n`
+    }
+    files['docs/elsewhere.md'] = '# Elsewhere\n\n[t](target.md)\n'
+    await (await outside('team')).push(files)
+    const { headOid: before } = await services.git.sync('team')
+    const batched = vi.spyOn(services.git, 'readBlobsBatch')
+    const single = vi.spyOn(services.git, 'readFile')
+
+    const { oid } = await json('POST', url('team', 'move'), {
+      json: { from: 'docs/target.md', to: 'docs/archive/target.md' },
+    })
+    // The space is read in batched chunks of 500, and no file of it on its own.
+    expect(batched.mock.calls.some(([, oids]) => oids.length === 500)).toBe(true)
+    expect(single.mock.calls.filter(([, p]) => String(p).startsWith('docs/many/'))).toEqual([])
+    batched.mockRestore()
+    single.mockRestore()
+
+    const changed = (await services.git.changedPaths('team', before, oid)).sort()
+    const linking = Object.keys(files).filter((p) => files[p]?.includes('target.md'))
+    expect(changed).toEqual([...linking, 'docs/archive/target.md', 'docs/target.md'].sort())
+    const first = await json('GET', url('team', 'file', { path: 'docs/many/doc-0000.md' }))
+    expect(first.content).toBe(
+      '# Doc 0 — café ✓\n\nSee [the target](../archive/target.md) and [again](<../archive/target.md>).\n',
+    )
+    const last = await json('GET', url('team', 'file', { path: 'docs/many/doc-0519.md' }))
+    expect(last.content).toBe(
+      files['docs/many/doc-0519.md']?.replaceAll('../target.md', '../archive/target.md'),
+    )
+    const untouched = await json('GET', url('team', 'file', { path: 'docs/many/doc-0518.md' }))
+    expect(untouched.content).toBe(files['docs/many/doc-0518.md'])
+    const elsewhere = await json('GET', url('team', 'file', { path: 'docs/elsewhere.md' }))
+    expect(elsewhere.content).toBe('# Elsewhere\n\n[t](archive/target.md)\n')
+  })
+
   it('moving or deleting a meeting note carries its transcript in the same commit', async () => {
     const note =
       '---\ntype: meeting\ntitle: Acme sync\ntranscript: acme.transcript.md\n---\n# Acme sync\n'
