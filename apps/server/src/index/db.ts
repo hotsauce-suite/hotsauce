@@ -432,6 +432,16 @@ export class Index {
     return new Map(rows.map((r) => [r.path, r.body]))
   }
 
+  /**
+   * `bodies` with the line of the file each body starts on, keyed by path: one query for many
+   * files whose passages must cite file lines.
+   */
+  bodiesAt(space: string, paths: string[]): Map<string, { body: string; line: number }> {
+    if (paths.length === 0) return new Map()
+    const rows = this.#q.bodiesAt.all({ space, paths: JSON.stringify(paths) })
+    return new Map(rows.map((r) => [r.path, { body: r.body, line: r.bodyLine }]))
+  }
+
   /** One file's indexed body and the line of the file it starts on, or null. */
   bodyAt(space: string, path: string): { body: string; line: number } | null {
     const row = this.#q.bodyAt.get(space, path)
@@ -729,6 +739,12 @@ function prepareStatements(db: Database.Database) {
     ),
     bodies: db.prepare<{ space: string; paths: string }, { path: string; body: string }>(`
       SELECT path, body FROM files
+      WHERE space = @space AND path IN (SELECT value FROM json_each(@paths))`),
+    bodiesAt: db.prepare<
+      { space: string; paths: string },
+      { path: string; body: string; bodyLine: number }
+    >(`
+      SELECT path, body, body_line AS bodyLine FROM files
       WHERE space = @space AND path IN (SELECT value FROM json_each(@paths))`),
 
     search: db.prepare<
