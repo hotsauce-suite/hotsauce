@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.26",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Meetings: Ask answers start a little faster, especially when asking about a person or company."
+        }
+      ]
+    },
+    {
       "version": "0.142.24",
       "date": "2026-12-26",
       "notes": [
