@@ -172,6 +172,75 @@ export class GitStore {
     return file
   }
 
+  /**
+   * `readFile` for a few paths at once, in one `git cat-file --batch`: each path's text and blob
+   * oid, or null where `readFile` would answer not_found. A path `readFile` would refuse as
+   * invalid is left out, so the caller can read it with `readFile` and get that error. Anything
+   * the batch can't answer cleanly is read the way `readFile` reads it.
+   */
+  async readTextFiles(
+    space: string,
+    rawPaths: readonly string[],
+    ref = 'HEAD',
+  ): Promise<Map<string, { content: string; blobOid: string } | null>> {
+    assertRev(ref)
+    const dir = this.requireClone(space)
+    const wanted: { raw: string; path: string; parent: string; name: string }[] = []
+    for (const raw of new Set(rawPaths)) {
+      let path: string
+      try {
+        path = normalizeRepoPath(raw)
+      } catch {
+        continue
+      }
+      const slash = path.lastIndexOf('/')
+      wanted.push({
+        raw,
+        path,
+        parent: slash === -1 ? '' : path.slice(0, slash),
+        name: path.slice(slash + 1),
+      })
+    }
+    const out = new Map<string, { content: string; blobOid: string } | null>()
+    if (wanted.length === 0) return out
+    const lines: string[] = []
+    const lineOf = new Map<string, number>()
+    const line = (name: string) => {
+      let at = lineOf.get(name)
+      if (at === undefined) {
+        at = lines.push(name) - 1
+        lineOf.set(name, at)
+      }
+      return at
+    }
+    const asked = wanted.map((w) => ({
+      ...w,
+      parentAt: line(`${ref}:${w.parent}`),
+      fileAt: line(`${ref}:${w.path}`),
+    }))
+    let objects: (BatchObject | null)[] | null = null
+    try {
+      const parsed = parseCatFileBatch(
+        await runGitBatch(dir, ['cat-file', '--batch'], `${lines.join('\n')}\n`),
+      )
+      if (parsed.complete && parsed.objects.length === lines.length) objects = parsed.objects
+    } catch (err) {
+      if (!(err instanceof GitError)) throw err
+    }
+    for (const w of asked) {
+      const found = objects
+        ? regularFileIn(objects[w.parentAt] ?? null, w.name, objects[w.fileAt] ?? null)
+        : undefined
+      out.set(
+        w.raw,
+        found === undefined
+          ? await this.textFileAt(dir, ref, w.path)
+          : found && { content: found.content.toString('utf8'), blobOid: found.oid },
+      )
+    }
+    return out
+  }
+
   /** A blob's text by its oid, such as the version a client last read; bad_request if unknown. */
   async readBlobText(space: string, oid: string): Promise<string> {
     if (!BLOB_OID.test(oid)) throw new HotsauceError('bad_request', `Invalid blob: ${oid}`)

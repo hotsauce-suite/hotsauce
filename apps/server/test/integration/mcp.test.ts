@@ -8,6 +8,7 @@ import { loadConfig } from '../../src/config.js'
 import { runGit } from '../../src/git/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 const ALICE = 'alice@example.test'
 const BOB = 'bob@example.test'
@@ -619,6 +620,70 @@ describe('MCP tools', () => {
         include_transcript: false,
       })
       expect(without.value.transcript).toBeNull()
+    })
+
+    it('get_meeting reads the note and its transcript in one git process', async () => {
+      // What the tool answered when it read each file on its own.
+      const expected = async (space: string, path: string, transcriptPath: string) => {
+        const note = (await services.git.readFile(space, path)).content
+        const transcript = await services.git
+          .readFile(space, transcriptPath)
+          .then((f) => f.content)
+          .catch(() => null)
+        return {
+          space,
+          path,
+          title: services.index.getFile(space, path)?.title,
+          frontmatter: expect.objectContaining({ type: 'meeting' }),
+          note,
+          transcriptPath,
+          transcript,
+        }
+      }
+      const read = (space: string, path: string) =>
+        countGitSpawns(() => tool(alice, 'get_meeting', { space, path }))
+
+      const withTranscript = await read('alice', 'meetings/2026/11/acme-sync.md')
+      expect(withTranscript.calls).toEqual(['cat-file --batch'])
+      expect(withTranscript.result.value).toEqual(
+        await expected(
+          'alice',
+          'meetings/2026/11/acme-sync.md',
+          'meetings/2026/11/acme-sync.transcript.md',
+        ),
+      )
+      expect(withTranscript.result.value.transcript).toContain('The pilot budget is fine.')
+
+      // The note names a transcript that isn't there: still null, still one process.
+      const missing = await read('team', 'meetings/2026/11/kickoff.md')
+      expect(missing.calls).toEqual(['cat-file --batch'])
+      expect(missing.result.value).toEqual(
+        await expected(
+          'team',
+          'meetings/2026/11/kickoff.md',
+          'meetings/2026/11/kickoff.transcript.md',
+        ),
+      )
+      expect(missing.result.value.transcript).toBeNull()
+
+      // Committed straight into git, not yet indexed: the note as read decides the transcript.
+      const path = 'meetings/2026/11/acme-sync.md'
+      const renamed = (await services.git.readFile('alice', path)).content.replace(
+        'transcript: acme-sync.transcript.md',
+        'transcript: other.transcript.md',
+      )
+      await services.git.commit('alice', {
+        changes: [
+          { path, content: renamed },
+          { path: 'meetings/2026/11/other.transcript.md', content: '# Other\n' },
+        ],
+        author: { name: 'Alice', email: ALICE },
+        message: 'rename the transcript',
+      })
+      const moved = await tool(alice, 'get_meeting', { space: 'alice', path })
+      expect(moved.value.transcriptPath).toBe('meetings/2026/11/other.transcript.md')
+      expect(moved.value.transcript).toBe('# Other\n')
+      expect(moved.value.note).toBe(renamed)
     })
 
     it('get_meeting refuses a file that is not a meeting note', async () => {

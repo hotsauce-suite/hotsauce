@@ -268,6 +268,50 @@ describe('GitStore: readFile in one git process', () => {
   })
 })
 
+describe('GitStore: readTextFiles in one git process', () => {
+  it('answers what readFile does for each path, with one git call', async () => {
+    const store = newStore()
+    const { outside } = await seed(store, 'team', {
+      'README.md': '# Team\n',
+      'docs/plan.md': 'plan\n',
+      'docs/notes/a.md': 'a\n',
+      'docs/empty.md': '',
+    })
+    await outside.pushSymlinks({ 'docs/link.md': '/etc/passwd' })
+    await store.sync('team')
+    const paths = [
+      'README.md',
+      'docs/plan.md',
+      'docs/notes/a.md',
+      'docs/empty.md',
+      'docs/link.md',
+      'docs',
+      'docs/missing.md',
+      'nowhere/missing.md',
+    ]
+    const { result, calls } = await countGitSpawns(() => store.readTextFiles('team', paths))
+    expect(calls).toEqual(['cat-file --batch'])
+    for (const path of paths) {
+      const expected = await store.readFile('team', path).catch((err) => {
+        expect(err).toMatchObject({ code: 'not_found' })
+        return null
+      })
+      expect(result.get(path), path).toEqual(expected)
+    }
+    // A path readFile refuses is left out, for the caller to read and get that error.
+    const refused = await store.readTextFiles('team', ['../outside.md', 'docs/plan.md'])
+    expect([...refused.keys()]).toEqual(['docs/plan.md'])
+    const failing = await withBatchReadsFailing(() =>
+      store.readTextFiles('team', ['docs/plan.md', 'docs/link.md']),
+    )
+    expect(failing.get('docs/plan.md')).toEqual({
+      content: 'plan\n',
+      blobOid: await outside.blobOid('docs/plan.md'),
+    })
+    expect(failing.get('docs/link.md')).toBeNull()
+  })
+})
+
 describe('GitStore: readBlob in one git process', () => {
   // PNG magic, a NUL, and bytes that are not valid UTF-8 (0xff 0xfe, a lone 0xc3 0x28, 0x80).
   const BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x0a, 0xc3, 0x28, 0x80])
