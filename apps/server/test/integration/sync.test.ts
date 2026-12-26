@@ -96,12 +96,41 @@ describe('Syncer', () => {
     expect(services.index.getFile('team', 'docs/from-outside.md')?.title).toBe('From outside')
     expect(services.index.getSyncState('team')?.headOid).toBe(pushed)
     expect(socket.messages.slice(1)).toEqual([
-      { type: 'changed', space: 'team', headOid: pushed, paths: ['docs/from-outside.md'] },
+      {
+        type: 'changed',
+        space: 'team',
+        headOid: pushed,
+        paths: ['docs/from-outside.md'],
+        kinds: { 'docs/from-outside.md': 'A' },
+      },
     ])
 
     // Nothing new: no event.
     await syncer.syncSpace('team')
     expect(socket.messages).toHaveLength(2)
+  })
+
+  it('says which changed paths were added, modified or deleted, so clients skip folder reloads for edits', async () => {
+    const editor = await outside('team')
+    await editor.push({ 'docs/keep.md': '# Keep\n', 'docs/old.md': '# Old\n' })
+    await syncer.syncSpace('team')
+    const { socket } = await connect(ALICE.email)
+
+    const pushed = await editor.push({
+      'docs/keep.md': '# Keep\n\nEdited.\n',
+      'docs/old.md': null,
+      'docs/new/fresh.md': '# Fresh\n',
+    })
+    await syncer.syncSpace('team')
+
+    const event = socket.messages[1] as Extract<SyncEvent, { type: 'changed' }>
+    expect(event.headOid).toBe(pushed)
+    expect([...event.paths].sort()).toEqual(['docs/keep.md', 'docs/new/fresh.md', 'docs/old.md'])
+    expect(event.kinds).toEqual({
+      'docs/keep.md': 'M',
+      'docs/old.md': 'D',
+      'docs/new/fresh.md': 'A',
+    })
   })
 
   it('removes deleted files from the index', async () => {

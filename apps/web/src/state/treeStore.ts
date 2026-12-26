@@ -41,10 +41,15 @@ export class TreeStore {
     return this.fetch(space, dir)
   }
 
-  /** Refetches every loaded directory on the path to each changed file. */
-  refreshPaths(space: string, paths: string[]): void {
+  /**
+   * Refetches every loaded directory on the path to each changed file. With `kinds` (git status
+   * letters from a `changed` event), a file that was only edited (`M`) is skipped: an edit
+   * changes no listing, since the tree shows only paths and types.
+   */
+  refreshPaths(space: string, paths: string[], kinds?: Record<string, string>): void {
     const dirs = new Set<string>()
     for (const path of paths) {
+      if (kinds?.[path] === 'M') continue
       for (let dir = dirname(path); dir; dir = dirname(dir)) {
         if (this.dirs.has(key(space, dir))) dirs.add(dir)
       }
