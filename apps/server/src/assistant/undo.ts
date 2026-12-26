@@ -3,6 +3,7 @@ import { restore } from '../api/history.js'
 import { afterCommit } from '../api/save.js'
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
+import { GitError } from '../git/index.js'
 import { withVia } from '../git/message.js'
 import type { WriteTracker } from './agent.js'
 import type { AssistantStore, UndoRecord } from './store.js'
@@ -112,6 +113,7 @@ async function headOrNull(deps: UndoDeps, space: string): Promise<string | null>
   }
 }
 
+/** The file's blob id at `ref` (one ls-tree, no bytes), or null unless it is a regular file. */
 async function blobAt(
   deps: UndoDeps,
   space: string,
@@ -119,9 +121,11 @@ async function blobAt(
   ref: string,
 ): Promise<string | null> {
   try {
-    return (await deps.git.readBlob(space, path, ref)).blobOid
+    const [oid] = (await deps.git.blobOids(space, ref, [path])).values()
+    return oid ?? null
   } catch (err) {
-    if (err instanceof HotsauceError && err.code === 'not_found') return null
+    // No such revision, as readBlob's not_found answered before.
+    if (err instanceof GitError && err.exitCode === 128) return null
     throw err
   }
 }

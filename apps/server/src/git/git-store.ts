@@ -221,7 +221,10 @@ export class GitStore {
     return out
   }
 
-  /** `readFile` for binary files: the blob's bytes, undecoded. */
+  /**
+   * `readFile` for binary files: the blob's bytes, undecoded, read like `textFileAt` in one
+   * `git cat-file --batch`, with the two-process read kept for anything unexpected.
+   */
   async readBlob(
     space: string,
     rawPath: string,
@@ -230,6 +233,13 @@ export class GitStore {
     const path = normalizeRepoPath(rawPath)
     assertRev(ref)
     const dir = this.requireClone(space)
+    const found = await this.batchFileAt(dir, ref, path)
+    if (found !== undefined) {
+      if (found === null) {
+        throw new HotsauceError('not_found', `${path} not found at ${ref} in ${space}`)
+      }
+      return { content: found.content, blobOid: found.oid }
+    }
     const entry = await this.treeEntry(dir, ref, path)
     if (entry === null || !isRegularFile(entry)) {
       throw new HotsauceError('not_found', `${path} not found at ${ref} in ${space}`)
@@ -1287,6 +1297,26 @@ export class GitStore {
     rev: string,
     path: string,
   ): Promise<{ content: string; blobOid: string } | null> {
+    const found = await this.batchFileAt(dir, rev, path)
+    if (found !== undefined) {
+      return found && { content: found.content.toString('utf8'), blobOid: found.oid }
+    }
+    // The batch failed or answered something unexpected: read it the way it was read before.
+    const entry = await this.treeEntry(dir, rev, path)
+    if (entry === null || !isRegularFile(entry)) return null
+    return { content: await this.git(dir, ['cat-file', 'blob', entry.oid]), blobOid: entry.oid }
+  }
+
+  /**
+   * One `git cat-file --batch` over the parent tree and `path` at `rev`: the file's blob, null
+   * unless it is a regular file there, or undefined when the batch failed or answered something
+   * unexpected (the caller then reads it the two-process way).
+   */
+  private async batchFileAt(
+    dir: string,
+    rev: string,
+    path: string,
+  ): Promise<BatchObject | null | undefined> {
     const slash = path.lastIndexOf('/')
     const parent = slash === -1 ? '' : path.slice(0, slash)
     const name = path.slice(slash + 1)
@@ -1299,17 +1329,9 @@ export class GitStore {
     } catch (err) {
       if (!(err instanceof GitError)) throw err
     }
-    const found =
-      objects?.length === 2
-        ? regularFileIn(objects[0] ?? null, name, objects[1] ?? null)
-        : undefined
-    if (found !== undefined) {
-      return found && { content: found.content.toString('utf8'), blobOid: found.oid }
-    }
-    // The batch failed or answered something unexpected: read it the way it was read before.
-    const entry = await this.treeEntry(dir, rev, path)
-    if (entry === null || !isRegularFile(entry)) return null
-    return { content: await this.git(dir, ['cat-file', 'blob', entry.oid]), blobOid: entry.oid }
+    return objects?.length === 2
+      ? regularFileIn(objects[0] ?? null, name, objects[1] ?? null)
+      : undefined
   }
 
   /** The tree entry for `path` at `rev`, or null when the path or the revision does not exist. */

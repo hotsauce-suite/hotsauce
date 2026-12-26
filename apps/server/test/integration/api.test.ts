@@ -771,6 +771,71 @@ describe('assets', () => {
     expect(cached.headers.get('cache-control')).toBe('private, no-cache')
   })
 
+  function headersOf(res: Response): Record<string, string> {
+    const out: Record<string, string> = {}
+    res.headers.forEach((value, key) => {
+      out[key] = value
+    })
+    return out
+  }
+
+  it('serves an image with one git process, and answers a matching ETag without reading it', async () => {
+    // The PNG's bytes are not valid UTF-8, so decoding them anywhere would change them.
+    expect(Buffer.from(PIXEL.toString('utf8')).equals(PIXEL)).toBe(false)
+    const { path } = (await (await upload(new Uint8Array(PIXEL))).json()) as { path: string }
+    const raw = () => call('GET', url('team', 'raw', { path }), { as: ALICE })
+
+    const full = await countGitSpawns(raw)
+    expect(full.result.status).toBe(200)
+    expect(Buffer.from(await full.result.arrayBuffer()).equals(PIXEL)).toBe(true)
+    expect(full.calls).toHaveLength(1)
+    expect(full.calls[0]).toMatch(/^cat-file --batch/)
+    const etag = full.result.headers.get('etag') ?? ''
+    expect(headersOf(full.result)).toEqual({
+      etag,
+      'cache-control': 'private, no-cache',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      'content-type': 'image/png',
+    })
+
+    const cached = await countGitSpawns(() =>
+      call('GET', url('team', 'raw', { path }), { as: ALICE, headers: { 'if-none-match': etag } }),
+    )
+    expect(cached.result.status).toBe(304)
+    expect(await cached.result.text()).toBe('')
+    expect(headersOf(cached.result)).toEqual({
+      etag,
+      'cache-control': 'private, no-cache',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    })
+    expect(cached.calls).toHaveLength(1)
+    expect(cached.calls.filter((c) => c.startsWith('cat-file'))).toEqual([])
+
+    // A stale ETag gets the bytes and the new ETag.
+    const stale = await call('GET', url('team', 'raw', { path }), {
+      as: ALICE,
+      headers: { 'if-none-match': `"${'0'.repeat(40)}"` },
+    })
+    expect(stale.status).toBe(200)
+    expect(stale.headers.get('etag')).toBe(etag)
+    expect(Buffer.from(await stale.arrayBuffer()).equals(PIXEL)).toBe(true)
+  })
+
+  it('answers 404 for symlinks, folders and missing files, with or without an ETag', async () => {
+    const { path } = (await (await upload(new Uint8Array(PIXEL))).json()) as { path: string }
+    await (await outside('team')).pushSymlinks({ 'assets/link.png': '/etc/passwd' })
+    await services.git.sync('team')
+    const folder = path.slice(0, path.lastIndexOf('/'))
+    for (const p of ['assets/link.png', folder, 'assets', 'assets/missing.png']) {
+      for (const headers of [{}, { 'if-none-match': `"${'0'.repeat(40)}"` }]) {
+        const res = await call('GET', url('team', 'raw', { path: p }), { as: ALICE, headers })
+        expect(res.status, p).toBe(404)
+      }
+    }
+  })
+
   it('refuses files over 10 MB with 413', async () => {
     const res = await upload(new Uint8Array(10 * 1024 * 1024 + 1))
     expect(res.status).toBe(413)

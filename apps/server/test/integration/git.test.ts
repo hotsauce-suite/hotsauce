@@ -11,6 +11,7 @@ import {
   GitStore,
   type GitStoreOptions,
   runGit,
+  runGitBuffer,
 } from '../../src/git/index.js'
 import { LocalHost } from '../../src/hosts/index.js'
 import {
@@ -266,6 +267,105 @@ describe('GitStore: readFile in one git process', () => {
     ).rejects.toMatchObject({ code: 'not_found' })
   })
 })
+
+describe('GitStore: readBlob in one git process', () => {
+  // PNG magic, a NUL, and bytes that are not valid UTF-8 (0xff 0xfe, a lone 0xc3 0x28, 0x80).
+  const BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x0a, 0xc3, 0x28, 0x80])
+
+  async function fixture(store: GitStore) {
+    const seeded = await seed(store, 'team', { 'README.md': '# Team\n', 'docs/plan.md': 'plan\n' })
+    expectStatus(await store.commit('team', edit('pixel.png', BYTES)), 'committed')
+    expectStatus(await store.commit('team', edit('assets/2026/12/pixel.png', BYTES)), 'committed')
+    await seeded.outside.pushSymlinks({ 'assets/link.png': '/etc/passwd', linkdir: '/etc' })
+    await pushGitlink(seeded.outside, 'vendor/sub', seeded.seedOid)
+    await store.sync('team')
+    return seeded
+  }
+
+  it('reads binary bytes unchanged, at the root and nested, with one cat-file --batch', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    for (const path of ['pixel.png', 'assets/2026/12/pixel.png']) {
+      const { result, calls } = await countGitSpawns(() => store.readBlob('team', path))
+      expect(Buffer.isBuffer(result.content), path).toBe(true)
+      expect(Buffer.compare(result.content, Buffer.from(BYTES)), path).toBe(0)
+      expect(result.blobOid).toBe(await outside.blobOid(path))
+      expect(calls, path).toHaveLength(1)
+      expect(calls[0], path).toMatch(/^cat-file --batch/)
+    }
+  })
+
+  it('answers not_found for symlinks, submodules, folders, and missing paths or refs', async () => {
+    const store = newStore()
+    await fixture(store)
+    for (const path of [
+      'assets/link.png',
+      'linkdir/passwd',
+      'vendor/sub',
+      'vendor/sub/README.md',
+      'assets',
+      'assets/2026',
+      'assets/missing.png',
+      'nowhere/missing.png',
+      'pixel.png/inside.png',
+    ]) {
+      await expect(store.readBlob('team', path), path).rejects.toMatchObject({ code: 'not_found' })
+    }
+    await expect(store.readBlob('team', 'pixel.png', 'no-such-branch')).rejects.toMatchObject({
+      code: 'not_found',
+    })
+  })
+
+  it('answers the same bytes as the two-process read, at HEAD and at older commits', async () => {
+    const store = newStore()
+    const { seedOid } = await fixture(store)
+    const clone = join(root, 'data', 'repos', 'team')
+    const paths = [
+      ...(await store.listAll('team')).map((e) => e.path),
+      'assets/link.png',
+      'vendor/sub',
+      'assets',
+      'nowhere/x.png',
+    ]
+    for (const ref of ['HEAD', seedOid, 'HEAD~2']) {
+      for (const path of paths) {
+        const expected = await twoProcessBlobRead(clone, ref, path)
+        const actual = await store.readBlob('team', path, ref).catch((err) => {
+          expect(err).toMatchObject({ code: 'not_found' })
+          return null
+        })
+        expect(actual, `${ref}:${path}`).toEqual(expected)
+      }
+    }
+  })
+
+  it('falls back to the two-process read when the batch read fails', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    const read = await withBatchReadsFailing(() =>
+      store.readBlob('team', 'assets/2026/12/pixel.png'),
+    )
+    expect(Buffer.compare(read.content, Buffer.from(BYTES))).toBe(0)
+    expect(read.blobOid).toBe(await outside.blobOid('assets/2026/12/pixel.png'))
+    await expect(
+      withBatchReadsFailing(() => store.readBlob('team', 'assets/link.png')),
+    ).rejects.toMatchObject({ code: 'not_found' })
+  })
+})
+
+/** readBlob as it was before it used one `cat-file --batch`: `ls-tree`, then `cat-file blob`. */
+async function twoProcessBlobRead(
+  repo: string,
+  ref: string,
+  path: string,
+): Promise<{ content: Buffer; blobOid: string } | null> {
+  const text = await twoProcessRead(repo, ref, path)
+  if (text === null) return null
+  return {
+    content: await runGitBuffer(repo, ['cat-file', 'blob', text.blobOid]),
+    blobOid: text.blobOid,
+  }
+}
 
 /** Commits a submodule entry (mode 160000) at `path` pointing at `commit`, and pushes. */
 async function pushGitlink(outside: OutsideEditor, path: string, commit: string): Promise<void> {

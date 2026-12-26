@@ -6,6 +6,7 @@ import { loadConfig } from '../../src/config.js'
 import { HotsauceError } from '../../src/errors.js'
 import { createServices, type ServiceOverrides, type Services } from '../../src/services.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 const ALICE = 'alice@example.test'
 const BOB = 'bob@example.test'
@@ -347,12 +348,23 @@ describe('the assistant with a scripted model', () => {
     const results = events.filter((e) => e.type === 'tool_result')
     expect(results).toHaveLength(2)
     expect(await read(ALICE, 'team', 'docs/plan.md')).toContain('Rewritten')
+    const undoCalls: string[][] = []
     for (const r of results) {
       expect(typeof r.undo).toBe('string')
       expect((await call('POST', `/api/assistant/undo/${r.undo}`, { as: BOB })).status).toBe(404)
-      const res = await call('POST', `/api/assistant/undo/${r.undo}`, { as: ALICE })
+      const { result: res, calls } = await countGitSpawns(() =>
+        call('POST', `/api/assistant/undo/${r.undo}`, { as: ALICE }),
+      )
       expect(res.status, await res.clone().text()).toBe(200)
+      undoCalls.push(calls)
     }
+    // Checking that the created file is unchanged, before the commit, reads only its blob id.
+    const created = undoCalls[1] ?? []
+    const check = created.slice(
+      0,
+      created.findIndex((c) => c.startsWith('rev-parse')),
+    )
+    expect(check).toEqual(['ls-tree -z --long HEAD -- docs/new.md'])
     expect(await read(ALICE, 'team', 'docs/plan.md')).toContain('Original')
     expect(await read(ALICE, 'alice', 'docs/new.md')).toBeNull()
     expect(
