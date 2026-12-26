@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.33",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Needs you and task lists with due times load faster on large workspaces."
+        }
+      ]
+    },
+    {
       "version": "0.142.32",
       "date": "2026-12-26",
       "notes": [
