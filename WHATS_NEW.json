@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.42",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "The Meetings view's \"Add to folder\" suggestions now load in a fraction of the time, and they no longer stall the app for everyone else on large workspaces."
+        }
+      ]
+    },
+    {
       "version": "0.142.41",
       "date": "2026-12-26",
       "notes": [
