@@ -175,7 +175,7 @@ function WritingStyleSection() {
         disabled={loading || saving}
         value={style}
         onChange={(e) => setStyle(e.target.value)}
-        placeholder="Example: Warm and concise. Short paragraphs. Skip corporate jargon. Sign off emails with 'Best, Morgan'."
+        placeholder="Example: Warm and concise. Short paragraphs. Skip corporate jargon. Sign off emails with just my first name."
         className="w-full resize-y rounded-lg border border-ash bg-paper p-3 text-sm text-ink placeholder:text-ink-faint focus:border-ember focus:outline-none disabled:opacity-60"
       />
       <div className="flex items-center gap-3">

@@ -67,8 +67,8 @@ export function DictationKeyTest({ hotkeyLabel }: { hotkeyLabel: string }) {
       </ol>
       {state.mic && state.mic.ms > SLOW_MIC_MS ? (
         <p className="mt-2 text-sm text-ember" data-testid="mac-dictation-test-slow">
-          That mic is slow to start. Bluetooth headsets often are: pick another under Microphone for
-          dictation.
+          That mic is slow to start. Bluetooth headsets often are: pick another under Microphone
+          priority.
         </p>
       ) : null}
       {state.problem ? (
