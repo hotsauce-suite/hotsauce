@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.12",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "A Meetings tab left open in the background no longer keeps re-reading the calendar; it catches up as soon as you look at it."
+        }
+      ]
+    },
+    {
       "version": "0.142.11",
       "date": "2026-12-26",
       "notes": [
