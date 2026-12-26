@@ -8,6 +8,7 @@ import { openAssistant } from '../assistant/state'
 
 let recipes: Recipe[] | null = null
 let loading: Promise<void> | null = null
+let latest = 0
 const listeners = new Set<() => void>()
 
 function emit(): void {
@@ -16,12 +17,16 @@ function emit(): void {
 
 /** Loads (or reloads) the list; failures leave the last list in place. */
 export function reloadRecipes(): Promise<void> {
+  // Only the newest load lands, and none asked for before a sign-out.
+  const mine = ++latest
   loading = recipesApi.list().then(
     (r) => {
+      if (mine !== latest) return
       recipes = r.recipes
       emit()
     },
     () => {
+      if (mine !== latest) return
       recipes ??= []
       emit()
     },
@@ -31,8 +36,10 @@ export function reloadRecipes(): Promise<void> {
 
 /** Forgets the list (at sign-out, and for tests). */
 export function resetRecipes(): void {
+  latest++
   recipes = null
   loading = null
+  emit()
 }
 
 /** The recipes, or null until they've loaded. Loads them on first use. */

@@ -65,4 +65,38 @@ describe('signing out', () => {
     await signOut()
     expect(posted.at(-1)).toEqual({ recipes: [] })
   })
+
+  it('drops a load that was still on its way when they signed out', async () => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get('/api/recipes', async () => {
+        await held
+        return HttpResponse.json({
+          recipes: [
+            { id: 'old', name: 'Old', prompt: '', meeting: false, fill: false, source: 'mine' },
+          ],
+        })
+      }),
+      http.get('/api/meetings/folders', async () => {
+        await held
+        return HttpResponse.json([{ space: 'ada', name: 'Acme', count: 2 }])
+      }),
+    )
+    const recipes = renderHook(() => useRecipes())
+    const folders = renderHook(() => useMeetingFolders())
+    recipes.unmount()
+    folders.unmount()
+    await signOut()
+    release()
+    await new Promise((r) => setTimeout(r, 300))
+    const next = renderHook(() => useRecipes())
+    const nextFolders = renderHook(() => useMeetingFolders())
+    // The next member's own loads go to the same held handlers, now answering "Old": wait for
+    // nothing and look at the first paint, which must be empty.
+    expect(next.result.current ?? []).toHaveLength(0)
+    expect(nextFolders.result.current.folders).toHaveLength(0)
+  })
 })

@@ -67,8 +67,11 @@ const queryKey = (q: NotesQuery) => `${q.view}\n${q.label ?? ''}\n${q.q ?? ''}`
 
 /** The last list each query loaded, so coming back paints at once, then refreshes. */
 const lastLoaded = new Map<string, NoteView[]>()
+/** Moves on at sign-out, so an answer asked for before it is never kept. */
+let generation = 0
 
 export function forgetNoteLists(): void {
+  generation++
   lastLoaded.clear()
   lastLabels = null
 }
@@ -87,15 +90,16 @@ export function useNoteList(query: NotesQuery) {
 
   const load = useCallback(() => {
     const asked = key
+    const gen = generation
     notesApi.list({ view, label, q: q?.trim() || undefined }).then(
       (list) => {
-        if (current.current !== asked) return
+        if (current.current !== asked || gen !== generation) return
         lastLoaded.set(asked, list)
         setNotes(list)
         setError(null)
       },
       (err) => {
-        if (current.current !== asked) return
+        if (current.current !== asked || gen !== generation) return
         setError(errorMessage(err))
         setNotes((prev) => prev ?? [])
       },
@@ -142,8 +146,10 @@ let lastLabels: NoteLabel[] | null = null
 export function useNoteLabels(): NoteLabel[] {
   const [labels, setLabels] = useState<NoteLabel[]>(() => lastLabels ?? [])
   const load = useCallback(() => {
+    const gen = generation
     notesApi.labels().then(
       (list) => {
+        if (gen !== generation) return
         const next = Array.isArray(list) ? list : []
         lastLabels = next
         setLabels(next)
