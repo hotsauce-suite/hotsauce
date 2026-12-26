@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.142.24",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "After signing out, the next person on the same browser no longer sees the last person's notes, labels, recipes or meeting folders."
+        },
+        {
+          "text": "Signing out empties the Recipes menus.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.142.23",
       "date": "2026-12-26",
       "notes": [
