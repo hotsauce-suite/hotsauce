@@ -221,8 +221,7 @@ export class Tables {
     const columns = fitColumns(parsedColumns.data, cells[0]?.length ?? 1)
     const title = cleanTitle(input.title)
     if (!title) throw new HotsauceError('bad_request', 'A table needs a name')
-    await this.#write(principal, space, fm, { title, columns, cells }, input.blobOid, 'edit', via)
-    return this.get(principal, space, id)
+    return this.#write(principal, space, fm, { title, columns, cells }, input.blobOid, 'edit', via)
   }
 
   /** Sets cells by address and adds rows at the bottom (MCP `update_table`). */
@@ -256,7 +255,7 @@ export class Tables {
     }
     const next = normalizeCells(grid)
     const columns = fitColumns(fm.columns, next[0]?.length ?? 1)
-    await this.#write(
+    return this.#write(
       principal,
       space,
       fm,
@@ -265,7 +264,6 @@ export class Tables {
       'edit',
       via,
     )
-    return this.get(principal, space, id)
   }
 
   /** Moves the table to the space's trash. */
@@ -323,6 +321,11 @@ export class Tables {
 
   // ── internals ─────────────────────────────────────────────────────────
 
+  /**
+   * Commits the table and answers with what was written: the text just committed, parsed, and its
+   * blob. Reading the file back would cost a git process, and would hand back someone else's
+   * version if their commit landed first; the client would then save over it without a 409.
+   */
   async #write(
     principal: Principal,
     space: string,
@@ -331,7 +334,7 @@ export class Tables {
     blobOid: string,
     verb: string,
     via: string | undefined,
-  ) {
+  ): Promise<TableView> {
     const problem = tableProblem(next.columns, next.cells)
     if (problem) throw new HotsauceError('bad_request', problem)
     const updated = TableFrontmatter.parse({
@@ -341,13 +344,16 @@ export class Tables {
       updated: this.#iso(),
       updated_by: principal.email,
     })
-    await this.#commit(space, principal, {
-      changes: [{ path: tablePath(fm.id), content: tableFile(updated, next.cells) }],
+    const content = tableFile(updated, next.cells)
+    const written = await this.#commit(space, principal, {
+      changes: [{ path: tablePath(fm.id), content }],
       verb,
       title: next.title,
       via,
       unchanged: { path: tablePath(fm.id), blobOid },
     })
+    const parsed = parseTableFile(content)
+    return view(space, parsed.fm, parsed.cells, written)
   }
 
   async #read(space: string, id: string) {
@@ -375,7 +381,7 @@ export class Tables {
       via: string | undefined
       unchanged: { path: string; blobOid: string | null }
     },
-  ): Promise<void> {
+  ): Promise<string> {
     const result = await this.#deps.git
       .commit(space, {
         changes: args.changes,
@@ -395,6 +401,10 @@ export class Tables {
       })
     if (result.status === 'conflict') throw stale()
     await this.#deps.syncer.afterHeadChanged(space)
+    // The first change's blob as this commit wrote it (blobs are written without filters, and
+    // `unchanged` never merges), read under the space's lock, so it is ours even if another
+    // commit has landed since.
+    return result.blobOid
   }
 
   #assertAccess(principal: Principal, space: string) {

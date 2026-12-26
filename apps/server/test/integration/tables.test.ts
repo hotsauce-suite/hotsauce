@@ -11,6 +11,7 @@ import { FakeLLM } from '../../src/meetings/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { writeXlsx } from '../../src/tables/xlsx.js'
 import { catFile, makeTempDir, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 // Hotsauce Tables (ARCHITECTURE §22) through the API
 // and MCP with dev auth.
@@ -96,6 +97,29 @@ async function makeTable(space = 'team', as = ALICE) {
   })
 }
 
+/**
+ * Makes Bob's commit to `path` land between the next save's commit and its reply, every time: the
+ * hook runs right after that save's commit, before it answers.
+ */
+async function bobCommitsBeforeTheReply(path: string) {
+  const theirs = (await catFile(repo('team'), 'HEAD', path)).replace('Tips', 'Tips (Bob)')
+  const syncer = services.syncer
+  const after = syncer.afterHeadChanged.bind(syncer)
+  let ran = false
+  syncer.afterHeadChanged = async (space: string) => {
+    await after(space)
+    if (ran) return
+    ran = true
+    await services.git.commit(space, {
+      changes: [{ path, content: theirs }],
+      author: { name: 'Bob', email: BOB },
+      message: 'bob edits',
+    })
+    await after(space)
+  }
+  return { theirs, ran: () => ran }
+}
+
 function upload(name: string, bytes: BodyInit | Uint8Array, space = 'team') {
   const fd = new FormData()
   fd.set('space', space)
@@ -142,6 +166,48 @@ describe('Tables', () => {
       json: { path: `tables/${t.id}.md`, content: 'x' },
     })
     expect(res.status).toBe(403)
+  })
+
+  it('a save answers with the table a fresh read gives, without reading it back', async () => {
+    const t = await makeTable()
+    const edit = {
+      title: 'Lab supplies',
+      columns: t.columns,
+      cells: [...CELLS, ['Tape', '1', '3', '=B5*C5']],
+      blobOid: t.blobOid,
+    }
+    const { result: saved, calls } = await countGitSpawns(() =>
+      api('PUT', `/api/tables/team/${t.id}`, { json: edit }),
+    )
+    expect(saved).toEqual(await api('GET', `/api/tables/team/${t.id}`))
+    expect(saved.blobOid).toBe(
+      (await runGit(repo('team'), ['rev-parse', `HEAD:tables/${t.id}.md`])).trim(),
+    )
+    // A read is one `cat-file --batch`. A save makes two: its read before the write, and the
+    // index catching up with the commit. The reply comes from the text just committed, unread.
+    const { calls: read } = await countGitSpawns(() => api('GET', `/api/tables/team/${t.id}`))
+    expect(read).toEqual(['cat-file --batch'])
+    expect(calls.filter((c) => c === 'cat-file --batch')).toHaveLength(2)
+  })
+
+  it('a save hands back its own version even when another commit lands before the reply', async () => {
+    const t = await makeTable()
+    const path = `tables/${t.id}.md`
+    const race = await bobCommitsBeforeTheReply(path)
+    const saved = await api('PUT', `/api/tables/team/${t.id}`, {
+      json: { title: 'Lab supplies', columns: t.columns, cells: CELLS, blobOid: t.blobOid },
+    })
+    expect(race.ran()).toBe(true)
+    expect(saved.cells[1][0]).toBe('Tips')
+    const bobs = (await runGit(repo('team'), ['rev-parse', `HEAD:${path}`])).trim()
+    expect(saved.blobOid).not.toBe(bobs)
+    expect(saved.blobOid).toBe((await runGit(repo('team'), ['rev-parse', `HEAD~1:${path}`])).trim())
+    // Saving again from our version is refused, so Bob's change isn't silently overwritten.
+    await api('PUT', `/api/tables/team/${t.id}`, {
+      json: { title: 'Lab supplies', columns: t.columns, cells: CELLS, blobOid: saved.blobOid },
+      status: 409,
+    })
+    expect(await catFile(repo('team'), 'HEAD', path)).toBe(race.theirs)
   })
 
   it('keeps a personal table to its owner and deletes to the trash', async () => {
@@ -283,6 +349,14 @@ describe('Tables', () => {
     })
     expect(updated.rows[3]).toEqual(['', '', 'Sum', '48'])
     expect(updated.rows[4]).toEqual(['Tape', '1', '3', '3'])
+    const fresh = await tool('read_table', { space: 'team', id: t.id })
+    expect(updated).toEqual({
+      id: t.id,
+      title: fresh.title,
+      url: fresh.url,
+      rows: fresh.rows,
+      blobOid: fresh.blobOid,
+    })
     expect(await lastCommit('team')).toContain('Hotsauce-Via: mcp')
     const stale = await tool('update_table', {
       space: 'team',
@@ -291,6 +365,26 @@ describe('Tables', () => {
       blobOid: read.blobOid,
     })
     expect(stale.error).toMatch(/conflict/)
+    // Another commit landing before the reply doesn't change which version update_table hands back.
+    const race = await bobCommitsBeforeTheReply(`tables/${t.id}.md`)
+    const ours = await tool('update_table', {
+      space: 'team',
+      id: t.id,
+      set: { C2: '6' },
+      blobOid: fresh.blobOid,
+    })
+    expect(race.ran()).toBe(true)
+    expect(ours.rows[1]).toEqual(['Tips', '5', '6', '30'])
+    expect(ours.blobOid).toBe(
+      (await runGit(repo('team'), ['rev-parse', `HEAD~1:tables/${t.id}.md`])).trim(),
+    )
+    const after = await tool('update_table', {
+      space: 'team',
+      id: t.id,
+      set: { A1: 'x' },
+      blobOid: ours.blobOid,
+    })
+    expect(after.error).toMatch(/conflict/)
     const made = await tool('create_table', {
       title: 'Grants',
       rows: [
