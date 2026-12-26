@@ -525,10 +525,17 @@ describe('files', () => {
     files['docs/elsewhere.md'] = '# Elsewhere\n\n[t](target.md)\n'
     await (await outside('team')).push(files)
     const { headOid: before } = await services.git.sync('team')
+    const batched = vi.spyOn(services.git, 'readBlobsBatch')
+    const single = vi.spyOn(services.git, 'readFile')
 
     const { oid } = await json('POST', url('team', 'move'), {
       json: { from: 'docs/target.md', to: 'docs/archive/target.md' },
     })
+    // The space is read in batched chunks of 500, and no file of it on its own.
+    expect(batched.mock.calls.some(([, oids]) => oids.length === 500)).toBe(true)
+    expect(single.mock.calls.filter(([, p]) => String(p).startsWith('docs/many/'))).toEqual([])
+    batched.mockRestore()
+    single.mockRestore()
 
     const changed = (await services.git.changedPaths('team', before, oid)).sort()
     const linking = Object.keys(files).filter((p) => files[p]?.includes('target.md'))

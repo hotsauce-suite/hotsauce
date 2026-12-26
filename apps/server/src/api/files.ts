@@ -195,10 +195,14 @@ export async function linksInto(
   // One `cat-file --batch` per chunk instead of two git processes per file; chunks bound memory.
   for (let i = 0; i < candidates.length; i += BATCH_READ_SIZE) {
     const chunk = candidates.slice(i, i + BATCH_READ_SIZE)
-    const blobs = await git.readBlobsBatch(
-      space,
-      chunk.flatMap((e) => (e.oid ? [e.oid] : [])),
-    )
+    // A batch whose output is too big for one read (a chunk of very large files) falls back to
+    // reading each file on its own, so a move never fails where it used to work.
+    const blobs = await git
+      .readBlobsBatch(
+        space,
+        chunk.flatMap((e) => (e.oid ? [e.oid] : [])),
+      )
+      .catch(() => new Map<string, string>())
     for (const { path, oid } of chunk) {
       // Anything the batch missed is read on its own, as before.
       const batched = oid ? blobs.get(oid) : undefined
