@@ -27,3 +27,15 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
 - **Working in parallel worktrees:** never `git stash` (the stash list is shared across worktrees);
   give each Playwright run its own `E2E_PORT` and `E2E_SETUP_PORT`; run `pnpm build:format` before
   vitest if `@hotsauce/format` won't resolve.
+- **In-app saves wait for the index.** Every in-app commit runs `afterHeadChanged` before
+  replying, so reading from the index (`index.bodies`, `bodiesAt`, `getFile`) is safe for anything
+  that is only displayed. Lag only matters for pushes from outside the app. Never use an index blob
+  id for content that then gets committed: `git.commit` has no per-file base check.
+- **Index bodies skip frontmatter with a simpler rule than the parser.** Check whether the stored
+  body still opens with frontmatter (BOM, trailing spaces on `---`) and fall back to git for that
+  file, so citations and line numbers stay identical.
+- **A cache keyed by the indexed HEAD needs a generation counter.** Read HEAD before the file, and
+  don't store a read that was already running when a write cleared the entry.
+- **Agents read the local checkout, which goes stale.** Have every hunter and builder work from a
+  fresh `origin/main` worktree, or they re-propose merged work and miss files that exist on main.
+  Give parallel agents their own scratch subfolders.

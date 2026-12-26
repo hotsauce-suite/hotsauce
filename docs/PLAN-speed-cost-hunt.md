@@ -1,10 +1,10 @@
 # Speed and cost hunt
 
 ## Status
-Done (2026-12-26), apart from the choices waiting for the owner below. Five rounds of hunting:
-hunters measured on local seeded data, a separate reviewer tried to disprove each idea, and only
-the survivors were built, one small pull request each (#459–#476). The fifth round still found
-wins, in Briefcast; the hunt stopped there because the remaining ideas each need an owner choice.
+In progress (2026-12-26), apart from the choices waiting for the owner below. Hunters measure on
+local seeded data, a separate reviewer tries to disprove each idea, and only the survivors are
+built, one small pull request each (#459–#476, then #479–#485). Rounds 6–8 kept finding wins
+(requirements 17–23); the hunt stops after two rounds in a row find nothing.
 
 ## What we measured, and what turned out fine
 - Warm API reads on first load are all under 100 ms on a seeded workspace; SQLite lookups per
@@ -56,6 +56,21 @@ Each requirement is built and tested in its own pull request.
     `rev-parse`; conflict reconciliation still runs on every poll.
 16. **Briefcast reads git once per space, not once per doc** (96 → 22 git processes per member's
     brief), with identical brief content.
+17. **Meetings home asks for the meeting list once.** Parts of the page that load at the same
+    time share one in-flight request (3 → 1 requests, about 1.05 MB → 349 KB) (#479).
+18. **Renaming or deleting a Files folder reads in batches** pinned to one HEAD (223 → 26 git
+    processes for a 100-file folder) (#480).
+19. **Year in review reads bodies from the index** with a git fallback (one Shuffle 323 → 23 git
+    processes, about 20 s → 1.5 s) (#481).
+20. **Send link pings skip git.** Tracking a view on a shared deck trusts the index's frontmatter
+    when the indexed path matches (12 pings 24 → 0 git processes) (#482).
+21. **Meeting Ask reads notes and transcripts from the index**, falling back to git when the index
+    can't strip frontmatter the same way, with identical citations and line numbers (a person
+    question 80 → 0 git processes, about 1.4 s → 10 ms) (#483).
+22. **Dictation reuses its modes and writing style** per personal space until that space's indexed
+    HEAD moves; Dictate's own writes clear the entry (2 → 0 git processes per dictation) (#484).
+23. **Saving your reading place checks the index**, not the article file (2 → 0 git processes per
+    save) (#485).
 
 ## Waiting for the owner
 Product, spending or core-save choices, not built:
@@ -71,5 +86,10 @@ Product, spending or core-save choices, not built:
 - Batching "last visited" marks and flushing them about once a minute instead of one commit and push
   per first open (a crash can lose up to a minute of marks).
 - Caching the Google access token from Clerk between calls (sign-in adjacent).
+- Daily Edition timer: it asks Clerk for members before checking whether it is the right hour
+  (sign-in adjacent).
+- Caching guest research facts between meeting cards (spends AI allowance; how fresh is fresh
+  enough).
+- How often calendars refresh.
 - Nightly agent brief: decide "nothing changed" from file versions before reading 80 files (each
   member gets one extra brief model call the first night).
