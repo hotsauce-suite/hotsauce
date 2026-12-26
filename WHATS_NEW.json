@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.37",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Images in shared docs load faster."
+        }
+      ]
+    },
+    {
       "version": "0.142.36",
       "date": "2026-12-26",
       "notes": [
