@@ -376,7 +376,8 @@ export function meetingRoutes(deps: AppDeps) {
             .filter((n) => n !== null),
         )
         const dismissed = await readDismissed(git, names)
-        return c.json(suggestFolders(notes, principal.email, dismissed))
+        const readable = notes.filter((n) => !dismissed.unreadable.has(n.space))
+        return c.json(suggestFolders(readable, principal.email, dismissed.keys))
       })
       .post(
         '/suggestions/dismiss',
