@@ -1,3 +1,4 @@
+import { CHECKINS_FOLDER } from '@hotsauce/format'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { type CheckinInput, type CheckinItem, checkinsApi } from '../../api/checkins'
@@ -48,7 +49,10 @@ export default function CheckinsPage() {
   useEffect(() => {
     document.title = `Check-ins · ${product()}`
     load()
-    const off = hotsauceSocket.onChanged(load)
+    // Only a change under checkins/ can change the list.
+    const off = hotsauceSocket.onChanged((event) => {
+      if (event.paths.some((p) => p.startsWith(`${CHECKINS_FOLDER}/`))) load()
+    })
     return off
   }, [load])
 

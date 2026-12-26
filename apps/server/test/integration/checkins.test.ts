@@ -1,8 +1,10 @@
-import { join } from 'node:path'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ulid } from 'ulid'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { writablePath } from '../../src/api/save.js'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
@@ -340,6 +342,132 @@ describe('the summary (R10)', () => {
     expect(posts).toEqual([])
     const view = await api('GET', `/api/checkins/${made.id}`)
     expect(view.rounds[0].summary).toMatchObject({ posted: false })
+  })
+})
+
+describe('reading one round, with years of old answers', () => {
+  /** 300 answers from 150 earlier Mondays, Alice's and Bob's, in one commit. */
+  async function seedOldAnswers(id: string) {
+    const changes = []
+    for (let week = 1; week <= 150; week++) {
+      const date = new Date(Date.parse('2026-11-16T12:00:00Z') - week * 7 * 86_400_000)
+        .toISOString()
+        .slice(0, 10)
+      for (const who of [ALICE, BOB]) {
+        const answerId = ulid()
+        const fm = [
+          `id: ${answerId}`,
+          'type: checkin-answer',
+          `checkin: ${id}`,
+          `date: '${date}'`,
+          `title: 'Old: ${WEEKLY.title}'`,
+          `submitted: '${date}T14:10:00.000Z'`,
+          `submitted_by: ${who}`,
+          `name: ${who.split('@')[0]}`,
+          'replies: []',
+        ].join('\n')
+        changes.push({
+          path: `checkins/${id}/${date}/${answerId}.md`,
+          content: `---\n${fm}\n---\nOld answer from ${date}\n`,
+        })
+      }
+    }
+    // Straight into the team clone in one commit: a commit per file would take minutes.
+    const dir = join(root, 'data', 'repos', 'team')
+    for (const c of changes) {
+      await mkdir(join(dir, dirname(c.path)), { recursive: true })
+      await writeFile(join(dir, c.path), c.content)
+    }
+    await runGit(dir, ['add', 'checkins'])
+    await runGit(dir, [
+      '-c',
+      'user.name=Seed',
+      '-c',
+      `user.email=${ADMIN}`,
+      'commit',
+      '-qm',
+      'seed',
+    ])
+    await services.syncer.afterHeadChanged('team')
+    const all = services.index.listFiles({ space: 'team', kind: 'checkin-answer' })
+    expect(all).toHaveLength(300)
+  }
+
+  it('Today, the list and the summary see only the current round', async () => {
+    const room = await addRoom()
+    const made = await create({ room })
+    await seedOldAnswers(made.id)
+    now = new Date(MON_9AM)
+    await api('POST', `/api/checkins/${made.id}/answers`, { as: BOB, json: { text: 'Ship it' } })
+
+    expect((await api('GET', '/api/checkins/due')).due).toEqual([
+      { id: made.id, title: WEEKLY.title, date: '2026-11-16', opensAt: '2026-11-16T14:00:00.000Z' },
+    ])
+    expect((await api('GET', '/api/checkins/due', { as: BOB })).due).toEqual([])
+    const [mine] = (await api('GET', '/api/checkins')).checkins
+    expect(mine.current).toEqual({ date: '2026-11-16', answered: false, answers: 1 })
+    const [bobs] = (await api('GET', '/api/checkins', { as: BOB })).checkins
+    expect(bobs.current).toEqual({ date: '2026-11-16', answered: true, answers: 1 })
+
+    await api('POST', `/api/checkins/${made.id}/answers`, { json: { text: 'Plan the week' } })
+    expect((await api('GET', '/api/checkins/due')).due).toEqual([])
+    await services.checkinScheduler.tick()
+    expect(posts).toHaveLength(1)
+    const prompt = String(llm.calls.at(-1)?.messages[0]?.content ?? '')
+    expect(prompt).toContain('Ship it')
+    expect(prompt).toContain('Plan the week')
+    expect(prompt).not.toContain('Old answer')
+    const view = await api('GET', `/api/checkins/${made.id}`)
+    expect(view.rounds[0]).toMatchObject({ date: '2026-11-16', summary: { missing: [] } })
+    expect(view.rounds[0].answers).toHaveLength(2)
+  })
+
+  it('lists only the round’s folder, not every answer ever written', async () => {
+    const made = await create()
+    await seedOldAnswers(made.id)
+    now = new Date(MON_9AM)
+    await api('POST', `/api/checkins/${made.id}/answers`, { as: BOB, json: { text: 'Ship it' } })
+    const round = `checkins/${made.id}/2026-11-16/`
+    const listFiles = vi.spyOn(services.index, 'listFiles')
+    const bodies = vi.spyOn(services.index, 'bodies')
+    /** The prefixes answers were listed under, and how many rows came back. */
+    const answerReads = () => {
+      const reads = listFiles.mock.calls.flatMap(([o], i) =>
+        o.kind === 'checkin-answer'
+          ? [
+              {
+                prefix: o.prefix,
+                rows: ((listFiles.mock.results[i]?.value ?? []) as unknown[]).length,
+              },
+            ]
+          : [],
+      )
+      return {
+        prefixes: [...new Set(reads.map((r) => r.prefix))],
+        rows: reads.reduce((n, r) => n + r.rows, 0),
+      }
+    }
+    try {
+      // Today's due cards: one round listed, one row, no answer text.
+      await api('GET', '/api/checkins/due')
+      expect(answerReads()).toEqual({ prefixes: [round], rows: 1 })
+      expect(bodies).not.toHaveBeenCalled()
+
+      listFiles.mockClear()
+      await api('GET', '/api/checkins')
+      expect(answerReads()).toEqual({ prefixes: [round], rows: 1 })
+      expect(bodies).not.toHaveBeenCalled()
+
+      // Past the deadline the scheduler writes the summary from the round's one answer.
+      listFiles.mockClear()
+      now = new Date('2026-11-16T22:01:00.000Z')
+      await services.checkinScheduler.tick()
+      expect(answerReads().prefixes).toEqual([round])
+      expect(bodies.mock.calls.map(([, paths]) => paths.length)).toEqual([1])
+    } finally {
+      listFiles.mockRestore()
+      bodies.mockRestore()
+    }
   })
 })
 
