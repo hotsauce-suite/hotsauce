@@ -116,7 +116,7 @@ interface PersonalFile {
 
 type RecapDeps = {
   git: Pick<GitStore, 'readFile' | 'commit' | 'activity' | 'listClones'>
-  index: Pick<Index, 'listFiles'>
+  index: Pick<Index, 'listFiles' | 'bodies'>
   spaces: Pick<SpaceService, 'visibleSpaces' | 'ensureTeamSpace'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
   clipsSince(from: string): Array<{ ownerEmail: string; createdAt: string; status: string }>
@@ -559,11 +559,19 @@ export class Recaps {
     const notes = new Map(
       this.#d.index.listFiles({ space: personal, kind: 'meeting' }).map((f) => [f.path, f]),
     )
+    const paths = own.map((m) => transcriptPathFor(m.path, notes.get(m.path)?.frontmatter ?? {}))
+    // One index read for every transcript: the indexed body is the file without its frontmatter,
+    // which holds no transcript lines. Git is read only for one the index doesn't hold (a
+    // transcript that isn't Markdown, or one not indexed yet).
+    const indexed = this.#d.index.bodies(
+      personal,
+      paths.filter((p): p is string => p !== null),
+    )
     const out: Array<RecapQuote & { text: string }> = []
-    for (const m of own) {
-      const transcriptPath = transcriptPathFor(m.path, notes.get(m.path)?.frontmatter ?? {})
+    for (const [i, m] of own.entries()) {
+      const transcriptPath = paths[i]
       if (!transcriptPath) continue
-      const text = await this.#readText(personal, transcriptPath)
+      const text = indexed.get(transcriptPath) ?? (await this.#readText(personal, transcriptPath))
       if (!text) continue
       for (const line of parseTranscript(text)) {
         if (line.speaker !== 'Me') continue
