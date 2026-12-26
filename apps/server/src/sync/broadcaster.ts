@@ -2,7 +2,14 @@ import type { Authenticator, Principal } from '../auth/index.js'
 import { principalFromAuthMessage, WS_UNAUTHORIZED } from './handshake.js'
 
 export type SyncEvent =
-  | { type: 'changed'; space: string; headOid: string; paths: string[] }
+  | {
+      type: 'changed'
+      space: string
+      headOid: string
+      paths: string[]
+      /** Git status letter per path (`A`, `M`, `D`, `T`). Absent after a full reindex. */
+      kinds?: Record<string, string>
+    }
   | { type: 'conflict'; space: string; path: string; ref: string }
 
 /** Events for every signed-in client, whatever spaces it can see. */

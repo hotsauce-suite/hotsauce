@@ -446,6 +446,18 @@ export class GitStore {
 
   /** Paths that differ between two commits (a rename is its old and its new path). */
   async changedPaths(space: string, from: string, to: string): Promise<string[]> {
+    return (await this.changedFiles(space, from, to)).map((f) => f.path)
+  }
+
+  /**
+   * Like `changedPaths`, with each path's git status letter (`A`, `M`, `D`, `T`; a rename is a
+   * `D` and an `A`). Clients reload folder listings only for paths that aren't `M`.
+   */
+  async changedFiles(
+    space: string,
+    from: string,
+    to: string,
+  ): Promise<Array<{ path: string; kind: string }>> {
     assertRev(from)
     assertRev(to)
     const dir = this.requireClone(space)
@@ -454,7 +466,17 @@ export class GitStore {
         throw new HotsauceError('not_found', `Unknown commit ${rev} in ${space}`)
       }
     }
-    return this.diffNames(dir, from, to)
+    if (from === to) return []
+    const out = await this.git(dir, ['diff', '--name-status', '-z', '--no-renames', from, to])
+    // -z output alternates status and path: `M\0path\0A\0path\0…`.
+    const fields = out.split('\0')
+    const files: Array<{ path: string; kind: string }> = []
+    for (let i = 0; i + 1 < fields.length; i += 2) {
+      const kind = fields[i]
+      const path = fields[i + 1]
+      if (kind && path) files.push({ path, kind })
+    }
+    return files
   }
 
   async listConflicts(space: string): Promise<ConflictInfo[]> {
