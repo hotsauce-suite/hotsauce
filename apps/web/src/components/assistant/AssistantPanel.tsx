@@ -294,7 +294,15 @@ export default function AssistantPanel({
   }
 
   const removeConversation = async (id: string) => {
-    await assistantApi.remove(id).catch(() => {})
+    try {
+      await assistantApi.remove(id)
+    } catch (err) {
+      // Left in the list, so it doesn't vanish now and come back later.
+      setNotice(
+        err instanceof Error ? err.message : 'Couldn’t delete that conversation. Try again.',
+      )
+      return
+    }
     setHistory((h) => h?.filter((c) => c.id !== id) ?? null)
     if (id === conversationId) newChat()
   }
