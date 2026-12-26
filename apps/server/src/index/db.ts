@@ -125,6 +125,8 @@ export class Index {
   #pruneNeeded = true
   /** The current model's vectors in memory, loaded at the first search by meaning. */
   #vectors: { model: string; store: VectorStore } | null = null
+  /** Per space, moved by every write to its files (see changeCount). */
+  readonly #changes = new Map<string, number>()
 
   /** `file` is a path, or ':memory:'. */
   constructor(file: string, opts: IndexOptions = {}) {
@@ -174,6 +176,7 @@ export class Index {
       for (const { path } of had) if (!keep.has(path)) this.#deleteFile(space, path)
       for (const file of files) this.#writeFile(space, file, mtime)
     })()
+    this.#bump(space)
     this.#changed()
   }
 
@@ -182,6 +185,7 @@ export class Index {
     this.#db.transaction(() => {
       for (const file of files) this.#writeFile(space, file, mtime)
     })()
+    this.#bump(space)
     this.#changed()
   }
 
@@ -192,7 +196,21 @@ export class Index {
         if (this.#deleteFile(space, p)) deleted = true
       }
     })()
+    this.#bump(space)
     if (deleted) this.#changed()
+  }
+
+  /**
+   * A number that moves whenever `space`'s indexed files may have changed (an upsert, a removal
+   * or a reindex), so a reader can keep what it built from them until it does. Only this
+   * process writes the index.
+   */
+  changeCount(space: string): number {
+    return this.#changes.get(space) ?? 0
+  }
+
+  #bump(space: string): void {
+    this.#changes.set(space, (this.#changes.get(space) ?? 0) + 1)
   }
 
   /** Called after files change, so search by meaning can embed what's new. Returns an unsubscribe. */
