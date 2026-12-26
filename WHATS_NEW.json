@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.13",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Hotsauce asks your chat server for thread replies far less often. Replies to older chat messages can take up to an hour (or six hours, after a day) to show up in search and Ask."
+        }
+      ]
+    },
+    {
       "version": "0.142.12",
       "date": "2026-12-26",
       "notes": [
