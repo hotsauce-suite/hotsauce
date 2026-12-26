@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
+  alike,
   dismissKey,
   type FolderSuggestion,
   folderOf,
@@ -127,26 +128,116 @@ const noteArb = fc
     }),
   )
 
+// Dense notes: one or two spaces, two folders and tiny pools, so most unfiled meetings collide
+// with filed ones on series, company and people, and votes, ties and thresholds are close.
+const denseEmail = fc.constantFrom(
+  'dana@acme.com',
+  ' Dana@ACME.com',
+  'lee@acme.com',
+  'sam@beta.io',
+  'me@example.test',
+)
+const denseNoteArb = fc
+  .record({
+    space: fc.constantFrom('team', 'team', 'team', 'ops'),
+    folder: fc.constantFrom(null, 'Acme', 'Beta'),
+    file: fc.integer({ min: 0, max: 12 }),
+    key: fc.constantFrom('k1', ''),
+    attendees: fc.array(
+      fc.oneof(
+        denseEmail,
+        denseEmail.map((e) => `X <${e}>`),
+      ),
+      { maxLength: 4 },
+    ),
+    companies: fc.array(fc.constantFrom('acme.com', 'ACME.com', 'beta.io', 'Gmail.com', ''), {
+      maxLength: 2,
+    }),
+    series: fc.constantFrom(null, '', 's1', 's2'),
+  })
+  .map(
+    (r): SuggestNote => ({
+      space: r.space,
+      path: r.folder
+        ? `meetings/${r.folder}/2026/12/m${r.file}.md`
+        : `meetings/2026/12/m${r.file}.md`,
+      key: r.key || `meetings/2026/12/m${r.file}.md`,
+      attendees: r.attendees,
+      companies: r.companies,
+      series: r.series,
+    }),
+  )
+
+/** Whether the all-pairs rule found a top folder with enough votes but tied with another. */
+function hasTie(notes: SuggestNote[], viewer: string): boolean {
+  for (const note of notes) {
+    if (folderOf(note.path) !== null) continue
+    const votes = new Map<string, number>()
+    for (const f of notes) {
+      const folderName = folderOf(f.path)
+      if (f.space !== note.space || folderName === null) continue
+      if (referenceAlike(note, f, viewer)) votes.set(folderName, (votes.get(folderName) ?? 0) + 1)
+    }
+    const counts = [...votes.values()].sort((x, y) => y - x)
+    if ((counts[0] ?? 0) >= MIN_MATCHES && counts[0] === counts[1]) return true
+  }
+  return false
+}
+
 describe('suggestFolders matches the all-pairs version', () => {
   it('on random notes with overlapping series, companies and people', () => {
+    const seen = { runs: 0, suggested: 0, dismissedOne: 0, tie: 0 }
     fc.assert(
       fc.property(
-        fc.array(noteArb, { maxLength: 40 }),
-        fc.constantFrom(ME, 'someone@acme.com', ''),
+        // Three runs in four use the dense notes.
+        fc.oneof(
+          { arbitrary: fc.array(noteArb, { maxLength: 40 }), weight: 1 },
+          { arbitrary: fc.array(denseNoteArb, { minLength: 3, maxLength: 30 }), weight: 3 },
+        ),
+        fc.constantFrom(ME, ' me@EXAMPLE.test ', 'someone@acme.com', 'dana@acme.com', ''),
         fc.array(fc.tuple(fc.integer({ min: 0, max: 39 }), folder), { maxLength: 4 }),
-        (notes, viewer, dismissPicks) => {
-          const dismissed = new Set(
-            dismissPicks.flatMap(([i, f]) => {
+        fc.array(fc.boolean(), { maxLength: 40 }),
+        (notes, viewer, dismissPicks, dismissShown) => {
+          // Dismiss some suggestions the rule really makes, plus random (mostly inert) keys.
+          const undismissed = referenceSuggestFolders(notes, viewer, new Set())
+          const dismissed = new Set([
+            ...dismissPicks.flatMap(([i, f]) => {
               const n = notes[i]
               return n && f ? [dismissKey(n.space, n.key, f)] : []
             }),
-          )
-          expect(suggestFolders(notes, viewer, dismissed)).toEqual(
-            referenceSuggestFolders(notes, viewer, dismissed),
-          )
+            ...undismissed.flatMap((s, i) => {
+              const n = notes.find((x) => x.space === s.space && x.path === s.path)
+              return n && dismissShown[i] ? [dismissKey(s.space, n.key, s.folder)] : []
+            }),
+          ])
+          const want = referenceSuggestFolders(notes, viewer, dismissed)
+          expect(suggestFolders(notes, viewer, dismissed)).toEqual(want)
+          seen.runs++
+          if (want.length > 0) seen.suggested++
+          if (want.length < undismissed.length) seen.dismissedOne++
+          if (hasTie(notes, viewer)) seen.tie++
         },
       ),
-      { numRuns: 500 },
+      { numRuns: 1000 },
+    )
+    // The generators must reach the interesting cases, not just empty answers.
+    expect(seen.suggested).toBeGreaterThan(seen.runs * 0.2)
+    expect(seen.dismissedOne).toBeGreaterThan(seen.runs * 0.1)
+    expect(seen.tie).toBeGreaterThan(seen.runs * 0.03)
+  })
+
+  it('alike answers as before', () => {
+    const anyNote = fc.oneof(noteArb, denseNoteArb)
+    fc.assert(
+      fc.property(
+        anyNote,
+        anyNote,
+        fc.constantFrom(ME, ' me@EXAMPLE.test ', 'dana@acme.com', ''),
+        (a, b, viewer) => {
+          expect(alike(a, b, viewer)).toBe(referenceAlike(a, b, viewer))
+        },
+      ),
+      { numRuns: 1000 },
     )
   })
 
