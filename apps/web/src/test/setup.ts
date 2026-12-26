@@ -49,17 +49,42 @@ window.matchMedia ??= (query: string) =>
 // Requests a test started but never awaited (a page that loads on mount, then unmounts) still
 // answer after the file's last test. Answered once jsdom is gone, React's setState throws
 // "window is not defined" and fails the whole run, so the file waits for them before closing.
+// A request counts until its body is read to the end or dropped: a streamed answer (Ask) keeps
+// arriving after fetch itself has resolved.
 let inFlight = 0
 const DRAIN_LIMIT_MS = 2_000
+
+function countedUntilRead(res: Response, done: () => void): Response {
+  if (!res.body) {
+    done()
+    return res
+  }
+  const body = res.body.pipeThrough(
+    new TransformStream({ flush: done, cancel: () => done() } as Transformer),
+  )
+  const counted = new Response(body, res)
+  for (const key of ['url', 'redirected', 'type'] as const) {
+    Object.defineProperty(counted, key, { value: res[key] })
+  }
+  return counted
+}
 
 beforeAll(() => {
   server.listen({ onUnhandledFrame: 'error' })
   const fetchThroughMsw = globalThis.fetch
-  globalThis.fetch = (...args: Parameters<typeof fetch>) => {
+  globalThis.fetch = async (...args: Parameters<typeof fetch>) => {
     inFlight++
-    return fetchThroughMsw(...args).finally(() => {
-      inFlight--
-    })
+    let settled = false
+    const done = () => {
+      if (!settled) inFlight--
+      settled = true
+    }
+    try {
+      return countedUntilRead(await fetchThroughMsw(...args), done)
+    } catch (err) {
+      done()
+      throw err
+    }
   }
 })
 
