@@ -45,11 +45,20 @@ function setup(comments: ReturnType<typeof comment>[], tasks: Record<string, unk
   const waiting = new Waiting({
     index: {
       commentsAround: () => comments as never,
-      listFiles: () => taskRows as never,
       getFile: (_s: string, path: string) =>
         (taskRows.find((r) => r.path === path) ?? null) as never,
       fileById: (_s: string, id: string) =>
         ({ path: `docs/${id}.md`, title: `Doc ${id}`, kind: 'docs' }) as never,
+    },
+    tasks: {
+      parsedTasks: () =>
+        taskRows.map((r) => ({
+          space: 'team',
+          path: r.path,
+          id: String(r.frontmatter.id),
+          blobOid: '',
+          fm: r.frontmatter as never,
+        })),
     },
     comments: { add: add as never, members: async () => members },
     names: async () => ({}),

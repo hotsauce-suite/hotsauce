@@ -841,7 +841,12 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       ...(overrides.forYouNow ? { now: overrides.forYouNow } : {}),
     }),
     // Who's waiting on me (docs/PLAN-waiting.md): both directions, from comments and tasks.
-    waiting: new Waiting({ index, comments, names: () => checkinMembers.all() }),
+    waiting: new Waiting({
+      index,
+      tasks: taskService,
+      comments,
+      names: () => checkinMembers.all(),
+    }),
     writeOut,
     // Catch me up (docs/PLAN-catch-up.md): changes since a member's last visit; visits in Git.
     catchUp: new CatchUp({

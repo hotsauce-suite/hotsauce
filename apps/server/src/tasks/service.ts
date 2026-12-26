@@ -769,6 +769,14 @@ export class Tasks {
     return rootTrash
   }
 
+  /**
+   * Every task in `space` as parsed from the index, frozen and kept until that space changes. For
+   * readers that already work out who may see what (Who's waiting on me); no access check here.
+   */
+  parsedTasks(space: string): readonly TaskRecord[] {
+    return this.#spaceRecords(space)
+  }
+
   /** Whether the task has a conversation under it (Tidy leaves those alone, docs/PLAN-tidy.md). */
   hasComments(space: string, id: string): boolean {
     return commentRemovals(this.#index, space, [taskPath(id)]).length > 0
