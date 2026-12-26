@@ -8,6 +8,7 @@ import { FakeLLM, type LLMRequest } from '../../src/meetings/index.js'
 import type { MeetingPrep } from '../../src/people/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 // Folders in Meetings (docs/PLAN-meeting-folders.md R1–R5, R7).
 
@@ -250,6 +251,37 @@ describe('meeting folders', () => {
     })
     expect(await api('GET', '/api/meetings/suggestions')).toEqual([])
     expect(await api('GET', '/api/meetings/suggestions', BOB)).toEqual([])
+  })
+
+  it('suggestions read the kept ✕ answers from git once, and a ✕ shows at once', async () => {
+    await api('POST', '/api/meetings/folders', ALICE, { space: 'team', name: 'Acme' })
+    await addMeeting('team', 'meetings/Acme/2026/11', 'Acme one', [ALICE, DANA])
+    await addMeeting('team', 'meetings/Acme/2026/10', 'Acme two', [BOB, DANA])
+    const open = await addMeeting(
+      'team',
+      'meetings/2026/12',
+      'Dana catch-up',
+      [ALICE, DANA],
+      ['id: 01JFOLDERSUGGEST0000000000'],
+    )
+    // Indexed, as the first poll leaves a new space: nothing is cached before that.
+    const personal = (await services.spaces.visibleSpaces({ email: ALICE } as never)).find(
+      (s) => s.kind === 'personal',
+    )?.name
+    if (personal) await services.syncer.afterHeadChanged(personal)
+    const suggestions = () => api('GET', '/api/meetings/suggestions')
+    const first = await countGitSpawns(suggestions)
+    expect(first.result).toEqual([{ space: 'team', path: open, folder: 'Acme' }])
+    const second = await countGitSpawns(suggestions)
+    expect(second.result).toEqual(first.result)
+    expect(second.calls).toEqual([])
+    await api('POST', '/api/meetings/suggestions/dismiss', BOB, {
+      space: 'team',
+      path: open,
+      folder: 'Acme',
+    })
+    expect(await suggestions()).toEqual([])
+    expect((await countGitSpawns(suggestions)).calls).toEqual([])
   })
 
   it('review: two quick ✕ answers both stick', async () => {
