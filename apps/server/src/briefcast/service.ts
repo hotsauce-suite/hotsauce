@@ -6,7 +6,7 @@ import { type BriefMembers, isDue } from '../brief/index.js'
 import type { Checkins } from '../checkins/index.js'
 import { hash as sha256Hex } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
-import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
+import { type ActivityCommit, formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import { extractDoc, type Index, kindOf } from '../index/index.js'
 import type { Links, LinkView } from '../links/index.js'
@@ -62,6 +62,27 @@ const MAX_UNREAD_LINKS = 5
 const NIGHTLY_ATTEMPTS = 3
 const FORCED_PER_DAY = 10
 
+/**
+ * Who, other than the member, changed `path` in `commits` (newest first, as `activity` gives
+ * them), following it back through renames as `git log --follow` would: a doc renamed in the
+ * window also counts the edits made under its old name.
+ */
+function changedBy(
+  path: string,
+  commits: readonly ActivityCommit[],
+  principal: Principal,
+): string[] {
+  const by = new Set<string>()
+  let name = path
+  for (const c of commits) {
+    const file = c.files.find((f) => f.path === name)
+    if (!file) continue
+    if (!isMemberEmail(principal, c.email)) by.add(c.name || c.email)
+    if (file.from) name = file.from
+  }
+  return [...by]
+}
+
 export interface EpisodeSummary {
   date: string
   title: string
@@ -102,7 +123,18 @@ export interface BriefcastOverview {
 export type CastStatus = 'written' | 'unchanged' | 'empty'
 
 type Deps = {
-  git: Pick<GitStore, 'readFile' | 'commit' | 'listTree' | 'log' | 'changedPaths' | 'headOid'>
+  git: Pick<
+    GitStore,
+    | 'readFile'
+    | 'commit'
+    | 'listTree'
+    | 'log'
+    | 'changedPaths'
+    | 'headOid'
+    | 'activity'
+    | 'blobOids'
+    | 'readBlobsBatch'
+  >
   index: Pick<Index, 'listFiles'>
   spaces: Pick<SpaceService, 'visibleSpaces' | 'ensurePersonalSpace'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
@@ -309,18 +341,8 @@ export class Briefcasts {
       .filter((f) => Number.isFinite(f.time) && f.time >= prepSince && f.time <= now.getTime())
       .sort((a, b) => b.time - a.time)
 
-    const meetings: CastMeeting[] = []
-    for (const row of rows.filter((r) => r.time >= since.getTime())) {
-      if (meetings.length >= MAX_RECENT_MEETINGS) break
-      const note = await this.#readFile(row.space, row.path)
-      if (note === null) continue
-      meetings.push({
-        title: row.title,
-        date: String(row.frontmatter?.date ?? ''),
-        attendees: strings(row.frontmatter?.attendees),
-        note: cut(parseFrontmatter(note).body, RECENT_NOTE_CHARS),
-      })
-    }
+    const recentRows = rows.filter((r) => r.time >= since.getTime())
+    const notes = this.#noteReader()
 
     // Today's calendar, from now to the end of the member's day, with prep from earlier meetings.
     const p = zonedParts(now, tz)
@@ -335,14 +357,49 @@ export class Briefcasts {
       // No Google connection is normal; the briefing goes on without the calendar.
       this.#log(`briefcast: calendar unavailable for ${principal.email}: ${errorText(err)}`)
     }
+    const othersOf = (e: (typeof upcoming)[number]) =>
+      e.attendees.filter((a) => a.email !== '' && !isMemberEmail(principal, a.email))
+    const prepRows = (
+      others: ReturnType<typeof othersOf>,
+      from: number,
+      count: number,
+    ): typeof rows =>
+      rows
+        .slice(from)
+        .filter((row) => others.some((a) => matchesPerson(row.frontmatter, a.email)))
+        .slice(0, count)
+    // The notes the loops below will most likely read, fetched together; a miss there (a note
+    // gone from Git) fetches the next candidates.
+    notes.prefetch([
+      ...recentRows.slice(0, MAX_RECENT_MEETINGS),
+      ...upcoming.slice(0, MAX_EVENTS).flatMap((e) => prepRows(othersOf(e), 0, 2)),
+    ])
+
+    const meetings: CastMeeting[] = []
+    for (const [i, row] of recentRows.entries()) {
+      if (meetings.length >= MAX_RECENT_MEETINGS) break
+      if (!notes.has(row)) {
+        notes.prefetch(recentRows.slice(i, i + MAX_RECENT_MEETINGS - meetings.length))
+      }
+      const note = await notes.read(row)
+      if (note === null) continue
+      meetings.push({
+        title: row.title,
+        date: String(row.frontmatter?.date ?? ''),
+        attendees: strings(row.frontmatter?.attendees),
+        note: cut(parseFrontmatter(note).body, RECENT_NOTE_CHARS),
+      })
+    }
+
     const events: CastEvent[] = []
     for (const e of upcoming.slice(0, MAX_EVENTS)) {
-      const others = e.attendees.filter((a) => a.email !== '' && !isMemberEmail(principal, a.email))
+      const others = othersOf(e)
       const prep: CastEvent['prep'] = []
-      for (const row of rows) {
+      for (const [i, row] of rows.entries()) {
         if (prep.length >= 2) break
         if (!others.some((a) => matchesPerson(row.frontmatter, a.email))) continue
-        const note = await this.#readFile(row.space, row.path)
+        if (!notes.has(row)) notes.prefetch(prepRows(others, i, 2 - prep.length))
+        const note = await notes.read(row)
         if (note === null) continue
         prep.push({
           title: row.title,
@@ -480,31 +537,33 @@ export class Briefcasts {
         commits.find((c) => Date.parse(c.date) < since.getTime()) ??
         (commits.length < LOG_DEPTH ? commits.at(-1) : undefined)
       if (!base) continue
-      let looked = 0
-      const paths = await this.#d.git.changedPaths(
-        space,
-        base.oid,
-        await this.#d.git.headOid(space),
-      )
+      const head = await this.#d.git.headOid(space)
+      const paths = await this.#d.git.changedPaths(space, base.oid, head)
+      const looked: string[] = []
       for (const path of paths) {
-        if (docs.length >= MAX_DOCS) break
         // Markdown documents: not meetings, transcripts, tasks or Hotsauce's own files.
         if (path.startsWith('.') || path.includes('/.') || !/\.md$/i.test(path)) continue
         const kind = kindOf(path)
         if (kind !== 'docs' && kind !== 'other') continue
-        if (++looked > MAX_DOC_LOOKUPS) break
-        const history = await this.#d.git.log(space, { path, limit: 20 })
-        const by = [
-          ...new Set(
-            history
-              .filter((c) => Date.parse(c.date) >= since.getTime())
-              .filter((c) => !isMemberEmail(principal, c.author.email))
-              .map((c) => c.author.name || c.author.email),
-          ),
-        ]
+        if (looked.length >= MAX_DOC_LOOKUPS) break
+        looked.push(path)
+      }
+      if (looked.length === 0) continue
+      // Who changed each doc in the window, from one walk of the space's recent history.
+      const activity = await this.#d.git.activity(space, since.toISOString(), { limit: LOG_DEPTH })
+      const authored = looked.flatMap((path) => {
+        const by = changedBy(path, activity, principal)
         // The member's own edits aren't news to them.
-        if (by.length === 0) continue
-        const file = await this.#readFile(space, path)
+        return by.length > 0 ? [{ path, by }] : []
+      })
+      const files = await this.#readMany(
+        space,
+        head,
+        authored.map((a) => a.path),
+      )
+      for (const { path, by } of authored) {
+        if (docs.length >= MAX_DOCS) break
+        const file = files.get(path) ?? null
         if (file === null) continue
         docs.push({
           space,
@@ -754,12 +813,95 @@ export class Briefcasts {
     }
   }
 
-  async #readFile(space: string, path: string): Promise<string | null> {
+  async #readFile(space: string, path: string, ref = 'HEAD'): Promise<string | null> {
     try {
-      return (await this.#d.git.readFile(space, path)).content
+      return (await this.#d.git.readFile(space, path, ref)).content
     } catch (err) {
       if (err instanceof HotsauceError && err.code === 'not_found') return null
       throw err
+    }
+  }
+
+  /**
+   * The text of each of `paths` at `ref` (null when it isn't a file there): blob ids from one
+   * listing of that commit, never the index, which can lag Git; their text from one batched read.
+   * A blob the batch misses, or a batch that fails, falls back to reading the file on its own.
+   */
+  async #readMany(
+    space: string,
+    ref: string,
+    paths: readonly string[],
+  ): Promise<Map<string, string | null>> {
+    const out = new Map<string, string | null>()
+    if (paths.length === 0) return out
+    let oids: Map<string, string>
+    try {
+      oids = await this.#d.git.blobOids(space, ref, paths)
+    } catch {
+      for (const path of paths) out.set(path, await this.#readFile(space, path, ref))
+      return out
+    }
+    let blobs = new Map<string, string>()
+    try {
+      blobs = await this.#d.git.readBlobsBatch(space, [...oids.values()])
+    } catch {
+      // Read one by one below.
+    }
+    for (const path of paths) {
+      const oid = oids.get(path)
+      if (oid === undefined) out.set(path, null)
+      else out.set(path, blobs.get(oid) ?? (await this.#readFile(space, path, ref)))
+    }
+    return out
+  }
+
+  /**
+   * Meeting notes for one briefing: each read at most once, at one commit per space, and those
+   * known in advance read together.
+   */
+  #noteReader() {
+    const notes = new Map<string, Promise<string | null>>()
+    const heads = new Map<string, Promise<string | null>>()
+    const key = (n: { space: string; path: string }) => `${n.space}\0${n.path}`
+    const headOf = (space: string) => {
+      let head = heads.get(space)
+      if (!head) {
+        head = this.#d.git.headOid(space).catch(() => null)
+        heads.set(space, head)
+      }
+      return head
+    }
+    const has = (n: { space: string; path: string }) => notes.has(key(n))
+    return {
+      has,
+      prefetch: (wanted: ReadonlyArray<{ space: string; path: string }>) => {
+        const bySpace = new Map<string, string[]>()
+        for (const n of wanted) {
+          if (has(n)) continue
+          const paths = bySpace.get(n.space) ?? []
+          if (!paths.includes(n.path)) paths.push(n.path)
+          bySpace.set(n.space, paths)
+        }
+        for (const [space, paths] of bySpace) {
+          const batch = headOf(space).then((head) =>
+            head === null ? null : this.#readMany(space, head, paths),
+          )
+          for (const path of paths) {
+            notes.set(
+              key({ space, path }),
+              batch.then((read) => (read ? (read.get(path) ?? null) : this.#readFile(space, path))),
+            )
+          }
+        }
+      },
+      read: (n: { space: string; path: string }): Promise<string | null> => {
+        let note = notes.get(key(n))
+        if (!note) {
+          note = this.#readFile(n.space, n.path)
+          notes.set(key(n), note)
+        }
+        return note
+      },
     }
   }
 
