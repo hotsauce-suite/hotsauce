@@ -4,7 +4,8 @@
 // ordinary API client (which keeps each answer): the Tasks views, Notes, unread Links, Today,
 // the Docs tree, then each doc opened in the last 30 days, each starred doc, each unread link
 // with its saved page and each meeting note from the last 30 days. One read at a time, in one
-// tab, never alongside a save, never on mobile data or in "save data" mode, never offline.
+// tab, never alongside a save, never on mobile data or in "save data" mode, never offline, and
+// never while the page is hidden (a background tab or the Mac app's hidden window).
 
 import { api } from '../api/client'
 import { linksApi } from '../api/links'
@@ -16,6 +17,7 @@ import { type TaskViewSpec, todayIn, viewQuery } from '../apps/tasks/logic'
 import { isOnline } from './connection'
 import { copiesAllowed, copyOwner } from './deviceCopy'
 import { writesInFlight } from './leaveGuards'
+import { pageHidden, whenVisible } from './pageVisibility'
 import { DOCS_ROOT } from './paths'
 
 export const WARM_EVERY_MS = 15 * 60 * 1000
@@ -95,7 +97,15 @@ let running = false
 
 /** One warm-up; resolves to how many reads it made. Stops at the first sign of trouble. */
 export async function warmDeviceCopy(opts: { pauseMs?: number } = {}): Promise<number> {
-  if (running || !copiesAllowed() || !copyOwner() || !isOnline() || spareConnection()) return 0
+  if (
+    running ||
+    pageHidden() ||
+    !copiesAllowed() ||
+    !copyOwner() ||
+    !isOnline() ||
+    spareConnection()
+  )
+    return 0
   running = true
   try {
     return await asLeader(() => warmAll(opts.pauseMs ?? 200), 0)
@@ -109,7 +119,8 @@ export async function warmDeviceCopy(opts: { pauseMs?: number } = {}): Promise<n
 async function warmAll(pause: number): Promise<number> {
   let made = 0
   for (const read of await warmReads()) {
-    if (made >= WARM_MAX_READS || !isOnline() || !copyOwner() || !copiesAllowed()) break
+    if (made >= WARM_MAX_READS || pageHidden() || !isOnline() || !copyOwner() || !copiesAllowed())
+      break
     // Never alongside a save: wait for it to be answered.
     while (writesInFlight()) await new Promise((r) => setTimeout(r, 250))
     if (!copiesAllowed() || !copyOwner()) break
@@ -120,9 +131,11 @@ async function warmAll(pause: number): Promise<number> {
   return made
 }
 
-/** Warms the copy soon after start (once the app is idle) and every 15 minutes while open. */
+/** Warms the copy soon after start (once the app is idle) and every 15 minutes while open. A
+ * warm-up that falls due while the page is hidden waits until it's visible again. */
 export function startWarmingCopy(): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
+  let cancelVisible: (() => void) | null = null
   let stopped = false
   const schedule = (ms: number) => {
     timer = setTimeout(() => {
@@ -130,13 +143,18 @@ export function startWarmingCopy(): () => void {
       const run = () => void warmDeviceCopy().finally(() => !stopped && schedule(WARM_EVERY_MS))
       const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => number })
         .requestIdleCallback
-      if (idle) idle(run)
-      else run()
+      cancelVisible = whenVisible(() => {
+        cancelVisible = null
+        if (stopped) return
+        if (idle) idle(run)
+        else run()
+      })
     }, ms)
   }
   schedule(10_000)
   return () => {
     stopped = true
     if (timer) clearTimeout(timer)
+    cancelVisible?.()
   }
 }
