@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.8",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Renaming or moving a doc, folder or meeting finishes in about a second instead of tens of seconds in a big space, and teammates' saves no longer queue behind it."
+        }
+      ]
+    },
+    {
       "version": "0.142.7",
       "date": "2026-12-26",
       "notes": [
