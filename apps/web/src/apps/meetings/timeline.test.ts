@@ -3,7 +3,6 @@ import type { MeetingSummary } from '../../api/types'
 import {
   anchorScrollTop,
   hasActiveFilters,
-  PAST_CHUNK_SIZE,
   pastMeetingsWindow,
   scrollDirectionToAnchor,
 } from './timeline'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignShards } from './shard'
+import { assignShards, FILE_OVERHEAD_S } from './shard'
 
 // A small seeded generator, so every run checks the same many random file lists.
 function rng(seed: number) {
@@ -44,7 +44,7 @@ describe('assignShards (docs/PLAN-faster-ci.md C2)', () => {
       const { files, durations, count } = randomCase(seed)
       const known = Object.values(durations).sort((a, b) => a - b)
       const fallback = known.length ? known[Math.floor(known.length / 2)] : 1
-      const weight = (f: string) => durations[f] ?? fallback
+      const weight = (f: string) => (durations[f] ?? fallback) + FILE_OVERHEAD_S
       const total = files.reduce((sum, f) => sum + weight(f), 0)
       const biggest = Math.max(...files.map(weight))
       const slowest = Math.max(

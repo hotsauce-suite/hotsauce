@@ -5,6 +5,10 @@
 // Greedy longest-first: the slowest file goes to the emptiest shard, and so on. A file with no
 // recorded time counts as the median, so a new test file is never lost, only less well placed.
 // Every runner computes the same answer from the same files, so no file runs twice or not at all.
+// What a test file costs before its first test starts (environment, imports, beforeAll), which the
+// recorded times leave out. It also spreads files recorded at 0 s instead of stacking them.
+export const FILE_OVERHEAD_S = 0.5
+
 export function assignShards(
   files: readonly string[],
   durations: Readonly<Record<string, number>>,
@@ -16,7 +20,7 @@ export function assignShards(
   const fallback = known[Math.floor(known.length / 2)] ?? 1
   const weight = (f: string) => {
     const d = durations[f]
-    return d !== undefined && Number.isFinite(d) && d >= 0 ? d : fallback
+    return (d !== undefined && Number.isFinite(d) && d >= 0 ? d : fallback) + FILE_OVERHEAD_S
   }
   const order = [...new Set(files)].sort(
     (a, b) => weight(b) - weight(a) || (a < b ? -1 : a > b ? 1 : 0),

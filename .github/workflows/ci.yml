@@ -83,6 +83,8 @@ jobs:
       # Coverage is reported in the log, not gated, so only main pays for it: measuring it slows
       # the jsdom tests enough to push some past their 5 s limit on a busy runner.
       - run: pnpm test:unit --shard=${{ matrix.shard }}/3 ${{ github.event_name == 'push' && '--coverage' || '' }}
+        env:
+          VITEST_COVERAGE: ${{ github.event_name == 'push' && '1' || '' }}
 
   unit:
     runs-on: ubuntu-latest
@@ -181,7 +183,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -234,7 +236,7 @@ jobs:
             sleep 5
           done
           exit 1
-      - run: pnpm test:e2e --shard=${{ matrix.shard }}/6
+      - run: pnpm test:e2e --shard=${{ matrix.shard }}/8
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

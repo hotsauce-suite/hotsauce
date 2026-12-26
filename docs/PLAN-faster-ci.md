@@ -2,8 +2,11 @@
 
 ## Status
 
-- 2026-12-26: slice 1 (balanced shards, coverage on main only, the few junk tests) in a pull request.
-  Baseline below; after-numbers go here once the pull request's CI has run.
+- 2026-12-26: slice 1 in hotsauce #456. First run on it: 6.1 min wall (10.7 before, -43%), the
+  same ~50 job-minutes. Integration shards 3.1-4.5 min, unit 2.0-2.3 min. The remaining long pole
+  was e2e shard 1 (5.8 min, the 121-test consistency spec in one group), now split across shards. Second run: 6.1 min again, e2e shard 5 at 5.7 min (sign, pdf-tools), so browser specs go to 8 runners.
+- Not done, for later: the e2e poller syncs every personal space by name with team last
+  (outside-edit flakes); e2e sign-in per test could reuse a session; slow waits listed in #456.
 
 ## Baseline (last 100 CI runs, Dec 19-23 2026)
 
@@ -21,7 +24,7 @@
 
 ## Requirements
 
-- C1. Integration runs on 5 runners, unit on 3, browser specs on 6. The required checks keep their
+- C1. Integration runs on 5 runners, unit on 3, browser specs on 8. The required checks keep their
   names (lint, typecheck, unit, integration, e2e, docker).
 - C2. Vitest shards are balanced by measured file time: every file runs in exactly one shard, every
   runner computes the same split, a file with no recorded time counts as the median, and the slowest

@@ -11,7 +11,8 @@ const root = path.resolve(here, '../..')
 function loadDurations(): Record<string, number> {
   try {
     return JSON.parse(readFileSync(path.join(here, 'test-durations.json'), 'utf8')).files ?? {}
-  } catch {
+  } catch (error) {
+    console.warn(`test-durations.json unreadable, shards split by file count: ${error}`)
     return {}
   }
 }
