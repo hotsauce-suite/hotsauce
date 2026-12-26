@@ -128,14 +128,17 @@ function CommitDetail({
   const [diff, setDiff] = useState<string | null>(null)
   const [content, setContent] = useState<string | null>(null)
   const [restoring, setRestoring] = useState(false)
+  /** The diff or version couldn't be fetched: said plainly, never shown as "no changes". */
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     if (view !== 'changes' || !compareTo) return
     let live = true
     setDiff(null)
+    setFailed(false)
     api.diff(space, compareTo, commit.oid, path).then(
       (r) => live && setDiff(r.diff),
-      () => live && setDiff(''),
+      () => live && setFailed(true),
     )
     return () => {
       live = false
@@ -145,9 +148,10 @@ function CommitDetail({
   useEffect(() => {
     if (view !== 'version') return
     let live = true
+    setFailed(false)
     api.show(space, commit.oid, path).then(
       (r) => live && setContent(r.content),
-      () => live && setContent(''),
+      () => live && setFailed(true),
     )
     return () => {
       live = false
@@ -204,12 +208,20 @@ function CommitDetail({
               </select>
             </label>
           ) : null}
-          {diff === null ? (
+          {failed ? (
+            <p className="p-2 text-xs text-ink-soft" data-testid="history-load-failed">
+              Couldn’t load the changes. Check your connection and try again.
+            </p>
+          ) : diff === null ? (
             <p className="p-2 text-xs text-ink-faint">Loading changes…</p>
           ) : (
             <DiffView diff={diff} />
           )}
         </>
+      ) : failed ? (
+        <p className="p-2 text-xs text-ink-soft" data-testid="history-load-failed">
+          Couldn’t load this version. Check your connection and try again.
+        </p>
       ) : content === null ? (
         <p className="p-2 text-xs text-ink-faint">Loading this version…</p>
       ) : (

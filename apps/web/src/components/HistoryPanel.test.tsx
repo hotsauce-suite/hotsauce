@@ -1,6 +1,8 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
+import { server } from '../test/mockServer'
 import { renderApp } from '../test/renderApp'
 import { withoutVia } from './HistoryPanel'
 
@@ -33,5 +35,16 @@ describe('HistoryPanel', () => {
     expect(withoutVia('Save\n\nHotsauce-Label: v2\nHotsauce-Via: mcp')).toBe(
       'Save\n\nHotsauce-Label: v2',
     )
+  })
+  it('says a version couldn’t load instead of showing no changes', async () => {
+    const fail = () =>
+      HttpResponse.json({ error: { code: 'internal', message: 'down' } }, { status: 500 })
+    server.use(http.get('*/diff', fail), http.get('*/show', fail))
+    const user = userEvent.setup()
+    renderApp('/docs/team/docs/plans/hiring.md')
+    await user.click(await screen.findByTestId('history-toggle'))
+    const [item] = await screen.findAllByTestId('history-item')
+    await user.click(item as HTMLElement)
+    expect(await screen.findByTestId('history-load-failed')).toBeInTheDocument()
   })
 })
