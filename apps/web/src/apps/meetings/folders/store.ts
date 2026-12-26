@@ -44,14 +44,17 @@ export function reloadFolders(): Promise<void> {
   return loading
 }
 
-/** For tests: forget everything. */
+/** Forgets everything (at sign-out, and for tests). */
 export function resetFolders(): void {
+  // A load still on its way belongs to whoever asked: drop it.
+  latest++
   state = EMPTY
   loading = null
   offSocket?.()
   offSocket = null
   if (pending) clearTimeout(pending)
   pending = null
+  emit()
 }
 
 /** A change that can move a meeting or a folder, or a kept ✕; not a transcript or raw notes. */

@@ -1,8 +1,13 @@
-import { chunkMarkdown, parseTranscript, transcriptPathFor } from '@hotsauce/format'
+import {
+  chunkMarkdown,
+  parseFrontmatter,
+  parseTranscript,
+  transcriptPathFor,
+} from '@hotsauce/format'
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { GitStore } from '../git/index.js'
-import type { Index, MeaningHit } from '../index/index.js'
+import { type Index, kindOf, type MeaningHit } from '../index/index.js'
 import type { Search } from '../search/index.js'
 import type { SpaceService } from '../spaces/index.js'
 import { assertMeetingContent } from './content-scope.js'
@@ -29,7 +34,7 @@ export interface Citation {
 /** A passage of a note or transcript, as the model sees it. */
 export type Chunk = Citation
 
-type ChatIndex = Pick<Index, 'search' | 'listFiles' | 'getFile' | 'rankPassages'>
+type ChatIndex = Pick<Index, 'search' | 'listFiles' | 'getFile' | 'rankPassages' | 'bodiesAt'>
 
 const MAX_CHUNKS = 12
 // Files to read for chunks; bm25 over files picks them.
@@ -53,8 +58,9 @@ const SYSTEM = `You answer questions about the user's meetings using only the nu
 /**
  * Questions over meetings with citations (ARCHITECTURE §7.1). Retrieval is full-text: bm25 picks
  * the meeting notes and transcripts in the member's visible spaces (narrowed by the scope), they
- * are read from Git and cut into passages, bm25 again picks the best 12, and the model sees them
- * as `[n] <space>/<path>#L<line>: text`. Its `[n]` citations come back as file and line.
+ * are read from the index (other files from Git) and cut into passages, bm25 again picks the best
+ * 12, and the model sees them as `[n] <space>/<path>#L<line>: text`. Its `[n]` citations come back
+ * as file and line.
  */
 export class MeetingChat {
   readonly #index: ChatIndex
@@ -93,7 +99,7 @@ export class MeetingChat {
     if (scope.meetingsOnly) {
       for (const file of files) assertMeetingContent(file.path)
     }
-    const chunks = (await Promise.all(files.map((f) => this.#chunksOf(f.space, f.path)))).flat()
+    const chunks = await this.#chunks(files)
     const picked = this.#pick(question, chunks, scope.meetingPath !== undefined, meaning)
     if (picked.length === 0) {
       return { answer: NOTHING_FOUND, citations: [], usage: { input: 0, output: 0 } }
@@ -201,6 +207,31 @@ export class MeetingChat {
   #transcriptOf(space: string, notePath: string): string | null {
     const fm = this.#index.getFile(space, notePath)?.frontmatter ?? {}
     return transcriptPathFor(notePath, fm)
+  }
+
+  /**
+   * The passages of `files`, in their order. Meeting notes and transcripts come from the index, one
+   * query a space: its body is the file after its frontmatter, so its passages and their lines are
+   * what reading the file gives. Git is read for the rest: saved links (the index adds their
+   * highlights), uploaded files, anything the index doesn't hold, and a body that opens with a
+   * `---` block of its own, which cutting would skip as frontmatter.
+   */
+  async #chunks(files: Array<{ space: string; path: string }>): Promise<Chunk[]> {
+    const indexed = new Map<string, Map<string, { body: string; line: number }>>()
+    for (const space of new Set(files.map((f) => f.space))) {
+      const paths = files
+        .filter((f) => f.space === space && isMeetingFile(f.path))
+        .map((f) => f.path)
+      indexed.set(space, this.#index.bodiesAt(space, paths))
+    }
+    const all = await Promise.all(
+      files.map(({ space, path }) => {
+        const hit = indexed.get(space)?.get(path)
+        if (!hit || opensWithFrontmatter(hit.body)) return this.#chunksOf(space, path)
+        return chunkFile(space, path, hit.body).map((c) => ({ ...c, line: c.line + hit.line - 1 }))
+      }),
+    )
+    return all.flat()
   }
 
   async #chunksOf(space: string, path: string): Promise<Chunk[]> {
@@ -320,6 +351,16 @@ function lineAt(text: string, offset: number): number {
   let line = 1
   for (let i = text.indexOf('\n'); i !== -1 && i < offset; i = text.indexOf('\n', i + 1)) line++
   return line
+}
+
+/** Whether `chunkMarkdown` would skip a block at the start of `text` as frontmatter. */
+function opensWithFrontmatter(text: string): boolean {
+  return parseFrontmatter(text).yamlText !== null
+}
+
+function isMeetingFile(path: string): boolean {
+  const kind = kindOf(path)
+  return kind === 'meeting' || kind === 'transcript'
 }
 
 function dateOf(frontmatter: Record<string, unknown> | null): string {
