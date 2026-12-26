@@ -185,57 +185,25 @@ export class GitStore {
   ): Promise<Map<string, { content: string; blobOid: string } | null>> {
     assertRev(ref)
     const dir = this.requireClone(space)
-    const wanted: { raw: string; path: string; parent: string; name: string }[] = []
+    const wanted = new Map<string, string>()
     for (const raw of new Set(rawPaths)) {
-      let path: string
       try {
-        path = normalizeRepoPath(raw)
+        wanted.set(raw, normalizeRepoPath(raw))
       } catch {
-        continue
+        // Left out: readFile would refuse it.
       }
-      const slash = path.lastIndexOf('/')
-      wanted.push({
-        raw,
-        path,
-        parent: slash === -1 ? '' : path.slice(0, slash),
-        name: path.slice(slash + 1),
-      })
     }
     const out = new Map<string, { content: string; blobOid: string } | null>()
-    if (wanted.length === 0) return out
-    const lines: string[] = []
-    const lineOf = new Map<string, number>()
-    const line = (name: string) => {
-      let at = lineOf.get(name)
-      if (at === undefined) {
-        at = lines.push(name) - 1
-        lineOf.set(name, at)
-      }
-      return at
-    }
-    const asked = wanted.map((w) => ({
-      ...w,
-      parentAt: line(`${ref}:${w.parent}`),
-      fileAt: line(`${ref}:${w.path}`),
-    }))
-    let objects: (BatchObject | null)[] | null = null
-    try {
-      const parsed = parseCatFileBatch(
-        await runGitBatch(dir, ['cat-file', '--batch'], `${lines.join('\n')}\n`),
-      )
-      if (parsed.complete && parsed.objects.length === lines.length) objects = parsed.objects
-    } catch (err) {
-      if (!(err instanceof GitError)) throw err
-    }
-    for (const w of asked) {
-      const found = objects
-        ? regularFileIn(objects[w.parentAt] ?? null, w.name, objects[w.fileAt] ?? null)
-        : undefined
+    if (wanted.size === 0) return out
+    const found = await this.batchFilesAt(dir, ref, [...wanted.values()])
+    let i = 0
+    for (const [raw, path] of wanted) {
+      const object = found[i++]
       out.set(
-        w.raw,
-        found === undefined
-          ? await this.textFileAt(dir, ref, w.path)
-          : found && { content: found.content.toString('utf8'), blobOid: found.oid },
+        raw,
+        object === undefined
+          ? await this.textFileAt(dir, ref, path)
+          : object && { content: object.content.toString('utf8'), blobOid: object.oid },
       )
     }
     return out
@@ -1399,21 +1367,49 @@ export class GitStore {
     rev: string,
     path: string,
   ): Promise<BatchObject | null | undefined> {
-    const slash = path.lastIndexOf('/')
-    const parent = slash === -1 ? '' : path.slice(0, slash)
-    const name = path.slice(slash + 1)
+    return (await this.batchFilesAt(dir, rev, [path]))[0]
+  }
+
+  /** `batchFileAt` for several paths in the same one `git cat-file --batch`, in their order. */
+  private async batchFilesAt(
+    dir: string,
+    rev: string,
+    paths: readonly string[],
+  ): Promise<(BatchObject | null | undefined)[]> {
+    // Each path asks for its parent tree (for the entry's mode) and itself; shared names once.
+    const lines: string[] = []
+    const lineOf = new Map<string, number>()
+    const line = (name: string) => {
+      let at = lineOf.get(name)
+      if (at === undefined) {
+        at = lines.push(name) - 1
+        lineOf.set(name, at)
+      }
+      return at
+    }
+    const asked = paths.map((path) => {
+      const slash = path.lastIndexOf('/')
+      const parent = slash === -1 ? '' : path.slice(0, slash)
+      return {
+        name: path.slice(slash + 1),
+        parentAt: line(`${rev}:${parent}`),
+        fileAt: line(`${rev}:${path}`),
+      }
+    })
     let objects: (BatchObject | null)[] | null = null
     try {
       const parsed = parseCatFileBatch(
-        await runGitBatch(dir, ['cat-file', '--batch'], `${rev}:${parent}\n${rev}:${path}\n`),
+        await runGitBatch(dir, ['cat-file', '--batch'], `${lines.join('\n')}\n`),
       )
-      if (parsed.complete) objects = parsed.objects
+      if (parsed.complete && parsed.objects.length === lines.length) objects = parsed.objects
     } catch (err) {
       if (!(err instanceof GitError)) throw err
     }
-    return objects?.length === 2
-      ? regularFileIn(objects[0] ?? null, name, objects[1] ?? null)
-      : undefined
+    return asked.map((a) =>
+      objects
+        ? regularFileIn(objects[a.parentAt] ?? null, a.name, objects[a.fileAt] ?? null)
+        : undefined,
+    )
   }
 
   /** The tree entry for `path` at `rev`, or null when the path or the revision does not exist. */

@@ -276,12 +276,20 @@ describe('GitStore: readTextFiles in one git process', () => {
       'docs/plan.md': 'plan\n',
       'docs/notes/a.md': 'a\n',
       'docs/empty.md': '',
+      'docs/with space.md': '\uFEFF# Spaced\r\nline\r\n',
+      'docs/a:b.md': 'colon\n',
+      'docs/a.md missing': 'tricky name\n',
     })
     await outside.pushSymlinks({ 'docs/link.md': '/etc/passwd' })
     await store.sync('team')
     const paths = [
       'README.md',
       'docs/plan.md',
+      'docs/with space.md',
+      'docs/a:b.md',
+      'docs/a.md missing',
+      'docs/b.md missing',
+      './docs/plan.md',
       'docs/notes/a.md',
       'docs/empty.md',
       'docs/link.md',

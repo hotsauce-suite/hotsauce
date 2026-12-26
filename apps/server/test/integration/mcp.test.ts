@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
 import { runGit } from '../../src/git/index.js'
@@ -684,6 +684,22 @@ describe('MCP tools', () => {
       expect(moved.value.transcriptPath).toBe('meetings/2026/11/other.transcript.md')
       expect(moved.value.transcript).toBe('# Other\n')
       expect(moved.value.note).toBe(renamed)
+    })
+
+    it('get_meeting answers as before when the batch read fails', async () => {
+      const path = 'meetings/2026/11/acme-sync.md'
+      const before = await tool(alice, 'get_meeting', { space: 'alice', path })
+      const spy = vi
+        .spyOn(services.git, 'readTextFiles')
+        .mockRejectedValue(new Error('batch read failed'))
+      try {
+        const after = await tool(alice, 'get_meeting', { space: 'alice', path })
+        expect(spy).toHaveBeenCalled()
+        expect(after.value).toEqual(before.value)
+        expect(after.value.transcript).toContain('The pilot budget is fine.')
+      } finally {
+        spy.mockRestore()
+      }
     })
 
     it('get_meeting refuses a file that is not a meeting note', async () => {

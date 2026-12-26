@@ -362,7 +362,10 @@ export function registerTools(
             guess = null
           }
         }
-        const read = await git.readTextFiles(space, guess ? [path, guess] : [path])
+        // A failed batch (even over a stale guess) is read one by one below, as it was before.
+        const read = await git
+          .readTextFiles(space, guess ? [path, guess] : [path])
+          .catch(() => new Map<string, { content: string; blobOid: string } | null>())
         // Not there (or not a path at all): readFile throws as it always has.
         const note = read.get(path) ?? (await git.readFile(space, path))
         const { data } = parseFrontmatter(note.content)
