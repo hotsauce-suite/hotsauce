@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.7",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Search and lists catch up right away after bulk changes (imports, folder moves, big syncs), with far less background git work."
+        }
+      ]
+    },
+    {
       "version": "0.142.6",
       "date": "2026-12-26",
       "notes": [
