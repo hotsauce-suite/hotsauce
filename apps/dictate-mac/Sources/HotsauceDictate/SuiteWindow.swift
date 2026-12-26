@@ -70,7 +70,9 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     private var historyObservations: [NSKeyValueObservation] = []
     private var hasLoaded = false
     /// The meeting recording of "Any app on this Mac", while the Meetings page has one going.
-    private var meetingCapture: AnyObject?
+    private var meetingCapture: AnyObject? {
+        didSet { if meetingCapture == nil { recordingMayHaveEnded() } }
+    }
     /// Today's weather asks the app for its position (the web view can't ask macOS itself).
     private let location = LocationService()
     /// The page's background music, as it last said (docs/PLAN-background-music.md M9); nil until
@@ -618,7 +620,21 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     /// A live meeting started from the call notice in a mode this app doesn't record (mic only,
     /// the Meet tab), by the session its page gave (`follow-call`). Cleared by its `stop` or when
     /// the page goes away.
-    private var followedCallSession: String?
+    private var followedCallSession: String? {
+        didSet { if followedCallSession == nil { recordingMayHaveEnded() } }
+    }
+
+    /// Called once no meeting is being recorded here any more, so a workspace change saved during
+    /// the recording can be applied now (AppDelegate).
+    var onRecordingEnded: (() -> Void)?
+
+    /// Checked on the next turn, so a recording that a new start replaces doesn't count as ended.
+    private func recordingMayHaveEnded() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.recordingMeetingSession == nil else { return }
+            self.onRecordingEnded?()
+        }
+    }
 
     /// The meeting recording in this window (paused counts), by its session: the "Any app on this
     /// Mac" recording, or else a meeting that follows the call. The "Any app" capture doesn't count

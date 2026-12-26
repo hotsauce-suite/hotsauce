@@ -61,6 +61,26 @@ describe('Upload audio page', () => {
     expect(start.mock.calls[0]?.[0]).toMatchObject({ keepAudio: false })
   })
 
+  it('keeps the audio when the member ticks Keep audio', async () => {
+    const start = stubUpload({ available: true, byDefault: false })
+    await upload(recording(5))
+    const box = await screen.findByTestId('upload-audio-keep-audio')
+    expect(box).not.toBeChecked()
+    fireEvent.click(box)
+    fireEvent.click(screen.getByTestId('upload-audio-submit'))
+    await waitFor(() => expect(start).toHaveBeenCalled())
+    expect(start.mock.calls[0]?.[0]).toMatchObject({ keepAudio: true })
+  })
+
+  it('offers no Keep audio box, and keeps nothing, when the workspace can’t keep audio', async () => {
+    const start = stubUpload({ available: false, byDefault: true })
+    await upload(recording(5))
+    fireEvent.click(await screen.findByTestId('upload-audio-submit'))
+    await waitFor(() => expect(start).toHaveBeenCalled())
+    expect(screen.queryByTestId('upload-audio-keep-audio')).toBeNull()
+    expect(start.mock.calls[0]?.[0]).toMatchObject({ keepAudio: false })
+  })
+
   it('keeps the audio when the workspace keeps it by default', async () => {
     const start = stubUpload({ available: true, byDefault: true })
     await upload(recording(5))

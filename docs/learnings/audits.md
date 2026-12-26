@@ -72,3 +72,18 @@ Learnings from the December review's leftovers (`docs/PLAN-security-leftovers.md
   fails otherwise.
 - A test that pins one clock but reads through a service with its own real clock passes until the real date drifts past a window. The check-ins brief test went red exactly 30 days after its pinned Monday. When a test pins time, pass the same clock to every service it reads through.
 - Cloudflare's zone HSTS setting replaces a Worker's own Strict-Transport-Security header; the Worker doesn't win. Check the live header (and `x-site-version`) after the deploy before claiming a header change shipped.
+
+## Fixing what a junk-code audit found (2026-12-26)
+
+- **Recheck every audit finding against today's main before fixing it.** One of the four "serious"
+  bugs (Notes sign-out leak) had already been fixed by another thread between the audit and the fix.
+- **"Which client address do I trust?" depends on where the server runs.** The first fix trusted the
+  last `X-Forwarded-For` entry everywhere; the reviewer pointed out a self-hosted server with no
+  proxy would still take a forged header. The rule that held: Cloudflare's header on Cloudflare,
+  Fly's on Fly, and on self-host the socket address unless that address is private (then the proxy's
+  last forwarded entry). `getConnInfo` from `@hono/node-server/conninfo` gives the socket address.
+- **A Mac fix that defers an action needs a matching "now do it" hook.** Skipping a workspace switch
+  during a recording stopped the cut-off, but nothing applied the switch afterwards. Check "when
+  does the deferred thing happen?" for every guard you add.
+- **The full `pnpm test` doesn't fit a 10-minute container run.** Run the affected files locally and
+  let CI run the whole suite.

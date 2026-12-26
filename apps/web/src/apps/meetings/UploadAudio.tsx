@@ -56,6 +56,19 @@ export default function UploadAudio() {
   const [pending, setPending] = useState<string | null>(null)
   const [retry, setRetry] = useState<{ id: string; url: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Whether keeping audio is offered, and the box's state (starts at the workspace default).
+  const [keep, setKeep] = useState<{ available: boolean; on: boolean } | null>(null)
+
+  useEffect(() => {
+    let live = true
+    meetingsApi.settings().then(
+      (s) => live && setKeep({ available: s.keepAudio.available, on: s.keepAudio.byDefault }),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [])
 
   useEffect(() => {
     document.title = `Upload audio · ${product()} Meetings`
@@ -101,14 +114,19 @@ export default function UploadAudio() {
           setError('That space is no longer available. Choose where to save the recording.')
           return
         }
-        const settings = await meetingsApi.settings()
+        const k: { available: boolean; on: boolean } =
+          keep ??
+          (await meetingsApi.settings().then((s) => ({
+            available: s.keepAudio.available,
+            on: s.keepAudio.byDefault,
+          })))
         const started = await meetingsApi.startUpload({
           filename: file.name,
           size: file.size,
           ...(title.trim() ? { title: title.trim() } : {}),
           space: target.name,
           template,
-          keepAudio: settings.keepAudio.available && settings.keepAudio.byDefault,
+          keepAudio: k.available && k.on,
           tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
         })
         id = started.id
@@ -200,7 +218,7 @@ export default function UploadAudio() {
           <p className="mt-2 text-sm text-ink-soft">
             Drop in an audio or video file (MP3, M4A, WAV, MP4, or MOV up to{' '}
             {formatBytes(UPLOAD_MAX_BYTES)}). We’ll transcribe it with speaker labels and generate
-            structured notes. Audio is kept for playback when your workspace keeps meeting audio.
+            structured notes.
           </p>
 
           <section
@@ -319,6 +337,20 @@ export default function UploadAudio() {
               </div>
             </div>
           </div>
+
+          {keep?.available ? (
+            <label className="mt-4 flex items-center gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={keep.on}
+                disabled={busy}
+                onChange={(e) => setKeep({ available: true, on: e.target.checked })}
+                data-testid="upload-audio-keep-audio"
+                className="size-4 rounded border-ash-strong accent-ember"
+              />
+              Keep audio on the meeting note
+            </label>
+          ) : null}
 
           {error ? (
             <p role="alert" className="mt-4 text-sm text-ember-strong">

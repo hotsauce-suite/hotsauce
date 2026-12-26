@@ -35,4 +35,15 @@ describe('signerIp (the address on the signing audit trail)', () => {
     expect(signerIp(headers({ 'x-forwarded-for': 'unknown' }), {})).toBeNull()
     expect(signerIp(headers({}), {})).toBeNull()
   })
+
+  it('self-hosted with no proxy in front records the connection, not the header', () => {
+    expect(signerIp(headers(spoofed), {}, '198.51.100.20')).toBe('198.51.100.20')
+    expect(signerIp(headers(spoofed), {}, '::ffff:198.51.100.20')).toBe('198.51.100.20')
+  })
+
+  it('self-hosted behind a proxy on a private address takes the proxy’s entry', () => {
+    expect(signerIp(headers(spoofed), {}, '172.18.0.3')).toBe('203.0.113.9')
+    expect(signerIp(headers(spoofed), {}, '::ffff:127.0.0.1')).toBe('203.0.113.9')
+    expect(signerIp(headers({}), {}, '192.168.1.5')).toBe('192.168.1.5')
+  })
 })
