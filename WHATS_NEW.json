@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.31",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Task lists, Today and Needs you answer faster for teams with many tasks."
+        }
+      ]
+    },
+    {
       "version": "0.142.30",
       "date": "2026-12-26",
       "notes": [
