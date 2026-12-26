@@ -7,7 +7,6 @@ import {
   nudgeText,
   readyToNudge,
   TaskFrontmatter,
-  taskIdOf,
   workdaysSince,
 } from '@hotsauce/format'
 import {
@@ -21,6 +20,7 @@ import { type Comments, itemUrl } from '../comments/index.js'
 import { HotsauceError } from '../errors.js'
 import type { FileRow, Index } from '../index/index.js'
 import { TEAM_SPACE } from '../spaces/index.js'
+import type { Tasks } from '../tasks/index.js'
 
 export type WaitDirection = 'on_me' | 'on_others'
 
@@ -47,7 +47,9 @@ export interface Wait {
 }
 
 export interface WaitingDeps {
-  index: Pick<Index, 'commentsAround' | 'listFiles' | 'getFile' | 'fileById'>
+  index: Pick<Index, 'commentsAround' | 'getFile' | 'fileById'>
+  /** The team's parsed tasks, kept by Tasks until the team space changes. */
+  tasks: Pick<Tasks, 'parsedTasks'>
   comments: Pick<Comments, 'add' | 'members'>
   /** Members' names now, by lowercase email. */
   names: () => Promise<Record<string, { name: string }>>
@@ -167,15 +169,12 @@ export class Waiting {
     }
 
     // Tasks: open team tasks one member assigned another. A comment by the assignee is a reply.
-    for (const row of this.#d.index.listFiles({ space: TEAM_SPACE, kind: 'task' })) {
-      const fm = TaskFrontmatter.safeParse(row.frontmatter ?? {})
-      if (!fm.success || fm.data.status !== 'open' || !fm.data.assignee) continue
-      const assignee = canon(fm.data.assignee)
-      const by = canon(fm.data.created_by)
+    for (const { id: item, fm } of this.#d.tasks.parsedTasks(TEAM_SPACE)) {
+      if (fm.status !== 'open' || !fm.assignee) continue
+      const assignee = canon(fm.assignee)
+      const by = canon(fm.created_by)
       if (assignee === by || (assignee !== me && by !== me)) continue
-      const item = taskIdOf(row.path)
-      if (!item) continue
-      const since = fm.data.created
+      const since = fm.created
       if ((byItem.get(item) ?? []).some((s) => s.author === assignee && s.created > since)) continue
       keep({
         direction: by === me ? 'on_others' : 'on_me',
@@ -184,7 +183,7 @@ export class Waiting {
         waitedOn: assignee,
         since,
         text: null,
-        task: fm.data,
+        task: fm,
         why: 'task',
       })
     }
