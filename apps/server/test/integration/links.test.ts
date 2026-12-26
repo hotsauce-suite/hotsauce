@@ -531,6 +531,26 @@ describe('reading position', () => {
     expect(bobList[0]?.reading?.percent).toBe(90)
   })
 
+  it('saves a place from the index alone, without reading the article from Git', async () => {
+    const link = await save({ url: 'https://a.test/no-git-read' })
+    const readFile = vi.spyOn(services.git, 'readFile')
+    await place('alice', link.id, { anchor: 9, percent: 12 })
+    expect(readFile).not.toHaveBeenCalled()
+    readFile.mockRestore()
+    expect((await api<LinkView>('GET', `/api/links/alice/${link.id}`)).reading?.percent).toBe(12)
+  })
+
+  it('R1: refuses a place in a deleted link, or in the space a link moved out of', async () => {
+    const gone = await save({ url: 'https://a.test/gone-place' })
+    await api('DELETE', `/api/links/alice/${gone.id}`, { status: 204 })
+    await place('alice', gone.id, { anchor: 1, percent: 5 }, { status: 404 })
+    const moved = await save({ url: 'https://a.test/moved-place' })
+    await api('POST', `/api/links/alice/${moved.id}/move`, { json: { toSpace: 'team' } })
+    await place('alice', moved.id, { anchor: 1, percent: 5 }, { status: 404 })
+    await place('team', moved.id, { anchor: 1, percent: 5 }, { status: 204 })
+    await place('alice', 'not-a-link-id', { anchor: 1, percent: 5 }, { status: 404 })
+  })
+
   it('R4: deleting a link forgets the places in it', async () => {
     const link = await save({ url: 'https://a.test/forget-place' })
     await place('alice', link.id, { anchor: 3, percent: 20 })
