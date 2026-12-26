@@ -6,6 +6,7 @@ import {
   type OrgState,
 } from '../../api/org'
 import { primaryButton, secondaryButton } from '../../apps/meetings/components/common'
+import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
 import { CopyValue, inputClass, messageOf } from './fields'
@@ -125,8 +126,8 @@ function PendingMove({
       <p>
         <strong>Ready to switch to {p.url.replace(/^https:\/\//, '')}.</strong> Now change the
         domain in Clerk. The moment Clerk answers at{' '}
-        <code className="font-mono">{p.clerkHost}</code>, Hotsauce switches by itself and restarts.
-        Clerk signs everyone out when you confirm, you included: afterwards, open{' '}
+        <code className="font-mono">{p.clerkHost}</code>, {product()} switches by itself and
+        restarts. Clerk signs everyone out when you confirm, you included: afterwards, open{' '}
         <a className="underline" href={p.url}>
           {p.url}
         </a>{' '}
@@ -134,8 +135,8 @@ function PendingMove({
       </p>
       {p.error ? (
         <p role="alert" className="text-ember-strong" data-testid="address-pending-error">
-          Clerk moved, but Hotsauce couldn’t switch: {p.error}. Set the new address in the server’s
-          environment instead (see the help page), or call this off.
+          Clerk moved, but {product()} couldn’t switch: {p.error}. Set the new address in the
+          server’s environment instead (see the help page), or call this off.
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
@@ -372,7 +373,7 @@ function ChangeAddress({ address, state }: { address: AddressState; state: OrgSt
             )}
             <span className="text-xs text-ink-faint">
               {canArm
-                ? 'Then change the domain in Clerk; Hotsauce switches by itself when Clerk answers.'
+                ? `Then change the domain in Clerk; ${product()} switches by itself when Clerk answers.`
                 : canSwitchNow
                   ? `Restarts the server (about ten seconds) and opens ${result.url.replace(/^https:\/\//, '')}.`
                   : 'Switching unlocks once the new address reaches this server.'}

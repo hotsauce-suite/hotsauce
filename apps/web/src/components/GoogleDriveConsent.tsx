@@ -1,5 +1,6 @@
 import { useUser } from '@clerk/react'
 import { useState } from 'react'
+import { product } from '../brand/product'
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly'
 
@@ -54,7 +55,7 @@ export default function GoogleDriveConsent({ onRetry }: { onRetry: () => void })
     <div className="flex flex-col gap-3">
       <p className="text-sm text-ink-soft">
         Google will ask for read-only access to your Google Drive so you can browse and import files
-        into Hotsauce. Hotsauce never changes or deletes files in your Drive.
+        into {product()}. {product()} never changes or deletes files in your Drive.
       </p>
       {consentUrl ? (
         <div className="flex flex-wrap items-center gap-2">

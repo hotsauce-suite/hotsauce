@@ -1,5 +1,6 @@
 import { useUser } from '@clerk/react'
 import { useState } from 'react'
+import { product } from '../../brand/product'
 
 const CONTACTS_SCOPE = 'https://www.googleapis.com/auth/contacts.readonly'
 
@@ -52,7 +53,7 @@ export default function GoogleContactsConsent({ onRetry }: { onRetry: () => void
     <div className="flex flex-col gap-3">
       <p className="text-sm text-ink-soft">
         Google will ask for read-only access to your saved Google Contacts so you can pick who to
-        import into Team People. Hotsauce never changes or deletes contacts in Google.
+        import into Team People. {product()} never changes or deletes contacts in Google.
       </p>
       {consentUrl ? (
         <div className="flex flex-wrap items-center gap-2">
