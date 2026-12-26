@@ -666,7 +666,9 @@ export class Send {
     sessionId: string | null,
     input: { page: number; durationMs: number },
   ): Promise<{ ok: true }> {
-    const found = await this.#requireLiveLink(token)
+    // Pings come every 5 s and write nothing to Git, so the index copy is enough: every save
+    // and sync refreshes it, and turning a link off or tightening it in the app also revokes sessions.
+    const found = await this.#requireLiveLink(token, { live: false })
     const session = this.#validSessionFor(sessionId, token, found.space, found.fm.id, found.link.id)
     if (!session) {
       throw new HotsauceError('unauthorized', 'Session expired')
@@ -755,7 +757,11 @@ export class Send {
     }))
   }
 
-  async #requireLiveLink(token: string): Promise<{
+  /** `live: false` checks the indexed copy of the deck instead of re-reading it from Git. */
+  async #requireLiveLink(
+    token: string,
+    opts: { live: boolean } = { live: true },
+  ): Promise<{
     space: string
     fm: DeckFrontmatter
     link: DeckLink
@@ -769,7 +775,12 @@ export class Send {
         if (!idxFm.success) continue
         if (!idxFm.data.links.some((l) => l.token === token)) continue
         // Re-read live from Git so turning off a link or changing its passcode counts immediately.
-        const live = await this.#read(space, idxFm.data.id).catch(() => null)
+        // Without that, trust the indexed copy only at the deck's own path, as #read does.
+        const live = opts.live
+          ? await this.#read(space, idxFm.data.id).catch(() => null)
+          : row.path === deckPath(idxFm.data.id)
+            ? { fm: idxFm.data }
+            : null
         if (!live) continue
         const link = live.fm.links.find((l) => l.token === token)
         if (!link) continue
