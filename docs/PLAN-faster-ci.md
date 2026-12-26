@@ -4,7 +4,7 @@
 
 - 2026-12-26: slice 1 in hotsauce #456. First run on it: 6.1 min wall (10.7 before, -43%), the
   same ~50 job-minutes. Integration shards 3.1-4.5 min, unit 2.0-2.3 min. The remaining long pole
-  was e2e shard 1 (5.8 min, the 121-test consistency spec in one group), now split across shards. Second run: 6.1 min again, e2e shard 5 at 5.7 min (sign, pdf-tools), so browser specs go to 8 runners.
+  was e2e shard 1 (5.8 min, the 121-test consistency spec in one group), now split across shards. Second run: 6.1 min again, e2e shard 5 at 5.7 min (sign, pdf-tools), so browser specs go to 8 runners. Third run: 6.5 min wall with the slowest e2e shard at 4.2 min; one web test (E9) timed out, which with S5 and an appShortcuts test turned out to be assertions racing React effects plus Vitest's 5 s limit on busy runners (fixed: waits for the effect, 15 s limit in CI).
 - Not done, for later: the e2e poller syncs every personal space by name with team last
   (outside-edit flakes); e2e sign-in per test could reuse a session; slow waits listed in #456.
 
