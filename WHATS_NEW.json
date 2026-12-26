@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.40",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Whiteboards no longer download the whole board again after each of your own autosaves."
+        }
+      ]
+    },
+    {
       "version": "0.142.39",
       "date": "2026-12-26",
       "notes": [
