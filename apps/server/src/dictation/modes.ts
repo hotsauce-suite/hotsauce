@@ -7,6 +7,7 @@ import { HotsauceError } from '../errors.js'
 import type { Author, GitStore } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import type { SpaceService } from '../spaces/index.js'
+import type { DictationPersonalCache } from './personal-cache.js'
 import type { DictationMode } from './service.js'
 
 export const MODES_PATH = '.hearth/dictation/modes.json'
@@ -64,6 +65,8 @@ export interface DictationModesDeps {
   git: Pick<GitStore, 'readFile' | 'commit'>
   spaces: Pick<SpaceService, 'visibleSpaces'>
   afterCommit?: (space: string) => Promise<void>
+  /** Saves a git read per dictation; pass the same one to reads and writes. */
+  cache?: DictationPersonalCache
 }
 
 async function personalSpaceOf(deps: DictationModesDeps, principal: Principal): Promise<string> {
@@ -191,6 +194,11 @@ export function matchDictationMode(
 
 const modeWrites = new KeyedMutex()
 
+function nullIfMissing(err: unknown): null {
+  if (err instanceof HotsauceError && err.code === 'not_found') return null
+  throw err
+}
+
 /** Reads the member's saved modes, or returns the built-in starters if none have been saved yet. */
 export async function readDictationModes(
   deps: DictationModesDeps,
@@ -198,8 +206,12 @@ export async function readDictationModes(
 ): Promise<DictationCustomMode[]> {
   try {
     const space = await personalSpaceOf(deps, principal)
-    const file = await deps.git.readFile(space, MODES_PATH)
-    return parseDictationModes(file.content) ?? defaultDictationModes()
+    const load = async () => (await deps.git.readFile(space, MODES_PATH)).content
+    const content = deps.cache
+      ? await deps.cache.read(space, MODES_PATH, () => load().catch(nullIfMissing))
+      : await load()
+    if (content === null) return defaultDictationModes()
+    return parseDictationModes(content) ?? defaultDictationModes()
   } catch (err) {
     if (err instanceof HotsauceError && (err.code === 'not_found' || err.code === 'forbidden')) {
       return defaultDictationModes()
@@ -223,6 +235,7 @@ export async function writeDictationModes(
       message: 'dictate: update per-app modes',
       changes: [{ path: MODES_PATH, content }],
     })
+    deps.cache?.clear(space, MODES_PATH)
     if (deps.afterCommit) await deps.afterCommit(space)
   })
   return sanitized

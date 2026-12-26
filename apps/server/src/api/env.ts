@@ -12,6 +12,7 @@ import type { Clips } from '../clips/index.js'
 import type { Comments } from '../comments/index.js'
 import type { Config } from '../config.js'
 import type { DeviceKind, Dictation } from '../dictation/index.js'
+import type { DictationPersonalCache } from '../dictation/personal-cache.js'
 import type { EmbedWorker } from '../embed/index.js'
 import type { Feedback } from '../feedback/index.js'
 import type { Files } from '../files/index.js'
@@ -72,6 +73,8 @@ export interface AppDeps {
   syncer: Syncer
   meetings: MeetingServices
   dictation: Dictation
+  /** Caches Dictate's modes and style note per personal space; writes clear it. */
+  dictationPersonal: DictationPersonalCache
   assistant: Assistant
   clips: Clips
   tasks: TaskServices
