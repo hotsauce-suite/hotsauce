@@ -244,7 +244,7 @@ describe('Syncer', () => {
         return result
       },
       headOid: (space) => services.git.headOid(space),
-      changedPaths: (space, from, to) => services.git.changedPaths(space, from, to),
+      changedFiles: (space, from, to) => services.git.changedFiles(space, from, to),
       listAll: (space) => services.git.listAll(space),
       listConflicts: (space) => services.git.listConflicts(space),
     }
