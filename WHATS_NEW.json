@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.23",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Send: the server does less work while people view your links."
+        }
+      ]
+    },
+    {
       "version": "0.142.22",
       "date": "2026-12-26",
       "notes": [
