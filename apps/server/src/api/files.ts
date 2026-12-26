@@ -18,7 +18,8 @@ import { afterCommit, isAtOrUnder, readablePath, saveFile, writablePath } from '
 import { viaFor } from './tokens.js'
 import { PathParam, valid } from './validate.js'
 
-const READ_CONCURRENCY = 8
+/** Files per `git cat-file --batch` when a move looks for links into what moved. */
+const BATCH_READ_SIZE = 500
 
 export function fileRoutes(deps: AppDeps) {
   const { git, syncer } = deps
@@ -188,18 +189,23 @@ export async function linksInto(
   to: string,
 ): Promise<Change[]> {
   const candidates = (await git.listAll(space))
-    .map((e) => e.path)
     // Comments are written only by the Comments service, so their text is never rewritten.
-    .filter((path) => isIndexable(path) && !isCommentPath(path) && !isAtOrUnder(path, from))
+    .filter((e) => isIndexable(e.path) && !isCommentPath(e.path) && !isAtOrUnder(e.path, from))
   const changes: Change[] = []
-  for (let i = 0; i < candidates.length; i += READ_CONCURRENCY) {
-    await Promise.all(
-      candidates.slice(i, i + READ_CONCURRENCY).map(async (path) => {
-        const { content } = await git.readFile(space, path)
-        const rewritten = rewriteLinksToMoved(content, path, from, to)
-        if (rewritten !== content) changes.push({ path, content: rewritten })
-      }),
+  // One `cat-file --batch` per chunk instead of two git processes per file; chunks bound memory.
+  for (let i = 0; i < candidates.length; i += BATCH_READ_SIZE) {
+    const chunk = candidates.slice(i, i + BATCH_READ_SIZE)
+    const blobs = await git.readBlobsBatch(
+      space,
+      chunk.flatMap((e) => (e.oid ? [e.oid] : [])),
     )
+    for (const { path, oid } of chunk) {
+      // Anything the batch missed is read on its own, as before.
+      const batched = oid ? blobs.get(oid) : undefined
+      const content = batched ?? (await git.readFile(space, path)).content
+      const rewritten = rewriteLinksToMoved(content, path, from, to)
+      if (rewritten !== content) changes.push({ path, content: rewritten })
+    }
   }
   return changes
 }
