@@ -21,9 +21,11 @@ import { type TaskViewSpec, todayIn, viewQuery } from '../apps/tasks/logic'
 import { isOnline } from './connection'
 import {
   copiesAllowed,
+  copyEpoch,
   copyOwner,
   isFromDevice,
   lastWarmed,
+  markCopyCurrent,
   noteWarmed,
   readCopy,
 } from './deviceCopy'
@@ -42,13 +44,16 @@ const SKIPPED = Symbol('skipped')
 
 type Read = () => Promise<unknown>
 
-/** Whether the device holds `space`/`path` for `who` at `blobOid`; if so, marks it used. */
+/** Whether the device holds `space`/`path` at `blobOid`; if so, marks it current (saved and used
+ * now), as a fresh read would have. */
 async function heldAt(space: string, path: string, blobOid: string): Promise<boolean> {
   const who = copyOwner()
   const address = fileCopyAddress(space, path)
   if (!who || !address) return false
   const kept = await readCopy(who, address).catch(() => null)
-  return (kept?.body as { blobOid?: unknown } | undefined)?.blobOid === blobOid
+  if ((kept?.body as { blobOid?: unknown } | undefined)?.blobOid !== blobOid) return false
+  await markCopyCurrent(who, address).catch(() => {})
+  return true
 }
 
 /** Whether the connection asks to be spared: "save data", or a mobile-data connection. */
@@ -157,8 +162,11 @@ export async function warmDeviceCopy(opts: { pauseMs?: number } = {}): Promise<n
 
 async function warmAll(pause: number): Promise<number> {
   const who = copyOwner()
+  const since = copyEpoch()
   let made = 0
   let done = 0
+  /** A read failed or was answered from the device: the round didn't refresh everything. */
+  let short = false
   const reads = await warmReads()
   for (const read of reads) {
     if (done >= WARM_MAX_READS || pageHidden() || !isOnline() || !copyOwner() || !copiesAllowed())
@@ -167,12 +175,21 @@ async function warmAll(pause: number): Promise<number> {
     while (writesInFlight()) await new Promise((r) => setTimeout(r, 250))
     if (!copiesAllowed() || !copyOwner()) break
     done += 1
-    if ((await read().catch(() => {})) === SKIPPED) continue
+    const answer = await read().then(
+      (body) => body,
+      () => {
+        short = true
+      },
+    )
+    if (answer === SKIPPED) continue
+    if (isFromDevice(answer)) short = true
     made += 1
     if (pause > 0) await new Promise((r) => setTimeout(r, pause))
   }
-  // A round that ran to the end (or to its cap) for the same member: a reload soon can skip one.
-  if (who && copyOwner() === who && (done === reads.length || done >= WARM_MAX_READS))
+  // A round that ran to the end (or to its cap) for the same member, with nothing between (no
+  // sign-out, no wipe), every read answered by the server: a reload soon can skip one.
+  const finished = done === reads.length || done >= WARM_MAX_READS
+  if (who && copyOwner() === who && copyEpoch() === since && finished && !short && isOnline())
     noteWarmed(who)
   return made
 }

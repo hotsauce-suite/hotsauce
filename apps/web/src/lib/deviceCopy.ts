@@ -539,7 +539,9 @@ export function noteWarmed(who: string, now = Date.now()): void {
 
 /**
  * When the last finished warm-up for `who` was, or null: never noted, or the copy no longer holds
- * any of their rows (pruned away, wiped in another tab), so the note says nothing about it.
+ * any of their files (pruned away, wiped in another tab, or dropped when another member signed in
+ * here), so the note says nothing about it. Only file reads count: the shell's own reads (/api/me)
+ * are kept again on every page load, before the warm-up looks.
  */
 export async function lastWarmed(who: string): Promise<number | null> {
   let at: number
@@ -549,8 +551,34 @@ export async function lastWarmed(who: string): Promise<number | null> {
     return null
   }
   if (!Number.isFinite(at) || at <= 0 || !copiesAllowed()) return null
-  const held = await run<number>('readonly', (s) => s.meta.count(ownerRange(who)))
-  return held ? at : null
+  const keys =
+    (await run<IDBValidKey[]>('readonly', (s) => s.meta.getAllKeys(ownerRange(who)))) ?? []
+  return keys.some((k) => String(k).includes('/file?')) ? at : null
+}
+
+/**
+ * Marks the copy for `who` at `address` as just confirmed current by the server (the warm-up saw
+ * the same version listed): saved and used now, so it neither ages out nor shows an old "as of".
+ */
+export async function markCopyCurrent(
+  who: string,
+  address: string,
+  now = Date.now(),
+): Promise<void> {
+  if (!copiesAllowed()) return
+  const since = epoch
+  const key = `${who} ${address}`
+  await run('readwrite', (s) => {
+    if (!copiesAllowed() || since !== epoch) return undefined
+    const req = s.meta.get(key)
+    req.onsuccess = () => {
+      const meta = req.result as MetaRow | undefined
+      if (!meta || meta.owner !== who || !copiesAllowed() || since !== epoch) return
+      s.meta.put({ ...meta, savedAt: now, usedAt: now })
+    }
+    return undefined
+  })
+  corpus = null
 }
 
 /** Forgets every warm-up note (sign-out, wipe). */

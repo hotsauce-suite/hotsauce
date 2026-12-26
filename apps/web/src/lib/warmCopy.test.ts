@@ -7,6 +7,7 @@ import { reportUnreachable } from './connection'
 import {
   copiesFor,
   keepCopy,
+  keepOnly,
   pruneCopies,
   setCopiesAllowed,
   setCopyOwner,
@@ -141,8 +142,9 @@ describe('not fetching again what the device already holds', () => {
       expect(second).toContain(NESTED)
       expect(second.length).toBe(first.length - 1)
       const kept = (await copiesFor(who)).find((r) => r.address === keptAt?.address)
+      // Confirmed current: used and saved now, so the Offline bar's "as of" isn't stale.
       expect(kept?.usedAt).toBe(later)
-      expect(kept?.savedAt).toBe(keptAt?.savedAt)
+      expect(kept?.savedAt).toBe(later)
     } finally {
       clock.mockRestore()
     }
@@ -167,6 +169,9 @@ describe('not fetching again what the device already holds', () => {
 describe('skipping the first round soon after the last (page reloads)', () => {
   /** What the scheduler asks for in its first round, 10 s after start. */
   async function firstRound(): Promise<string[]> {
+    // As the session does on every page load, before the first round: keeps /api/me again.
+    await api.me()
+    await settle()
     let state: DocumentVisibilityState = 'visible'
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state)
     const asked: string[] = []
@@ -193,6 +198,7 @@ describe('skipping the first round soon after the last (page reloads)', () => {
 
   it('skips it when the same member finished a round under 15 minutes ago', async () => {
     await signedIn()
+    await api.addRecent('team', 'docs/welcome.md')
     await warmDeviceCopy({ pauseMs: 0 })
     await settle()
     expect(await firstRound()).toEqual([])
@@ -216,6 +222,51 @@ describe('skipping the first round soon after the last (page reloads)', () => {
     setCopyOwner(null)
     setCopyOwner(who)
     expect(await firstRound()).toContain('/api/me')
+  })
+
+  it('runs it for a member whose files were dropped when someone else signed in here', async () => {
+    const who = await signedIn()
+    await api.addRecent('team', 'docs/welcome.md')
+    await warmDeviceCopy({ pauseMs: 0 })
+    await settle()
+    setCopyOwner('someone-else')
+    await keepOnly('someone-else')
+    setCopyOwner(who)
+    expect(await firstRound()).toContain('/api/me')
+  })
+
+  it('after a skip, runs once the rest of the 15 minutes is up', async () => {
+    await signedIn()
+    await api.addRecent('team', 'docs/welcome.md')
+    await warmDeviceCopy({ pauseMs: 0 })
+    await settle()
+    await api.me()
+    await settle()
+    let state: DocumentVisibilityState = 'visible'
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state)
+    const asked: string[] = []
+    const onRequest = ({ request }: { request: Request }) => {
+      asked.push(new URL(request.url).pathname)
+    }
+    server.events.on('request:start', onRequest)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const stop = startWarmingCopy()
+    try {
+      await vi.advanceTimersByTimeAsync(10_000)
+      for (let i = 0; i < 20; i++) await vi.advanceTimersByTimeAsync(10)
+      expect(asked).toEqual([])
+      await vi.advanceTimersByTimeAsync(WARM_EVERY_MS)
+      for (let i = 0; i < 20 && !asked.includes('/api/me'); i++)
+        await vi.advanceTimersByTimeAsync(10)
+      expect(asked).toContain('/api/me')
+    } finally {
+      vi.useRealTimers()
+      state = 'hidden'
+      stop()
+      await roundStopped()
+      server.events.removeListener('request:start', onRequest)
+      visibility.mockRestore()
+    }
   })
 
   it('runs it when the device no longer holds the member’s copy', async () => {
