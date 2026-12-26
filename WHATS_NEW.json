@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.34",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Today and the Meetings list load faster when you have many meeting notes."
+        }
+      ]
+    },
+    {
       "version": "0.142.33",
       "date": "2026-12-26",
       "notes": [
