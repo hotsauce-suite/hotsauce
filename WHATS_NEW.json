@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.9",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Hotsauce left open in a background tab, or the Mac app's hidden window, no longer keeps refreshing Today and the offline copy; it catches up as soon as you look at it."
+        }
+      ]
+    },
+    {
       "version": "0.142.8",
       "date": "2026-12-26",
       "notes": [
