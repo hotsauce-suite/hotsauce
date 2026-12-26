@@ -620,11 +620,14 @@ export class GitStore {
   async sync(space: string): Promise<{ changed: boolean; headOid: string; paths: string[] }> {
     assertSpace(space)
     return this.write(space, async (dir) => {
-      const before = await this.revParse(dir, 'HEAD')
+      const [before, known] = await this.revParsePair(dir, 'HEAD', ORIGIN_MAIN)
+      // HEAD when the last catch-up found main already level with origin/main (an idle poll).
+      let level: string | null = null
       for (let attempt = 1; attempt <= MAX_PUSH_ATTEMPTS; attempt++) {
-        await this.catchUp(space, dir)
+        const heads = await this.catchUp(space, dir, attempt === 1 ? { known } : {})
+        level = heads?.local ?? null
         try {
-          if ((await this.pushMain(space, dir)) === 'pushed') break
+          if ((await this.pushMain(space, dir, heads ?? undefined)) === 'pushed') break
         } catch (err) {
           // HEAD has already moved, and the indexer needs these paths. Unpushed commits are safe
           // in the clone and the next commit or sync pushes them; commit() reports push failures.
@@ -632,7 +635,8 @@ export class GitStore {
           throw err
         }
       }
-      const after = await this.revParse(dir, 'HEAD')
+      // Nothing moved HEAD after a level catch-up: pushMain had nothing to push.
+      const after = level ?? (await this.revParse(dir, 'HEAD'))
       const paths = await this.diffNames(dir, before, after)
       return { changed: before !== after, headOid: after ?? '', paths }
     })
@@ -907,24 +911,32 @@ export class GitStore {
    * commits (an earlier push failed). A file that conflicts during the rebase keeps our version on
    * a conflict branch and takes theirs on main. If main was rewritten on the host (it no longer
    * contains what we last fetched), the host wins and only commits we never pushed are replayed.
+   *
+   * Returns both heads when main was already level with origin/main after the fetch (nothing
+   * moved), so a caller can skip reading them again; otherwise null. `known` is origin/main as the
+   * caller just read it under the same lock, to save a read.
    */
-  private async catchUp(space: string, dir: string): Promise<void> {
+  private async catchUp(
+    space: string,
+    dir: string,
+    opts: { known?: string | null } = {},
+  ): Promise<{ local: string; remote: string } | null> {
     // origin/main as of our last fetch or push: everything after it on HEAD is unpushed.
-    const known = await this.revParse(dir, ORIGIN_MAIN)
+    const known = opts.known !== undefined ? opts.known : await this.revParse(dir, ORIGIN_MAIN)
     try {
       await this.git(dir, ['fetch', '--quiet', 'origin', `+${MAIN}:${ORIGIN_MAIN}`])
     } catch (err) {
       // An empty remote has no main yet; our first push creates it.
-      if (err instanceof GitError && err.stderr.includes("couldn't find remote ref")) return
+      if (err instanceof GitError && err.stderr.includes("couldn't find remote ref")) return null
       throw loggedError('host_error', `Could not fetch ${space} from the Git host`, err)
     }
 
-    const local = await this.revParse(dir, 'HEAD')
-    const remote = await this.revParse(dir, ORIGIN_MAIN)
-    if (remote === null || local === remote) return
+    const [local, remote] = await this.revParsePair(dir, 'HEAD', ORIGIN_MAIN)
+    if (remote === null) return null
+    if (local === remote) return { local, remote }
     if (local === null || (await this.isAncestor(dir, local, remote))) {
       await this.git(dir, ['reset', '--quiet', '--hard', ORIGIN_MAIN])
-      return
+      return null
     }
     // A force-push dropped commits we had fetched. Someone removed them on purpose, so pushing
     // them back (or rebasing them onto the new main) would undo that.
@@ -932,10 +944,10 @@ export class GitStore {
       known !== null && !(await this.isAncestor(dir, known, remote)) ? known : null
     if (rewrittenSince === local) {
       await this.git(dir, ['reset', '--quiet', '--hard', ORIGIN_MAIN])
-      return
+      return null
     }
     if (rewrittenSince === null && (await this.isAncestor(dir, remote, local))) {
-      return // only unpushed commits; push sends them
+      return null // only unpushed commits; push sends them
     }
 
     await this.rebaseStep(
@@ -972,10 +984,19 @@ export class GitStore {
       }
       await this.rebaseStep(dir, ['rebase', '--continue'])
     }
+    return null
   }
 
-  /** Pushes main when local is ahead of origin/main. 'rejected' means someone else pushed first. */
-  private async pushMain(space: string, dir: string): Promise<'pushed' | 'rejected'> {
+  /**
+   * Pushes main when local is ahead of origin/main. 'rejected' means someone else pushed first.
+   * `level` is catchUp's report that both heads were just read equal: nothing to push or read.
+   */
+  private async pushMain(
+    space: string,
+    dir: string,
+    level?: { local: string; remote: string },
+  ): Promise<'pushed' | 'rejected'> {
+    if (level && level.local === level.remote) return 'pushed'
     const local = await this.revParse(dir, 'HEAD')
     if (local === null || local === (await this.revParse(dir, ORIGIN_MAIN))) return 'pushed'
     await this.beforePush?.(space)
@@ -1131,6 +1152,25 @@ export class GitStore {
       if (err instanceof GitError && err.exitCode === 1) return null
       throw err
     }
+  }
+
+  /**
+   * Two revisions in one `git rev-parse`. That fails if either is missing (an unborn HEAD, no
+   * origin/main yet), so an empty repository falls back to one read each.
+   */
+  private async revParsePair(
+    dir: string,
+    a: string,
+    b: string,
+  ): Promise<[string | null, string | null]> {
+    try {
+      const out = await this.git(dir, ['rev-parse', `${a}^{commit}`, `${b}^{commit}`, '--'])
+      const [first, second] = out.split('\n').map((line) => line.trim())
+      if (first && second && first !== '--' && second !== '--') return [first, second]
+    } catch (err) {
+      if (!(err instanceof GitError)) throw err
+    }
+    return [await this.revParse(dir, a), await this.revParse(dir, b)]
   }
 
   private async isAncestor(dir: string, ancestor: string, descendant: string): Promise<boolean> {

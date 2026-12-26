@@ -12,6 +12,7 @@ import {
   Poller,
   type SyncEvent,
   Syncer,
+  type SyncGit,
   WS_UNAUTHORIZED,
 } from '../../src/sync/index.js'
 import { ALICE, makeTempDir, OutsideEditor, removeDir } from '../helpers/git.js'
@@ -174,6 +175,59 @@ describe('Syncer', () => {
       { type: 'conflict', space: 'team', path: 'docs/a.md', ref },
     ])
     expect(services.index.listConflicts('team').map((c) => c.ref)).toEqual([ref])
+  })
+
+  it('an idle poll spawns at most 4 git processes and still announces an earlier conflict', async () => {
+    const { socket } = await connect(ALICE.email)
+    await syncer.syncSpace('team')
+    // A conflict branch made outside a poll (as a save's catch-up does) waits for the next poll.
+    const ref = await services.git.branchConflict('team', 'docs/a.md', 'ours\n', ALICE)
+
+    const run = vi.spyOn(services.git as unknown as { git: () => Promise<string> }, 'git')
+    await syncer.syncSpace('team')
+    const spawned = run.mock.calls.map((call) => (call as unknown[])[1] as string[])
+    run.mockRestore()
+
+    expect(spawned.length, JSON.stringify(spawned)).toBeLessThanOrEqual(4)
+    expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(1)
+    expect(socket.messages.slice(1)).toEqual([
+      { type: 'conflict', space: 'team', path: 'docs/a.md', ref },
+    ])
+  })
+
+  it('never moves the sync point back to the head a poll read before a save landed', async () => {
+    const { socket } = await connect(ALICE.email)
+    const editor = await outside('team')
+    const polled = await editor.push({ 'docs/outside.md': '# Outside\n' })
+    let saved = ''
+    // The save lands, and its afterHeadChanged runs, between the poll's sync and its own.
+    const git: SyncGit = {
+      sync: async (space) => {
+        const result = await services.git.sync(space)
+        expect(result.headOid).toBe(polled)
+        const commit = await services.git.commit(space, {
+          changes: [{ path: 'docs/mine.md', content: '# Mine\n' }],
+          author: ALICE,
+          message: 'docs: create "Mine"',
+        })
+        saved = commit.status === 'committed' ? commit.oid : ''
+        await racing.afterHeadChanged(space)
+        return result
+      },
+      headOid: (space) => services.git.headOid(space),
+      changedPaths: (space, from, to) => services.git.changedPaths(space, from, to),
+      listAll: (space) => services.git.listAll(space),
+      listConflicts: (space) => services.git.listConflicts(space),
+    }
+    const racing = new Syncer({ ...services, git, broadcaster })
+
+    await racing.syncSpace('team')
+
+    expect(saved).not.toBe('')
+    expect(services.index.getSyncState('team')?.headOid).toBe(saved)
+    const heads = socket.messages.flatMap((m) => (m.type === 'changed' ? [m.headOid] : []))
+    expect(heads).toEqual([saved])
+    expect(services.index.getFile('team', 'docs/outside.md')?.title).toBe('Outside')
   })
 })
 

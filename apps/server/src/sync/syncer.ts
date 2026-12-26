@@ -34,8 +34,9 @@ export class Syncer {
 
   /** Fetches and pushes the space, then indexes and announces whatever changed. */
   async syncSpace(space: string): Promise<void> {
-    await this.#git.sync(space)
-    await this.afterHeadChanged(space)
+    const { headOid } = await this.#git.sync(space)
+    await this.afterHeadChanged(space, headOid)
+    // Always, even when HEAD didn't move: conflict branches a save made are announced here.
     await this.#reconcileConflicts(space)
   }
 
@@ -44,9 +45,14 @@ export class Syncer {
    * HEAD as the new sync point, and broadcasts `changed`. Indexing from the sync point rather
    * than from what one commit touched matters: a Hotsauce commit fast-forwards over outside pushes
    * first, and those files would otherwise never be indexed.
+   *
+   * `syncedHead` (what a sync just reported) only lets an idle poll stop early when it is already
+   * the sync point. It is never recorded: a save's afterHeadChanged may have run since that sync
+   * and moved the sync point past it, so anything else re-reads HEAD.
    */
-  afterHeadChanged(space: string): Promise<void> {
+  afterHeadChanged(space: string, syncedHead?: string): Promise<void> {
     return this.#locks.run(space, async () => {
+      if (syncedHead && syncedHead === this.#index.getSyncState(space)?.headOid) return
       const head = await this.#headOrNull(space)
       if (head === null) return
       const last = this.#index.getSyncState(space)?.headOid ?? null
