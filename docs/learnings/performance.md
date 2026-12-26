@@ -23,6 +23,11 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
   must still touch it. A "last done" marker must be per person, cleared at sign-out, and set only
   by a round that really finished (no failed or device-answered reads, including the discovery
   lists).
+- **Build an `Intl.DateTimeFormat` once.** Building one costs about 60 µs and V8 keeps none;
+  reusing one costs about 4 µs. Anything run per task, wait or slot gets its zone's formatter from
+  `zoneFormatter` (packages/format/src/zone-format.ts), which keeps at most 64 (zones come from
+  raw request values, in any case) and never keeps a zone that throws. Fixed-zone formatters are
+  module constants. 500 timed due dates went from 45 ms to 4.5 ms.
 - **A skeptic pass pays for itself.** About a third of the ideas died when a second agent tried to
   break them (a poll that was the only path announcing conflicts, a timer a test depended on).
 - **Web unit tests time out on slow CI runners** in ways that never reproduce locally; the cause was

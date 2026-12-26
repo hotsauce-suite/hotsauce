@@ -1,3 +1,4 @@
+import { zoneFormatter } from '@hotsauce/format'
 import { HotsauceError } from '../errors.js'
 
 export interface ZonedParts {
@@ -22,17 +23,7 @@ export function assertTimeZone(timeZone: string): void {
 
 /** The wall clock at `instant` in `timeZone`, which the member's browser reports. */
 export function zonedParts(instant: Date, timeZone: string): ZonedParts {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    timeZoneName: 'longOffset',
-  }).formatToParts(instant)
+  const parts = zoneFormatter('wallOffset', timeZone).formatToParts(instant)
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((p) => p.type === type)?.value ?? ''
   // longOffset is "GMT-04:00", or plain "GMT" at UTC.

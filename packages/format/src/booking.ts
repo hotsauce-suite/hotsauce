@@ -3,6 +3,7 @@
 // booking check share. Written fresh for Hotsauce (no code copied); every instant is UTC.
 
 import { z } from 'zod'
+import { zoneFormatter } from './zone-format.js'
 
 export const BOOKING_FOLDER = '.hearth/booking'
 export const BOOKING_LENGTHS = [15, 30, 45, 60] as const
@@ -114,29 +115,10 @@ export interface Slot {
 const MIN = 60_000
 const DAY = 86_400_000
 
-const partsCache = new Map<string, Intl.DateTimeFormat>()
-function formatter(tz: string): Intl.DateTimeFormat {
-  let f = partsCache.get(tz)
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-    partsCache.set(tz, f)
-  }
-  return f
-}
-
 /** The wall clock in `tz` at instant `ms`, as UTC milliseconds of the same fields. */
 function wallMs(ms: number, tz: string): number {
   const p: Record<string, number> = {}
-  for (const part of formatter(tz).formatToParts(new Date(ms))) {
+  for (const part of zoneFormatter('wall', tz).formatToParts(new Date(ms))) {
     if (part.type !== 'literal') p[part.type] = Number(part.value)
   }
   return Date.UTC(
