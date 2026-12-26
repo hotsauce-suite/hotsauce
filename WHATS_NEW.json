@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.44",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Saving runs fewer git processes in the background, so changes show up in search and lists a little sooner."
+        }
+      ]
+    },
+    {
       "version": "0.142.43",
       "date": "2026-12-26",
       "notes": [
