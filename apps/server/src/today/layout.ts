@@ -13,6 +13,7 @@ import {
 } from '@hotsauce/format'
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
+import type { HeadFileCache } from '../git/head-file-cache.js'
 import { formatCommitMessage, type GitStore } from '../git/index.js'
 import type { SpaceService } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
@@ -21,6 +22,8 @@ export interface TodayLayoutsDeps {
   git: Pick<GitStore, 'readFile' | 'commit'>
   spaces: Pick<SpaceService, 'visibleSpaces'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
+  /** Saves the git read on every Today load; pass the one the server shares. */
+  cache?: HeadFileCache
 }
 
 export interface TodayLayoutView {
@@ -40,14 +43,9 @@ export class TodayLayouts {
     const space = await this.#personalSpace(principal)
     // Nowhere to save, so nothing they could hide or finish: no Getting started.
     if (!space) return { layout: offerForYou(defaultTodayLayout()), saved: false }
-    let content: string
-    try {
-      content = (await this.#deps.git.readFile(space, TODAY_LAYOUT_PATH)).content
-    } catch (err) {
-      if (err instanceof HotsauceError && err.code === 'not_found')
-        return { layout: offerGettingStarted(offerForYou(defaultTodayLayout())), saved: false }
-      throw err
-    }
+    const content = await this.#read(space)
+    if (content === null)
+      return { layout: offerGettingStarted(offerForYou(defaultTodayLayout())), saved: false }
     try {
       // A layout saved before Getting started existed is offered it once (PLAN-getting-started F4).
       return { layout: offerGettingStarted(offerForYou(parseTodayLayout(content))), saved: true }
@@ -82,10 +80,23 @@ export class TodayLayouts {
         author: { name: principal.name, email: principal.email },
         message: formatCommitMessage({ app: 'today', verb: 'arrange', title: 'Today' }),
       })
+      this.#deps.cache?.clear(space, TODAY_LAYOUT_PATH)
       await this.#deps.syncer.afterHeadChanged(space)
     }
     // As the file now reads, with its Getting started mark.
     return { layout: parseTodayLayout(content), saved: true }
+  }
+
+  /** The file's text, or null when there is none. */
+  async #read(space: string): Promise<string | null> {
+    const { git, cache } = this.#deps
+    if (cache) return cache.readFile(git, space, TODAY_LAYOUT_PATH)
+    try {
+      return (await git.readFile(space, TODAY_LAYOUT_PATH)).content
+    } catch (err) {
+      if (err instanceof HotsauceError && err.code === 'not_found') return null
+      throw err
+    }
   }
 
   async #personalSpace(principal: Principal): Promise<string | null> {

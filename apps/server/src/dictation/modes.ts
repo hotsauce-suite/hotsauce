@@ -4,10 +4,10 @@
 import type { Principal } from '../auth/index.js'
 import { randomId } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
+import type { HeadFileCache } from '../git/head-file-cache.js'
 import type { Author, GitStore } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import type { SpaceService } from '../spaces/index.js'
-import type { DictationPersonalCache } from './personal-cache.js'
 import type { DictationMode } from './service.js'
 
 export const MODES_PATH = '.hearth/dictation/modes.json'
@@ -66,7 +66,7 @@ export interface DictationModesDeps {
   spaces: Pick<SpaceService, 'visibleSpaces'>
   afterCommit?: (space: string) => Promise<void>
   /** Saves a git read per dictation; pass the same one to reads and writes. */
-  cache?: DictationPersonalCache
+  cache?: HeadFileCache
 }
 
 async function personalSpaceOf(deps: DictationModesDeps, principal: Principal): Promise<string> {

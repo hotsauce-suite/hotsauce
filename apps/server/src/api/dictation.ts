@@ -240,9 +240,10 @@ export function dictationRoutes(deps: AppDeps) {
                 })
                 .catch(() => []),
               deps.spaces.visibleSpaces(principal).catch(() => []),
-              readDismissedSuggestions({ git: deps.git, spaces: deps.spaces }, principal).catch(
-                () => [],
-              ),
+              readDismissedSuggestions(
+                { git: deps.git, spaces: deps.spaces, cache: deps.fileCache },
+                principal,
+              ).catch(() => []),
             ])
             const meetings = visible.flatMap((s) =>
               deps.index
@@ -294,6 +295,7 @@ export function dictationRoutes(deps: AppDeps) {
               git: deps.git,
               spaces: deps.spaces,
               afterCommit: (space) => deps.syncer.afterHeadChanged(space),
+              cache: deps.fileCache,
             },
             principal,
             authorOf(principal),
@@ -506,7 +508,7 @@ export function dictationRoutes(deps: AppDeps) {
       .get('/style', async (c) => {
         const principal = sessionOnly(c.get('principal'))
         const style = await readWritingStyle(
-          { git: deps.git, spaces: deps.spaces, cache: deps.dictationPersonal },
+          { git: deps.git, spaces: deps.spaces, cache: deps.fileCache },
           principal,
         )
         return c.json({ style })
@@ -520,7 +522,7 @@ export function dictationRoutes(deps: AppDeps) {
             {
               git: deps.git,
               spaces: deps.spaces,
-              cache: deps.dictationPersonal,
+              cache: deps.fileCache,
               afterCommit: (space) => deps.syncer.afterHeadChanged(space),
             },
             principal,
@@ -533,7 +535,7 @@ export function dictationRoutes(deps: AppDeps) {
       .get('/modes', async (c) => {
         const principal = sessionOnly(c.get('principal'))
         const modes = await readDictationModes(
-          { git: deps.git, spaces: deps.spaces, cache: deps.dictationPersonal },
+          { git: deps.git, spaces: deps.spaces, cache: deps.fileCache },
           principal,
         )
         return c.json({ modes, defaults: defaultDictationModes() })
@@ -583,7 +585,7 @@ export function dictationRoutes(deps: AppDeps) {
             {
               git: deps.git,
               spaces: deps.spaces,
-              cache: deps.dictationPersonal,
+              cache: deps.fileCache,
               afterCommit: (space) => deps.syncer.afterHeadChanged(space),
             },
             principal,
