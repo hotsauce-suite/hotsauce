@@ -6,7 +6,7 @@ import type { SyncEvent } from './broadcaster.js'
 
 export type SyncGit = Pick<
   GitStore,
-  'sync' | 'headOid' | 'changedPaths' | 'listAll' | 'listConflicts'
+  'sync' | 'headOid' | 'changedFiles' | 'listAll' | 'listConflicts'
 >
 
 /**
@@ -57,10 +57,10 @@ export class Syncer {
       if (head === null) return
       const last = this.#index.getSyncState(space)?.headOid ?? null
       if (last === head) return
-      const paths = await this.#indexChanges(space, last, head)
+      const { paths, kinds } = await this.#indexChanges(space, last, head)
       // HEAD as read before indexing, so the sync point is never ahead of what was indexed.
       this.#index.setSyncState(space, head)
-      this.#broadcast({ type: 'changed', space, headOid: head, paths })
+      this.#broadcast({ type: 'changed', space, headOid: head, paths, ...(kinds && { kinds }) })
     })
   }
 
@@ -74,23 +74,30 @@ export class Syncer {
     this.#index.removeConflict(space, ref)
   }
 
-  async #indexChanges(space: string, last: string | null, head: string): Promise<string[]> {
+  /** The changed paths, and their kinds unless this fell back to a full reindex. */
+  async #indexChanges(
+    space: string,
+    last: string | null,
+    head: string,
+  ): Promise<{ paths: string[]; kinds?: Record<string, string> }> {
     if (last !== null) {
-      let paths: string[] | null = null
+      let files: Array<{ path: string; kind: string }> | null = null
       try {
-        paths = await this.#git.changedPaths(space, last, head)
+        files = await this.#git.changedFiles(space, last, head)
       } catch (err) {
         // The recorded commit is gone (say, a re-clone after a history rewrite): start over.
         if (!(err instanceof HotsauceError && err.code === 'not_found')) throw err
       }
-      if (paths !== null) {
+      if (files !== null) {
+        const paths = files.map((f) => f.path)
+        const kinds = Object.fromEntries(files.map((f) => [f.path, f.kind]))
         await this.#indexer.incremental(space, paths)
-        return paths
+        return { paths, kinds }
       }
     }
     const paths = (await this.#git.listAll(space)).map((e) => e.path)
     await this.#indexer.full(space)
-    return paths
+    return { paths }
   }
 
   /** Conflicts can also appear during a sync (a rebase of unpushed commits); announce new ones. */

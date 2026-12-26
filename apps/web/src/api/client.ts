@@ -304,6 +304,10 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
 
 const spaceBase = (space: string) => `/api/spaces/${encodeURIComponent(space)}`
 
+/** Where the device copy keeps `api.readFile(space, path)` (the warm-up checks it before reading). */
+export const fileCopyAddress = (space: string, path: string) =>
+  copyAddress(`${spaceBase(space)}/file`, { path })
+
 export const api = {
   health: () => request<Health>('/api/health'),
   brand: () => request<PublicBrand>('/api/org/brand'),

@@ -1,7 +1,8 @@
 import { defineConfig } from 'vitest/config'
+import { DurationSequencer } from './scripts/vitest/durationSequencer'
 
 // Every package ships its own vitest.config.ts. The root scripts filter by these
-// project names: format, server-unit, server-integration, web, site.
+// project names: format, server-unit, server-integration, web, site, scripts.
 //
 // A package with more than one project ships one config file per extra project
 // (`vitest.integration.config.ts`), listed by the glob below. One config that
@@ -10,7 +11,16 @@ import { defineConfig } from 'vitest/config'
 // does not match.
 export default defineConfig({
   test: {
-    projects: ['packages/*', 'apps/*', 'apps/*/vitest.integration.config.ts', 'site'],
+    projects: [
+      'packages/*',
+      'apps/*',
+      'apps/*/vitest.integration.config.ts',
+      'site',
+      'scripts/vitest.config.ts',
+    ],
+    // --shard=i/n splits by each file's measured time (scripts/vitest/shard.ts), so CI's shards
+    // finish together.
+    sequence: { sequencer: DurationSequencer },
     // Reported, not gated (ARCHITECTURE §5). Enable with --coverage.
     coverage: {
       provider: 'v8',

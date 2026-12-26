@@ -49,8 +49,12 @@ describe('Easter eggs in the app', { timeout: 15_000 }, () => {
   it('E9: the Mac app menu item starts the shower', async () => {
     renderApp('/tasks')
     await screen.findByTestId('app-rail')
-    window.dispatchEvent(new Event(MORE_HEAT_EVENT))
-    expect(await screen.findByTestId('pepper-shower')).toBeInTheDocument()
+    // The shell listens from an effect, which can run after the rail is on screen when the runner
+    // is busy, so an event sent at once could go unheard. Send it until the shell answers.
+    await waitFor(() => {
+      window.dispatchEvent(new Event(MORE_HEAT_EVENT))
+      expect(screen.getByTestId('pepper-shower')).toBeInTheDocument()
+    })
   })
 
   it('E3: "more heat" in ⌘K turns on Ghost Pepper and "less heat" cools down', async () => {
