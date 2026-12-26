@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import { patchFrontmatter } from './frontmatter.js'
 import { isId, newId } from './ids.js'
+import { zoneFormatter } from './zone-format.js'
 
 export const TASKS_FOLDER = 'tasks'
 
@@ -171,15 +172,7 @@ export function isValidDate(y: number, m: number, d: number): boolean {
 
 /** The member's date and time now, in `timeZone`. */
 export function localNow(now: Date, timeZone: string): { date: string; time: string } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).formatToParts(now)
+  const parts = zoneFormatter('minute', timeZone).formatToParts(now)
   const part = (t: string) => parts.find((p) => p.type === t)?.value ?? '00'
   return {
     date: `${part('year')}-${part('month')}-${part('day')}`,
@@ -209,16 +202,7 @@ export function dueInstant(due: string, timeZone: string): string | null {
 }
 
 function offsetMs(at: Date, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(at)
+  const parts = zoneFormatter('wall', timeZone).formatToParts(at)
   const n = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0)
   const asUtc = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second'))
   return asUtc - Math.floor(at.getTime() / 1000) * 1000

@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import { zonedTimeToUtc } from './booking.js'
 import { isMarkKey } from './needs-you.js'
+import { zoneFormatter } from './zone-format.js'
 
 export const FOR_YOU_STATE_PATH = '.hearth/for-you.json'
 /** Marks past this many are dropped when the file is written, the oldest first. */
@@ -163,12 +164,7 @@ export function forYouStanding(
  * on a Monday, the one a week on). Throws a RangeError for a zone the runtime doesn't know.
  */
 export function laterUntil(when: 'tomorrow' | 'monday', now: Date, timeZone: string): Date {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now)
+  const parts = zoneFormatter('date', timeZone).format(now)
   const today = Date.parse(`${parts}T00:00:00Z`)
   const weekday = new Date(today).getUTCDay() // 0 Sunday … 6 Saturday
   const days = when === 'tomorrow' ? 1 : (8 - weekday) % 7 || 7

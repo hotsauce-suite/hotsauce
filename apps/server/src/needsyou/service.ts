@@ -412,11 +412,17 @@ function enc(part: string): string {
   return encodeURIComponent(part)
 }
 
+const SHORT_DATE = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+})
+
 /** "Dec 9" for 2026-12-09. */
 function shortDate(date: string): string {
   const d = new Date(`${date}T12:00:00Z`)
   if (Number.isNaN(d.getTime())) return date
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return SHORT_DATE.format(d)
 }
 
 function titleOfKey(key: string): string {
