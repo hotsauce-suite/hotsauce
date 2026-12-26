@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.22",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Files: renaming or deleting a big folder is much faster."
+        }
+      ]
+    },
+    {
       "version": "0.142.21",
       "date": "2026-12-26",
       "notes": [
