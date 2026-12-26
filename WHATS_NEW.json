@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.41",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Images and attachments in docs load faster, and much faster when they haven't changed."
+        }
+      ]
+    },
+    {
       "version": "0.142.40",
       "date": "2026-12-26",
       "notes": [
