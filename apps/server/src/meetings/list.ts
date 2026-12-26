@@ -15,6 +15,8 @@ export interface MeetingListItem {
   hasTranscript: boolean
   /** The folder it's filed in (docs/PLAN-meeting-folders.md), or null. */
   folder: string | null
+  /** The note's blob id as indexed, so a client can tell whether its copy is current. */
+  blobOid: string
 }
 
 export interface MeetingFilters {
@@ -63,6 +65,7 @@ export function listMeetings(
         companies: strings(fm.companies),
         template: typeof fm.template === 'string' ? fm.template : null,
         folder: folderOf(file.path),
+        blobOid: file.blobOid,
         hasTranscript: (() => {
           const transcriptPath = transcriptPathFor(file.path, fm)
           return transcriptPath !== null && transcripts.has(transcriptPath)

@@ -34,7 +34,7 @@ const PIN_OFFERS = [{ app: 'for-you', after: 'today' }] as const
 
 /**
  * Who the member is, and their per-user lists. Recents, stars and rail pins live in the account
- * store (backed up, keyed by email); titles come from the index, null when a file isn't indexed.
+ * store (backed up, keyed by email); titles and blob ids come from the index, null when a file isn't indexed.
  * Pins (the rail's, and the phone tab bar's) are `null` until the member first changes them (the
  * app shows defaults).
  */
@@ -98,7 +98,7 @@ export function accountRoutes(deps: AppDeps) {
       const recents = account
         .listRecents(principal.email, RECENTS_LIMIT)
         .filter((r) => spaces.canAccess(principal, r.space))
-      return c.json(recents.map((r) => ({ ...r, title: index.titleOf(r.space, r.path) })))
+      return c.json(recents.map((r) => ({ ...r, ...index.titleAndBlobOf(r.space, r.path) })))
     })
     .post('/recents', valid('json', Item), (c) => {
       const principal = c.get('principal')
@@ -112,7 +112,7 @@ export function accountRoutes(deps: AppDeps) {
       const stars = account
         .listStars(principal.email)
         .filter((s) => spaces.canAccess(principal, s.space))
-      return c.json(stars.map((s) => ({ ...s, title: index.titleOf(s.space, s.path) })))
+      return c.json(stars.map((s) => ({ ...s, ...index.titleAndBlobOf(s.space, s.path) })))
     })
     .post('/stars', valid('json', Item.extend({ starred: z.boolean() })), (c) => {
       const principal = c.get('principal')

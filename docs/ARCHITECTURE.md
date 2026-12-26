@@ -323,9 +323,9 @@ POST /api/spaces/:space/conflict/resolve      { ref, content } → SaveResult (4
 POST /api/spaces/:space/assets                multipart, field `file` → { path }   (≤10 MB, else 413 bad_request)
 GET  /api/spaces/:space/raw?path=             → the file bytes
 GET  /api/search?q=&spaces=&limit=            → [{ space, path, title, snippet, score }]   (spaces: comma list, default all visible)
-GET  /api/recents                             → [{ space, path, title, openedAt }]
+GET  /api/recents                             → [{ space, path, title, blobOid, openedAt }]  (title and blobOid from the index; null when not indexed)
 POST /api/recents                             { space, path } → { ok: true }
-GET  /api/stars                               → [{ space, path, title }]
+GET  /api/stars                               → [{ space, path, title, blobOid }]
 POST /api/stars                               { space, path, starred } → { ok: true }
 POST /api/webhooks/git                        → 204, or 401 (see §3.7)
 WS   /ws                                      (see §3.7)
@@ -491,7 +491,7 @@ Index: `files` gains a `frontmatter TEXT` column (JSON of the parsed frontmatter
 ```
 GET  /api/calendar/upcoming?from=&to=                     → CalendarEvent[]
 GET  /api/meetings/templates                               → [{ id, name, description, source: 'builtin' | 'team' | 'personal' }]
-GET  /api/meetings?space=&from=&to=&person=&company=&folder= → [{ space, path, title, date, duration_min, attendees, companies, template, hasTranscript }]  (from index frontmatter; visible spaces only)
+GET  /api/meetings?space=&from=&to=&person=&company=&folder= → [{ space, path, title, date, duration_min, attendees, companies, template, hasTranscript, folder, blobOid }]  (from index frontmatter; visible spaces only; blobOid lets the offline warm-up skip a note it already holds; MCP list_meetings leaves it out)
 POST /api/meetings/sessions        { title?, template?, calendarEventId?, meetCode?, tz? } → MeetingSession (owner's personal space; 403 when it isn't available)
 GET  /api/meetings/sessions        → MeetingSession[] (the caller's unsaved sessions, `recording`, `paused` and `stopped` alike, newest first)
 GET  /api/meetings/sessions/:id    → MeetingSession (owner only)

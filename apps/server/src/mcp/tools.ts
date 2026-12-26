@@ -326,7 +326,10 @@ export function registerTools(
       run(async () => {
         if (space) assertAccess(space)
         const names = space ? [space] : await visible()
-        return listMeetings(index, names, filters).slice(0, limit ?? 50)
+        // The blob id is for the app's offline copy; the tool's answer stays as it was.
+        return listMeetings(index, names, filters)
+          .slice(0, limit ?? 50)
+          .map(({ blobOid: _blobOid, ...m }) => m)
       }),
   )
 
