@@ -20,8 +20,9 @@ export interface GitReader {
 
 // Bounds concurrent `git` processes during a full walk.
 const READ_CONCURRENCY = 8
-// From this many changed paths, one `ls-tree` plus batched reads beat two `git` processes a path.
-const BATCH_FROM = 3
+// From this many changed paths, one `ls-tree` of the whole space plus batched reads beat two `git`
+// processes a path. An ordinary save changes a handful of paths, which stay on single reads.
+const BATCH_FROM = 20
 // Files per `git cat-file --batch`, so a big change never holds every blob in memory at once.
 const BATCH_READ_SIZE = 500
 
@@ -106,10 +107,11 @@ export class Indexer {
     const present = [...listed]
     for (let i = 0; i < present.length; i += BATCH_READ_SIZE) {
       const chunk = present.slice(i, i + BATCH_READ_SIZE)
+      // A batch too big for one read falls back to reading each file on its own, as before.
       const blobs = await readBlobsBatch(
         space,
         chunk.flatMap(([, oid]) => (oid ? [oid] : [])),
-      )
+      ).catch(() => new Map<string, string>())
       for (const [path, oid] of chunk) {
         const content = oid ? blobs.get(oid) : undefined
         if (oid && content !== undefined) found.push({ path, content, blobOid: oid })
