@@ -179,7 +179,7 @@ export class FakeRepo {
     const space = this.space(spaceName)
     const content = ref ? space.contentAt(ref, path) : (space.files.get(path) ?? null)
     if (content === null) return null
-    return { content, blobOid: blobOid(content), headOid: space.headOid() }
+    return { content, blobOid: blobOid(content) }
   }
 
   /** Simulates someone else pushing a change to `path` just before the next PUT lands. */

@@ -36,11 +36,8 @@ export function fileRoutes(deps: AppDeps) {
         const space = c.req.param('space')
         const { path: rawPath, ref } = c.req.valid('query')
         const path = readablePath(rawPath)
-        const [file, headOid] = await Promise.all([
-          git.readFile(space, path, ref),
-          git.headOid(space),
-        ])
-        return c.json({ content: file.content, blobOid: file.blobOid, headOid })
+        const file = await git.readFile(space, path, ref)
+        return c.json({ content: file.content, blobOid: file.blobOid })
       },
     )
     .put(

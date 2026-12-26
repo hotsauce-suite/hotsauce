@@ -307,7 +307,7 @@ Every authenticated request runs `auth.authenticate(req)` and then `spaces.ensur
 GET  /api/health                              → { ok: true, authMode: 'clerk' | 'dev' }
 GET  /api/me                                  → { principal, spaces: Space[], settings: { idleCommitMs } }
 GET  /api/spaces/:space/tree?dir=             → Entry[]
-GET  /api/spaces/:space/file?path=&ref=       → { content, blobOid, headOid }      (404 when missing)
+GET  /api/spaces/:space/file?path=&ref=       → { content, blobOid }               (404 when missing)
 PUT  /api/spaces/:space/file                  { path, content, baseBlobOid?, message?, label? } → SaveResult (409 when status=conflict)
 DELETE /api/spaces/:space/file                { path } → { oid }   (a file or a folder; moves it to .trash/<YYYY-MM-DD>/<path> in one commit; a second delete of that path that day goes to .trash/<YYYY-MM-DD>-<id8>/<path>, so names and a meeting's transcript stay together)
 POST /api/spaces/:space/move                  { from, to } → { oid }   (also rewrites links into `from` in other docs, same commit)

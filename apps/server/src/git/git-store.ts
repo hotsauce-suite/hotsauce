@@ -247,12 +247,11 @@ export class GitStore {
     assertRev(ref)
     const dir = rawDir ? normalizeRepoPath(rawDir) : ''
     const repo = this.requireClone(space)
-    if ((await this.revParse(repo, 'HEAD')) === null) return []
     let out: string
     try {
       out = await this.git(repo, ['ls-tree', '-z', '--long', dir ? `${ref}:${dir}` : ref])
     } catch (err) {
-      // Missing directory, or a file rather than a directory.
+      // Missing directory, a file rather than a directory, or a space with no commits yet.
       if (err instanceof GitError && err.exitCode === 128) return []
       throw err
     }
@@ -292,8 +291,9 @@ export class GitStore {
   /** Every file at HEAD, for indexing. Empty for a space with no commits. */
   async listAll(space: string): Promise<Entry[]> {
     const dir = this.requireClone(space)
-    if ((await this.revParse(dir, 'HEAD')) === null) return []
-    const out = await this.git(dir, ['ls-tree', '-r', '-z', '--long', 'HEAD'])
+    const out = await this.unlessNoCommits(dir, '', () =>
+      this.git(dir, ['ls-tree', '-r', '-z', '--long', 'HEAD']),
+    )
     return parseLsTree(out)
       .filter(isRegularFile)
       .map((e) => fileEntry(e.path, e))
@@ -305,14 +305,13 @@ export class GitStore {
       throw new HotsauceError('bad_request', `Invalid limit: ${opts.limit}`)
     }
     const dir = this.requireClone(space)
-    if ((await this.revParse(dir, 'HEAD')) === null) return []
 
     const args = ['log', '--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%B%x1e']
     if (opts.limit !== undefined) args.push(`--max-count=${opts.limit}`)
     if (path !== undefined) args.push('--follow', 'HEAD', '--', path)
     else args.push('HEAD')
 
-    const out = await this.git(dir, args)
+    const out = await this.unlessNoCommits(dir, '', () => this.git(dir, args))
     const commits: Commit[] = []
     for (const record of out.split('\x1e')) {
       const fields = record.replace(/^\n/, '').split('\x1f')
@@ -1201,6 +1200,37 @@ export class GitStore {
       return (await this.git(dir, ['rev-parse', '--verify', '--quiet', `${rev}^{commit}`])).trim()
     } catch (err) {
       if (err instanceof GitError && err.exitCode === 1) return null
+      throw err
+    }
+  }
+
+  /**
+   * Runs `read`, a git command on HEAD, and answers `empty` when it failed because the space has
+   * no commits yet. HEAD is only checked after a failure, so a normal read is one git process.
+   * Exit 128 also means a damaged repository; that error is rethrown, never read as "empty"
+   * (the indexer would drop every file).
+   */
+  private async unlessNoCommits<T>(dir: string, empty: T, read: () => Promise<T>): Promise<T> {
+    try {
+      return await read()
+    } catch (err) {
+      if (err instanceof GitError && err.exitCode === 128 && (await this.headUnborn(dir))) {
+        return empty
+      }
+      throw err
+    }
+  }
+
+  /**
+   * True when HEAD names a branch with no commits yet. Unlike `revParse`, a HEAD whose commit
+   * object is missing (a damaged repository) still counts as born.
+   */
+  private async headUnborn(dir: string): Promise<boolean> {
+    try {
+      await this.git(dir, ['rev-parse', '--verify', '--quiet', 'HEAD'])
+      return false
+    } catch (err) {
+      if (err instanceof GitError && err.exitCode === 1) return true
       throw err
     }
   }

@@ -280,7 +280,7 @@ describe('personal space provisioning', () => {
 })
 
 describe('files', () => {
-  it('lists the tree and reads a file with its blob and HEAD', async () => {
+  it('lists the tree and reads a file with its blob', async () => {
     const tree = await json('GET', url('team', 'tree'))
     expect(tree[0]).toMatchObject({ type: 'dir' })
     expect(tree.map((e: { path: string }) => e.path)).toEqual(
@@ -289,7 +289,8 @@ describe('files', () => {
     const file = await json('GET', url('team', 'file', { path: 'README.md' }))
     expect(file.content).toMatch(/^# team\n/)
     expect(file.blobOid).toMatch(/^[0-9a-f]{40}$/)
-    expect(file.headOid).toBe(await services.git.headOid('team'))
+    // No HEAD: no client read it, and resolving it cost a git process on every open.
+    expect(Object.keys(file).sort()).toEqual(['blobOid', 'content'])
     await json('GET', url('team', 'file', { path: 'docs/missing.md' }), {}, 404)
     const bad = await json('GET', url('team', 'file', { path: '../escape.md' }), {}, 400)
     expect(bad.error.code).toBe('bad_request')

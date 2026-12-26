@@ -16,7 +16,6 @@ const kept = [
   rec('/api/spaces/team/file?path=docs%2Froadmap.md', {
     content: '# Roadmap\n\nShip the offline copy before the board meeting.',
     blobOid: 'a',
-    headOid: 'b',
   }),
   rec('/api/tasks?mine=true&status=open', {
     tasks: [{ space: 'ada', path: 'tasks/t-1.md', title: 'Book the board venue' }],
