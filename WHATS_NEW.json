@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.142.20",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Meetings: the home page loads with one request instead of three."
+        },
+        {
+          "text": "Nothing changes in the app. This only updates the notes for contributors."
+        }
+      ]
+    },
+    {
       "version": "0.142.19",
       "date": "2026-12-26",
       "notes": [
