@@ -1,11 +1,11 @@
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
 import { makeTestPdf } from '../../src/links/test-pdf.js'
 import { FakeLLM, scriptedResponse } from '../../src/meetings/index.js'
 import { createServices, type Services } from '../../src/services.js'
-import { makeTempDir, removeDir } from '../helpers/git.js'
+import { makeTempDir, OutsideEditor, removeDir } from '../helpers/git.js'
 
 const ALICE = 'alice@example.test'
 const BOB = 'bob@example.test'
@@ -32,6 +32,8 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   await services.meetings.sessions.close()
   services.meetings.calendarSync?.cache.close()
   services.sendStore.close()
@@ -357,5 +359,116 @@ describe('Send (docs/PLAN-send.md Slice 1)', () => {
     const disp = dl.headers.get('content-disposition') ?? ''
     expect(disp).toContain('attachment;')
     expect(disp).toContain("filename*=UTF-8''")
+  })
+})
+
+// Outside viewers ping /track every 5 s while the page is visible. The ping only adds dwell time,
+// so it checks the link against the index (which every save and sync refreshes) instead of
+// re-reading the deck from Git. Opening the PDF still re-reads Git.
+describe('Send view tracking', () => {
+  async function uploadAndUnlock() {
+    const form = new FormData()
+    form.set(
+      'file',
+      new File([new Uint8Array(makeTestPdf([['One'], ['Two']]))], 'Deck.pdf', {
+        type: 'application/pdf',
+      }),
+    )
+    const res = await app.request('/api/send/upload', {
+      method: 'POST',
+      headers: { 'x-hearth-dev-user': ALICE },
+      body: form,
+    })
+    expect(res.status).toBe(200)
+    const { deck } = (await res.json()) as {
+      deck: { space: string; id: string; links: Array<{ id: string; token: string }> }
+    }
+    const [link] = deck.links
+    if (!link) throw new Error('expected the deck to have a link')
+    const { id: linkId, token } = link
+    const unlock = await app.request(`/api/send-view/${token}/unlock`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'viewer@outside.example' }),
+    })
+    expect(unlock.status).toBe(200)
+    return { deck, linkId, token, cookie: extractCookie(unlock) }
+  }
+
+  function ping(token: string, cookie: string, page = 1) {
+    return app.request(`/api/send-view/${token}/track`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ page, durationMs: 5_000 }),
+    })
+  }
+
+  function deckReads(spy: { mock: { calls: unknown[][] } }) {
+    return spy.mock.calls.filter((c) => String(c[1]).startsWith('send/')).length
+  }
+
+  it('records pings without reading the deck from Git, while the PDF still does', async () => {
+    const { deck, token, cookie } = await uploadAndUnlock()
+    const readFile = vi.spyOn(services.git, 'readFile')
+
+    for (let i = 0; i < 12; i++) {
+      expect((await ping(token, cookie, (i % 2) + 1)).status).toBe(200)
+    }
+    expect(deckReads(readFile)).toBe(0)
+
+    const detail = await api<{ deck: { analytics: { visits: Array<{ totalMs: number }> } } }>(
+      'GET',
+      `/api/send/${deck.space}/${deck.id}`,
+    )
+    expect(detail.deck.analytics.visits[0]?.totalMs).toBe(60_000)
+
+    readFile.mockClear()
+    const pdf = await app.request(`/api/send-view/${token}/pdf`, { headers: { cookie } })
+    expect(pdf.status).toBe(200)
+    expect(deckReads(readFile)).toBe(1)
+  })
+
+  it('stops pings once the link is turned off in the app', async () => {
+    const { deck, linkId, token, cookie } = await uploadAndUnlock()
+    await api('PATCH', `/api/send/${deck.space}/${deck.id}/links/${linkId}`, {
+      json: { active: false },
+    })
+    expect((await ping(token, cookie)).status).toBe(410)
+  })
+
+  it('stops pings once the link is turned off by a hand edit, with no session revoked', async () => {
+    const { deck, token, cookie } = await uploadAndUnlock()
+    const path = `send/${deck.id}.md`
+    const { content } = await services.git.readFile(deck.space, path)
+    expect(content.match(/active: true/g)).toHaveLength(1)
+
+    const { cloneUrl } = await services.host.ensureRepo(deck.space)
+    const editor = await OutsideEditor.clone(cloneUrl, join(root, 'outside'))
+    await editor.push({ [path]: content.replace('active: true', 'active: false') })
+    expect((await ping(token, cookie)).status).toBe(200)
+
+    await services.syncer.syncSpace(deck.space)
+    expect((await ping(token, cookie)).status).toBe(410)
+    expect((await app.request(`/api/send-view/${token}/pdf`, { headers: { cookie } })).status).toBe(
+      410,
+    )
+  })
+
+  it('stops pings once the link expires, with nothing written', async () => {
+    const { deck, linkId, token, cookie } = await uploadAndUnlock()
+    const expiresAt = new Date(Date.now() + 60 * 60_000)
+    await api('PATCH', `/api/send/${deck.space}/${deck.id}/links/${linkId}`, {
+      json: { expiresAt: expiresAt.toISOString() },
+    })
+    expect((await ping(token, cookie)).status).toBe(200)
+
+    vi.useFakeTimers({ toFake: ['Date'], now: expiresAt.getTime() + 60_000 })
+    expect((await ping(token, cookie)).status).toBe(410)
+  })
+
+  it('stops pings once the link is deleted', async () => {
+    const { deck, linkId, token, cookie } = await uploadAndUnlock()
+    await api('DELETE', `/api/send/${deck.space}/${deck.id}/links/${linkId}`)
+    expect((await ping(token, cookie)).status).toBe(404)
   })
 })
