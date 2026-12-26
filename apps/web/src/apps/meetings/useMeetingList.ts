@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { HotsauceApiError } from '../../api/client'
 import { meetingsApi } from '../../api/meetings'
 import type { MeetingFilters, MeetingSummary } from '../../api/types'
-import { hotsauceSocket } from '../../api/ws'
+import { type ChangedEvent, hotsauceSocket } from '../../api/ws'
+import { shareInFlight } from '../../lib/shareInFlight'
 
 export interface MeetingList {
   status: 'loading' | 'ready' | 'error'
@@ -12,7 +13,22 @@ export interface MeetingList {
   reload: () => void
 }
 
-/** `GET /api/meetings`, refetched when a commit touches `meetings/` (a stop, an enhance, a push). */
+let changesHeard = 0
+let lastChange: ChangedEvent | null = null
+
+/** Counts each `meetings/` change once, however many readers hear it, so a refetch after a change
+ * never joins a request sent before it (whose answer may not have the change). */
+function heardChange(event: ChangedEvent): void {
+  if (event === lastChange) return
+  lastChange = event
+  changesHeard += 1
+}
+
+/**
+ * `GET /api/meetings`, refetched when a commit touches `meetings/` (a stop, an enhance, a push).
+ * Readers with the same filters at the same moment (Meetings home, its filters and the sidebar)
+ * share one request while it is in flight; each keeps its own state.
+ */
 export function useMeetingList(filters: MeetingFilters): MeetingList {
   const [list, setList] = useState<Omit<MeetingList, 'reload'> & { loadedKey: string | null }>({
     status: 'loading',
@@ -26,7 +42,9 @@ export function useMeetingList(filters: MeetingFilters): MeetingList {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the refetch trigger.
   useEffect(() => {
     let cancelled = false
-    meetingsApi.list(JSON.parse(key) as MeetingFilters).then(
+    shareInFlight(`meetings ${changesHeard} ${key}`, () =>
+      meetingsApi.list(JSON.parse(key) as MeetingFilters),
+    ).then(
       (meetings) => {
         if (!cancelled) setList({ status: 'ready', meetings, error: null, loadedKey: key })
       },
@@ -48,7 +66,9 @@ export function useMeetingList(filters: MeetingFilters): MeetingList {
 
   useEffect(() => {
     const off = hotsauceSocket.onChanged((event) => {
-      if (event.paths.some((p) => p.startsWith('meetings/'))) setVersion((v) => v + 1)
+      if (!event.paths.some((p) => p.startsWith('meetings/'))) return
+      heardChange(event)
+      setVersion((v) => v + 1)
     })
     return () => {
       off()

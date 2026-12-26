@@ -699,6 +699,8 @@ export async function resetDeviceCopyForTests(): Promise<void> {
   const db = await dbPromise
   db?.close()
   dbPromise = null
+  // Like a sign-out: a read still pending from the last test is neither kept nor joined.
+  epoch += 1
   owner = null
   allowed = null
   waiting = []
