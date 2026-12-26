@@ -164,6 +164,7 @@ describe('listActionItems', () => {
     const { index } = fixture()
     const listed = {
       listFiles: index.listFiles.bind(index),
+      listPaths: index.listPaths.bind(index),
       changeCount: index.changeCount.bind(index),
     }
     const reader = indexReader({ bodyAt: () => null })

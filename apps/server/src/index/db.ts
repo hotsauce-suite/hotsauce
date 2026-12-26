@@ -165,6 +165,16 @@ export class Index {
     return this.#q.vecVersion.get()?.v ?? ''
   }
 
+  /** How SQLite runs one of the index's statements, a line per step, so tests can pin its plan. */
+  queryPlan(statement: string, ...params: unknown[]): string[] {
+    const named = (this.#q as Record<string, Database.Statement>)[statement]
+    if (!named) throw new Error(`No index statement named ${statement}`)
+    return this.#db
+      .prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${named.source}`)
+      .all(...params)
+      .map((row) => row.detail)
+  }
+
   /**
    * Replaces everything indexed for `space`, atomically. A file whose content is unchanged keeps
    * its `mtime`, so a restart's reindex doesn't make every file look just changed.
@@ -415,15 +425,23 @@ export class Index {
   /** Indexed files of one space; no limit unless given. */
   listFiles(opts: ListFilesOptions): FileRow[] {
     const limit = opts.limit === undefined ? -1 : Math.max(Math.trunc(opts.limit), 0)
-    return this.#q.listFiles
-      .all({
-        space: opts.space,
-        kind: opts.kind ?? null,
-        prefix: opts.prefix ?? null,
-        order: opts.order ?? 'path',
-        limit,
-      })
-      .map(toFileRow)
+    const params = {
+      space: opts.space,
+      prefix: opts.prefix ?? null,
+      order: opts.order ?? 'path',
+      limit,
+    }
+    // A kind has its own statement: `@kind IS NULL OR kind = @kind` can't use the kind index.
+    const rows =
+      opts.kind == null
+        ? this.#q.listFiles.all(params)
+        : this.#q.listFilesOfKind.all({ ...params, kind: opts.kind })
+    return rows.map(toFileRow)
+  }
+
+  /** Paths of one kind of file in `space`, by path, read from the index alone (no bodies). */
+  listPaths(space: string, kind: FileKind): string[] {
+    return this.#q.kindPaths.all(space, kind).map((row) => row.path)
   }
 
   /**
@@ -728,16 +746,28 @@ function prepareStatements(db: Database.Database) {
        WHERE json_extract(frontmatter, '$.share') = ? AND kind != 'file' LIMIT 5`,
     ),
     listFiles: db.prepare<
-      { space: string; kind: string | null; prefix: string | null; order: string; limit: number },
+      { space: string; prefix: string | null; order: string; limit: number },
       RawFileRow
     >(`
       SELECT ${FILE_COLUMNS} FROM files
       WHERE space = @space
-        AND (@kind IS NULL OR kind = @kind)
         AND (@prefix IS NULL OR substr(path, 1, length(@prefix)) = @prefix)
       ORDER BY CASE WHEN @order = 'date_desc' THEN json_extract(frontmatter, '$.date') END DESC,
         path
       LIMIT @limit`),
+    listFilesOfKind: db.prepare<
+      { space: string; kind: string; prefix: string | null; order: string; limit: number },
+      RawFileRow
+    >(`
+      SELECT ${FILE_COLUMNS} FROM files
+      WHERE space = @space AND kind = @kind
+        AND (@prefix IS NULL OR substr(path, 1, length(@prefix)) = @prefix)
+      ORDER BY CASE WHEN @order = 'date_desc' THEN json_extract(frontmatter, '$.date') END DESC,
+        path
+      LIMIT @limit`),
+    kindPaths: db.prepare<[string, string], { path: string }>(
+      'SELECT path FROM files WHERE space = ? AND kind = ? ORDER BY path',
+    ),
 
     commentsMentioning: db.prepare<
       { space: string; email: string },

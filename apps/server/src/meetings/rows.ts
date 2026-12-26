@@ -17,7 +17,7 @@ export interface SpaceMeetingRows {
   readonly transcripts: ReadonlySet<string>
 }
 
-type RowIndex = Pick<Index, 'listFiles' | 'changeCount'>
+type RowIndex = Pick<Index, 'listFiles' | 'listPaths' | 'changeCount'>
 
 interface Kept extends SpaceMeetingRows {
   readonly count: number
@@ -58,7 +58,7 @@ function spaceRows(index: RowIndex, space: string): SpaceMeetingRows {
     .map(({ path, title, blobOid, frontmatter }) =>
       deepFreeze({ path, title, blobOid, frontmatter }),
     )
-  const transcripts = new Set(index.listFiles({ space, kind: 'transcript' }).map((f) => f.path))
+  const transcripts = new Set(index.listPaths(space, 'transcript'))
   const fresh: Kept = { count, meetings: Object.freeze(meetings), transcripts }
   spaces.set(space, fresh)
   return fresh

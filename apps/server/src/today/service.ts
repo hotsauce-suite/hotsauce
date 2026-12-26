@@ -65,7 +65,7 @@ export interface TodayView {
 }
 
 export interface TodayDeps {
-  index: Pick<Index, 'listFiles' | 'bodies' | 'changeCount'>
+  index: Pick<Index, 'listFiles' | 'listPaths' | 'bodies' | 'changeCount'>
   spaces: Pick<SpaceService, 'visibleSpaces'>
   tasks: Pick<Tasks, 'list' | 'fromMeetings'> & Partial<Pick<Tasks, 'people'>>
   notes: Pick<Notes, 'list'>

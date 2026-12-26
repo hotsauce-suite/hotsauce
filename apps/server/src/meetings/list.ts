@@ -37,7 +37,7 @@ export interface MeetingFilters {
  * counts when its frontmatter says `type: meeting`.
  */
 export function listMeetings(
-  index: Pick<Index, 'listFiles' | 'changeCount'>,
+  index: Pick<Index, 'listFiles' | 'listPaths' | 'changeCount'>,
   spaces: string[],
   filters: MeetingFilters,
 ): MeetingListItem[] {

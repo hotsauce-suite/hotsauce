@@ -130,6 +130,7 @@ export type TasksGit = Pick<
 export type TasksIndex = Pick<
   Index,
   | 'listFiles'
+  | 'listPaths'
   | 'search'
   | 'listSpaces'
   | 'bodies'

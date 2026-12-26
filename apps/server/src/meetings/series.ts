@@ -27,7 +27,7 @@ const MIN_GAP_MS = 60 * 60_000
  */
 export async function previousInSeries(
   deps: {
-    index: Pick<Index, 'listFiles' | 'changeCount'>
+    index: Pick<Index, 'listFiles' | 'listPaths' | 'changeCount'>
     git: Pick<GitStore, 'readFile'>
     spaces: Pick<SpaceService, 'visibleSpaces'>
   },
