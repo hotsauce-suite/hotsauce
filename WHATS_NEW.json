@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.35",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Saving a doc does a little less work behind the scenes, so saves finish slightly sooner."
+        }
+      ]
+    },
+    {
       "version": "0.142.34",
       "date": "2026-12-26",
       "notes": [
