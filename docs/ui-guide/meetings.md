@@ -102,7 +102,7 @@ Open [Ask across meetings](/meetings/ask) and type a question, like “what did 
 ## Upload an audio or video recording
 
 1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.
-2. Drop in or choose an MP3, M4A, WAV, OGG, WebM, FLAC, AAC, MP4 or MOV file (up to 200 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**. If the note saves but the audio fails, keep the original file. Press **Retry keeping audio** within two hours to add playback without creating a duplicate note.
+2. Drop in or choose an MP3, M4A, WAV, OGG, WebM, FLAC, AAC, MP4 or MOV file (up to 500 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**. The audio is kept for playback only when keeping meeting audio is the default for your workspace. If the note saves but the audio fails, keep the original file. Press **Retry keeping audio** within two hours to add playback without creating a duplicate note.
 
 ## Name speakers in a transcript
 

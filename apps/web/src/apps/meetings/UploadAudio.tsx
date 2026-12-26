@@ -11,7 +11,8 @@ import {
 } from 'react'
 import { useNavigate } from 'react-router'
 import { HotsauceApiError } from '../../api/client'
-import { meetingsApi, uncertainUpload } from '../../api/meetings'
+import { formatBytes } from '../../api/files'
+import { meetingsApi, UPLOAD_MAX_BYTES, uncertainUpload } from '../../api/meetings'
 import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { meetingUrl } from '../../lib/paths'
@@ -25,7 +26,6 @@ import {
 
 const ACCEPT =
   'audio/*,video/mp4,video/quicktime,video/webm,.mp3,.m4a,.wav,.mp4,.mov,.webm,.ogg,.flac,.aac'
-const MAX_BYTES = 200 * 1024 * 1024
 
 function defaultTitle(filename: string): string {
   return filename
@@ -65,8 +65,10 @@ export default function UploadAudio() {
     if (busy || retry || pending) return
     setError(null)
     if (!next) return
-    if (next.size > MAX_BYTES) {
-      setError('That file is larger than 200 MB. Split or compress it and try again.')
+    if (next.size > UPLOAD_MAX_BYTES) {
+      setError(
+        `That file is larger than ${formatBytes(UPLOAD_MAX_BYTES)}. Split or compress it and try again.`,
+      )
       return
     }
     setFile(next)
@@ -106,7 +108,7 @@ export default function UploadAudio() {
           ...(title.trim() ? { title: title.trim() } : {}),
           space: target.name,
           template,
-          keepAudio: settings.keepAudio.available,
+          keepAudio: settings.keepAudio.available && settings.keepAudio.byDefault,
           tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
         })
         id = started.id
@@ -196,9 +198,9 @@ export default function UploadAudio() {
             Turn a recording into meeting notes
           </h2>
           <p className="mt-2 text-sm text-ink-soft">
-            Drop in an audio or video file (MP3, M4A, WAV, MP4, or MOV up to 200 MB). We’ll
-            transcribe it with speaker labels and generate structured notes. Audio is kept for
-            playback when storage is enabled.
+            Drop in an audio or video file (MP3, M4A, WAV, MP4, or MOV up to{' '}
+            {formatBytes(UPLOAD_MAX_BYTES)}). We’ll transcribe it with speaker labels and generate
+            structured notes. Audio is kept for playback when your workspace keeps meeting audio.
           </p>
 
           <section
