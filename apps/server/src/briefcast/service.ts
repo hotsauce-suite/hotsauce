@@ -887,10 +887,13 @@ export class Briefcasts {
             head === null ? null : this.#readMany(space, head, paths),
           )
           for (const path of paths) {
-            notes.set(
-              key({ space, path }),
-              batch.then((read) => (read ? (read.get(path) ?? null) : this.#readFile(space, path))),
+            const note = batch.then((read) =>
+              read ? (read.get(path) ?? null) : this.#readFile(space, path),
             )
+            // A note the loop never reaches must not become an unhandled rejection (which can
+            // end the process); the one it awaits still rejects to the caller.
+            note.catch(() => {})
+            notes.set(key({ space, path }), note)
           }
         }
       },

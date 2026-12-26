@@ -263,5 +263,22 @@ describe('briefcast reads Git in batches', () => {
     expect((await services.briefcasts.refresh(alice, { force: true })).status).toBe('written')
     expect(batch).toHaveBeenCalled()
     expect(llm.calls.at(-1)?.messages[0]?.content).toBe(prompt)
+
+    // When git fails outright, notes read ahead and never reached don't become unhandled
+    // rejections (which would end the server); the brief fails or carries on as before.
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    const broken = vi.spyOn(services.git, 'readFile').mockRejectedValue(new Error('git is broken'))
+    try {
+      await services.briefcasts.refresh(alice, { force: true }).catch(() => undefined)
+      await new Promise((r) => setTimeout(r, 50))
+      expect(broken).toHaveBeenCalled()
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+      broken.mockRestore()
+      batch.mockRestore()
+    }
   })
 })
