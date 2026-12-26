@@ -1425,6 +1425,7 @@ export class Clips {
       const { text } = await this.#opts.llm.complete({
         model: this.#opts.model,
         maxTokens: 300,
+        effort: 'low',
         system:
           'You name and summarize short screen recordings that colleagues send each other. ' +
           'Use only what the transcript says. Plain words, no marketing tone, no quotes around the title.',

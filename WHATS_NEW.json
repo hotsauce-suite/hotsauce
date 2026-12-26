@@ -1,6 +1,69 @@
 {
   "releases": [
     {
+      "version": "0.142.8",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Renaming or moving a doc, folder or meeting finishes in about a second instead of tens of seconds in a big space, and teammates' saves no longer queue behind it."
+        }
+      ]
+    },
+    {
+      "version": "0.142.7",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Search and lists catch up right away after bulk changes (imports, folder moves, big syncs), with far less background git work."
+        }
+      ]
+    },
+    {
+      "version": "0.142.6",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Updates download much less. A release that doesn't change the web app now downloads about 225 KB (about 60 KB compressed), instead of about 1.7 MB of app files on every device."
+        }
+      ]
+    },
+    {
+      "version": "0.142.5",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Self-hosted servers without a CDN load the app noticeably faster on first visit and on a new device (about a third of the bytes)."
+        }
+      ]
+    },
+    {
+      "version": "0.142.4",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Live assist cards cost less on the Anthropic bill and use less of each member's Ask allowance."
+        }
+      ]
+    },
+    {
+      "version": "0.142.3",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "The Meetings page's action items and the Tasks page's \"from meetings\" list load faster, and saving a meeting no longer makes every open Meetings tab trigger a burst of server work."
+        }
+      ]
+    },
+    {
+      "version": "0.142.2",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Dictation cleanup, Live assist suggestions, catch-up summaries, people search, link tags, the Daily Edition and the year-in-review recap should fall back less often to their plain versions (raw dictation, no card, keyword search, grouping by tag), and should answer a little faster."
+        }
+      ]
+    },
+    {
       "version": "0.142.1",
       "date": "2026-12-23",
       "notes": [

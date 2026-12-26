@@ -65,6 +65,7 @@ export class DuplicateFinder {
       system: SYSTEM,
       messages: [{ role: 'user', content: prompt }],
       maxTokens: 300,
+      effort: 'low',
     })
     return parseDuplicates(
       text,

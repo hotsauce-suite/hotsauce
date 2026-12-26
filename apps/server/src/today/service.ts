@@ -114,7 +114,7 @@ export class Today {
     const [meetings, due, actionItems, recentNotes] = await Promise.all([
       this.#meetings(principal, day, meetingFiles),
       tasks.list(principal, { status: 'open', mine: true, dueBefore: day.date }, { spaces }),
-      tasks.fromMeetings(principal, undefined, { fromIndex: true }),
+      tasks.fromMeetings(principal),
       notes.list(principal, { limit: MAX_NOTE_LIST }),
     ])
 
