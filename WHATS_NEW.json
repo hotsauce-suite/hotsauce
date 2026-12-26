@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.17",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "The app does less background downloading for offline use when you reload or reopen it."
+        }
+      ]
+    },
+    {
       "version": "0.142.15",
       "date": "2026-12-26",
       "notes": [
