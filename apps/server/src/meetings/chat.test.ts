@@ -62,6 +62,8 @@ describe('MeetingChat.ask', () => {
     rankPassages: () => [],
     search: () => [],
     listFiles: () => [],
+    // Nothing indexed: every file is read from Git.
+    bodiesAt: () => new Map(),
   }
   const git = {
     readFile: async (_space: string, path: string) => {
