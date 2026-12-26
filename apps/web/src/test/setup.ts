@@ -46,7 +46,22 @@ window.matchMedia ??= (query: string) =>
     dispatchEvent: () => false,
   }) as MediaQueryList
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+// Requests a test started but never awaited (a page that loads on mount, then unmounts) still
+// answer after the file's last test. Answered once jsdom is gone, React's setState throws
+// "window is not defined" and fails the whole run, so the file waits for them before closing.
+let inFlight = 0
+const DRAIN_LIMIT_MS = 2_000
+
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' })
+  const fetchThroughMsw = globalThis.fetch
+  globalThis.fetch = (...args: Parameters<typeof fetch>) => {
+    inFlight++
+    return fetchThroughMsw(...args).finally(() => {
+      inFlight--
+    })
+  }
+})
 
 beforeEach(() => {
   resetMockApi()
@@ -76,4 +91,10 @@ afterEach(async () => {
   resetConnectionForTests(async () => true)
 })
 
-afterAll(() => server.close())
+afterAll(async () => {
+  const until = Date.now() + DRAIN_LIMIT_MS
+  while (inFlight > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 10))
+  // Let the callers' then-handlers run while the page environment still exists.
+  for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0))
+  server.close()
+})

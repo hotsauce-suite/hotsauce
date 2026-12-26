@@ -25,3 +25,9 @@
   box is typeable before the list loads, while Enter does nothing until then. Wait for the loaded
   state, never lengthen a requirement's time limit (outside edits must appear within 2 s,
   ARCHITECTURE).
+
+## Requests still running when a test file ends
+
+- A page that loads on mount and is unmounted by `cleanup()` can still have a fetch in flight after the file's last test. When it answers after jsdom is gone, React's setState throws "window is not defined" and the run fails although every test passed. A sweep found 23 web test files doing this. Guarding each page one by one (Links, #474) didn't scale.
+- The shared fix lives in `apps/web/src/test/setup.ts`: it counts fetches in flight and, before closing the mock server, waits up to 2 s for them to answer, so late answers land while the page environment still exists. It hides nothing: a stray error thrown from a late answer is still reported and still fails the run (checked with a throwaway test).
+- To find files that leave work behind, log the in-flight count in that `afterAll` and run the whole web project; it doesn't reproduce file by file on a quiet machine.
