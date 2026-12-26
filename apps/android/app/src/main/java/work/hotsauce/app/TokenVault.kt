@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import java.security.InvalidKeyException
 import java.security.KeyStore
 import android.security.keystore.KeyPermanentlyInvalidatedException
@@ -48,10 +49,10 @@ class TokenVault(context: Context) {
             try {
                 sealAndStore(value)
             } catch (e: Exception) {
-                if (e is KeyPermanentlyInvalidatedException || e is InvalidKeyException) {
-                    runCatching { deleteKey() }
-                    runCatching { sealAndStore(value) }
-                }
+                val retried = (e is KeyPermanentlyInvalidatedException || e is InvalidKeyException) &&
+                    runCatching { deleteKey(); sealAndStore(value) }.isSuccess
+                // Not saved: the phone asks to connect again next time. Say why in the log.
+                if (!retried) Log.w(LOG_TAG, "Couldn't save the device token", e)
             }
         }
 
@@ -86,5 +87,6 @@ class TokenVault(context: Context) {
         const val KEY_TOKEN = "token"
         const val TRANSFORM = "AES/GCM/NoPadding"
         const val IV_BYTES = 12
+        const val LOG_TAG = "TokenVault"
     }
 }
