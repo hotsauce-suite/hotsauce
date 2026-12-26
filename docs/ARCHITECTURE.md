@@ -245,8 +245,9 @@ export class Index {
   getSpace(name) / upsertSpace(...) / listSpaces()          // SpaceRegistry
   // sync_state/conflicts accessors; getFile; titleOf; legacyMemberLists (the one-time copy); close
 }
-export class Indexer { constructor(git: GitReader, index: Index); full(space): Promise<void>; incremental(space, paths): Promise<void> }
+export class Indexer { constructor(git: GitReader, index: Index); full(space): Promise<void>; incremental(space, paths): Promise<void>; incrementalChanges(space, changes, head): Promise<void> }
 // full() on a repo with no commits yet indexes the space as empty.
+// incrementalChanges() is what the syncer calls: GitStore.changedFiles (`git diff --raw`) already names each changed path's mode and blob at head, so regular files are read in one `cat-file --batch`, deleted paths, symlinks and submodules are removed, and anything else (or anything the batch misses) goes through readFile at head.
 // GitReader = { listAll, readFile, headOid } — the slice of GitStore the indexer needs; readFile throws not_found for a missing path, which incremental() treats as a deletion.
 ```
 

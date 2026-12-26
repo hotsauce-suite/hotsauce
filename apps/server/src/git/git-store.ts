@@ -64,6 +64,14 @@ const SYMLINK_MODE = '120000'
 
 type TreeEntry = { mode: string; type: string; oid: string; size: number | null; path: string }
 
+/** A path that differs between two commits: its status letter, and its mode and blob oid after. */
+export interface ChangedFile {
+  path: string
+  kind: string
+  mode: string
+  oid: string
+}
+
 /** One commit attempt's reads at HEAD, each made once (`GitStore.headReads`). */
 interface HeadReads {
   /** `treeEntry` at HEAD. */
@@ -485,13 +493,11 @@ export class GitStore {
 
   /**
    * Like `changedPaths`, with each path's git status letter (`A`, `M`, `D`, `T`; a rename is a
-   * `D` and an `A`). Clients reload folder listings only for paths that aren't `M`.
+   * `D` and an `A`). Clients reload folder listings only for paths that aren't `M`. Each also
+   * carries its mode and blob oid at `to` (`000000` and zeros when deleted), so the indexer reads
+   * the new versions in one batch instead of a process per path.
    */
-  async changedFiles(
-    space: string,
-    from: string,
-    to: string,
-  ): Promise<Array<{ path: string; kind: string }>> {
+  async changedFiles(space: string, from: string, to: string): Promise<ChangedFile[]> {
     assertRev(from)
     assertRev(to)
     const dir = this.requireClone(space)
@@ -503,9 +509,10 @@ export class GitStore {
     try {
       out = await this.git(dir, [
         'diff',
-        '--name-status',
+        '--raw',
         '-z',
         '--no-renames',
+        '--no-abbrev',
         `${from}^{commit}`,
         `${to}^{commit}`,
         '--',
@@ -520,13 +527,19 @@ export class GitStore {
       }
       throw err
     }
-    // -z output alternates status and path: `M\0path\0A\0path\0…`.
+    // -z output alternates a raw line and its path:
+    // `:<old mode> <new mode> <old oid> <new oid> <status>\0<path>\0…`.
     const fields = out.split('\0')
-    const files: Array<{ path: string; kind: string }> = []
+    const files: ChangedFile[] = []
     for (let i = 0; i + 1 < fields.length; i += 2) {
-      const kind = fields[i]
+      const line = fields[i] ?? ''
       const path = fields[i + 1]
-      if (kind && path) files.push({ path, kind })
+      if (!line || !path) continue
+      const raw = /^:\d+ (\d+) [0-9a-f]+ ([0-9a-f]+) (\S+)$/.exec(line)
+      // A line in a shape this doesn't expect still names a changed path: keep it, with no mode or
+      // oid, so callers still see it and the indexer reads it on its own instead of skipping it.
+      if (raw) files.push({ path, kind: raw[3] ?? '', mode: raw[1] ?? '', oid: raw[2] ?? '' })
+      else files.push({ path, kind: line.split(' ').pop() ?? '', mode: '', oid: '' })
     }
     return files
   }

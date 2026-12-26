@@ -499,13 +499,33 @@ describe('GitStore: binary files, changed paths, clones', () => {
     const head = await store.headOid('team')
 
     const { result, calls } = await countGitSpawns(() => store.changedFiles('team', seedOid, head))
+    const blob = async (path: string) => (await store.readFile('team', path)).blobOid
     expect(result.sort((x, y) => x.path.localeCompare(y.path))).toEqual([
-      { path: 'docs/a.md', kind: 'M' },
-      { path: 'docs/b.md', kind: 'D' },
-      { path: 'docs/new.md', kind: 'A' },
+      { path: 'docs/a.md', kind: 'M', mode: '100644', oid: await blob('docs/a.md') },
+      { path: 'docs/b.md', kind: 'D', mode: '000000', oid: '0'.repeat(40) },
+      { path: 'docs/new.md', kind: 'A', mode: '100644', oid: await blob('docs/new.md') },
     ])
     expect(calls, calls.join('\n')).toHaveLength(1)
     expect(calls[0]).toMatch(/^diff /)
+  })
+
+  it('changed files: a raw line in an unexpected shape still lists its path, with no mode or oid', async () => {
+    const store = newStore()
+    const { seedOid } = await seed(store, 'team', { 'docs/a.md': 'a\n' })
+    await store.commit('team', edit('docs/a.md', 'a2\n'))
+    const head = await store.headOid('team')
+    const oid = 'a'.repeat(40)
+    const run = vi
+      .spyOn(store as unknown as { git: () => Promise<string> }, 'git')
+      .mockResolvedValueOnce(
+        `:100644 100644 ${oid} ${oid} M\0docs/a: colon.md\0:odd line X\0docs/odd.md\0`,
+      )
+
+    expect(await store.changedFiles('team', seedOid, head)).toEqual([
+      { path: 'docs/a: colon.md', kind: 'M', mode: '100644', oid },
+      { path: 'docs/odd.md', kind: 'X', mode: '', oid: '' },
+    ])
+    run.mockRestore()
   })
 
   it("changed files: not_found for an unknown commit, either side, or a root commit's parent", async () => {
