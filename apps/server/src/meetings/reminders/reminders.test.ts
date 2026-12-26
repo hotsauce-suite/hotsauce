@@ -158,6 +158,28 @@ describe('MeetingReminders', () => {
     expect(logged).toHaveLength(1)
   })
 
+  it('logs an early meeting-prep push that fails, and tries again next pass', async () => {
+    await store.subscribe(ALICE, sub(1))
+    await store.setResearch(ALICE.userId, true)
+    sender.failing.add(sub(1).endpoint)
+    events = [event('prep', 14 * 60_000)]
+    const logged: string[] = []
+    const r = new MeetingReminders({
+      store,
+      calendar,
+      sender,
+      now: () => new Date(clock),
+      log: (m) => logged.push(m),
+    })
+    r.prepare = async () => true
+    await r.tick()
+    await r.close()
+    expect(
+      logged.some((m) => m.includes('prep push') && m.includes('push service unavailable')),
+    ).toBe(true)
+    expect(sender.sent).toHaveLength(0)
+  })
+
   it('accepts only https endpoints on a browser push service', () => {
     for (const ok of [
       'https://fcm.googleapis.com/fcm/send/abc',
