@@ -59,3 +59,21 @@ describe('Follow the sun (R9)', () => {
     expect(document.documentElement.dataset.theme).toBe('light')
   })
 })
+
+describe('the sun without a place matches the theme', () => {
+  it('is up exactly while the theme is light', async () => {
+    const { clockSun } = await import('./TodaySky')
+    for (const [h, m] of [
+      [6, 59],
+      [7, 0],
+      [12, 0],
+      [16, 59],
+      [17, 0],
+      [17, 1],
+      [23, 0],
+    ]) {
+      const now = new Date(2026, 11, 26, h, m)
+      expect(clockSun(now) !== null, `${h}:${m}`).toBe(sunScheme(now, null) === 'light')
+    }
+  })
+})
