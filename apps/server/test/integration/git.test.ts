@@ -339,6 +339,32 @@ describe('GitStore: readBlob in one git process', () => {
     }
   })
 
+  it('keeps bytes that look like batch headers, and names that end in " missing"', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    // Content that mimics cat-file's own output: a missing line, a header, and a trailing LF.
+    const tricky = Buffer.from(
+      `HEAD:x missing\n${'a'.repeat(40)} blob 3\nabc\n\n\u0000 missing\n`,
+      'utf8',
+    )
+    expectStatus(await store.commit('team', edit('assets/a missing', tricky)), 'committed')
+    expectStatus(await store.commit('team', edit('b ambiguous/c.bin', tricky)), 'committed')
+    expectStatus(await store.commit('team', edit('empty.bin', new Uint8Array())), 'committed')
+    for (const [path, bytes] of [
+      ['assets/a missing', tricky],
+      ['b ambiguous/c.bin', tricky],
+      ['empty.bin', Buffer.alloc(0)],
+    ] as const) {
+      const { result, calls } = await countGitSpawns(() => store.readBlob('team', path))
+      expect(Buffer.compare(result.content, bytes), path).toBe(0)
+      expect(result.blobOid, path).toBe(await outside.blobOid(path))
+      expect(calls, path).toHaveLength(1)
+    }
+    for (const path of ['assets/b missing', 'b ambiguous/d.bin', 'c ambiguous/c.bin']) {
+      await expect(store.readBlob('team', path), path).rejects.toMatchObject({ code: 'not_found' })
+    }
+  })
+
   it('falls back to the two-process read when the batch read fails', async () => {
     const store = newStore()
     const { outside } = await fixture(store)

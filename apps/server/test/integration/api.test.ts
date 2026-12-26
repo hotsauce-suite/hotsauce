@@ -825,10 +825,14 @@ describe('assets', () => {
 
   it('answers 404 for symlinks, folders and missing files, with or without an ETag', async () => {
     const { path } = (await (await upload(new Uint8Array(PIXEL))).json()) as { path: string }
-    await (await outside('team')).pushSymlinks({ 'assets/link.png': '/etc/passwd' })
+    await (await outside('team')).pushSymlinks({
+      'assets/link.png': '/etc/passwd',
+      linkdir: '/etc',
+    })
     await services.git.sync('team')
     const folder = path.slice(0, path.lastIndexOf('/'))
-    for (const p of ['assets/link.png', folder, 'assets', 'assets/missing.png']) {
+    const under = [`${path}/inside.png`, 'linkdir/passwd']
+    for (const p of ['assets/link.png', folder, 'assets', 'assets/missing.png', ...under]) {
       for (const headers of [{}, { 'if-none-match': `"${'0'.repeat(40)}"` }]) {
         const res = await call('GET', url('team', 'raw', { path: p }), { as: ALICE, headers })
         expect(res.status, p).toBe(404)
