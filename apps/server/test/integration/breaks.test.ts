@@ -5,6 +5,7 @@ import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
 import { createServices, type Services } from '../../src/services.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 // A member's screen-break settings (docs/PLAN-breaks.md B2).
 
@@ -86,5 +87,57 @@ describe('Screen break settings', () => {
     })
     expect(res.status).toBe(400)
     expect(JSON.stringify(await res.json())).toContain('everyMinutes')
+  })
+})
+
+describe('Screen break settings, read on every page load', () => {
+  const personal = async (email: string) =>
+    (await services.spaces.visibleSpaces({ email } as never)).find((s) => s.kind === 'personal')
+      ?.name ?? ''
+  const get = async (as = ALICE) => (await call('GET', '/api/breaks', as)).json()
+
+  it('reads the file from git once, then answers without a git process', async () => {
+    const mine = { ...defaultBreakSettings(), on: true, everyMinutes: 30 }
+    await call('PUT', '/api/breaks', ALICE, { settings: mine })
+    expect(await get()).toEqual({ settings: mine, saved: true })
+    const { result, calls } = await countGitSpawns(get)
+    expect(result).toEqual({ settings: mine, saved: true })
+    expect(calls).toEqual([])
+  })
+
+  it('shows a missing file as the defaults, then a save at once', async () => {
+    // Indexed, as the first poll leaves a new space: nothing is cached before that.
+    await services.syncer.afterHeadChanged(await personal(ALICE))
+    expect(await get()).toEqual({ settings: defaultBreakSettings(), saved: false })
+    expect((await countGitSpawns(get)).calls).toEqual([])
+    const mine = { ...defaultBreakSettings(), on: true, everyMinutes: 45 }
+    await call('PUT', '/api/breaks', ALICE, { settings: mine })
+    expect(await get()).toEqual({ settings: mine, saved: true })
+  })
+
+  it('shows a change committed straight into git once it is indexed', async () => {
+    await call('PUT', '/api/breaks', ALICE, { settings: { ...defaultBreakSettings(), on: true } })
+    await get()
+    const space = await personal(ALICE)
+    const elsewhere = { ...defaultBreakSettings(), on: true, everyMinutes: 50 }
+    await services.git.commit(space, {
+      author: { name: 'Alice', email: ALICE },
+      message: 'test: breaks from the Mac app',
+      changes: [{ path: BREAKS_PATH, content: JSON.stringify(elsewhere) }],
+    })
+    await services.syncer.afterHeadChanged(space)
+    expect(await get()).toEqual({ settings: elsewhere, saved: true })
+  })
+
+  it('keeps each member’s settings to themselves', async () => {
+    await get(ALICE)
+    await get(BOB)
+    const alice = { ...defaultBreakSettings(), on: true, everyMinutes: 30 }
+    const bob = { ...defaultBreakSettings(), on: true, everyMinutes: 60 }
+    await call('PUT', '/api/breaks', ALICE, { settings: alice })
+    expect(await get(BOB)).toEqual({ settings: defaultBreakSettings(), saved: false })
+    await call('PUT', '/api/breaks', BOB, { settings: bob })
+    expect(await get(ALICE)).toEqual({ settings: alice, saved: true })
+    expect(await get(BOB)).toEqual({ settings: bob, saved: true })
   })
 })

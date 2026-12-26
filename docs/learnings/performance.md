@@ -9,6 +9,10 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
 - **The same ref gets read many times.** A save read `HEAD` eight times; an idle poll read the two
   refs eight times. Read `HEAD` and `origin/main` in one `rev-parse` and pass the values down, but
   only within one attempt under the lock: anything that resets, rebases or retries must re-read.
+- **Small per-member files read on every page load** (Dictate's modes, breaks, the Today layout,
+  Tidy's file) go through `HeadFileCache` (apps/server/src/git/head-file-cache.ts): keyed by the
+  space's indexed HEAD, cleared by the owning service right after its commit. Keep only text in
+  it: anything whose blob id is a write's revision (the tasks sections file, Tidy's write) reads git.
 - **Index blob ids can lag git.** For anything that must match a git diff or skip deleted files,
   resolve blob ids from git at the same head (`ls-tree <head> -- paths`), then batch-read them.
   Keep a per-file fallback when the batch misses or throws.

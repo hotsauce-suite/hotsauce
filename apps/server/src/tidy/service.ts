@@ -26,6 +26,7 @@ import {
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Files } from '../files/index.js'
+import type { HeadFileCache } from '../git/head-file-cache.js'
 import { formatCommitMessage, type GitStore } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import type { Links } from '../links/index.js'
@@ -79,6 +80,8 @@ export interface TidyDeps {
   files: Pick<Files, 'available' | 'all' | 'remove' | 'restoreFromTrash'> | null
   now?: () => Date
   log?: (message: string) => void
+  /** Saves the git read when a page asks for suggestions; writes still read from git. */
+  cache?: HeadFileCache
 }
 
 export class Tidy {
@@ -98,7 +101,7 @@ export class Tidy {
     const items = await this.#candidates(principal, app)
     let snoozed = false
     const personal = await this.#personalOrNull(principal)
-    if (personal) snoozed = isSnoozed((await this.#readFile(personal)).file, app, this.#now())
+    if (personal) snoozed = isSnoozed(await this.#readForView(personal), app, this.#now())
     return {
       app,
       label: items.length > 0 ? tidyLabel(app, items.length) : '',
@@ -183,7 +186,7 @@ export class Tidy {
   async recent(principal: Principal, app?: TidyApp): Promise<TidyRunView[]> {
     const personal = await this.#personalOrNull(principal)
     if (!personal) return []
-    const file = pruneTidyFile((await this.#readFile(personal)).file, this.#now())
+    const file = pruneTidyFile(await this.#readForView(personal), this.#now())
     return file.runs.filter((r) => !app || r.app === app).map(runView)
   }
 
@@ -284,6 +287,13 @@ export class Tidy {
 
   // ── the member's file ────────────────────────────────────────────────────
 
+  /** The file for showing only, from the cache when it has it. Never for a write: no blob id. */
+  async #readForView(space: string): Promise<TidyFile> {
+    if (!this.#d.cache) return (await this.#readFile(space)).file
+    return parseTidyFile((await this.#d.cache.readFile(this.#d.git, space, TIDY_PATH)) ?? '')
+  }
+
+  /** The file and its blob id, straight from git: what a write checks it hasn't changed against. */
   async #readFile(space: string): Promise<{ file: TidyFile; blobOid: string | null }> {
     try {
       const { content, blobOid } = await this.#d.git.readFile(space, TIDY_PATH)
@@ -314,6 +324,7 @@ export class Tidy {
           unchanged: { path: TIDY_PATH, blobOid },
         })
         if (result.status === 'conflict') throw new HotsauceError('conflict', 'Changed meanwhile')
+        this.#d.cache?.clear(space, TIDY_PATH)
       } catch (err) {
         if (err instanceof HotsauceError && err.code === 'conflict' && attempt < WRITE_ATTEMPTS)
           continue

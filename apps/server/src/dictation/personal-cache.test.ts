@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { HotsauceError } from '../errors.js'
+import { HeadFileCache } from '../git/head-file-cache.js'
 import { readWritingStyle, STYLE_PATH, writeWritingStyle } from './history.js'
 import { MODES_PATH, readDictationModes, writeDictationModes } from './modes.js'
-import { DictationPersonalCache } from './personal-cache.js'
 
 const PRINCIPAL = {
   userId: 'u1',
@@ -38,7 +38,7 @@ function fakeSpace(opts: { personal?: boolean } = {}) {
     },
     setSyncState: (space: string, headOid: string) => heads.set(space, headOid),
   }
-  const cache = new DictationPersonalCache(index)
+  const cache = new HeadFileCache(index)
   const deps = {
     cache,
     git: {
@@ -172,7 +172,7 @@ describe('Dictate’s personal-space cache', () => {
 
   it('drops the oldest entry past its cap', async () => {
     const index = { getSyncState: () => ({ headOid: 'h1', syncedAt: '' }) }
-    const cache = new DictationPersonalCache(index, 2)
+    const cache = new HeadFileCache(index, 2)
     let loads = 0
     const load = async () => {
       loads++

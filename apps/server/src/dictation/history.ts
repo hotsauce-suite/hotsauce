@@ -4,10 +4,10 @@
 import type { Principal } from '../auth/index.js'
 import { randomId } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
+import type { HeadFileCache } from '../git/head-file-cache.js'
 import type { Author, GitStore } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import type { SpaceService } from '../spaces/index.js'
-import type { DictationPersonalCache } from './personal-cache.js'
 
 export const HISTORY_PATH = '.hearth/dictation/history.json'
 export const STYLE_PATH = '.hearth/dictation/style.md'
@@ -30,7 +30,7 @@ export interface DictationPersonalDeps {
   afterCommit?: (space: string) => Promise<void>
   now?: () => Date
   /** Saves a git read of the writing style note; pass the same one to reads and writes. */
-  cache?: DictationPersonalCache
+  cache?: HeadFileCache
 }
 
 async function personalSpaceOf(deps: DictationPersonalDeps, principal: Principal): Promise<string> {
