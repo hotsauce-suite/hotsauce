@@ -10,10 +10,11 @@ export type Effort = 'low' | 'medium' | 'high'
 
 // Earliest version of each family that accepts output_config.effort (Opus 4.5, Sonnet 4.6,
 // Haiku 5.5; every Fable and Mythos). Haiku 4.5, Sonnet 4.5 and older answer 400 to it.
+// Written as major * 100 + minor, so 4.5 is 405 and a two-digit minor like 4.10 is 410.
 const EFFORT_SINCE: Record<string, number> = {
-  opus: 4.5,
-  sonnet: 4.6,
-  haiku: 5.5,
+  opus: 405,
+  sonnet: 406,
+  haiku: 505,
   fable: 0,
   mythos: 0,
 }
@@ -27,7 +28,7 @@ export function acceptsEffort(model: string): boolean {
   const m = /^claude-(opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d{1,2}))?(?=$|[-@])/.exec(model)
   if (!m) return false
   const since = EFFORT_SINCE[m[1] as string] ?? Number.POSITIVE_INFINITY
-  return Number(`${m[2]}.${m[3] ?? 0}`) >= since
+  return Number(m[2]) * 100 + Number(m[3] ?? 0) >= since
 }
 
 /** `{ output_config: { effort } }` when the model takes it, otherwise nothing. */

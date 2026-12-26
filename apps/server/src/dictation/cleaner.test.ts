@@ -18,6 +18,7 @@ describe('cleanTranscript', () => {
     })
     expect(llm.calls[0]?.model).toBe('claude-haiku-5-5')
     expect(llm.calls[0]?.messages[0]?.content).toContain('<transcript>')
+    expect(llm.calls[0]?.effort).toBe('low')
   })
 
   it('falls back to the raw transcript when the model fails', async () => {

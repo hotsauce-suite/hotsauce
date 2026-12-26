@@ -1,4 +1,5 @@
 import { HotsauceError } from '../errors.js'
+import type { Effort } from '../meetings/llm/effort.js'
 import type { LLM } from '../meetings/llm/types.js'
 import { buildCleanupPrompt, type CleanupInput, extractCleaned } from './prompt.js'
 
@@ -36,6 +37,8 @@ export async function cleanTranscript(
   input: CleanupInput,
   log: (message: string) => void = console.warn,
   timeoutMs = CLEANUP_TIMEOUT_MS,
+  // Fast cleanup thinks little; Careful asks for more (still inside the timeout above).
+  effort: Effort = 'low',
 ): Promise<CleanupResult> {
   const raw = input.transcript.trim()
   if (raw === '') return { text: '', cleaned: false }
@@ -56,7 +59,7 @@ export async function cleanTranscript(
         system,
         messages: [{ role: 'user', content: user }],
         maxTokens,
-        effort: 'low',
+        effort,
       }),
       timeout,
     ]).finally(() => clearTimeout(timer))
