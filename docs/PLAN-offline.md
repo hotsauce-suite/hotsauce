@@ -177,7 +177,9 @@ the server answers from that copy instead of failing. No app keeps its own cache
 - B4. Warm-up: while online and idle (at start and every 15 minutes), the app fetches the Tasks
   and Notes lists, recents and stars, then every doc, link and meeting note opened in the last
   30 days and every starred doc, so they're kept without being opened on this device. One at a
-  time, skipped on a metered or "save data" connection, never during a save.
+  time, skipped on a metered or "save data" connection, never during a save, and never while the
+  page is hidden (a background tab or the Mac app's hidden window): a warm-up due then runs as
+  soon as the page is visible again.
 - B5. The copy is capped at 50 MB per device; the least recently used goes first. Copies older
   than 30 days that weren't used are dropped. The browser is asked to keep the storage
   (`navigator.storage.persist`).

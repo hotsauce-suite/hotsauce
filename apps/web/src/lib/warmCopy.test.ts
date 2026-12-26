@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto'
 import { HttpResponse, http } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
 import { server } from '../test/mockServer'
 import { reportUnreachable } from './connection'
 import { copiesFor, setCopiesAllowed, setCopyOwner, wipeCopies } from './deviceCopy'
-import { WARM_MAX_READS, warmDeviceCopy } from './warmCopy'
+import { startWarmingCopy, WARM_EVERY_MS, WARM_MAX_READS, warmDeviceCopy } from './warmCopy'
 
 beforeEach(async () => {
   await wipeCopies()
@@ -51,5 +51,39 @@ describe('warming the device copy (B4)', () => {
     server.use(http.all('*', () => HttpResponse.error()))
     reportUnreachable()
     expect(await warmDeviceCopy({ pauseMs: 0 })).toBe(0)
+  })
+
+  it('skips while the page is hidden (a background tab, the Mac app’s hidden window)', async () => {
+    await signedIn()
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    expect(await warmDeviceCopy({ pauseMs: 0 })).toBe(0)
+  })
+
+  it('a warm-up due while hidden waits, and runs as soon as the page is visible', async () => {
+    await signedIn()
+    let state: DocumentVisibilityState = 'hidden'
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state)
+    const asked: string[] = []
+    const onRequest = ({ request }: { request: Request }) => {
+      asked.push(new URL(request.url).pathname)
+    }
+    server.events.on('request:start', onRequest)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const stop = startWarmingCopy()
+    try {
+      vi.advanceTimersByTime(10_000 + 3 * WARM_EVERY_MS)
+      vi.useRealTimers()
+      await settle()
+      expect(asked).toEqual([])
+      state = 'visible'
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.waitFor(() => expect(asked).toContain('/api/me'))
+    } finally {
+      // Hidden again: a round in progress stops at its next read.
+      state = 'hidden'
+      stop()
+      vi.useRealTimers()
+      server.events.removeListener('request:start', onRequest)
+    }
   })
 })
