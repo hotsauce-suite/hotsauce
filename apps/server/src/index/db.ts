@@ -165,6 +165,16 @@ export class Index {
     return this.#q.vecVersion.get()?.v ?? ''
   }
 
+  /** How SQLite runs one of the index's statements, a line per step, so tests can pin its plan. */
+  queryPlan(statement: string, ...params: unknown[]): string[] {
+    const named = (this.#q as Record<string, Database.Statement>)[statement]
+    if (!named) throw new Error(`No index statement named ${statement}`)
+    return this.#db
+      .prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${named.source}`)
+      .all(...params)
+      .map((row) => row.detail)
+  }
+
   /**
    * Replaces everything indexed for `space`, atomically. A file whose content is unchanged keeps
    * its `mtime`, so a restart's reindex doesn't make every file look just changed.
@@ -719,9 +729,11 @@ function prepareStatements(db: Database.Database) {
     getFile: db.prepare<[string, string], RawFileRow>(
       `SELECT ${FILE_COLUMNS} FROM files WHERE space = ? AND path = ?`,
     ),
+    // `+path` keeps the order but stops the planner sorting by the (space, path) index: without
+    // ANALYZE stats it would walk the whole space to skip a sort of the few rows sharing an id.
     fileById: db.prepare<[string, string], RawFileRow>(
       `SELECT ${FILE_COLUMNS} FROM files
-       WHERE space = ? AND id = ? AND kind != 'comment' ORDER BY path LIMIT 20`,
+       WHERE space = ? AND id = ? AND kind != 'comment' ORDER BY +path LIMIT 20`,
     ),
     byShareToken: db.prepare<[string], RawFileRow>(
       `SELECT ${FILE_COLUMNS} FROM files
