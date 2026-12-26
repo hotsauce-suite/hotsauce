@@ -16,6 +16,7 @@ const BODIES = 'bodies'
 export const COPY_CAP_BYTES = 50 * 1024 * 1024
 export const COPY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 const OFF_KEY = 'hotsauce.device-copy.off'
+const WARMED_PREFIX = 'hotsauce.device-copy.warmed:'
 const PRUNE_EVERY = 50
 
 export interface CopyRecord {
@@ -137,6 +138,7 @@ export function setCopyOwner(userId: string | null): void {
     epoch += 1
     corpus = null
   }
+  if (userId === null) forgetWarmed()
   owner = userId
   resolveWaiting(userId)
 }
@@ -508,6 +510,7 @@ export async function wipeCopies(): Promise<void> {
   epoch += 1
   corpus = null
   clearServed()
+  forgetWarmed()
   await run('readwrite', (s) => {
     s.meta.clear()
     s.bodies.clear()
@@ -521,6 +524,45 @@ export async function keepOnly(who: string): Promise<void> {
     String,
   )
   await drop(keys.filter((k) => !k.startsWith(`${who} `)))
+}
+
+// ---- When the copy was last warmed (lib/warmCopy) ----
+
+/** Notes that a warm-up for `who` finished at `now`, so a reload soon after can skip its own. */
+export function noteWarmed(who: string, now = Date.now()): void {
+  try {
+    localStorage.setItem(`${WARMED_PREFIX}${who}`, String(now))
+  } catch {
+    // No storage: every page load warms, as before.
+  }
+}
+
+/**
+ * When the last finished warm-up for `who` was, or null: never noted, or the copy no longer holds
+ * any of their rows (pruned away, wiped in another tab), so the note says nothing about it.
+ */
+export async function lastWarmed(who: string): Promise<number | null> {
+  let at: number
+  try {
+    at = Number(localStorage.getItem(`${WARMED_PREFIX}${who}`))
+  } catch {
+    return null
+  }
+  if (!Number.isFinite(at) || at <= 0 || !copiesAllowed()) return null
+  const held = await run<number>('readonly', (s) => s.meta.count(ownerRange(who)))
+  return held ? at : null
+}
+
+/** Forgets every warm-up note (sign-out, wipe). */
+function forgetWarmed(): void {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i)
+      if (key?.startsWith(WARMED_PREFIX)) localStorage.removeItem(key)
+    }
+  } catch {
+    // No storage: nothing was noted.
+  }
 }
 
 /** Asks the browser not to clear the copy under storage pressure (B5). */
@@ -638,6 +680,7 @@ export async function resetDeviceCopyForTests(): Promise<void> {
   missed = 0
   inFlight = 0
   snapshot = { since: null, missed: 0, inFlight: 0 }
+  forgetWarmed()
   try {
     localStorage.removeItem(OFF_KEY)
   } catch {

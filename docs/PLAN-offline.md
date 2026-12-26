@@ -179,7 +179,10 @@ the server answers from that copy instead of failing. No app keeps its own cache
   30 days and every starred doc, so they're kept without being opened on this device. One at a
   time, skipped on a metered or "save data" connection, never during a save, and never while the
   page is hidden (a background tab or the Mac app's hidden window): a warm-up due then runs as
-  soon as the page is visible again.
+  soon as the page is visible again. A doc the Docs tree lists at the version already kept is
+  only marked used, not fetched again, and a page load within 15 minutes of the last finished
+  warm-up for the same member skips the one at start (unless the device no longer holds their
+  copy; sign-out forgets it).
 - B5. The copy is capped at 50 MB per device; the least recently used goes first. Copies older
   than 30 days that weren't used are dropped. The browser is asked to keep the storage
   (`navigator.storage.persist`).
