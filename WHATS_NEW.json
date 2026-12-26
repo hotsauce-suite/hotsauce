@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.3",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "The Meetings page's action items and the Tasks page's \"from meetings\" list load faster, and saving a meeting no longer makes every open Meetings tab trigger a burst of server work."
+        }
+      ]
+    },
+    {
       "version": "0.142.2",
       "date": "2026-12-26",
       "notes": [
