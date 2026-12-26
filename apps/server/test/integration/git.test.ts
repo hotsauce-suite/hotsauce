@@ -228,6 +228,21 @@ describe('GitStore: an empty remote', () => {
     )
     expect((await store.readFile('alice', 'README.md')).content).toBe('# From outside\n')
   })
+
+  it('syncs the first outside commit into a clone that has none, then idles', async () => {
+    const store = newStore()
+    const { cloneUrl } = await host.ensureRepo('alice')
+    await store.ensureClone('alice', cloneUrl)
+    const outside = await OutsideEditor.clone(cloneUrl, join(root, 'outside-alice'))
+    const outsideOid = await outside.push({ 'README.md': '# From outside\n' })
+
+    expect(await store.sync('alice')).toEqual({
+      changed: true,
+      headOid: outsideOid,
+      paths: ['README.md'],
+    })
+    expect(await store.sync('alice')).toEqual({ changed: false, headOid: outsideOid, paths: [] })
+  })
 })
 
 describe('GitStore: commit', () => {
