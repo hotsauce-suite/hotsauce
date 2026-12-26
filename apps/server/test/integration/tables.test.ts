@@ -190,6 +190,24 @@ describe('Tables', () => {
     expect(calls.filter((c) => c === 'cat-file --batch')).toHaveLength(2)
   })
 
+  it('creating a table answers with what a fresh read gives, without reading it back', async () => {
+    await api('GET', '/api/me') // sets up Alice's personal space first, so it isn't counted
+    const { result: made, calls } = await countGitSpawns(() =>
+      api('POST', '/api/tables', { json: { space: 'team', title: 'Lab supplies' } }),
+    )
+    expect(made).toEqual(await api('GET', `/api/tables/team/${made.id}`))
+    expect(made.blobOid).toBe(
+      (await runGit(repo('team'), ['rev-parse', `HEAD:tables/${made.id}.md`])).trim(),
+    )
+    // The only `cat-file --batch` is the index catching up with the commit; the reply is unread.
+    expect(calls.filter((c) => c === 'cat-file --batch')).toHaveLength(1)
+    // An import goes through the same create, with cells and a quoted comma.
+    const imported = await api('POST', '/api/tables/import', {
+      body: upload('Budget.csv', 'Item,Cost\n"Tips, 200",3\nGloves,=B2*2\n'),
+    })
+    expect(imported).toEqual(await api('GET', `/api/tables/team/${imported.id}`))
+  })
+
   it('a save hands back its own version even when another commit lands before the reply', async () => {
     const t = await makeTable()
     const path = `tables/${t.id}.md`
