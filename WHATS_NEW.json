@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.38",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "When two people save the same table at the same moment, the second now gets the \"someone changed this table\" message instead of quietly overwriting the first person's change, and saving and creating a table are a touch faster."
+        }
+      ]
+    },
+    {
       "version": "0.142.37",
       "date": "2026-12-26",
       "notes": [
