@@ -189,7 +189,9 @@ export class Boards {
   /**
    * Saves a board. `scene` is the whole drawing as the client has it; `baseBlobOid` the version
    * it started from. When the board changed since, the saved scene and this one are merged
-   * (higher element version wins), and the answer carries the merged scene.
+   * (higher element version wins), and the answer carries the merged scene. `commitOid` is the
+   * commit the save made (absent when nothing changed): the editor matches it against the socket
+   * event that commit sends, so it doesn't reload its own save.
    */
   async save(
     principal: Principal,
@@ -201,7 +203,7 @@ export class Boards {
       baseBlobOid?: string | undefined
     },
     via?: string,
-  ): Promise<BoardView & { merged: boolean }> {
+  ): Promise<BoardView & { merged: boolean; commitOid?: string }> {
     this.#assertAccess(principal, space)
     if (input.scene) checkFiles(input.scene)
     for (let attempt = 1; ; attempt++) {
@@ -243,7 +245,11 @@ export class Boards {
           via,
           unchanged: { path: cur.path, blobOid: cur.blobOid },
         })
-        return { ...this.#view(space, cur.path, blobOf(result, cur.path), fm, scene), merged }
+        const view = this.#view(space, cur.path, blobOf(result, cur.path), fm, scene)
+        // An empty diff commits nothing and leaves HEAD on an earlier commit, maybe someone
+        // else's; the board's blob moves only when this save made the commit.
+        const made = result.status !== 'conflict' && view.blobOid !== cur.blobOid
+        return { ...view, merged, ...(made && { commitOid: result.oid }) }
       } catch (err) {
         if (
           !(err instanceof HotsauceError && err.code === 'conflict') ||
