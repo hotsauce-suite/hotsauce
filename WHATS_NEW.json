@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.2",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Dictation cleanup, Live assist suggestions, catch-up summaries, people search, link tags, the Daily Edition and the year-in-review recap should fall back less often to their plain versions (raw dictation, no card, keyword search, grouping by tag), and should answer a little faster."
+        }
+      ]
+    },
+    {
       "version": "0.142.1",
       "date": "2026-12-23",
       "notes": [
