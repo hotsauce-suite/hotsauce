@@ -148,12 +148,10 @@ export class GitStore {
     const path = normalizeRepoPath(rawPath)
     assertRev(ref)
     const dir = this.requireClone(space)
-    const entry = await this.treeEntry(dir, ref, path)
-    if (entry === null || !isRegularFile(entry)) {
+    const file = await this.textFileAt(dir, ref, path)
+    if (file === null)
       throw new HotsauceError('not_found', `${path} not found at ${ref} in ${space}`)
-    }
-    const content = await this.git(dir, ['cat-file', 'blob', entry.oid])
-    return { content, blobOid: entry.oid }
+    return file
   }
 
   /** A blob's text by its oid, such as the version a client last read; bad_request if unknown. */
@@ -179,21 +177,9 @@ export class GitStore {
     if (unique.length === 0) return out
     const dir = this.requireClone(space)
     const buf = await runGitBatch(dir, ['cat-file', '--batch'], `${unique.join('\n')}\n`)
-    let pos = 0
-    while (pos < buf.length) {
-      const nl = buf.indexOf(0x0a, pos)
-      if (nl === -1) break
-      const header = buf.subarray(pos, nl).toString('utf8')
-      pos = nl + 1
-      const parts = header.split(' ')
-      const oid = parts[0]
-      const type = parts[1]
-      if (!oid || type === 'missing') continue
-      const size = Number(parts[2])
-      if (!Number.isFinite(size) || size < 0 || pos + size > buf.length) break
-      if (type === 'blob') out.set(oid, buf.subarray(pos, pos + size).toString('utf8'))
-      // Each object payload is followed by a trailing LF.
-      pos += size + 1
+    for (const object of parseCatFileBatch(buf).objects) {
+      if (object !== null && object.type === 'blob')
+        out.set(object.oid, object.content.toString('utf8'))
     }
     return out
   }
@@ -1264,6 +1250,41 @@ export class GitStore {
     }
   }
 
+  /**
+   * `path` at `rev` as text with its blob oid, or null unless it is a regular file there. One
+   * `git cat-file --batch` reads the parent tree (for the entry's mode: symlinks and submodules
+   * are not files) and the blob together; the two-process read is kept for anything unexpected.
+   */
+  private async textFileAt(
+    dir: string,
+    rev: string,
+    path: string,
+  ): Promise<{ content: string; blobOid: string } | null> {
+    const slash = path.lastIndexOf('/')
+    const parent = slash === -1 ? '' : path.slice(0, slash)
+    const name = path.slice(slash + 1)
+    let objects: (BatchObject | null)[] | null = null
+    try {
+      const parsed = parseCatFileBatch(
+        await runGitBatch(dir, ['cat-file', '--batch'], `${rev}:${parent}\n${rev}:${path}\n`),
+      )
+      if (parsed.complete) objects = parsed.objects
+    } catch (err) {
+      if (!(err instanceof GitError)) throw err
+    }
+    const found =
+      objects?.length === 2
+        ? regularFileIn(objects[0] ?? null, name, objects[1] ?? null)
+        : undefined
+    if (found !== undefined) {
+      return found && { content: found.content.toString('utf8'), blobOid: found.oid }
+    }
+    // The batch failed or answered something unexpected: read it the way it was read before.
+    const entry = await this.treeEntry(dir, rev, path)
+    if (entry === null || !isRegularFile(entry)) return null
+    return { content: await this.git(dir, ['cat-file', 'blob', entry.oid]), blobOid: entry.oid }
+  }
+
   /** The tree entry for `path` at `rev`, or null when the path or the revision does not exist. */
   private async treeEntry(dir: string, rev: string, path: string): Promise<TreeEntry | null> {
     try {
@@ -1454,6 +1475,92 @@ export class GitStore {
     const [name = '', email = ''] = out.trim().split('\x1f')
     return name && email ? { name, email } : this.committer
   }
+}
+
+type BatchObject = { oid: string; type: string; content: Buffer }
+
+/**
+ * Parses `git cat-file --batch` output: one object per input line, null for a missing (or
+ * ambiguous) name. `complete` is false when the output stopped short of a full object.
+ */
+function parseCatFileBatch(buf: Buffer): { objects: (BatchObject | null)[]; complete: boolean } {
+  const objects: (BatchObject | null)[] = []
+  let pos = 0
+  while (pos < buf.length) {
+    const nl = buf.indexOf(0x0a, pos)
+    if (nl === -1) return { objects, complete: false }
+    const header = buf.subarray(pos, nl).toString('utf8')
+    pos = nl + 1
+    // `<name> missing` repeats the name asked for, which may contain spaces.
+    if (header.endsWith(' missing') || header.endsWith(' ambiguous')) {
+      objects.push(null)
+      continue
+    }
+    const [oid = '', type = '', rawSize = ''] = header.split(' ')
+    const size = Number(rawSize)
+    if (!oid || !Number.isInteger(size) || size < 0 || pos + size > buf.length) {
+      return { objects, complete: false }
+    }
+    objects.push({ oid, type, content: buf.subarray(pos, pos + size) })
+    // Each object payload is followed by a trailing LF.
+    pos += size + 1
+  }
+  return { objects, complete: true }
+}
+
+/** Tree entry modes git writes; anything else sends readFile down the two-process read. */
+const DIR_MODE = '40000'
+const GITLINK_MODE = '160000'
+const FILE_MODES = new Set(['100644', '100755'])
+
+/**
+ * Given a parent tree object and the object at `<parent>/<name>` from one batch read: the file's
+ * blob, null when it isn't a regular file there, or undefined when the answer looks wrong.
+ */
+function regularFileIn(
+  parent: BatchObject | null,
+  name: string,
+  object: BatchObject | null,
+): BatchObject | null | undefined {
+  // No such revision or parent folder, or the parent is a file or a symlink.
+  if (parent === null || parent.type !== 'tree') return null
+  // A hex oid names the object format: 40 digits for SHA-1, 64 for SHA-256.
+  const entry = treeEntryNamed(parent.content, name, parent.oid.length / 2)
+  if (entry === undefined) return undefined
+  if (entry === null) return null
+  if (entry.mode === SYMLINK_MODE || entry.mode === GITLINK_MODE || entry.mode === DIR_MODE) {
+    return null
+  }
+  if (!FILE_MODES.has(entry.mode)) return undefined
+  if (object === null || object.type !== 'blob' || object.oid !== entry.oid) return undefined
+  return object
+}
+
+/**
+ * The entry called `name` in a raw tree object (`<mode> <name>\0<oid bytes>` repeated), null when
+ * there is none, or undefined when the tree doesn't parse.
+ */
+function treeEntryNamed(
+  tree: Buffer,
+  name: string,
+  oidBytes: number,
+): { mode: string; oid: string } | null | undefined {
+  if (oidBytes !== 20 && oidBytes !== 32) return undefined
+  const wanted = Buffer.from(name, 'utf8')
+  let pos = 0
+  while (pos < tree.length) {
+    const space = tree.indexOf(0x20, pos)
+    const nul = space === -1 ? -1 : tree.indexOf(0x00, space + 1)
+    if (nul === -1 || nul + 1 + oidBytes > tree.length) return undefined
+    if (tree.subarray(space + 1, nul).equals(wanted)) {
+      return {
+        mode: tree.toString('latin1', pos, space),
+        oid: tree.toString('hex', nul + 1, nul + 1 + oidBytes),
+      }
+    }
+    pos = nul + 1 + oidBytes
+  }
+  return null
 }
 
 function parseLsTree(out: string): TreeEntry[] {
