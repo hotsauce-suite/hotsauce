@@ -1,5 +1,5 @@
-import { HotsauceError } from '../errors.js'
 import { describe, expect, it } from 'vitest'
+import { HotsauceError } from '../errors.js'
 import {
   DISMISSED_SUGGESTIONS_PATH,
   dismissWordSuggestion,
