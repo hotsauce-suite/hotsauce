@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { extractLinks, resolveRelative, rewriteLinksForMove } from '@hotsauce/format'
 import { ulid } from 'ulid'
@@ -24,6 +24,7 @@ import {
   refOid,
   removeDir,
 } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 const MAIN = 'refs/heads/main'
 const ALICE_BY_HOTSAUCE = 'Alice Example <alice@example.test> | Hotsauce <hotsauce@example.test>'
@@ -133,6 +134,192 @@ describe('GitStore: reading', () => {
     })
   })
 })
+
+describe('GitStore: readFile in one git process', () => {
+  const SPACED = 'docs/Q4 plan — café ☕/Résumé notes.md'
+  const BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x0a, 0xc3, 0x28, 0x80])
+
+  /** A space with root, nested, spaced and unicode, binary, symlinked and submodule entries. */
+  async function fixture(store: GitStore) {
+    const seeded = await seed(store, 'team', {
+      'README.md': '# Team\n',
+      'docs/plan.md': 'plan\n',
+      'docs/notes/deep/a.md': 'deep\n',
+      [SPACED]: 'spaced ✓\n',
+      'docs/empty.md': '',
+    })
+    expectStatus(await store.commit('team', edit('assets/pixel.bin', BYTES)), 'committed')
+    await seeded.outside.pushSymlinks({ 'docs/link.md': '/etc/passwd', linkdir: '/etc' })
+    await pushGitlink(seeded.outside, 'vendor/sub', seeded.seedOid)
+    await store.sync('team')
+    return seeded
+  }
+
+  it('reads root, nested, spaced and unicode, empty and binary files with one git call', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    for (const path of [
+      'README.md',
+      'docs/plan.md',
+      'docs/notes/deep/a.md',
+      SPACED,
+      'docs/empty.md',
+    ]) {
+      const { result, calls } = await countGitSpawns(() => store.readFile('team', path))
+      expect(result).toEqual({
+        content: await catFile(outside.dir, 'origin/main', path),
+        blobOid: await outside.blobOid(path),
+      })
+      expect(calls, path).toHaveLength(1)
+    }
+    const binary = await countGitSpawns(() => store.readFile('team', 'assets/pixel.bin'))
+    expect(binary.result.content).toBe(Buffer.from(BYTES).toString('utf8'))
+    expect(binary.result.blobOid).toBe(await outside.blobOid('assets/pixel.bin'))
+    expect(binary.calls).toHaveLength(1)
+  })
+
+  it('answers not_found for symlinks, submodules, folders, and missing paths or parents', async () => {
+    const store = newStore()
+    await fixture(store)
+    for (const path of [
+      'docs/link.md',
+      'linkdir/passwd',
+      'vendor/sub',
+      'vendor/sub/README.md',
+      'docs',
+      'docs/notes',
+      'docs/missing.md',
+      'nowhere/missing.md',
+      'docs/plan.md/inside.md',
+      'missing.md',
+    ]) {
+      await expect(store.readFile('team', path), path).rejects.toMatchObject({ code: 'not_found' })
+    }
+    await expect(store.readFile('team', 'docs/plan.md', 'no-such-branch')).rejects.toMatchObject({
+      code: 'not_found',
+    })
+  })
+
+  it('answers not_found in a space with no commits', async () => {
+    const store = newStore()
+    const { cloneUrl } = await host.ensureRepo('alice')
+    await store.ensureClone('alice', cloneUrl)
+    await expect(store.readFile('alice', 'README.md')).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  it('answers exactly what the two-process read did, at HEAD and at older commits', async () => {
+    const store = newStore()
+    const { seedOid } = await fixture(store)
+    const clone = join(root, 'data', 'repos', 'team')
+    const paths = [
+      ...(await store.listAll('team')).map((e) => e.path),
+      'docs/link.md',
+      'vendor/sub',
+      'docs',
+      'docs/missing.md',
+      'nowhere/x.md',
+    ]
+    expect(paths.length).toBeGreaterThan(10)
+    for (const ref of ['HEAD', seedOid, 'HEAD~1']) {
+      for (const path of paths) {
+        const expected = await twoProcessRead(clone, ref, path)
+        const actual = await store.readFile('team', path, ref).catch((err) => {
+          expect(err).toMatchObject({ code: 'not_found' })
+          return null
+        })
+        expect(actual, `${ref}:${path}`).toEqual(expected)
+      }
+    }
+  })
+
+  it('reads files in a SHA-256 repository', async () => {
+    const remote = host.repoPath('team')
+    await mkdir(remote, { recursive: true })
+    await runGit(remote, [
+      'init',
+      '--quiet',
+      '--bare',
+      '--initial-branch=main',
+      '--object-format=sha256',
+    ])
+    const store = newStore()
+    const { outside } = await seed(store, 'team', { 'docs/plan.md': 'plan\n', 'top.md': 'top\n' })
+    const oid = await outside.blobOid('docs/plan.md')
+    expect(oid).toMatch(/^[0-9a-f]{64}$/)
+    expect(await store.readFile('team', 'docs/plan.md')).toEqual({
+      content: 'plan\n',
+      blobOid: oid,
+    })
+    expect(await store.readFile('team', 'top.md')).toMatchObject({ content: 'top\n' })
+    await expect(store.readFile('team', 'docs/nope.md')).rejects.toMatchObject({
+      code: 'not_found',
+    })
+  })
+
+  it('falls back to the two-process read when the batch read fails', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    const read = await withBatchReadsFailing(() => store.readFile('team', 'docs/plan.md'))
+    expect(read).toEqual({ content: 'plan\n', blobOid: await outside.blobOid('docs/plan.md') })
+    await expect(
+      withBatchReadsFailing(() => store.readFile('team', 'docs/link.md')),
+    ).rejects.toMatchObject({ code: 'not_found' })
+  })
+})
+
+/** Commits a submodule entry (mode 160000) at `path` pointing at `commit`, and pushes. */
+async function pushGitlink(outside: OutsideEditor, path: string, commit: string): Promise<void> {
+  await runGit(outside.dir, ['fetch', '--quiet', 'origin'])
+  await runGit(outside.dir, ['reset', '--quiet', '--hard', 'origin/main'])
+  await runGit(outside.dir, ['update-index', '--add', '--cacheinfo', `160000,${commit},${path}`])
+  await runGit(outside.dir, ['commit', '--quiet', '-m', 'add submodule'], {
+    GIT_AUTHOR_NAME: 'Outside',
+    GIT_AUTHOR_EMAIL: 'outside@example.test',
+    GIT_COMMITTER_NAME: 'Outside',
+    GIT_COMMITTER_EMAIL: 'outside@example.test',
+  })
+  await runGit(outside.dir, ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'])
+}
+
+/** readFile as it was before it used one `cat-file --batch`: `ls-tree`, then `cat-file blob`. */
+async function twoProcessRead(
+  repo: string,
+  ref: string,
+  path: string,
+): Promise<{ content: string; blobOid: string } | null> {
+  let out: string
+  try {
+    out = await runGit(repo, ['ls-tree', '-z', '--long', ref, '--', path])
+  } catch (err) {
+    if (err instanceof GitError && err.exitCode === 128) return null
+    throw err
+  }
+  const line = out.split('\0').find((l) => l.endsWith(`\t${path}`))
+  const match = line && /^(\d+) (\w+) ([0-9a-f]+) +\S+\t/.exec(line)
+  if (!match || match[2] !== 'blob' || match[1] === '120000') return null
+  const blobOid = match[3] ?? ''
+  return { content: await runGit(repo, ['cat-file', 'blob', blobOid]), blobOid }
+}
+
+/** Runs `fn` with a `git` first on PATH that fails every `cat-file --batch`. */
+async function withBatchReadsFailing<T>(fn: () => Promise<T>): Promise<T> {
+  const realGit = (await runGit(root, ['--exec-path'])).trim()
+  const dir = await makeTempDir('hotsauce-git-broken-')
+  const shim = join(dir, 'git')
+  await writeFile(
+    shim,
+    `#!/bin/sh\nif [ "$1" = cat-file ] && [ "$2" = --batch ]; then echo broken >&2; exit 2; fi\nexec '${realGit}/git' "$@"\n`,
+  )
+  await chmod(shim, 0o755)
+  const path = process.env.PATH
+  process.env.PATH = `${dir}:${path ?? ''}`
+  try {
+    return await fn()
+  } finally {
+    process.env.PATH = path
+    await removeDir(dir)
+  }
+}
 
 describe('GitStore: binary files, changed paths, clones', () => {
   it('commits bytes and reads them back unchanged with readBlob', async () => {
