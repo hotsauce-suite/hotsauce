@@ -509,6 +509,25 @@ describe('GitStore: binary files, changed paths, clones', () => {
     expect(calls[0]).toMatch(/^diff /)
   })
 
+  it('changed files: a raw line in an unexpected shape still lists its path, with no mode or oid', async () => {
+    const store = newStore()
+    const { seedOid } = await seed(store, 'team', { 'docs/a.md': 'a\n' })
+    await store.commit('team', edit('docs/a.md', 'a2\n'))
+    const head = await store.headOid('team')
+    const oid = 'a'.repeat(40)
+    const run = vi
+      .spyOn(store as unknown as { git: () => Promise<string> }, 'git')
+      .mockResolvedValueOnce(
+        `:100644 100644 ${oid} ${oid} M\0docs/a: colon.md\0:odd line X\0docs/odd.md\0`,
+      )
+
+    expect(await store.changedFiles('team', seedOid, head)).toEqual([
+      { path: 'docs/a: colon.md', kind: 'M', mode: '100644', oid },
+      { path: 'docs/odd.md', kind: 'X', mode: '', oid: '' },
+    ])
+    run.mockRestore()
+  })
+
   it("changed files: not_found for an unknown commit, either side, or a root commit's parent", async () => {
     const store = newStore()
     const { remote } = await seed(store, 'team', { 'docs/a.md': 'a\n' })

@@ -532,10 +532,14 @@ export class GitStore {
     const fields = out.split('\0')
     const files: ChangedFile[] = []
     for (let i = 0; i + 1 < fields.length; i += 2) {
-      const raw = /^:\d+ (\d+) [0-9a-f]+ ([0-9a-f]+) (\S+)$/.exec(fields[i] ?? '')
+      const line = fields[i] ?? ''
       const path = fields[i + 1]
-      if (raw && path)
-        files.push({ path, kind: raw[3] ?? '', mode: raw[1] ?? '', oid: raw[2] ?? '' })
+      if (!line || !path) continue
+      const raw = /^:\d+ (\d+) [0-9a-f]+ ([0-9a-f]+) (\S+)$/.exec(line)
+      // A line in a shape this doesn't expect still names a changed path: keep it, with no mode or
+      // oid, so callers still see it and the indexer reads it on its own instead of skipping it.
+      if (raw) files.push({ path, kind: raw[3] ?? '', mode: raw[1] ?? '', oid: raw[2] ?? '' })
+      else files.push({ path, kind: line.split(' ').pop() ?? '', mode: '', oid: '' })
     }
     return files
   }
