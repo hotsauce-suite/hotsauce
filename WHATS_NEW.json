@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.18",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Saves wait less behind background syncing, and the server does far less git work when nothing has changed."
+        }
+      ]
+    },
+    {
       "version": "0.142.17",
       "date": "2026-12-26",
       "notes": [
