@@ -172,6 +172,43 @@ export class GitStore {
     return file
   }
 
+  /**
+   * `readFile` for a few paths at once, in one `git cat-file --batch`: each path's text and blob
+   * oid, or null where `readFile` would answer not_found. A path `readFile` would refuse as
+   * invalid is left out, so the caller can read it with `readFile` and get that error. Anything
+   * the batch can't answer cleanly is read the way `readFile` reads it.
+   */
+  async readTextFiles(
+    space: string,
+    rawPaths: readonly string[],
+    ref = 'HEAD',
+  ): Promise<Map<string, { content: string; blobOid: string } | null>> {
+    assertRev(ref)
+    const dir = this.requireClone(space)
+    const wanted = new Map<string, string>()
+    for (const raw of new Set(rawPaths)) {
+      try {
+        wanted.set(raw, normalizeRepoPath(raw))
+      } catch {
+        // Left out: readFile would refuse it.
+      }
+    }
+    const out = new Map<string, { content: string; blobOid: string } | null>()
+    if (wanted.size === 0) return out
+    const found = await this.batchFilesAt(dir, ref, [...wanted.values()])
+    let i = 0
+    for (const [raw, path] of wanted) {
+      const object = found[i++]
+      out.set(
+        raw,
+        object === undefined
+          ? await this.textFileAt(dir, ref, path)
+          : object && { content: object.content.toString('utf8'), blobOid: object.oid },
+      )
+    }
+    return out
+  }
+
   /** A blob's text by its oid, such as the version a client last read; bad_request if unknown. */
   async readBlobText(space: string, oid: string): Promise<string> {
     if (!BLOB_OID.test(oid)) throw new HotsauceError('bad_request', `Invalid blob: ${oid}`)
@@ -1330,21 +1367,49 @@ export class GitStore {
     rev: string,
     path: string,
   ): Promise<BatchObject | null | undefined> {
-    const slash = path.lastIndexOf('/')
-    const parent = slash === -1 ? '' : path.slice(0, slash)
-    const name = path.slice(slash + 1)
+    return (await this.batchFilesAt(dir, rev, [path]))[0]
+  }
+
+  /** `batchFileAt` for several paths in the same one `git cat-file --batch`, in their order. */
+  private async batchFilesAt(
+    dir: string,
+    rev: string,
+    paths: readonly string[],
+  ): Promise<(BatchObject | null | undefined)[]> {
+    // Each path asks for its parent tree (for the entry's mode) and itself; shared names once.
+    const lines: string[] = []
+    const lineOf = new Map<string, number>()
+    const line = (name: string) => {
+      let at = lineOf.get(name)
+      if (at === undefined) {
+        at = lines.push(name) - 1
+        lineOf.set(name, at)
+      }
+      return at
+    }
+    const asked = paths.map((path) => {
+      const slash = path.lastIndexOf('/')
+      const parent = slash === -1 ? '' : path.slice(0, slash)
+      return {
+        name: path.slice(slash + 1),
+        parentAt: line(`${rev}:${parent}`),
+        fileAt: line(`${rev}:${path}`),
+      }
+    })
     let objects: (BatchObject | null)[] | null = null
     try {
       const parsed = parseCatFileBatch(
-        await runGitBatch(dir, ['cat-file', '--batch'], `${rev}:${parent}\n${rev}:${path}\n`),
+        await runGitBatch(dir, ['cat-file', '--batch'], `${lines.join('\n')}\n`),
       )
-      if (parsed.complete) objects = parsed.objects
+      if (parsed.complete && parsed.objects.length === lines.length) objects = parsed.objects
     } catch (err) {
       if (!(err instanceof GitError)) throw err
     }
-    return objects?.length === 2
-      ? regularFileIn(objects[0] ?? null, name, objects[1] ?? null)
-      : undefined
+    return asked.map((a) =>
+      objects
+        ? regularFileIn(objects[a.parentAt] ?? null, a.name, objects[a.fileAt] ?? null)
+        : undefined,
+    )
   }
 
   /** The tree entry for `path` at `rev`, or null when the path or the revision does not exist. */

@@ -349,7 +349,25 @@ export function registerTools(
       run(async () => {
         assertAccess(space)
         if (voice) assertMeetingContent(path, true)
-        const note = await git.readFile(space, path)
+        // The note and the transcript the index says it names, in one git process. The note as
+        // read decides which transcript it is; a guess the index got wrong is read on its own.
+        let guess =
+          include_transcript === false
+            ? null
+            : transcriptPathFor(path, index.getFile(space, path)?.frontmatter ?? {})
+        if (guess && voice) {
+          try {
+            assertMeetingContent(guess)
+          } catch {
+            guess = null
+          }
+        }
+        // A failed batch (even over a stale guess) is read one by one below, as it was before.
+        const read = await git
+          .readTextFiles(space, guess ? [path, guess] : [path])
+          .catch(() => new Map<string, { content: string; blobOid: string } | null>())
+        // Not there (or not a path at all): readFile throws as it always has.
+        const note = read.get(path) ?? (await git.readFile(space, path))
         const { data } = parseFrontmatter(note.content)
         if (data.type !== 'meeting') {
           throw new HotsauceError('bad_request', `${path} is not a meeting note`)
@@ -358,13 +376,17 @@ export function registerTools(
         let transcript: string | null = null
         if (transcriptPath && include_transcript !== false) {
           if (voice) assertMeetingContent(transcriptPath)
-          transcript = await git.readFile(space, transcriptPath).then(
-            (f) => f.content,
-            (err: unknown) => {
-              if (err instanceof HotsauceError && err.code === 'not_found') return null
-              throw err
-            },
-          )
+          const known = transcriptPath === guess ? read.get(transcriptPath) : undefined
+          transcript =
+            known !== undefined
+              ? (known?.content ?? null)
+              : await git.readFile(space, transcriptPath).then(
+                  (f) => f.content,
+                  (err: unknown) => {
+                    if (err instanceof HotsauceError && err.code === 'not_found') return null
+                    throw err
+                  },
+                )
         }
         return {
           space,
