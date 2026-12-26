@@ -165,9 +165,14 @@ export class Index {
     return this.#q.vecVersion.get()?.v ?? ''
   }
 
-  /** How SQLite runs one of the index's statements, a line per step, so tests can pin its plan. */
+  /**
+   * How SQLite runs one of the index's own prepared statements, a line per step, so tests can pin
+   * its plan. Only plans (EXPLAIN QUERY PLAN runs nothing), and only statements named here.
+   */
   queryPlan(statement: string, ...params: unknown[]): string[] {
-    const named = (this.#q as Record<string, Database.Statement>)[statement]
+    const named = Object.hasOwn(this.#q, statement)
+      ? (this.#q as Record<string, Database.Statement>)[statement]
+      : undefined
     if (!named) throw new Error(`No index statement named ${statement}`)
     return this.#db
       .prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${named.source}`)

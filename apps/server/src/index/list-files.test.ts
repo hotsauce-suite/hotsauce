@@ -137,9 +137,12 @@ describe('Index.listFiles', () => {
       order: 'path',
       limit: -1,
     })
-    expect(plan.join('\n')).toContain('USING INDEX files_space_kind_path (space=? AND kind=?)')
-    expect(index.queryPlan('kindPaths', 'team', 'transcript').join('\n')).toContain(
-      'USING COVERING INDEX files_space_kind_path (space=? AND kind=?)',
+    // Names the index, not SQLite's wording, which changes between versions.
+    expect(plan.join('\n')).toMatch(/\bfiles_space_kind_path\b/)
+    expect(plan.join('\n')).not.toMatch(/\bsqlite_autoindex_files_1\b/)
+    // Paths come from the index alone: no row (and so no body) is read.
+    expect(index.queryPlan('kindPaths', 'team', 'transcript').join('\n')).toMatch(
+      /\bCOVERING INDEX files_space_kind_path\b/,
     )
   })
 
