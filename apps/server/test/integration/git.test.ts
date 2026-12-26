@@ -364,6 +364,61 @@ describe('GitStore: binary files, changed paths, clones', () => {
     })
   })
 
+  it('lists changed files with their kinds in one git process', async () => {
+    const store = newStore()
+    const { seedOid } = await seed(store, 'team', { 'docs/a.md': 'a\n', 'docs/b.md': 'b\n' })
+    await store.commit('team', edit('docs/a.md', 'a2\n'))
+    await store.commit('team', edit('docs/b.md', null))
+    await store.commit('team', edit('docs/new.md', 'new\n'))
+    const head = await store.headOid('team')
+
+    const { result, calls } = await countGitSpawns(() => store.changedFiles('team', seedOid, head))
+    expect(result.sort((x, y) => x.path.localeCompare(y.path))).toEqual([
+      { path: 'docs/a.md', kind: 'M' },
+      { path: 'docs/b.md', kind: 'D' },
+      { path: 'docs/new.md', kind: 'A' },
+    ])
+    expect(calls, calls.join('\n')).toHaveLength(1)
+    expect(calls[0]).toMatch(/^diff /)
+  })
+
+  it("changed files: not_found for an unknown commit, either side, or a root commit's parent", async () => {
+    const store = newStore()
+    const { remote } = await seed(store, 'team', { 'docs/a.md': 'a\n' })
+    await store.commit('team', edit('docs/a.md', 'a2\n'))
+    const head = await store.headOid('team')
+    const rootOid = (await runGit(remote, ['rev-list', '--max-parents=0', MAIN])).trim()
+    const tree = (await runGit(remote, ['rev-parse', `${MAIN}^{tree}`])).trim()
+
+    for (const [from, to] of [
+      ['0'.repeat(40), head],
+      [head, '0'.repeat(40)],
+      ['deadbeef', head],
+      // What the assistant's undo asks for when the commit is the space's first.
+      [`${rootOid}^`, rootOid],
+      // A tree is not a commit, as before.
+      [tree, head],
+    ] as const) {
+      await expect(store.changedFiles('team', from, to), `${from}..${to}`).rejects.toMatchObject({
+        code: 'not_found',
+      })
+    }
+  })
+
+  it('changed files: any other git failure still throws, never not_found', async () => {
+    const store = newStore()
+    const { seedOid } = await seed(store, 'team', { 'docs/a.md': 'a\n' })
+    const result = expectStatus(await store.commit('team', edit('docs/a.md', 'a2\n')), 'committed')
+    // Damage the clone: the new commit is there, its tree (a loose object) is not.
+    const clone = join(root, 'data', 'repos', 'team')
+    const tree = (await runGit(clone, ['rev-parse', `${result.oid}^{tree}`])).trim()
+    await rm(join(clone, '.git', 'objects', tree.slice(0, 2), tree.slice(2)))
+
+    const failure = await store.changedFiles('team', seedOid, result.oid).catch((err) => err)
+    expect(failure).toBeInstanceOf(GitError)
+    expect((failure as GitError).exitCode).toBe(128)
+  })
+
   it('lists the spaces that have a clone', async () => {
     const store = newStore()
     expect(await store.listClones()).toEqual([])

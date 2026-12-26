@@ -16,6 +16,7 @@ import {
   WS_UNAUTHORIZED,
 } from '../../src/sync/index.js'
 import { ALICE, makeTempDir, OutsideEditor, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 const BOB = { name: 'Bob', email: 'bob@example.test' }
 
@@ -222,6 +223,26 @@ describe('Syncer', () => {
     expect(socket.messages.slice(1)).toEqual([
       { type: 'conflict', space: 'team', path: 'docs/a.md', ref },
     ])
+  })
+
+  it("a save's sync reads HEAD once and diffs without checking each commit first", async () => {
+    await services.git.commit('team', {
+      changes: [{ path: 'docs/saved.md', content: '# Saved\n' }],
+      author: ALICE,
+      message: 'docs: create "Saved"',
+    })
+    const head = await services.git.headOid('team')
+
+    const { calls } = await countGitSpawns(() => syncer.afterHeadChanged('team'))
+
+    // HEAD, the diff from the sync point, and reading the one changed file.
+    expect(calls, calls.join('\n')).toHaveLength(3)
+    expect(calls.filter((c) => c.startsWith('rev-parse'))).toEqual([
+      'rev-parse --verify --quiet HEAD^{commit}',
+    ])
+    expect(calls.filter((c) => c.startsWith('diff '))).toHaveLength(1)
+    expect(services.index.getSyncState('team')?.headOid).toBe(head)
+    expect(services.index.getFile('team', 'docs/saved.md')?.title).toBe('Saved')
   })
 
   it('never moves the sync point back to the head a poll read before a save landed', async () => {

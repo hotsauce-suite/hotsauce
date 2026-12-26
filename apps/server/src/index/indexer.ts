@@ -76,9 +76,13 @@ export class Indexer {
     this.#index.setSyncState(space, head)
   }
 
-  /** Re-reads the given changed paths: upserts the ones that exist, removes the ones that don't. */
-  async incremental(space: string, paths: string[]): Promise<void> {
-    const head = await this.#git.headOid(space)
+  /**
+   * Re-reads the given changed paths: upserts the ones that exist, removes the ones that don't.
+   * `head` is HEAD as the syncer just read it under its lock, so it isn't read again; without
+   * it, HEAD is read here.
+   */
+  async incremental(space: string, paths: string[], head?: string): Promise<void> {
+    head ??= await this.#git.headOid(space)
     const wanted = [...new Set(paths)].filter(isIndexable)
     const { found, missing } =
       wanted.length >= BATCH_FROM && this.#git.readBlobsBatch
