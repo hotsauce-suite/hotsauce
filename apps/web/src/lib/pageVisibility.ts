@@ -32,18 +32,29 @@ export function refreshWhileVisible(
   everyMs: number,
 ): { poke: () => void; stop: () => void } {
   let waiting: (() => void) | null = null
+  let lastRun = Number.NEGATIVE_INFINITY
+  const run = () => {
+    lastRun = Date.now()
+    refresh()
+  }
   const poke = () => {
     if (waiting) return
     if (!pageHidden()) {
-      refresh()
+      run()
       return
     }
     waiting = whenVisible(() => {
       waiting = null
-      refresh()
+      run()
     })
   }
-  const every = setInterval(poke, everyMs)
+  // A throttled tick that lands just after the catch-up run on becoming visible is skipped, so
+  // coming back to the page loads once, not twice.
+  const tick = () => {
+    if (!waiting && !pageHidden() && Date.now() - lastRun < everyMs / 2) return
+    poke()
+  }
+  const every = setInterval(tick, everyMs)
   return {
     poke,
     stop: () => {

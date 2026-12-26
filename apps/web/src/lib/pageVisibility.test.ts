@@ -66,6 +66,26 @@ describe('refreshWhileVisible', () => {
     r.stop()
   })
 
+  it('a throttled tick just after coming back does not load a second time', () => {
+    const refresh = vi.fn()
+    const r = refreshWhileVisible(refresh, 60_000)
+    show('hidden')
+    vi.advanceTimersByTime(30_000)
+    // A tick falls due while hidden and waits.
+    vi.advanceTimersByTime(30_000)
+    expect(refresh).toHaveBeenCalledTimes(0)
+    // Back just before the next tick: one catch-up run, and the tick a moment later is skipped.
+    vi.advanceTimersByTime(59_000)
+    show('visible')
+    expect(refresh).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(1_000)
+    expect(refresh).toHaveBeenCalledTimes(1)
+    // The tick after that runs as usual.
+    vi.advanceTimersByTime(60_000)
+    expect(refresh).toHaveBeenCalledTimes(2)
+    r.stop()
+  })
+
   it('after stop, nothing runs, not even a refresh that was waiting', () => {
     const refresh = vi.fn()
     const r = refreshWhileVisible(refresh, 60_000)
