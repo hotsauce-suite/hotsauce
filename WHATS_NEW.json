@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.21",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Year in review: picking and shuffling quotes is faster."
+        }
+      ]
+    },
+    {
       "version": "0.142.20",
       "date": "2026-12-26",
       "notes": [
