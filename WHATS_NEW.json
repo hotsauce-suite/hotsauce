@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.4",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Live assist cards cost less on the Anthropic bill and use less of each member's Ask allowance."
+        }
+      ]
+    },
+    {
       "version": "0.142.3",
       "date": "2026-12-26",
       "notes": [
