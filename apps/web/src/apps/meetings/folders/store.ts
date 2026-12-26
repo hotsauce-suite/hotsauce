@@ -44,7 +44,7 @@ export function reloadFolders(): Promise<void> {
   return loading
 }
 
-/** For tests: forget everything. */
+/** Forgets everything (at sign-out, and for tests). */
 export function resetFolders(): void {
   state = EMPTY
   loading = null

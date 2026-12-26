@@ -29,7 +29,7 @@ export function reloadRecipes(): Promise<void> {
   return loading
 }
 
-/** For tests: forget the list. */
+/** Forgets the list (at sign-out, and for tests). */
 export function resetRecipes(): void {
   recipes = null
   loading = null

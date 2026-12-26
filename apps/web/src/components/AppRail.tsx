@@ -15,6 +15,7 @@ import { forgetForYou, useForYou } from '../apps/for-you/store'
 import { useNow } from '../apps/meetings/components/RecordingIndicator'
 import { formatClock } from '../apps/meetings/format'
 import { type LiveSnapshot, useLive } from '../apps/meetings/live/liveState'
+import { resetFolders } from '../apps/meetings/folders/store'
 import { forgetRemindersHere } from '../apps/meetings/reminders'
 import {
   entryId,
@@ -25,6 +26,7 @@ import {
   usePhonePins,
   usePins,
 } from '../apps/pins'
+import { forgetNoteLists } from '../apps/notes/useNotes'
 import { APPS, type AppId, type AppManifest, ownerOfPath, visibleApps } from '../apps/registry'
 import { forgetTaskLists } from '../apps/tasks/useTaskList'
 import { forgetTaskMeta } from '../apps/tasks/useTaskMeta'
@@ -59,6 +61,8 @@ import { LauncherButton } from './Launcher'
 import { MAC_APP_SETTINGS, useMacUpdate, WHATS_NEW } from './MacApp'
 import { Menu, type MenuAnchor, MenuItem, menuItemClass } from './Menu'
 import { NEEDS_CONNECTION } from './Offline'
+import { macRecipesHandler, macRecipesMessage } from './recipes/macBridge'
+import { resetRecipes } from './recipes/store'
 
 /** Where each app was last open, so switching back lands where you left it. */
 const lastLocation = new Map<AppId, string>()
@@ -548,16 +552,25 @@ function RailItem({
   )
 }
 
-/** Signs out after forgetting what this member left in memory (app places, task lists, reminders). */
+/**
+ * Signs out after forgetting what this member left in memory (app places, task and note lists,
+ * recipes, meeting folders, reminders), so whoever signs in next on this page never sees them.
+ */
 export function useSignOut(): () => void {
   const auth = useAuthState()
   return () => {
     forgetAppLocations()
     forgetPins()
     forgetForYou()
-    // Tasks keeps the last lists, people and projects in memory; they're this member's.
+    // Tasks and Notes keep the last lists (and people, projects, labels) in memory; they're this
+    // member's.
     forgetTaskLists()
     forgetTaskMeta()
+    forgetNoteLists()
+    resetRecipes()
+    resetFolders()
+    // The Mac app keeps the recipe names for its menus between launches.
+    macRecipesHandler()?.postMessage(macRecipesMessage([]))
     void forgetRemindersHere().finally(auth.signOut)
   }
 }
