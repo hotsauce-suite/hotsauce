@@ -475,13 +475,31 @@ export class GitStore {
     assertRev(from)
     assertRev(to)
     const dir = this.requireClone(space)
-    for (const rev of [from, to]) {
-      if ((await this.revParse(dir, rev)) === null) {
-        throw new HotsauceError('not_found', `Unknown commit ${rev} in ${space}`)
-      }
-    }
     if (from === to) return []
-    const out = await this.git(dir, ['diff', '--name-status', '-z', '--no-renames', from, to])
+    // One process, no `rev-parse` of each side first: a side that isn't a commit (unknown, a
+    // root commit's `^`, a tree) fails the diff with exit 128 and "bad revision" or "bad object".
+    // Anything else, a damaged repository included, still throws.
+    let out: string
+    try {
+      out = await this.git(dir, [
+        'diff',
+        '--name-status',
+        '-z',
+        '--no-renames',
+        `${from}^{commit}`,
+        `${to}^{commit}`,
+        '--',
+      ])
+    } catch (err) {
+      if (
+        err instanceof GitError &&
+        err.exitCode === 128 &&
+        /bad object|bad revision|unknown revision/.test(err.stderr)
+      ) {
+        throw new HotsauceError('not_found', `Unknown commit ${from} or ${to} in ${space}`)
+      }
+      throw err
+    }
     // -z output alternates status and path: `M\0path\0A\0path\0…`.
     const fields = out.split('\0')
     const files: Array<{ path: string; kind: string }> = []

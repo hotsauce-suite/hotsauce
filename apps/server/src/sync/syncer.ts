@@ -91,7 +91,7 @@ export class Syncer {
       if (files !== null) {
         const paths = files.map((f) => f.path)
         const kinds = Object.fromEntries(files.map((f) => [f.path, f.kind]))
-        await this.#indexer.incremental(space, paths)
+        await this.#indexer.incremental(space, paths, head)
         return { paths, kinds }
       }
     }
