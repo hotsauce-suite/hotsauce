@@ -246,7 +246,10 @@ export class Boards {
           unchanged: { path: cur.path, blobOid: cur.blobOid },
         })
         const view = this.#view(space, cur.path, blobOf(result, cur.path), fm, scene)
-        return { ...view, merged, ...(result.status !== 'conflict' && { commitOid: result.oid }) }
+        // An empty diff commits nothing and leaves HEAD on an earlier commit, maybe someone
+        // else's; the board's blob moves only when this save made the commit.
+        const made = result.status !== 'conflict' && view.blobOid !== cur.blobOid
+        return { ...view, merged, ...(made && { commitOid: result.oid }) }
       } catch (err) {
         if (
           !(err instanceof HotsauceError && err.code === 'conflict') ||

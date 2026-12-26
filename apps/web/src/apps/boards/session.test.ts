@@ -265,6 +265,31 @@ describe('BoardSession', () => {
       expect(h.local.elements.map((e) => e.id)).toContain('theirs')
     })
 
+    it('our own event arriving after the save answered reads once and changes nothing', async () => {
+      const h = harness([el('a', 1)])
+      h.local.elements.push(el('mine', 1))
+      await h.session.flush()
+      const base = h.session.baseBlobOid
+      await h.session.refresh(h.head())
+      expect(h.io.load).toHaveBeenCalledTimes(1)
+      expect(h.session.baseBlobOid).toBe(base)
+      expect(h.local.elements.map((e) => e.id)).toEqual(['a', 'mine'])
+      expect(h.session.dirty()).toBe(false)
+    })
+
+    it('a late event of an earlier run’s save, held by the next save, still reloads', async () => {
+      const h = harness([el('a', 1)])
+      h.local.elements.push(el('one', 1))
+      await h.session.flush()
+      const late = h.head()
+      h.local.elements.push(el('two', 1))
+      const saving = h.session.flush()
+      await h.session.refresh(late)
+      await saving
+      await settle()
+      expect(h.io.load).toHaveBeenCalledTimes(1)
+    })
+
     it('a refresh without a commit id (a reconnect) during the save reloads', async () => {
       const h = harness([el('a', 1)])
       h.local.elements.push(el('mine', 1))
