@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
-import { mockApi } from '../../test/mockServer'
+import { mockApi, server } from '../../test/mockServer'
 import { renderApp } from '../../test/renderApp'
 import { forgetNoteLists } from './useNotes'
 
@@ -126,6 +127,30 @@ describe('the board', () => {
     await user.type(screen.getByTestId('notes-search'), 'fridge')
     await waitFor(() => expect(screen.getAllByTestId('note-card')).toHaveLength(1))
     expect(screen.getByText(/Wifi password/)).toBeInTheDocument()
+  })
+})
+
+describe('signing out', () => {
+  it('forgets the cached notes and labels, so the next member never sees them', async () => {
+    await openBoard()
+    await waitFor(() => expect(screen.getAllByTestId('notes-nav-label').length).toBe(2))
+    cleanup()
+    renderApp('/settings')
+    await userEvent.click(await screen.findByTestId('settings-sign-out'))
+    cleanup()
+    // Another member signs in on this browser and their notes don't load: nothing from before
+    // shows, not even for a moment.
+    server.use(
+      http.get('/api/notes', () => HttpResponse.json({ error: 'down' }, { status: 500 })),
+      http.get('/api/notes/labels', () => HttpResponse.json({ error: 'down' }, { status: 500 })),
+    )
+    renderApp('/notes')
+    await screen.findByTestId('notes-page')
+    expect(screen.queryAllByTestId('note-card')).toHaveLength(0)
+    expect(screen.queryAllByTestId('notes-nav-label')).toHaveLength(0)
+    await new Promise((r) => setTimeout(r, 300))
+    expect(screen.queryAllByTestId('note-card')).toHaveLength(0)
+    expect(screen.queryAllByTestId('notes-nav-label')).toHaveLength(0)
   })
 })
 

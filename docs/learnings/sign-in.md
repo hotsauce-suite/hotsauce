@@ -54,3 +54,9 @@
 - **No Swift toolchain in the cloud container.** Swift tests run only on the PR's `Mac app` check
   (macos-latest); write the logic in `DictateCore` so it is tested there.
 - **Clerk can keep a renamed Google account's old address on the linked account.** After a Workspace rename and switching the main address by hand, Clerk's external account still held the old address, so "show what Google has" showed the old one. Don't trust either address alone: show whichever verified address isn't the member's home.
+- **Every in-memory list cache needs a sign-out hook, and nothing enforces it.** Tasks was wired
+  into `useSignOut` (AppRail) but Notes, recipes and meeting folders were not, so the next member
+  on the same page saw the last member's lists. `test/setup.ts` resets every module cache between
+  tests, which makes the leak invisible to tests unless one signs out and re-renders inside a
+  single test. When adding a module-level cache of member data, add its forget call to
+  `useSignOut` in the same PR, and test it with the next member's load failing.
