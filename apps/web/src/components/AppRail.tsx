@@ -13,10 +13,11 @@ import { feedbackEnabled } from '../api/feedback'
 import type { Health } from '../api/types'
 import { forgetForYou, useForYou } from '../apps/for-you/store'
 import { useNow } from '../apps/meetings/components/RecordingIndicator'
+import { resetFolders } from '../apps/meetings/folders/store'
 import { formatClock } from '../apps/meetings/format'
 import { type LiveSnapshot, useLive } from '../apps/meetings/live/liveState'
-import { resetFolders } from '../apps/meetings/folders/store'
 import { forgetRemindersHere } from '../apps/meetings/reminders'
+import { forgetNoteLists } from '../apps/notes/useNotes'
 import {
   entryId,
   forgetPins,
@@ -26,7 +27,6 @@ import {
   usePhonePins,
   usePins,
 } from '../apps/pins'
-import { forgetNoteLists } from '../apps/notes/useNotes'
 import { APPS, type AppId, type AppManifest, ownerOfPath, visibleApps } from '../apps/registry'
 import { forgetTaskLists } from '../apps/tasks/useTaskList'
 import { forgetTaskMeta } from '../apps/tasks/useTaskMeta'
