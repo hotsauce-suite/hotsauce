@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.15",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Saving a doc is a little lighter on the server when several people have Hotsauce open."
+        }
+      ]
+    },
+    {
       "version": "0.142.13",
       "date": "2026-12-26",
       "notes": [
