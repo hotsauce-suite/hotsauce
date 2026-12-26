@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.28",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Opening a doc and listing a folder are a little faster."
+        }
+      ]
+    },
+    {
       "version": "0.142.27",
       "date": "2026-12-26",
       "notes": [
