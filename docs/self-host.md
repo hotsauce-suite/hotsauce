@@ -64,7 +64,7 @@ PUBLIC_URL=https://hotsauce.acme.com docker compose up -d
 docker compose logs hotsauce | grep setup
 ```
 
-Put it behind a reverse proxy that terminates HTTPS and passes WebSockets through (Caddy does both with `reverse_proxy localhost:3000`). Back up the `hotsauce-data` volume. It holds Sign's seal key too (`sign/seal.json`), which the server makes the first time someone signs a PDF. For Sign to email signing links and the finished copies, set `RESEND_API_KEY` (a free [Resend](https://resend.com) key with a verified domain) and `MAIL_FROM` (an address on that domain, like `sign@mail.example.com`); without them, Send shows each link for the sender to copy.
+Put it behind a reverse proxy that terminates HTTPS and passes WebSockets through (Caddy does both with `reverse_proxy localhost:3000`). The proxy needn't compress the web app's files: the server sends them already compressed (Brotli, or gzip for the app's own scripts to a browser without Brotli), made when the image is built. API responses still go out uncompressed, so a proxy that compresses (Caddy's `encode`) still helps there. Back up the `hotsauce-data` volume. It holds Sign's seal key too (`sign/seal.json`), which the server makes the first time someone signs a PDF. For Sign to email signing links and the finished copies, set `RESEND_API_KEY` (a free [Resend](https://resend.com) key with a verified domain) and `MAIL_FROM` (an address on that domain, like `sign@mail.example.com`); without them, Send shows each link for the sender to copy.
 
 ## Staying up to date
 
@@ -155,7 +155,7 @@ Each member's own **Settings** has four pages: **General** (their account and Si
 
 ## Configuring by environment instead
 
-Every setting can also come from the environment, which always wins over the wizard. That suits infrastructure-as-code. The variables are in `apps/server/src/config.ts`; the ones the wizard covers are `ORG_NAME`, `PRODUCT_NAME`, `ALLOWED_EMAIL_DOMAINS`, `ADMIN_EMAILS`, `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `ANTHROPIC_API_KEY`, `DEEPGRAM_API_KEY`, `HOST_KIND`, `GITHUB_ORG`, `GITHUB_TOKEN`, `WEBHOOK_SECRET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `KEEP_AUDIO` and `CHAT_URL`. With `CLERK_SECRET_KEY` set, the wizard never appears. Chat rooms read for context are read every `CHAT_READ_INTERVAL_MS` (default 300000, 0 turns reading off) and their threads re-read for `CHAT_THREAD_DAYS` days (default 7).
+Every setting can also come from the environment, which always wins over the wizard. That suits infrastructure-as-code. The variables are in `apps/server/src/config.ts`; the ones the wizard covers are `ORG_NAME`, `PRODUCT_NAME`, `ALLOWED_EMAIL_DOMAINS`, `ADMIN_EMAILS`, `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `ANTHROPIC_API_KEY`, `DEEPGRAM_API_KEY`, `HOST_KIND`, `GITHUB_ORG`, `GITHUB_TOKEN`, `WEBHOOK_SECRET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `KEEP_AUDIO` and `CHAT_URL`. With `CLERK_SECRET_KEY` set, the wizard never appears. Chat rooms read for context are read every `CHAT_READ_INTERVAL_MS` (default 300000, 0 turns reading off) and their threads re-read for `CHAT_THREAD_DAYS` days (default 7): threads of messages under 2 hours old on every pass, under a day old hourly, older ones every 6 hours, so a late reply (or an edit to one) can take up to an hour to show in search and Ask on a message over 2 hours old, and up to 6 hours on one over a day old.
 
 Other optional environment variables:
 

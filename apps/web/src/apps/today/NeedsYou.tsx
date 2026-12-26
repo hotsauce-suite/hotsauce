@@ -3,7 +3,7 @@
 // ready to nudge: docs/PLAN-waiting.md), each with Done and Later, and under it one quiet line of
 // small updates from teammates with Clear all.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import {
   type NeedsYouItem,
@@ -14,9 +14,9 @@ import {
   needsYouApi,
 } from '../../api/needsYou'
 import { tasksApi } from '../../api/tasks'
-import { hotsauceSocket } from '../../api/ws'
 import { Icon, type IconName } from '../../components/Icon'
 import { Menu, type MenuAnchor, MenuItem } from '../../components/Menu'
+import { useLiveRefresh } from '../../hooks/useLiveRefresh'
 import { relativeTime } from '../../lib/time'
 import { win } from '../../lib/winSounds'
 import { type ForYouToast, ForYouToastBar } from '../for-you/ForYouList'
@@ -73,23 +73,7 @@ export function useNeedsYou() {
     }
   }, [])
 
-  useEffect(() => {
-    void load()
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const soon = () => {
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(() => void load(), REFRESH_DEBOUNCE_MS)
-    }
-    const offChanged = hotsauceSocket.onChanged(soon)
-    const offReconnect = hotsauceSocket.onReconnect(soon)
-    const every = setInterval(() => void load(), REFRESH_EVERY_MS)
-    return () => {
-      offChanged()
-      offReconnect()
-      clearInterval(every)
-      if (timer) clearTimeout(timer)
-    }
-  }, [load])
+  useLiveRefresh(load, { everyMs: REFRESH_EVERY_MS, debounceMs: REFRESH_DEBOUNCE_MS })
 
   /** Takes the item off at once, then the server's answer; a failure brings the list back. */
   const mark = useCallback(

@@ -85,6 +85,69 @@ describe('AnthropicLLM', () => {
     await expect(new AnthropicLLM(c).complete(REQUEST)).rejects.toThrow(TypeError)
   })
 
+  it('sends output_config.effort only to models that accept it, and never touches thinking', async () => {
+    const cases: Array<[string, boolean]> = [
+      ['claude-haiku-5-5', true],
+      ['claude-sonnet-5-5', true],
+      ['claude-opus-5-5', true],
+      ['claude-sonnet-5-6', true],
+      ['claude-opus-5-6', true],
+      ['claude-fable-5-2', true],
+      ['claude-opus-4-5', true],
+      ['claude-opus-4-5-20251101', true],
+      ['claude-sonnet-4-6', true],
+      ['claude-haiku-4-5', false],
+      ['claude-haiku-4-5-20251001', false],
+      ['claude-sonnet-4-5', false],
+      ['claude-sonnet-4-20250514', false],
+      ['claude-opus-4-1', false],
+      ['claude-3-5-haiku-latest', false],
+      ['some-proxy-model', false],
+    ]
+    for (const [model, accepts] of cases) {
+      const { stream, client: c } = client(message({ content: [] }))
+      await new AnthropicLLM(c, { log: () => {} }).complete({ ...REQUEST, model, effort: 'low' })
+      const params = stream.mock.calls[0]?.[0]
+      expect(params?.output_config, model).toEqual(accepts ? { effort: 'low' } : undefined)
+      expect(params, model).not.toHaveProperty('thinking')
+    }
+  })
+
+  it('leaves room for thinking on short answers: max_tokens is never below 1024', async () => {
+    const { stream, client: c } = client(message({ content: [] }))
+    await new AnthropicLLM(c).complete({ ...REQUEST, maxTokens: 200 })
+    await new AnthropicLLM(c).complete({ ...REQUEST, maxTokens: 1_500 })
+    expect(stream.mock.calls.map((call) => call[0].max_tokens)).toEqual([1_024, 1_500])
+  })
+
+  it('warns when the reply stops at max_tokens before any text', async () => {
+    const log = vi.fn()
+    const cut = message({
+      stop_reason: 'max_tokens',
+      content: [{ type: 'thinking', thinking: '', signature: 'sig' }] as Anthropic.ContentBlock[],
+    })
+    const { client: c } = client(cut)
+    expect(
+      await new AnthropicLLM(c, { log }).complete({ ...REQUEST, maxTokens: 200 }),
+    ).toMatchObject({ text: '' })
+    expect(log).toHaveBeenCalledOnce()
+    expect(log.mock.calls[0]?.[0]).toMatch(
+      /claude-sonnet-5-5 stopped at max_tokens \(1024\) before any text/,
+    )
+
+    const partial = vi.fn()
+    const { client: d } = client(
+      message({
+        stop_reason: 'max_tokens',
+        content: [
+          { type: 'text', text: 'Half an ans', citations: null },
+        ] as Anthropic.ContentBlock[],
+      }),
+    )
+    await new AnthropicLLM(d, { log: partial }).complete(REQUEST)
+    expect(partial).not.toHaveBeenCalled()
+  })
+
   it('treats a refusal as llm_error', async () => {
     const { client: c } = client(message({ stop_reason: 'refusal', content: [] }))
     await expect(new AnthropicLLM(c, { log: () => {} }).complete(REQUEST)).rejects.toMatchObject({

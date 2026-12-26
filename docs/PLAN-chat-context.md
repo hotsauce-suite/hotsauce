@@ -25,8 +25,10 @@ Ember stays the truth, and deleting the file, turning reading off or removing th
 the next pass reads it again. Every member can search what a read room says, so the switch says
 "only for rooms everyone in the workspace may read".
 
-Thread replies that weren't also sent to the room aren't on the timeline: each pass re-reads the
-threads of messages from the last `CHAT_THREAD_DAYS` (7) days. Edits and deletions after a message
+Thread replies that weren't also sent to the room aren't on the timeline, so threads are re-read
+by the age of their message: under 2 hours old on every pass, under a day old hourly, and up to
+`CHAT_THREAD_DAYS` (7) days old every 6 hours (at most 2,000 threads a room a pass). An edit to a
+reply is picked up on the same schedule, since it is seen only when its thread is re-read. Edits and deletions after a message
 is copied are not seen until the copy is rebuilt (stated in the help text).
 
 ## Requirements
@@ -36,7 +38,8 @@ is copied are not seen until the copy is rebuilt (stated in the help text).
 2. Turning reading on copies the room's full history, oldest to newest, paging back until there
    are no more pages. (`chat/reader`)
 3. Each later pass reads only messages after the newest one copied. (`chat/reader`)
-4. Each pass re-reads the threads of the last 7 days' messages and adds their replies. (`chat/reader`)
+4. Passes re-read the threads of recent messages and add their replies: messages under 2 hours old
+   every pass, under a day old hourly, up to 7 days (`CHAT_THREAD_DAYS`) old every 6 hours. (`chat/reader`)
 5. Turning reading off, or removing the room, deletes its copy. (`chat/reader`)
 6. A room that fails (bot removed, network) keeps its copy, records the error and the time, and is
    tried again next pass; other rooms carry on. (`chat/reader`)

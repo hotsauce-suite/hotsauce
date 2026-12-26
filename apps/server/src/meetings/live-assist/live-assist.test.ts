@@ -215,6 +215,49 @@ describe('Live assist server engine', () => {
     expect(addUsage).toHaveBeenCalledTimes(1)
   })
 
+  it('R3: the detector asks for low effort where the model takes it and room to think first', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const requests: Array<Record<string, unknown>> = []
+    const detect = (model: string, reply: Record<string, unknown>) =>
+      detectLiveAssistOpportunity(
+        {
+          provider: 'anthropic',
+          model,
+          store: { addUsage: vi.fn() },
+          client: {
+            messages: {
+              create: vi.fn((params: Record<string, unknown>) => {
+                requests.push(params)
+                return Promise.resolve({ usage: { input_tokens: 20, output_tokens: 10 }, ...reply })
+              }),
+            },
+          } as unknown as Pick<Anthropic, 'messages'>,
+        },
+        ALICE,
+        '',
+        {
+          recentTranscript: [{ track: 'them', speaker: 'Bob', text: 'When is the launch?' }],
+          coveredTopics: [],
+          singleMic: false,
+        },
+      )
+    const none = { content: [{ type: 'text', text: '{"trigger":false}' }], stop_reason: 'end_turn' }
+    await detect('claude-haiku-5-5', none)
+    await detect('claude-haiku-4-5', none)
+    expect(requests[0]).toMatchObject({ max_tokens: 1024, output_config: { effort: 'low' } })
+    expect(requests[1]).toMatchObject({ max_tokens: 1024 })
+    expect(requests[1]).not.toHaveProperty('output_config')
+    expect(requests.some((r) => 'thinking' in r)).toBe(false)
+    expect(warn).not.toHaveBeenCalled()
+
+    const cut = { content: [{ type: 'thinking', thinking: '' }], stop_reason: 'max_tokens' }
+    expect((await detect('claude-haiku-5-5', cut)).trigger).toBe(false)
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/stopped at max_tokens \(1024\) before any text/),
+    )
+    warn.mockRestore()
+  })
+
   it('checks the triggering question against its actual turn on separated tracks', async () => {
     const question = 'When is the launch?'
     const detect = (turn: number, singleMic = false) =>
@@ -294,6 +337,95 @@ describe('Live assist server engine', () => {
     expect(events[0]?.type).toBe('meta')
     expect(events.some((e) => e.type === 'text')).toBe(true)
     expect(events[events.length - 1]?.type).toBe('done')
+  })
+
+  it('R4: streamLiveAssist caches the tool block across cards and the prompt within a card', async () => {
+    const { deps } = await makeTestEnv()
+    const requests: Anthropic.MessageStreamParams[] = []
+    const replies: Array<Pick<Anthropic.Message, 'content' | 'stop_reason' | 'usage'>> = []
+    const usage = (input: number, cacheRead: number, cacheWrite: number) =>
+      ({
+        input_tokens: input,
+        output_tokens: 50,
+        cache_read_input_tokens: cacheRead,
+        cache_creation_input_tokens: cacheWrite,
+      }) as Anthropic.Usage
+    const client = {
+      messages: {
+        stream: vi.fn((params: Anthropic.MessageStreamParams) => {
+          requests.push(structuredClone(params))
+          const reply = replies.shift()
+          return {
+            on: () => undefined,
+            finalMessage: async () => reply,
+          }
+        }),
+      },
+    } as unknown as Pick<Anthropic, 'messages'>
+    const addUsage = vi.fn()
+    const card = (sessionContext: string) =>
+      streamLiveAssist(
+        {
+          provider: 'anthropic',
+          model: 'claude-sonnet-5-5',
+          toolboxDeps: deps,
+          store: { addUsage },
+          client,
+        },
+        ALICE,
+        sessionContext,
+        { mode: 'custom', prompt: 'What did we decide about pricing?', recentTranscript: [] },
+        () => undefined,
+      )
+
+    // Card 1: one workspace search, then the answer.
+    replies.push(
+      {
+        content: [
+          { type: 'tool_use', id: 'toolu_1', name: 'search', input: { query: 'pricing' } },
+        ] as Anthropic.ContentBlock[],
+        stop_reason: 'tool_use',
+        usage: usage(300, 0, 6000),
+      },
+      {
+        content: [{ type: 'text', text: '**No decision yet.**', citations: null }],
+        stop_reason: 'end_turn',
+        usage: usage(200, 6000, 400),
+      },
+    )
+    await card('Meeting title: Pricing review')
+    // Card 2, later in the same meeting: the session context has changed.
+    replies.push({
+      content: [{ type: 'text', text: '**Still open.**', citations: null }],
+      stop_reason: 'end_turn',
+      usage: usage(300, 5000, 900),
+    })
+    await card('Meeting title: Pricing review\nNew: Bob joined')
+
+    expect(requests).toHaveLength(3)
+    for (const req of requests) {
+      // Every turn caches its prompt so the next turn of the same card reads it back.
+      expect(req.cache_control).toEqual({ type: 'ephemeral' })
+      const tools = req.tools ?? []
+      const marked = tools.filter((t) => 'cache_control' in t && t.cache_control)
+      // One breakpoint, on the last workspace tool, just before the built-in web search.
+      expect(marked).toHaveLength(1)
+      expect(tools.at(-1)).toMatchObject({ name: 'web_search' })
+      expect(tools.at(-1)).not.toHaveProperty('cache_control')
+      expect(tools.at(-2)).toBe(marked[0])
+      expect(tools.at(-2)).toMatchObject({ cache_control: { type: 'ephemeral' } })
+    }
+    // The tool block is byte-identical across cards even though the system prompt differs.
+    expect(requests[0]?.system).not.toEqual(requests[2]?.system)
+    expect(JSON.stringify(requests[2]?.tools)).toBe(JSON.stringify(requests[0]?.tools))
+    // Cache reads and writes are charged to the member's allowance.
+    expect(addUsage).toHaveBeenNthCalledWith(
+      1,
+      ALICE,
+      { input: 500, output: 100, cacheRead: 6000, cacheWrite: 6400 },
+      expect.any(Number),
+      expect.any(Date),
+    )
   })
 
   it('R5: HTTP endpoints enforce ownership, AI configuration, and stream SSE', async () => {

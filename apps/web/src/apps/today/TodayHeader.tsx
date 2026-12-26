@@ -8,6 +8,7 @@ import { Dialog } from '../../components/Dialog'
 import { below, Menu, type MenuAnchor, MenuItem } from '../../components/Menu'
 import { PlaceSearch } from '../../components/PlaceSearch'
 import { HOT_SAUCE_DAY_LINE, isHotSauceDay } from '../../eggs/logic'
+import { refreshWhileVisible } from '../../lib/pageVisibility'
 import { timeLabel } from '../meetings/format'
 import {
   type ForecastDay,
@@ -202,10 +203,10 @@ function useWeather() {
         },
       )
     void load()
-    const every = setInterval(() => void load(), WEATHER_EVERY_MS)
+    const refresher = refreshWhileVisible(() => void load(), WEATHER_EVERY_MS)
     return () => {
       cancelled = true
-      clearInterval(every)
+      refresher.stop()
     }
   }, [device])
 

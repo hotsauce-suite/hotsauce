@@ -3,7 +3,6 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
-import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { startPendingMoveWatch } from './api/org.js'
 import { createApp } from './app.js'
@@ -24,6 +23,7 @@ import { resealAtStartup } from './state/reseal.js'
 import { attachWebSocket, Poller } from './sync/index.js'
 import { writeTeamCopy } from './ui-guide/teamCopy.js'
 import { manifestFor } from './webManifest.js'
+import { serveBuiltFiles } from './webStatic.js'
 
 // apps/server/{src,dist}/main.{ts,js} → apps/web/dist, whatever the working directory.
 const WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url))
@@ -426,24 +426,21 @@ function serveWebApp(
   app.get('/index.html', sendShell)
   app.get(
     '*',
-    serveStatic({
-      root,
-      onFound: (_file, c) => {
-        // Vite fingerprints everything under assets/; the rest (index.html, the service worker)
-        // must be revalidated so a deploy shows up.
-        // Excalidraw's fonts carry a content hash in their names too.
-        const immutable = c.req.path.startsWith('/assets/') || c.req.path.startsWith('/excalidraw/')
-        // The background music changes only with a release; a day's cache spares a re-download.
-        const music = c.req.path.startsWith('/music/')
-        c.header(
-          'Cache-Control',
-          immutable
-            ? 'public, max-age=31536000, immutable'
-            : music
-              ? 'public, max-age=86400'
-              : 'no-cache',
-        )
-      },
+    serveBuiltFiles(root, (_file, c) => {
+      // Vite fingerprints everything under assets/; the rest (index.html, the service worker)
+      // must be revalidated so a deploy shows up.
+      // Excalidraw's fonts carry a content hash in their names too.
+      const immutable = c.req.path.startsWith('/assets/') || c.req.path.startsWith('/excalidraw/')
+      // The background music changes only with a release; a day's cache spares a re-download.
+      const music = c.req.path.startsWith('/music/')
+      c.header(
+        'Cache-Control',
+        immutable
+          ? 'public, max-age=31536000, immutable'
+          : music
+            ? 'public, max-age=86400'
+            : 'no-cache',
+      )
     }),
   )
   // A built file that isn't there, such as an old build's chunk after a deploy, is a 404: the

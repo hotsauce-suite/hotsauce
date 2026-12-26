@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -702,6 +702,65 @@ describe('calendar sync on Home', () => {
     renderApp('/meetings')
     await waitFor(() => expect(screen.getAllByTestId('meeting-item')).toHaveLength(3))
     expect(screen.queryByTestId('coverage')).toBeNull()
+  })
+})
+
+// docs/PLAN-speed-cost-hunt.md requirement 5: the minute re-read of the calendar waits while the
+// page is hidden and catches up once when it's visible again.
+describe('calendar minute refresh on Home', () => {
+  let visibility: DocumentVisibilityState = 'visible'
+  const show = (next: DocumentVisibilityState) => {
+    visibility = next
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  it('re-reads every minute while visible, nothing while hidden, once on return, none after leaving', async () => {
+    visibility = 'visible'
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+    // Only the minute timer and the clock are faked, so requests and rendering run as usual.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const calls: string[] = []
+    const onRequest = ({ request }: { request: Request }) => {
+      const { pathname } = new URL(request.url)
+      if (pathname === '/api/calendar/upcoming' || pathname === '/api/calendar/status')
+        calls.push(`${request.method} ${pathname}`)
+    }
+    server.events.on('request:start', onRequest)
+    const minuteReads = async (expected: number) => {
+      // Each minute reads the calendar and the sync status.
+      await waitFor(() => expect(calls).toHaveLength(expected * 2), { timeout: 5000 })
+      await new Promise((r) => setTimeout(r, 50))
+      expect(calls).toHaveLength(expected * 2)
+    }
+    try {
+      renderApp('/meetings')
+      await screen.findAllByTestId('calendar-event', {}, { timeout: 5000 })
+      // The opening load (read, sync with Google, read again) is as before.
+      await waitFor(
+        () => expect(calls.filter((c) => c === 'GET /api/calendar/upcoming')).toHaveLength(2),
+        { timeout: 5000 },
+      )
+      calls.length = 0
+
+      vi.advanceTimersByTime(3 * 60_000)
+      await minuteReads(3)
+
+      calls.length = 0
+      show('hidden')
+      vi.advanceTimersByTime(60 * 60_000)
+      await minuteReads(0)
+
+      show('visible')
+      await minuteReads(1)
+
+      calls.length = 0
+      cleanup()
+      vi.advanceTimersByTime(5 * 60_000)
+      await minuteReads(0)
+    } finally {
+      server.events.removeListener('request:start', onRequest)
+      vi.useRealTimers()
+    }
   })
 })
 

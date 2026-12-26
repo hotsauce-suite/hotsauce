@@ -288,6 +288,7 @@ export class Editions {
         system: TOPIC_SYSTEM,
         messages: [{ role: 'user', content: `<saved_pages>\n${pages}\n</saved_pages>` }],
         maxTokens: 400,
+        effort: 'low',
       })
       return parseTopicAnswer(text, links) ?? byTag
     } catch (err) {

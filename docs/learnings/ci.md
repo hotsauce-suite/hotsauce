@@ -1,0 +1,27 @@
+# Learnings: CI speed and test hygiene
+
+- **Look at shard balance before buying faster runners.** In December 2026 a passing run took 10.7
+  min, and 9.5 of it was one integration shard. Vitest's `--shard` splits files by a hash of their
+  path, so one runner got 561 s of tests and the other 328 s. Balancing by each file's measured time
+  (`scripts/vitest/shard.ts`) and adding runners took a run to about 6 min with the same total
+  compute. Free on a public repository, so check that first.
+- **Per-file times are in the logs you already have.** Vitest's default reporter prints
+  `✓ project file (n tests) 12345ms` per file; `gh api repos/.../actions/jobs/<id>/logs` and a grep
+  give CI's real times (with Forgejo) without running anything. `vitest list --shard` ignores
+  sharding, so check a split with a real `vitest run --shard` on a small project.
+- **Vitest's sequencer is global.** `sequence.sequencer` only counts in the root config, and
+  `shard()` is called once with every project's files together. The JSON report has no project
+  name, so key files by path.
+- **Playwright shards by test count, and one file is one group.** `consistency.spec.ts` held 121
+  tests in one group, so the shard that got it ran 5.8 min while another ran 1.7. A file whose tests
+  are independent can say `test.describe.configure({ mode: 'parallel' })` and be split.
+- **Coverage is what pushed jsdom tests past 5 s.** Most unit failures were waits of 5.0-5.2 s on a
+  busy runner with v8 coverage on. Pull requests now skip coverage; main runs it with a 15 s limit
+  in the web project.
+- **The junk-test hunt found almost nothing.** Five reviewers read all 664 test files: two exact
+  duplicates and a 3 s wait on a test id that no longer existed. Requirement-numbered tests made
+  coverage easy to check. Time went to waits and shard balance, not to useless tests.
+- **Flaky browser specs are usually a race with loading, not a slow assertion.** Dictate's word
+  box is typeable before the list loads, while Enter does nothing until then. Wait for the loaded
+  state, never lengthen a requirement's time limit (outside edits must appear within 2 s,
+  ARCHITECTURE).

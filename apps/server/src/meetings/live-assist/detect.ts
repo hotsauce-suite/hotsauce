@@ -4,6 +4,7 @@ import { estimateCostUsd } from '../../assistant/index.js'
 import type { AssistantUsage } from '../../assistant/model.js'
 import type { AssistantStore } from '../../assistant/store.js'
 import type { Principal } from '../../auth/index.js'
+import { effortParams, MIN_MAX_TOKENS } from '../llm/effort.js'
 import { formatTranscript } from './context.js'
 import type { LiveAssistDetectInput, LiveAssistDetectResult, LiveAssistTurn } from './types.js'
 
@@ -144,9 +145,11 @@ export async function detectLiveAssistOpportunity(
   const message = await client.messages.create(
     {
       model: deps.model,
-      max_tokens: 220,
+      // A one-line JSON verdict; the rest is room for thinking, which counts toward the cap.
+      max_tokens: MIN_MAX_TOKENS,
       system: DETECT_SYSTEM,
       messages: [{ role: 'user', content: userContent }],
+      ...effortParams(deps.model, 'low'),
     },
     { timeout: 12_000, maxRetries: 0, ...(signal ? { signal } : {}) },
   )
@@ -169,6 +172,11 @@ export async function detectLiveAssistOpportunity(
     .filter((b): b is Anthropic.TextBlock => b.type === 'text')
     .map((b) => b.text)
     .join('\n')
+  if (message.stop_reason === 'max_tokens' && text.trim() === '') {
+    console.warn(
+      `live assist ${deps.model} stopped at max_tokens (${MIN_MAX_TOKENS}) before any text`,
+    )
+  }
   const parsed = DetectResponseSchema.safeParse(parseJsonObject(text))
   if (!parsed.success || !parsed.data.trigger || !parsed.data.kind || !parsed.data.prompt) {
     return { trigger: false }

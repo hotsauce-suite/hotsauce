@@ -5,11 +5,6 @@ import { parseSpec, strokeId } from './keys'
 const canonical = (spec: string) => parseSpec(spec).map(strokeId).join(' ')
 
 describe('the shortcut list (K3)', () => {
-  it('parses every key spec', () => {
-    for (const id of shortcutIds)
-      for (const spec of SHORTCUTS[id].keys) expect(() => parseSpec(spec)).not.toThrow()
-  })
-
   it('never takes a browser- or Mac-owned key', () => {
     const reserved = new Set(RESERVED.map(canonical))
     for (const id of shortcutIds) {

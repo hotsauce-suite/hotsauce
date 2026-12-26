@@ -198,6 +198,33 @@ export class GitStore {
     return out
   }
 
+  /**
+   * The blob oid of each of `paths` that is a regular file at `ref`, from one `ls-tree` (per 200
+   * paths). A path that isn't a file there is left out, as `readFile` would answer not_found.
+   */
+  async blobOids(
+    space: string,
+    ref: string,
+    rawPaths: readonly string[],
+  ): Promise<Map<string, string>> {
+    assertRev(ref)
+    const paths = [...new Set(rawPaths.map((p) => normalizeRepoPath(p)))]
+    const out = new Map<string, string>()
+    if (paths.length === 0) return out
+    const dir = this.requireClone(space)
+    const wanted = new Set(paths)
+    for (let i = 0; i < paths.length; i += 200) {
+      const chunk = paths.slice(i, i + 200)
+      const ls = await this.git(dir, ['ls-tree', '-z', '--long', ref, '--', ...chunk], {
+        GIT_LITERAL_PATHSPECS: '1',
+      })
+      for (const e of parseLsTree(ls)) {
+        if (wanted.has(e.path) && isRegularFile(e)) out.set(e.path, e.oid)
+      }
+    }
+    return out
+  }
+
   /** `readFile` for binary files: the blob's bytes, undecoded. */
   async readBlob(
     space: string,
@@ -348,8 +375,10 @@ export class GitStore {
           continue
         }
         if (status.startsWith('R') || status.startsWith('C')) {
+          const from = tokens[i + 1]
           const to = tokens[i + 2]
-          if (to) files.push({ path: to, change: status.startsWith('R') ? 'changed' : 'added' })
+          if (to && status.startsWith('R')) files.push({ path: to, change: 'changed', from })
+          else if (to) files.push({ path: to, change: 'added' })
           i += 3
           continue
         }
@@ -446,6 +475,18 @@ export class GitStore {
 
   /** Paths that differ between two commits (a rename is its old and its new path). */
   async changedPaths(space: string, from: string, to: string): Promise<string[]> {
+    return (await this.changedFiles(space, from, to)).map((f) => f.path)
+  }
+
+  /**
+   * Like `changedPaths`, with each path's git status letter (`A`, `M`, `D`, `T`; a rename is a
+   * `D` and an `A`). Clients reload folder listings only for paths that aren't `M`.
+   */
+  async changedFiles(
+    space: string,
+    from: string,
+    to: string,
+  ): Promise<Array<{ path: string; kind: string }>> {
     assertRev(from)
     assertRev(to)
     const dir = this.requireClone(space)
@@ -454,7 +495,17 @@ export class GitStore {
         throw new HotsauceError('not_found', `Unknown commit ${rev} in ${space}`)
       }
     }
-    return this.diffNames(dir, from, to)
+    if (from === to) return []
+    const out = await this.git(dir, ['diff', '--name-status', '-z', '--no-renames', from, to])
+    // -z output alternates status and path: `M\0path\0A\0path\0…`.
+    const fields = out.split('\0')
+    const files: Array<{ path: string; kind: string }> = []
+    for (let i = 0; i + 1 < fields.length; i += 2) {
+      const kind = fields[i]
+      const path = fields[i + 1]
+      if (kind && path) files.push({ path, kind })
+    }
+    return files
   }
 
   async listConflicts(space: string): Promise<ConflictInfo[]> {
@@ -620,11 +671,14 @@ export class GitStore {
   async sync(space: string): Promise<{ changed: boolean; headOid: string; paths: string[] }> {
     assertSpace(space)
     return this.write(space, async (dir) => {
-      const before = await this.revParse(dir, 'HEAD')
+      const [before, known] = await this.revParsePair(dir, 'HEAD', ORIGIN_MAIN)
+      // HEAD when the last catch-up found main already level with origin/main (an idle poll).
+      let level: string | null = null
       for (let attempt = 1; attempt <= MAX_PUSH_ATTEMPTS; attempt++) {
-        await this.catchUp(space, dir)
+        const heads = await this.catchUp(space, dir, attempt === 1 ? { known } : {})
+        level = heads?.local ?? null
         try {
-          if ((await this.pushMain(space, dir)) === 'pushed') break
+          if ((await this.pushMain(space, dir, heads ?? undefined)) === 'pushed') break
         } catch (err) {
           // HEAD has already moved, and the indexer needs these paths. Unpushed commits are safe
           // in the clone and the next commit or sync pushes them; commit() reports push failures.
@@ -632,7 +686,8 @@ export class GitStore {
           throw err
         }
       }
-      const after = await this.revParse(dir, 'HEAD')
+      // Nothing moved HEAD after a level catch-up: pushMain had nothing to push.
+      const after = level ?? (await this.revParse(dir, 'HEAD'))
       const paths = await this.diffNames(dir, before, after)
       return { changed: before !== after, headOid: after ?? '', paths }
     })
@@ -907,24 +962,32 @@ export class GitStore {
    * commits (an earlier push failed). A file that conflicts during the rebase keeps our version on
    * a conflict branch and takes theirs on main. If main was rewritten on the host (it no longer
    * contains what we last fetched), the host wins and only commits we never pushed are replayed.
+   *
+   * Returns both heads when main was already level with origin/main after the fetch (nothing
+   * moved), so a caller can skip reading them again; otherwise null. `known` is origin/main as the
+   * caller just read it under the same lock, to save a read.
    */
-  private async catchUp(space: string, dir: string): Promise<void> {
+  private async catchUp(
+    space: string,
+    dir: string,
+    opts: { known?: string | null } = {},
+  ): Promise<{ local: string; remote: string } | null> {
     // origin/main as of our last fetch or push: everything after it on HEAD is unpushed.
-    const known = await this.revParse(dir, ORIGIN_MAIN)
+    const known = opts.known !== undefined ? opts.known : await this.revParse(dir, ORIGIN_MAIN)
     try {
       await this.git(dir, ['fetch', '--quiet', 'origin', `+${MAIN}:${ORIGIN_MAIN}`])
     } catch (err) {
       // An empty remote has no main yet; our first push creates it.
-      if (err instanceof GitError && err.stderr.includes("couldn't find remote ref")) return
+      if (err instanceof GitError && err.stderr.includes("couldn't find remote ref")) return null
       throw loggedError('host_error', `Could not fetch ${space} from the Git host`, err)
     }
 
-    const local = await this.revParse(dir, 'HEAD')
-    const remote = await this.revParse(dir, ORIGIN_MAIN)
-    if (remote === null || local === remote) return
+    const [local, remote] = await this.revParsePair(dir, 'HEAD', ORIGIN_MAIN)
+    if (remote === null) return null
+    if (local === remote) return { local, remote }
     if (local === null || (await this.isAncestor(dir, local, remote))) {
       await this.git(dir, ['reset', '--quiet', '--hard', ORIGIN_MAIN])
-      return
+      return null
     }
     // A force-push dropped commits we had fetched. Someone removed them on purpose, so pushing
     // them back (or rebasing them onto the new main) would undo that.
@@ -932,10 +995,10 @@ export class GitStore {
       known !== null && !(await this.isAncestor(dir, known, remote)) ? known : null
     if (rewrittenSince === local) {
       await this.git(dir, ['reset', '--quiet', '--hard', ORIGIN_MAIN])
-      return
+      return null
     }
     if (rewrittenSince === null && (await this.isAncestor(dir, remote, local))) {
-      return // only unpushed commits; push sends them
+      return null // only unpushed commits; push sends them
     }
 
     await this.rebaseStep(
@@ -972,10 +1035,19 @@ export class GitStore {
       }
       await this.rebaseStep(dir, ['rebase', '--continue'])
     }
+    return null
   }
 
-  /** Pushes main when local is ahead of origin/main. 'rejected' means someone else pushed first. */
-  private async pushMain(space: string, dir: string): Promise<'pushed' | 'rejected'> {
+  /**
+   * Pushes main when local is ahead of origin/main. 'rejected' means someone else pushed first.
+   * `level` is catchUp's report that both heads were just read equal: nothing to push or read.
+   */
+  private async pushMain(
+    space: string,
+    dir: string,
+    level?: { local: string; remote: string },
+  ): Promise<'pushed' | 'rejected'> {
+    if (level && level.local === level.remote) return 'pushed'
     const local = await this.revParse(dir, 'HEAD')
     if (local === null || local === (await this.revParse(dir, ORIGIN_MAIN))) return 'pushed'
     await this.beforePush?.(space)
@@ -1131,6 +1203,25 @@ export class GitStore {
       if (err instanceof GitError && err.exitCode === 1) return null
       throw err
     }
+  }
+
+  /**
+   * Two revisions in one `git rev-parse`. That fails if either is missing (an unborn HEAD, no
+   * origin/main yet), so an empty repository falls back to one read each.
+   */
+  private async revParsePair(
+    dir: string,
+    a: string,
+    b: string,
+  ): Promise<[string | null, string | null]> {
+    try {
+      const out = await this.git(dir, ['rev-parse', `${a}^{commit}`, `${b}^{commit}`, '--'])
+      const [first, second] = out.split('\n').map((line) => line.trim())
+      if (first && second && first !== '--' && second !== '--') return [first, second]
+    } catch (err) {
+      if (!(err instanceof GitError)) throw err
+    }
+    return [await this.revParse(dir, a), await this.revParse(dir, b)]
   }
 
   private async isAncestor(dir: string, ancestor: string, descendant: string): Promise<boolean> {

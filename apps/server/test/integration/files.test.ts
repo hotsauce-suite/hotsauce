@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { patchFrontmatter } from '@hotsauce/format'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { strToU8, zipSync } from 'fflate'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
 import { CHUNK_BYTES } from '../../src/files/index.js'
@@ -292,6 +293,198 @@ describe('browsing and editing', () => {
     })
     // The bytes go with it: Alice can still open it.
     expect((await call('GET', moved.contentUrl)).status).toBe(200)
+  })
+})
+
+describe('renaming and deleting a folder (one read for every pointer)', () => {
+  /** Three files in `folder`, then the first one edited in Git directly, with no reindex. */
+  async function folderWithOutsideEdit(folder: string) {
+    const files = []
+    for (const name of ['one.txt', 'two.txt', 'three.txt']) {
+      files.push(await upload(name, strToU8(name), { folder }))
+    }
+    const [edited] = files
+    const p = `files/${edited.id}.md`
+    const before = await services.git.readFile('team', p)
+    const result = await services.git.commit('team', {
+      changes: [{ path: p, content: patchFrontmatter(before.content, { title: 'edited.txt' }) }],
+      author: { name: 'Bob', email: BOB },
+      message: 'files: rename "edited.txt"',
+      trusted: true,
+    })
+    expect(result.status).not.toBe('conflict')
+    // The index still has the old pointer: it lags Git.
+    const row = services.index.listFiles({ space: 'team', kind: 'file' }).find((r) => r.path === p)
+    expect(row?.blobOid).toBe(before.blobOid)
+    return { files, edited }
+  }
+
+  /**
+   * Spies on the git store and counts the pointer files read one by one before the folder's
+   * commit (indexing after the commit reads changed files on its own).
+   */
+  function spyOnReads() {
+    const read = vi.spyOn(services.git, 'readFile')
+    const commit = vi.spyOn(services.git, 'commit')
+    return {
+      pointerReadsBeforeCommit() {
+        const committedAt = commit.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY
+        const n = read.mock.calls.filter(
+          ([, p], i) =>
+            p.startsWith('files/') && (read.mock.invocationCallOrder[i] ?? 0) < committedAt,
+        ).length
+        read.mockRestore()
+        commit.mockRestore()
+        return n
+      },
+    }
+  }
+
+  it('renames a folder from Git at HEAD, keeping an edit the index hasn’t seen', async () => {
+    const { files, edited } = await folderWithOutsideEdit('Batch')
+    const spy = spyOnReads()
+    await api('PATCH', '/api/files/folders', {
+      json: { space: 'team', from: 'Batch', to: 'Moved/Here' },
+    })
+    expect(spy.pointerReadsBeforeCommit()).toBe(0)
+    expect(await lastCommit('team')).toBe(
+      `Alice <${ALICE}>|files: rename folder "Batch → Moved/Here"`,
+    )
+    const pointer = await catFile(bare('team'), 'main', `files/${edited.id}.md`)
+    expect(pointer).toContain('title: edited.txt\n')
+    expect(pointer).toContain('folder: Moved/Here\n')
+    for (const f of files.slice(1)) {
+      const other = await catFile(bare('team'), 'main', `files/${f.id}.md`)
+      expect(other).toContain(`title: ${f.name}\n`)
+      expect(other).toContain('folder: Moved/Here\n')
+    }
+  })
+
+  it('deletes a folder to the trash from Git at HEAD, keeping an edit the index hasn’t seen', async () => {
+    const { files, edited } = await folderWithOutsideEdit('Batch')
+    const spy = spyOnReads()
+    await api('DELETE', '/api/files/folders', {
+      json: { space: 'team', folder: 'Batch' },
+      status: 204,
+    })
+    expect(spy.pointerReadsBeforeCommit()).toBe(0)
+    expect(await lastCommit('team')).toBe(`Alice <${ALICE}>|files: delete folder "Batch"`)
+    const tree = await runGit(bare('team'), ['ls-tree', '-r', '--name-only', 'main'])
+    for (const f of files) {
+      expect(tree).not.toMatch(new RegExp(`^files/${f.id}\\.md$`, 'm'))
+      expect(tree).toMatch(new RegExp(`^\\.trash/.+/files/${f.id}\\.md$`, 'm'))
+    }
+    const trashed = tree.split('\n').find((l) => l.endsWith(`/files/${edited.id}.md`)) ?? ''
+    expect(await catFile(bare('team'), 'main', trashed)).toContain('title: edited.txt\n')
+  })
+
+  it('still refuses a folder holding a pointer that isn’t a Files pointer', async () => {
+    const unreadable = await upload('a.txt', strToU8('a'), { folder: 'Unreadable' })
+    const notFiles = await upload('b.txt', strToU8('b'), { folder: 'NotFiles' })
+    await services.git.commit('team', {
+      changes: [
+        { path: `files/${unreadable.id}.md`, content: '---\nname: [unclosed\n---\n' },
+        { path: `files/${notFiles.id}.md`, content: '---\ntitle: Just a doc\n---\n' },
+      ],
+      author: { name: 'Bob', email: BOB },
+      message: 'break pointers',
+      trusted: true,
+    })
+    const head = async () => (await runGit(bare('team'), ['rev-parse', 'main'])).trim()
+    const before = await head()
+    for (const folder of ['Unreadable', 'NotFiles']) {
+      const res = await api('PATCH', '/api/files/folders', {
+        json: { space: 'team', from: folder, to: 'Elsewhere' },
+        status: 400,
+      })
+      expect(res.error.code).toBe('bad_request')
+      await api('DELETE', '/api/files/folders', { json: { space: 'team', folder }, status: 400 })
+    }
+    expect(await head()).toBe(before)
+  })
+
+  it('reads a pointer Git at HEAD doesn’t list the old way (gone from Git: not found)', async () => {
+    const kept = await upload('kept.txt', strToU8('k'), { folder: 'Gone' })
+    const gone = await upload('gone.txt', strToU8('g'), { folder: 'Gone' })
+    await services.git.commit('team', {
+      changes: [{ path: `files/${gone.id}.md`, content: null }],
+      author: { name: 'Bob', email: BOB },
+      message: 'remove a pointer outside Files',
+      trusted: true,
+    })
+    const spy = vi.spyOn(services.git, 'readFile')
+    await api('PATCH', '/api/files/folders', {
+      json: { space: 'team', from: 'Gone', to: 'Still' },
+      status: 404,
+    })
+    expect(spy.mock.calls.map(([, p]) => p)).toContain(`files/${gone.id}.md`)
+    spy.mockRestore()
+    expect(await catFile(bare('team'), 'main', `files/${kept.id}.md`)).toContain('folder: Gone\n')
+  })
+
+  it('reads only the folder’s own pointers, never one outside it', async () => {
+    const inside = [
+      await upload('in1.txt', strToU8('1'), { folder: 'Mine' }),
+      await upload('in2.txt', strToU8('2'), { folder: 'Mine/Sub' }),
+    ]
+    const outside = await upload('out.txt', strToU8('o'), { folder: 'Other' })
+    const outsideOid = (await services.git.readFile('team', `files/${outside.id}.md`)).blobOid
+    const head = (await runGit(bare('team'), ['rev-parse', 'main'])).trim()
+    const oids = vi.spyOn(services.git, 'blobOids')
+    const blobs = vi.spyOn(services.git, 'readBlobsBatch')
+    const commit = vi.spyOn(services.git, 'commit')
+    await api('PATCH', '/api/files/folders', { json: { space: 'team', from: 'Mine', to: 'Ours' } })
+    const committedAt = commit.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY
+    const before = <T extends { mock: { calls: unknown[][]; invocationCallOrder: number[] } }>(
+      spy: T,
+    ) => spy.mock.calls.filter((_, i) => (spy.mock.invocationCallOrder[i] ?? 0) < committedAt)
+    const oidCalls = before(oids)
+    expect(oidCalls).toHaveLength(1)
+    // Pinned to the HEAD the old one-by-one reads used: the local clone's, before the commit.
+    expect(oidCalls[0]?.[1]).toBe(head)
+    expect([...((oidCalls[0]?.[2] ?? []) as string[])].sort()).toEqual(
+      inside.map((f) => `files/${f.id}.md`).sort(),
+    )
+    const blobCalls = before(blobs)
+    expect(blobCalls).toHaveLength(1)
+    expect(blobCalls[0]?.[1] as string[]).toHaveLength(2)
+    expect(blobCalls[0]?.[1] as string[]).not.toContain(outsideOid)
+    oids.mockRestore()
+    blobs.mockRestore()
+    commit.mockRestore()
+    expect(await catFile(bare('team'), 'main', `files/${outside.id}.md`)).toContain(
+      'folder: Other\n',
+    )
+  })
+
+  it('leaves alone a file moved out of the folder in Git that the index hasn’t seen', async () => {
+    const stays = await upload('stays.txt', strToU8('s'), { folder: 'Box' })
+    const left = await upload('left.txt', strToU8('l'), { folder: 'Box' })
+    const p = `files/${left.id}.md`
+    const { content } = await services.git.readFile('team', p)
+    await services.git.commit('team', {
+      changes: [{ path: p, content: patchFrontmatter(content, { folder: 'Elsewhere' }) }],
+      author: { name: 'Bob', email: BOB },
+      message: 'files: move "left.txt"',
+      trusted: true,
+    })
+    // The index still has it in Box.
+    const row = services.index.listFiles({ space: 'team', kind: 'file' }).find((r) => r.path === p)
+    expect(row?.frontmatter?.folder).toBe('Box')
+    const moved = (await services.git.readFile('team', p)).content
+
+    await api('PATCH', '/api/files/folders', { json: { space: 'team', from: 'Box', to: 'Crate' } })
+    expect(await catFile(bare('team'), 'main', p)).toBe(moved)
+    expect(await catFile(bare('team'), 'main', `files/${stays.id}.md`)).toContain('folder: Crate\n')
+
+    await api('DELETE', '/api/files/folders', {
+      json: { space: 'team', folder: 'Crate' },
+      status: 204,
+    })
+    expect(await catFile(bare('team'), 'main', p)).toBe(moved)
+    const tree = await runGit(bare('team'), ['ls-tree', '-r', '--name-only', 'main'])
+    expect(tree).toMatch(new RegExp(`^\\.trash/.+/files/${stays.id}\\.md$`, 'm'))
+    expect(tree).not.toMatch(new RegExp(`^\\.trash/.+/files/${left.id}\\.md$`, 'm'))
   })
 })
 

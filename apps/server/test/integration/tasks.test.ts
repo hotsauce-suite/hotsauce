@@ -375,7 +375,11 @@ describe('meeting action items', () => {
     const saved = await readRemote('alice', path)
     const line = saved.split('\n').indexOf('- [ ] Send the deck') + 1
 
+    // The note's body comes from the search index, not Git (ticking still checks Git).
+    const reads = vi.spyOn(services.git, 'readFile')
     const before = await api('GET', '/api/tasks/from-meetings')
+    expect(reads.mock.calls.filter(([, p]) => p === path)).toEqual([])
+    reads.mockRestore()
     expect(before).toEqual([
       expect.objectContaining({
         space: 'alice',

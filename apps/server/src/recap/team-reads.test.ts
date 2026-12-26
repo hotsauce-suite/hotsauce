@@ -29,7 +29,7 @@ describe('team recap reads', () => {
           throw new Error('nothing to write')
         },
       } as never,
-      index: { listFiles: () => [] },
+      index: { listFiles: () => [], bodies: () => new Map() },
       spaces: {
         visibleSpaces: async () => [],
         ensureTeamSpace: async () => ({ name: 'team' }),

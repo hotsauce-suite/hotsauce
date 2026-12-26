@@ -38,8 +38,8 @@ describe('seasonal touches', () => {
     expect(snow.closest('[aria-hidden="true"]')).toHaveClass('pointer-events-none')
     expect(screen.getByTestId('string-lights')).toHaveAttribute('aria-hidden', 'true')
     expect(await screen.findByTestId('rail-mascot-hat')).toBeInTheDocument()
+    await waitFor(() => expect(root).toHaveAttribute('data-seasonal', 'auto'))
     expect(root).toHaveAttribute('data-season', 'winter')
-    expect(root).toHaveAttribute('data-seasonal', 'auto')
   })
 
   it('S2: in February there is snow but no lights; in July nothing at all', async () => {
@@ -62,7 +62,8 @@ describe('seasonal touches', () => {
     writeSeasonal('still')
     renderApp('/docs')
     expect(await screen.findByTestId('snowfall')).toHaveAttribute('data-still')
-    expect(root).toHaveAttribute('data-seasonal', 'still')
+    // The page's attribute is set from an effect, which can land after the snow is drawn.
+    await waitFor(() => expect(root).toHaveAttribute('data-seasonal', 'still'))
     cleanup()
     writeSeasonal('auto')
     lessMotion()

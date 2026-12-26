@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import {
@@ -97,18 +97,27 @@ describe('parseTemplate', () => {
 })
 
 /** Just enough of GitStore and SpaceService: a few files per space. */
+// A file's oid in the fake store is `<space>:<path>`.
 function fakeDeps(files: Record<string, Record<string, string>>, personal = true) {
   return {
     git: {
       async listTree(space: string, dir?: string) {
         return Object.keys(files[space] ?? {})
           .filter((path) => path.startsWith(`${dir}/`))
-          .map((path) => ({ path, type: 'file' as const }))
+          .map((path) => ({ path, type: 'file' as const, oid: `${space}:${path}` }))
       },
       async readFile(space: string, path: string) {
         const content = files[space]?.[path]
         if (content === undefined) throw new HotsauceError('not_found', path)
-        return { content, blobOid: 'x' }
+        return { content, blobOid: `${space}:${path}` }
+      },
+      async readBlobsBatch(space: string, oids: readonly string[]) {
+        const out = new Map<string, string>()
+        for (const oid of oids) {
+          const content = files[space]?.[oid.slice(space.length + 1)]
+          if (content !== undefined) out.set(oid, content)
+        }
+        return out
       },
     },
     spaces: {
@@ -153,6 +162,52 @@ describe('MeetingTemplates', () => {
     expect((await templates.getTemplate(ALICE, 'retro')).sections[0]?.instructions).toBe(
       'all of it',
     )
+  })
+
+  it('reads every custom template in a space with one batch read, not one read per file', async () => {
+    const team: Record<string, string> = {}
+    for (let i = 1; i <= 8; i++) team[`${TEMPLATES_DIR}/custom-${i}.md`] = custom(`Custom ${i}`)
+    const deps = fakeDeps({ team }, false)
+    const batch = vi.spyOn(deps.git, 'readBlobsBatch')
+    const single = vi.spyOn(deps.git, 'readFile')
+    const list = await new MeetingTemplates(deps).listTemplates(ALICE)
+    expect(list.filter((t) => t.source === 'team')).toHaveLength(8)
+    expect(batch).toHaveBeenCalledTimes(1)
+    expect(batch.mock.calls[0]?.[1]).toHaveLength(8)
+    expect(single).not.toHaveBeenCalled()
+  })
+
+  it('an empty space gives just the built-ins, without reading anything', async () => {
+    const deps = fakeDeps({}, true)
+    const batch = vi.spyOn(deps.git, 'readBlobsBatch')
+    const list = await new MeetingTemplates(deps).listTemplates(ALICE)
+    expect(list.map((t) => t.source)).toEqual(loadBuiltinTemplates().map(() => 'builtin'))
+    for (const call of batch.mock.calls) expect(call[1]).toEqual([])
+  })
+
+  it('falls back to reading each file when the batch read fails, and skips one that fails', async () => {
+    const deps = fakeDeps(
+      {
+        team: {
+          [`${TEMPLATES_DIR}/retro.md`]: custom('Team retro'),
+          [`${TEMPLATES_DIR}/broken.md`]: custom('Broken'),
+        },
+      },
+      false,
+    )
+    vi.spyOn(deps.git, 'readBlobsBatch').mockRejectedValue(new Error('too big'))
+    const read = deps.git.readFile
+    const single = vi.spyOn(deps.git, 'readFile').mockImplementation(async (space, path) => {
+      if (path.endsWith('broken.md')) throw new Error('unreadable')
+      return read(space, path)
+    })
+    const logged: string[] = []
+    const list = await new MeetingTemplates({ ...deps, log: (m) => logged.push(m) }).listTemplates(
+      ALICE,
+    )
+    expect(list.find((t) => t.id === 'retro')?.name).toBe('Team retro')
+    expect(single).toHaveBeenCalledTimes(2)
+    expect(logged.some((m) => m.includes('broken.md'))).toBe(true)
   })
 
   it('refuses an unknown template id', async () => {

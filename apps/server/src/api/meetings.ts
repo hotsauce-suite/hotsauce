@@ -43,6 +43,7 @@ import {
   streamLiveAssist,
 } from '../meetings/live-assist/index.js'
 import { PushSubscriptionSchema, platformOf } from '../meetings/reminders/index.js'
+import { indexReader } from '../tasks/helpers.js'
 import { parseRange } from './clips.js'
 import { type AppDeps, type AppEnv, authorOf } from './env.js'
 import { linksInto, transcriptFollows } from './files.js'
@@ -655,7 +656,9 @@ export function meetingRoutes(deps: AppDeps) {
       .get('/action-items', async (c) => {
         const principal = c.get('principal')
         const visible = await spaces.visibleSpaces(principal)
-        return c.json(await listActionItems({ index: deps.index, git }, principal, visible))
+        // The index's copy of each note's body, not two Git reads per note (ARCHITECTURE §16).
+        const read = indexReader(deps.index)
+        return c.json(await listActionItems({ index: deps.index, git: read }, principal, visible))
       })
       .post(
         '/action-items/done',

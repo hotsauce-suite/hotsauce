@@ -1,10 +1,10 @@
 // The Check-in tile (ARCHITECTURE §24.6): questions asked of the member that they haven't
 // answered yet. Hidden when there are none.
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { checkinsApi, type DueCheckin } from '../../../api/checkins'
-import { hotsauceSocket } from '../../../api/ws'
+import { useLiveRefresh } from '../../../hooks/useLiveRefresh'
 import { Card } from './Card'
 
 const REFRESH_EVERY_MS = 60_000
@@ -12,25 +12,25 @@ const REFRESH_EVERY_MS = 60_000
 /** Check-ins asked of the member that they haven't answered yet (ARCHITECTURE §24.6). */
 export function CheckinsTile({ editing }: { editing: boolean }) {
   const [due, setDue] = useState<DueCheckin[]>([])
+  const mounted = useRef(false)
   useEffect(() => {
-    let cancelled = false
-    const load = () =>
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const load = useCallback(
+    () =>
       checkinsApi.due().then(
         (r) => {
-          if (!cancelled) setDue(r.due)
+          if (mounted.current) setDue(r.due)
         },
         // Today still works without it.
         () => undefined,
-      )
-    void load()
-    const off = hotsauceSocket.onChanged(() => void load())
-    const every = setInterval(() => void load(), REFRESH_EVERY_MS)
-    return () => {
-      cancelled = true
-      off()
-      clearInterval(every)
-    }
-  }, [])
+      ),
+    [],
+  )
+  useLiveRefresh(load, { everyMs: REFRESH_EVERY_MS, reconnect: false })
   if (due.length === 0)
     return editing ? (
       <Card title="Check-in" icon="checklist" testId="today-placeholder-checkins">

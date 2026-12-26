@@ -40,7 +40,7 @@ export interface RecipeInput {
 }
 
 export interface RecipesDeps {
-  git: Pick<GitStore, 'listTree' | 'readFile' | 'commit'>
+  git: Pick<GitStore, 'listTree' | 'readFile' | 'readBlobsBatch' | 'commit'>
   spaces: Pick<SpaceService, 'visibleSpaces'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
   log?: (message: string) => void
@@ -145,12 +145,21 @@ export class Recipes {
 
   async #readSpace(space: string): Promise<RecipeFile[]> {
     const entries = await this.#deps.git.listTree(space, RECIPES_DIR).catch(() => [])
+    const files = entries.filter((e) => e.type === 'file' && recipeIdOf(e.path))
+    // One `cat-file --batch` for every file; if it fails (output too big), each is read alone.
+    const blobs = await this.#deps.git
+      .readBlobsBatch(
+        space,
+        files.flatMap((e) => (e.oid ? [e.oid] : [])),
+      )
+      .catch(() => new Map<string, string>())
     const recipes: RecipeFile[] = []
-    for (const entry of entries) {
-      const id = entry.type === 'file' ? recipeIdOf(entry.path) : null
+    for (const entry of files) {
+      const id = recipeIdOf(entry.path)
       if (!id) continue
       try {
-        const { content } = await this.#deps.git.readFile(space, entry.path)
+        const batched = entry.oid ? blobs.get(entry.oid) : undefined
+        const content = batched ?? (await this.#deps.git.readFile(space, entry.path)).content
         const recipe = parseRecipe(content, id)
         if (recipe) recipes.push(recipe)
       } catch (err) {

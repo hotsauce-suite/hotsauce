@@ -12,6 +12,7 @@ import {
   Poller,
   type SyncEvent,
   Syncer,
+  type SyncGit,
   WS_UNAUTHORIZED,
 } from '../../src/sync/index.js'
 import { ALICE, makeTempDir, OutsideEditor, removeDir } from '../helpers/git.js'
@@ -96,12 +97,41 @@ describe('Syncer', () => {
     expect(services.index.getFile('team', 'docs/from-outside.md')?.title).toBe('From outside')
     expect(services.index.getSyncState('team')?.headOid).toBe(pushed)
     expect(socket.messages.slice(1)).toEqual([
-      { type: 'changed', space: 'team', headOid: pushed, paths: ['docs/from-outside.md'] },
+      {
+        type: 'changed',
+        space: 'team',
+        headOid: pushed,
+        paths: ['docs/from-outside.md'],
+        kinds: { 'docs/from-outside.md': 'A' },
+      },
     ])
 
     // Nothing new: no event.
     await syncer.syncSpace('team')
     expect(socket.messages).toHaveLength(2)
+  })
+
+  it('says which changed paths were added, modified or deleted, so clients skip folder reloads for edits', async () => {
+    const editor = await outside('team')
+    await editor.push({ 'docs/keep.md': '# Keep\n', 'docs/old.md': '# Old\n' })
+    await syncer.syncSpace('team')
+    const { socket } = await connect(ALICE.email)
+
+    const pushed = await editor.push({
+      'docs/keep.md': '# Keep\n\nEdited.\n',
+      'docs/old.md': null,
+      'docs/new/fresh.md': '# Fresh\n',
+    })
+    await syncer.syncSpace('team')
+
+    const event = socket.messages[1] as Extract<SyncEvent, { type: 'changed' }>
+    expect(event.headOid).toBe(pushed)
+    expect([...event.paths].sort()).toEqual(['docs/keep.md', 'docs/new/fresh.md', 'docs/old.md'])
+    expect(event.kinds).toEqual({
+      'docs/keep.md': 'M',
+      'docs/old.md': 'D',
+      'docs/new/fresh.md': 'A',
+    })
   })
 
   it('removes deleted files from the index', async () => {
@@ -111,6 +141,40 @@ describe('Syncer', () => {
     await editor.push({ 'docs/brief.md': null })
     await syncer.syncSpace('team')
     expect(services.index.getFile('team', 'docs/brief.md')).toBeNull()
+  })
+
+  it('indexes a big outside push: adds, changes and removes every file, skipping the rest', async () => {
+    const editor = await outside('team')
+    const first: Record<string, string> = {}
+    for (let i = 0; i < 40; i++) first[`docs/bulk/doc-${i}.md`] = `# Bulk ${i}\n\nFirst.\n`
+    await editor.push(first)
+    await syncer.syncSpace('team')
+    expect(services.index.listFiles({ space: 'team', prefix: 'docs/bulk/' })).toHaveLength(40)
+
+    // Every kind of change at once, read together in batches.
+    const second: Record<string, string | null> = {}
+    for (let i = 0; i < 40; i++) {
+      if (i % 4 === 0) second[`docs/bulk/doc-${i}.md`] = null
+      else if (i % 4 === 1) second[`docs/bulk/doc-${i}.md`] = `# Bulk ${i} — revised ✓\n`
+    }
+    for (let i = 0; i < 10; i++) second[`docs/bulk/new-${i}.md`] = `# New ${i}\n`
+    second['assets/picture.png'] = 'not markdown'
+    await editor.push(second)
+    await editor.pushSymlinks({ 'docs/bulk/link.md': '/etc/hostname' })
+
+    await syncer.syncSpace('team')
+
+    const rows = services.index.listFiles({ space: 'team', prefix: 'docs/bulk/' })
+    expect(rows).toHaveLength(40 - 10 + 10)
+    expect(services.index.getFile('team', 'docs/bulk/doc-0.md')).toBeNull()
+    expect(services.index.getFile('team', 'docs/bulk/doc-37.md')?.title).toBe('Bulk 37 — revised ✓')
+    expect(services.index.getFile('team', 'docs/bulk/doc-38.md')?.title).toBe('Bulk 38')
+    expect(services.index.getFile('team', 'docs/bulk/new-9.md')?.title).toBe('New 9')
+    expect(services.index.getFile('team', 'docs/bulk/link.md')).toBeNull()
+    expect(services.index.getFile('team', 'assets/picture.png')).toBeNull()
+    const oids = new Map((await services.git.listAll('team')).map((e) => [e.path, e.oid]))
+    for (const row of rows) expect(row.blobOid).toBe(oids.get(row.path))
+    expect(services.index.getSyncState('team')?.headOid).toBe(await services.git.headOid('team'))
   })
 
   it('indexes outside pushes that a Hotsauce commit fast-forwarded over', async () => {
@@ -140,6 +204,59 @@ describe('Syncer', () => {
       { type: 'conflict', space: 'team', path: 'docs/a.md', ref },
     ])
     expect(services.index.listConflicts('team').map((c) => c.ref)).toEqual([ref])
+  })
+
+  it('an idle poll spawns at most 4 git processes and still announces an earlier conflict', async () => {
+    const { socket } = await connect(ALICE.email)
+    await syncer.syncSpace('team')
+    // A conflict branch made outside a poll (as a save's catch-up does) waits for the next poll.
+    const ref = await services.git.branchConflict('team', 'docs/a.md', 'ours\n', ALICE)
+
+    const run = vi.spyOn(services.git as unknown as { git: () => Promise<string> }, 'git')
+    await syncer.syncSpace('team')
+    const spawned = run.mock.calls.map((call) => (call as unknown[])[1] as string[])
+    run.mockRestore()
+
+    expect(spawned.length, JSON.stringify(spawned)).toBeLessThanOrEqual(4)
+    expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(1)
+    expect(socket.messages.slice(1)).toEqual([
+      { type: 'conflict', space: 'team', path: 'docs/a.md', ref },
+    ])
+  })
+
+  it('never moves the sync point back to the head a poll read before a save landed', async () => {
+    const { socket } = await connect(ALICE.email)
+    const editor = await outside('team')
+    const polled = await editor.push({ 'docs/outside.md': '# Outside\n' })
+    let saved = ''
+    // The save lands, and its afterHeadChanged runs, between the poll's sync and its own.
+    const git: SyncGit = {
+      sync: async (space) => {
+        const result = await services.git.sync(space)
+        expect(result.headOid).toBe(polled)
+        const commit = await services.git.commit(space, {
+          changes: [{ path: 'docs/mine.md', content: '# Mine\n' }],
+          author: ALICE,
+          message: 'docs: create "Mine"',
+        })
+        saved = commit.status === 'committed' ? commit.oid : ''
+        await racing.afterHeadChanged(space)
+        return result
+      },
+      headOid: (space) => services.git.headOid(space),
+      changedFiles: (space, from, to) => services.git.changedFiles(space, from, to),
+      listAll: (space) => services.git.listAll(space),
+      listConflicts: (space) => services.git.listConflicts(space),
+    }
+    const racing = new Syncer({ ...services, git, broadcaster })
+
+    await racing.syncSpace('team')
+
+    expect(saved).not.toBe('')
+    expect(services.index.getSyncState('team')?.headOid).toBe(saved)
+    const heads = socket.messages.flatMap((m) => (m.type === 'changed' ? [m.headOid] : []))
+    expect(heads).toEqual([saved])
+    expect(services.index.getFile('team', 'docs/outside.md')?.title).toBe('Outside')
   })
 })
 

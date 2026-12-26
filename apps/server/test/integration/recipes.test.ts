@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import { recipePath, STARTER_RECIPES } from '@hotsauce/format'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { RECIPES_DIR, recipePath, STARTER_RECIPES } from '@hotsauce/format'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
 import { createServices, type Services } from '../../src/services.js'
@@ -35,6 +35,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   services.index.close()
   services.dictation.store.close()
   await removeDir(root)
@@ -162,6 +163,39 @@ describe('Recipes', () => {
     await call('PUT', '/api/recipes/starter/my-open-to-dos', BOB, { name: 'Ours', prompt: 'y' })
     // Bob's change is personal; Alice still has the starter and removes it for herself only.
     expect((await list(ALICE)).find((r) => r.id === 'my-open-to-dos')?.source).toBe('starter')
+  })
+
+  it('reads every recipe in a space with one batch read, not one read per file', async () => {
+    for (let i = 1; i <= 8; i++) {
+      const res = await call('POST', '/api/recipes', ALICE, {
+        name: `Recipe ${i}`,
+        prompt: `Question ${i}?`,
+        where: 'team',
+      })
+      expect(res.status).toBe(201)
+    }
+    const batch = vi.spyOn(services.git, 'readBlobsBatch')
+    const single = vi.spyOn(services.git, 'readFile')
+    const recipes = await list(ALICE)
+    expect(recipes.filter((r) => r.source === 'team')).toHaveLength(8)
+    const team = await spaceOf(ALICE, 'team')
+    const teamBatches = batch.mock.calls.filter(([space]) => space === team)
+    expect(teamBatches).toHaveLength(1)
+    expect(teamBatches[0]?.[1]).toHaveLength(8)
+    expect(single.mock.calls.filter(([, path]) => path.startsWith(RECIPES_DIR))).toEqual([])
+  })
+
+  it('a brand-new, empty space lists just the starters', async () => {
+    const carol = 'carol@example.test'
+    expect((await list(carol)).map((r) => [r.id, r.source])).toEqual(
+      STARTER_RECIPES.map((r) => [r.id, 'starter']),
+    )
+  })
+
+  it('still lists every recipe when the batch read fails', async () => {
+    await call('POST', '/api/recipes', ALICE, { name: 'Wins', prompt: 'a', where: 'team' })
+    vi.spyOn(services.git, 'readBlobsBatch').mockRejectedValue(new Error('too big'))
+    expect((await list(ALICE)).find((r) => r.id === 'wins')?.source).toBe('team')
   })
 
   it('R6: bad input is a 400, an unknown recipe a 404', async () => {

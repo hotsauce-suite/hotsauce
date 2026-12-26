@@ -38,7 +38,15 @@ export async function startMockApi(): Promise<void> {
       author: PRIYA,
       apply: (content) => content.replace(find, replace),
     })
-    if (commit) mock.broadcast({ type: 'changed', space, headOid: commit.oid, paths: [path] })
+    // A content edit, as the server reports it: no folder listing changes.
+    if (commit)
+      mock.broadcast({
+        type: 'changed',
+        space,
+        headOid: commit.oid,
+        paths: [path],
+        kinds: { [path]: 'M' },
+      })
     return commit?.oid ?? null
   }
   Object.assign(window, {

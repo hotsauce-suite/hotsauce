@@ -125,10 +125,11 @@ export function ChatRoomsSection() {
         <p className="mt-2 text-ink-soft">
           To read a room, add the bot to it and switch on <b>Read for context</b>. {product()}{' '}
           copies the room’s history, then reads new messages every few minutes, thread replies
-          included. Everyone in {product()} can search what a read room says, so read only rooms
-          everyone in your organization may read. Direct messages are never read. Edits and
-          deletions made later in the chat aren’t picked up; switch reading off and on to copy a
-          room again.
+          included: replies to a message over 2 hours old can take up to an hour to appear, and up
+          to six hours once it’s a day old. Everyone in {product()} can search what a read room
+          says, so read only rooms everyone in your organization may read. Direct messages are never
+          read. Edits and deletions made later in the chat aren’t picked up; switch reading off and
+          on to copy a room again.
         </p>
       </div>
       <SettingsCard flush>

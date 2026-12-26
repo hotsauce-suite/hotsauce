@@ -60,6 +60,14 @@ export default function LinksPage() {
   const [saveError, setSaveError] = useState<string | null>(null)
 
   const [marks, setMarks] = useState<HighlightView[] | null>(null)
+  // A list request can still be out when the page closes; its answer then has nowhere to go.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const load = useCallback(() => {
     const query = params.get('q') ?? ''
@@ -68,21 +76,26 @@ export default function LinksPage() {
     if (view === 'highlights') {
       linksApi.highlights(query ? { q: query } : {}).then(
         (r) => {
+          if (!mounted.current) return
           setMarks(r.highlights)
           setFailed(false)
         },
-        () => setFailed(true),
+        () => mounted.current && setFailed(true),
       )
       return
     }
     linksApi.list({ view, ...(tag ? { tag } : {}), ...(query ? { q: query } : {}) }).then(
       (r) => {
+        if (!mounted.current) return
         setLinks(r.links.map(withRecentPlace))
         setFailed(false)
       },
-      () => setFailed(true),
+      () => mounted.current && setFailed(true),
     )
-    linksApi.tags().then(setTags, () => {})
+    linksApi.tags().then(
+      (t) => mounted.current && setTags(t),
+      () => {},
+    )
   }, [view, tag, params])
 
   useEffect(() => {

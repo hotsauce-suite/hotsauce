@@ -256,7 +256,8 @@ file format and one sign-in. Closed-source products and GPL/AGPL projects gave i
   and For you.
 - **Learnings** live in `docs/learnings/<area>.md`: what surprised the last person, what broke their
   first approach. Read the one for your area before starting, and add to it when you finish.
-  `docs/learnings/threads.md` covers how work is shipped and closed.
+  `docs/learnings/threads.md` covers how work is shipped and closed; `docs/learnings/performance.md`
+  covers measuring and cutting git processes and polling.
 - **Support materials change with the product** (CLAUDE.md lists them): the landing page and its
   app windows, the demo's sample data, the app loop videos and tour video, the help center and FAQ,
   README, self-host and MCP guides, in-app help text, the Mac app and the Chrome extension, and

@@ -1574,7 +1574,11 @@ describe('action items', () => {
     })
     const line = content.split('\n').indexOf('- [ ] Alice: send the deck') + 1
 
+    // The note's body comes from the search index, not Git (ticking still checks Git).
+    const reads = vi.spyOn(services.git, 'readFile')
     const list = await api('GET', '/api/meetings/action-items')
+    expect(reads.mock.calls.filter(([, p]) => p === saved.path)).toEqual([])
+    reads.mockRestore()
     expect(list).toEqual([
       {
         space: 'alice',

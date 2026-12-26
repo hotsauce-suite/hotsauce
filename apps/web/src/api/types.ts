@@ -179,7 +179,14 @@ export interface StarItem {
 }
 
 export type ServerEvent =
-  | { type: 'changed'; space: string; headOid: string; paths: string[] }
+  | {
+      type: 'changed'
+      space: string
+      headOid: string
+      paths: string[]
+      /** Git status letter per path (`A`, `M`, `D`, `T`); older servers and full reindexes omit it. */
+      kinds?: Record<string, string>
+    }
   | { type: 'conflict'; space: string; path: string; ref: string }
   /** A new Mac app build is on the server (docs/PLAN-mac-update-push.md). */
   | { type: 'mac-app'; version: string; build: string }

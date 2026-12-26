@@ -26,6 +26,7 @@ import { RecipeAskBar } from '../../components/recipes/RecipeAskBar'
 import { useListKeys } from '../../keyboard/listKeys'
 import { useOnline } from '../../lib/connection'
 import { isMyEmail, myEmails } from '../../lib/myEmails'
+import { refreshWhileVisible } from '../../lib/pageVisibility'
 import { meetingUrl } from '../../lib/paths'
 import { useSession } from '../../state/session'
 import { ActionItems } from './ActionItems'
@@ -60,7 +61,8 @@ const SOON_MS = 10 * 60_000
 
 /**
  * The calendar, from the server's cache: asks it to sync with Google once when the page opens
- * (then reloads), and re-reads every minute. `status` is the last sync's outcome.
+ * (then reloads), and re-reads every minute while the page is visible. `status` is the last
+ * sync's outcome.
  */
 function useUpcoming(): {
   events: CalendarEvent[]
@@ -110,7 +112,8 @@ function useUpcoming(): {
         load()
         setRefreshed((n) => n + 1)
       })
-    const timer = setInterval(() => {
+    // Waits while the page is hidden; catches up once when it's visible, so "In 5 min" is current.
+    const refresher = refreshWhileVisible(() => {
       load()
       calendarApi.status().then(
         (s) => {
@@ -121,7 +124,7 @@ function useUpcoming(): {
     }, CALENDAR_REFRESH_MS)
     return () => {
       cancelled = true
-      clearInterval(timer)
+      refresher.stop()
     }
   }, [])
   return { events, failed, status, refreshed }

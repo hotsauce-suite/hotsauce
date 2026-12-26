@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { parseTranscript } from '@hotsauce/format'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
 import { runGit } from '../../src/git/index.js'
@@ -270,6 +271,123 @@ describe('personal year in review', () => {
     expect(recap.apps).toMatchObject({ docs: 1, tasks: 1, words: 120 })
     const team = await api('GET', '/api/recap/team?tz=UTC')
     expect(team.apps).toMatchObject({ docs: 2, tasks: 1, words: 127 })
+  })
+})
+
+// The member's own lines come from the search index in one read, not one Git read per transcript
+// (docs/PLAN-speed-cost-hunt.md). What the model is offered must not change.
+describe('year in review reads transcripts from the index', () => {
+  const linesOffered = () => {
+    const prompt = recapCalls().at(-1)?.messages[0]?.content ?? ''
+    const block = prompt.slice(prompt.indexOf('<recap_lines>') + '<recap_lines>'.length)
+    return block
+      .slice(0, block.indexOf('</recap_lines>'))
+      .split('\n')
+      .map((l) => /^\d+\. (.*)$/.exec(l)?.[1])
+      .filter((l): l is string => !!l)
+  }
+  const transcriptReads = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls.filter((c) => !String(c[1]).startsWith('.hearth/'))
+
+  /** What reading every transcript from Git gives: the "Me" lines a quote can come from. */
+  async function linesFromGit(space: string, paths: string[]): Promise<string[]> {
+    const out: string[] = []
+    for (const path of paths) {
+      for (const line of parseTranscript(await catFile(bare(space), 'main', path))) {
+        if (line.speaker !== 'Me') continue
+        const said = line.text.replace(/\s+/g, ' ').trim()
+        const words = said.split(' ').filter(Boolean).length
+        if (words >= 6 && words <= 40) out.push(said)
+      }
+    }
+    return out
+  }
+
+  it('offers the same lines as reading Git, without reading any indexed transcript', async () => {
+    const paths: string[] = []
+    for (let i = 0; i < 7; i++) {
+      const slug = `talk-${i}`
+      const fm = [
+        '---',
+        `id: t${i}`,
+        'type: meeting',
+        `title: Talk ${i}`,
+        `date: ${YEAR}-0${1 + (i % 6)}-1${i}T10:00:00Z`,
+        `transcript: ${slug}.transcript.md`,
+        '---',
+      ].join('\n')
+      await api('PUT', '/api/spaces/alice/file', {
+        json: { path: `meetings/${YEAR}/${slug}.md`, content: `${fm}\n# Talk ${i}\n` },
+      })
+      // Some transcripts carry frontmatter, odd spacing and lines that aren't speech.
+      const body = [
+        ...(i % 2 ? ['---', `meeting: ${slug}.md`, '---'] : []),
+        `# Talk ${i}: transcript`,
+        '',
+        `[00:00:01] **Me:** In talk ${i} I said   we should  ship the small version first.`,
+        `[00:00:02] **Them:** They answered with a line long enough to be offered too.`,
+        `[00:00:03] **Me:** Short one.`,
+        'A stray line that is not part of the transcript format at all here.',
+        `[01:02:03] **Me:** And later in talk ${i} we agreed to write the plan down together.`,
+      ].join('\n')
+      const path = `meetings/${YEAR}/${slug}.transcript.md`
+      await api('PUT', '/api/spaces/alice/file', { json: { path, content: `${body}\n` } })
+      paths.push(path)
+    }
+    const expected = await linesFromGit('alice', paths)
+    expect(expected).toHaveLength(14)
+
+    const readFile = vi.spyOn(services.git, 'readFile')
+    const first = (await api('GET', '/api/recap?tz=UTC')).quote.text
+    expect(linesOffered().sort()).toEqual([...expected].sort())
+    // Shuffle offers every line but the one already shown.
+    await api('POST', '/api/recap/quote', { json: { year: YEAR, tz: 'UTC', action: 'shuffle' } })
+    expect(linesOffered().sort()).toEqual(expected.filter((l) => l !== first).sort())
+    expect(transcriptReads(readFile)).toEqual([])
+  })
+
+  it('still reads a transcript the index doesn’t hold from Git', async () => {
+    await fiveMeetings()
+    const fm = [
+      '---',
+      'id: call1',
+      'type: meeting',
+      'title: Phone call',
+      `date: ${YEAR}-05-02T10:00:00Z`,
+      'transcript: call.txt',
+      '---',
+    ].join('\n')
+    await api('PUT', '/api/spaces/alice/file', {
+      json: { path: `meetings/${YEAR}/phone-call.md`, content: `${fm}\n# Phone call\n` },
+    })
+    await api('PUT', '/api/spaces/alice/file', {
+      json: {
+        path: `meetings/${YEAR}/call.txt`,
+        content: '[00:00:01] **Me:** On the phone I said the launch date should move a week.\n',
+      },
+    })
+    const readFile = vi.spyOn(services.git, 'readFile')
+    await api('GET', '/api/recap?tz=UTC')
+    expect(linesOffered()).toContain('On the phone I said the launch date should move a week.')
+    expect(transcriptReads(readFile).map((c) => c[1])).toEqual([`meetings/${YEAR}/call.txt`])
+  })
+
+  it('never offers a teammate’s lines from the team space', async () => {
+    await fiveMeetings()
+    await writeMeeting(
+      'team',
+      {
+        title: 'Board',
+        month: 6,
+        attendees: [`Alice <${ALICE}>`, `Bob <${BOB}>`],
+        said: ['Bob said this in the board meeting and it is private to him.'],
+      },
+      BOB,
+    )
+    await api('GET', '/api/recap?tz=UTC')
+    const offered = linesOffered()
+    expect(offered).toHaveLength(5)
+    expect(offered.join('\n')).not.toContain('Bob said this')
   })
 })
 

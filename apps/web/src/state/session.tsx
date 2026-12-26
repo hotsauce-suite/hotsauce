@@ -218,7 +218,7 @@ export function SessionProvider({ children, tree }: { children: ReactNode; tree?
   useEffect(() => {
     hotsauceSocket.start()
     const offChanged = hotsauceSocket.onChanged((event) =>
-      store.refreshPaths(event.space, event.paths),
+      store.refreshPaths(event.space, event.paths, event.kinds),
     )
     const offReconnect = hotsauceSocket.onReconnect(() => store.refreshAll())
     // Inside the Mac app, a new build is fetched the moment the server has it.

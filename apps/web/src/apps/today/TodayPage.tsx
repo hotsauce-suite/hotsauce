@@ -13,11 +13,11 @@ import { HotsauceApiError } from '../../api/client'
 import { dictationApi } from '../../api/dictation'
 import type { TaskView } from '../../api/tasks'
 import { type TodayView, todayApi } from '../../api/today'
-import { hotsauceSocket } from '../../api/ws'
 import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { LoadError } from '../../components/LoadError'
 import { MAC_APP_SETTINGS, useMacAppBuild } from '../../components/MacApp'
+import { useLiveRefresh } from '../../hooks/useLiveRefresh'
 import { TOUCH_QUERY, useMediaQuery } from '../../hooks/useMediaQuery'
 import { desktopSignInBridge } from '../../lib/desktop'
 import { useSession } from '../../state/session'
@@ -34,7 +34,7 @@ import { Card } from './tiles/Card'
 
 /** Changes from elsewhere (a task done on the phone, a doc saved) refresh Today this soon. */
 const REFRESH_DEBOUNCE_MS = 500
-/** Today also refreshes on its own, so "In 5 min" and the calendar stay current. */
+/** Today also refreshes on its own, so "In 5 min" and the calendar stay current (while on screen). */
 const REFRESH_EVERY_MS = 60_000
 
 const toolButton =
@@ -70,22 +70,8 @@ export default function TodayPage() {
 
   useEffect(() => {
     document.title = `${product()} Today`
-    void load()
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const soon = () => {
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(() => void load(), REFRESH_DEBOUNCE_MS)
-    }
-    const offChanged = hotsauceSocket.onChanged(soon)
-    const offReconnect = hotsauceSocket.onReconnect(soon)
-    const every = setInterval(() => void load(), REFRESH_EVERY_MS)
-    return () => {
-      offChanged()
-      offReconnect()
-      clearInterval(every)
-      if (timer) clearTimeout(timer)
-    }
-  }, [load])
+  }, [])
+  useLiveRefresh(load, { everyMs: REFRESH_EVERY_MS, debounceMs: REFRESH_DEBOUNCE_MS })
 
   // Whatever is in flight was asked before these changes: its answer is dropped.
   const removeTask = (task: TaskView) => {

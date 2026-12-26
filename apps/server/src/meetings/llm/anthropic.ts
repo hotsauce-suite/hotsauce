@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { HotsauceError } from '../../errors.js'
+import { effortParams, MIN_MAX_TOKENS } from './effort.js'
 import type { LLM, LLMRequest, LLMUsage } from './types.js'
 
 const DEFAULT_MAX_TOKENS = 16_000
@@ -27,10 +28,18 @@ export class AnthropicLLM implements LLM {
 
   async complete(req: LLMRequest): Promise<{ text: string; usage: LLMUsage }> {
     const { model, system, messages } = req
+    // Thinking counts toward max_tokens, so a short answer still gets room to think first.
+    const maxTokens = Math.max(req.maxTokens ?? DEFAULT_MAX_TOKENS, MIN_MAX_TOKENS)
     let message: Anthropic.Message
     try {
       message = await this.#client.messages
-        .stream({ model, max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS, system, messages })
+        .stream({
+          model,
+          max_tokens: maxTokens,
+          system,
+          messages,
+          ...effortParams(model, req.effort),
+        })
         .finalMessage()
     } catch (err) {
       if (!(err instanceof Anthropic.APIError)) throw err
@@ -44,6 +53,10 @@ export class AnthropicLLM implements LLM {
     let text = ''
     for (const block of message.content) {
       if (block.type === 'text') text += block.text
+    }
+    if (message.stop_reason === 'max_tokens' && text.trim() === '') {
+      // The caller falls back quietly; this line makes the rate visible in the server log.
+      this.#log(`anthropic ${model} stopped at max_tokens (${maxTokens}) before any text`)
     }
     return {
       text,
