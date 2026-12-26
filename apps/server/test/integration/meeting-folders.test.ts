@@ -1,10 +1,10 @@
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../src/app.js'
 import type { Principal } from '../../src/auth/index.js'
 import { loadConfig } from '../../src/config.js'
 import type { CalendarEvent, CalendarSource } from '../../src/meetings/calendar/types.js'
-import { FakeLLM, type LLMRequest } from '../../src/meetings/index.js'
+import { DISMISSED_PATH, FakeLLM, type LLMRequest } from '../../src/meetings/index.js'
 import type { MeetingPrep } from '../../src/people/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
@@ -282,6 +282,43 @@ describe('meeting folders', () => {
     })
     expect(await suggestions()).toEqual([])
     expect((await countGitSpawns(suggestions)).calls).toEqual([])
+  })
+
+  it('a ✕ file that fails to read is none for that call only, never kept as none', async () => {
+    await api('POST', '/api/meetings/folders', ALICE, { space: 'team', name: 'Acme' })
+    await addMeeting('team', 'meetings/Acme/2026/11', 'Acme one', [ALICE, DANA])
+    await addMeeting('team', 'meetings/Acme/2026/10', 'Acme two', [BOB, DANA])
+    const open = await addMeeting(
+      'team',
+      'meetings/2026/12',
+      'Dana catch-up',
+      [ALICE, DANA],
+      ['id: 01JFOLDERSUGGEST0000000000'],
+    )
+    await api('POST', '/api/meetings/suggestions/dismiss', BOB, {
+      space: 'team',
+      path: open,
+      folder: 'Acme',
+    })
+    const readFile = services.git.readFile.bind(services.git)
+    let failed = 0
+    const spy = vi.spyOn(services.git, 'readFile').mockImplementation((space, path, ref) => {
+      if (space === 'team' && path === DISMISSED_PATH && failed++ === 0) {
+        return Promise.reject(new Error('git died'))
+      }
+      return readFile(space, path, ref)
+    })
+    try {
+      // Unreadable is none, as it always was…
+      expect(await api('GET', '/api/meetings/suggestions')).toEqual([
+        { space: 'team', path: open, folder: 'Acme' },
+      ])
+      // …but only for that call: the next one reads git again and keeps the ✕.
+      expect(await api('GET', '/api/meetings/suggestions')).toEqual([])
+      expect(failed).toBe(2)
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('review: two quick ✕ answers both stick', async () => {
