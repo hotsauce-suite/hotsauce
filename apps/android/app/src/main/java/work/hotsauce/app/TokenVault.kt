@@ -50,7 +50,10 @@ class TokenVault(context: Context) {
                 sealAndStore(value)
             } catch (e: Exception) {
                 val retried = (e is KeyPermanentlyInvalidatedException || e is InvalidKeyException) &&
-                    runCatching { deleteKey(); sealAndStore(value) }.isSuccess
+                    run {
+                        runCatching { deleteKey() }
+                        runCatching { sealAndStore(value) }.isSuccess
+                    }
                 // Not saved: the phone asks to connect again next time. Say why in the log.
                 if (!retried) Log.w(LOG_TAG, "Couldn't save the device token", e)
             }

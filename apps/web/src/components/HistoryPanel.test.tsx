@@ -47,4 +47,17 @@ describe('HistoryPanel', () => {
     await user.click(item as HTMLElement)
     expect(await screen.findByTestId('history-load-failed')).toBeInTheDocument()
   })
+  it('shows an empty version, not an error, when the file wasn’t there in that version', async () => {
+    const missing = () =>
+      HttpResponse.json({ error: { code: 'not_found', message: 'no' } }, { status: 404 })
+    server.use(http.get('*/diff', missing), http.get('*/show', missing))
+    const user = userEvent.setup()
+    renderApp('/docs/team/docs/plans/hiring.md')
+    await user.click(await screen.findByTestId('history-toggle'))
+    const [item] = await screen.findAllByTestId('history-item')
+    await user.click(item as HTMLElement)
+    await screen.findByText(/This version|Changes/)
+    await new Promise((r) => setTimeout(r, 200))
+    expect(screen.queryByTestId('history-load-failed')).not.toBeInTheDocument()
+  })
 })

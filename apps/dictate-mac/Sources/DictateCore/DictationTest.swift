@@ -43,7 +43,7 @@ public enum DictationTestEvent: Equatable, Sendable {
 public enum SlowMic {
     /// First sound later than this after the key went down is slow.
     public static let thresholdMs = 1_000
-    public static let tip = "Your mic is slow to start. Pick another in Settings → This Mac."
+    public static let tip = "Your mic is slow to start. Pick another under Settings → Dictate → Microphone priority."
 
     public static func isSlow(ms: Int) -> Bool { ms > thresholdMs }
 }

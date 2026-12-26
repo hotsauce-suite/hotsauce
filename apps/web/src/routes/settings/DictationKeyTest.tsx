@@ -9,7 +9,7 @@ import {
 } from '../../lib/dictationTest'
 
 /**
- * Settings → This Mac → Test dictation key (docs/PLAN-fast-shortcut.md, R7): hold the key and
+ * Settings → Dictate → On this Mac → Test dictation key (docs/PLAN-fast-shortcut.md, R7): hold the key and
  * speak into the box; each step lights up as the Mac app reports it, so a key that "does nothing"
  * shows where it stopped.
  */

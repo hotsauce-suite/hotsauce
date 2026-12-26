@@ -2,7 +2,7 @@ import Foundation
 
 /// The product's name and look, in one place: the suite is being renamed, so nothing else in the
 /// app spells the name out. The server has no brand endpoint yet, so these are the values.
-/// `scripts/build-app.sh` reads `name` from this file for the bundle's CFBundleName.
+/// `scripts/build-app.sh` and `install-app.sh` spell each edition's name out to match `Edition.name`.
 public enum Brand {
     /// Which edition this bundle is packaged as. `scripts/build-app.sh` writes
     /// `HotsauceEdition = "voice"` into Info.plist for Hotsauce Voice; full Hotsauce leaves it unset.

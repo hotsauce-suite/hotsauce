@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { api } from '../api/client'
+import { api, HotsauceApiError } from '../api/client'
 import type { Commit } from '../api/types'
 import { relativeTime } from '../lib/time'
 import { DiffView } from './DiffView'
@@ -138,7 +138,8 @@ function CommitDetail({
     setFailed(false)
     api.diff(space, compareTo, commit.oid, path).then(
       (r) => live && setDiff(r.diff),
-      () => live && setFailed(true),
+      // Not at this path in one of the versions (added, deleted or renamed): nothing to compare.
+      (err) => live && (isNotFound(err) ? setDiff('') : setFailed(true)),
     )
     return () => {
       live = false
@@ -151,7 +152,8 @@ function CommitDetail({
     setFailed(false)
     api.show(space, commit.oid, path).then(
       (r) => live && setContent(r.content),
-      () => live && setFailed(true),
+      // The file wasn't at this path in this version: an empty version, not a connection error.
+      (err) => live && (isNotFound(err) ? setContent('') : setFailed(true)),
     )
     return () => {
       live = false
@@ -275,4 +277,8 @@ export function withoutVia(message: string): string {
   return (
     trailers.trim() ? `${message.slice(0, start)}\n\n${trailers}` : message.slice(0, start)
   ).trimEnd()
+}
+
+function isNotFound(err: unknown): boolean {
+  return err instanceof HotsauceApiError && err.status === 404
 }
