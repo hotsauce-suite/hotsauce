@@ -6,6 +6,7 @@ import { finished } from 'node:stream/promises'
 import {
   cleanFileName,
   cleanFolder,
+  FILES_FOLDER,
   FILES_FOLDERS_PATH,
   FileFrontmatter,
   FrontmatterError,
@@ -963,11 +964,11 @@ export class Files {
       throw new HotsauceError('bad_request', 'A folder can’t move inside itself')
     const moved = (p: string) => (p === a ? b : `${b}${p.slice(a.length)}`)
     const changes: Change[] = []
-    for (const f of this.#records(space).filter((f) => isInFolder(f.folder, a))) {
-      const cur = await this.#read(space, f.id)
+    const inside = this.#records(space).filter((f) => isInFolder(f.folder, a))
+    for (const { view: f, content } of await this.#readAll(space, inside)) {
       changes.push({
         path: f.path,
-        content: patchFrontmatter(cur.content, { folder: moved(f.folder) }),
+        content: patchFrontmatter(content, { folder: moved(f.folder) }),
       })
     }
     const saved = await this.#savedFolders(space)
@@ -989,9 +990,9 @@ export class Files {
     const clean = cleanFolder(folder)
     if (!clean) throw new HotsauceError('bad_request', 'Choose a folder')
     const changes: Change[] = []
-    for (const f of this.#records(space).filter((f) => isInFolder(f.folder, clean))) {
-      const cur = await this.#read(space, f.id)
-      changes.push(...trashChanges(f.path, cur.content, this.#now()))
+    const inside = this.#records(space).filter((f) => isInFolder(f.folder, clean))
+    for (const { view: f, content } of await this.#readAll(space, inside)) {
+      changes.push(...trashChanges(f.path, content, this.#now()))
     }
     const saved = await this.#savedFolders(space)
     const next = saved.filter((s) => !isInFolder(s, clean))
@@ -1041,6 +1042,31 @@ export class Files {
       }
       throw err
     }
+    return this.#pointer(space, p, file)
+  }
+
+  /**
+   * The pointer text of each of `files`, in order, as `#read` gives it, read from Git at HEAD in a
+   * fixed number of git processes rather than two per file. Which files are listed still comes
+   * from the index; their content never does, since the index can lag Git and a commit writes
+   * these contents over whatever is there.
+   */
+  async #readAll(space: string, files: FileView[]) {
+    const out: Array<{ view: FileView; content: string }> = []
+    if (files.length === 0) return out
+    const snapshot = await this.#deps.git.readDirectorySnapshot(space, FILES_FOLDER)
+    const byPath = new Map(snapshot.files.map((f) => [f.path, f]))
+    for (const f of files) {
+      const p = filePointerPath(f.id)
+      const hit = FILE_ID.test(f.id) ? byPath.get(p) : undefined
+      const cur = hit ? this.#pointer(space, p, hit) : await this.#read(space, f.id)
+      out.push({ view: f, content: cur.content })
+    }
+    return out
+  }
+
+  /** Checks that `file` is a Files pointer, as every read of one does. */
+  #pointer(space: string, p: string, file: { content: string; blobOid: string }) {
     let parsed: ReturnType<typeof parseFrontmatter>
     try {
       parsed = parseFrontmatter(file.content)
