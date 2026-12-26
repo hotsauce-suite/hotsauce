@@ -8,6 +8,7 @@ import { FakeLLM, scriptedResponse } from '../../src/meetings/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import type { TidyResult, TidyRunView, TidySuggestion } from '../../src/tidy/index.js'
 import { catFile, makeTempDir, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 // Tidy suggestions (docs/PLAN-tidy.md R3–R6) through the API, with dev auth. Things are made
 // "now", then Tidy's clock moves on so they look old.
@@ -298,5 +299,63 @@ describe('Tidy', () => {
     await api('GET', '/api/tidy/boards', { status: 400 })
     await api('POST', '/api/tidy/links', { json: { items: [] }, status: 400 })
     await api('POST', '/api/tidy/runs/nope/undo', { status: 404 })
+  })
+})
+
+describe('Tidy’s own file, read on every Tasks, Links and Files page', () => {
+  const personal = async (email: string) =>
+    (await services.spaces.visibleSpaces({ email } as never)).find((s) => s.kind === 'personal')
+      ?.name ?? ''
+
+  it('reads it from git once, then answers without a git process', async () => {
+    await api('POST', '/api/tidy/tasks/not-now')
+    const first = await suggest('tasks')
+    const { result, calls } = await countGitSpawns(async () => ({
+      suggestion: await suggest('tasks'),
+      runs: await api('GET', '/api/tidy/runs?app=tasks'),
+    }))
+    expect(result.suggestion).toEqual(first)
+    expect(result.runs).toEqual({ runs: [] })
+    expect(calls).toEqual([])
+  })
+
+  it('shows a missing file as nothing snoozed, then its own write at once', async () => {
+    for (let n = 0; n < 6; n++) await save(n)
+    later(61)
+    expect((await suggest('links')).show).toBe(true)
+    expect((await countGitSpawns(() => suggest('links'))).calls).toEqual([])
+    await api('POST', '/api/tidy/links/not-now')
+    expect((await suggest('links')).show).toBe(false)
+  })
+
+  it('shows a change committed straight into git once it is indexed', async () => {
+    for (let n = 0; n < 6; n++) await save(n)
+    later(61)
+    expect((await suggest('links')).show).toBe(true)
+    const space = await personal(ALICE)
+    const until = new Date(now.getTime() + 10 * DAY).toISOString()
+    await services.git.commit(space, {
+      author: { name: 'Alice', email: ALICE },
+      message: 'test: snoozed on another server',
+      changes: [
+        {
+          path: '.hearth/tidy.json',
+          content: JSON.stringify({ schema: 1, snoozed: { links: until }, runs: [] }),
+        },
+      ],
+    })
+    await services.syncer.afterHeadChanged(space)
+    expect((await suggest('links')).show).toBe(false)
+  })
+
+  it('keeps each member’s file to themselves', async () => {
+    for (let n = 0; n < 6; n++) await save(n, ALICE)
+    for (let n = 0; n < 6; n++) await save(n + 10, BOB)
+    later(61)
+    expect((await suggest('links', ALICE)).show).toBe(true)
+    expect((await suggest('links', BOB)).show).toBe(true)
+    await api('POST', '/api/tidy/links/not-now', { as: ALICE })
+    expect((await suggest('links', ALICE)).show).toBe(false)
+    expect((await suggest('links', BOB)).show).toBe(true)
   })
 })

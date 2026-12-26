@@ -60,7 +60,6 @@ import {
   teamChatNames,
 } from './dictation/index.js'
 import { readDictationModes } from './dictation/modes.js'
-import { DictationPersonalCache } from './dictation/personal-cache.js'
 import { createEmbedder, type Embedder, EmbedWorker } from './embed/index.js'
 import {
   Clarifier,
@@ -73,6 +72,7 @@ import {
 import { Files } from './files/index.js'
 import { ChatRooms, Forms } from './forms/index.js'
 import { ForYou } from './foryou/index.js'
+import { HeadFileCache } from './git/head-file-cache.js'
 import { GitStore } from './git/index.js'
 import { FakeGoogleDrive, GOOGLE_DRIVE_SCOPE, GoogleDrive } from './google-drive/index.js'
 import { createHostAdapter } from './hosts/index.js'
@@ -524,8 +524,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     nightly: config.LLM_PROVIDER !== 'none',
     ...(overrides.briefNow ? { now: overrides.briefNow } : {}),
   })
-  // Dictate's modes and style note, read on every dictation: one cache for reads and writes.
-  const dictationPersonal = new DictationPersonalCache(index)
+  // Small per-member files read on every dictation or page load: one cache for reads and writes.
+  const fileCache = new HeadFileCache(index)
   // Write it out in my voice (docs/PLAN-write-it-out.md): points to a reply, nothing stored.
   const writeOut = new WriteOut({
     llm: overrides.llm || config.LLM_PROVIDER !== 'none' ? llm : null,
@@ -533,8 +533,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     briefs: config.APP_EDITION === 'voice' ? null : briefs,
     index,
     checkins: config.APP_EDITION === 'voice' ? null : checkins,
-    customStyle: (principal) =>
-      readWritingStyle({ git, spaces, cache: dictationPersonal }, principal),
+    customStyle: (principal) => readWritingStyle({ git, spaces, cache: fileCache }, principal),
   })
   dictation.setVoiceWriter(
     writeOut.enabled
@@ -543,7 +542,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       : null,
   )
   dictation.setModesResolver((principal) =>
-    readDictationModes({ git, spaces, cache: dictationPersonal }, principal),
+    readDictationModes({ git, spaces, cache: fileCache }, principal),
   )
   // Briefcast (docs/plans/2026-11-12-briefcast.md): a spoken briefing each weekday morning.
   const speaker =
@@ -612,6 +611,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     links,
     tasks: taskService,
     files,
+    cache: fileCache,
     ...(overrides.tidyNow ? { now: overrides.tidyNow } : {}),
   })
   const briefcasts = new Briefcasts({
@@ -699,7 +699,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       : null
   const services = {
     research,
-    dictationPersonal,
+    fileCache,
     config,
     themes,
     git,
