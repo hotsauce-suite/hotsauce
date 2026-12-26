@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.6",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Updates download much less. A release that doesn't change the web app now downloads about 225 KB (about 60 KB compressed), instead of about 1.7 MB of app files on every device."
+        }
+      ]
+    },
+    {
       "version": "0.142.5",
       "date": "2026-12-26",
       "notes": [
