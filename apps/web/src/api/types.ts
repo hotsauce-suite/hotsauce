@@ -86,7 +86,6 @@ export interface Entry {
 export interface FileContent {
   content: string
   blobOid: string
-  headOid: string
 }
 
 export interface Author {

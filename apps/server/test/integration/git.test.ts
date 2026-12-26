@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { extractLinks, resolveRelative, rewriteLinksForMove } from '@hotsauce/format'
 import { ulid } from 'ulid'
@@ -431,6 +431,70 @@ describe('GitStore: an empty remote', () => {
     expect(await store.sync('alice')).toEqual({ changed: false, headOid: outsideOid, paths: [] })
   })
 })
+
+describe('GitStore: listing and history run one git process', () => {
+  it('lists a folder, everything, and history with one git call each', async () => {
+    const store = newStore()
+    await seed(store, 'team', { 'README.md': '# Team\n', 'docs/a.md': 'a\n' })
+
+    const top = await countGitSpawns(() => store.listTree('team'))
+    expect(top.result.map((e) => e.path)).toEqual(['docs', 'README.md'])
+    expect(top.calls).toHaveLength(1)
+    const docs = await countGitSpawns(() => store.listTree('team', 'docs'))
+    expect(docs.result.map((e) => e.path)).toEqual(['docs/a.md'])
+    expect(docs.calls).toHaveLength(1)
+    const all = await countGitSpawns(() => store.listAll('team'))
+    expect(all.result.map((e) => e.path)).toEqual(['README.md', 'docs/a.md'])
+    expect(all.calls).toHaveLength(1)
+    const history = await countGitSpawns(() => store.log('team', { path: 'docs/a.md' }))
+    expect(history.result.map((c) => c.message)).toEqual(['seed'])
+    expect(history.calls).toHaveLength(1)
+  })
+
+  it('answers empty for a space with no commits, with or without a path or folder', async () => {
+    const store = newStore()
+    const { cloneUrl } = await host.ensureRepo('alice')
+    await store.ensureClone('alice', cloneUrl)
+
+    expect(await store.listTree('alice', 'docs')).toEqual([])
+    expect(await store.listAll('alice')).toEqual([])
+    expect(await store.log('alice', { path: 'docs/a.md', limit: 5 })).toEqual([])
+  })
+
+  it('still fails, rather than answering empty, when the repository is damaged', async () => {
+    const store = newStore()
+    await seed(store, 'team', { 'docs/a.md': 'a\n' })
+    // Commits Hotsauce made itself are loose objects in its clone (the seed arrived packed).
+    expectStatus(await store.commit('team', edit('docs/a.md', 'a2\n')), 'committed')
+    expectStatus(await store.commit('team', edit('docs/a.md', 'a3\n')), 'committed')
+    const clone = join(root, 'data', 'repos', 'team')
+    const [head = '', parent = ''] = (await runGit(clone, ['rev-list', '--max-count=2', 'HEAD']))
+      .trim()
+      .split('\n')
+    const tree = (await runGit(clone, ['rev-parse', 'HEAD^{tree}'])).trim()
+    expect(head).not.toBe('')
+    // HEAD's own commit stays, so the space still has commits; its tree and its parent go.
+    await removeLooseObject(clone, tree)
+    await removeLooseObject(clone, parent)
+
+    await expect(store.listAll('team')).rejects.toBeInstanceOf(GitError)
+    await expect(store.log('team')).rejects.toBeInstanceOf(GitError)
+    await expect(store.log('team', { path: 'docs/a.md' })).rejects.toBeInstanceOf(GitError)
+
+    // Even HEAD's own commit gone: still damaged, not a space with no commits.
+    await removeLooseObject(clone, head)
+    await expect(store.listAll('team')).rejects.toBeInstanceOf(GitError)
+    await expect(store.log('team')).rejects.toBeInstanceOf(GitError)
+  })
+})
+
+/** Deletes one object from a clone's loose object store, failing if it was packed instead. */
+async function removeLooseObject(repo: string, oid: string): Promise<void> {
+  const file = join(repo, '.git', 'objects', oid.slice(0, 2), oid.slice(2))
+  expect(existsSync(file), `${oid} is a loose object`).toBe(true)
+  await chmod(file, 0o644)
+  await rm(file)
+}
 
 describe('GitStore: commit', () => {
   it('records the human as author and Hotsauce as committer, and pushes', async () => {

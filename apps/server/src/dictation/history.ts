@@ -7,6 +7,7 @@ import { HotsauceError } from '../errors.js'
 import type { Author, GitStore } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import type { SpaceService } from '../spaces/index.js'
+import type { DictationPersonalCache } from './personal-cache.js'
 
 export const HISTORY_PATH = '.hearth/dictation/history.json'
 export const STYLE_PATH = '.hearth/dictation/style.md'
@@ -28,6 +29,8 @@ export interface DictationPersonalDeps {
   spaces: Pick<SpaceService, 'visibleSpaces'>
   afterCommit?: (space: string) => Promise<void>
   now?: () => Date
+  /** Saves a git read of the writing style note; pass the same one to reads and writes. */
+  cache?: DictationPersonalCache
 }
 
 async function personalSpaceOf(deps: DictationPersonalDeps, principal: Principal): Promise<string> {
@@ -170,8 +173,16 @@ export async function readWritingStyle(
 ): Promise<string> {
   try {
     const space = await personalSpaceOf(deps, principal)
-    const file = await deps.git.readFile(space, STYLE_PATH)
-    return file.content.trim().slice(0, MAX_STYLE_CHARS)
+    const load = async () => (await deps.git.readFile(space, STYLE_PATH)).content
+    const content = deps.cache
+      ? await deps.cache.read(space, STYLE_PATH, () =>
+          load().catch((err: unknown) => {
+            if (err instanceof HotsauceError && err.code === 'not_found') return null
+            throw err
+          }),
+        )
+      : await load()
+    return (content ?? '').trim().slice(0, MAX_STYLE_CHARS)
   } catch {
     return ''
   }
@@ -196,6 +207,7 @@ export async function writeWritingStyle(
     message: 'dictate: update writing style note',
     changes: [{ path: STYLE_PATH, content: trimmed ? `${trimmed}\n` : '' }],
   })
+  deps.cache?.clear(space, STYLE_PATH)
   if (deps.afterCommit) await deps.afterCommit(space)
   return trimmed
 }

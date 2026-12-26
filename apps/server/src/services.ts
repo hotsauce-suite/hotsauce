@@ -60,6 +60,7 @@ import {
   teamChatNames,
 } from './dictation/index.js'
 import { readDictationModes } from './dictation/modes.js'
+import { DictationPersonalCache } from './dictation/personal-cache.js'
 import { createEmbedder, type Embedder, EmbedWorker } from './embed/index.js'
 import {
   Clarifier,
@@ -523,6 +524,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     nightly: config.LLM_PROVIDER !== 'none',
     ...(overrides.briefNow ? { now: overrides.briefNow } : {}),
   })
+  // Dictate's modes and style note, read on every dictation: one cache for reads and writes.
+  const dictationPersonal = new DictationPersonalCache(index)
   // Write it out in my voice (docs/PLAN-write-it-out.md): points to a reply, nothing stored.
   const writeOut = new WriteOut({
     llm: overrides.llm || config.LLM_PROVIDER !== 'none' ? llm : null,
@@ -530,7 +533,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     briefs: config.APP_EDITION === 'voice' ? null : briefs,
     index,
     checkins: config.APP_EDITION === 'voice' ? null : checkins,
-    customStyle: (principal) => readWritingStyle({ git, spaces }, principal),
+    customStyle: (principal) =>
+      readWritingStyle({ git, spaces, cache: dictationPersonal }, principal),
   })
   dictation.setVoiceWriter(
     writeOut.enabled
@@ -538,7 +542,9 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
           (await writeOut.write(principal, { points, place, spellings, context })).text
       : null,
   )
-  dictation.setModesResolver((principal) => readDictationModes({ git, spaces }, principal))
+  dictation.setModesResolver((principal) =>
+    readDictationModes({ git, spaces, cache: dictationPersonal }, principal),
+  )
   // Briefcast (docs/plans/2026-11-12-briefcast.md): a spoken briefing each weekday morning.
   const speaker =
     overrides.speaker ??
@@ -693,6 +699,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       : null
   const services = {
     research,
+    dictationPersonal,
     config,
     themes,
     git,

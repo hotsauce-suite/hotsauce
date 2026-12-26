@@ -585,6 +585,45 @@ describe('word lists', () => {
   })
 })
 
+describe('per-app modes, read on every dictation', () => {
+  const ids = async () =>
+    (
+      await json<{ modes: Array<{ id: string }> }>(
+        await call('GET', '/api/dictation/modes', { as: ALICE }),
+      )
+    ).modes.map((m) => m.id)
+  const mode = (id: string) => ({
+    id,
+    name: id,
+    baseMode: 'clean',
+    instructions: '',
+    apps: ['Linear'],
+    enabled: true,
+  })
+
+  it('reads a save back at once, and a change made in Git once it is indexed', async () => {
+    const me = await json<{ spaces: Array<{ kind: string; name: string }> }>(
+      await call('GET', '/api/me', { as: ALICE }),
+    )
+    const personal = me.spaces.find((s) => s.kind === 'personal')?.name ?? ''
+    expect(await ids()).toEqual(['coding', 'email', 'chat'])
+    await json(
+      await call('PUT', '/api/dictation/modes', { as: ALICE, json: { modes: [mode('standup')] } }),
+    )
+    expect(await ids()).toEqual(['standup'])
+    // Another device or a push changes the file; Hotsauce sees it once HEAD is indexed.
+    await services.git.commit(personal, {
+      author: { name: 'Alice', email: ALICE },
+      message: 'test: modes from elsewhere',
+      changes: [
+        { path: '.hearth/dictation/modes.json', content: JSON.stringify([mode('review')]) },
+      ],
+    })
+    await services.syncer.afterHeadChanged(personal)
+    expect(await ids()).toEqual(['review'])
+  })
+})
+
 describe('models and the cleanup choice (docs/PLAN-dictate-models.md)', () => {
   const dictate = (as = ALICE) =>
     call('POST', '/api/dictation/transcribe?mode=clean', { as, type: 'audio/wav', body: wav(1500) })
