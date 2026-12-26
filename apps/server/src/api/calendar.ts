@@ -5,6 +5,7 @@ import { HotsauceError } from '../errors.js'
 import { unreadable } from '../meetings/calendar/sync.js'
 import { findEvent } from '../meetings/calendar/types.js'
 import { coverage, matchMeetEvent, type NoteRef } from '../meetings/index.js'
+import { meetingRows } from '../meetings/rows.js'
 import type { AppDeps, AppEnv } from './env.js'
 import { valid } from './validate.js'
 
@@ -267,7 +268,7 @@ export async function meetingNotesByEvent(
   )
   const notes = new Map<string, NoteRef>()
   for (const space of spaces) {
-    for (const file of deps.index.listFiles({ space: space.name, kind: 'meeting' })) {
+    for (const file of meetingRows(deps.index, space.name).meetings) {
       const id = file.frontmatter?.calendar_event_id
       if (file.frontmatter?.type !== 'meeting' || typeof id !== 'string' || notes.has(id)) continue
       notes.set(id, { space: space.name, path: file.path, title: file.title })

@@ -23,6 +23,7 @@ import type { GoogleGrantSource } from '../meetings/calendar/google.js'
 import type { CalendarEvent, CalendarSource } from '../meetings/calendar/types.js'
 import { attendeeEmail, strings } from '../meetings/list.js'
 import type { LLM } from '../meetings/llm/types.js'
+import { meetingRows } from '../meetings/rows.js'
 import type { Space, SpaceService } from '../spaces/index.js'
 import { TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
@@ -245,7 +246,7 @@ export interface PeopleDeps {
   memberNames?: () => { email: string; name: string }[]
   googleGrant?: GoogleGrantSource | null
   networkAI?: { llm: LLM; model: string } | null
-  index: Pick<Index, 'listFiles' | 'bodyAt' | 'search'>
+  index: Pick<Index, 'listFiles' | 'bodyAt' | 'search' | 'changeCount'>
   spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
   tasks: Pick<Tasks, 'list' | 'people'>
   calendar: CalendarSource
@@ -582,7 +583,7 @@ export class People {
       }
     > = []
     for (const s of g.spaces) {
-      for (const file of index.listFiles({ space: s.name, kind: 'meeting' })) {
+      for (const file of meetingRows(index, s.name).meetings) {
         const fm = file.frontmatter
         if (fm?.type !== 'meeting') continue
         const date = typeof fm.date === 'string' ? fm.date : ''
@@ -1141,7 +1142,7 @@ export class People {
           }
         }
       }
-      for (const file of index.listFiles({ space: s.name, kind: 'meeting' })) {
+      for (const file of meetingRows(index, s.name).meetings) {
         const fm = file.frontmatter
         if (fm?.type !== 'meeting') continue
         const ref: MeetingRef = {

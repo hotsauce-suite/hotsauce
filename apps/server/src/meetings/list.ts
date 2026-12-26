@@ -1,6 +1,7 @@
 import { folderOf, SPACE_LAYOUT, transcriptPathFor } from '@hotsauce/format'
 import { sameMemberEmail } from '../auth/index.js'
 import type { Index } from '../index/index.js'
+import { meetingRows } from './rows.js'
 
 export interface MeetingListItem {
   space: string
@@ -30,10 +31,11 @@ export interface MeetingFilters {
 
 /**
  * `GET /api/meetings`: meeting notes in `spaces`, newest first, read from the index's copy of
- * each note's frontmatter (no Git reads). A note counts when its frontmatter says `type: meeting`.
+ * each note's frontmatter (no Git reads), kept per space until it changes (meetingRows). A note
+ * counts when its frontmatter says `type: meeting`.
  */
 export function listMeetings(
-  index: Pick<Index, 'listFiles'>,
+  index: Pick<Index, 'listFiles' | 'changeCount'>,
   spaces: string[],
   filters: MeetingFilters,
 ): MeetingListItem[] {
@@ -42,10 +44,8 @@ export function listMeetings(
   const to = filters.to ? Date.parse(filters.to) : null
   const items: MeetingListItem[] = []
   for (const space of spaces) {
-    const transcripts = new Set(
-      index.listFiles({ space, kind: 'transcript', prefix }).map((f) => f.path),
-    )
-    for (const file of index.listFiles({ space, kind: 'meeting', prefix })) {
+    const { meetings, transcripts } = meetingRows(index, space, prefix)
+    for (const file of meetings) {
       const fm = file.frontmatter
       if (fm?.type !== 'meeting') continue
       if (!matchesPerson(fm, filters.person) || !matchesCompany(fm, filters.company)) continue
