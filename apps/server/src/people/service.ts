@@ -247,7 +247,7 @@ export interface PeopleDeps {
   memberNames?: () => { email: string; name: string }[]
   googleGrant?: GoogleGrantSource | null
   networkAI?: { llm: LLM; model: string } | null
-  index: Pick<Index, 'listFiles' | 'bodyAt' | 'search' | 'changeCount'>
+  index: Pick<Index, 'listFiles' | 'listPaths' | 'bodyAt' | 'search' | 'changeCount'>
   spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
   tasks: Pick<Tasks, 'list' | 'people'>
   calendar: CalendarSource

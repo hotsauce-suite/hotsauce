@@ -61,7 +61,10 @@ export function openActionItems(content: string): ActionItem[] {
  * cause a "changed, reload" conflict, never a wrong tick.
  */
 export async function listActionItems(
-  deps: { index: Pick<Index, 'listFiles' | 'changeCount'>; git: Pick<GitStore, 'readFile'> },
+  deps: {
+    index: Pick<Index, 'listFiles' | 'listPaths' | 'changeCount'>
+    git: Pick<GitStore, 'readFile'>
+  },
   principal: Principal,
   spaces: Array<{ name: string; kind: 'team' | 'personal' }>,
 ): Promise<MeetingActionItems[]> {
