@@ -304,6 +304,38 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
 
 const spaceBase = (space: string) => `/api/spaces/${encodeURIComponent(space)}`
 
+/** The server takes up to 25 files in one upload, inside its 12 MB body cap (api/assets.ts). */
+const MAX_FILES_PER_UPLOAD = 25
+const MAX_BATCH_BYTES = 11 * 1024 * 1024
+const ALONE_BYTES = 10 * 1024 * 1024
+
+/**
+ * Groups files, in order, into uploads the server accepts: at most 25 files and about 11 MB each.
+ * A file of 10 MB or more goes alone, so the server answers it as it always has.
+ */
+export function assetBatches(files: File[]): File[][] {
+  const batches: File[][] = []
+  let current: File[] = []
+  let bytes = 0
+  const flush = () => {
+    if (current.length > 0) batches.push(current)
+    current = []
+    bytes = 0
+  }
+  for (const file of files) {
+    if (file.size >= ALONE_BYTES) {
+      flush()
+      batches.push([file])
+      continue
+    }
+    if (current.length >= MAX_FILES_PER_UPLOAD || bytes + file.size > MAX_BATCH_BYTES) flush()
+    current.push(file)
+    bytes += file.size
+  }
+  flush()
+  return batches
+}
+
 /** Where the device copy keeps `api.readFile(space, path)` (the warm-up checks it before reading). */
 export const fileCopyAddress = (space: string, path: string) =>
   copyAddress(`${spaceBase(space)}/file`, { path })
@@ -383,6 +415,28 @@ export const api = {
     const form = new FormData()
     form.append('file', file)
     return request<{ path: string }>(`${spaceBase(space)}/assets`, { method: 'POST', form })
+  },
+
+  /**
+   * Uploads several files and answers their paths in the same order. Files go in as few requests
+   * as fit the server's limits, each saved in one commit, so ten pictures cost one push, not ten.
+   */
+  uploadAssets: async (space: string, files: File[]): Promise<string[]> => {
+    const paths: string[] = []
+    for (const batch of assetBatches(files)) {
+      if (batch.length === 1 && batch[0]) {
+        paths.push((await api.uploadAsset(space, batch[0])).path)
+        continue
+      }
+      const form = new FormData()
+      for (const file of batch) form.append('file', file)
+      const res = await request<{ paths: string[] }>(`${spaceBase(space)}/assets`, {
+        method: 'POST',
+        form,
+      })
+      paths.push(...res.paths)
+    }
+    return paths
   },
 
   raw: async (space: string, path: string): Promise<Blob> => {

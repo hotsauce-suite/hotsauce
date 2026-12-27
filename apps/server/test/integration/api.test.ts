@@ -905,6 +905,85 @@ describe('assets', () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe('bad_request')
   })
 
+  function uploadMany(files: File[]): Promise<Response> {
+    const form = new FormData()
+    for (const file of files) form.append('file', file)
+    return call('POST', url('team', 'assets'), { as: ALICE, body: form })
+  }
+
+  const png = (name: string, bytes: Uint8Array<ArrayBuffer> = new Uint8Array(PIXEL)) =>
+    new File([bytes], name, { type: 'image/png' })
+
+  it('saves several files in one commit and answers their paths in order', async () => {
+    const bytes = [1, 2, 3].map((n) => Uint8Array.from([...PIXEL, n]))
+    const before = await json('GET', url('team', 'history', { limit: '1' }))
+    const res = await uploadMany([
+      png('one.png', bytes[0]),
+      png('two.png', bytes[1]),
+      png('three.png', bytes[2]),
+    ])
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { paths: string[] }
+    expect(Object.keys(body)).toEqual(['paths'])
+    expect(body.paths).toHaveLength(3)
+    ;['one', 'two', 'three'].forEach((name, i) => {
+      expect(body.paths[i]).toMatch(new RegExp(`^assets/\\d{4}/\\d{2}/${name}-[0-9A-Z]{8}\\.png$`))
+    })
+    for (const [i, path] of body.paths.entries()) {
+      const raw = await call('GET', url('team', 'raw', { path }), { as: ALICE })
+      expect(raw.status).toBe(200)
+      expect(Buffer.from(await raw.arrayBuffer()).equals(Buffer.from(bytes[i] ?? []))).toBe(true)
+    }
+    // One commit holds all three, and it is the only new one.
+    const after = await json('GET', url('team', 'history', { limit: '2' }))
+    expect(after[1].oid).toBe(before[0].oid)
+    expect(after[0].message).toBe('docs: add assets "one.png and 2 more"')
+    for (const path of body.paths) {
+      const [commit] = await json('GET', url('team', 'history', { path, limit: '1' }))
+      expect(commit.oid).toBe(after[0].oid)
+    }
+  })
+
+  it('saves several files with the same name under different paths', async () => {
+    const res = await uploadMany([png('same.png'), png('same.png'), png('same.png')])
+    expect(res.status).toBe(200)
+    const { paths } = (await res.json()) as { paths: string[] }
+    expect(new Set(paths).size).toBe(3)
+    for (const path of paths) {
+      expect((await call('GET', url('team', 'raw', { path }), { as: ALICE })).status).toBe(200)
+    }
+  })
+
+  it('keeps the single-file answer as { path }', async () => {
+    const res = await uploadMany([png('alone.png')])
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as Record<string, unknown>
+    expect(Object.keys(body)).toEqual(['path'])
+    expect(body.path).toMatch(/^assets\/\d{4}\/\d{2}\/alone-[0-9A-Z]{8}\.png$/)
+  })
+
+  it('refuses a batch holding one file over 10 MB, and saves none of it', async () => {
+    const before = await json('GET', url('team', 'history', { limit: '1' }))
+    const res = await uploadMany([
+      png('ok.png'),
+      png('big.png', new Uint8Array(10 * 1024 * 1024 + 1)),
+    ])
+    expect(res.status).toBe(413)
+    const after = await json('GET', url('team', 'history', { limit: '1' }))
+    expect(after[0].oid).toBe(before[0].oid)
+  })
+
+  it('refuses a body over the 12 MB cap with 413', async () => {
+    const six = () => png('half.png', new Uint8Array(6 * 1024 * 1024))
+    const res = await uploadMany([six(), six(), six()])
+    expect(res.status).toBe(413)
+  })
+
+  it('refuses more than 25 files in one upload', async () => {
+    const res = await uploadMany(Array.from({ length: 26 }, (_, i) => png(`p${i}.png`)))
+    expect(res.status).toBe(400)
+  })
+
   it('restores an old version of a binary file byte for byte', async () => {
     const { path } = (await (await upload(new Uint8Array(PIXEL))).json()) as { path: string }
     const [original] = await json('GET', url('team', 'history', { path, limit: '1' }))

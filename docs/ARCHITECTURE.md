@@ -321,7 +321,7 @@ POST /api/spaces/:space/restore               { oid, path } → SaveResult   (me
 GET  /api/spaces/:space/conflicts             → [{ ref, path, createdAt }]
 GET  /api/spaces/:space/conflict?ref=         → { path, ours: { content }, theirs: { content, blobOid } | null }   (theirs = main now)
 POST /api/spaces/:space/conflict/resolve      { ref, content } → SaveResult (409 if the resolution conflicts again)
-POST /api/spaces/:space/assets                multipart, field `file` → { path }   (≤10 MB, else 413 bad_request)
+POST /api/spaces/:space/assets                multipart, field `file` → { path }; several `file` fields (≤25) → { paths } in order, in one commit, all or nothing   (each ≤10 MB, else 413 bad_request; the whole body ≤12 MB, else 413; `api.uploadAssets` batches imports and multi-image pastes)
 GET  /api/spaces/:space/raw?path=             → the file bytes
 GET  /api/search?q=&spaces=&limit=            → [{ space, path, title, snippet, score }]   (spaces: comma list, default all visible)
 GET  /api/recents                             → [{ space, path, title, blobOid, openedAt }]  (title and blobOid from the index; null when not indexed)

@@ -86,6 +86,12 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
     const services: EditorServices = {
       onChange: (text) => latest.current.onChange(text),
       upload: (file) => latest.current.upload(file),
+      ...(props.uploadMany
+        ? {
+            uploadMany: (files: File[]) =>
+              latest.current.uploadMany?.(files) ?? Promise.resolve([]),
+          }
+        : {}),
       findTargets: (query) => latest.current.findTargets(query),
       currentPath: () => latest.current.path,
       onError: (message) => latest.current.onError(message),

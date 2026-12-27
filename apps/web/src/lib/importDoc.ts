@@ -321,8 +321,8 @@ async function saveNew(
   doc: ConvertedDoc,
   { space, dir, tree, taken }: { space: string; dir: string; tree: TreeStore; taken: string[] },
 ): Promise<string> {
-  const uploaded: string[] = []
-  for (const image of doc.images) uploaded.push((await api.uploadAsset(space, image)).path)
+  // In order: the markdown links image n to the nth path. Few requests, one commit each.
+  const uploaded = doc.images.length > 0 ? await api.uploadAssets(space, doc.images) : []
   // A name can be taken between picking it and saving; the second try reads the folder again.
   for (let attempt = 0; ; attempt++) {
     const path = await freeDocPath(tree, space, dir, doc.stem, { taken, fresh: true })

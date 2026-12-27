@@ -1,7 +1,14 @@
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { mockApi, server } from '../test/mockServer'
-import { api, HotsauceApiError, setAuthHeaders, setUnauthorizedHandler, toApiError } from './client'
+import {
+  api,
+  assetBatches,
+  HotsauceApiError,
+  setAuthHeaders,
+  setUnauthorizedHandler,
+  toApiError,
+} from './client'
 import { authMessage, HotsauceSocket } from './ws'
 
 async function rejection(promise: Promise<unknown>): Promise<HotsauceApiError> {
@@ -196,5 +203,25 @@ describe('socket', () => {
     })
     expect(headers.mock.calls.map(([opts]) => opts?.fresh === true)).toEqual([false, true])
     socket.stop()
+  })
+})
+
+describe('assetBatches', () => {
+  const sized = (name: string, mb: number) => new File([new Uint8Array(mb * 1024 * 1024)], name)
+  const names = (batches: File[][]) => batches.map((b) => b.map((f) => f.name))
+
+  it('keeps order, and starts a new upload at 25 files or about 11 MB', () => {
+    const small = Array.from({ length: 30 }, (_, i) => new File(['x'], `${i}`))
+    expect(assetBatches(small).map((b) => b.length)).toEqual([25, 5])
+    expect(assetBatches(small).flat()).toEqual(small)
+    expect(names(assetBatches([sized('a', 4), sized('b', 4), sized('c', 4)]))).toEqual([
+      ['a', 'b'],
+      ['c'],
+    ])
+  })
+
+  it('sends a file of 10 MB or more on its own', () => {
+    const files = [new File(['x'], 'a'), sized('big', 10), new File(['x'], 'b')]
+    expect(names(assetBatches(files))).toEqual([['a'], ['big'], ['b']])
   })
 })

@@ -268,6 +268,9 @@ export function DocumentView({
         const { path: assetPath } = await api.uploadAsset(space, file)
         return relativeLink(path, assetPath)
       },
+      // Several images dropped or pasted at once are saved in one commit.
+      uploadMany: async (files: File[]) =>
+        (await api.uploadAssets(space, files)).map((asset) => relativeLink(path, asset)),
       findTargets: async (query: string): Promise<LinkTarget[]> => {
         const known = tree
           .knownDocs()
