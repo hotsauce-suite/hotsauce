@@ -1,10 +1,15 @@
 # Speed and cost hunt
 
 ## Status
-Done (2026-12-26), apart from the choices waiting for the owner below. Five rounds of hunting:
-hunters measured on local seeded data, a separate reviewer tried to disprove each idea, and only
-the survivors were built, one small pull request each (#459–#476). The fifth round still found
-wins, in Briefcast; the hunt stopped there because the remaining ideas each need an owner choice.
+Done (2026-12-27), apart from the choices waiting for the owner below. Hunters measured on local
+seeded data, a separate reviewer tried to disprove each idea, and only the survivors were built,
+one small pull request each (#459–#527). From round 19 on, each round asked "how else can we trim
+database trips?" across reads, writes, paid AI and speech calls, the Mac app, the extension,
+background jobs, the MCP server, the web app's requests and CI. Rounds 20, 21, 23 and 24 found
+write-side, dictation, search and import wins; round 22 found nothing; rounds 25 and 26 found
+nothing that cut work 3x on a common flow, so the hunt stopped after two empty rounds in a row.
+Every read endpoint answers in 1–21 ms with at most two git processes on a 2,000-doc,
+1,600-meeting workspace, and an idle server runs only the sync poll.
 
 ## What we measured, and what turned out fine
 - Warm API reads on first load are all under 100 ms on a seeded workspace; SQLite lookups per
@@ -56,6 +61,98 @@ Each requirement is built and tested in its own pull request.
     `rev-parse`; conflict reconciliation still runs on every poll.
 16. **Briefcast reads git once per space, not once per doc** (96 → 22 git processes per member's
     brief), with identical brief content.
+17. **Meetings home asks for the meeting list once.** Parts of the page that load at the same
+    time share one in-flight request (3 → 1 requests, about 1.05 MB → 349 KB) (#479).
+18. **Renaming or deleting a Files folder reads in batches** pinned to one HEAD (223 → 26 git
+    processes for a 100-file folder) (#480).
+19. **Year in review reads bodies from the index** with a git fallback (one Shuffle 323 → 23 git
+    processes, about 20 s → 1.5 s) (#481).
+20. **Send link pings skip git.** Tracking a view on a shared deck trusts the index's frontmatter
+    when the indexed path matches (12 pings 24 → 0 git processes) (#482).
+21. **Meeting Ask reads notes and transcripts from the index**, falling back to git when the index
+    can't strip frontmatter the same way, with identical citations and line numbers (a person
+    question 80 → 0 git processes, about 1.4 s → 10 ms) (#483).
+22. **Dictation reuses its modes and writing style** per personal space until that space's indexed
+    HEAD moves; Dictate's own writes clear the entry (2 → 0 git processes per dictation) (#484).
+23. **Saving your reading place checks the index**, not the article file (2 → 0 git processes per
+    save) (#485).
+
+24. **Opening and reading a file run fewer git processes** (#487, #488: one process per read
+    instead of two).
+25. **Today and the app shell stop re-reading small settings files** (#489, via `HeadFileCache`).
+26. **Task lists parse each task once per index change** (#490), and Who's waiting on me reuses
+    that list (#492).
+27. **Lists with due times reuse date formatters** (#493: 500 timed tasks 45 → 4.5 ms).
+28. **Saving runs fewer git processes** (#494, #496).
+29. **Today reads each meeting row once, and none when nothing changed** (#495).
+30. **Images in shared docs don't walk file history** (#497), load with one git process and skip
+    unchanged files (#501).
+31. **Saving a table doesn't re-read it** and can't return another person's version (#499).
+32. **Boards don't reload after their own autosave** (#500).
+33. **Meeting folder suggestions don't freeze the server** (#503) and read dismissals from a cache
+    (#508).
+34. **The offline copy skips unchanged meeting notes, starred files** (#504) **and saved links**
+    (#515).
+35. **Indexing after a save reads all changed files in one git process** (#505).
+36. **People pages reload only for people files** (#506); **check-ins read only the current
+    round** (#507).
+37. **Meeting notes over the connector open with one git process** (#509); **personal task sections
+    open with one** (#517).
+38. **Needs you and For you use the right index** (#510: Needs you 1,630 → 80 ms, For you
+    845 → 61 ms).
+39. **The Files list doesn't start git on a repeat open** (#511); **lists use the kind index**
+    (#512).
+40. **Opening a meeting note skips three repeat reads** (#513: templates loaded once and shared,
+    kept audio fetched once).
+41. **Docs ask the index, not git, about conflicts** (#516), trusted only while the in-memory
+    count of conflict branches matches what the last sync recorded.
+
+42. **Pasting or dropping several images uploads them in one request and one commit** (#518: 10
+    images 150 → 15 git processes, 3.6 → 0.35 s). `POST /assets` takes up to 25 files of 10 MB
+    each, under the 12 MB request cap, and keeps their order.
+43. **Moving, trashing or restoring a folder reads and writes in batches** (#519: a 50-doc folder
+    move 220 → 27 git processes, 7.6 → 0.8 s; trash 212 → 19; restore 215 → 22).
+44. **Renaming a file reads only the files that might link to it** (#520: `git grep` narrows the
+    candidates first, falling back to a full scan; 2.9 → 0.3 s).
+45. **A dictation counts once in Year in review** (#521: an optional per-recording id makes later
+    cleanups adjust the word count instead of adding a dictation; every call still takes a rate
+    limit slot) **and the Mac sends at most 4 early cleanups per dictation, one at a time, in
+    clean mode only** (#522: 20 pauses used to mean 20 paid model calls and about 22k input
+    tokens; now at most 5 calls).
+
+46. **⌘K search sends one request per pause, not per key** (#523: typing "hello doc" 16 → 1
+    request), and skips the chat search when no chat room is read.
+47. **Saving a doc doesn't read it back** (#524: one fewer file read per save) and the save itself
+    keeps the offline copy current.
+48. **Saving many files at once checks them in one git call** (#525: 200 new docs 211 → 12 git
+    processes, 1.34 → 0.26 s; 200 notes imported 216 → 17).
+49. **Importing from Google Drive into Files makes one commit** (#526: 10 files 172 → 21 git
+    processes, 10 pushes → 1). The disk is checked before each download is set aside; a full disk
+    or failed commit refuses the whole import and removes only what it stored.
+50. **Importing many docs makes one request and one commit** (#527: 100 docs 200 → 1 request,
+    1,702 → 17 git processes, 14.5 → 0.23 s), and creating a doc checks the name inside the write
+    lock, so two people creating the same name can no longer overwrite each other.
+
+## Ideas tried and dropped
+Measured or reviewed and not built, so the next hunt doesn't repeat them: re-stamping the marks
+file cache; a page versions cache (versions change without the index changing); caches for Today's
+docs and notes, the catch-up log, recaps and meeting folders; Today's start-here title from the
+index (titles differ); search snippets before LIMIT (2x only on broad searches); per-call
+statement prepares; one-row body reads; SQLite `data_version`; mmap; an ETag on the Needs you poll;
+duplicate small fetches on boot and page open (1–2 ms each, no git); the `/api/meetings` payload
+size; Today refetching only on relevant paths (parked with the Needs you path filter). Round 19
+found WebSocket changes already filtered by space, MCP list tools at 4–15 ms, the Mac app's
+requests already lean and the Chrome extension not polling. Round 20 parked pruning old search
+embeddings (low value until a workspace holds far more passages) and batching to-dos made from a
+voice note (marginal). Round 22 found the save path at about 15 git processes (a ~2x refactor of
+core save code, listed below) and completing a task reading the whole tasks folder (about 1.6x at
+3,000 tasks). Round 23 dropped a combined recents call, a catch-up write inside a GET, a dictation
+word-list cache and fewer boot setup calls (1.8x). Round 24 parked batching to-dos from Ramble.
+Round 25 measured every read at its floor; one Mac poll instead of three is 3x on requests but
+about 1.15x on server work, Needs you's per-wait index lookups (315 SQL statements, about 3 ms) and
+caching meeting templates and recipes (about 2.3x) fell short. Round 26 found background jobs,
+startup, indexing, the extension and CI at their floor (CI is free on the public repo); a release
+re-downloads about 680 KB of app files, of which an import map would save about half (2x).
 
 ## Waiting for the owner
 Product, spending or core-save choices, not built:
@@ -66,10 +163,25 @@ Product, spending or core-save choices, not built:
 - Trimming silence before sending audio to the speech service.
 - How long kept meeting audio is retained (deletes data).
 - Usage tracking for every AI call.
-- Save path: drop the duplicate reads in a commit (about 29 → 13 git processes per save; core save
-  code, refactor only) and pushing before fetching when nothing is behind.
+- Save path: drop the duplicate reads in a commit (about 15 → 7 git processes per save after #494
+  and #496; core save code, refactor only) and pushing before fetching when nothing is behind.
 - Batching "last visited" marks and flushing them about once a minute instead of one commit and push
-  per first open (a crash can lose up to a minute of marks).
+  per first open (a crash can lose up to a minute of marks). Measured: each first visit costs 17
+  git processes plus about 8 more on the next Today or Needs you.
 - Caching the Google access token from Clerk between calls (sign-in adjacent).
+- Daily Edition timer: it asks Clerk for members before checking whether it is the right hour
+  (sign-in adjacent).
+- Caching guest research facts between meeting cards (spends AI allowance; how fresh is fresh
+  enough).
+- How often calendars refresh.
+- Several teammates recording the same meeting each pay for speech-to-text and notes (about $0.78
+  per extra recorder per half hour). Offering "Alice is taking notes, open hers" is a product and
+  privacy choice; count how often it happens on Haven first.
+- Keeping meeting audio as Opus instead of WAV (about 10x smaller; lossy).
 - Nightly agent brief: decide "nothing changed" from file versions before reading 80 files (each
   member gets one extra brief model call the first night).
+- Sticky notes save (commit and push) after every 0.7 s pause in typing; about 3 s would mean
+  roughly 3.5x fewer commits per note, but widens the window for losing typing (there is no local
+  draft yet). Tables save after 1 s the same way.
+- On a shared whiteboard every open copy re-saves the whole board after each burst of drawing
+  (3 people: 3x the uploads, same commits). Saving only your own strokes is a sync-safety change.
