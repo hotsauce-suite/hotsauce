@@ -28,7 +28,15 @@ function reloadTemplates(): Promise<void> {
   loadingEpoch = epoch
   loading = meetingsApi.templates().then(
     (list) => {
-      if (mine !== latestLoad || epoch !== copyEpoch()) return
+      if (mine !== latestLoad) return
+      if (epoch !== copyEpoch()) {
+        // The epoch moved while this was loading (a sign-in change, or device copies switched
+        // off). Don't show this answer; ask again for whoever is signed in now, if a screen
+        // shows the list, else leave it for the next one.
+        loading = null
+        if (templateListeners.size > 0) void reloadTemplates()
+        return
+      }
       templates = { epoch, list }
       emitTemplates()
     },

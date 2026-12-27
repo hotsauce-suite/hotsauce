@@ -4,7 +4,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { expect, it } from 'vitest'
 import type { MeetingTemplate } from '../../api/types'
-import { setCopyOwner } from '../../lib/deviceCopy'
+import { setCopyOwner, wipeCopies } from '../../lib/deviceCopy'
 import { server } from '../../test/mockServer'
 import { useTemplates } from './templates'
 
@@ -37,4 +37,31 @@ it('never shows one member’s templates to the next, even if their own load fai
   expect(third.result.current.map((t) => t.id)).not.toContain('ada-private')
   second.unmount()
   third.unmount()
+})
+
+it('loads again when device copies are wiped while the list is loading', async () => {
+  setCopyOwner('ada')
+  let asked = 0
+  let released = false
+  let release: () => void = () => {}
+  const held = new Promise<void>((r) => {
+    release = r
+  })
+  server.use(
+    http.get('/api/meetings/templates', async () => {
+      asked += 1
+      if (!released) await held
+      return HttpResponse.json(adas)
+    }),
+  )
+  const hook = renderHook(() => useTemplates())
+  await waitFor(() => expect(asked).toBeGreaterThan(0))
+  const before = asked
+  // The organization's "Keep copies on devices" switch is off: /api/me's answer wipes copies.
+  await wipeCopies()
+  released = true
+  release()
+  await waitFor(() => expect(hook.result.current.map((t) => t.id)).toContain('ada-private'))
+  expect(asked).toBeGreaterThan(before)
+  hook.unmount()
 })
