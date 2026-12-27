@@ -32,6 +32,12 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
   (git recurses into it instead of listing it), which a read of that path alone would not do. A
   save of 200 docs went from 211 git processes (one `ls-tree` per doc, for the share-link check)
   to 12.
+- **Decide "is this name free" under the lock, in the commit.** Docs import read the folder and
+  saved each doc with its own request, commit and push (100 docs: 200 requests, 1,702 git processes,
+  14.5 s), and the create-only check read outside the lock, so two creates of one name could both
+  win. `commit`'s `createOnly` checks every path against the HEAD it commits on, in the same
+  `ls-tree` the guard reuses, and renames (`name-N`) or refuses there: 100 docs now take one request
+  and 17 processes (0.23 s), and a single new doc one process fewer.
 - **Hidden tabs and the Mac app's hidden window poll forever** unless told not to. Use
   `refreshWhileVisible` (apps/web/src/hooks/useLiveRefresh.ts) for any interval refresh, and
   throttle the catch-up load when the page comes back so it doesn't load twice.

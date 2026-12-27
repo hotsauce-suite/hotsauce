@@ -24,6 +24,7 @@ import type {
   CommitResult,
   ConflictDetail,
   ConflictSummary,
+  CreatedFile,
   Entry,
   FileContent,
   Health,
@@ -380,6 +381,17 @@ export const api = {
       json: body,
       conflictIsResult: true,
       keepalive: opts.keepalive ?? false,
+    }),
+
+  /**
+   * Creates new files in one commit, never over one that is there: a taken name gets the next
+   * free `name-N` beside it (the server decides, under its lock). At most 200 files and 12 MB per
+   * call; `importFiles` (lib/importDoc.ts) splits bigger imports.
+   */
+  createFiles: (space: string, files: Array<{ path: string; content: string }>) =>
+    request<{ oid: string | null; files: CreatedFile[] }>(`${spaceBase(space)}/import`, {
+      method: 'POST',
+      json: { files },
     }),
 
   deleteFile: (space: string, path: string) =>

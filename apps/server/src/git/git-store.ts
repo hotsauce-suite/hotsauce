@@ -678,6 +678,12 @@ export class GitStore {
       guards?: Array<{ path: string; blobOid: string | null }>
       /** Skip `guardMarkdown`: the one writer allowed to make what it refuses (Share). */
       trusted?: boolean
+      /**
+       * Create only, checked under the space lock after catching up: a path HEAD already has (or
+       * an earlier change in this commit writes) is refused (`conflict`), or with 'rename' written
+       * as the next free `name-N.ext` beside it. The result's `paths` say where each change went.
+       */
+      createOnly?: 'refuse' | 'rename'
     },
   ): Promise<CommitResult> {
     assertSpace(space)
@@ -690,6 +696,8 @@ export class GitStore {
     const trusted = args.trusted === true
     if (args.base && args.guards?.length)
       throw new HotsauceError('bad_request', 'Cannot combine merge and guards')
+    if (args.base && args.createOnly)
+      throw new HotsauceError('bad_request', 'Cannot combine merge and create only')
     if (args.base === undefined) {
       // "Must not exist" : no blob can equal '', and a missing file is fine.
       const unchanged = args.unchanged && {
@@ -705,6 +713,7 @@ export class GitStore {
           trusted,
           ...(unchanged ? { unchanged } : {}),
           guards: (args.guards ?? []).map((g) => ({ ...g, path: normalizeRepoPath(g.path) })),
+          ...(args.createOnly ? { createOnly: args.createOnly } : {}),
         }),
       )
     }
@@ -903,10 +912,9 @@ export class GitStore {
       trusted?: boolean
       /** The text each path was copied from (a move from another space), for `guardMarkdown`. */
       copiedFrom?: Map<string, string | null>
+      createOnly?: 'refuse' | 'rename'
     },
   ): Promise<CommitResult> {
-    const primaryPath = args.base?.path ?? args.changes[0]?.path ?? ''
-
     for (let attempt = 1; attempt <= MAX_PUSH_ATTEMPTS; attempt++) {
       // 1. Catch up with origin. When it found both heads level, it read HEAD under this lock.
       const level = await this.catchUp(space, dir)
@@ -939,8 +947,12 @@ export class GitStore {
         )
       }
 
+      // Create only: decided here, against the HEAD this attempt commits on.
+      let changes = args.createOnly
+        ? await this.claimNewPaths(dir, args.changes, atHead, args.createOnly)
+        : args.changes
+
       // 2. Three-way merge against a concurrent change to the file the client edited.
-      let changes = args.changes
       let merged: string | null = null
       const target = args.base && changes.find((c) => c.path === args.base?.path)
       if (args.base && target && typeof target.content === 'string') {
@@ -989,10 +1001,12 @@ export class GitStore {
 
       const oid = (await this.revParse(dir, 'HEAD')) ?? ''
       // blobOid is '' when the primary path was deleted.
+      const primaryPath = args.base?.path ?? changes[0]?.path ?? ''
       const blobOid = (await this.treeEntry(dir, 'HEAD', primaryPath))?.oid ?? ''
-      return merged === null
-        ? { status: 'committed', oid, blobOid }
-        : { status: 'merged', oid, blobOid, content: merged }
+      if (merged !== null) return { status: 'merged', oid, blobOid, content: merged }
+      return args.createOnly === 'rename'
+        ? { status: 'committed', oid, blobOid, paths: changes.map((c) => c.path) }
+        : { status: 'committed', oid, blobOid }
     }
     throw new HotsauceError(
       'push_failed',
@@ -1645,6 +1659,66 @@ export class GitStore {
     if (written.length > 0) await this.git(dir, ['add', '--', ...written])
     if (deleted.length > 0) {
       await this.git(dir, ['rm', '--quiet', '--cached', '--ignore-unmatch', '--', ...deleted])
+    }
+  }
+
+  /**
+   * Create only (`commit`'s `createOnly`): each change whose path HEAD already has, or an earlier
+   * change here writes, is refused, or moved to the first free `name-N.ext` (from 2) in its folder.
+   * Every path is read in one `ls-tree` (which the markdown guard and the write then reuse); a
+   * folder is listed only when one of its names is taken.
+   */
+  private async claimNewPaths(
+    dir: string,
+    changes: Change[],
+    atHead: HeadReads,
+    mode: 'refuse' | 'rename',
+  ): Promise<Change[]> {
+    await atHead.prefetch(
+      changes.map((c) => c.path),
+      [],
+    )
+    const used = new Set<string>()
+    const folders = new Map<string, Promise<Set<string>>>()
+    const out: Change[] = []
+    for (const change of changes) {
+      let path = change.path
+      if (used.has(path) || (await atHead.entry(path)) !== null) {
+        if (mode === 'refuse') throw new HotsauceError('conflict', `${path} already exists`)
+        const slash = path.lastIndexOf('/')
+        const folder = slash === -1 ? '' : path.slice(0, slash + 1)
+        let listed = folders.get(folder)
+        if (listed === undefined) {
+          listed = this.namesAtHead(dir, folder)
+          folders.set(folder, listed)
+        }
+        const taken = await listed
+        const name = path.slice(folder.length)
+        const dot = name.lastIndexOf('.')
+        const stem = dot > 0 ? name.slice(0, dot) : name
+        const ext = dot > 0 ? name.slice(dot) : ''
+        for (let n = 2; ; n++) {
+          const candidate = `${folder}${stem}-${n}${ext}`
+          if (!used.has(candidate) && !taken.has(candidate)) {
+            path = candidate
+            break
+          }
+        }
+      }
+      used.add(path)
+      out.push(path === change.path ? change : { path, content: change.content })
+    }
+    return out
+  }
+
+  /** Every path directly in `folder` (`''` or ending in `/`) at HEAD; none when HEAD is unborn. */
+  private async namesAtHead(dir: string, folder: string): Promise<Set<string>> {
+    try {
+      const out = await this.git(dir, ['ls-tree', '-z', '--name-only', 'HEAD', '--', folder || '.'])
+      return new Set(out.split('\0').filter((p) => p !== ''))
+    } catch (err) {
+      if (err instanceof GitError && err.exitCode === 128) return new Set()
+      throw err
     }
   }
 
