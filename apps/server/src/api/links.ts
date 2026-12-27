@@ -45,6 +45,27 @@ export function rewriteLinksToMoved(
   return out + markdown.slice(cursor)
 }
 
+/**
+ * An extended regex that every file `rewriteLinksToMoved` would change for a move of `from` must
+ * match, for `git grep` to pick the files worth parsing. Null when it would match too much to help
+ * (a name with no run of 3 ASCII letters or digits): read every file then.
+ *
+ * Why it can't miss: a link resolves to `from` or under it only if the last segment of `from`
+ * appears in the decoded href. Resolving only percent-decodes, `..` only drops segments, and a
+ * segment taken from the linking file's own folder would put that file inside `from`, which is
+ * never rewritten here. A reference definition lives in the same file as its link. So the file
+ * holds that name plainly, which contains its longest letter-and-digit run, or percent-encoded in
+ * part, which contains a `%XX`. HTML entities are never decoded, so they need no alternative.
+ */
+export function linkCandidatePattern(from: string): string | null {
+  const name = from.slice(from.lastIndexOf('/') + 1)
+  let run = ''
+  for (const match of name.matchAll(/[A-Za-z0-9]+/g)) {
+    if (match[0].length > run.length) run = match[0]
+  }
+  return run.length < 3 ? null : `${run}|%[0-9A-Fa-f]{2}`
+}
+
 function splitHref(href: string): { path: string; suffix: string } {
   const cut = href.search(/[?#]/)
   return cut === -1

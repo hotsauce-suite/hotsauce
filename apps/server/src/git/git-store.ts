@@ -247,6 +247,32 @@ export class GitStore {
   }
 
   /**
+   * The paths of the files at commit `ref` whose bytes match the extended regex `pattern`, from one
+   * `git grep`. Files git sees as binary (a NUL byte, a `binary` attribute) are searched too, and
+   * every path is searched: callers filter. No match (exit 1) is an empty set; any other failure
+   * throws `GitError`.
+   */
+  async grepPaths(space: string, ref: string, pattern: string): Promise<Set<string>> {
+    assertRev(ref)
+    const dir = this.requireClone(space)
+    // `-z` keeps paths unquoted (non-ASCII names come back as they are), each `<ref>:<path>\0`.
+    // No `-I`: it would skip binary files that may still hold links.
+    let out: string
+    try {
+      out = await this.git(dir, ['grep', '-l', '-z', '-E', '-e', pattern, ref])
+    } catch (err) {
+      if (err instanceof GitError && err.exitCode === 1) return new Set()
+      throw err
+    }
+    const prefix = `${ref}:`
+    const paths = new Set<string>()
+    for (const record of out.split('\0')) {
+      if (record.startsWith(prefix)) paths.add(record.slice(prefix.length))
+    }
+    return paths
+  }
+
+  /**
    * The blob oid of each of `paths` that is a regular file at `ref`, from one `ls-tree` (per 200
    * paths). A path that isn't a file there is left out, as `readFile` would answer not_found.
    */

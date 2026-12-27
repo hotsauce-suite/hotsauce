@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rewriteLinksToMoved } from './links.js'
+import { linkCandidatePattern, rewriteLinksToMoved } from './links.js'
 
 const FROM = 'docs/b.md'
 const TO = 'docs/archive/b.md'
@@ -52,5 +52,19 @@ describe('rewriteLinksToMoved', () => {
     expect(rewriteLinksToMoved('[b](b.md)\n', 'docs/a.md', FROM, 'docs/Old notes/b.md')).toBe(
       '[b](Old%20notes/b.md)\n',
     )
+  })
+})
+
+describe('linkCandidatePattern', () => {
+  it('searches for the longest letter-and-digit run of the moved name, or any percent-escape', () => {
+    expect(linkCandidatePattern('docs/alpha.md')).toBe('alpha|%[0-9A-Fa-f]{2}')
+    expect(linkCandidatePattern('docs/café.md')).toBe('caf|%[0-9A-Fa-f]{2}')
+    expect(linkCandidatePattern('docs/2026-q4 plan')).toBe('2026|%[0-9A-Fa-f]{2}')
+    expect(linkCandidatePattern('meetings')).toBe('meetings|%[0-9A-Fa-f]{2}')
+  })
+
+  it('gives up on a name with no run of 3, so every file is read', () => {
+    expect(linkCandidatePattern('docs/ab.md')).toBeNull()
+    expect(linkCandidatePattern('docs/日本.md')).toBeNull()
   })
 })

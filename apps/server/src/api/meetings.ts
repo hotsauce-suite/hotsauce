@@ -70,7 +70,7 @@ export function meetingRoutes(deps: AppDeps) {
     index: deps.index,
     move: async (space: string, from: string, to: string) => {
       await git.move(space, from, to, authorOf(principal), async (headOid) => [
-        ...(await linksInto(git, space, from, to)),
+        ...(await linksInto(git, space, from, to, headOid)),
         ...(await transcriptFollows(git, space, from, to, headOid)),
       ])
     },
