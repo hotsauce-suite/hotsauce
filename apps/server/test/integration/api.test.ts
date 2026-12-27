@@ -9,6 +9,7 @@ import { runGit } from '../../src/git/index.js'
 import { ForgejoHost } from '../../src/hosts/index.js'
 import { SNIPPET_CLOSE, SNIPPET_OPEN } from '../../src/index/index.js'
 import { createServices, type Services } from '../../src/services.js'
+import { Syncer } from '../../src/sync/syncer.js'
 import { makeTempDir, OutsideEditor, removeDir } from '../helpers/git.js'
 import { countGitSpawns } from '../helpers/git-spawns.js'
 
@@ -457,6 +458,64 @@ describe('files', () => {
     expect(services.index.listConflicts('team')).toEqual([])
     expect((await json('GET', url('team', 'file', { path: 'docs/c.md' }))).content).toBe(mine)
     await json('GET', url('team', 'conflict', { ref: conflict.conflictRef }), {}, 404)
+  })
+
+  it('lists conflicts from the index once a sync has matched it to git, with git’s dates', async () => {
+    const listConflicts = async () => {
+      const { result, calls } = await countGitSpawns(() => json('GET', url('team', 'conflicts')))
+      return { body: result, spawns: calls.length }
+    }
+    await json('GET', '/api/me') // the member's first request sets up their space
+    // Nothing trusted before the space's first sync in this process: git answers.
+    expect(await listConflicts()).toEqual({ body: [], spawns: 1 })
+    await services.syncer.syncSpace('team')
+    expect(await listConflicts()).toEqual({ body: [], spawns: 0 })
+
+    const created = await json('PUT', url('team', 'file'), {
+      json: { path: 'docs/c.md', content: '# C\n\nAlpha: original\n' },
+    })
+    const editor = await outside('team')
+    await editor.push({ 'docs/c.md': created.content.replace('original', 'theirs') })
+    const conflict = await json(
+      'PUT',
+      url('team', 'file'),
+      {
+        json: {
+          path: 'docs/c.md',
+          content: created.content.replace('original', 'mine'),
+          baseBlobOid: created.blobOid,
+        },
+      },
+      409,
+    )
+    // A conflict made since the sync shows at once (from git, with git's date).
+    const fromGit = await services.git.listConflicts('team')
+    expect(fromGit.map((c) => c.ref)).toEqual([conflict.conflictRef])
+    expect(await listConflicts()).toEqual({ body: fromGit, spawns: 1 })
+
+    // After the next sync the index answers, word for word.
+    await services.syncer.syncSpace('team')
+    expect(await listConflicts()).toEqual({ body: fromGit, spawns: 0 })
+
+    // A new process whose index lost its conflicts (the SQLite file deleted and rebuilt): git
+    // answers until the space's first sync, which fills the index back in.
+    for (const c of services.index.listConflicts('team'))
+      services.index.removeConflict('team', c.ref)
+    const syncer = new Syncer({ ...services, broadcaster: services.broadcaster })
+    services = { ...services, syncer }
+    app = createApp(services)
+    expect(await listConflicts()).toEqual({ body: fromGit, spawns: 1 })
+    await syncer.syncSpace('team')
+    expect(services.index.listConflicts('team')).toEqual(fromGit)
+    expect(await listConflicts()).toEqual({ body: fromGit, spawns: 0 })
+
+    // Resolved: gone at once, and still gone from the index after the next sync.
+    await json('POST', url('team', 'conflict/resolve'), {
+      json: { ref: conflict.conflictRef, content: created.content.replace('original', 'mine') },
+    })
+    expect((await listConflicts()).body).toEqual([])
+    await syncer.syncSpace('team')
+    expect(await listConflicts()).toEqual({ body: [], spawns: 0 })
   })
 
   it('delete moves to .trash/<date>/<path>, twice in a day without colliding', async () => {
