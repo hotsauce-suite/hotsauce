@@ -9,7 +9,7 @@
 // marked as waiting, and goes up by itself when the connection is back, even after a reload.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, HotsauceApiError } from '../api/client'
+import { api, HotsauceApiError, keepFileCopy } from '../api/client'
 import type { CommitResult, ConflictSummary, PutFileBody } from '../api/types'
 import { hotsauceSocket } from '../api/ws'
 import type { EditorBridge } from '../components/MarkdownEditor'
@@ -273,6 +273,8 @@ export function useDocument(space: string, path: string, options: UseDocumentOpt
       // The server's text differs from what we sent after a merge, or when it added an `id`.
       const serverText = result.content ?? sent
       base.current = { blobOid: result.blobOid, content: serverText }
+      // Saved text goes to the offline copy too: the file isn't read back after its own save.
+      keepFileCopy(space, path, { blobOid: result.blobOid, content: serverText })
       const editedSince = editSeq.current !== seq
       if (!editedSince) {
         if (serverText !== sent) adopt(serverText)
@@ -293,7 +295,7 @@ export function useDocument(space: string, path: string, options: UseDocumentOpt
       scheduleIdleCommit()
       return 'committed'
     },
-    [adopt, markClean, openLocalConflict, scheduleIdleCommit, setSaveState],
+    [space, path, adopt, markClean, openLocalConflict, scheduleIdleCommit, setSaveState],
   )
 
   const commit = useCallback(
