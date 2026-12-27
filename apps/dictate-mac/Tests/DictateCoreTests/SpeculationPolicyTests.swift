@@ -17,28 +17,38 @@ import Testing
 
     @Test func waitsForTheOneInFlightThenFiresOnceWithTheNewestWords() {
         var policy = SpeculationPolicy()
-        #expect(policy.shouldFire("one", mode: .clean))
-        #expect(!policy.shouldFire("one two", mode: .clean))
-        #expect(!policy.shouldFire("one two three", mode: .clean))
+        let first = policy.shouldFire("one", mode: .clean)
+        let whileInFlight = policy.shouldFire("one two", mode: .clean)
+        let stillInFlight = policy.shouldFire("one two three", mode: .clean)
+        #expect(first)
+        #expect(!whileInFlight)
+        #expect(!stillInFlight)
         #expect(policy.fired == 1)
-        #expect(policy.settled())
-        #expect(policy.shouldFire("one two three", mode: .clean))
+        let askAgain = policy.settled()
+        #expect(askAgain)
+        let newest = policy.shouldFire("one two three", mode: .clean)
+        #expect(newest)
         #expect(policy.fired == 2)
-        #expect(!policy.settled())
+        let askAgainAfter = policy.settled()
+        #expect(!askAgainAfter)
     }
 
     @Test func skipsWordsItAlreadyCleaned() {
         var policy = SpeculationPolicy()
-        #expect(policy.shouldFire("same words", mode: .clean))
+        let first = policy.shouldFire("same words", mode: .clean)
+        #expect(first)
         _ = policy.settled()
-        #expect(!policy.shouldFire("same words", mode: .clean))
+        let again = policy.shouldFire("same words", mode: .clean)
+        #expect(!again)
         #expect(policy.fired == 1)
     }
 
     @Test func neverFiresInWriteItOutOrLiteral() {
         var policy = SpeculationPolicy()
-        #expect(!policy.shouldFire("some words", mode: .voice))
-        #expect(!policy.shouldFire("some words", mode: .literal))
+        let voice = policy.shouldFire("some words", mode: .voice)
+        let literal = policy.shouldFire("some words", mode: .literal)
+        #expect(!voice)
+        #expect(!literal)
         #expect(policy.fired == 0)
         #expect(!policy.inFlight)
     }
