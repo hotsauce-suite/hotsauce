@@ -145,6 +145,11 @@ export function useDocument(space: string, path: string, options: UseDocumentOpt
   const inFlight = useRef<Promise<CommitOutcome> | null>(null)
   const conflictOpen = useRef(false)
   const refetchAfterSave = useRef(false)
+  /**
+   * The commit ids of the socket events held off while saving; null once one came without an id
+   * (a reconnect), which always reads the file again.
+   */
+  const heldOids = useRef<Set<string> | null>(new Set())
   const ownCommits = useRef(new Set<string>())
   const bridge = useRef<EditorBridge | null>(null)
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -224,7 +229,7 @@ export function useDocument(space: string, path: string, options: UseDocumentOpt
 
   // `commit` and `refetchIfClean` call each other through these refs, avoiding a cycle of hooks.
   const commitRef = useRef<(o?: CommitOptions) => Promise<CommitOutcome>>(async () => 'noop')
-  const refetchRef = useRef<() => Promise<void>>(async () => {})
+  const refetchRef = useRef<(headOid?: string) => Promise<void>>(async () => {})
 
   const scheduleIdleCommit = useCallback(
     (delay?: number) => {
@@ -370,8 +375,15 @@ export function useDocument(space: string, path: string, options: UseDocumentOpt
       const outcome = await run
       inFlight.current = null
       if (refetchAfterSave.current && !dirty.current && !conflictOpen.current) {
+        // The server announces a save before it answers it, so this save's own event is usually
+        // held here. When every held event was a commit made here, the answer already brought
+        // the server's text (its `content` when the server changed it): no need to read it again.
+        const held = heldOids.current
+        const onlyOurs =
+          held !== null && held.size > 0 && [...held].every((oid) => ownCommits.current.has(oid))
         refetchAfterSave.current = false
-        void refetchRef.current()
+        heldOids.current = new Set()
+        if (!onlyOurs) void refetchRef.current()
       }
       return outcome
     },
@@ -390,24 +402,33 @@ export function useDocument(space: string, path: string, options: UseDocumentOpt
   )
   commitRef.current = commit
 
-  const refetchIfClean = useCallback(async () => {
-    if (dirty.current || inFlight.current || conflictOpen.current || isNew.current) {
-      // Local edits win the race; the next save merges the outside change.
-      if (inFlight.current) refetchAfterSave.current = true
-      return
-    }
-    const seq = editSeq.current
-    try {
-      const file = await api.readFile(space, path)
-      if (editSeq.current !== seq || dirty.current || inFlight.current) return
-      if (file.blobOid === base.current.blobOid) return
-      base.current = { blobOid: file.blobOid, content: file.content }
-      adopt(file.content)
-      setSaveState('committed')
-    } catch {
-      // Deleted or moved elsewhere; the tree refresh shows it. Keep the open text as is.
-    }
-  }, [space, path, adopt, setSaveState])
+  /** Reads the file again unless there are local edits. `headOid` is the commit an event named;
+   * without one (a reconnect) a read held off by a save always happens. */
+  const refetchIfClean = useCallback(
+    async (headOid?: string) => {
+      if (dirty.current || inFlight.current || conflictOpen.current || isNew.current) {
+        // Local edits win the race; the next save merges the outside change.
+        if (inFlight.current) {
+          refetchAfterSave.current = true
+          if (headOid === undefined) heldOids.current = null
+          else heldOids.current?.add(headOid)
+        }
+        return
+      }
+      const seq = editSeq.current
+      try {
+        const file = await api.readFile(space, path)
+        if (editSeq.current !== seq || dirty.current || inFlight.current) return
+        if (file.blobOid === base.current.blobOid) return
+        base.current = { blobOid: file.blobOid, content: file.content }
+        adopt(file.content)
+        setSaveState('committed')
+      } catch {
+        // Deleted or moved elsewhere; the tree refresh shows it. Keep the open text as is.
+      }
+    },
+    [space, path, adopt, setSaveState],
+  )
   refetchRef.current = refetchIfClean
 
   const loadConflicts = useCallback(async () => {
@@ -542,7 +563,7 @@ export function useDocument(space: string, path: string, options: UseDocumentOpt
     const offChanged = hotsauceSocket.onChanged((event) => {
       if (event.space !== space || !event.paths.includes(path)) return
       if (ownCommits.current.has(event.headOid)) return
-      void refetchRef.current()
+      void refetchRef.current(event.headOid)
     })
     const offConflict = hotsauceSocket.onConflict((event) => {
       if (event.space !== space || event.path !== path) return
