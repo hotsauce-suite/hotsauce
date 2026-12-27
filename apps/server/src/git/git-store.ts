@@ -54,6 +54,8 @@ export type RewriteLinks = (
 
 const MAIN = 'refs/heads/main'
 const ORIGIN_MAIN = 'refs/remotes/origin/main'
+// Anything that creates or deletes a ref under this prefix must call `conflictRefsChanged`: the
+// conflicts list is served from the index only while that count is unchanged since the last sync.
 const CONFLICT_PREFIX = 'refs/heads/conflicts/'
 // Conflict commits before 0.15 say `Hearth-Conflict-Path`; both are read.
 const CONFLICT_PATH_TRAILER = 'Hotsauce-Conflict-Path'
@@ -89,6 +91,8 @@ export class GitStore {
   private readonly beforePush: ((space: string) => Promise<void>) | undefined
   private readonly guardMarkdown: MarkdownGuard | undefined
   private readonly locks = new KeyedMutex()
+  /** Per clone: how many times this process has added or deleted a conflict ref there. */
+  private readonly conflictRefChanges = new Map<string, number>()
 
   constructor(opts: GitStoreOptions) {
     this.reposDir = join(opts.dataDir, 'repos')
@@ -123,6 +127,7 @@ export class GitStore {
         'origin',
         `+${CONFLICT_PREFIX}*:${CONFLICT_PREFIX}*`,
       ])
+      this.conflictRefsChanged(dir)
     })
   }
 
@@ -581,6 +586,19 @@ export class GitStore {
     return files
   }
 
+  /**
+   * Goes up each time this process adds or deletes one of the space's conflict refs (a save or a
+   * sync's rebase parking a version, a resolution, a fresh clone fetching them). Nothing else
+   * touches them, so a list read while it stayed the same is still the list.
+   */
+  conflictRefsVersion(space: string): number {
+    return this.conflictRefChanges.get(this.repoDir(space)) ?? 0
+  }
+
+  private conflictRefsChanged(dir: string): void {
+    this.conflictRefChanges.set(dir, (this.conflictRefChanges.get(dir) ?? 0) + 1)
+  }
+
   async listConflicts(space: string): Promise<ConflictInfo[]> {
     const dir = this.requireClone(space)
     const out = await this.git(dir, [
@@ -821,6 +839,7 @@ export class GitStore {
         }
       }
       await this.git(dir, ['update-ref', '-d', ref])
+      this.conflictRefsChanged(dir)
       return result
     })
   }
@@ -1171,6 +1190,7 @@ export class GitStore {
         )
       ).trim()
       await this.git(dir, ['update-ref', ref, commit])
+      this.conflictRefsChanged(dir)
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }

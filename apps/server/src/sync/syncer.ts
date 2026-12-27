@@ -1,12 +1,12 @@
 import { HotsauceError } from '../errors.js'
-import type { ChangedFile, GitStore } from '../git/index.js'
+import type { ChangedFile, ConflictInfo, GitStore } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import type { Index, Indexer } from '../index/index.js'
 import type { SyncEvent } from './broadcaster.js'
 
 export type SyncGit = Pick<
   GitStore,
-  'sync' | 'headOid' | 'changedFiles' | 'listAll' | 'listConflicts'
+  'sync' | 'headOid' | 'changedFiles' | 'listAll' | 'listConflicts' | 'conflictRefsVersion'
 >
 
 /**
@@ -19,6 +19,12 @@ export class Syncer {
   readonly #indexer: Indexer
   readonly #broadcast: (event: SyncEvent) => void
   readonly #locks = new KeyedMutex()
+  /**
+   * Spaces whose indexed conflicts are their conflict refs, as of the last reconcile in this
+   * process: the GitStore's conflict-ref version then. A fresh start (or a rebuilt index) trusts
+   * nothing until the space's first sync.
+   */
+  readonly #conflictsMatch = new Map<string, number>()
 
   constructor(opts: {
     git: SyncGit
@@ -64,9 +70,23 @@ export class Syncer {
     })
   }
 
-  /** A save or a resolution parked a version on a conflict branch. */
-  conflictCreated(space: string, ref: string, path: string): void {
-    this.#index.addConflict(space, ref, path)
+  /**
+   * The space's conflict branches, sorted by ref. From the index while it matches the refs (no
+   * git process); otherwise, until the next sync reconciles them, from git as before.
+   */
+  async listConflicts(space: string): Promise<ConflictInfo[]> {
+    if (this.#conflictsMatch.get(space) !== this.#git.conflictRefsVersion(space)) {
+      return this.#git.listConflicts(space)
+    }
+    return this.#index.listConflicts(space).sort((a, b) => a.ref.localeCompare(b.ref))
+  }
+
+  /**
+   * A save or a resolution parked a version on a conflict branch. Its date is git's, read at the
+   * next sync; until then the list comes from git.
+   */
+  conflictCreated(space: string, ref: string, path: string, createdAt?: string): void {
+    this.#index.addConflict(space, ref, path, createdAt)
     this.#broadcast({ type: 'conflict', space, path, ref })
   }
 
@@ -103,15 +123,25 @@ export class Syncer {
 
   /** Conflicts can also appear during a sync (a rebase of unpushed commits); announce new ones. */
   async #reconcileConflicts(space: string): Promise<void> {
+    // Read before the refs: a ref added or deleted while they're listed leaves the list untrusted.
+    const version = this.#git.conflictRefsVersion(space)
     const live = await this.#git.listConflicts(space)
-    const known = new Set(this.#index.listConflicts(space).map((c) => c.ref))
+    const known = new Map(this.#index.listConflicts(space).map((c) => [c.ref, c]))
     for (const conflict of live) {
-      if (!known.has(conflict.ref)) this.conflictCreated(space, conflict.ref, conflict.path)
+      const indexed = known.get(conflict.ref)
+      if (!indexed) {
+        this.conflictCreated(space, conflict.ref, conflict.path, conflict.createdAt)
+      } else if (indexed.path !== conflict.path || indexed.createdAt !== conflict.createdAt) {
+        // Saved with the time it was heard of (a save, or an earlier release): git's date instead.
+        this.#index.removeConflict(space, conflict.ref)
+        this.#index.addConflict(space, conflict.ref, conflict.path, conflict.createdAt)
+      }
     }
     const liveRefs = new Set(live.map((c) => c.ref))
-    for (const ref of known) {
+    for (const ref of known.keys()) {
       if (!liveRefs.has(ref)) this.conflictResolved(space, ref)
     }
+    this.#conflictsMatch.set(space, version)
   }
 
   async #headOrNull(space: string): Promise<string | null> {
