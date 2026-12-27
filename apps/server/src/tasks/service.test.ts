@@ -42,6 +42,12 @@ class FakeGit {
     return { content, blobOid: oid(content) }
   }
 
+  async readTextFiles(space: string, paths: readonly string[]) {
+    const out = new Map<string, { content: string; blobOid: string } | null>()
+    for (const path of paths) out.set(path, await this.readFile(space, path).catch(() => null))
+    return out
+  }
+
   async readBlobText(_space: string, blob: string): Promise<string> {
     for (const content of this.files.values()) if (oid(content) === blob) return content
     throw new HotsauceError('bad_request', 'Unknown blob')
