@@ -2,7 +2,7 @@ import { newDoc, parseFrontmatter } from '@hotsauce/format'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '../api/client'
+import { api, HotsauceApiError } from '../api/client'
 import type { ServerEvent } from '../api/types'
 import { hotsauceSocket } from '../api/ws'
 import type { EditorBridge } from '../components/MarkdownEditor'
@@ -317,6 +317,61 @@ describe('useDocument', () => {
       act(() => result.current.edit(`${result.current.getText()}\nOne more line.\n`))
       await act(() => result.current.commit())
       await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+      vi.restoreAllMocks()
+    })
+
+    it('still reads after a failed save held someone else’s commit, once a save succeeds', async () => {
+      await socketReady()
+      const { result } = renderDocument(Q4, { idleCommitMs: 60_000 })
+      await loaded(result)
+      const put = api.putFile
+      const broadcast = async (e: ServerEvent) => {
+        const delivered = vi.fn()
+        const off = hotsauceSocket.onChanged(delivered)
+        await broadcastUntil(e, () => expect(delivered).toHaveBeenCalled())
+        off()
+      }
+      vi.spyOn(api, 'putFile')
+        .mockImplementationOnce(async () => {
+          await broadcast(changed('someone-elses-commit'))
+          throw new HotsauceApiError('internal', 'Save failed', 500)
+        })
+        .mockImplementation(async (...args) => {
+          const saved = await put(...args)
+          if (saved.status !== 'conflict') await broadcast(changed(saved.oid))
+          return saved
+        })
+      const read = vi.spyOn(api, 'readFile')
+      act(() => result.current.edit(`${result.current.getText()}\nOne more line.\n`))
+      expect(await act(() => result.current.commit())).toBe('error')
+      expect(read).not.toHaveBeenCalled()
+      // The retry's own event is all that arrives during it; the earlier outside commit still counts.
+      expect(await act(() => result.current.commit())).toBe('committed')
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+      vi.restoreAllMocks()
+    })
+
+    it('skips the read across two saves in a row when every event was its own', async () => {
+      await socketReady()
+      const { result } = renderDocument(Q4, { idleCommitMs: 60_000 })
+      await loaded(result)
+      let typing = true
+      eventDuringSave((oid) => {
+        // Typing on while the first save is out leaves the doc dirty, so the read waits a save.
+        if (typing) result.current.edit(`${result.current.getText()}\nTyped meanwhile.\n`)
+        typing = false
+        return changed(oid)
+      })
+      const read = vi.spyOn(api, 'readFile')
+      act(() => result.current.edit(`${result.current.getText()}\nOne more line.\n`))
+      await act(() => result.current.commit())
+      expect(result.current.state.saveState).toBe('dirty')
+      await act(() => result.current.commit())
+      await new Promise((r) => setTimeout(r, 50))
+      expect(api.putFile).toHaveBeenCalledTimes(2)
+      expect(read).not.toHaveBeenCalled()
+      expect(result.current.getText()).toContain('Typed meanwhile.')
+      expect(result.current.state.saveState).toBe('committed')
       vi.restoreAllMocks()
     })
   })
