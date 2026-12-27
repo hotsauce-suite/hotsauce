@@ -12,8 +12,12 @@ export async function makeTempDir(prefix = 'hotsauce-test-'): Promise<string> {
   return mkdtemp(join(tmpdir(), prefix))
 }
 
+/**
+ * Removes a test folder. A git process can still be writing into it when a test ends (CI once saw
+ * a test remote's objects/pack fill up mid-removal), so removal is retried instead of failing.
+ */
 export async function removeDir(dir: string): Promise<void> {
-  await rm(dir, { recursive: true, force: true })
+  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 }
 
 function identity(author: Author): Record<string, string> {

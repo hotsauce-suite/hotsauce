@@ -83,6 +83,7 @@ describe.each(hostCases)('saving many files checks them in one git call: $name',
         await services.host.deleteRepo(repo).catch(() => {})
       }
     }
+    await services.git.drain()
     services.index.close()
     await removeDir(root)
   })
