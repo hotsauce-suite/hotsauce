@@ -12,6 +12,7 @@ import {
   SPACE_LAYOUT,
 } from '@hotsauce/format'
 import { HotsauceError } from '../errors.js'
+import type { HeadFileCache } from '../git/head-file-cache.js'
 import type { Change, GitStore } from '../git/index.js'
 import type { Index } from '../index/index.js'
 import type { AudioStore } from '../meetings/audio/index.js'
@@ -94,6 +95,8 @@ export interface FilesDeps {
   freeBytes?: () => Promise<number>
   /** Told about each file the server deleted because its time was up (its link goes too). */
   onExpired?: (file: FileView) => void
+  /** Keeps the saved folders file (folders.json) per indexed HEAD, so listing spawns no git. */
+  cache?: HeadFileCache
 }
 
 /** Hotsauce Files' locally stored bytes: the path every signed request to them starts with. */
