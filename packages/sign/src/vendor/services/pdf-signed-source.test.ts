@@ -556,3 +556,17 @@ test("a file full of byte ranges that are not signatures is not taken for a sign
   assert.equal(carriesSignature(filler), false);
 });
 
+
+test("a form flatten that fails is logged, and the document is still finished", async () => {
+  const { flattenFormUnlessSigned } = await import("./pdf-signed-source.ts");
+  const document = await PDFDocument.create();
+  document.addPage();
+  const getForm = vi.spyOn(document, "getForm").mockImplementation(() => {
+    throw new Error("broken field");
+  });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  flattenFormUnlessSigned(document);
+  assert.ok(warn.mock.calls.some((call) => String(call[1]).includes("broken field")));
+  warn.mockRestore();
+  getForm.mockRestore();
+});

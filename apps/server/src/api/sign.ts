@@ -72,7 +72,7 @@ const signBody = () =>
   bodyLimit({
     maxSize: 4 * 1024 * 1024,
     onError: () => {
-      throw new HotsauceError('bad_request', 'That’s too much to send at once')
+      throw new HotsauceError('bad_request', 'That’s too much to send at once', { status: 413 })
     },
   })
 
@@ -245,7 +245,7 @@ export function signLinkRoutes(deps: Pick<AppDeps, 'sign'>) {
       bodyLimit({
         maxSize: 16 * 1024,
         onError: () => {
-          throw new HotsauceError('bad_request', 'That’s too much to send at once')
+          throw new HotsauceError('bad_request', 'That’s too much to send at once', { status: 413 })
         },
       }),
       valid('param', Token),

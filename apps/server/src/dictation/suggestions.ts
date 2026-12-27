@@ -256,16 +256,36 @@ export async function readDismissedSuggestions(
   const space = await personalSpaceOf(deps, principal)
   if (!space) return []
   try {
-    const content = deps.cache
-      ? await deps.cache.readFile(deps.git, space, DISMISSED_SUGGESTIONS_PATH)
-      : (await deps.git.readFile(space, DISMISSED_SUGGESTIONS_PATH)).content
-    if (content === null) return []
-    const parsed = JSON.parse(content) as unknown
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((w): w is string => typeof w === 'string')
+    return await readDismissedIn(deps, space)
   } catch {
     return []
   }
+}
+
+/** The dismissed list in a space. A read that fails throws, so a write never builds on an empty list. */
+async function readDismissedIn(
+  deps: Pick<SuggestionStoreDeps, 'git' | 'cache'>,
+  space: string,
+): Promise<string[]> {
+  let content: string | null
+  if (deps.cache) content = await deps.cache.readFile(deps.git, space, DISMISSED_SUGGESTIONS_PATH)
+  else {
+    try {
+      content = (await deps.git.readFile(space, DISMISSED_SUGGESTIONS_PATH)).content
+    } catch (err) {
+      if (!(err instanceof HotsauceError && err.code === 'not_found')) throw err
+      content = null
+    }
+  }
+  if (content === null) return []
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(content)
+  } catch {
+    return []
+  }
+  if (!Array.isArray(parsed)) return []
+  return parsed.filter((w): w is string => typeof w === 'string')
 }
 
 export async function dismissWordSuggestion(
@@ -279,7 +299,7 @@ export async function dismissWordSuggestion(
   const space = await personalSpaceOf(deps, principal)
   if (!space) throw new HotsauceError('forbidden', 'Your personal space is not available')
   // What the write builds on comes from git, not the cache.
-  const existing = await readDismissedSuggestions({ git: deps.git, spaces: deps.spaces }, principal)
+  const existing = await readDismissedIn({ git: deps.git }, space)
   const key = cleaned.toLowerCase()
   if (existing.some((w) => w.toLowerCase() === key)) return
   const next = [cleaned, ...existing].slice(0, MAX_DISMISSED)

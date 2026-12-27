@@ -6,6 +6,7 @@
 set -euo pipefail
 BIN="$1"
 WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
 LIMIT="${WER_LIMIT:-0.12}"
 
 # Runs a command for at most $1 seconds; a hung run is killed and counts as no answer.

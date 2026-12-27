@@ -9,7 +9,7 @@ import {
 } from '../../lib/dictationTest'
 
 /**
- * Settings → This Mac → Test dictation key (docs/PLAN-fast-shortcut.md, R7): hold the key and
+ * Settings → Dictate → On this Mac → Test dictation key (docs/PLAN-fast-shortcut.md, R7): hold the key and
  * speak into the box; each step lights up as the Mac app reports it, so a key that "does nothing"
  * shows where it stopped.
  */
@@ -67,8 +67,8 @@ export function DictationKeyTest({ hotkeyLabel }: { hotkeyLabel: string }) {
       </ol>
       {state.mic && state.mic.ms > SLOW_MIC_MS ? (
         <p className="mt-2 text-sm text-ember" data-testid="mac-dictation-test-slow">
-          That mic is slow to start. Bluetooth headsets often are: pick another under Microphone for
-          dictation.
+          That mic is slow to start. Bluetooth headsets often are: pick another under Microphone
+          priority.
         </p>
       ) : null}
       {state.problem ? (

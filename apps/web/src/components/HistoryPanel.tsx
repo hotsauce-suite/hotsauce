@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { api } from '../api/client'
+import { api, HotsauceApiError } from '../api/client'
 import type { Commit } from '../api/types'
 import { relativeTime } from '../lib/time'
 import { DiffView } from './DiffView'
@@ -128,14 +128,18 @@ function CommitDetail({
   const [diff, setDiff] = useState<string | null>(null)
   const [content, setContent] = useState<string | null>(null)
   const [restoring, setRestoring] = useState(false)
+  /** The diff or version couldn't be fetched: said plainly, never shown as "no changes". */
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     if (view !== 'changes' || !compareTo) return
     let live = true
     setDiff(null)
+    setFailed(false)
     api.diff(space, compareTo, commit.oid, path).then(
       (r) => live && setDiff(r.diff),
-      () => live && setDiff(''),
+      // Not at this path in one of the versions (added, deleted or renamed): nothing to compare.
+      (err) => live && (isNotFound(err) ? setDiff('') : setFailed(true)),
     )
     return () => {
       live = false
@@ -145,9 +149,11 @@ function CommitDetail({
   useEffect(() => {
     if (view !== 'version') return
     let live = true
+    setFailed(false)
     api.show(space, commit.oid, path).then(
       (r) => live && setContent(r.content),
-      () => live && setContent(''),
+      // The file wasn't at this path in this version: an empty version, not a connection error.
+      (err) => live && (isNotFound(err) ? setContent('') : setFailed(true)),
     )
     return () => {
       live = false
@@ -204,12 +210,20 @@ function CommitDetail({
               </select>
             </label>
           ) : null}
-          {diff === null ? (
+          {failed ? (
+            <p className="p-2 text-xs text-ink-soft" data-testid="history-load-failed">
+              Couldn’t load the changes. Check your connection and try again.
+            </p>
+          ) : diff === null ? (
             <p className="p-2 text-xs text-ink-faint">Loading changes…</p>
           ) : (
             <DiffView diff={diff} />
           )}
         </>
+      ) : failed ? (
+        <p className="p-2 text-xs text-ink-soft" data-testid="history-load-failed">
+          Couldn’t load this version. Check your connection and try again.
+        </p>
       ) : content === null ? (
         <p className="p-2 text-xs text-ink-faint">Loading this version…</p>
       ) : (
@@ -263,4 +277,8 @@ export function withoutVia(message: string): string {
   return (
     trailers.trim() ? `${message.slice(0, start)}\n\n${trailers}` : message.slice(0, start)
   ).trimEnd()
+}
+
+function isNotFound(err: unknown): boolean {
+  return err instanceof HotsauceApiError && err.status === 404
 }

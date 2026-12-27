@@ -284,7 +284,7 @@ describe('meeting folders', () => {
     expect((await countGitSpawns(suggestions)).calls).toEqual([])
   })
 
-  it('a ✕ file that fails to read is none for that call only, never kept as none', async () => {
+  it('a ✕ file that fails to read suggests nothing for that call, and is never kept as none', async () => {
     await api('POST', '/api/meetings/folders', ALICE, { space: 'team', name: 'Acme' })
     await addMeeting('team', 'meetings/Acme/2026/11', 'Acme one', [ALICE, DANA])
     await addMeeting('team', 'meetings/Acme/2026/10', 'Acme two', [BOB, DANA])
@@ -309,11 +309,9 @@ describe('meeting folders', () => {
       return readFile(space, path, ref)
     })
     try {
-      // Unreadable is none, as it always was…
-      expect(await api('GET', '/api/meetings/suggestions')).toEqual([
-        { space: 'team', path: open, folder: 'Acme' },
-      ])
-      // …but only for that call: the next one reads git again and keeps the ✕.
+      // Unreadable: that space suggests nothing for this call, so the ✕'d one doesn't come back…
+      expect(await api('GET', '/api/meetings/suggestions')).toEqual([])
+      // …and only for that call: the next one reads git again, still keeping the ✕ (not cached).
       expect(await api('GET', '/api/meetings/suggestions')).toEqual([])
       expect(failed).toBe(2)
     } finally {

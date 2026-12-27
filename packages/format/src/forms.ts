@@ -353,9 +353,12 @@ export function displayValue(v: AnswerValue | undefined): string {
   return (v as string[]).join(', ')
 }
 
+const PLAIN_NUMBER = /^[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$/
+
 function csvCell(s: string): string {
-  // A leading = + - @ would run as a formula in a spreadsheet; a quote mark keeps it text.
-  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
+  // A leading = + - @ would run as a formula in a spreadsheet; a quote mark keeps it text. A plain
+  // number (-12, +3.5) can't run, so it stays a number.
+  const safe = /^[=+\-@\t\r]/.test(s) && !PLAIN_NUMBER.test(s) ? `'${s}` : s
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 

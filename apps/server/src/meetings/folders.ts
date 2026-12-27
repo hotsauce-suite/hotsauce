@@ -255,24 +255,32 @@ async function readKept(git: Pick<GitStore, 'readFile'>, space: string) {
 }
 
 /**
- * The ✕ answers kept in these spaces, as `dismissKey`s. A missing or unreadable file is none.
+ * The ✕ answers kept in these spaces, as `dismissKey`s. A missing file is none. A space whose file
+ * couldn't be read is in `unreadable`: suggest nothing there rather than bring ✕'d ones back.
  * With `cache`, a file already read at the space's indexed HEAD spawns no git.
  */
 export async function readDismissed(
   git: Pick<GitStore, 'readFile'>,
   spaces: string[],
   cache?: HeadFileCache,
-): Promise<Set<string>> {
-  const out = new Set<string>()
+): Promise<{ keys: Set<string>; unreadable: Set<string> }> {
+  const keys = new Set<string>()
+  const unreadable = new Set<string>()
   for (const space of spaces) {
-    const content = cache
-      ? // Not-found is cached as null; any other failure is thrown uncached and read as none.
-        await cache.readFile(git, space, DISMISSED_PATH).catch(() => null)
-      : ((await git.readFile(space, DISMISSED_PATH).catch(() => null))?.content ?? null)
+    let content: string | null
+    try {
+      // Not found is none (the cache keeps it as null); any other failure leaves the space alone.
+      content = cache
+        ? await cache.readFile(git, space, DISMISSED_PATH)
+        : (await git.readFile(space, DISMISSED_PATH)).content
+    } catch (err) {
+      if (!(err instanceof HotsauceError && err.code === 'not_found')) unreadable.add(space)
+      continue
+    }
     if (content === null) continue
-    for (const d of parseDismissed(content)) out.add(dismissKey(space, d.meeting, d.folder))
+    for (const d of parseDismissed(content)) keys.add(dismissKey(space, d.meeting, d.folder))
   }
-  return out
+  return { keys, unreadable }
 }
 
 /** Keeps a ✕: that folder isn't suggested for that meeting again, for anyone in the space. */

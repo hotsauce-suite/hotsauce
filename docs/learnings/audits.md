@@ -89,3 +89,10 @@ Learnings from the December review's leftovers (`docs/PLAN-security-leftovers.md
   could cut off the save. The Mac app now opens the new workspace the next time the window is shown.
 - **The full `pnpm test` doesn't fit a 10-minute container run.** Run the affected files locally and
   let CI run the whole suite.
+- **A batch of small fixes still needs its own independent review.** The reviewer found the Mac
+  app's own slow-mic tip and five help-page lines pointing at a settings page that no longer exists,
+  next to the one line the fix changed. When a fix renames a setting in copy, grep the whole repo
+  (web, Mac Swift, `site/public/help`) for the old name.
+- **"Couldn't load" and "isn't there" are different answers.** Version history treated every failed
+  load as no changes; the first fix treated every failure as a connection error, including a 404 for
+  a file that didn't exist in that version. Branch on the status.
