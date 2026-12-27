@@ -1,10 +1,10 @@
 import { Command } from 'cmdk'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useRouteLoaderData } from 'react-router'
 import { api } from '../api/client'
 import { personUrl } from '../api/people'
 import { memberTimeZone, tasksApi } from '../api/tasks'
-import type { ChatSearchHit, SearchResult } from '../api/types'
+import type { ChatSearchHit, Health, SearchResult } from '../api/types'
 import { checkinFileUrl } from '../apps/checkins/manifest'
 import { usePins } from '../apps/pins'
 import { type AppId, appForFile, railLinks, visibleApps } from '../apps/registry'
@@ -19,6 +19,7 @@ import {
   useCommandList,
 } from '../keyboard/commands'
 import { Keys } from '../keyboard/KeyCaps'
+import { chatRoomsRead } from '../lib/chatReading'
 import { useOnline } from '../lib/connection'
 import {
   displayName,
@@ -33,7 +34,9 @@ import { useSession } from '../state/session'
 import { appHref } from './AppRail'
 import { Icon, type IconName } from './Icon'
 
-const SEARCH_DEBOUNCE_MS = 120
+// Long enough that a typist's keys (about 120 ms apart) send one search when they pause, not one
+// per key: each search the server runs may embed the words afresh (docs/learnings/performance.md).
+const SEARCH_DEBOUNCE_MS = 250
 const MAX_TITLES = 8
 
 interface Hit {
@@ -203,34 +206,47 @@ export default function CommandK({
   const online = useOnline()
 
   const voice = isVoiceEdition()
+  // Chat is searched only when the server reads a room; an older server that doesn't say still is.
+  const health = useRouteLoaderData('root') as Health | undefined
+  const bootChat = health?.features?.chatSearch
+  const q = query.trim()
+  // The last search sent, so the same words (spaces aside) aren't sent again, and only its answer
+  // is shown: an older one arriving late is dropped.
+  const sent = useRef('')
   useEffect(() => {
-    const q = query.trim()
-    if (!q) return
-    let live = true
+    // Closed, nothing is sent; opening again with the words still there searches them afresh.
+    if (!q || !open) return
     const timer = setTimeout(() => {
-      if (!voice) {
+      const key = `${spaces.join('\n')}\n${q}`
+      if (sent.current === key) return
+      sent.current = key
+      const latest = () => sent.current === key
+      // Read now, not at render: Settings may have switched a room on since the page loaded.
+      if (!voice && chatRoomsRead(bootChat)) {
         api.chatSearch(q).then(
-          (hits) => live && setChatHits({ query: q, hits }),
-          () => live && setChatHits({ query: q, hits: [] }),
+          (hits) => latest() && setChatHits({ query: q, hits }),
+          () => latest() && setChatHits({ query: q, hits: [] }),
         )
       }
       api.search(q, spaces).then(
         (hits) => {
-          if (!live) return
+          if (!latest()) return
           setError(false)
           setResults({
             query: q,
             hits: voice ? hits.filter((h) => h.path.startsWith('meetings/')) : hits,
           })
         },
-        () => live && setError(true),
+        () => {
+          if (!latest()) return
+          // Typing on tries again.
+          sent.current = ''
+          setError(true)
+        },
       )
     }, SEARCH_DEBOUNCE_MS)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [query, spaces, voice])
+    return () => clearTimeout(timer)
+  }, [q, spaces, voice, bootChat, open])
 
   const { titles, fullText } = useMemo(() => {
     const q = query.trim()
@@ -279,8 +295,11 @@ export default function CommandK({
   )
   // A question asked and left (Esc, a click outside, a new search) is forgotten, so a later
   // "Yes" can never act on something else.
+  // Closing forgets the last search too, so opening again shows a fresh answer.
   useEffect(() => {
-    if (!open) setConfirming(null)
+    if (open) return
+    setConfirming(null)
+    sent.current = ''
   }, [open])
   const close = () => {
     onOpenChange(false)

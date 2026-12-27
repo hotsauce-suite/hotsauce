@@ -84,6 +84,12 @@ interface HeadReads {
   blob(path: string): Promise<{ blobOid: string; content: string } | null>
   /** The entries for `paths` when every one was already read, else null. */
   known(paths: string[]): Promise<(TreeEntry | null)[] | null>
+  /**
+   * Reads `paths` at HEAD up front in one `ls-tree` (per 200 paths), and the text of those of
+   * `texts` that are regular files there in one `cat-file --batch`, so `entry`, `blob` and `known`
+   * answer for them without another process.
+   */
+  prefetch(paths: readonly string[], texts: readonly string[]): Promise<void>
 }
 
 export class GitStore {
@@ -227,8 +233,13 @@ export class GitStore {
    * reindexing instead of spawning `2 * N` git processes).
    */
   async readBlobsBatch(space: string, oids: readonly string[]): Promise<Map<string, string>> {
+    if (!oids.some((oid) => BLOB_OID.test(oid))) return new Map()
+    return this.blobsBatch(this.requireClone(space), oids)
+  }
+
+  /** `readBlobsBatch` in a clone: the text of each blob found, by oid, from one `cat-file --batch`. */
+  private async blobsBatch(dir: string, oids: readonly string[]): Promise<Map<string, string>> {
     const out = new Map<string, string>()
-    if (oids.length === 0) return out
     const unique: string[] = []
     const seen = new Set<string>()
     for (const oid of oids) {
@@ -237,7 +248,6 @@ export class GitStore {
       unique.push(oid)
     }
     if (unique.length === 0) return out
-    const dir = this.requireClone(space)
     const buf = await runGitBatch(dir, ['cat-file', '--batch'], `${unique.join('\n')}\n`)
     for (const object of parseCatFileBatch(buf).objects) {
       if (object !== null && object.type === 'blob')
@@ -1529,7 +1539,56 @@ export class GitStore {
         const found = await Promise.all(paths.map(read))
         return found.includes('failed') ? null : (found as (TreeEntry | null)[])
       },
+      prefetch: async (raw, texts) => {
+        const paths = [...new Set(raw)].filter((p) => !entries.has(p))
+        if (paths.length > 0) {
+          const found = await this.treeEntriesAt(dir, 'HEAD', paths)
+          for (const path of paths) {
+            const value = found === 'failed' ? 'failed' : (found.get(path) ?? null)
+            entries.set(path, Promise.resolve(value))
+          }
+        }
+        const oids: string[] = []
+        for (const path of new Set(texts)) {
+          const e = await read(path)
+          if (e !== 'failed' && e !== null && isRegularFile(e) && !blobs.has(e.oid))
+            oids.push(e.oid)
+        }
+        if (oids.length === 0) return
+        // Whatever the batch misses (or a batch that fails) is read on its own by `blob`.
+        const batch = await this.blobsBatch(dir, oids).catch((err: unknown) => {
+          if (err instanceof GitError) return new Map<string, string>()
+          throw err
+        })
+        for (const [oid, text] of batch) blobs.set(oid, Promise.resolve(text))
+      },
     }
+  }
+
+  /**
+   * The entry at `rev` for each of `paths` that exists there, from one `ls-tree` per 200 paths,
+   * matched exactly as `readTreeEntry` does; 'failed' when git refused the read (exit 128: no such
+   * revision, or damage). `-t` lists a folder that is itself one of the paths even when another
+   * path is inside it, as a read of that path alone would.
+   */
+  private async treeEntriesAt(
+    dir: string,
+    rev: string,
+    paths: readonly string[],
+  ): Promise<Map<string, TreeEntry> | 'failed'> {
+    const wanted = new Set(paths)
+    const out = new Map<string, TreeEntry>()
+    try {
+      for (let i = 0; i < paths.length; i += 200) {
+        const chunk = paths.slice(i, i + 200)
+        const ls = await this.git(dir, ['ls-tree', '-t', '-z', '--long', rev, '--', ...chunk])
+        for (const e of parseLsTree(ls)) if (wanted.has(e.path)) out.set(e.path, e)
+      }
+    } catch (err) {
+      if (err instanceof GitError && err.exitCode === 128) return 'failed'
+      throw err
+    }
+    return out
   }
 
   private async blobContent(dir: string, oid: string): Promise<string> {
@@ -1596,6 +1655,15 @@ export class GitStore {
     copiedFrom?: Map<string, string | null>,
   ): Promise<void> {
     if (!this.guardMarkdown) return
+    const checked = changes.filter(
+      (c) => c.content !== null && isMarkdownPath(c.path) && !copiedFrom?.has(c.path),
+    )
+    // Every path this commit writes, read at HEAD at once: the markdown checked below, and what
+    // `writeChanges` checks next (via `known`).
+    await atHead.prefetch(
+      changes.map((c) => c.path),
+      checked.map((c) => c.path),
+    )
     for (const change of changes) {
       if (change.content === null || !isMarkdownPath(change.path)) continue
       const text =

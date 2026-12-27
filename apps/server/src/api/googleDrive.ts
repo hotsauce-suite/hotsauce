@@ -42,28 +42,25 @@ export function googleDriveRoutes(deps: Pick<AppDeps, 'googleDrive' | 'files'>) 
     .post('/google-drive/import', valid('json', ImportBody), async (c) => {
       const p = c.get('principal')
       const { fileIds, space, folder, exportAs } = c.req.valid('json')
+      // Each file is downloaded in turn; every one that arrives is stored in one commit.
+      const results = await files.storeImportedFiles(
+        p,
+        {
+          space,
+          folder: folder ?? '',
+          sources: fileIds.map((fileId) => () => googleDrive.download(p, { fileId, exportAs })),
+        },
+        viaFor(p),
+      )
       const imported = []
       const errors: Array<{ fileId: string; message: string }> = []
-      for (const fileId of fileIds) {
-        try {
-          const dl = await googleDrive.download(p, { fileId, exportAs })
-          const stored = await files.storeImportedFile(
-            p,
-            {
-              space,
-              folder: folder ?? '',
-              name: dl.name,
-              mime: dl.mime,
-              bytes: dl.bytes,
-            },
-            viaFor(p),
-          )
-          imported.push(stored)
-        } catch (err) {
-          if (err instanceof HotsauceError && err.code === 'forbidden') throw err
+      for (const [i, result] of results.entries()) {
+        if ('file' in result) imported.push(result.file)
+        else {
           errors.push({
-            fileId,
-            message: err instanceof Error ? err.message : 'Couldn’t import that file',
+            fileId: fileIds[i] ?? '',
+            message:
+              result.error instanceof Error ? result.error.message : 'Couldn’t import that file',
           })
         }
       }

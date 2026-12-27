@@ -257,6 +257,12 @@ final class DictationController {
     /// Speculative `client.clean` fired after a 300 ms pause during direct Deepgram streaming.
     private var directSpeculationTimer: Timer?
     private var directSpeculation: (transcript: String, mode: DictationMode, selectedText: String?, task: Task<DictationResult?, Never>)?
+    /// This recording's early cleanups: at most four, one at a time, clean mode only.
+    private var speculationPolicy = SpeculationPolicy()
+    /// Asks again with the newest words when a pause came while an early cleanup was in flight.
+    private var speculateAgain: (@MainActor () -> Void)?
+    /// Sent with each of this recording's cleanups, early or final, so it counts once in Year in review.
+    private var takeDictationId = UUID().uuidString
 
     private func clearDirectSpeculation() {
         directSpeculationTimer?.invalidate()
@@ -275,7 +281,7 @@ final class DictationController {
         appBundle: String?
     ) {
         // Selection consent must be checked at finish, never from a speculative request.
-        guard self.take == take, recorder.isRecording, tidyOnMac, mode != .literal,
+        guard self.take == take, recorder.isRecording, tidyOnMac, mode == .clean,
               aroundResolved, liveAround?.hasSelection != true else { return }
         let trimmed = committed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -286,22 +292,33 @@ final class DictationController {
         if directSpeculation?.transcript == trimmed,
            directSpeculation?.mode == mode,
            directSpeculation?.selectedText == nil { return }
-        clearDirectSpeculation()
+        // A newer pause restarts the wait but never cancels a cleanup already on its way.
+        directSpeculationTimer?.invalidate()
+        speculateAgain = { [weak self] in
+            self?.scheduleDirectSpeculation(
+                take: take, committed: committed, server: server, token: token,
+                mode: self?.effectiveMode ?? mode, appName: appName, appBundle: appBundle
+            )
+        }
         directSpeculationTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.take == take, self.recorder.isRecording else { return }
                 let currentMode = self.effectiveMode
-                guard self.aroundResolved, self.liveAround?.hasSelection != true, currentMode != .literal else { return }
+                guard self.aroundResolved, self.liveAround?.hasSelection != true,
+                      self.speculationPolicy.shouldFire(trimmed, mode: currentMode) else { return }
                 let client = DictationClient(server: server, token: token)
                 let dummy = DictationRequest(
                     audio: Data(),
                     mode: currentMode,
                     appName: appName,
                     appBundle: appBundle,
-                    selectedText: nil
+                    selectedText: nil,
+                    dictationId: self.takeDictationId
                 )
-                let task = Task<DictationResult?, Never> {
-                    try? await client.clean(trimmed, like: dummy, engine: .model)
+                let task = Task<DictationResult?, Never> { @MainActor [weak self] in
+                    let result = try? await client.clean(trimmed, like: dummy, engine: .model)
+                    if let self, self.take == take, self.speculationPolicy.settled() { self.speculateAgain?() }
+                    return result
                 }
                 self.directSpeculation = (transcript: trimmed, mode: currentMode, selectedText: nil, task: task)
             }
@@ -585,6 +602,9 @@ final class DictationController {
         liveApple?.stop()
         liveApple = nil
         clearDirectSpeculation()
+        speculationPolicy = SpeculationPolicy()
+        speculateAgain = nil
+        takeDictationId = UUID().uuidString
         keyDownAroundTask?.cancel()
         let startPid = target?.processIdentifier
         let aroundTask = Task { await Inserter.readAround(pid: startPid) }
@@ -1085,7 +1105,8 @@ final class DictationController {
             mode: finalMode,
             appName: target?.localizedName,
             appBundle: target?.bundleIdentifier,
-            selectedText: nil
+            selectedText: nil,
+            dictationId: takeDictationId
         )
         // Reuse the cursor context already started at key-down (0 ms AX stall after fast ASR).
         let pid = (target ?? NSWorkspace.shared.frontmostApplication)?.processIdentifier

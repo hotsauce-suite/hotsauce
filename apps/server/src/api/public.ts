@@ -27,7 +27,7 @@ const limitWebhookBody = bodyLimit({
 
 /** Routes reachable without a session (see `isPublic` in middleware.ts). */
 export function publicRoutes(deps: AppDeps) {
-  const { config, host, index, syncer, embedWorker } = deps
+  const { config, host, index, syncer, embedWorker, chatRooms } = deps
   const version = readVersion()
   return (
     new Hono<AppEnv>()
@@ -57,6 +57,8 @@ export function publicRoutes(deps: AppDeps) {
             transcription: config.ASR_PROVIDER !== 'none',
             // Whether Sign emails signing links (docs/PLAN-sign.md R12), or hands out links to copy.
             email: Boolean(config.RESEND_API_KEY && config.MAIL_FROM),
+            // Whether a chat room is read for context, so ⌘K asks /api/chat/search only then.
+            chatSearch: config.APP_EDITION !== 'voice' && chatRooms.readTargets().length > 0,
           },
         }),
       )

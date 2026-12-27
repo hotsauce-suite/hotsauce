@@ -340,6 +340,20 @@ export function assetBatches(files: File[]): File[][] {
 export const fileCopyAddress = (space: string, path: string) =>
   copyAddress(`${spaceBase(space)}/file`, { path })
 
+/**
+ * Keeps `file` as the device copy of `api.readFile(space, path)`, as if it had just been read:
+ * a save that skips reading the file back still leaves its own text there for offline use.
+ */
+export function keepFileCopy(space: string, path: string, file: FileContent): void {
+  const address = fileCopyAddress(space, path)
+  if (!address) return
+  const since = copyEpoch()
+  const text = JSON.stringify({ content: file.content, blobOid: file.blobOid })
+  void copyOwnerSoon()
+    .then((who) => (who ? keepCopy(who, address, text, since) : undefined))
+    .catch(() => {})
+}
+
 export const api = {
   health: () => request<Health>('/api/health'),
   brand: () => request<PublicBrand>('/api/org/brand'),

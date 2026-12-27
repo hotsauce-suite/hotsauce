@@ -1,6 +1,50 @@
 {
   "releases": [
     {
+      "version": "0.142.62",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Importing several files from Google Drive into Files is faster: they arrive together in one step, and a file that can't be downloaded is listed without stopping the others."
+        }
+      ]
+    },
+    {
+      "version": "0.142.61",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Saving or importing many files at once is faster: Hotsauce checks them all against what's already there in one step instead of one by one (a 200-note Google Keep import does 17 git steps instead of 216)."
+        }
+      ]
+    },
+    {
+      "version": "0.142.60",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Saving a doc no longer downloads it again right after, so each autosave takes one request instead of two."
+        },
+        {
+          "text": "⌘K search sends one request when you pause typing instead of one per key, and skips chat when no chat room is read."
+        }
+      ]
+    },
+    {
+      "version": "0.142.59",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Long dictations send at most four early cleanups instead of one per pause, so they no longer run into the 30-a-minute limit and paste raw words.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Year in review's dictation count and words are now accurate from this update on (earlier counts for long Mac dictations stay higher than they really were).",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.142.58",
       "date": "2026-12-27",
       "notes": [

@@ -543,30 +543,114 @@ export class Files {
     }
   }
 
-  /** Stores an imported file (e.g. from Google Drive) into a space the member can access. */
-  async storeImportedFile(
+  /**
+   * Stores imported files (e.g. from Google Drive) into a space the member can access, as one
+   * commit. Each of `sources` is loaded in turn and set aside on the volume; one that fails to
+   * load (or to read) is answered with its error, and the rest go on, except that a `forbidden`
+   * error stops the import. Before each is set aside the disk is checked for it and every one
+   * before it, so a full disk refuses the whole import before it fills the volume. Then every
+   * object is put, and one commit adds every pointer. If a put or the commit fails, the objects this call put
+   * are deleted (no other object is touched) and the error is thrown.
+   */
+  async storeImportedFiles(
     principal: Principal,
     input: {
       space: string
       folder: string
-      name: string
-      mime?: string | undefined
-      bytes: Uint8Array
+      sources: Array<() => Promise<{ name: string; mime?: string | undefined; bytes: Uint8Array }>>
     },
     via?: string,
-  ): Promise<FileView> {
+  ): Promise<Array<{ file: FileView } | { error: unknown }>> {
     this.#assertAccess(principal, input.space)
-    return this.storeFormFile(
-      principal,
-      {
-        space: input.space,
-        folder: input.folder,
-        name: input.name,
-        ...(input.mime ? { mime: input.mime } : {}),
-        bytes: input.bytes,
-      },
-      via,
-    )
+    const store = this.#store()
+    const folder = cleanFolder(input.folder)
+    const dir = path.join(this.#uploadRoot, `import-${ulid()}`)
+    await mkdir(dir, { recursive: true })
+    try {
+      type Ready = {
+        pointer: { id: string; path: string; text: string }
+        whole: string
+        name: string
+        mime: string
+        size: number
+      }
+      const results: Array<Ready | { error: unknown }> = []
+      let setAside = 0
+      for (const [i, load] of input.sources.entries()) {
+        let loaded: Awaited<ReturnType<typeof load>>
+        try {
+          loaded = await load()
+        } catch (err) {
+          if (err instanceof HotsauceError && err.code === 'forbidden') throw err
+          results.push({ error: err })
+          continue
+        }
+        const size = loaded.bytes.length
+        // Checked before the bytes go on the volume, for this file and those before it. The files
+        // already set aside have taken their first copy out of the free space.
+        await this.#ensureRoom(setAside + size, setAside)
+        try {
+          const name = cleanFileName(loaded.name)
+          const mime = fileMimeType(name, loaded.mime)
+          const whole = path.join(dir, String(i))
+          await writeFile(whole, loaded.bytes)
+          setAside += size
+          const extracted: Extracted = await extractText(whole, name, mime, size)
+          const pointer = newFilePointer({
+            name,
+            folder,
+            size,
+            sha256: sha256Hex(loaded.bytes),
+            mime,
+            createdBy: principal.email,
+            created: isoNow(this.#now()),
+            text: extracted.status === 'extracted' ? extracted.text : null,
+            textStatus: extracted.status,
+          })
+          results.push({ pointer, whole, name, mime, size })
+        } catch (err) {
+          results.push({ error: err })
+        }
+      }
+      const ready = results.flatMap((r) => ('pointer' in r ? [r] : []))
+      if (ready.length > 0) {
+        const put: string[] = []
+        try {
+          for (const { pointer, whole, mime, size } of ready) {
+            const key = fileStoreKey(pointer.id)
+            await store.put(key, createReadStream(whole), size, mime)
+            put.push(key)
+          }
+          const only = ready.length === 1 ? ready[0] : undefined
+          await this.#commit(principal, input.space, {
+            changes: ready.map(({ pointer }) => ({ path: pointer.path, content: pointer.text })),
+            verb: 'upload',
+            title: only ? only.name : `${ready.length} files`,
+            via,
+          })
+        } catch (err) {
+          for (const key of put) await store.delete(key).catch(() => {})
+          throw err
+        }
+      }
+      const views = new Map(
+        (
+          await this.#readAll(
+            input.space,
+            ready.map(({ pointer }) => ({ id: pointer.id })),
+          )
+        ).map(({ view }) => [view.id, view]),
+      )
+      return results.map((r) => {
+        if (!('pointer' in r)) return r
+        const file = views.get(r.pointer.id)
+        return file
+          ? { file }
+          : { error: new HotsauceError('not_found', `No file ${r.pointer.id}`) }
+      })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   }
 
   #remember(uploadId: string, done: { owner: string; space: string; fileId: string }): void {
@@ -1059,7 +1143,7 @@ export class Files {
    * with `#read`, so it fails the same way. Each `view` is the pointer as Git has it, so callers
    * see its folder at HEAD rather than the index's.
    */
-  async #readAll(space: string, files: FileView[]) {
+  async #readAll(space: string, files: Pick<FileView, 'id'>[]) {
     const out: Array<{ view: FileView; content: string }> = []
     if (files.length === 0) return out
     const paths = files.flatMap((f) => (FILE_ID.test(f.id) ? [filePointerPath(f.id)] : []))
@@ -1250,7 +1334,8 @@ export class Files {
     }
   }
 
-  async #ensureRoom(size: number): Promise<void> {
+  /** `staged` is how much of `size` is already on the volume, so already out of the free space. */
+  async #ensureRoom(size: number, staged = 0): Promise<void> {
     const free = this.#deps.freeBytes
       ? await this.#deps.freeBytes()
       : await statfs(this.#deps.dataDir).then(
@@ -1261,7 +1346,7 @@ export class Files {
     // store keeps a third copy), for this upload and every other one still open.
     const copies = this.#deps.store instanceof LocalAudioStore ? 3 : 2
     const pending = (await this.#uploadMetas()).reduce((n, m) => n + m.size, 0)
-    if (free - copies * (size + pending) < MIN_FREE_BYTES) {
+    if (free + staged - copies * (size + pending) < MIN_FREE_BYTES) {
       throw new HotsauceError(
         'conflict',
         'The server’s disk is too full for this upload right now. Try a smaller file, or ask an admin to add storage.',

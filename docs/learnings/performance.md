@@ -28,6 +28,11 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
   indexing after a save reads every changed file in one `cat-file --batch` (3 processes in all,
   whatever the size of the commit). Use `--no-abbrev`, not `--abbrev=40`: the latter cuts SHA-256
   ids short. Mode `120000`/`160000` and a deleted path are what `readFile` calls not_found.
+- **Read many paths at a commit in one `ls-tree -t -z --long <rev> -- paths`**, matching each
+  path exactly. Without `-t`, a path that is a folder drops out when another path is inside it
+  (git recurses into it instead of listing it), which a read of that path alone would not do. A
+  save of 200 docs went from 211 git processes (one `ls-tree` per doc, for the share-link check)
+  to 12.
 - **Hidden tabs and the Mac app's hidden window poll forever** unless told not to. Use
   `refreshWhileVisible` (apps/web/src/hooks/useLiveRefresh.ts) for any interval refresh, and
   throttle the catch-up load when the page comes back so it doesn't load twice.

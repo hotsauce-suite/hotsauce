@@ -2,7 +2,7 @@ import { newDoc, parseFrontmatter } from '@hotsauce/format'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '../api/client'
+import { api, HotsauceApiError } from '../api/client'
 import type { ServerEvent } from '../api/types'
 import { hotsauceSocket } from '../api/ws'
 import type { EditorBridge } from '../components/MarkdownEditor'
@@ -229,6 +229,151 @@ describe('useDocument', () => {
     await act(() => result.current.commit())
     expect(result.current.getText()).toContain('# Q4 plan (draft)')
     expect(result.current.getText()).toContain('## Budget and spend')
+  })
+
+  describe('the socket event of a save made here', () => {
+    /** Waits until the socket is signed in, so the next broadcast reaches the hook. */
+    async function socketReady() {
+      hotsauceSocket.start()
+      const delivered = vi.fn()
+      const off = hotsauceSocket.onChanged(delivered)
+      await broadcastUntil(
+        { type: 'changed', space: SPACE, headOid: 'warm-up', paths: ['docs/elsewhere.md'] },
+        () => expect(delivered).toHaveBeenCalled(),
+      )
+      off()
+    }
+
+    /**
+     * Makes each save deliver `event(result)` over the socket before it answers, as the server
+     * does (it broadcasts, then replies).
+     */
+    function eventDuringSave(event: (oid: string) => ServerEvent | null) {
+      const put = api.putFile
+      return vi.spyOn(api, 'putFile').mockImplementation(async (...args) => {
+        const result = await put(...args)
+        const e = result.status === 'conflict' ? null : event(result.oid)
+        if (e) {
+          const delivered = vi.fn()
+          const off = hotsauceSocket.onChanged(delivered)
+          await broadcastUntil(e, () => expect(delivered).toHaveBeenCalled())
+          off()
+        }
+        return result
+      })
+    }
+
+    const changed = (headOid: string): ServerEvent => ({
+      type: 'changed',
+      space: SPACE,
+      headOid,
+      paths: [Q4],
+    })
+
+    it('does not read the file again after its own save', async () => {
+      await socketReady()
+      const { result } = renderDocument(Q4, { idleCommitMs: 60_000 })
+      await loaded(result)
+      eventDuringSave((oid) => changed(oid))
+      const read = vi.spyOn(api, 'readFile')
+      const edited = `${result.current.getText()}\nOne more line.\n`
+      act(() => result.current.edit(edited))
+      await act(() => result.current.commit())
+      await new Promise((r) => setTimeout(r, 50))
+      expect(api.putFile).toHaveBeenCalledTimes(1)
+      expect(read).not.toHaveBeenCalled()
+      expect(result.current.getText()).toBe(edited)
+      expect(result.current.state.saveState).toBe('committed')
+      vi.restoreAllMocks()
+    })
+
+    it('reads again when the event during the save names someone else’s commit', async () => {
+      await socketReady()
+      const { result } = renderDocument(Q4, { idleCommitMs: 60_000 })
+      await loaded(result)
+      eventDuringSave(() => changed('someone-elses-commit'))
+      const read = vi.spyOn(api, 'readFile')
+      act(() => result.current.edit(`${result.current.getText()}\nOne more line.\n`))
+      await act(() => result.current.commit())
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+      vi.restoreAllMocks()
+    })
+
+    it('reads again after a reconnect during the save', async () => {
+      await socketReady()
+      let reconnect = () => {}
+      vi.spyOn(hotsauceSocket, 'onReconnect').mockImplementation((fn) => {
+        reconnect = fn
+        return () => {}
+      })
+      const { result } = renderDocument(Q4, { idleCommitMs: 60_000 })
+      await loaded(result)
+      // The socket came back mid-save: events may have been missed, so only a read can tell.
+      eventDuringSave((oid) => {
+        reconnect()
+        return changed(oid)
+      })
+      const read = vi.spyOn(api, 'readFile')
+      act(() => result.current.edit(`${result.current.getText()}\nOne more line.\n`))
+      await act(() => result.current.commit())
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+      vi.restoreAllMocks()
+    })
+
+    it('still reads after a failed save held someone else’s commit, once a save succeeds', async () => {
+      await socketReady()
+      const { result } = renderDocument(Q4, { idleCommitMs: 60_000 })
+      await loaded(result)
+      const put = api.putFile
+      const broadcast = async (e: ServerEvent) => {
+        const delivered = vi.fn()
+        const off = hotsauceSocket.onChanged(delivered)
+        await broadcastUntil(e, () => expect(delivered).toHaveBeenCalled())
+        off()
+      }
+      vi.spyOn(api, 'putFile')
+        .mockImplementationOnce(async () => {
+          await broadcast(changed('someone-elses-commit'))
+          throw new HotsauceApiError('internal', 'Save failed', 500)
+        })
+        .mockImplementation(async (...args) => {
+          const saved = await put(...args)
+          if (saved.status !== 'conflict') await broadcast(changed(saved.oid))
+          return saved
+        })
+      const read = vi.spyOn(api, 'readFile')
+      act(() => result.current.edit(`${result.current.getText()}\nOne more line.\n`))
+      expect(await act(() => result.current.commit())).toBe('error')
+      expect(read).not.toHaveBeenCalled()
+      // The retry's own event is all that arrives during it; the earlier outside commit still counts.
+      expect(await act(() => result.current.commit())).toBe('committed')
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+      vi.restoreAllMocks()
+    })
+
+    it('skips the read across two saves in a row when every event was its own', async () => {
+      await socketReady()
+      const { result } = renderDocument(Q4, { idleCommitMs: 60_000 })
+      await loaded(result)
+      let typing = true
+      eventDuringSave((oid) => {
+        // Typing on while the first save is out leaves the doc dirty, so the read waits a save.
+        if (typing) result.current.edit(`${result.current.getText()}\nTyped meanwhile.\n`)
+        typing = false
+        return changed(oid)
+      })
+      const read = vi.spyOn(api, 'readFile')
+      act(() => result.current.edit(`${result.current.getText()}\nOne more line.\n`))
+      await act(() => result.current.commit())
+      expect(result.current.state.saveState).toBe('dirty')
+      await act(() => result.current.commit())
+      await new Promise((r) => setTimeout(r, 50))
+      expect(api.putFile).toHaveBeenCalledTimes(2)
+      expect(read).not.toHaveBeenCalled()
+      expect(result.current.getText()).toContain('Typed meanwhile.')
+      expect(result.current.state.saveState).toBe('committed')
+      vi.restoreAllMocks()
+    })
   })
 
   it('keeps the draft in localStorage and offers it on reload', async () => {

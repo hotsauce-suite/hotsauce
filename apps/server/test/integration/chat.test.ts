@@ -517,6 +517,18 @@ describe('using the copy', () => {
     expect(hits[0].snippet).toContain('\u0002freezer\u0003')
   })
 
+  it('the health check says whether ⌘K should search chat at all', async () => {
+    const chatSearch = async () => (await api('GET', '/api/health')).features.chatSearch
+    expect(await chatSearch()).toBe(false)
+    const room = await addRoom('General', 'general')
+    // A room that is only posted to is not searched.
+    expect(await chatSearch()).toBe(false)
+    await readRoom(room.id)
+    expect(await chatSearch()).toBe(true)
+    await readRoom(room.id, false)
+    expect(await chatSearch()).toBe(false)
+  })
+
   it('never sends the bot key out (R12)', async () => {
     await setUp()
     const everything = JSON.stringify([
