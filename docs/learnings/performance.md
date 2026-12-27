@@ -2,8 +2,9 @@
 
 Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt.md).
 
-- **Count git processes, not work.** Each `git` spawn costs 60–90 ms on a small machine, whatever
-  it does. 200 `cat-file` calls took 14.9 s; one `cat-file --batch` for the same blobs took 70 ms.
+- **Count git processes, not work.** Each `git` spawn has a fixed cost whatever it does: about
+  2–5 ms on a laptop or CI runner, more on a busy one-CPU machine. Counts are the reliable measure;
+  milliseconds measured in an agent's sandbox were inflated (see the guard-wrapper note below).
   When something is slow, put a PATH shim that logs every `git` call in front of the server and
   count. Per-file loops (`log --follow`, `ls-tree`, `cat-file` per path) are the usual culprit.
 - **The same ref gets read many times.** A save read `HEAD` eight times; an idle poll read the two
@@ -59,3 +60,42 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
 - **Agents read the local checkout, which goes stale.** Have every hunter and builder work from a
   fresh `origin/main` worktree, or they re-propose merged work and miss files that exist on main.
   Give parallel agents their own scratch subfolders.
+- **Measure git with the real binary.** Agent sandboxes can put a guard wrapper in front of `git`
+  that adds about 50 ms per call (`ls-tree` 2.2 ms through `/usr/bin/git`, 52 ms through the
+  wrapper). Process counts from rounds 1–18 stand; their per-call milliseconds were 20–25x too high.
+  Point any counting shim at `/usr/bin/git`.
+- **SQLite planner traps (no ANALYZE stats here).** `ORDER BY col LIMIT n` can walk the index on
+  `col` and ignore a far better filter index; `ORDER BY +col` stops that (Needs you 1.6 s → 80 ms).
+  `(@x IS NULL OR col = @x)` defeats the index on `col`: use two statements. A column stored after
+  a large one (`frontmatter` after `body`) pages the large one in; select only what you need.
+  Assert the plan in tests with `Index.queryPlan`.
+- **Quadratic pure functions hide from spawn counting.** Meeting folder suggestions froze the
+  server for seconds with zero git calls; profile CPU as well as counting processes.
+- **Socket events can arrive before the save's HTTP answer.** A page that reloads on a change event
+  must ignore its own pending save, or it reloads over the user's typing (Boards, #500).
+- **Caches keyed on `changeCount` must hold only index data.** Anything derived from the sign-in
+  record (`homeEmail`) or the clock is worked out per call. A page-versions cache was killed
+  because version lists change without the index changing.
+- **Date-dependent tests break on some days.** A Briefcast test failed every Sunday (UTC) and
+  blocked every PR for a day (#514). Pin the clock or assert the same thing for every weekday.
+- **Module state imported by test setup breaks `vi.mock`.** Importing a store from `test/setup.ts`
+  loads its module (and its imports) before a test's mocks apply; keep resettable stores in small
+  modules of their own.
+- **A shared in-memory list must be stamped with the sign-in it was loaded for**, and a load that
+  lands after the stamp changed must retry rather than be dropped, or the screen keeps the
+  fallback until reopened (meeting templates, #513).
+- **CI's `whats-new` check needs a `- ` bullet under `## What's new`** in every PR body.
+- **`git grep` as a pre-filter:** use `-z` (names can hold newlines), never `-I` (a user's
+  `.gitattributes` can mark Markdown binary and hide real matches), no case-folding pathspec, and
+  read exit code 1 as "no matches", not an error. Fall back to the full scan on any other failure
+  (#520).
+- **Batch uploads stay under the request cap.** Hono's `parseBody({ all: true })` returns an array
+  for a repeated field; the client splits files into batches under the global body limit and keeps
+  their order (#518).
+- **Paid calls fired "early" need a cap on the client and an id on the server.** The Mac sent an
+  uncapped cleanup per pause; the server finished cancelled calls anyway and counted each one as a
+  dictation. Mirror the server's own speculation rules on every client, and let repeat calls carry
+  one id so they adjust a count instead of adding to it (#521, #522).
+- **Post PR bodies with `gh api ... -F body=@file`.** `-f body=@file` posts the literal text.
+- **Stop when two rounds in a row find nothing that cuts work 3x on a common flow.** By then the
+  remaining ideas were 2x refactors of core save code or product choices for the owner.
