@@ -12,6 +12,7 @@ import { Link, useLocation, useNavigate, useRouteLoaderData } from 'react-router
 import { feedbackEnabled } from '../api/feedback'
 import type { Health } from '../api/types'
 import { forgetForYou, useForYou } from '../apps/for-you/store'
+import { resetTemplates } from '../apps/meetings/components/common'
 import { useNow } from '../apps/meetings/components/RecordingIndicator'
 import { resetFolders } from '../apps/meetings/folders/store'
 import { formatClock } from '../apps/meetings/format'
@@ -554,7 +555,7 @@ function RailItem({
 
 /**
  * Signs out after forgetting what this member left in memory (app places, task and note lists,
- * recipes, meeting folders, reminders), so whoever signs in next on this page never sees them.
+ * recipes, meeting templates and folders, reminders), so whoever signs in next on this page never sees them.
  */
 export function useSignOut(): () => void {
   const auth = useAuthState()
@@ -568,6 +569,7 @@ export function useSignOut(): () => void {
     forgetTaskMeta()
     forgetNoteLists()
     resetRecipes()
+    resetTemplates()
     resetFolders()
     // The Mac app keeps the recipe names for its menus between launches.
     macRecipesHandler()?.postMessage(macRecipesMessage([]))

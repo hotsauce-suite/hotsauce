@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest'
 import { setAuthHeaders, setUnauthorizedHandler } from '../api/client'
 import { resetFeedbackForTests } from '../api/feedback'
 import { hotsauceSocket } from '../api/ws'
+import { resetTemplates } from '../apps/meetings/components/common'
 import { resetFolders } from '../apps/meetings/folders/store'
 import { forgetPins } from '../apps/pins'
 import { resetBreaksForTests } from '../breaks/breaks'
@@ -106,6 +107,7 @@ afterEach(async () => {
   reloadSeasonal()
   resetMusicForTests()
   resetRecipes()
+  resetTemplates()
   resetFolders()
   resetBreaksForTests()
   resetBreakSettingsForTests()
