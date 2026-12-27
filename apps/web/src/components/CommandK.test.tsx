@@ -1,7 +1,11 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../api/client'
+import type { Health } from '../api/types'
+import { SessionProvider, useSession } from '../state/session'
 import { server } from '../test/mockServer'
 import { renderWithSession } from '../test/renderWithSession'
 import CommandK from './CommandK'
@@ -117,5 +121,119 @@ describe('CommandK', () => {
     expect(transcript).toHaveTextContent('Transcript ·')
     await userEvent.keyboard('{Enter}')
     expect(router.state.location.pathname).toBe(`/meetings/ada/${note}`)
+  })
+})
+
+describe('CommandK requests', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  /** Shows once the session has its spaces, so a search is never sent for none. */
+  function Ready() {
+    const session = useSession()
+    return session.spaces.length > 0 ? <span data-testid="session-ready" /> : null
+  }
+
+  async function renderWithChat(chatSearch: boolean | undefined) {
+    const health: Health = {
+      ok: true,
+      authMode: 'dev',
+      features: {
+        ai: true,
+        transcription: true,
+        ...(chatSearch === undefined ? {} : { chatSearch }),
+      },
+    }
+    const search = vi.spyOn(api, 'search').mockResolvedValue([])
+    const chat = vi.spyOn(api, 'chatSearch').mockResolvedValue([])
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'root',
+          path: '/',
+          loader: () => health,
+          element: (
+            <SessionProvider>
+              <Ready />
+              <CommandK open onOpenChange={() => {}} />
+            </SessionProvider>
+          ),
+        },
+      ],
+      { initialEntries: ['/'] },
+    )
+    render(<RouterProvider router={router} />)
+    await screen.findByTestId('session-ready')
+    vi.useFakeTimers()
+    const input = screen.getByTestId('cmdk-input') as HTMLInputElement
+    /** Types one key every 120 ms, a quick typist's pace. */
+    const type = async (text: string) => {
+      for (const ch of text) {
+        fireEvent.change(input, { target: { value: input.value + ch } })
+        await act(async () => {
+          vi.advanceTimersByTime(120)
+        })
+      }
+    }
+    const pause = async () => {
+      await act(async () => {
+        vi.advanceTimersByTime(1_000)
+      })
+    }
+    return { input, type, pause, search, chat }
+  }
+
+  it('searches once per pause, not once per key, and skips chat when no room is read', async () => {
+    const { type, pause, search, chat } = await renderWithChat(false)
+    await type('hello doc')
+    await pause()
+    expect(search).toHaveBeenCalledTimes(1)
+    expect(search).toHaveBeenCalledWith('hello doc', expect.any(Array))
+    expect(chat).not.toHaveBeenCalled()
+  })
+
+  it('searches chat once too when a room is read', async () => {
+    const { type, pause, search, chat } = await renderWithChat(true)
+    await type('hello doc')
+    await pause()
+    expect(search).toHaveBeenCalledTimes(1)
+    expect(chat).toHaveBeenCalledTimes(1)
+    expect(chat).toHaveBeenCalledWith('hello doc')
+  })
+
+  it('still searches chat when the server does not say (an older server)', async () => {
+    const { type, pause, chat } = await renderWithChat(undefined)
+    await type('hello')
+    await pause()
+    expect(chat).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends nothing when only spaces around the words change', async () => {
+    const { input, type, pause, search, chat } = await renderWithChat(true)
+    await type('hello')
+    await pause()
+    expect(search).toHaveBeenCalledTimes(1)
+    await type(' ')
+    await pause()
+    fireEvent.change(input, { target: { value: '  hello  ' } })
+    await pause()
+    expect(search).toHaveBeenCalledTimes(1)
+    expect(chat).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends nothing when the words come back to the last ones searched', async () => {
+    const { input, type, pause, search } = await renderWithChat(false)
+    await type('hello')
+    await pause()
+    // Backspace and retype within the pause: the answer on screen is still for "hello".
+    fireEvent.change(input, { target: { value: 'hell' } })
+    await type('o')
+    await pause()
+    expect(search).toHaveBeenCalledTimes(1)
+    await type('!')
+    await pause()
+    expect(search).toHaveBeenCalledTimes(2)
   })
 })

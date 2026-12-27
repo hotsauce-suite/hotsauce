@@ -18,7 +18,13 @@ export interface Health {
   signInDomain?: string | null
   /** Invited people outside the domains can sign in with an emailed code. */
   emailCodeSignIn?: boolean
-  features?: { ai: boolean; transcription: boolean; email?: boolean }
+  features?: {
+    ai: boolean
+    transcription: boolean
+    email?: boolean
+    /** A chat room is read for context, so ⌘K searches chat too. */
+    chatSearch?: boolean
+  }
   /** The Hotsauce release this server runs. */
   version?: string
   /** Added by the root loader from /api/org/brand. */
