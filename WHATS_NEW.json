@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.58",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Year in review counts a Mac dictation once, with its final words, instead of once per early cleanup."
+        }
+      ]
+    },
+    {
       "version": "0.142.57",
       "date": "2026-12-27",
       "notes": [
