@@ -175,6 +175,29 @@ describe.each(hostCases)('importing from Google Drive makes one commit: $name', 
     expect(services.googleDrive.download).toHaveBeenCalledTimes(2)
   })
 
+  it('counts the files already set aside once when checking the disk', async () => {
+    // Each file is 19 bytes. Three copies of all three need 171 bytes of room; the two set aside
+    // before the last check have already taken 38 of them out of the free space.
+    const start = MIN_FREE_BYTES + 3 * 57
+    let written = 0
+    let last = 0
+    free = start
+    vi.mocked(services.googleDrive.download).mockImplementation((async (
+      p: unknown,
+      o: { fileId: string },
+    ) => {
+      written += last
+      free = start - written
+      const file = await fakeDownload(p, o)
+      last = file.size
+      return file
+      // biome-ignore lint/suspicious/noExplicitAny: the stub answers the parts of a download used here
+    }) as any)
+    const { status, body } = await importFiles(['drive-1', 'drive-2', 'drive-3'])
+    expect(status).toBe(200)
+    expect(body.files).toHaveLength(3)
+  })
+
   it('removes only the objects it put when the commit fails', async () => {
     const kept = await importFiles(['drive-0'])
     expect(kept.status).toBe(200)

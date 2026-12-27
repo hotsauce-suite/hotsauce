@@ -586,8 +586,9 @@ export class Files {
           continue
         }
         const size = loaded.bytes.length
-        // Checked before the bytes go on the volume, for this file and those before it.
-        await this.#ensureRoom(setAside + size)
+        // Checked before the bytes go on the volume, for this file and those before it. The files
+        // already set aside have taken their first copy out of the free space.
+        await this.#ensureRoom(setAside + size, setAside)
         try {
           const name = cleanFileName(loaded.name)
           const mime = fileMimeType(name, loaded.mime)
@@ -1333,7 +1334,8 @@ export class Files {
     }
   }
 
-  async #ensureRoom(size: number): Promise<void> {
+  /** `staged` is how much of `size` is already on the volume, so already out of the free space. */
+  async #ensureRoom(size: number, staged = 0): Promise<void> {
     const free = this.#deps.freeBytes
       ? await this.#deps.freeBytes()
       : await statfs(this.#deps.dataDir).then(
@@ -1344,7 +1346,7 @@ export class Files {
     // store keeps a third copy), for this upload and every other one still open.
     const copies = this.#deps.store instanceof LocalAudioStore ? 3 : 2
     const pending = (await this.#uploadMetas()).reduce((n, m) => n + m.size, 0)
-    if (free - copies * (size + pending) < MIN_FREE_BYTES) {
+    if (free + staged - copies * (size + pending) < MIN_FREE_BYTES) {
       throw new HotsauceError(
         'conflict',
         'The server’s disk is too full for this upload right now. Try a smaller file, or ask an admin to add storage.',
