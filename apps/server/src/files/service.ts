@@ -32,7 +32,7 @@ import {
   hash as sha256Hex,
 } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
-import { type Change, formatCommitMessage, withVia } from '../git/index.js'
+import { type Change, formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import { type AudioStore, LocalAudioStore, R2AudioStore } from '../meetings/audio/index.js'
 import { TEAM_SPACE } from '../spaces/index.js'
 import { type Extracted, extractText } from './extract.js'
@@ -139,7 +139,7 @@ export class Files {
       }
       return { space, folder, folders: [], files }
     }
-    const known = new Set<string>(await this.#savedFolders(space))
+    const known = new Set<string>(await this.#savedFolders(space, { cached: true }))
     for (const f of all) for (const a of folderAncestors(f.folder)) known.add(a)
     const depth = folder === '' ? 0 : folder.split('/').length
     const folders = [...known]
@@ -1150,26 +1150,44 @@ export class Files {
       unchanged?: { path: string; blobOid: string }
     },
   ): Promise<void> {
-    const result = await this.#deps.git.commit(space, {
-      changes: args.changes,
-      author: { name: principal.name, email: principal.email },
-      message: withVia(
-        formatCommitMessage({ app: 'files', verb: args.verb, title: args.title }),
-        args.via,
-      ),
-      ...(args.unchanged ? { unchanged: args.unchanged } : {}),
-      // Files makes its own share links, and only this service writes its pointers (§18.3).
-      trusted: true,
-    })
+    let result: Awaited<ReturnType<GitStore['commit']>>
+    try {
+      result = await this.#deps.git.commit(space, {
+        changes: args.changes,
+        author: { name: principal.name, email: principal.email },
+        message: withVia(
+          formatCommitMessage({ app: 'files', verb: args.verb, title: args.title }),
+          args.via,
+        ),
+        ...(args.unchanged ? { unchanged: args.unchanged } : {}),
+        // Files makes its own share links, and only this service writes its pointers (§18.3).
+        trusted: true,
+      })
+    } finally {
+      // Right after any commit that may have written the saved folders, so the list reads it again.
+      if (args.changes.some((c) => c.path === FILES_FOLDERS_PATH)) {
+        this.#deps.cache?.clear(space, FILES_FOLDERS_PATH)
+      }
+    }
     if (result.status === 'conflict') {
       throw new HotsauceError('conflict', 'Someone changed this file at the same time; try again')
     }
     await this.#deps.syncer.afterHeadChanged(space)
   }
 
-  async #savedFolders(space: string): Promise<string[]> {
+  /**
+   * The folders saved in folders.json, even empty ones. `cached` (the list) reads through the
+   * HEAD-keyed cache; a write reads git, so what it commits starts from the file as it is now.
+   * A missing, unreadable or malformed file is no folders; a read that fails is never cached.
+   */
+  async #savedFolders(space: string, opts: { cached?: boolean } = {}): Promise<string[]> {
     try {
-      const { content } = await this.#deps.git.readFile(space, FILES_FOLDERS_PATH)
+      const { cache, git } = this.#deps
+      const content =
+        opts.cached && cache
+          ? await cache.readFile(git, space, FILES_FOLDERS_PATH)
+          : (await git.readFile(space, FILES_FOLDERS_PATH)).content
+      if (content === null) return []
       const parsed = JSON.parse(content) as unknown
       const list = Array.isArray(parsed) ? parsed : (parsed as { folders?: unknown })?.folders
       return Array.isArray(list)
