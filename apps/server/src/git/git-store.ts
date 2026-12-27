@@ -54,6 +54,8 @@ export type RewriteLinks = (
 
 const MAIN = 'refs/heads/main'
 const ORIGIN_MAIN = 'refs/remotes/origin/main'
+// Anything that creates or deletes a ref under this prefix must call `conflictRefsChanged`: the
+// conflicts list is served from the index only while that count is unchanged since the last sync.
 const CONFLICT_PREFIX = 'refs/heads/conflicts/'
 // Conflict commits before 0.15 say `Hearth-Conflict-Path`; both are read.
 const CONFLICT_PATH_TRAILER = 'Hotsauce-Conflict-Path'
