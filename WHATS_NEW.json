@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.52",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Needs you and For you load much faster in a big workspace."
+        }
+      ]
+    },
+    {
       "version": "0.142.50",
       "date": "2026-12-27",
       "notes": [
