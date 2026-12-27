@@ -131,6 +131,9 @@ export interface PutFileBody {
   label?: string
 }
 
+/** Where `api.createFiles` put each file, in order, or why it couldn't save it. */
+export type CreatedFile = { path: string } | { error: string }
+
 export interface ConflictSummary {
   ref: string
   path: string

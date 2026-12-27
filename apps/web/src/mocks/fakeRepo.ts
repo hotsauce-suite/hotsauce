@@ -250,6 +250,42 @@ export class FakeRepo {
       : { status: 'committed', oid, blobOid: blobOid(saved), content: saved }
   }
 
+  /**
+   * New files in one commit, like the server's import: a taken name (or one taken earlier in the
+   * same call) gets the next free `name-N.ext` beside it. Answers where each one went.
+   */
+  create(
+    spaceName: string,
+    files: Array<{ path: string; content: string }>,
+    author: Author,
+  ): { oid: string; files: Array<{ path: string }> } {
+    const space = this.space(spaceName)
+    const used = new Set<string>()
+    const taken = (path: string) => {
+      const folder = path.slice(0, Math.max(0, path.lastIndexOf('/')))
+      return used.has(path) || space.list(folder).some((entry) => entry.path === path)
+    }
+    const changes = new Map<string, string | null>()
+    for (const file of files) {
+      let path = file.path
+      if (taken(path)) {
+        const dot = path.lastIndexOf('.')
+        const [stem, ext] =
+          dot > path.lastIndexOf('/') + 1 ? [path.slice(0, dot), path.slice(dot)] : [path, '']
+        for (let n = 2; taken(path); n++) path = `${stem}-${n}${ext}`
+      }
+      used.add(path)
+      changes.set(path, isMarkdown(path) ? this.withId(file.content) : file.content)
+    }
+    const [only] = changes
+    const message =
+      changes.size === 1 && only
+        ? docMessage('create', only[0], only[1])
+        : `docs: import ${changes.size} files`
+    const { oid } = space.commit(changes, author, message)
+    return { oid, files: [...changes.keys()].map((path) => ({ path })) }
+  }
+
   /** Adds `id` as the first frontmatter key when it's missing, like the server's ensureId. */
   withId(text: string): string {
     const { data, yamlText } = parseFrontmatter(text)

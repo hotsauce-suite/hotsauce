@@ -42,7 +42,13 @@ export interface ActivityCommit {
 }
 
 export type CommitResult =
-  | { status: 'committed'; oid: string; blobOid: string }
+  | {
+      status: 'committed'
+      oid: string
+      blobOid: string
+      /** With `createOnly: 'rename'`: where each change was written, in order. */
+      paths?: string[]
+    }
   /** A three-way merge with a concurrent change succeeded; the client must adopt `content`. */
   | { status: 'merged'; oid: string; blobOid: string; content: string }
   | {

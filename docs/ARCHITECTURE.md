@@ -309,7 +309,8 @@ GET  /api/health                              → { ok: true, authMode: 'clerk' 
 GET  /api/me                                  → { principal, spaces: Space[], settings: { idleCommitMs } }
 GET  /api/spaces/:space/tree?dir=             → Entry[]
 GET  /api/spaces/:space/file?path=&ref=       → { content, blobOid }               (404 when missing)
-PUT  /api/spaces/:space/file                  { path, content, baseBlobOid?, message?, label? } → SaveResult (409 when status=conflict)
+PUT  /api/spaces/:space/file                  { path, content, baseBlobOid?, createOnly?, message?, label? } → SaveResult (409 when status=conflict, or with createOnly when the path exists: checked under the space lock after catching up, so two creates of one name never overwrite)
+POST /api/spaces/:space/import                { files: [{ path, content }] (1–200) } → { oid | null, files: [{ path } | { error }] }   (Docs import: new files in one commit; a path HEAD has, or an earlier file in the call takes, gets the next free `name-N.ext` beside it, decided under the lock; a file that can't be saved is reported and the rest are created; the browser splits bigger imports by count and ~11 MB)
 DELETE /api/spaces/:space/file                { path } → { oid }   (a file or a folder; moves it to .trash/<YYYY-MM-DD>/<path> in one commit; a second delete of that path that day goes to .trash/<YYYY-MM-DD>-<id8>/<path>, so names and a meeting's transcript stay together)
 POST /api/spaces/:space/move                  { from, to } → { oid }   (also rewrites links into `from` in other docs, same commit)
 POST /api/spaces/:space/share-to-team         { path, toFolder } → { teamPath }   (personal spaces only; teamPath = toFolder/<file name>)

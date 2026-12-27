@@ -449,6 +449,21 @@ function createHandlers(
       }),
     ),
 
+    http.post(
+      '/api/spaces/:space/import',
+      spaceRoute(async ({ request, space, user }) => {
+        const { files } = (await request.json()) as {
+          files: Array<{ path: string; content: string }>
+        }
+        const result = repo.create(space, files, authorOf(user))
+        afterCommit(
+          space,
+          result.files.map((f) => f.path),
+        )
+        return HttpResponse.json(result)
+      }),
+    ),
+
     http.delete(
       '/api/spaces/:space/file',
       spaceRoute(async ({ request, space, user }) => {
