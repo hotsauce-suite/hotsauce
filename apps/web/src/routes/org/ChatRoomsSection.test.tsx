@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import type { ChatRoom } from '../../api/forms'
+import { chatRoomsRead, resetChatRoomsRead } from '../../lib/chatReading'
 import { server } from '../../test/mockServer'
 import { ChatRoomsSection } from './ChatRoomsSection'
 
@@ -51,6 +52,17 @@ describe('ChatRoomsSection', () => {
         '120 messages copied, read just now',
       ),
     )
+  })
+
+  it('tells ⌘K when the first room is read, so chat is searched without a reload', async () => {
+    resetChatRoomsRead()
+    serve([{ id: 'a', name: 'General', last4: 'lack', readable: true, read: false }])
+    render(<ChatRoomsSection />)
+    const row = await screen.findByTestId('chat-room')
+    await waitFor(() => expect(chatRoomsRead(true)).toBe(false))
+    await userEvent.click(within(row).getByRole('switch', { name: 'Read General for context' }))
+    await waitFor(() => expect(chatRoomsRead(false)).toBe(true))
+    resetChatRoomsRead()
   })
 
   it('says why a read room failed and keeps what was copied', async () => {

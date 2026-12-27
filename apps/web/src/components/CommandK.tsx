@@ -19,6 +19,7 @@ import {
   useCommandList,
 } from '../keyboard/commands'
 import { Keys } from '../keyboard/KeyCaps'
+import { chatRoomsRead } from '../lib/chatReading'
 import { useOnline } from '../lib/connection'
 import {
   displayName,
@@ -207,7 +208,7 @@ export default function CommandK({
   const voice = isVoiceEdition()
   // Chat is searched only when the server reads a room; an older server that doesn't say still is.
   const health = useRouteLoaderData('root') as Health | undefined
-  const searchChat = !voice && health?.features?.chatSearch !== false
+  const bootChat = health?.features?.chatSearch
   const q = query.trim()
   // The last search sent, so the same words (spaces aside) aren't sent again, and only its answer
   // is shown: an older one arriving late is dropped.
@@ -220,7 +221,8 @@ export default function CommandK({
       if (sent.current === key) return
       sent.current = key
       const latest = () => sent.current === key
-      if (searchChat) {
+      // Read now, not at render: Settings may have switched a room on since the page loaded.
+      if (!voice && chatRoomsRead(bootChat)) {
         api.chatSearch(q).then(
           (hits) => latest() && setChatHits({ query: q, hits }),
           () => latest() && setChatHits({ query: q, hits: [] }),
@@ -244,7 +246,7 @@ export default function CommandK({
       )
     }, SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [q, spaces, voice, searchChat, open])
+  }, [q, spaces, voice, bootChat, open])
 
   const { titles, fullText } = useMemo(() => {
     const q = query.trim()

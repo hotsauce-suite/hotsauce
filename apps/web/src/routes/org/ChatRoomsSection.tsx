@@ -4,6 +4,7 @@ import { primaryButton } from '../../apps/meetings/components/common'
 import { chat, product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
+import { noteChatRoomsRead } from '../../lib/chatReading'
 import { relativeTime } from '../../lib/time'
 import { inputClass } from './fields'
 
@@ -30,6 +31,7 @@ export function ChatRoomsSection() {
     return formsApi.rooms().then(
       (r) => {
         if (mine === seq.current) setRooms(r.rooms)
+        noteChatRoomsRead(r.rooms.some((x) => x.read))
       },
       () => setRooms((old) => old ?? []),
     )

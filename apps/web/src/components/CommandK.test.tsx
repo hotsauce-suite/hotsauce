@@ -6,6 +6,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
 import type { Health } from '../api/types'
+import { noteChatRoomsRead, resetChatRoomsRead } from '../lib/chatReading'
 import { SessionProvider, useSession } from '../state/session'
 import { server } from '../test/mockServer'
 import { renderWithSession } from '../test/renderWithSession'
@@ -210,6 +211,24 @@ describe('CommandK requests', () => {
     expect(search).toHaveBeenCalledTimes(1)
     expect(chat).toHaveBeenCalledTimes(1)
     expect(chat).toHaveBeenCalledWith('hello doc')
+  })
+
+  it('searches chat once a room is switched on in Settings, without a reload', async () => {
+    const { type, pause, chat } = await renderWithChat(false)
+    noteChatRoomsRead(true)
+    await type('hello')
+    await pause()
+    expect(chat).toHaveBeenCalledTimes(1)
+    resetChatRoomsRead()
+  })
+
+  it('stops searching chat once the last read room is switched off in Settings', async () => {
+    const { type, pause, chat } = await renderWithChat(true)
+    noteChatRoomsRead(false)
+    await type('hello')
+    await pause()
+    expect(chat).not.toHaveBeenCalled()
+    resetChatRoomsRead()
   })
 
   it('still searches chat when the server does not say (an older server)', async () => {
