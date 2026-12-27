@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.142.60",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Saving a doc no longer downloads it again right after, so each autosave takes one request instead of two."
+        },
+        {
+          "text": "⌘K search sends one request when you pause typing instead of one per key, and skips chat when no chat room is read."
+        }
+      ]
+    },
+    {
       "version": "0.142.59",
       "date": "2026-12-27",
       "notes": [
