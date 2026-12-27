@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.62",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Importing several files from Google Drive into Files is faster: they arrive together in one step, and a file that can't be downloaded is listed without stopping the others."
+        }
+      ]
+    },
+    {
       "version": "0.142.61",
       "date": "2026-12-27",
       "notes": [
