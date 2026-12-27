@@ -1,6 +1,58 @@
 {
   "releases": [
     {
+      "version": "0.142.50",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Today, Links, Notes and People load faster in a big workspace."
+        },
+        {
+          "text": "Dismissing a word suggestion no longer wipes your other dismissed ones if a read fails"
+        },
+        {
+          "text": "Tidy shows the year only for dates in other years"
+        },
+        {
+          "text": "Live assist names speakers the same way the transcript does"
+        },
+        {
+          "text": "Today's sky: with no place set, the sun sets at 17:00 together with the dark theme"
+        },
+        {
+          "text": "Voice notes: Send to Tasks tells you when the note couldn't be saved first, instead of skipping to-dos"
+        },
+        {
+          "text": "Tables: in a sorted or filtered view, Delete says it deletes this row; Insert a column is off at the column limit"
+        },
+        {
+          "text": "Briefcast lengths never read 1:60"
+        },
+        {
+          "text": "Ask: a conversation whose delete failed stays listed and says why"
+        },
+        {
+          "text": "Version history says when a version couldn't load, instead of showing no changes"
+        },
+        {
+          "text": "Google Drive and Contacts approval screens use your organization's own product name"
+        },
+        {
+          "text": "The slow-mic tip and the Dictate help page point to Settings → Dictate → Microphone priority"
+        },
+        {
+          "text": "Form answer CSVs keep negative numbers as numbers"
+        },
+        {
+          "text": "Meeting folder suggestions you dismissed no longer come back after a server hiccup"
+        },
+        {
+          "text": "The slow-mic tip points to Microphone priority",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.142.49",
       "date": "2026-12-27",
       "notes": [
