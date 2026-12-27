@@ -14,7 +14,15 @@ import { type Index, isIndexable } from '../index/index.js'
 import { TEAM_SPACE } from '../spaces/index.js'
 import { type AppDeps, type AppEnv, authorOf } from './env.js'
 import { linkCandidatePattern, rewriteLinksToMoved } from './links.js'
-import { afterCommit, isAtOrUnder, readablePath, saveFile, writablePath } from './save.js'
+import {
+  afterCommit,
+  createFiles,
+  isAtOrUnder,
+  MAX_CREATE_FILES,
+  readablePath,
+  saveFile,
+  writablePath,
+} from './save.js'
 import { viaFor } from './tokens.js'
 import { PathParam, valid } from './validate.js'
 
@@ -64,6 +72,29 @@ export function fileRoutes(deps: AppDeps) {
           ...body,
         })
         return result.status === 'conflict' ? c.json(result, 409) : c.json(result, 200)
+      },
+    )
+    .post(
+      '/import',
+      valid(
+        'json',
+        z.object({
+          /** New files, created in one commit; a taken name gets the next free `name-N` (save.ts). */
+          files: z
+            .array(z.object({ path: PathParam, content: z.string() }))
+            .min(1)
+            .max(MAX_CREATE_FILES),
+        }),
+      ),
+      async (c) => {
+        const principal = c.get('principal')
+        const result = await createFiles(deps, {
+          space: c.req.param('space'),
+          files: c.req.valid('json').files,
+          author: authorOf(principal),
+          via: viaFor(principal),
+        })
+        return c.json(result)
       },
     )
     .delete('/file', valid('json', z.object({ path: PathParam })), async (c) => {

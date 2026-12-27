@@ -2,8 +2,8 @@
 // export) into a Hotsauce doc. Conversion runs in the browser; the converters load only when someone imports.
 
 import { relativeLink, slugify, splitSlides } from '@hotsauce/format'
-import { api, HotsauceApiError } from '../api/client'
-import { freeDocPath, type TreeStore } from '../state/treeStore'
+import { api } from '../api/client'
+import type { TreeStore } from '../state/treeStore'
 import { firstHeading } from './format'
 
 export interface ConvertedDoc {
@@ -263,11 +263,24 @@ export interface ImportResult {
   messages: string[]
 }
 
+/** Docs per create request, and the JSON bytes in one, inside the server's limits (api/files.ts). */
+const MAX_DOCS_PER_REQUEST = 200
+const MAX_REQUEST_BYTES = 11 * 1024 * 1024
+
+/** A converted file, its pictures uploaded, ready to create. */
+interface ReadyDoc {
+  fileName: string
+  path: string
+  content: string
+  message?: string
+}
+
 /**
  * Imports each file as a new doc in `dir`, named from its first heading, never over an existing
- * doc. Images inside it are uploaded as assets first. One file failing doesn't stop the others.
- * When a file is password-protected and `askPassword` is provided, prompts for the password and
- * retries in the browser.
+ * doc (the server gives a taken name the next free `name-N`). Images inside it are uploaded as
+ * assets first. The docs are created together, in one request and one commit (more only past the
+ * server's limits). One file failing doesn't stop the others. When a file is password-protected
+ * and `askPassword` is provided, prompts for the password and retries in the browser.
  */
 export async function importFiles(
   files: File[],
@@ -283,55 +296,114 @@ export async function importFiles(
     askPassword?: (fileName: string, wrongPassword: boolean) => Promise<string | null>
   },
 ): Promise<ImportResult> {
-  const result: ImportResult = { paths: [], errors: [], messages: [] }
+  // In file order: a doc to create, why the file failed, or nothing (its password was cancelled).
+  const outcomes: Array<ReadyDoc | { error: string } | null> = []
   for (const file of files) {
     let password: string | undefined
-    let imported = false
-    while (!imported) {
+    let outcome: ReadyDoc | { error: string } | null = null
+    for (;;) {
       try {
         const doc = await convertFile(file, password === undefined ? undefined : { password })
-        const path = await saveNew(doc, { space, dir, tree, taken: result.paths })
-        result.paths.push(path)
-        if (doc.message) result.messages.push(doc.message)
-        imported = true
+        outcome = await prepare(doc, file.name, { space, dir })
+        break
       } catch (err) {
         const name = err instanceof Error ? err.name : ''
         if (askPassword && (name === 'PasswordRequiredError' || name === 'WrongPasswordError')) {
           const entered = await askPassword(file.name, name === 'WrongPasswordError')
-          if (entered === null) {
-            break
-          }
+          if (entered === null) break
           password = entered
           continue
         }
-        const why = err instanceof Error && err.message ? err.message : 'it couldn’t be read'
-        result.errors.push(
-          err instanceof UnsupportedImport ? why : `Couldn’t import ${file.name}: ${why}`,
-        )
+        outcome = {
+          error: err instanceof UnsupportedImport ? errorText(err) : couldNotImport(file.name, err),
+        }
         break
       }
     }
+    outcomes.push(outcome)
+  }
+
+  const created = new Map<ReadyDoc, string | { error: string }>()
+  const ready = outcomes.filter((o): o is ReadyDoc => o !== null && 'path' in o)
+  for (const chunk of requestChunks(ready)) {
+    try {
+      const res = await api.createFiles(
+        space,
+        chunk.map(({ path, content }) => ({ path, content })),
+      )
+      for (const [i, doc] of chunk.entries()) {
+        const done = res.files[i]
+        created.set(
+          doc,
+          done && 'path' in done
+            ? done.path
+            : { error: couldNotImport(doc.fileName, new Error(done?.error ?? '')) },
+        )
+      }
+    } catch (err) {
+      for (const doc of chunk) created.set(doc, { error: couldNotImport(doc.fileName, err) })
+    }
+  }
+
+  const result: ImportResult = { paths: [], errors: [], messages: [] }
+  for (const outcome of outcomes) {
+    if (outcome === null) continue
+    const done = 'path' in outcome ? created.get(outcome) : outcome
+    if (done === undefined) continue
+    if (typeof done !== 'string') {
+      result.errors.push(done.error)
+      continue
+    }
+    result.paths.push(done)
+    if ('path' in outcome && outcome.message) result.messages.push(outcome.message)
   }
   tree.refreshPaths(space, result.paths)
   return result
 }
 
-/** Uploads the doc's images and creates it under a free name, never over an existing file. */
-async function saveNew(
+const errorText = (err: unknown) =>
+  err instanceof Error && err.message ? err.message : 'it couldn’t be read'
+const couldNotImport = (fileName: string, err: unknown) =>
+  `Couldn’t import ${fileName}: ${errorText(err)}`
+
+/**
+ * Uploads the doc's images and links them from `dir/<stem>.md`. The server may save it as
+ * `<stem>-N.md` instead, in the same folder, so the relative links still hold.
+ */
+async function prepare(
   doc: ConvertedDoc,
-  { space, dir, tree, taken }: { space: string; dir: string; tree: TreeStore; taken: string[] },
-): Promise<string> {
+  fileName: string,
+  { space, dir }: { space: string; dir: string },
+): Promise<ReadyDoc> {
   // In order: the markdown links image n to the nth path. Few requests, one commit each.
   const uploaded = doc.images.length > 0 ? await api.uploadAssets(space, doc.images) : []
-  // A name can be taken between picking it and saving; the second try reads the folder again.
-  for (let attempt = 0; ; attempt++) {
-    const path = await freeDocPath(tree, space, dir, doc.stem, { taken, fresh: true })
-    const links = uploaded.map((asset) => relativeLink(path, asset))
-    try {
-      await api.putFile(space, { path, content: linkImages(doc.markdown, links), createOnly: true })
-      return path
-    } catch (err) {
-      if (attempt > 0 || !(err instanceof HotsauceApiError && err.status === 409)) throw err
+  const path = `${dir}/${doc.stem}.md`
+  const links = uploaded.map((asset) => relativeLink(path, asset))
+  const content = linkImages(doc.markdown, links)
+  return doc.message === undefined
+    ? { fileName, path, content }
+    : { fileName, path, content, message: doc.message }
+}
+
+/** Groups docs, in order, into create requests the server takes. */
+function requestChunks(docs: ReadyDoc[]): ReadyDoc[][] {
+  const encoder = new TextEncoder()
+  const chunks: ReadyDoc[][] = []
+  let current: ReadyDoc[] = []
+  let bytes = 0
+  for (const doc of docs) {
+    const size = encoder.encode(JSON.stringify({ path: doc.path, content: doc.content })).length
+    if (
+      current.length >= MAX_DOCS_PER_REQUEST ||
+      (current.length > 0 && bytes + size > MAX_REQUEST_BYTES)
+    ) {
+      chunks.push(current)
+      current = []
+      bytes = 0
     }
+    current.push(doc)
+    bytes += size
   }
+  if (current.length > 0) chunks.push(current)
+  return chunks
 }

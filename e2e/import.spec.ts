@@ -52,6 +52,34 @@ test('importing Word, Markdown and HTML files makes a doc of each', async ({ pag
   expect((await api.readFile(user.team, wordPath))?.content).toBe(word)
 })
 
+test('importing many files at once saves them together, never over a doc', async ({
+  page,
+  api,
+  user,
+}) => {
+  const id = uid()
+  await page.goto('/docs')
+  const files = Array.from({ length: 30 }, (_, i) => ({
+    name: `note-${i}.md`,
+    mimeType: 'text/markdown',
+    // Two files share a heading: the second gets the next free name.
+    buffer: Buffer.from(`# Batch ${id} ${i === 29 ? 0 : i}\n\nNumber ${i}\n`),
+  }))
+  const creates: string[] = []
+  page.on('request', (req) => {
+    const { pathname } = new URL(req.url())
+    if (/\/api\/spaces\/[^/]+\/(file|import)$/.test(pathname) && req.method() !== 'GET') {
+      creates.push(`${req.method()} ${pathname.slice(pathname.lastIndexOf('/'))}`)
+    }
+  })
+  await page.getByTestId('import-input').setInputFiles(files)
+  await expect(page.getByText('Imported 30 docs.')).toBeVisible({ timeout: 15_000 })
+  await expect(page).toHaveURL(new RegExp(`/docs/batch-${id}-0-2\\.md$`))
+  expect(creates).toEqual(['POST /import'])
+  expect((await api.readFile(user.team, `docs/batch-${id}-0.md`))?.content).toContain('Number 0')
+  expect((await api.readFile(user.team, `docs/batch-${id}-0-2.md`))?.content).toContain('Number 29')
+})
+
 test('a file Docs can’t read is refused with a message', async ({ page }) => {
   await page.goto('/docs')
   await page.getByTestId('import-input').setInputFiles({

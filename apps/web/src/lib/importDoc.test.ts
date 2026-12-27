@@ -101,3 +101,44 @@ describe('importing a doc with pictures', () => {
     }
   })
 })
+
+describe('importing many docs at once', () => {
+  it('creates them all in one request, never over a doc that is there', async () => {
+    const team = mockApi().repo.space('team')
+    team.files.set('docs/batch/notes.md', '# Notes\n\nAlready here\n')
+    const sent: string[] = []
+    const onRequest = ({ request }: { request: Request }) => {
+      const { pathname } = new URL(request.url)
+      if (pathname.startsWith('/api/spaces/')) sent.push(`${request.method} ${pathname}`)
+    }
+    server.events.on('request:start', onRequest)
+    try {
+      const files = [
+        file('a.md', '# Notes\n\nFirst\n'),
+        file('b.md', '# Plan\n'),
+        file('c.md', '# Notes\n\nSecond\n'),
+        file('deck.pdf', 'x'),
+        ...Array.from({ length: 16 }, (_, i) => file(`more-${i}.md`, `# More ${i}\n`)),
+      ]
+      const result = await importFiles(files, {
+        space: 'team',
+        dir: 'docs/batch',
+        tree: new TreeStore(),
+      })
+      expect(sent).toEqual(['POST /api/spaces/team/import'])
+      expect(result.paths.slice(0, 3)).toEqual([
+        'docs/batch/notes-2.md',
+        'docs/batch/plan.md',
+        'docs/batch/notes-3.md',
+      ])
+      expect(result.paths).toHaveLength(19)
+      expect(result.errors).toHaveLength(1)
+      expect(result.errors[0]).toContain('deck.pdf')
+      expect(team.files.get('docs/batch/notes.md')).toBe('# Notes\n\nAlready here\n')
+      expect(team.files.get('docs/batch/notes-3.md')).toContain('Second')
+      expect(team.commits.at(-1)?.changes.size).toBe(19)
+    } finally {
+      server.events.removeListener('request:start', onRequest)
+    }
+  })
+})

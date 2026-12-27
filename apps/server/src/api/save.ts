@@ -27,7 +27,7 @@ import {
 } from '../git/index.js'
 import { normalizeRepoPath } from '../git/validate.js'
 import { PAGES_FOLDER } from '../pages/index.js'
-import { SHARE_TOKEN } from '../shares/index.js'
+import { assertOwnShare, SHARE_TOKEN } from '../shares/index.js'
 import type { AppDeps } from './env.js'
 
 /**
@@ -73,10 +73,9 @@ export async function saveFile(
   },
 ): Promise<SaveResult> {
   const path = writablePath(args.path)
-  const existing = await readIfExists(deps.git, args.space, path)
-  if (args.createOnly && existing) {
-    throw new HotsauceError('conflict', `${path} already exists`)
-  }
+  // A new file is refused under the space lock if something is there (the commit's `createOnly`),
+  // so two people creating the same name at once can't overwrite each other.
+  const existing = args.createOnly ? null : await readIfExists(deps.git, args.space, path)
   if (existing && args.replaceUpToChars !== undefined) {
     if (existing.content.length > args.replaceUpToChars) {
       throw new HotsauceError(
@@ -110,9 +109,74 @@ export async function saveFile(
     author: args.author,
     message,
     ...(args.baseBlobOid ? { base: { path, blobOid: args.baseBlobOid } } : {}),
+    ...(args.createOnly ? { createOnly: 'refuse' as const } : {}),
   })
   await afterCommit(deps, args.space, path, result)
   return result.status === 'committed' && content !== args.content ? { ...result, content } : result
+}
+
+/** Files one `createFiles` call takes (one `ls-tree` reads up to 200 paths at HEAD). */
+export const MAX_CREATE_FILES = 200
+
+/** Where each file of `createFiles` went, in order, or why it couldn't be saved. */
+export type CreatedFile = { path: string } | { error: string }
+
+/**
+ * Creates several new files in one commit (importing docs), never over a file that is already
+ * there: a path HEAD has, or an earlier file here takes, gets the next free `name-N.ext` beside it,
+ * decided under the space lock. Markdown gets an `id`, as `saveFile` gives it. A file that can't
+ * be saved (a header that can't be read, a path only another app writes) is reported, and the rest
+ * are still created. `oid` is null when nothing was.
+ */
+export async function createFiles(
+  deps: Pick<AppDeps, 'git' | 'syncer'>,
+  args: {
+    space: string
+    files: Array<{ path: string; content: string }>
+    author: Author
+    via?: string | undefined
+  },
+): Promise<{ oid: string | null; files: CreatedFile[] }> {
+  const prepared = args.files.map((file): { path: string; content: string } | { error: string } => {
+    try {
+      const path = writablePath(file.path)
+      const content = isMarkdown(path)
+        ? withStableId(withOwnShare(file.content, undefined), undefined)
+        : file.content
+      if (isMarkdown(path)) assertOwnShare(path, content, null)
+      return { path, content }
+    } catch (err) {
+      if (err instanceof HotsauceError && err.status < 500) return { error: err.message }
+      throw err
+    }
+  })
+  const changes = prepared.filter((p): p is { path: string; content: string } => 'path' in p)
+  if (changes.length === 0) return { oid: null, files: prepared as CreatedFile[] }
+  const only = changes.length === 1 ? changes[0] : undefined
+  const message = withVia(
+    only
+      ? formatCommitMessage({
+          app: 'docs',
+          verb: 'create',
+          title: titleOf(only.path, only.content),
+        })
+      : `docs: import ${changes.length} files`,
+    args.via,
+  )
+  const result = await deps.git.commit(args.space, {
+    changes,
+    author: args.author,
+    message,
+    createOnly: 'rename',
+  })
+  await afterCommit(deps, args.space, changes[0]?.path ?? '', result)
+  if (result.status !== 'committed') throw new HotsauceError('internal', 'Unexpected merge')
+  const paths = result.paths ?? changes.map((c) => c.path)
+  let next = 0
+  const files = prepared.map(
+    (p): CreatedFile => ('path' in p ? { path: paths[next++] ?? p.path } : p),
+  )
+  return { oid: result.oid, files }
 }
 
 /** Index and announce a commit on main, or record the conflict branch a save was parked on. */
