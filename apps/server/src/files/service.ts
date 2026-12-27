@@ -547,8 +547,9 @@ export class Files {
    * Stores imported files (e.g. from Google Drive) into a space the member can access, as one
    * commit. Each of `sources` is loaded in turn and set aside on the volume; one that fails to
    * load (or to read) is answered with its error, and the rest go on, except that a `forbidden`
-   * error stops the import. Then the disk is checked once for all of them, every object is put,
-   * and one commit adds every pointer. If a put or the commit fails, the objects this call put
+   * error stops the import. Before each is set aside the disk is checked for it and every one
+   * before it, so a full disk refuses the whole import before it fills the volume. Then every
+   * object is put, and one commit adds every pointer. If a put or the commit fails, the objects this call put
    * are deleted (no other object is touched) and the error is thrown.
    */
   async storeImportedFiles(
@@ -574,14 +575,25 @@ export class Files {
         size: number
       }
       const results: Array<Ready | { error: unknown }> = []
+      let setAside = 0
       for (const [i, load] of input.sources.entries()) {
+        let loaded: Awaited<ReturnType<typeof load>>
         try {
-          const loaded = await load()
+          loaded = await load()
+        } catch (err) {
+          if (err instanceof HotsauceError && err.code === 'forbidden') throw err
+          results.push({ error: err })
+          continue
+        }
+        const size = loaded.bytes.length
+        // Checked before the bytes go on the volume, for this file and those before it.
+        await this.#ensureRoom(setAside + size)
+        try {
           const name = cleanFileName(loaded.name)
           const mime = fileMimeType(name, loaded.mime)
           const whole = path.join(dir, String(i))
           await writeFile(whole, loaded.bytes)
-          const size = loaded.bytes.length
+          setAside += size
           const extracted: Extracted = await extractText(whole, name, mime, size)
           const pointer = newFilePointer({
             name,
@@ -596,13 +608,11 @@ export class Files {
           })
           results.push({ pointer, whole, name, mime, size })
         } catch (err) {
-          if (err instanceof HotsauceError && err.code === 'forbidden') throw err
           results.push({ error: err })
         }
       }
       const ready = results.flatMap((r) => ('pointer' in r ? [r] : []))
       if (ready.length > 0) {
-        await this.#ensureRoom(ready.reduce((n, r) => n + r.size, 0))
         const put: string[] = []
         try {
           for (const { pointer, whole, mime, size } of ready) {

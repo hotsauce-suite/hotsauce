@@ -170,6 +170,9 @@ describe.each(hostCases)('importing from Google Drive makes one commit: $name', 
     expect(await services.git.headOid(space)).toBe(before)
     expect(await pointers()).toEqual([])
     expect(await objects()).toEqual([])
+    // The disk is checked before each file is set aside, so a full disk stops the import at the
+    // file that doesn't fit rather than after every file is on the volume.
+    expect(services.googleDrive.download).toHaveBeenCalledTimes(2)
   })
 
   it('removes only the objects it put when the commit fails', async () => {
