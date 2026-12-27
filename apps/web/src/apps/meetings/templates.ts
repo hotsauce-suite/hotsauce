@@ -9,9 +9,10 @@ import { copyEpoch } from '../../lib/deviceCopy'
 // space), after a reconnect (events may have been missed), and for whoever signs in next.
 const TEMPLATES_PREFIX = '.hearth/meetings/templates/'
 const NO_TEMPLATES: MeetingTemplate[] = []
-let templates: MeetingTemplate[] | null = null
+// The list with the sign-in it was loaded for: it is shown to that sign-in only.
+let templates: { epoch: number; list: MeetingTemplate[] } | null = null
 let loading: Promise<void> | null = null
-let loadedEpoch = -1
+let loadingEpoch = -1
 let latestLoad = 0
 let watching = false
 const templateListeners = new Set<() => void>()
@@ -23,11 +24,12 @@ function emitTemplates(): void {
 function reloadTemplates(): Promise<void> {
   // Only the newest load lands, and none asked for before a sign-out.
   const mine = ++latestLoad
-  loadedEpoch = copyEpoch()
+  const epoch = copyEpoch()
+  loadingEpoch = epoch
   loading = meetingsApi.templates().then(
     (list) => {
-      if (mine !== latestLoad) return
-      templates = list
+      if (mine !== latestLoad || epoch !== copyEpoch()) return
+      templates = { epoch, list }
       emitTemplates()
     },
     () => {
@@ -73,11 +75,11 @@ export function useTemplates(): MeetingTemplate[] {
       return () => templateListeners.delete(l)
     },
     // A list loaded before someone else signed in is never shown to them.
-    () => (loadedEpoch === copyEpoch() ? templates : null),
+    () => (templates?.epoch === copyEpoch() ? templates.list : null),
   )
   useEffect(() => {
     watchTemplates()
-    if (!loading || loadedEpoch !== copyEpoch()) void reloadTemplates()
+    if (!loading || loadingEpoch !== copyEpoch()) void reloadTemplates()
   }, [])
   return list ?? NO_TEMPLATES
 }
