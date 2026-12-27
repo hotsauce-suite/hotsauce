@@ -230,8 +230,18 @@ export class Tasks {
     // the whole tasks tree at commit time: guarding only existing members misses a
     // concurrent create or move into an already-catalogued section.
     const snapshot = write && from ? await this.#git.readDirectorySnapshot(space, 'tasks') : null
-    const file = await this.#sectionFile(space, path, snapshot?.head)
-    const preference = own ? await this.#sectionFile(own, pref) : null
+    // The personal space's own list: both files at HEAD in one git process.
+    const both =
+      !snapshot && own === space ? await this.#git.readTextFiles(space, [path, pref]) : null
+    const file =
+      both?.has(path) === true
+        ? (both.get(path) ?? null)
+        : await this.#sectionFile(space, path, snapshot?.head)
+    const preference = !own
+      ? null
+      : both?.has(pref) === true
+        ? (both.get(pref) ?? null)
+        : await this.#sectionFile(own, pref)
     const revision = file?.blobOid ?? null
     const saved: unknown = file ? JSON.parse(file.content) : []
     if (!Array.isArray(saved) || !saved.every((n) => typeof n === 'string'))
