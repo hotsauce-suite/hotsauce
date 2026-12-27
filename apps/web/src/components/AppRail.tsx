@@ -12,12 +12,12 @@ import { Link, useLocation, useNavigate, useRouteLoaderData } from 'react-router
 import { feedbackEnabled } from '../api/feedback'
 import type { Health } from '../api/types'
 import { forgetForYou, useForYou } from '../apps/for-you/store'
-import { resetTemplates } from '../apps/meetings/components/common'
 import { useNow } from '../apps/meetings/components/RecordingIndicator'
 import { resetFolders } from '../apps/meetings/folders/store'
 import { formatClock } from '../apps/meetings/format'
 import { type LiveSnapshot, useLive } from '../apps/meetings/live/liveState'
 import { forgetRemindersHere } from '../apps/meetings/reminders'
+import { resetTemplates } from '../apps/meetings/templates'
 import { forgetNoteLists } from '../apps/notes/useNotes'
 import {
   entryId,
