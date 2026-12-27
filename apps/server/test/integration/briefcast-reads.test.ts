@@ -160,8 +160,8 @@ describe('briefcast reads Git in batches', () => {
     })
     for (const path of numbered) await put('team', path, `# ${path}\n\nBob on ${path}\n`, BOB)
     await services.syncer.afterHeadChanged('team')
-    // The window is the 24 hours before "now" (72 on a Monday, which still starts after
-    // windowStart: only Alice wrote before it, so the expected list is the same).
+    // The window is the 24 hours before "now" (72 on a Monday). A Monday window also reaches
+    // back before windowStart, but only Alice wrote there, so the expected list is the same.
     now = new Date(windowStart + 86_400_000)
     const hoursAgo = (n: number) => new Date(now.getTime() - n * 3_600_000).toISOString()
 
