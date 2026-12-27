@@ -285,6 +285,17 @@ export class DictationStore {
       .run(email.toLowerCase(), at.toISOString().slice(0, 10), Math.round(words))
   }
 
+  /**
+   * Moves the words of a dictation already counted on `at`'s UTC day by `delta`, without counting
+   * another dictation; never below zero.
+   */
+  adjustWords(email: string, delta: number, at: Date): void {
+    if (!email || !Number.isFinite(delta) || delta === 0) return
+    this.#db
+      .prepare('UPDATE dictation_tally SET words = MAX(0, words + ?) WHERE email = ? AND day = ?')
+      .run(Math.round(delta), email.toLowerCase(), at.toISOString().slice(0, 10))
+  }
+
   /** Dictations and words per member in a calendar year (UTC days). */
   tallyForYear(year: number): Array<{ email: string; dictations: number; words: number }> {
     return this.#db

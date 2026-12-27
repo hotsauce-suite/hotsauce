@@ -1109,3 +1109,79 @@ describe('selected text + dictate (docs/PLAN-dictate-selected-text.md)', () => {
     expect(llm.calls.at(-1)?.messages[0]?.content).toContain(transcribeSelected)
   })
 })
+
+describe('one dictation counts once in Year in review, however many cleanups it takes', () => {
+  const ID = '6F9619FF-8B86-D011-B42D-00C04FC964FF'
+  const tallied = (email = ALICE) =>
+    services.dictation.store
+      .tallyForYear(new Date().getUTCFullYear())
+      .find((r) => r.email === email) ?? { dictations: 0, words: 0 }
+  const clean = (text: string, extra: Record<string, unknown> = {}, as = ALICE) =>
+    call('POST', '/api/dictation/clean', { as, json: { text, mode: 'literal', ...extra } })
+
+  it('counts three cleanups of one dictation as one, with the final words', async () => {
+    await json(await clean('one two', { dictation_id: ID }))
+    await json(await clean('one two three four', { dictation_id: ID }))
+    await json(await clean('one two three four five six', { dictation_id: ID }))
+    expect(tallied()).toMatchObject({ dictations: 1, words: 6 })
+  })
+
+  it('follows a final cleanup that is shorter than an early one', async () => {
+    await json(await clean('one two three four five', { dictation_id: ID }))
+    await json(await clean('one two three', { dictation_id: ID }))
+    expect(tallied()).toMatchObject({ dictations: 1, words: 3 })
+  })
+
+  it('counts every call without an id, as before', async () => {
+    await json(await clean('one two'))
+    await json(await clean('one two three'))
+    expect(tallied()).toMatchObject({ dictations: 2, words: 5 })
+  })
+
+  it('still takes a slot for every call: the 31st in a minute is refused', async () => {
+    for (let i = 0; i < 30; i++) await json(await clean(`word ${i}`, { dictation_id: ID }))
+    const refused = await json<{ error: { code: string } }>(
+      await clean('word 31', { dictation_id: ID }),
+      429,
+    )
+    expect(refused.error.code).toBe('rate_limited')
+    expect(tallied()).toMatchObject({ dictations: 1, words: 2 })
+  })
+
+  it('keeps the same id from two members apart', async () => {
+    await json(await clean('one two', { dictation_id: ID }))
+    await json(await clean('one two three', { dictation_id: ID }, BOB))
+    await json(await clean('one two three four', { dictation_id: ID }, BOB))
+    expect(tallied(ALICE)).toMatchObject({ dictations: 1, words: 2 })
+    expect(tallied(BOB)).toMatchObject({ dictations: 1, words: 4 })
+  })
+
+  it('takes the id from the Mac’s header too, which an older server ignores', async () => {
+    const headers = { 'x-hotsauce-dictation-id': ID }
+    for (const text of ['one two', 'one two three']) {
+      await json(
+        await call('POST', '/api/dictation/clean', {
+          as: ALICE,
+          headers,
+          json: { text, mode: 'literal' },
+        }),
+      )
+    }
+    expect(tallied()).toMatchObject({ dictations: 1, words: 3 })
+    // A header that doesn't fit is ignored: the cleanup still answers, counted on its own.
+    await json(
+      await call('POST', '/api/dictation/clean', {
+        as: ALICE,
+        headers: { 'x-hotsauce-dictation-id': 'bad id!' },
+        json: { text: 'hi', mode: 'literal' },
+      }),
+    )
+    expect(tallied()).toMatchObject({ dictations: 2, words: 4 })
+  })
+
+  it('refuses an id that isn’t a short run of letters, digits and dashes', async () => {
+    await json(await clean('hi', { dictation_id: 'not an id!' }), 400)
+    await json(await clean('hi', { dictation_id: 'x'.repeat(65) }), 400)
+    await json(await clean('hi', { dictation_id: 'short' }), 400)
+  })
+})

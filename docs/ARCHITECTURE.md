@@ -783,7 +783,7 @@ GET    /api/dictation/words          → { mine: string[], team: string[], accou
 PUT    /api/dictation/words          { scope: 'mine' | 'team', words } | { scope, add?, remove? } → { scope, words }   (any member edits the team list; add/remove apply to the list as it is now, in one transaction, so concurrent edits keep each other; team edits are logged with who and which device, never the words)
 GET    /api/dictation/settings       → { speech: 'online' | 'device', cleanup: 'fast' | 'careful' | 'off', cleanupAvailable (false without an AI key), models: { speech, offline, fast, careful } }   (plain names, e.g. "Deepgram Nova-3", "Claude Haiku 5.5"; a device token may read it)
 PUT    /api/dictation/settings       { cleanup?, speech? } → the same   (session only; speech 'device' makes /transcribe and the stream refuse that member's Macs with 403/4403)
-POST   /api/dictation/clean          { text ≤ 40,000, mode?, app_name?, app_bundle?, language? } → DictateResult   (text a Mac heard itself, tidied like a dictation; counts against the 30 a minute)
+POST   /api/dictation/clean          { text ≤ 40,000, mode?, app_name?, app_bundle?, language?, dictation_id? } (or header X-Hotsauce-Dictation-Id) → DictateResult   (text a Mac heard itself, tidied like a dictation; every call counts against the 30 a minute; calls sharing a dictation_id count as one dictation in Year in review, with the latest call's words)
 GET    /api/dictation/devices        → [{ id, name, createdAt, lastUsedAt }]   (the caller's live devices)
 POST   /api/dictation/devices        { name } → 201 { id, name, createdAt, lastUsedAt, token }   (token shown once)
 DELETE /api/dictation/devices/:id    → 204   (own devices only; else 404)

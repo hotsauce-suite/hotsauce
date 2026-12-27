@@ -364,6 +364,58 @@ export interface DictateResult {
   matchedMode?: string | undefined
 }
 
+/** One cleanup call of a Mac dictation that sends several (`TakeTallies`). */
+export interface Take {
+  key: string
+  /** Order of arrival: a later call carries more of the transcript. */
+  seq: number
+}
+
+/**
+ * Year in review's count for a Mac dictation that sends several cleanups (early ones before
+ * key-up, then the final): the first call with an id counts one dictation, later ones move its
+ * words to theirs, on the day it was first counted. Words may go down, since a final cleanup can
+ * come back shorter than an early one; a call that arrived before the last one applied is
+ * ignored. Kept in memory for ten minutes, at most 1,000 dictations; a restart in the middle of
+ * one counts it again, which is what happened to every call before.
+ */
+export class TakeTallies {
+  static readonly TTL_MS = 10 * 60_000
+  static readonly MAX = 1000
+  readonly #takes = new Map<
+    string,
+    { words: number; at: Date; seq: number; counted: boolean; seen: number }
+  >()
+  #seq = 0
+
+  begin(email: string, dictationId: string): Take {
+    return { key: `${email.toLowerCase()}\n${dictationId}`, seq: ++this.#seq }
+  }
+
+  tally(store: DictationStore, take: Take, words: number, now = Date.now()): void {
+    this.#prune(now)
+    const known = this.#takes.get(take.key)
+    if (known && take.seq < known.seq) return
+    const email = take.key.slice(0, take.key.indexOf('\n'))
+    this.#takes.delete(take.key)
+    if (known?.counted) {
+      store.adjustWords(email, words - known.words, known.at)
+      this.#takes.set(take.key, { ...known, words, seq: take.seq, seen: now })
+      return
+    }
+    const at = new Date(now)
+    store.tally(email, words, at)
+    this.#takes.set(take.key, { words, at, seq: take.seq, counted: words > 0, seen: now })
+  }
+
+  #prune(now: number): void {
+    for (const [key, t] of this.#takes) {
+      if (now - t.seen < TakeTallies.TTL_MS && this.#takes.size < TakeTallies.MAX) break
+      this.#takes.delete(key)
+    }
+  }
+}
+
 /** Hotsauce Dictate on the server (ARCHITECTURE §9): transcribe, then clean, with the member's words. */
 export class Dictation {
   readonly store: DictationStore
@@ -379,6 +431,7 @@ export class Dictation {
   #modesResolver: ((principal: Principal) => Promise<DictationCustomMode[]>) | null = null
   readonly #limiter = new RateLimiter(RATE_LIMIT_PER_MINUTE, 60_000)
   readonly #tokenLimiter = new RateLimiter(15, 60_000)
+  readonly #takes = new TakeTallies()
   readonly #log: (message: string) => void
 
   constructor(opts: {
@@ -489,9 +542,10 @@ export class Dictation {
    */
   async cleanText(
     principal: Principal,
-    req: CleanupContext & { text: string },
+    req: CleanupContext & { text: string; dictationId?: string | undefined },
   ): Promise<DictateResult> {
     this.takeSlot(principal)
+    const take = req.dictationId ? this.#takes.begin(principal.email, req.dictationId) : undefined
     return this.finish(principal, {
       transcript: req.text,
       durationMs: 0,
@@ -506,6 +560,7 @@ export class Dictation {
       selectedText: req.selectedText,
       source: req.source ?? 'mac',
       via: 'text',
+      take,
     })
   }
 
@@ -654,6 +709,8 @@ export class Dictation {
       asrMs: number
       bytes: number
       via: 'upload' | 'stream' | 'text'
+      /** One of several cleanups of one Mac dictation, which counts once (`TakeTallies`). */
+      take?: Take | undefined
     },
     speculation?: Speculation | null,
     /** At most this long for the cleanup, then the words as heard (S5). */
@@ -745,7 +802,9 @@ export class Dictation {
     // Re-running an existing dictation (force: true) doesn't double-count words.
     if (!heard.force) {
       try {
-        this.store.tally(principal.email, wordCount(result.text))
+        const words = wordCount(result.text)
+        if (!heard.take) this.store.tally(principal.email, words)
+        else this.#takes.tally(this.store, heard.take, words)
       } catch (err) {
         this.#log(
           `dictation: couldn't count words: ${err instanceof Error ? err.message : String(err)}`,
