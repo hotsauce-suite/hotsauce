@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.49",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Opening Files is quicker: listing a folder no longer reads from Git every time."
+        }
+      ]
+    },
+    {
       "version": "0.142.44",
       "date": "2026-12-26",
       "notes": [
