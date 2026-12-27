@@ -233,3 +233,14 @@
 - An `AVCaptureVideoDataOutput` needs a delegate to be sure the camera streams; give it a no-op
   sink on its own queue rather than making the audio delegate take video frames (both protocols
   share the `captureOutput(_:didOutput:from:)` selector).
+
+## Early cleanups on the Mac's direct path (Dec 2026)
+
+- The Mac's direct-to-Deepgram path had its own early cleanups with none of the stream's limits:
+  one `/clean` per Deepgram final, each a billed model call the server finishes even when the Mac
+  cancels it, each a slot of the 30 a minute (a 429 at key-up pasted the raw words), and each
+  counted in Year in review. Measured with `buildCleanupPrompt`: 20 finals were 20 calls and about
+  21.8k tokens; 10 finals, 10 calls and 9.7k. `SpeculationPolicy` now mirrors socket.ts: at most 4
+  early ones plus the final.
+- New fields on a Mac request to `/clean` go in a header, never the JSON body: the body is a
+  strict object, so an older self-hosted server would refuse the whole cleanup with a 400.

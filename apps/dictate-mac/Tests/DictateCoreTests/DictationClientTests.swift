@@ -105,4 +105,16 @@ import Testing
         let plain = client.urlRequest(for: DictationRequest(audio: Data([1]), mode: .clean))
         #expect(plain.value(forHTTPHeaderField: SelectedText.headerName) == nil)
     }
+
+    @Test func sendsTheDictationIdAsAHeaderOnClean() throws {
+        let id = "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+        let req = DictationRequest(audio: Data(), mode: .clean, dictationId: id)
+        let clean = try client.urlRequest(cleaning: "ship it", like: req)
+        #expect(clean.value(forHTTPHeaderField: DictationRequest.dictationIdHeader) == id)
+        let body = try JSONSerialization.jsonObject(with: clean.httpBody ?? Data()) as? [String: Any]
+        #expect(body?["dictation_id"] == nil)
+
+        let plain = try client.urlRequest(cleaning: "ship it", like: DictationRequest(audio: Data(), mode: .clean))
+        #expect(plain.value(forHTTPHeaderField: DictationRequest.dictationIdHeader) == nil)
+    }
 }

@@ -77,6 +77,12 @@ public struct DictationRequest: Sendable {
     public var appBundle: String?
     /// Highlighted text in the focused app (<= 4,000 chars), when present and enabled.
     public var selectedText: String?
+    /// One id per recording, on each of its cleanups, early or final, so Year in review counts it once.
+    public var dictationId: String?
+
+    /// The header that carries `dictationId`: a header, like the selected text, so an older
+    /// server's strict JSON body check ignores it rather than refusing the cleanup.
+    public static let dictationIdHeader = "X-Hotsauce-Dictation-Id"
 
     public init(
         audio: Data,
@@ -84,7 +90,8 @@ public struct DictationRequest: Sendable {
         mode: DictationMode,
         appName: String? = nil,
         appBundle: String? = nil,
-        selectedText: String? = nil
+        selectedText: String? = nil,
+        dictationId: String? = nil
     ) {
         self.audio = audio
         self.contentType = contentType
@@ -92,6 +99,7 @@ public struct DictationRequest: Sendable {
         self.appName = appName
         self.appBundle = appBundle
         self.selectedText = selectedText
+        self.dictationId = dictationId
     }
 }
 
@@ -218,6 +226,9 @@ public struct DictationClient: Sendable {
         if let engine { urlRequest.setValue(engine.rawValue, forHTTPHeaderField: "X-Hotsauce-Speech-Engine") }
         if let encoded = SelectedText.headerValue(request.selectedText) {
             urlRequest.setValue(encoded, forHTTPHeaderField: SelectedText.headerName)
+        }
+        if let id = request.dictationId, !id.isEmpty {
+            urlRequest.setValue(id, forHTTPHeaderField: DictationRequest.dictationIdHeader)
         }
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
