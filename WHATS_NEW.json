@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.142.63",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Importing many docs at once is much faster: 100 Markdown files now take a fraction of a second instead of about 15 seconds, and they arrive as one change in history."
+        },
+        {
+          "text": "Two people creating a doc with the same name at the same moment no longer overwrite each other. The second one is told the name is taken."
+        }
+      ]
+    },
+    {
       "version": "0.142.62",
       "date": "2026-12-27",
       "notes": [
