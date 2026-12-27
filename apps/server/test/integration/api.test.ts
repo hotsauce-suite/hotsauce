@@ -599,13 +599,14 @@ describe('files', () => {
   })
 
   it('move rewrites links in every file of a large space, and leaves the rest byte for byte', async () => {
-    // More files than one batched read, so the rewrite has to cover every batch.
+    // More files than one batched read, so the rewrite has to cover every batch. Every file names
+    // the target, so each is a candidate the grep can't rule out and has to be read.
     const files: Record<string, string> = { 'docs/target.md': '# Target\n' }
     for (let i = 0; i < 520; i++) {
       files[`docs/many/doc-${String(i).padStart(4, '0')}.md`] =
         i % 3 === 0
           ? `# Doc ${i} — café ✓\n\nSee [the target](../target.md) and [again](<../target.md>).\n`
-          : `# Doc ${i} — no links here ✓\n`
+          : `# Doc ${i} — no link to the target here ✓\n`
     }
     files['docs/elsewhere.md'] = '# Elsewhere\n\n[t](target.md)\n'
     await (await outside('team')).push(files)

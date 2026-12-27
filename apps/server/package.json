@@ -50,6 +50,7 @@
     "@types/better-sqlite3": "^9.6.0",
     "@types/turndown": "^5.0.6",
     "@types/web-push": "^3.6.4",
-    "@types/ws": "^8.18.2"
+    "@types/ws": "^8.18.2",
+    "fast-check": "4.3.0"
   }
 }

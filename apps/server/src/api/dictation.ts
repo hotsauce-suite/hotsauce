@@ -70,6 +70,9 @@ const SnippetList = z
   )
   .max(MAX_SNIPPETS_PER_LIST)
 
+/** A dictation's id (the Mac sends a UUID): letters, digits and dashes, 8 to 64 of them. */
+const DICTATION_ID = /^[A-Za-z0-9-]{8,64}$/
+
 // A long dictation is a few thousand words; anything far longer isn't one.
 const MAX_CLEAN_TEXT = 40_000
 // Base64 of 4,000 UTF-8 characters (worst case 4 bytes/char = 16 KB raw ≈ 22 KB base64).
@@ -89,6 +92,12 @@ function decodeSelectedTextHeader(raw: string | undefined): string | undefined {
   return text.slice(0, MAX_SELECTED_TEXT)
 }
 
+/** The Mac's `X-Hotsauce-Dictation-Id`; one that doesn't fit is ignored, never a failed cleanup. */
+function dictationIdHeader(raw: string | undefined): string | undefined {
+  const id = raw?.trim()
+  return id && DICTATION_ID.test(id) ? id : undefined
+}
+
 const CleanBody = z.strictObject({
   text: z.string().max(MAX_CLEAN_TEXT),
   mode: z.enum(['clean', 'literal', 'voice']).default('clean'),
@@ -102,6 +111,8 @@ const CleanBody = z.strictObject({
     .optional(),
   engine: z.enum(['apple', 'model']).optional(),
   selected_text: z.string().max(MAX_SELECTED_TEXT).optional(),
+  // One id for every cleanup of one dictation, early or final, so Year in review counts it once.
+  dictation_id: z.string().regex(DICTATION_ID).optional(),
 })
 
 const M4A_TYPES = new Set(['audio/x-m4a', 'audio/m4a'])
@@ -180,6 +191,9 @@ export function dictationRoutes(deps: AppDeps) {
           language: body.language,
           source: engine === 'model' ? 'mac-model' : 'mac',
           selectedText,
+          // The Mac sends it as a header, which an older server's strict body check ignores.
+          dictationId:
+            body.dictation_id ?? dictationIdHeader(c.req.header('x-hotsauce-dictation-id')),
         })
         c.header('Cache-Control', 'no-store')
         return c.json(result)

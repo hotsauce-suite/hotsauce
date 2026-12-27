@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.57",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Renaming or moving a doc, folder or meeting note in a big space is about 9× faster. Before, Hotsauce read every doc in the space to fix links to it. Now it first searches for the files that mention the name and reads only those. Links are fixed exactly as before."
+        }
+      ]
+    },
+    {
       "version": "0.142.56",
       "date": "2026-12-27",
       "notes": [
