@@ -1,5 +1,6 @@
 // Client for Saved links (ARCHITECTURE §23): `/api/links`.
 
+import { copyAddress } from '../lib/deviceCopy'
 import { request } from './client'
 
 /** `waiting`: an AI tool saved it; the page is fetched only when the member asks. */
@@ -136,6 +137,9 @@ export interface SaveLinkInput {
 
 const enc = encodeURIComponent
 const at = (space: string, id: string) => `/api/links/${enc(space)}/${enc(id)}`
+
+/** Where the device copy keeps `linksApi.get(space, id)` (the warm-up checks it before reading). */
+export const linkCopyAddress = (space: string, id: string) => copyAddress(at(space, id))
 
 /** One topic of the Daily Edition with its pages (docs/PLAN-daily-edition.md). */
 export interface EditionTopicView {
