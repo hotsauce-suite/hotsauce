@@ -61,6 +61,8 @@ const CONFLICT_PREFIX = 'refs/heads/conflicts/'
 const CONFLICT_PATH_TRAILER = 'Hotsauce-Conflict-Path'
 const MAX_PUSH_ATTEMPTS = 3
 const MAX_REBASE_STEPS = 500
+/** Moved markdown files read per `cat-file --batch`; bounds memory for a very large folder. */
+const MOVE_READ_BATCH = 500
 const BLOB_OID = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 const SYMLINK_MODE = '120000'
 
@@ -1013,18 +1015,29 @@ export class GitStore {
 
       await mkdir(dirname(join(dir, to)), { recursive: true })
       await this.git(dir, ['mv', '--', from, to])
-      for (const file of files) {
-        const newPath = to + file.path.slice(from.length)
-        if (!newPath.toLowerCase().endsWith('.md')) continue
-        // Read through git, never the work tree, so a planted symlink can't redirect the read.
-        const text = await this.blobContent(dir, file.oid)
-        const rewritten =
-          source.type === 'tree'
-            ? this.rewriteLinks(text, file.path, newPath, { from, to })
-            : this.rewriteLinks(text, file.path, newPath)
-        if (rewritten !== text) {
-          await this.writeChanges(dir, [{ path: newPath, content: rewritten }])
+      const markdown = files.filter((f) =>
+        (to + f.path.slice(from.length)).toLowerCase().endsWith('.md'),
+      )
+      for (let i = 0; i < markdown.length; i += MOVE_READ_BATCH) {
+        const chunk = markdown.slice(i, i + MOVE_READ_BATCH)
+        // Read through git by oid, never the work tree, so a planted symlink can't redirect the
+        // read: one `cat-file --batch` per chunk, and anything it misses (or a batch too big to
+        // read at once) read on its own, as before.
+        const blobs = await this.readBlobsBatch(
+          space,
+          chunk.map((f) => f.oid),
+        ).catch(() => new Map<string, string>())
+        const rewrites: Change[] = []
+        for (const file of chunk) {
+          const newPath = to + file.path.slice(from.length)
+          const text = blobs.get(file.oid) ?? (await this.blobContent(dir, file.oid))
+          const rewritten =
+            source.type === 'tree'
+              ? this.rewriteLinks(text, file.path, newPath, { from, to })
+              : this.rewriteLinks(text, file.path, newPath)
+          if (rewritten !== text) rewrites.push({ path: newPath, content: rewritten })
         }
+        if (rewrites.length > 0) await this.writeChanges(dir, rewrites)
       }
       if (normalized.length > 0) await this.writeChanges(dir, normalized)
       await this.git(
