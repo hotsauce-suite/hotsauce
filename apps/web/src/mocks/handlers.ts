@@ -252,7 +252,7 @@ function createHandlers(
         clerkPublishableKey: null,
         chatUrl: 'https://chat.example.test',
         signInDomain: 'example.test',
-        features: { ai: true, transcription: true },
+        features: { ai: true, transcription: true, chatSearch: true },
         version: import.meta.env.MODE === 'demo' ? '0.97.0' : '0.8.0',
       }),
     ),
