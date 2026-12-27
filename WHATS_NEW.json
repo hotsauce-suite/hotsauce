@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.61",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Saving or importing many files at once is faster: Hotsauce checks them all against what's already there in one step instead of one by one (a 200-note Google Keep import does 17 git steps instead of 216)."
+        }
+      ]
+    },
+    {
       "version": "0.142.60",
       "date": "2026-12-27",
       "notes": [
