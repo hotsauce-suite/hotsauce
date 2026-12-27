@@ -183,11 +183,16 @@ describe('Tables', () => {
     expect(saved.blobOid).toBe(
       (await runGit(repo('team'), ['rev-parse', `HEAD:tables/${t.id}.md`])).trim(),
     )
-    // A read is one `cat-file --batch`. A save makes two: its read before the write, and the
-    // index catching up with the commit. The reply comes from the text just committed, unread.
+    // A read is one `cat-file --batch`. A save makes three: its read before the write, the
+    // share-link check of the file at HEAD, and the index catching up with the commit. The reply
+    // comes from the text just committed, unread.
     const { calls: read } = await countGitSpawns(() => api('GET', `/api/tables/team/${t.id}`))
     expect(read).toEqual(['cat-file --batch'])
-    expect(calls.filter((c) => c === 'cat-file --batch')).toHaveLength(2)
+    expect(calls.filter((c) => c.startsWith('cat-file'))).toEqual([
+      'cat-file --batch',
+      'cat-file --batch',
+      'cat-file --batch',
+    ])
   })
 
   it('creating a table answers with what a fresh read gives, without reading it back', async () => {
