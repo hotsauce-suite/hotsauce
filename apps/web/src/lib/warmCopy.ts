@@ -8,12 +8,13 @@
 // never while the page is hidden (a background tab or the Mac app's hidden window).
 //
 // Nothing is fetched twice for no reason: a file the Docs tree, Recents, Stars or the Meetings list
-// shows at the same version the device already holds is only marked used (so it doesn't age out),
+// shows at the same version the device already holds, and an unread link the Links list shows
+// unchanged (its file's version, your reading place), is only marked used (so it doesn't age out),
 // and a page load within 15 minutes of the last finished warm-up for the same member skips its
 // first round.
 
 import { api, fileCopyAddress } from '../api/client'
-import { linksApi } from '../api/links'
+import { type LinkView, linkCopyAddress, linksApi, type ReadingPlace } from '../api/links'
 import { meetingsApi } from '../api/meetings'
 import { notesApi } from '../api/notes'
 import { memberTimeZone, tasksApi } from '../api/tasks'
@@ -53,6 +54,36 @@ async function heldAt(space: string, path: string, blobOid: string): Promise<boo
   if (!who || !address) return false
   const kept = await readCopy(who, address).catch(() => null)
   if ((kept?.body as { blobOid?: unknown } | undefined)?.blobOid !== blobOid) return false
+  await markCopyCurrent(who, address).catch(() => {})
+  return true
+}
+
+const samePlace = (a: ReadingPlace | null | undefined, b: ReadingPlace | null) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.anchor === b.anchor &&
+    a.percent === b.percent &&
+    a.furthest === b.furthest &&
+    a.updated === b.updated)
+
+/** Whether the device holds this unread link as the list shows it now (same version of its file,
+ * same reading place, same fetch status); if so, marks it current, as a fresh read would have. */
+async function linkHeld(link: LinkView): Promise<boolean> {
+  const who = copyOwner()
+  const address = linkCopyAddress(link.space, link.id)
+  if (!who || !address || !link.blobOid) return false
+  const kept = (await readCopy(who, address).catch(() => null))?.body as
+    | Partial<LinkView>
+    | undefined
+  if (
+    !kept ||
+    kept.blobOid !== link.blobOid ||
+    !samePlace(kept.reading, link.reading) ||
+    kept.status !== link.status ||
+    kept.fetchError !== link.fetchError
+  )
+    return false
   await markCopyCurrent(who, address).catch(() => {})
   return true
 }
@@ -143,7 +174,13 @@ export async function warmReads(now = new Date(), onShort: () => void = () => {}
   versions(meetings)
   for (const r of recents) if (at - Date.parse(r.openedAt) <= RECENT_MS) file(r.space, r.path)
   for (const s of stars) file(s.space, s.path)
-  for (const l of links.links.slice(0, 30)) reads.push(() => linksApi.get(l.space, l.id))
+  // A link the device holds as the list shows it (an answer from the server) isn't read again.
+  const linksListed = !isFromDevice(links)
+  for (const l of links.links.slice(0, 30))
+    reads.push(async () => {
+      if (linksListed && (await linkHeld(l))) return SKIPPED
+      return linksApi.get(l.space, l.id)
+    })
   for (const m of meetings) {
     const when = Date.parse(m.date)
     if (Number.isFinite(when) && at - when <= RECENT_MS) file(m.space, m.path)

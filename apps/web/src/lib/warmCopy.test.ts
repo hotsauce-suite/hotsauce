@@ -146,7 +146,9 @@ describe('not fetching again what the device already holds', () => {
       expect(second).not.toContain(WELCOME)
       // Below docs/, the tree read doesn't say the version: read as before.
       expect(second).toContain(NESTED)
-      expect(second.length).toBe(first.length - 1)
+      // Unread links held unchanged are skipped too (below); everything else is read again.
+      const notLink = (a: string) => !/^\/api\/links\/[^/]+\/[^/]+$/.test(a)
+      expect(second.filter(notLink).length).toBe(first.filter(notLink).length - 1)
       const kept = (await copiesFor(who)).find((r) => r.address === keptAt?.address)
       // Confirmed current: used and saved now, so the Offline bar's "as of" isn't stale.
       expect(kept?.usedAt).toBe(later)
@@ -437,5 +439,59 @@ describe('skipping the first round soon after the last (page reloads)', () => {
     await settle()
     await pruneCopies(Date.now() + 31 * 24 * 60 * 60 * 1000)
     expect(await firstRound()).toContain('/api/me')
+  })
+})
+
+/** The unread list and each link's page as the server answers them; `place` is your reading place. */
+function linksAt(links: Array<{ id: string; blobOid: string; place: number | null }>) {
+  const view = (l: (typeof links)[number]) => ({
+    space: 'ada',
+    path: `links/${l.id}.md`,
+    id: l.id,
+    blobOid: l.blobOid,
+    url: `https://example.com/${l.id}`,
+    title: l.id,
+    status: 'ready',
+    fetchError: null,
+    reading:
+      l.place === null
+        ? null
+        : { anchor: l.place, percent: l.place, furthest: l.place, updated: `2026-12-2${l.place}` },
+  })
+  server.use(
+    http.get('/api/links', () => HttpResponse.json({ links: links.map(view) })),
+    http.get('/api/links/:space/:id', ({ params }) => {
+      const l = links.find((x) => x.id === params.id)
+      return l
+        ? HttpResponse.json({ ...view(l), body: 'Words.', highlights: [] })
+        : new HttpResponse(null, { status: 404 })
+    }),
+  )
+}
+
+const linkReads = (asked: string[]) => asked.filter((a) => a.startsWith('/api/links/ada/'))
+
+describe('not re-reading unread links the list shows unchanged', () => {
+  it('an unchanged link is not read again; a new version or reading place is', async () => {
+    await signedIn()
+    linksAt([
+      { id: 'a', blobOid: 'a1', place: null },
+      { id: 'b', blobOid: 'b1', place: 1 },
+      { id: 'c', blobOid: 'c1', place: 2 },
+    ])
+    const first = linkReads(await requestsDuring(() => warmDeviceCopy({ pauseMs: 0 })))
+    expect(first.sort()).toEqual(['/api/links/ada/a', '/api/links/ada/b', '/api/links/ada/c'])
+
+    const again = linkReads(await requestsDuring(() => warmDeviceCopy({ pauseMs: 0 })))
+    expect(again).toEqual([])
+
+    // b's file changed; you read further in c.
+    linksAt([
+      { id: 'a', blobOid: 'a1', place: null },
+      { id: 'b', blobOid: 'b2', place: 1 },
+      { id: 'c', blobOid: 'c1', place: 3 },
+    ])
+    const changed = linkReads(await requestsDuring(() => warmDeviceCopy({ pauseMs: 0 })))
+    expect(changed.sort()).toEqual(['/api/links/ada/b', '/api/links/ada/c'])
   })
 })
