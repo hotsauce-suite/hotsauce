@@ -725,6 +725,102 @@ describe('files', () => {
     )
   })
 
+  it('moves, trashes and restores a 50-doc folder reading its files in one git process', async () => {
+    // 50 docs that link to each other, out of the folder and into a subfolder; two of them are
+    // identical (one blob) at different depths, so each must be rewritten for its own path.
+    const files: Record<string, string> = {
+      'docs/index.md': '# Index\n\nThe [first](proj/doc-00.md) and [sub](proj/sub/dup.md).\n',
+      'docs/proj/data.csv': 'a,b\n1,2\n',
+      'docs/proj/dup.md': '# Dup — café ✓\n\n[up](../index.md) [next](doc-00.md)\n',
+      'docs/proj/sub/dup.md': '# Dup — café ✓\n\n[up](../index.md) [next](doc-00.md)\n',
+    }
+    for (let i = 0; i < 48; i++) {
+      const n = String(i).padStart(2, '0')
+      files[`docs/proj/doc-${n}.md`] =
+        `# Doc ${n}\n\n[index](../index.md) [next](doc-${String((i + 1) % 48).padStart(2, '0')}.md)` +
+        ` [deep](sub/dup.md) [csv](<data.csv>)\n`
+    }
+    await (await outside('team')).push(files)
+    await services.git.sync('team')
+    const read = async (path: string) =>
+      (await json('GET', url('team', 'file', { path }))).content as string
+    // Alice's first request sets up her own space; that is not part of what is counted.
+    expect(await read('docs/index.md')).toBe(files['docs/index.md'])
+
+    // Move: links out of the folder go one level deeper, links inside it stay as they were.
+    const move = await countGitSpawns(() =>
+      json('POST', url('team', 'move'), { json: { from: 'docs/proj', to: 'docs/archive/proj' } }),
+    )
+    const moved: Record<string, string> = {}
+    for (const path of Object.keys(files).filter((p) => p.startsWith('docs/proj/'))) {
+      moved[path] = await read(path.replace('docs/proj/', 'docs/archive/proj/'))
+    }
+    expect(moved['docs/proj/doc-07.md']).toBe(
+      '# Doc 07\n\n[index](../../index.md) [next](doc-08.md) [deep](sub/dup.md) [csv](<data.csv>)\n',
+    )
+    expect(moved['docs/proj/dup.md']).toBe(
+      '# Dup — café ✓\n\n[up](../../index.md) [next](doc-00.md)\n',
+    )
+    // Same blob, but its links both point inside the folder, so it stays as it was.
+    expect(moved['docs/proj/sub/dup.md']).toBe(files['docs/proj/sub/dup.md'])
+    expect(moved['docs/proj/data.csv']).toBe(files['docs/proj/data.csv'])
+    expect(await read('docs/index.md')).toBe(
+      '# Index\n\nThe [first](archive/proj/doc-00.md) and [sub](archive/proj/sub/dup.md).\n',
+    )
+
+    // Trash, then restore by moving it back out: the round trip gives back the same bytes.
+    const day = new Date().toISOString().slice(0, 10)
+    const trash = await countGitSpawns(() =>
+      json('DELETE', url('team', 'file'), { json: { path: 'docs/archive/proj' } }),
+    )
+    const trashed = `.trash/${day}/docs/archive/proj`
+    expect(await read(`${trashed}/doc-07.md`)).toBe(
+      '# Doc 07\n\n[index](../../../../../docs/index.md) [next](doc-08.md) [deep](sub/dup.md) [csv](<data.csv>)\n',
+    )
+    const restore = await countGitSpawns(() =>
+      json('POST', url('team', 'move'), { json: { from: trashed, to: 'docs/archive/proj' } }),
+    )
+    for (const [path, content] of Object.entries(moved)) {
+      expect(await read(path.replace('docs/proj/', 'docs/archive/proj/'))).toBe(content)
+    }
+
+    // No markdown file is read on its own, and each of the three takes a small, fixed number of
+    // git processes, whatever the folder's size (it was over 200 for these 50 docs).
+    for (const { calls } of [move, trash, restore]) {
+      expect(calls.filter((c) => c.startsWith('cat-file blob'))).toEqual([])
+      expect(calls.length).toBeLessThanOrEqual(30)
+    }
+  })
+
+  it('moving a folder still works when the batched read fails, reading each file on its own', async () => {
+    const plan = await json('PUT', url('team', 'file'), {
+      json: { path: 'docs/projects/plan.md', content: '# Plan\n\n[spec](spec.md) [up](../x.md)\n' },
+    })
+    const spec = await json('PUT', url('team', 'file'), {
+      json: { path: 'docs/projects/spec.md', content: '# Spec\n' },
+    })
+    // As when a batch is too big for one read.
+    const batched = vi
+      .spyOn(services.git, 'readBlobsBatch')
+      .mockRejectedValue(new Error('stdout maxBuffer exceeded'))
+    try {
+      const { calls } = await countGitSpawns(() =>
+        json('POST', url('team', 'move'), {
+          json: { from: 'docs/projects', to: 'docs/archive/projects' },
+        }),
+      )
+      expect(calls.filter((c) => c.startsWith('cat-file blob'))).toHaveLength(2)
+    } finally {
+      batched.mockRestore()
+    }
+    expect(
+      (await json('GET', url('team', 'file', { path: 'docs/archive/projects/plan.md' }))).content,
+    ).toBe(plan.content.replace('../x.md', '../../x.md'))
+    expect(
+      (await json('GET', url('team', 'file', { path: 'docs/archive/projects/spec.md' }))).content,
+    ).toBe(spec.content)
+  })
+
   it('shares a personal doc to the team: gone from personal, present in team', async () => {
     await json('PUT', url('alice', 'file'), {
       json: { path: 'docs/idea.md', content: '# Idea\n\nFor the team.\n' },
