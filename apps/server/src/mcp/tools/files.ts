@@ -68,7 +68,7 @@ export function registerFileTools(
             to,
             author,
             async (headOid) => [
-              ...(await linksInto(git, space, from, to)),
+              ...(await linksInto(git, space, from, to, headOid)),
               ...(await transcriptFollows(git, space, from, to, headOid)),
             ],
             { via },
