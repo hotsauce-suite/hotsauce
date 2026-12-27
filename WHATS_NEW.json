@@ -1,6 +1,24 @@
 {
   "releases": [
     {
+      "version": "0.142.56",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Moving, trashing or restoring a folder of docs is much faster. Hotsauce now reads every file in the folder in one step and saves all the fixed links together, instead of handling one file at a time."
+        }
+      ]
+    },
+    {
+      "version": "0.142.55",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Importing a Word, PowerPoint or HTML file with pictures is much faster: all its pictures are saved in one go instead of one at a time. Dropping or pasting several images into a doc at once is also saved in one go."
+        }
+      ]
+    },
+    {
       "version": "0.142.52",
       "date": "2026-12-27",
       "notes": [

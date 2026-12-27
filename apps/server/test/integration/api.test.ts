@@ -726,6 +726,102 @@ describe('files', () => {
     )
   })
 
+  it('moves, trashes and restores a 50-doc folder reading its files in one git process', async () => {
+    // 50 docs that link to each other, out of the folder and into a subfolder; two of them are
+    // identical (one blob) at different depths, so each must be rewritten for its own path.
+    const files: Record<string, string> = {
+      'docs/index.md': '# Index\n\nThe [first](proj/doc-00.md) and [sub](proj/sub/dup.md).\n',
+      'docs/proj/data.csv': 'a,b\n1,2\n',
+      'docs/proj/dup.md': '# Dup — café ✓\n\n[up](../index.md) [next](doc-00.md)\n',
+      'docs/proj/sub/dup.md': '# Dup — café ✓\n\n[up](../index.md) [next](doc-00.md)\n',
+    }
+    for (let i = 0; i < 48; i++) {
+      const n = String(i).padStart(2, '0')
+      files[`docs/proj/doc-${n}.md`] =
+        `# Doc ${n}\n\n[index](../index.md) [next](doc-${String((i + 1) % 48).padStart(2, '0')}.md)` +
+        ` [deep](sub/dup.md) [csv](<data.csv>)\n`
+    }
+    await (await outside('team')).push(files)
+    await services.git.sync('team')
+    const read = async (path: string) =>
+      (await json('GET', url('team', 'file', { path }))).content as string
+    // Alice's first request sets up her own space; that is not part of what is counted.
+    expect(await read('docs/index.md')).toBe(files['docs/index.md'])
+
+    // Move: links out of the folder go one level deeper, links inside it stay as they were.
+    const move = await countGitSpawns(() =>
+      json('POST', url('team', 'move'), { json: { from: 'docs/proj', to: 'docs/archive/proj' } }),
+    )
+    const moved: Record<string, string> = {}
+    for (const path of Object.keys(files).filter((p) => p.startsWith('docs/proj/'))) {
+      moved[path] = await read(path.replace('docs/proj/', 'docs/archive/proj/'))
+    }
+    expect(moved['docs/proj/doc-07.md']).toBe(
+      '# Doc 07\n\n[index](../../index.md) [next](doc-08.md) [deep](sub/dup.md) [csv](<data.csv>)\n',
+    )
+    expect(moved['docs/proj/dup.md']).toBe(
+      '# Dup — café ✓\n\n[up](../../index.md) [next](doc-00.md)\n',
+    )
+    // Same blob, but its links both point inside the folder, so it stays as it was.
+    expect(moved['docs/proj/sub/dup.md']).toBe(files['docs/proj/sub/dup.md'])
+    expect(moved['docs/proj/data.csv']).toBe(files['docs/proj/data.csv'])
+    expect(await read('docs/index.md')).toBe(
+      '# Index\n\nThe [first](archive/proj/doc-00.md) and [sub](archive/proj/sub/dup.md).\n',
+    )
+
+    // Trash, then restore by moving it back out: the round trip gives back the same bytes.
+    const day = new Date().toISOString().slice(0, 10)
+    const trash = await countGitSpawns(() =>
+      json('DELETE', url('team', 'file'), { json: { path: 'docs/archive/proj' } }),
+    )
+    const trashed = `.trash/${day}/docs/archive/proj`
+    expect(await read(`${trashed}/doc-07.md`)).toBe(
+      '# Doc 07\n\n[index](../../../../../docs/index.md) [next](doc-08.md) [deep](sub/dup.md) [csv](<data.csv>)\n',
+    )
+    const restore = await countGitSpawns(() =>
+      json('POST', url('team', 'move'), { json: { from: trashed, to: 'docs/archive/proj' } }),
+    )
+    for (const [path, content] of Object.entries(moved)) {
+      expect(await read(path.replace('docs/proj/', 'docs/archive/proj/'))).toBe(content)
+    }
+
+    // No markdown file is read on its own, and each of the three takes a small, fixed number of
+    // git processes, whatever the folder's size (it was over 200 for these 50 docs).
+    for (const { calls } of [move, trash, restore]) {
+      expect(calls.filter((c) => c.startsWith('cat-file blob'))).toEqual([])
+      expect(calls.length).toBeLessThanOrEqual(30)
+    }
+  })
+
+  it('moving a folder still works when the batched read fails, reading each file on its own', async () => {
+    const plan = await json('PUT', url('team', 'file'), {
+      json: { path: 'docs/projects/plan.md', content: '# Plan\n\n[spec](spec.md) [up](../x.md)\n' },
+    })
+    const spec = await json('PUT', url('team', 'file'), {
+      json: { path: 'docs/projects/spec.md', content: '# Spec\n' },
+    })
+    // As when a batch is too big for one read.
+    const batched = vi
+      .spyOn(services.git, 'readBlobsBatch')
+      .mockRejectedValue(new Error('stdout maxBuffer exceeded'))
+    try {
+      const { calls } = await countGitSpawns(() =>
+        json('POST', url('team', 'move'), {
+          json: { from: 'docs/projects', to: 'docs/archive/projects' },
+        }),
+      )
+      expect(calls.filter((c) => c.startsWith('cat-file blob'))).toHaveLength(2)
+    } finally {
+      batched.mockRestore()
+    }
+    expect(
+      (await json('GET', url('team', 'file', { path: 'docs/archive/projects/plan.md' }))).content,
+    ).toBe(plan.content.replace('../x.md', '../../x.md'))
+    expect(
+      (await json('GET', url('team', 'file', { path: 'docs/archive/projects/spec.md' }))).content,
+    ).toBe(spec.content)
+  })
+
   it('shares a personal doc to the team: gone from personal, present in team', async () => {
     await json('PUT', url('alice', 'file'), {
       json: { path: 'docs/idea.md', content: '# Idea\n\nFor the team.\n' },
@@ -904,6 +1000,85 @@ describe('assets', () => {
     const res = await upload(new Uint8Array(10 * 1024 * 1024 + 1))
     expect(res.status).toBe(413)
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe('bad_request')
+  })
+
+  function uploadMany(files: File[]): Promise<Response> {
+    const form = new FormData()
+    for (const file of files) form.append('file', file)
+    return call('POST', url('team', 'assets'), { as: ALICE, body: form })
+  }
+
+  const png = (name: string, bytes: Uint8Array<ArrayBuffer> = new Uint8Array(PIXEL)) =>
+    new File([bytes], name, { type: 'image/png' })
+
+  it('saves several files in one commit and answers their paths in order', async () => {
+    const bytes = [1, 2, 3].map((n) => Uint8Array.from([...PIXEL, n]))
+    const before = await json('GET', url('team', 'history', { limit: '1' }))
+    const res = await uploadMany([
+      png('one.png', bytes[0]),
+      png('two.png', bytes[1]),
+      png('three.png', bytes[2]),
+    ])
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { paths: string[] }
+    expect(Object.keys(body)).toEqual(['paths'])
+    expect(body.paths).toHaveLength(3)
+    ;['one', 'two', 'three'].forEach((name, i) => {
+      expect(body.paths[i]).toMatch(new RegExp(`^assets/\\d{4}/\\d{2}/${name}-[0-9A-Z]{8}\\.png$`))
+    })
+    for (const [i, path] of body.paths.entries()) {
+      const raw = await call('GET', url('team', 'raw', { path }), { as: ALICE })
+      expect(raw.status).toBe(200)
+      expect(Buffer.from(await raw.arrayBuffer()).equals(Buffer.from(bytes[i] ?? []))).toBe(true)
+    }
+    // One commit holds all three, and it is the only new one.
+    const after = await json('GET', url('team', 'history', { limit: '2' }))
+    expect(after[1].oid).toBe(before[0].oid)
+    expect(after[0].message).toBe('docs: add assets "one.png and 2 more"')
+    for (const path of body.paths) {
+      const [commit] = await json('GET', url('team', 'history', { path, limit: '1' }))
+      expect(commit.oid).toBe(after[0].oid)
+    }
+  })
+
+  it('saves several files with the same name under different paths', async () => {
+    const res = await uploadMany([png('same.png'), png('same.png'), png('same.png')])
+    expect(res.status).toBe(200)
+    const { paths } = (await res.json()) as { paths: string[] }
+    expect(new Set(paths).size).toBe(3)
+    for (const path of paths) {
+      expect((await call('GET', url('team', 'raw', { path }), { as: ALICE })).status).toBe(200)
+    }
+  })
+
+  it('keeps the single-file answer as { path }', async () => {
+    const res = await uploadMany([png('alone.png')])
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as Record<string, unknown>
+    expect(Object.keys(body)).toEqual(['path'])
+    expect(body.path).toMatch(/^assets\/\d{4}\/\d{2}\/alone-[0-9A-Z]{8}\.png$/)
+  })
+
+  it('refuses a batch holding one file over 10 MB, and saves none of it', async () => {
+    const before = await json('GET', url('team', 'history', { limit: '1' }))
+    const res = await uploadMany([
+      png('ok.png'),
+      png('big.png', new Uint8Array(10 * 1024 * 1024 + 1)),
+    ])
+    expect(res.status).toBe(413)
+    const after = await json('GET', url('team', 'history', { limit: '1' }))
+    expect(after[0].oid).toBe(before[0].oid)
+  })
+
+  it('refuses a body over the 12 MB cap with 413', async () => {
+    const six = () => png('half.png', new Uint8Array(6 * 1024 * 1024))
+    const res = await uploadMany([six(), six(), six()])
+    expect(res.status).toBe(413)
+  })
+
+  it('refuses more than 25 files in one upload', async () => {
+    const res = await uploadMany(Array.from({ length: 26 }, (_, i) => png(`p${i}.png`)))
+    expect(res.status).toBe(400)
   })
 
   it('restores an old version of a binary file byte for byte', async () => {

@@ -562,20 +562,22 @@ function createHandlers(
       '/api/spaces/:space/assets',
       spaceRoute(async ({ request, space }) => {
         const form = await request.formData()
-        const file = form.get('file')
-        if (!(file instanceof File)) return error(400, 'bad_request', 'Expected a file field')
-        if (file.size > MAX_ASSET_BYTES) {
+        // Several `file` fields are one upload, answered as `{ paths }` in order.
+        // Not `instanceof File`: under test the parsed form's files come from another realm.
+        const files = form.getAll('file').filter((f): f is File => typeof f !== 'string')
+        if (files.length === 0) return error(400, 'bad_request', 'Expected a file field')
+        if (files.some((file) => file.size > MAX_ASSET_BYTES)) {
           return error(413, 'too_large', 'Images must be 10 MB or smaller')
         }
-        const bytes = await file.arrayBuffer()
-        const path = repo.uploadAsset(
-          space,
-          file.name,
-          bytes,
-          file.type || 'application/octet-stream',
-        )
-        afterCommit(space, [path])
-        return HttpResponse.json({ path })
+        const paths: string[] = []
+        for (const file of files) {
+          const bytes = await file.arrayBuffer()
+          paths.push(
+            repo.uploadAsset(space, file.name, bytes, file.type || 'application/octet-stream'),
+          )
+        }
+        afterCommit(space, paths)
+        return HttpResponse.json(paths.length === 1 ? { path: paths[0] } : { paths })
       }),
     ),
 

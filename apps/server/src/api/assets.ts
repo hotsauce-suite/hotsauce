@@ -9,11 +9,21 @@ import { afterCommit, readablePath } from './save.js'
 import { PathParam, valid } from './validate.js'
 
 export const MAX_ASSET_BYTES = 10 * 1024 * 1024
-// Room for the multipart boundaries and headers around the file itself.
-const MAX_UPLOAD_BYTES = MAX_ASSET_BYTES + 64 * 1024
+/** One request may carry several files, saved in one commit (an imported deck's pictures, say). */
+export const MAX_ASSETS_PER_REQUEST = 25
+// The whole request stays under the global 12 MB body cap (api/middleware.ts); this route's own
+// limit only answers an oversized body with the 10 MB message sooner.
+const MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 
 function tooLarge(): never {
   throw new HotsauceError('bad_request', 'Files are limited to 10 MB', { status: 413 })
+}
+
+/** Every `file` field, in the order sent. One field comes back alone, several as an array. */
+function filesOf(body: Record<string, unknown>): File[] | null {
+  const field = body.file
+  const files = Array.isArray(field) ? field : [field]
+  return files.length > 0 && files.every((f) => f instanceof File) ? (files as File[]) : null
 }
 
 // Types a browser may render inline. Anything else is served as a download.
@@ -36,20 +46,44 @@ export function assetRoutes(deps: AppDeps) {
     .basePath('/spaces/:space')
     .post('/assets', bodyLimit({ maxSize: MAX_UPLOAD_BYTES, onError: tooLarge }), async (c) => {
       const space = c.req.param('space')
-      const file = (await c.req.parseBody()).file
-      if (!(file instanceof File)) {
+      const files = filesOf(await c.req.parseBody({ all: true }))
+      if (files === null) {
         throw new HotsauceError('bad_request', 'Send the upload as multipart form field "file"')
       }
-      if (file.size > MAX_ASSET_BYTES) tooLarge()
-      const path = assetPath(file.name, new Date(), newId())
-      const name = file.name.replace(/\s+/g, ' ').trim()
+      if (files.length > MAX_ASSETS_PER_REQUEST) {
+        throw new HotsauceError(
+          'bad_request',
+          `Send at most ${MAX_ASSETS_PER_REQUEST} files in one upload`,
+        )
+      }
+      if (files.some((file) => file.size > MAX_ASSET_BYTES)) tooLarge()
+      // A fresh id per file, so two files with the same name never share a path.
+      const now = new Date()
+      const changes = await Promise.all(
+        files.map(async (file) => ({
+          path: assetPath(file.name, now, newId()),
+          content: new Uint8Array(await file.arrayBuffer()),
+        })),
+      )
+      const names = files.map((file) => file.name.replace(/\s+/g, ' ').trim())
+      // One commit, so a batch is saved whole or not at all.
       const result = await git.commit(space, {
-        changes: [{ path, content: new Uint8Array(await file.arrayBuffer()) }],
+        changes,
         author: authorOf(c.get('principal')),
-        message: formatCommitMessage({ app: 'docs', verb: 'add asset', title: name }),
+        message: formatCommitMessage(
+          names.length === 1
+            ? { app: 'docs', verb: 'add asset', title: names[0] ?? '' }
+            : {
+                app: 'docs',
+                verb: 'add assets',
+                title: `${names[0] ?? ''} and ${names.length - 1} more`,
+              },
+        ),
       })
-      await afterCommit(deps, space, path, result)
-      return c.json({ path })
+      const paths = changes.map((change) => change.path)
+      await afterCommit(deps, space, paths[0] ?? '', result)
+      // A single file keeps its original answer; several answer in the order they were sent.
+      return files.length === 1 ? c.json({ path: paths[0] }) : c.json({ paths })
     })
     .get('/raw', valid('query', z.object({ path: PathParam })), async (c) => {
       const space = c.req.param('space')
