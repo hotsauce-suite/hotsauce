@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "0.142.59",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Long dictations send at most four early cleanups instead of one per pause, so they no longer run into the 30-a-minute limit and paste raw words.",
+          "area": "Mac app"
+        },
+        {
+          "text": "Year in review's dictation count and words are now accurate from this update on (earlier counts for long Mac dictations stay higher than they really were).",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.142.58",
       "date": "2026-12-27",
       "notes": [
