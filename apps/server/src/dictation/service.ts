@@ -364,7 +364,6 @@ export interface DictateResult {
   matchedMode?: string | undefined
 }
 
-/** Hotsauce Dictate on the server (ARCHITECTURE §9): transcribe, then clean, with the member's words. */
 /** One cleanup call of a Mac dictation that sends several (`TakeTallies`). */
 export interface Take {
   key: string
@@ -417,6 +416,7 @@ export class TakeTallies {
   }
 }
 
+/** Hotsauce Dictate on the server (ARCHITECTURE §9): transcribe, then clean, with the member's words. */
 export class Dictation {
   readonly store: DictationStore
   readonly #transcriber: DictationTranscriber
