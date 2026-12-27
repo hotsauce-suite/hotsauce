@@ -40,6 +40,11 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
   `zoneFormatter` (packages/format/src/zone-format.ts), which keeps at most 64 (zones come from
   raw request values, in any case) and never keeps a zone that throws. Fixed-zone formatters are
   module constants. 500 timed due dates went from 45 ms to 4.5 ms.
+- **Let `git grep` pick the files before parsing them.** Renaming a doc in a 6,600-file space parsed
+  every markdown file for links (2.9 s); one `git grep -l -z` at the move's commit for the name
+  narrows it to a handful (0.3 s). Pass no `-I` (a NUL byte or a `binary` attribute would hide a
+  file), no case-sensitive `*.md` pathspec (`X.MD` counts), and `-z` (else non-ASCII paths come
+  back quoted). Fall back to reading everything whenever the search could miss.
 - **A skeptic pass pays for itself.** About a third of the ideas died when a second agent tried to
   break them (a poll that was the only path announcing conflicts, a timer a test depended on).
 - **Web unit tests time out on slow CI runners** in ways that never reproduce locally; the cause was

@@ -13,7 +13,7 @@ import type { Change, GitStore } from '../git/index.js'
 import { type Index, isIndexable } from '../index/index.js'
 import { TEAM_SPACE } from '../spaces/index.js'
 import { type AppDeps, type AppEnv, authorOf } from './env.js'
-import { rewriteLinksToMoved } from './links.js'
+import { linkCandidatePattern, rewriteLinksToMoved } from './links.js'
 import { afterCommit, isAtOrUnder, readablePath, saveFile, writablePath } from './save.js'
 import { viaFor } from './tokens.js'
 import { PathParam, valid } from './validate.js'
@@ -89,7 +89,7 @@ export function fileRoutes(deps: AppDeps) {
         to,
         authorOf(c.get('principal')),
         async (headOid) => [
-          ...(await linksInto(git, space, from, to)),
+          ...(await linksInto(git, space, from, to, headOid)),
           ...(await transcriptFollows(git, space, from, to, headOid)),
         ],
       )
@@ -177,17 +177,26 @@ export async function moveToTrash(
 
 /**
  * The other markdown files in the space with links into `from`, rewritten to point at `to`.
- * Runs inside GitStore.move, under the space lock, so HEAD is the commit the move is based on.
+ * Runs inside GitStore.move, under the space lock, so HEAD is `headOid`, the commit the move is
+ * based on. One `git grep` there narrows the files to read and parse to those that could hold such
+ * a link (`linkCandidatePattern`); when it can't, every file is read, as before.
  */
 export async function linksInto(
   git: GitStore,
   space: string,
   from: string,
   to: string,
+  headOid: string,
 ): Promise<Change[]> {
-  const candidates = (await git.listAll(space))
+  const pattern = linkCandidatePattern(from)
+  const [entries, matching] = await Promise.all([
+    git.listAll(space),
+    pattern === null ? null : git.grepPaths(space, headOid, pattern).catch(() => null),
+  ])
+  const candidates = entries
     // Comments are written only by the Comments service, so their text is never rewritten.
     .filter((e) => isIndexable(e.path) && !isCommentPath(e.path) && !isAtOrUnder(e.path, from))
+    .filter((e) => matching === null || matching.has(e.path))
   const changes: Change[] = []
   // One `cat-file --batch` per chunk instead of two git processes per file; chunks bound memory.
   for (let i = 0; i < candidates.length; i += BATCH_READ_SIZE) {

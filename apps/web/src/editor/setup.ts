@@ -40,6 +40,7 @@ const hotsauceHighlight = HighlightStyle.define([
 export interface EditorServices extends LivePreviewOptions {
   onChange: (text: Text) => void
   upload: (file: File) => Promise<string>
+  uploadMany?: ((files: File[]) => Promise<string[]>) | undefined
   findTargets: (query: string) => Promise<LinkTarget[]>
   currentPath: () => string
   onError: (message: string) => void
@@ -83,7 +84,11 @@ export function editorExtensions(services: EditorServices): Extension[] {
     }),
     livePreview(services),
     proofingExtension({ onNotify: services.onNotify, onError: services.onError }),
-    imageUpload({ upload: services.upload, onError: services.onError }),
+    imageUpload({
+      upload: services.upload,
+      uploadMany: services.uploadMany,
+      onError: services.onError,
+    }),
     EditorView.updateListener.of((update) => {
       if (!update.docChanged) return
       if (update.transactions.every((tr) => tr.annotation(remoteChange))) return

@@ -7,6 +7,10 @@
   whoever recorded it. Anything that quotes a member must read `Me` lines from their own space.
 - Nothing kept per-member word counts for Dictate (only a log line). Counting starts the day the
   tally table ships, so a first-year number is partial; say so rather than estimate.
+- The Mac's direct-to-Deepgram path sends an early cleanup on almost every final result, and each
+  one was counted as a dictation with its own words: one 20-final dictation could count 20 times
+  and its words grow with the square of its length. Tallies before the `dictation_id` fix (Dec
+  2026) are inflated for Mac members who dictate long; nothing can tell them apart afterwards.
 - Ask the model for a number from a list you gave it, not for the text: checking the number is
   trivial and the quote can never be invented or altered.
 - `modern-screenshot`'s `filter` is the clean way to leave buttons out of a saved card picture:

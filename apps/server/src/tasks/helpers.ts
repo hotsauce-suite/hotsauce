@@ -125,7 +125,7 @@ export interface FamilySnapshot {
 
 export type TasksGit = Pick<
   GitStore,
-  'readFile' | 'commit' | 'readBlobText' | 'readDirectorySnapshot'
+  'readFile' | 'readTextFiles' | 'commit' | 'readBlobText' | 'readDirectorySnapshot'
 >
 export type TasksIndex = Pick<
   Index,

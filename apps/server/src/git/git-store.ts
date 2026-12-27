@@ -54,11 +54,15 @@ export type RewriteLinks = (
 
 const MAIN = 'refs/heads/main'
 const ORIGIN_MAIN = 'refs/remotes/origin/main'
+// Anything that creates or deletes a ref under this prefix must call `conflictRefsChanged`: the
+// conflicts list is served from the index only while that count is unchanged since the last sync.
 const CONFLICT_PREFIX = 'refs/heads/conflicts/'
 // Conflict commits before 0.15 say `Hearth-Conflict-Path`; both are read.
 const CONFLICT_PATH_TRAILER = 'Hotsauce-Conflict-Path'
 const MAX_PUSH_ATTEMPTS = 3
 const MAX_REBASE_STEPS = 500
+/** Moved markdown files read per `cat-file --batch`; bounds memory for a very large folder. */
+const MOVE_READ_BATCH = 500
 const BLOB_OID = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 const SYMLINK_MODE = '120000'
 
@@ -89,6 +93,8 @@ export class GitStore {
   private readonly beforePush: ((space: string) => Promise<void>) | undefined
   private readonly guardMarkdown: MarkdownGuard | undefined
   private readonly locks = new KeyedMutex()
+  /** Per clone: how many times this process has added or deleted a conflict ref there. */
+  private readonly conflictRefChanges = new Map<string, number>()
 
   constructor(opts: GitStoreOptions) {
     this.reposDir = join(opts.dataDir, 'repos')
@@ -123,6 +129,7 @@ export class GitStore {
         'origin',
         `+${CONFLICT_PREFIX}*:${CONFLICT_PREFIX}*`,
       ])
+      this.conflictRefsChanged(dir)
     })
   }
 
@@ -237,6 +244,32 @@ export class GitStore {
         out.set(object.oid, object.content.toString('utf8'))
     }
     return out
+  }
+
+  /**
+   * The paths of the files at commit `ref` whose bytes match the extended regex `pattern`, from one
+   * `git grep`. Files git sees as binary (a NUL byte, a `binary` attribute) are searched too, and
+   * every path is searched: callers filter. No match (exit 1) is an empty set; any other failure
+   * throws `GitError`.
+   */
+  async grepPaths(space: string, ref: string, pattern: string): Promise<Set<string>> {
+    assertRev(ref)
+    const dir = this.requireClone(space)
+    // `-z` keeps paths unquoted (non-ASCII names come back as they are), each `<ref>:<path>\0`.
+    // No `-I`: it would skip binary files that may still hold links.
+    let out: string
+    try {
+      out = await this.git(dir, ['grep', '-l', '-z', '-E', '-e', pattern, ref])
+    } catch (err) {
+      if (err instanceof GitError && err.exitCode === 1) return new Set()
+      throw err
+    }
+    const prefix = `${ref}:`
+    const paths = new Set<string>()
+    for (const record of out.split('\0')) {
+      if (record.startsWith(prefix)) paths.add(record.slice(prefix.length))
+    }
+    return paths
   }
 
   /**
@@ -581,6 +614,19 @@ export class GitStore {
     return files
   }
 
+  /**
+   * Goes up each time this process adds or deletes one of the space's conflict refs (a save or a
+   * sync's rebase parking a version, a resolution, a fresh clone fetching them). Nothing else
+   * touches them, so a list read while it stayed the same is still the list.
+   */
+  conflictRefsVersion(space: string): number {
+    return this.conflictRefChanges.get(this.repoDir(space)) ?? 0
+  }
+
+  private conflictRefsChanged(dir: string): void {
+    this.conflictRefChanges.set(dir, (this.conflictRefChanges.get(dir) ?? 0) + 1)
+  }
+
   async listConflicts(space: string): Promise<ConflictInfo[]> {
     const dir = this.requireClone(space)
     const out = await this.git(dir, [
@@ -821,6 +867,7 @@ export class GitStore {
         }
       }
       await this.git(dir, ['update-ref', '-d', ref])
+      this.conflictRefsChanged(dir)
       return result
     })
   }
@@ -994,18 +1041,29 @@ export class GitStore {
 
       await mkdir(dirname(join(dir, to)), { recursive: true })
       await this.git(dir, ['mv', '--', from, to])
-      for (const file of files) {
-        const newPath = to + file.path.slice(from.length)
-        if (!newPath.toLowerCase().endsWith('.md')) continue
-        // Read through git, never the work tree, so a planted symlink can't redirect the read.
-        const text = await this.blobContent(dir, file.oid)
-        const rewritten =
-          source.type === 'tree'
-            ? this.rewriteLinks(text, file.path, newPath, { from, to })
-            : this.rewriteLinks(text, file.path, newPath)
-        if (rewritten !== text) {
-          await this.writeChanges(dir, [{ path: newPath, content: rewritten }])
+      const markdown = files.filter((f) =>
+        (to + f.path.slice(from.length)).toLowerCase().endsWith('.md'),
+      )
+      for (let i = 0; i < markdown.length; i += MOVE_READ_BATCH) {
+        const chunk = markdown.slice(i, i + MOVE_READ_BATCH)
+        // Read through git by oid, never the work tree, so a planted symlink can't redirect the
+        // read: one `cat-file --batch` per chunk, and anything it misses (or a batch too big to
+        // read at once) read on its own, as before.
+        const blobs = await this.readBlobsBatch(
+          space,
+          chunk.map((f) => f.oid),
+        ).catch(() => new Map<string, string>())
+        const rewrites: Change[] = []
+        for (const file of chunk) {
+          const newPath = to + file.path.slice(from.length)
+          const text = blobs.get(file.oid) ?? (await this.blobContent(dir, file.oid))
+          const rewritten =
+            source.type === 'tree'
+              ? this.rewriteLinks(text, file.path, newPath, { from, to })
+              : this.rewriteLinks(text, file.path, newPath)
+          if (rewritten !== text) rewrites.push({ path: newPath, content: rewritten })
         }
+        if (rewrites.length > 0) await this.writeChanges(dir, rewrites)
       }
       if (normalized.length > 0) await this.writeChanges(dir, normalized)
       await this.git(
@@ -1171,6 +1229,7 @@ export class GitStore {
         )
       ).trim()
       await this.git(dir, ['update-ref', ref, commit])
+      this.conflictRefsChanged(dir)
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }

@@ -19,7 +19,7 @@ export function conflictRoutes(deps: AppDeps) {
   const { git, syncer } = deps
   return new Hono<AppEnv>()
     .basePath('/spaces/:space')
-    .get('/conflicts', async (c) => c.json(await git.listConflicts(c.req.param('space'))))
+    .get('/conflicts', async (c) => c.json(await syncer.listConflicts(c.req.param('space'))))
     .get('/conflict', valid('query', z.object({ ref: Ref })), async (c) => {
       const space = c.req.param('space')
       const { ref, path } = await findConflict(git, space, c.req.valid('query').ref)

@@ -78,6 +78,8 @@ doesn't change each time it opens. The team recap's one-line headline is kept in
    without the AI key.
 9. R9. Words dictated: each finished dictation adds its word count to a per-member, per-day
    tally on the volume (`dictation_tally`). The recap shows the line only when it's above zero.
+   A Mac dictation that sends several cleanups (early ones before key-up, then the final) sends
+   one `dictation_id` on each, so it counts once, with the final words.
 10. R10. `/meetings/recap` shows the recap as a run of large cards, one number or story each,
     with You and Team tabs and a year picker. Every card has Save as image, which saves a PNG
     of that card (with the Hotsauce mark and the year, never the member's email). The quote

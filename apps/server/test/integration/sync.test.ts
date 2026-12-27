@@ -271,6 +271,7 @@ describe('Syncer', () => {
       changedFiles: (space, from, to) => services.git.changedFiles(space, from, to),
       listAll: (space) => services.git.listAll(space),
       listConflicts: (space) => services.git.listConflicts(space),
+      conflictRefsVersion: (space) => services.git.conflictRefsVersion(space),
     }
     const racing = new Syncer({ ...services, git, broadcaster })
 

@@ -16,6 +16,7 @@ import { FakeLLM, type LLMRequest, scriptedResponse } from '../../src/meetings/i
 import { createServices, type Services } from '../../src/services.js'
 import type { TaskView } from '../../src/tasks/index.js'
 import { catFile, makeTempDir, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 const ALICE = 'alice@example.test'
 const BOB = 'bob@example.test'
@@ -750,6 +751,27 @@ it('shares project sections but keeps layout private and moves tasks out on remo
   expect((await api('GET', `/api/tasks/team/${task.id}`)).section).toBeNull()
   expect(await read(BOB)).toMatchObject({ sections: ['Empty'] })
   await api('GET', `${path}?space=alice&project=Launch`, { as: BOB, status: 403 })
+})
+
+it('reads a personal list’s sections and layout in one git process, with the same answer', async () => {
+  const url = '/api/tasks/sections'
+  await api('POST', url, {
+    json: { space: 'alice', project: 'Home', sections: ['Now', 'Later'], layout: 'board' },
+  })
+  const get = () => api('GET', `${url}?space=alice&project=Home`)
+  const before = await get()
+  expect(before).toEqual({
+    sections: ['Now', 'Later'],
+    layout: 'board',
+    revision: expect.any(String),
+  })
+  const { result, calls } = await countGitSpawns(get)
+  expect(result).toEqual(before)
+  expect(calls).toHaveLength(1)
+  // Neither file yet: the same empty answer.
+  const empty = await countGitSpawns(() => api('GET', `${url}?space=alice&project=Other`))
+  expect(empty.result).toEqual({ sections: [], layout: 'list', revision: null })
+  expect(empty.calls).toHaveLength(1)
 })
 
 it('retains the last empty section after reindex and rejects stale edits before changing tasks', async () => {

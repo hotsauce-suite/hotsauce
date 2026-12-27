@@ -539,8 +539,9 @@ export class Index {
     this.#q.setSyncState.run(space, headOid, new Date().toISOString())
   }
 
-  addConflict(space: string, ref: string, path: string): void {
-    this.#q.addConflict.run(space, ref, path, new Date().toISOString())
+  /** `createdAt` is the conflict commit's date as git gives it, when the caller has read it. */
+  addConflict(space: string, ref: string, path: string, createdAt?: string): void {
+    this.#q.addConflict.run(space, ref, path, createdAt ?? new Date().toISOString())
   }
 
   removeConflict(space: string, ref: string): void {
