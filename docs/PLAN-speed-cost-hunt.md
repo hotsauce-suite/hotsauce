@@ -3,12 +3,13 @@
 ## Status
 Done (2026-12-27), apart from the choices waiting for the owner below. Hunters measured on local
 seeded data, a separate reviewer tried to disprove each idea, and only the survivors were built,
-one small pull request each (#459–#522). From round 19 on, each round asked "how else can we trim
+one small pull request each (#459–#527). From round 19 on, each round asked "how else can we trim
 database trips?" across reads, writes, paid AI and speech calls, the Mac app, the extension,
-background jobs, the MCP server and the web app's requests. Rounds 20 and 21 found write-side and
-dictation wins; rounds 22 and 23 found nothing that cut work 3x on a common flow, so the hunt
-stopped. Every read endpoint answers in 1–21 ms with at most one git process on a 2,000-doc,
-1,600-meeting workspace.
+background jobs, the MCP server, the web app's requests and CI. Rounds 20, 21, 23 and 24 found
+write-side, dictation, search and import wins; round 22 found nothing; rounds 25 and 26 found
+nothing that cut work 3x on a common flow, so the hunt stopped after two empty rounds in a row.
+Every read endpoint answers in 1–21 ms with at most two git processes on a 2,000-doc,
+1,600-meeting workspace, and an idle server runs only the sync poll.
 
 ## What we measured, and what turned out fine
 - Warm API reads on first load are all under 100 ms on a seeded workspace; SQLite lookups per
@@ -119,6 +120,19 @@ Each requirement is built and tested in its own pull request.
     clean mode only** (#522: 20 pauses used to mean 20 paid model calls and about 22k input
     tokens; now at most 5 calls).
 
+46. **⌘K search sends one request per pause, not per key** (#523: typing "hello doc" 16 → 1
+    request), and skips the chat search when no chat room is read.
+47. **Saving a doc doesn't read it back** (#524: one fewer file read per save) and the save itself
+    keeps the offline copy current.
+48. **Saving many files at once checks them in one git call** (#525: 200 new docs 211 → 12 git
+    processes, 1.34 → 0.26 s; 200 notes imported 216 → 17).
+49. **Importing from Google Drive into Files makes one commit** (#526: 10 files 172 → 21 git
+    processes, 10 pushes → 1). The disk is checked before each download is set aside; a full disk
+    or failed commit refuses the whole import and removes only what it stored.
+50. **Importing many docs makes one request and one commit** (#527: 100 docs 200 → 1 request,
+    1,702 → 17 git processes, 14.5 → 0.23 s), and creating a doc checks the name inside the write
+    lock, so two people creating the same name can no longer overwrite each other.
+
 ## Ideas tried and dropped
 Measured or reviewed and not built, so the next hunt doesn't repeat them: re-stamping the marks
 file cache; a page versions cache (versions change without the index changing); caches for Today's
@@ -132,7 +146,13 @@ requests already lean and the Chrome extension not polling. Round 20 parked prun
 embeddings (low value until a workspace holds far more passages) and batching to-dos made from a
 voice note (marginal). Round 22 found the save path at about 15 git processes (a ~2x refactor of
 core save code, listed below) and completing a task reading the whole tasks folder (about 1.6x at
-3,000 tasks).
+3,000 tasks). Round 23 dropped a combined recents call, a catch-up write inside a GET, a dictation
+word-list cache and fewer boot setup calls (1.8x). Round 24 parked batching to-dos from Ramble.
+Round 25 measured every read at its floor; one Mac poll instead of three is 3x on requests but
+about 1.15x on server work, Needs you's per-wait index lookups (315 SQL statements, about 3 ms) and
+caching meeting templates and recipes (about 2.3x) fell short. Round 26 found background jobs,
+startup, indexing, the extension and CI at their floor (CI is free on the public repo); a release
+re-downloads about 680 KB of app files, of which an import map would save about half (2x).
 
 ## Waiting for the owner
 Product, spending or core-save choices, not built:
@@ -160,3 +180,8 @@ Product, spending or core-save choices, not built:
 - Keeping meeting audio as Opus instead of WAV (about 10x smaller; lossy).
 - Nightly agent brief: decide "nothing changed" from file versions before reading 80 files (each
   member gets one extra brief model call the first night).
+- Sticky notes save (commit and push) after every 0.7 s pause in typing; about 3 s would mean
+  roughly 3.5x fewer commits per note, but widens the window for losing typing (there is no local
+  draft yet). Tables save after 1 s the same way.
+- On a shared whiteboard every open copy re-saves the whole board after each burst of drawing
+  (3 people: 3x the uploads, same commits). Saving only your own strokes is a sync-safety change.

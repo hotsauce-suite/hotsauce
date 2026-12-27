@@ -109,3 +109,11 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
 - **Post PR bodies with `gh api ... -F body=@file`.** `-f body=@file` posts the literal text.
 - **Stop when two rounds in a row find nothing that cuts work 3x on a common flow.** By then the
   remaining ideas were 2x refactors of core save code or product choices for the owner.
+- **Counting SQL statements misleads here.** Needs you ran 315 statements in about 3 ms; time the
+  request and count git processes before chasing a statement count.
+- **A save that skips its read-back must keep every copy the read would have refreshed**, such as
+  the device's offline copy (#524). Look for side effects of the read you remove.
+- **Check a disk budget before writing, and count bytes already written once.** They have already
+  left the free space, so reserving them again refuses imports that fit (#526).
+- **Check "doesn't exist yet" inside the write lock, against the HEAD you commit on.** A check
+  before the lock lets two people creating the same name overwrite each other (#527).
