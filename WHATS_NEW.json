@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.142.56",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Moving, trashing or restoring a folder of docs is much faster. Hotsauce now reads every file in the folder in one step and saves all the fixed links together, instead of handling one file at a time."
+        }
+      ]
+    },
+    {
       "version": "0.142.55",
       "date": "2026-12-27",
       "notes": [
