@@ -1,6 +1,76 @@
 {
   "releases": [
     {
+      "version": "0.142.49",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Opening Files is quicker: listing a folder no longer reads from Git every time."
+        }
+      ]
+    },
+    {
+      "version": "0.142.44",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Saving runs fewer git processes in the background, so changes show up in search and lists a little sooner."
+        }
+      ]
+    },
+    {
+      "version": "0.142.43",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "The app downloads less in the background to keep your offline copy fresh: meeting notes and starred files that haven't changed aren't fetched again."
+        }
+      ]
+    },
+    {
+      "version": "0.142.42",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "The Meetings view's \"Add to folder\" suggestions now load in a fraction of the time, and they no longer stall the app for everyone else on large workspaces."
+        }
+      ]
+    },
+    {
+      "version": "0.142.41",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Images and attachments in docs load faster, and much faster when they haven't changed."
+        }
+      ]
+    },
+    {
+      "version": "0.142.40",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Whiteboards no longer download the whole board again after each of your own autosaves."
+        }
+      ]
+    },
+    {
+      "version": "0.142.39",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Signed documents record the signer's address from the header your host's own proxy sets, so it can't be faked on Cloudflare or self-hosted installs."
+        },
+        {
+          "text": "Meetings → Upload audio keeps the recording only when keeping meeting audio is your workspace's default, and takes files up to 500 MB like the other upload dialog."
+        },
+        {
+          "text": "Changing the workspace address while a meeting is recording no longer stops the recording.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.142.38",
       "date": "2026-12-26",
       "notes": [

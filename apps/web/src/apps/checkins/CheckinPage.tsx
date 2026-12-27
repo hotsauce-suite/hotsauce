@@ -1,3 +1,4 @@
+import { CHECKINS_FOLDER } from '@hotsauce/format'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import {
@@ -61,7 +62,10 @@ export default function CheckinPage() {
 
   useEffect(() => {
     void load()
-    const off = hotsauceSocket.onChanged(() => void load())
+    // Only a change under checkins/ can change the page.
+    const off = hotsauceSocket.onChanged((event) => {
+      if (event.paths.some((p) => p.startsWith(`${CHECKINS_FOLDER}/`))) void load()
+    })
     return off
   }, [load])
 

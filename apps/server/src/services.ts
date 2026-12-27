@@ -563,6 +563,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     syncer,
     store: meetings.audioStore,
     dataDir: config.DATA_DIR,
+    cache: fileCache,
     ...(overrides.diskFreeBytes ? { freeBytes: overrides.diskFreeBytes } : {}),
     ...(overrides.filesNow ? { now: overrides.filesNow } : {}),
     // A file that deleted itself takes its link with it.
@@ -757,6 +758,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       networkAI:
         overrides.llm || config.LLM_PROVIDER !== 'none' ? { llm, model: config.TASKS_MODEL } : null,
       git,
+      cache: fileCache,
       index,
       spaces,
       syncer,

@@ -771,6 +771,75 @@ describe('assets', () => {
     expect(cached.headers.get('cache-control')).toBe('private, no-cache')
   })
 
+  function headersOf(res: Response): Record<string, string> {
+    const out: Record<string, string> = {}
+    res.headers.forEach((value, key) => {
+      out[key] = value
+    })
+    return out
+  }
+
+  it('serves an image with one git process, and answers a matching ETag without reading it', async () => {
+    // The PNG's bytes are not valid UTF-8, so decoding them anywhere would change them.
+    expect(Buffer.from(PIXEL.toString('utf8')).equals(PIXEL)).toBe(false)
+    const { path } = (await (await upload(new Uint8Array(PIXEL))).json()) as { path: string }
+    const raw = () => call('GET', url('team', 'raw', { path }), { as: ALICE })
+
+    const full = await countGitSpawns(raw)
+    expect(full.result.status).toBe(200)
+    expect(Buffer.from(await full.result.arrayBuffer()).equals(PIXEL)).toBe(true)
+    expect(full.calls).toHaveLength(1)
+    expect(full.calls[0]).toMatch(/^cat-file --batch/)
+    const etag = full.result.headers.get('etag') ?? ''
+    expect(headersOf(full.result)).toEqual({
+      etag,
+      'cache-control': 'private, no-cache',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      'content-type': 'image/png',
+    })
+
+    const cached = await countGitSpawns(() =>
+      call('GET', url('team', 'raw', { path }), { as: ALICE, headers: { 'if-none-match': etag } }),
+    )
+    expect(cached.result.status).toBe(304)
+    expect(await cached.result.text()).toBe('')
+    expect(headersOf(cached.result)).toEqual({
+      etag,
+      'cache-control': 'private, no-cache',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    })
+    expect(cached.calls).toHaveLength(1)
+    expect(cached.calls.filter((c) => c.startsWith('cat-file'))).toEqual([])
+
+    // A stale ETag gets the bytes and the new ETag.
+    const stale = await call('GET', url('team', 'raw', { path }), {
+      as: ALICE,
+      headers: { 'if-none-match': `"${'0'.repeat(40)}"` },
+    })
+    expect(stale.status).toBe(200)
+    expect(stale.headers.get('etag')).toBe(etag)
+    expect(Buffer.from(await stale.arrayBuffer()).equals(PIXEL)).toBe(true)
+  })
+
+  it('answers 404 for symlinks, folders and missing files, with or without an ETag', async () => {
+    const { path } = (await (await upload(new Uint8Array(PIXEL))).json()) as { path: string }
+    await (await outside('team')).pushSymlinks({
+      'assets/link.png': '/etc/passwd',
+      linkdir: '/etc',
+    })
+    await services.git.sync('team')
+    const folder = path.slice(0, path.lastIndexOf('/'))
+    const under = [`${path}/inside.png`, 'linkdir/passwd']
+    for (const p of ['assets/link.png', folder, 'assets', 'assets/missing.png', ...under]) {
+      for (const headers of [{}, { 'if-none-match': `"${'0'.repeat(40)}"` }]) {
+        const res = await call('GET', url('team', 'raw', { path: p }), { as: ALICE, headers })
+        expect(res.status, p).toBe(404)
+      }
+    }
+  })
+
   it('refuses files over 10 MB with 413', async () => {
     const res = await upload(new Uint8Array(10 * 1024 * 1024 + 1))
     expect(res.status).toBe(413)
@@ -839,16 +908,33 @@ describe('search', () => {
 describe('recents and stars', () => {
   it('records and lists them per member, only for spaces they can access', async () => {
     await json('PUT', url('team', 'file'), { json: { path: 'docs/r.md', content: '# Recent\n' } })
+    // HEAD's blob for the file, so the offline copy can tell its copy is current.
+    const blobOid = (
+      await runGit(join(root, 'data', 'repos', 'team'), ['rev-parse', 'HEAD:docs/r.md'])
+    ).trim()
     await json('POST', '/api/recents', { json: { space: 'team', path: 'docs/r.md' } })
     expect(await json('GET', '/api/recents')).toEqual([
-      { space: 'team', path: 'docs/r.md', title: 'Recent', openedAt: expect.any(String) },
+      { space: 'team', path: 'docs/r.md', title: 'Recent', blobOid, openedAt: expect.any(String) },
     ])
     expect(await json('GET', '/api/recents', { as: BOB })).toEqual([])
 
     await json('POST', '/api/stars', { json: { space: 'team', path: 'docs/r.md', starred: true } })
     expect(await json('GET', '/api/stars')).toEqual([
-      { space: 'team', path: 'docs/r.md', title: 'Recent' },
+      { space: 'team', path: 'docs/r.md', title: 'Recent', blobOid },
     ])
+    // A file the index doesn't hold has neither a title nor a version.
+    await json('POST', '/api/stars', {
+      json: { space: 'team', path: 'docs/none.md', starred: true },
+    })
+    expect(await json('GET', '/api/stars')).toContainEqual({
+      space: 'team',
+      path: 'docs/none.md',
+      title: null,
+      blobOid: null,
+    })
+    await json('POST', '/api/stars', {
+      json: { space: 'team', path: 'docs/none.md', starred: false },
+    })
     await json('POST', '/api/stars', { json: { space: 'team', path: 'docs/r.md', starred: false } })
     expect(await json('GET', '/api/stars')).toEqual([])
 

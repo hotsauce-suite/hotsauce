@@ -1,4 +1,5 @@
 import { HotsauceError } from '../errors.js'
+import { normalizeRepoPath } from '../git/validate.js'
 import type { Index, IndexFile } from './db.js'
 import { isIndexable } from './extract.js'
 
@@ -9,6 +10,14 @@ export interface Entry {
   type: 'file' | 'dir'
   size?: number
   oid?: string
+}
+
+/** One path from `GitStore.changedFiles`: its status letter, and its mode and blob oid after. */
+export interface ChangedFile {
+  path: string
+  kind: string
+  mode: string
+  oid: string
 }
 
 export interface GitReader {
@@ -25,6 +34,11 @@ const READ_CONCURRENCY = 8
 const BATCH_FROM = 20
 // Files per `git cat-file --batch`, so a big change never holds every blob in memory at once.
 const BATCH_READ_SIZE = 500
+// Modes `readFile` reads: regular files, executable or not.
+const REGULAR_FILE_MODES = new Set(['100644', '100755'])
+// Gone (deleted), a symlink, or a submodule: what `readFile` calls not_found.
+const NOT_A_FILE_MODES = new Set(['000000', '120000', '160000'])
+const BLOB_OID = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 
 export class Indexer {
   readonly #git: GitReader
@@ -93,6 +107,51 @@ export class Indexer {
     this.#index.setSyncState(space, head)
   }
 
+  /**
+   * `incremental` for the changes a diff to `head` listed: the diff already says what each path is
+   * at `head`, so regular files are read in one `git cat-file --batch` (per 500), and deleted
+   * paths, symlinks and submodules are removed, as `readFile` would answer not_found for them.
+   * Anything else, or anything the batch misses or that makes it throw, is read on its own at
+   * `head`.
+   */
+  async incrementalChanges(
+    space: string,
+    changes: readonly ChangedFile[],
+    head: string,
+  ): Promise<void> {
+    const byPath = new Map<string, ChangedFile>()
+    for (const change of changes) if (isIndexable(change.path)) byPath.set(change.path, change)
+    const readBlobsBatch = this.#git.readBlobsBatch?.bind(this.#git)
+    const missing: string[] = []
+    const batched: Array<[path: string, oid: string]> = []
+    const fallback: string[] = []
+    for (const [path, { mode, oid }] of byPath) {
+      // A path `readFile` would refuse is still read by it, so it fails the same way.
+      if (!isNormalizedPath(path)) fallback.push(path)
+      else if (NOT_A_FILE_MODES.has(mode)) missing.push(path)
+      else if (readBlobsBatch && REGULAR_FILE_MODES.has(mode) && BLOB_OID.test(oid))
+        batched.push([path, oid])
+      else fallback.push(path)
+    }
+    const found: IndexFile[] = []
+    for (let i = 0; i < batched.length && readBlobsBatch; i += BATCH_READ_SIZE) {
+      const chunk = batched.slice(i, i + BATCH_READ_SIZE)
+      const blobs = await readBlobsBatch(
+        space,
+        chunk.map(([, oid]) => oid),
+      ).catch(() => new Map<string, string>())
+      for (const [path, oid] of chunk) {
+        const content = blobs.get(oid)
+        if (content !== undefined) found.push({ path, content, blobOid: oid })
+        else fallback.push(path)
+      }
+    }
+    const rest = await this.#readMany(space, fallback, head)
+    this.#index.upsertFiles(space, [...found, ...rest.found])
+    this.#index.removeFiles(space, [...missing, ...rest.missing])
+    this.#index.setSyncState(space, head)
+  }
+
   /** `#readMany` for many paths: their oids from one listing, their text in a few batched reads. */
   async #readBatched(
     space: string,
@@ -130,6 +189,7 @@ export class Indexer {
   async #readMany(
     space: string,
     paths: string[],
+    ref?: string,
   ): Promise<{ found: IndexFile[]; missing: string[] }> {
     const found: IndexFile[] = []
     const missing: string[] = []
@@ -137,7 +197,7 @@ export class Indexer {
       await Promise.all(
         paths.slice(i, i + READ_CONCURRENCY).map(async (path) => {
           try {
-            const { content, blobOid } = await this.#git.readFile(space, path)
+            const { content, blobOid } = await this.#git.readFile(space, path, ref)
             found.push({ path, content, blobOid })
           } catch (err) {
             if (err instanceof HotsauceError && err.code === 'not_found') missing.push(path)
@@ -147,5 +207,14 @@ export class Indexer {
       )
     }
     return { found, missing }
+  }
+}
+
+/** True when `readFile` takes `path` as it is (a diff's paths are normally all like that). */
+function isNormalizedPath(path: string): boolean {
+  try {
+    return normalizeRepoPath(path) === path
+  } catch {
+    return false
   }
 }

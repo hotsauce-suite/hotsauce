@@ -103,6 +103,23 @@ export class OutsideEditor {
     return (await runGit(this.dir, ['rev-parse', 'HEAD'])).trim()
   }
 
+  /**
+   * Runs `edit` in the clone on top of the remote's main (it can write, `git mv`, `chmod`, make
+   * symlinks, and must stage what it changes), then commits everything staged as one commit and
+   * pushes it.
+   */
+  async pushWith(
+    edit: (dir: string, git: (args: string[]) => Promise<string>) => Promise<void>,
+    message = 'outside edit',
+  ): Promise<string> {
+    await runGit(this.dir, ['fetch', '--quiet', 'origin'])
+    await runGit(this.dir, ['reset', '--quiet', '--hard', 'origin/main'])
+    await edit(this.dir, (args) => runGit(this.dir, args))
+    await runGit(this.dir, ['commit', '--quiet', '-m', message], identity(OUTSIDE))
+    await runGit(this.dir, ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'])
+    return (await runGit(this.dir, ['rev-parse', 'HEAD'])).trim()
+  }
+
   /** Pushes an empty commit with `message` on top of main to `ref`, e.g. a forged conflict branch. */
   async pushEmptyCommit(ref: string, message: string): Promise<void> {
     await runGit(this.dir, ['fetch', '--quiet', 'origin'])

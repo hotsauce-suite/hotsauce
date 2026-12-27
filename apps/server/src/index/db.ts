@@ -533,6 +533,12 @@ export class Index {
     return this.#q.titleOf.get(space, path)?.title ?? null
   }
 
+  /** The title and blob id a file is indexed under, in one lookup; nulls when it isn't indexed. */
+  titleAndBlobOf(space: string, path: string): { title: string | null; blobOid: string | null } {
+    const row = this.#q.titleOf.get(space, path)
+    return { title: row?.title ?? null, blobOid: row?.blobOid ?? null }
+  }
+
   /**
    * Recents, stars and rail pins as releases before the account store kept them here. Read on each
    * start (AccountStore.syncFromIndex), in a stable order. The tables stay, so a rollback to an
@@ -821,8 +827,8 @@ function prepareStatements(db: Database.Database) {
       'SELECT ref, path, created_at AS createdAt FROM conflicts WHERE space = ? ORDER BY created_at, ref',
     ),
 
-    titleOf: db.prepare<[string, string], { title: string }>(
-      'SELECT title FROM files WHERE space = ? AND path = ?',
+    titleOf: db.prepare<[string, string], { title: string; blobOid: string }>(
+      'SELECT title, blob_oid AS blobOid FROM files WHERE space = ? AND path = ?',
     ),
     legacyRecents: db.prepare<[], LegacyMemberLists['recents'][number]>(
       'SELECT user, space, path, opened_at AS openedAt FROM recents ORDER BY user, space, path',

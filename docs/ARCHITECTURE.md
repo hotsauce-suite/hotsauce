@@ -245,8 +245,9 @@ export class Index {
   getSpace(name) / upsertSpace(...) / listSpaces()          // SpaceRegistry
   // sync_state/conflicts accessors; getFile; titleOf; legacyMemberLists (the one-time copy); close
 }
-export class Indexer { constructor(git: GitReader, index: Index); full(space): Promise<void>; incremental(space, paths): Promise<void> }
+export class Indexer { constructor(git: GitReader, index: Index); full(space): Promise<void>; incremental(space, paths): Promise<void>; incrementalChanges(space, changes, head): Promise<void> }
 // full() on a repo with no commits yet indexes the space as empty.
+// incrementalChanges() is what the syncer calls: GitStore.changedFiles (`git diff --raw`) already names each changed path's mode and blob at head, so regular files are read in one `cat-file --batch`, deleted paths, symlinks and submodules are removed, and anything else (or anything the batch misses) goes through readFile at head.
 // GitReader = { listAll, readFile, headOid } — the slice of GitStore the indexer needs; readFile throws not_found for a missing path, which incremental() treats as a deletion.
 ```
 
@@ -323,9 +324,9 @@ POST /api/spaces/:space/conflict/resolve      { ref, content } → SaveResult (4
 POST /api/spaces/:space/assets                multipart, field `file` → { path }   (≤10 MB, else 413 bad_request)
 GET  /api/spaces/:space/raw?path=             → the file bytes
 GET  /api/search?q=&spaces=&limit=            → [{ space, path, title, snippet, score }]   (spaces: comma list, default all visible)
-GET  /api/recents                             → [{ space, path, title, openedAt }]
+GET  /api/recents                             → [{ space, path, title, blobOid, openedAt }]  (title and blobOid from the index; null when not indexed)
 POST /api/recents                             { space, path } → { ok: true }
-GET  /api/stars                               → [{ space, path, title }]
+GET  /api/stars                               → [{ space, path, title, blobOid }]
 POST /api/stars                               { space, path, starred } → { ok: true }
 POST /api/webhooks/git                        → 204, or 401 (see §3.7)
 WS   /ws                                      (see §3.7)
@@ -491,7 +492,7 @@ Index: `files` gains a `frontmatter TEXT` column (JSON of the parsed frontmatter
 ```
 GET  /api/calendar/upcoming?from=&to=                     → CalendarEvent[]
 GET  /api/meetings/templates                               → [{ id, name, description, source: 'builtin' | 'team' | 'personal' }]
-GET  /api/meetings?space=&from=&to=&person=&company=&folder= → [{ space, path, title, date, duration_min, attendees, companies, template, hasTranscript }]  (from index frontmatter; visible spaces only)
+GET  /api/meetings?space=&from=&to=&person=&company=&folder= → [{ space, path, title, date, duration_min, attendees, companies, template, hasTranscript, folder, blobOid }]  (from index frontmatter; visible spaces only; blobOid lets the offline warm-up skip a note it already holds; MCP list_meetings leaves it out)
 POST /api/meetings/sessions        { title?, template?, calendarEventId?, meetCode?, tz? } → MeetingSession (owner's personal space; 403 when it isn't available)
 GET  /api/meetings/sessions        → MeetingSession[] (the caller's unsaved sessions, `recording`, `paused` and `stopped` alike, newest first)
 GET  /api/meetings/sessions/:id    → MeetingSession (owner only)
@@ -1254,7 +1255,7 @@ updated_by: ada@acme.example
 
 ### 15.2 Saving and merging
 
-`PUT /api/boards/:space/:id` takes `{scene?, title?, baseBlobOid?}`. When `baseBlobOid` isn't the file's current blob, someone saved in between: the server merges (`mergeScenes`) and answers `merged: true` with the result, which the client adopts. Merge rule: union of elements by id; when both sides have one, the higher `version` wins, a tie goes to the lower `versionNonce` (Excalidraw's own rule); deletes are tombstones (`isDeleted`), so a delete beats an older edit and loses to a newer one. A save sends only the canvas settings (background, grid) it changed since its last save; the server keeps the rest, so a stale copy never undoes someone else's. A save that changes nothing makes no commit. Commits are `boards: create|edit|rename "<title>"`, authored by the member, with the `unchanged` guard and three retries like tasks. `DELETE` moves the file to `.trash/`.
+`PUT /api/boards/:space/:id` takes `{scene?, title?, baseBlobOid?}`. When `baseBlobOid` isn't the file's current blob, someone saved in between: the server merges (`mergeScenes`) and answers `merged: true` with the result, which the client adopts. Merge rule: union of elements by id; when both sides have one, the higher `version` wins, a tie goes to the lower `versionNonce` (Excalidraw's own rule); deletes are tombstones (`isDeleted`), so a delete beats an older edit and loses to a newer one. A save sends only the canvas settings (background, grid) it changed since its last save; the server keeps the rest, so a stale copy never undoes someone else's. A save that changes nothing makes no commit; one that commits answers the commit's id as `commitOid`. The editor holds off the socket events that arrive while a save is in flight and, when every one of them names a commit its own saves made (a merged, failed or id-less save never counts, nor does a reconnect), skips the reload those events would trigger, since the save's answer already brought that version. Commits are `boards: create|edit|rename "<title>"`, authored by the member, with the `unchanged` guard and three retries like tasks. `DELETE` moves the file to `.trash/`.
 
 ### 15.3 API and MCP
 

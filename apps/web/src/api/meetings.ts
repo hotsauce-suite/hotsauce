@@ -2,6 +2,7 @@
 // apps/meetings/audio/socket.ts.
 
 import type { GranolaMeeting } from '../apps/meetings/granolaExport'
+import { carryDeviceMark } from '../lib/deviceCopy'
 import {
   api,
   apiUrl,
@@ -50,6 +51,7 @@ function toSummary(row: MeetingRow): MeetingSummary {
     template: typeof row.template === 'string' ? row.template : null,
     hasTranscript: row.hasTranscript === true,
     folder: typeof row.folder === 'string' && row.folder ? row.folder : null,
+    ...(typeof row.blobOid === 'string' && row.blobOid ? { blobOid: row.blobOid } : {}),
   }
 }
 
@@ -187,7 +189,8 @@ export const meetingsApi = {
 
   list: async (filters: MeetingFilters = {}) => {
     const rows = await request<MeetingRow[]>(BASE, { query: { ...filters } })
-    return rows.map(toSummary)
+    // Still marked as the device's answer when it was one (the offline warm-up checks).
+    return carryDeviceMark(rows, rows.map(toSummary))
   },
 
   createSession: (body: CreateSessionBody) =>

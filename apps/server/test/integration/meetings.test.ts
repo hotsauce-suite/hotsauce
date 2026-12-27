@@ -733,6 +733,10 @@ describe('a meeting from capture to chat', () => {
         template: 'customer-call',
         hasTranscript: true,
         folder: null,
+        // HEAD's blob for the note, so the offline copy can tell its copy is current.
+        blobOid: (
+          await runGit(join(config.DATA_DIR, 'repos', 'alice'), ['rev-parse', `HEAD:${notePath}`])
+        ).trim(),
       },
     ])
 

@@ -16,6 +16,7 @@ import { z } from 'zod'
 import { homeEmail, isMemberEmail, isTeamOnly, type Principal } from '../auth/index.js'
 import { RateLimiter } from '../dictation/rate-limit.js'
 import { HotsauceError } from '../errors.js'
+import type { HeadFileCache } from '../git/head-file-cache.js'
 import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import type { Index } from '../index/index.js'
 import { openActionItems } from '../meetings/action-items.js'
@@ -251,6 +252,8 @@ export interface PeopleDeps {
   tasks: Pick<Tasks, 'list' | 'people'>
   calendar: CalendarSource
   git: Pick<GitStore, 'commit' | 'readFile'>
+  /** Keeps the member's research file between changes, so lists and pages read no git for it. */
+  cache?: HeadFileCache
   syncer: Pick<Syncer, 'afterHeadChanged'>
   /** The organization's email domains (`ALLOWED_EMAIL_DOMAINS`). */
   internalDomains: readonly string[]

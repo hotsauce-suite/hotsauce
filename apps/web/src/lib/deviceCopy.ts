@@ -670,6 +670,12 @@ export function isFromDevice(body: unknown): boolean {
   return typeof body === 'object' && body !== null && fromDevice.has(body)
 }
 
+/** `to`, marked as the device's answer when `from` (what it was made from) was one. */
+export function carryDeviceMark<T extends object>(from: unknown, to: T): T {
+  if (isFromDevice(from)) fromDevice.add(to)
+  return to
+}
+
 /** Forget what was shown from the device: on a new screen and when the connection is back. */
 export function clearServed(): void {
   screen += 1

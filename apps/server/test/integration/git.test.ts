@@ -11,6 +11,7 @@ import {
   GitStore,
   type GitStoreOptions,
   runGit,
+  runGitBuffer,
 } from '../../src/git/index.js'
 import { LocalHost } from '../../src/hosts/index.js'
 import {
@@ -267,6 +268,183 @@ describe('GitStore: readFile in one git process', () => {
   })
 })
 
+describe('GitStore: readTextFiles in one git process', () => {
+  it('answers what readFile does for each path, with one git call', async () => {
+    const store = newStore()
+    const { outside } = await seed(store, 'team', {
+      'README.md': '# Team\n',
+      'docs/plan.md': 'plan\n',
+      'docs/notes/a.md': 'a\n',
+      'docs/empty.md': '',
+      'docs/with space.md': '\uFEFF# Spaced\r\nline\r\n',
+      'docs/a:b.md': 'colon\n',
+      'docs/a.md missing': 'tricky name\n',
+    })
+    await outside.pushSymlinks({ 'docs/link.md': '/etc/passwd' })
+    await store.sync('team')
+    const paths = [
+      'README.md',
+      'docs/plan.md',
+      'docs/with space.md',
+      'docs/a:b.md',
+      'docs/a.md missing',
+      'docs/b.md missing',
+      './docs/plan.md',
+      'docs/notes/a.md',
+      'docs/empty.md',
+      'docs/link.md',
+      'docs',
+      'docs/missing.md',
+      'nowhere/missing.md',
+    ]
+    const { result, calls } = await countGitSpawns(() => store.readTextFiles('team', paths))
+    expect(calls).toEqual(['cat-file --batch'])
+    for (const path of paths) {
+      const expected = await store.readFile('team', path).catch((err) => {
+        expect(err).toMatchObject({ code: 'not_found' })
+        return null
+      })
+      expect(result.get(path), path).toEqual(expected)
+    }
+    // A path readFile refuses is left out, for the caller to read and get that error.
+    const refused = await store.readTextFiles('team', ['../outside.md', 'docs/plan.md'])
+    expect([...refused.keys()]).toEqual(['docs/plan.md'])
+    const failing = await withBatchReadsFailing(() =>
+      store.readTextFiles('team', ['docs/plan.md', 'docs/link.md']),
+    )
+    expect(failing.get('docs/plan.md')).toEqual({
+      content: 'plan\n',
+      blobOid: await outside.blobOid('docs/plan.md'),
+    })
+    expect(failing.get('docs/link.md')).toBeNull()
+  })
+})
+
+describe('GitStore: readBlob in one git process', () => {
+  // PNG magic, a NUL, and bytes that are not valid UTF-8 (0xff 0xfe, a lone 0xc3 0x28, 0x80).
+  const BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x0a, 0xc3, 0x28, 0x80])
+
+  async function fixture(store: GitStore) {
+    const seeded = await seed(store, 'team', { 'README.md': '# Team\n', 'docs/plan.md': 'plan\n' })
+    expectStatus(await store.commit('team', edit('pixel.png', BYTES)), 'committed')
+    expectStatus(await store.commit('team', edit('assets/2026/12/pixel.png', BYTES)), 'committed')
+    await seeded.outside.pushSymlinks({ 'assets/link.png': '/etc/passwd', linkdir: '/etc' })
+    await pushGitlink(seeded.outside, 'vendor/sub', seeded.seedOid)
+    await store.sync('team')
+    return seeded
+  }
+
+  it('reads binary bytes unchanged, at the root and nested, with one cat-file --batch', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    for (const path of ['pixel.png', 'assets/2026/12/pixel.png']) {
+      const { result, calls } = await countGitSpawns(() => store.readBlob('team', path))
+      expect(Buffer.isBuffer(result.content), path).toBe(true)
+      expect(Buffer.compare(result.content, Buffer.from(BYTES)), path).toBe(0)
+      expect(result.blobOid).toBe(await outside.blobOid(path))
+      expect(calls, path).toHaveLength(1)
+      expect(calls[0], path).toMatch(/^cat-file --batch/)
+    }
+  })
+
+  it('answers not_found for symlinks, submodules, folders, and missing paths or refs', async () => {
+    const store = newStore()
+    await fixture(store)
+    for (const path of [
+      'assets/link.png',
+      'linkdir/passwd',
+      'vendor/sub',
+      'vendor/sub/README.md',
+      'assets',
+      'assets/2026',
+      'assets/missing.png',
+      'nowhere/missing.png',
+      'pixel.png/inside.png',
+    ]) {
+      await expect(store.readBlob('team', path), path).rejects.toMatchObject({ code: 'not_found' })
+    }
+    await expect(store.readBlob('team', 'pixel.png', 'no-such-branch')).rejects.toMatchObject({
+      code: 'not_found',
+    })
+  })
+
+  it('answers the same bytes as the two-process read, at HEAD and at older commits', async () => {
+    const store = newStore()
+    const { seedOid } = await fixture(store)
+    const clone = join(root, 'data', 'repos', 'team')
+    const paths = [
+      ...(await store.listAll('team')).map((e) => e.path),
+      'assets/link.png',
+      'vendor/sub',
+      'assets',
+      'nowhere/x.png',
+    ]
+    for (const ref of ['HEAD', seedOid, 'HEAD~2']) {
+      for (const path of paths) {
+        const expected = await twoProcessBlobRead(clone, ref, path)
+        const actual = await store.readBlob('team', path, ref).catch((err) => {
+          expect(err).toMatchObject({ code: 'not_found' })
+          return null
+        })
+        expect(actual, `${ref}:${path}`).toEqual(expected)
+      }
+    }
+  })
+
+  it('keeps bytes that look like batch headers, and names that end in " missing"', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    // Content that mimics cat-file's own output: a missing line, a header, and a trailing LF.
+    const tricky = Buffer.from(
+      `HEAD:x missing\n${'a'.repeat(40)} blob 3\nabc\n\n\u0000 missing\n`,
+      'utf8',
+    )
+    expectStatus(await store.commit('team', edit('assets/a missing', tricky)), 'committed')
+    expectStatus(await store.commit('team', edit('b ambiguous/c.bin', tricky)), 'committed')
+    expectStatus(await store.commit('team', edit('empty.bin', new Uint8Array())), 'committed')
+    for (const [path, bytes] of [
+      ['assets/a missing', tricky],
+      ['b ambiguous/c.bin', tricky],
+      ['empty.bin', Buffer.alloc(0)],
+    ] as const) {
+      const { result, calls } = await countGitSpawns(() => store.readBlob('team', path))
+      expect(Buffer.compare(result.content, bytes), path).toBe(0)
+      expect(result.blobOid, path).toBe(await outside.blobOid(path))
+      expect(calls, path).toHaveLength(1)
+    }
+    for (const path of ['assets/b missing', 'b ambiguous/d.bin', 'c ambiguous/c.bin']) {
+      await expect(store.readBlob('team', path), path).rejects.toMatchObject({ code: 'not_found' })
+    }
+  })
+
+  it('falls back to the two-process read when the batch read fails', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    const read = await withBatchReadsFailing(() =>
+      store.readBlob('team', 'assets/2026/12/pixel.png'),
+    )
+    expect(Buffer.compare(read.content, Buffer.from(BYTES))).toBe(0)
+    expect(read.blobOid).toBe(await outside.blobOid('assets/2026/12/pixel.png'))
+    await expect(
+      withBatchReadsFailing(() => store.readBlob('team', 'assets/link.png')),
+    ).rejects.toMatchObject({ code: 'not_found' })
+  })
+})
+
+/** readBlob as it was before it used one `cat-file --batch`: `ls-tree`, then `cat-file blob`. */
+async function twoProcessBlobRead(
+  repo: string,
+  ref: string,
+  path: string,
+): Promise<{ content: Buffer; blobOid: string } | null> {
+  const text = await twoProcessRead(repo, ref, path)
+  if (text === null) return null
+  return {
+    content: await runGitBuffer(repo, ['cat-file', 'blob', text.blobOid]),
+    blobOid: text.blobOid,
+  }
+}
+
 /** Commits a submodule entry (mode 160000) at `path` pointing at `commit`, and pushes. */
 async function pushGitlink(outside: OutsideEditor, path: string, commit: string): Promise<void> {
   await runGit(outside.dir, ['fetch', '--quiet', 'origin'])
@@ -373,13 +551,33 @@ describe('GitStore: binary files, changed paths, clones', () => {
     const head = await store.headOid('team')
 
     const { result, calls } = await countGitSpawns(() => store.changedFiles('team', seedOid, head))
+    const blob = async (path: string) => (await store.readFile('team', path)).blobOid
     expect(result.sort((x, y) => x.path.localeCompare(y.path))).toEqual([
-      { path: 'docs/a.md', kind: 'M' },
-      { path: 'docs/b.md', kind: 'D' },
-      { path: 'docs/new.md', kind: 'A' },
+      { path: 'docs/a.md', kind: 'M', mode: '100644', oid: await blob('docs/a.md') },
+      { path: 'docs/b.md', kind: 'D', mode: '000000', oid: '0'.repeat(40) },
+      { path: 'docs/new.md', kind: 'A', mode: '100644', oid: await blob('docs/new.md') },
     ])
     expect(calls, calls.join('\n')).toHaveLength(1)
     expect(calls[0]).toMatch(/^diff /)
+  })
+
+  it('changed files: a raw line in an unexpected shape still lists its path, with no mode or oid', async () => {
+    const store = newStore()
+    const { seedOid } = await seed(store, 'team', { 'docs/a.md': 'a\n' })
+    await store.commit('team', edit('docs/a.md', 'a2\n'))
+    const head = await store.headOid('team')
+    const oid = 'a'.repeat(40)
+    const run = vi
+      .spyOn(store as unknown as { git: () => Promise<string> }, 'git')
+      .mockResolvedValueOnce(
+        `:100644 100644 ${oid} ${oid} M\0docs/a: colon.md\0:odd line X\0docs/odd.md\0`,
+      )
+
+    expect(await store.changedFiles('team', seedOid, head)).toEqual([
+      { path: 'docs/a: colon.md', kind: 'M', mode: '100644', oid },
+      { path: 'docs/odd.md', kind: 'X', mode: '', oid: '' },
+    ])
+    run.mockRestore()
   })
 
   it("changed files: not_found for an unknown commit, either side, or a root commit's parent", async () => {

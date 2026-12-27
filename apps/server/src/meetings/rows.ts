@@ -4,6 +4,8 @@ import type { Index } from '../index/index.js'
 export interface MeetingRow {
   readonly path: string
   readonly title: string
+  /** The note's blob id as indexed (the offline copy's warm-up skips a note it holds at this id). */
+  readonly blobOid: string
   /** The parsed frontmatter, or null when the note has none. Any `type`, not only `meeting`. */
   readonly frontmatter: Readonly<Record<string, unknown>> | null
 }
@@ -53,7 +55,9 @@ function spaceRows(index: RowIndex, space: string): SpaceMeetingRows {
   if (had && had.count === count) return had
   const meetings = index
     .listFiles({ space, kind: 'meeting' })
-    .map(({ path, title, frontmatter }) => deepFreeze({ path, title, frontmatter }))
+    .map(({ path, title, blobOid, frontmatter }) =>
+      deepFreeze({ path, title, blobOid, frontmatter }),
+    )
   const transcripts = new Set(index.listFiles({ space, kind: 'transcript' }).map((f) => f.path))
   const fresh: Kept = { count, meetings: Object.freeze(meetings), transcripts }
   spaces.set(space, fresh)

@@ -8,6 +8,7 @@ import {
 } from '@hotsauce/format'
 import { parse as parseYaml, stringify } from 'yaml'
 import { HotsauceError } from '../errors.js'
+import type { HeadFileCache } from '../git/head-file-cache.js'
 import type { Author, GitStore } from '../git/index.js'
 import type { FileRow } from '../index/db.js'
 
@@ -256,30 +257,35 @@ async function readKept(git: Pick<GitStore, 'readFile'>, space: string) {
 /**
  * The ✕ answers kept in these spaces, as `dismissKey`s. A missing file is none. A space whose file
  * couldn't be read is in `unreadable`: suggest nothing there rather than bring ✕'d ones back.
+ * With `cache`, a file already read at the space's indexed HEAD spawns no git.
  */
 export async function readDismissed(
   git: Pick<GitStore, 'readFile'>,
   spaces: string[],
+  cache?: HeadFileCache,
 ): Promise<{ keys: Set<string>; unreadable: Set<string> }> {
   const keys = new Set<string>()
   const unreadable = new Set<string>()
   for (const space of spaces) {
-    let file: Awaited<ReturnType<typeof git.readFile>> | null
+    let content: string | null
     try {
-      file = await git.readFile(space, DISMISSED_PATH)
+      // Not found is none (the cache keeps it as null); any other failure leaves the space alone.
+      content = cache
+        ? await cache.readFile(git, space, DISMISSED_PATH)
+        : (await git.readFile(space, DISMISSED_PATH)).content
     } catch (err) {
       if (!(err instanceof HotsauceError && err.code === 'not_found')) unreadable.add(space)
       continue
     }
-    if (!file) continue
-    for (const d of parseDismissed(file.content)) keys.add(dismissKey(space, d.meeting, d.folder))
+    if (content === null) continue
+    for (const d of parseDismissed(content)) keys.add(dismissKey(space, d.meeting, d.folder))
   }
   return { keys, unreadable }
 }
 
 /** Keeps a ✕: that folder isn't suggested for that meeting again, for anyone in the space. */
 export async function dismissSuggestion(
-  deps: Pick<FolderDeps, 'git' | 'index' | 'afterChange'>,
+  deps: Pick<FolderDeps, 'git' | 'index' | 'afterChange'> & { cache?: HeadFileCache },
   input: { space: string; path: string; folder: string },
   author: Author,
 ): Promise<void> {
@@ -306,6 +312,7 @@ export async function dismissSuggestion(
         message: `meetings: don't suggest "${folder}" for ${note.path}`,
         unchanged: { path: DISMISSED_PATH, blobOid: existing?.blobOid ?? null },
       })
+      deps.cache?.clear(input.space, DISMISSED_PATH)
       break
     } catch (err) {
       if (attempt < 4 && err instanceof HotsauceError && err.code === 'conflict') continue
