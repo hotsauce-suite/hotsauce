@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
+import { useState } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
@@ -136,6 +137,14 @@ describe('CommandK requests', () => {
     return session.spaces.length > 0 ? <span data-testid="session-ready" /> : null
   }
 
+  /** The palette as the app shell holds it: Esc or a click outside closes it, keeping the words. */
+  let setOpen: (open: boolean) => void = () => {}
+  function Palette() {
+    const [open, set] = useState(true)
+    setOpen = set
+    return <CommandK open={open} onOpenChange={set} />
+  }
+
   async function renderWithChat(chatSearch: boolean | undefined) {
     const health: Health = {
       ok: true,
@@ -157,7 +166,7 @@ describe('CommandK requests', () => {
           element: (
             <SessionProvider>
               <Ready />
-              <CommandK open onOpenChange={() => {}} />
+              <Palette />
             </SessionProvider>
           ),
         },
@@ -234,6 +243,27 @@ describe('CommandK requests', () => {
     expect(search).toHaveBeenCalledTimes(1)
     await type('!')
     await pause()
+    expect(search).toHaveBeenCalledTimes(2)
+  })
+
+  it('closing while a search is out still shows an answer when opened again', async () => {
+    const { type, pause, search } = await renderWithChat(false)
+    const hits = [
+      { space: 'team', path: 'docs/hello.md', title: 'Notes', snippet: 'hello doc', score: 1 },
+    ]
+    search.mockResolvedValue(hits)
+    let answer: (found: typeof hits) => void = () => {}
+    search.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    await type('hello doc')
+    await pause()
+    expect(search).toHaveBeenCalledTimes(1)
+    // Esc before the answer: the words stay in the box.
+    act(() => setOpen(false))
+    await act(async () => answer(hits))
+    act(() => setOpen(true))
+    await pause()
+    vi.useRealTimers()
+    expect(await screen.findByRole('group', { name: 'In the text' })).toBeInTheDocument()
     expect(search).toHaveBeenCalledTimes(2)
   })
 })

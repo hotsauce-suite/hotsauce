@@ -213,7 +213,8 @@ export default function CommandK({
   // is shown: an older one arriving late is dropped.
   const sent = useRef('')
   useEffect(() => {
-    if (!q) return
+    // Closed, nothing is sent; opening again with the words still there searches them afresh.
+    if (!q || !open) return
     const timer = setTimeout(() => {
       const key = `${spaces.join('\n')}\n${q}`
       if (sent.current === key) return
@@ -243,7 +244,7 @@ export default function CommandK({
       )
     }, SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [q, spaces, voice, searchChat])
+  }, [q, spaces, voice, searchChat, open])
 
   const { titles, fullText } = useMemo(() => {
     const q = query.trim()
