@@ -16,6 +16,7 @@ import { z } from 'zod'
 import { homeEmail, isMemberEmail, isTeamOnly, type Principal } from '../auth/index.js'
 import { RateLimiter } from '../dictation/rate-limit.js'
 import { HotsauceError } from '../errors.js'
+import type { HeadFileCache } from '../git/head-file-cache.js'
 import { formatCommitMessage, type GitStore, withVia } from '../git/index.js'
 import type { Index } from '../index/index.js'
 import { openActionItems } from '../meetings/action-items.js'
@@ -23,6 +24,7 @@ import type { GoogleGrantSource } from '../meetings/calendar/google.js'
 import type { CalendarEvent, CalendarSource } from '../meetings/calendar/types.js'
 import { attendeeEmail, strings } from '../meetings/list.js'
 import type { LLM } from '../meetings/llm/types.js'
+import { meetingRows } from '../meetings/rows.js'
 import type { Space, SpaceService } from '../spaces/index.js'
 import { TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
@@ -245,11 +247,13 @@ export interface PeopleDeps {
   memberNames?: () => { email: string; name: string }[]
   googleGrant?: GoogleGrantSource | null
   networkAI?: { llm: LLM; model: string } | null
-  index: Pick<Index, 'listFiles' | 'bodyAt' | 'search'>
+  index: Pick<Index, 'listFiles' | 'listPaths' | 'bodyAt' | 'search' | 'changeCount'>
   spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
   tasks: Pick<Tasks, 'list' | 'people'>
   calendar: CalendarSource
   git: Pick<GitStore, 'commit' | 'readFile'>
+  /** Keeps the member's research file between changes, so lists and pages read no git for it. */
+  cache?: HeadFileCache
   syncer: Pick<Syncer, 'afterHeadChanged'>
   /** The organization's email domains (`ALLOWED_EMAIL_DOMAINS`). */
   internalDomains: readonly string[]
@@ -582,7 +586,7 @@ export class People {
       }
     > = []
     for (const s of g.spaces) {
-      for (const file of index.listFiles({ space: s.name, kind: 'meeting' })) {
+      for (const file of meetingRows(index, s.name).meetings) {
         const fm = file.frontmatter
         if (fm?.type !== 'meeting') continue
         const date = typeof fm.date === 'string' ? fm.date : ''
@@ -1141,7 +1145,7 @@ export class People {
           }
         }
       }
-      for (const file of index.listFiles({ space: s.name, kind: 'meeting' })) {
+      for (const file of meetingRows(index, s.name).meetings) {
         const fm = file.frontmatter
         if (fm?.type !== 'meeting') continue
         const ref: MeetingRef = {

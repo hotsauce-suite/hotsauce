@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { patchFrontmatter } from '@hotsauce/format'
+import { FILES_FOLDERS_PATH, patchFrontmatter } from '@hotsauce/format'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
@@ -14,6 +14,7 @@ import { runGit } from '../../src/git/index.js'
 import { FakeLLM, LocalAudioStore, scriptedResponse } from '../../src/meetings/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { catFile, makeTempDir, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 const ALICE = 'alice@example.test'
 const BOB = 'bob@example.test'
@@ -293,6 +294,79 @@ describe('browsing and editing', () => {
     })
     // The bytes go with it: Alice can still open it.
     expect((await call('GET', moved.contentUrl)).status).toBe(200)
+  })
+})
+
+describe('the saved folders file', () => {
+  const list = () => api('GET', '/api/files?space=team')
+
+  it('is read from git once per HEAD, and every folder change shows at once', async () => {
+    await upload('a.txt', strToU8('a'), { folder: 'Kept' })
+    // Missing: the first list reads git once, the next reads none.
+    const first = await countGitSpawns(list)
+    expect(first.result.folders).toEqual(['Kept'])
+    expect(first.calls.length).toBeGreaterThan(0)
+    const second = await countGitSpawns(list)
+    expect(second.result).toEqual(first.result)
+    expect(second.calls).toEqual([])
+
+    await api('POST', '/api/files/folders', { status: 201, json: { space: 'team', folder: 'New' } })
+    expect((await list()).folders).toEqual(['Kept', 'New'])
+    expect((await countGitSpawns(list)).calls).toEqual([])
+
+    await api('PATCH', '/api/files/folders', {
+      json: { space: 'team', from: 'New', to: 'Renamed' },
+    })
+    expect((await list()).folders).toEqual(['Kept', 'Renamed'])
+
+    await api('DELETE', '/api/files/folders', {
+      status: 204,
+      json: { space: 'team', folder: 'Renamed' },
+    })
+    expect((await list()).folders).toEqual(['Kept'])
+    expect((await countGitSpawns(list)).calls).toEqual([])
+  })
+
+  it('shows a new folder even before the index has caught up with the commit', async () => {
+    // Indexed, as the first poll leaves a new space: nothing is cached before that.
+    await services.syncer.afterHeadChanged('team')
+    expect((await list()).folders).toEqual([])
+    expect((await countGitSpawns(list)).calls).toEqual([])
+    // The index stays at the old HEAD, so only the write clearing the cache can show the folder.
+    const spy = vi.spyOn(services.syncer, 'afterHeadChanged').mockResolvedValue()
+    try {
+      await api('POST', '/api/files/folders', {
+        status: 201,
+        json: { space: 'team', folder: 'Fresh' },
+      })
+      expect((await list()).folders).toEqual(['Fresh'])
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('that fails to read is no folders for that call only, never kept', async () => {
+    await api('POST', '/api/files/folders', {
+      status: 201,
+      json: { space: 'team', folder: 'Empty' },
+    })
+    const readFile = services.git.readFile.bind(services.git)
+    let failed = 0
+    const spy = vi.spyOn(services.git, 'readFile').mockImplementation((space, path, ref) => {
+      if (space === 'team' && path === FILES_FOLDERS_PATH && failed++ === 0) {
+        return Promise.reject(new Error('git died'))
+      }
+      return readFile(space, path, ref)
+    })
+    try {
+      // Unreadable is no saved folders, as it always was…
+      expect((await list()).folders).toEqual([])
+      // …but only for that call: the next one reads git again.
+      expect((await list()).folders).toEqual(['Empty'])
+      expect(failed).toBe(2)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
 

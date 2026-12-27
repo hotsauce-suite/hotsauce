@@ -9,9 +9,24 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
 - **The same ref gets read many times.** A save read `HEAD` eight times; an idle poll read the two
   refs eight times. Read `HEAD` and `origin/main` in one `rev-parse` and pass the values down, but
   only within one attempt under the lock: anything that resets, rebases or retries must re-read.
+- **Small per-member files read on every page load** (Dictate's modes, breaks, the Today layout,
+  Tidy's file) go through `HeadFileCache` (apps/server/src/git/head-file-cache.ts): keyed by the
+  space's indexed HEAD, cleared by the owning service right after its commit. Keep only text in
+  it: anything whose blob id is a write's revision (the tasks sections file, Tidy's write) reads git.
+- **Parsed index rows go stale only when the index says so.** Tasks' records and the meeting rows
+  (`meetingRows`, apps/server/src/meetings/rows.ts) are kept per space and keyed on
+  `index.changeCount(space)`, read before the rows. Keep them deep-frozen and keep only what the
+  index holds: anything that follows the sign-in record (`homeEmail`) or the clock is worked out by
+  the caller on every call. Today read every meeting row twice per load; now it reads none when
+  nothing changed (2,000 meetings: Today 24 → 14 ms, the Meetings list 12 → 4 ms).
 - **Index blob ids can lag git.** For anything that must match a git diff or skip deleted files,
   resolve blob ids from git at the same head (`ls-tree <head> -- paths`), then batch-read them.
   Keep a per-file fallback when the batch misses or throws.
+- **A diff already names the blobs.** `git diff --raw -z --no-renames --no-abbrev` gives each
+  changed path's status, new mode and new blob id in the one process that lists the changes, so
+  indexing after a save reads every changed file in one `cat-file --batch` (3 processes in all,
+  whatever the size of the commit). Use `--no-abbrev`, not `--abbrev=40`: the latter cuts SHA-256
+  ids short. Mode `120000`/`160000` and a deleted path are what `readFile` calls not_found.
 - **Hidden tabs and the Mac app's hidden window poll forever** unless told not to. Use
   `refreshWhileVisible` (apps/web/src/hooks/useLiveRefresh.ts) for any interval refresh, and
   throttle the catch-up load when the page comes back so it doesn't load twice.
@@ -19,6 +34,11 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
   must still touch it. A "last done" marker must be per person, cleared at sign-out, and set only
   by a round that really finished (no failed or device-answered reads, including the discovery
   lists).
+- **Build an `Intl.DateTimeFormat` once.** Building one costs about 60 µs and V8 keeps none;
+  reusing one costs about 4 µs. Anything run per task, wait or slot gets its zone's formatter from
+  `zoneFormatter` (packages/format/src/zone-format.ts), which keeps at most 64 (zones come from
+  raw request values, in any case) and never keeps a zone that throws. Fixed-zone formatters are
+  module constants. 500 timed due dates went from 45 ms to 4.5 ms.
 - **A skeptic pass pays for itself.** About a third of the ideas died when a second agent tried to
   break them (a poll that was the only path announcing conflicts, a timer a test depended on).
 - **Web unit tests time out on slow CI runners** in ways that never reproduce locally; the cause was

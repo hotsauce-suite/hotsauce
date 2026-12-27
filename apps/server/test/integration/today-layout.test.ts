@@ -10,6 +10,7 @@ import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
 import { createServices, type Services } from '../../src/services.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 // The member's Today layout (ARCHITECTURE §16.4, plan L2) and the header's weather (§16.5, H6).
 
@@ -161,6 +162,64 @@ describe('Today layout', () => {
   it('refuses something that is not a layout', async () => {
     const res = await call('PUT', '/api/today/layout', ALICE, { layout: { columns: 'no' } })
     expect(res.status).toBe(400)
+  })
+})
+
+describe('Today layout, read on every Today load', () => {
+  const personal = async (email: string) =>
+    (await services.spaces.visibleSpaces({ email } as never)).find((s) => s.kind === 'personal')
+      ?.name ?? ''
+  const get = async (as = ALICE) => (await call('GET', '/api/today/layout', as)).json()
+  const first = async (as = ALICE) =>
+    (await get(as)).layout.columns[0].map((t: { kind: string }) => t.kind)
+  const unsaved = { layout: offerGettingStarted(offerForYou(defaultTodayLayout())), saved: false }
+
+  it('reads the file from git once, then answers without a git process', async () => {
+    await call('PUT', '/api/today/layout', ALICE, { layout: mine })
+    const saved = await get()
+    expect(saved.saved).toBe(true)
+    const { result, calls } = await countGitSpawns(get)
+    expect(result).toEqual(saved)
+    expect(calls).toEqual([])
+  })
+
+  it('shows a missing file as the default, then a save at once', async () => {
+    // Indexed, as the first poll leaves a new space: nothing is cached before that.
+    await services.syncer.afterHeadChanged(await personal(ALICE))
+    expect(await get()).toEqual(unsaved)
+    expect((await countGitSpawns(get)).calls).toEqual([])
+    await call('PUT', '/api/today/layout', ALICE, { layout: mine })
+    expect(await first()).toEqual(['starred', 'meetings'])
+  })
+
+  it('shows a change committed straight into git once it is indexed', async () => {
+    await call('PUT', '/api/today/layout', ALICE, { layout: mine })
+    await get()
+    const space = await personal(ALICE)
+    await services.git.commit(space, {
+      author: { name: 'Alice', email: ALICE },
+      message: 'test: a layout from another device',
+      changes: [
+        {
+          path: TODAY_LAYOUT_PATH,
+          content: JSON.stringify({
+            schema: 1,
+            gettingStarted: 'dismissed',
+            columns: [[{ id: 'tasks', kind: 'tasks' }], []],
+          }),
+        },
+      ],
+    })
+    await services.syncer.afterHeadChanged(space)
+    expect(await first()).toEqual(['for-you', 'tasks'])
+  })
+
+  it('keeps each member’s layout to themselves', async () => {
+    await get(ALICE)
+    await get(BOB)
+    await call('PUT', '/api/today/layout', ALICE, { layout: mine })
+    expect(await get(BOB)).toEqual(unsaved)
+    expect(await first(ALICE)).toEqual(['starred', 'meetings'])
   })
 })
 

@@ -10,6 +10,7 @@ import { loadConfig } from '../../src/config.js'
 import { runGit } from '../../src/git/index.js'
 import { FakeLLM, scriptedResponse } from '../../src/meetings/index.js'
 import { createServices, type Services } from '../../src/services.js'
+import type { SyncEvent } from '../../src/sync/broadcaster.js'
 import { catFile, makeTempDir, removeDir } from '../helpers/git.js'
 
 const ALICE = 'alice@example.test'
@@ -135,13 +136,55 @@ describe('boards', () => {
     expect(await catFile(bare('team'), 'main', b.path)).toContain('- Launch checklist')
   })
 
+  it('a save answers the commit it made, which is HEAD, so the editor can skip its own event', async () => {
+    const b = await create({ title: 'Own', space: 'team' })
+    const saved = await api<BoardView & { commitOid?: string }>('PUT', `/api/boards/team/${b.id}`, {
+      json: { scene: scene([el('a', 1)]), baseBlobOid: b.blobOid },
+    })
+    const head = (await runGit(bare('team'), ['rev-parse', 'main'])).trim()
+    expect(saved.commitOid).toMatch(/^[0-9a-f]{40,64}$/)
+    expect(saved.commitOid).toBe(head)
+  })
+
+  it('the socket event a save sends names the same commit, before the save answers', async () => {
+    const b = await create({ title: 'Event', space: 'team' })
+    const events: SyncEvent[] = []
+    const broadcast = services.broadcaster.broadcast.bind(services.broadcaster)
+    services.broadcaster.broadcast = (e) => {
+      events.push(e)
+      broadcast(e)
+    }
+    const saved = await api<BoardView & { commitOid?: string }>('PUT', `/api/boards/team/${b.id}`, {
+      json: { scene: scene([el('a', 1)]), baseBlobOid: b.blobOid },
+    })
+    const changed = events.filter((e) => e.type === 'changed' && e.paths.includes(b.path))
+    expect(changed).toHaveLength(1)
+    expect(changed[0]).toMatchObject({ space: 'team', headOid: saved.commitOid })
+  })
+
+  it('a save that merged with someone else’s still answers its commit, flagged merged', async () => {
+    const b = await create({ title: 'Merge', space: 'team' })
+    await api('PUT', `/api/boards/team/${b.id}`, {
+      as: BOB,
+      json: { scene: scene([el('bob', 1)]), baseBlobOid: b.blobOid },
+    })
+    type Saved = BoardView & { merged: boolean; commitOid?: string }
+    const saved = await api<Saved>('PUT', `/api/boards/team/${b.id}`, {
+      json: { scene: scene([el('alice', 1)]), baseBlobOid: b.blobOid },
+    })
+    expect(saved.merged).toBe(true)
+    expect(saved.scene.elements.map((e) => e.id).sort()).toEqual(['alice', 'bob'])
+    expect(saved.commitOid).toBe((await runGit(bare('team'), ['rev-parse', 'main'])).trim())
+  })
+
   it('a save with nothing new makes no commit', async () => {
     const b = await create({ title: 'Same', space: 'team', scene: scene([el('a', 1)]) })
     const before = await lastCommit('team')
-    const r = await api<BoardView>('PUT', `/api/boards/team/${b.id}`, {
+    const r = await api<BoardView & { commitOid?: string }>('PUT', `/api/boards/team/${b.id}`, {
       json: { scene: scene([el('a', 1)]), baseBlobOid: b.blobOid },
     })
     expect(r.blobOid).toBe(b.blobOid)
+    expect(r.commitOid).toBeUndefined()
     expect(await lastCommit('team')).toBe(before)
   })
 

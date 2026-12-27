@@ -450,9 +450,11 @@ function plural(n: number, one: string, many: string): string {
   return n === 0 ? '' : `${n} ${n === 1 ? one : many}`
 }
 
-function duration(seconds: number): string {
-  const m = Math.floor(seconds / 60)
-  const s = Math.round(seconds % 60)
+export function duration(seconds: number): string {
+  // Rounded first, so 119.6 seconds reads 2:00, never 1:60.
+  const total = Math.round(seconds)
+  const m = Math.floor(total / 60)
+  const s = total % 60
   return `${m}:${String(s).padStart(2, '0')}`
 }
 

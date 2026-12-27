@@ -12,6 +12,7 @@ import { FakeLLM, scriptedResponse } from '../../src/meetings/index.js'
 import type { CompanyView, PersonSummary, PersonView } from '../../src/people/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { catFile, makeTempDir, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 // People (ARCHITECTURE §17, plan P1–P5): a light CRM derived from meeting attendees, calendar
 // events and task assignees, only from what each member can read.
@@ -724,4 +725,35 @@ it('keeps hand-written About frontmatter byte for byte (docs/PLAN-crypto-review.
   const after2 = await catFile(bare('team'), 'main', `people/${email}.md`)
   expect(after2.endsWith('---\n\n\n\nPrefers morning calls.  \n\n')).toBe(true)
   expect(after2).toContain('role: CTO')
+})
+
+it('reads the research file from no git while nothing changed, and sees a new finding at once', async () => {
+  await seed()
+  // A research provider with budget, as when an admin turns People research on.
+  const profile = async () => ({ role: { value: 'CTO', url: 'https://acme.com/team' } })
+  ;(services.people.enrichment as unknown as { provider: () => unknown }).provider = () => ({
+    hasBudget: true,
+    profile,
+  })
+  await api('POST', '/api/people/enrichment', ALICE, { action: 'enable' })
+
+  const first = await countGitSpawns(() => people())
+  const second = await countGitSpawns(() => people())
+  expect(second.result).toEqual(first.result)
+  expect(second.calls).toEqual([])
+  expect(second.result.find((p) => p.email === DANA)?.research).toBeUndefined()
+
+  // A check saves a finding: the next list and page show it.
+  expect(await api('POST', '/api/people/enrichment', ALICE, { action: 'next' })).toMatchObject({
+    found: true,
+  })
+  const research = { facts: { role: { value: 'CTO', url: 'https://acme.com/team' } } }
+  expect((await people()).find((p) => p.email === DANA)?.research).toMatchObject(research)
+  expect((await person(DANA)).research).toMatchObject(research)
+  const warm = await countGitSpawns(() => people())
+  expect(warm.calls).toEqual([])
+
+  // Turning it off hides findings on the very next read.
+  await api('POST', '/api/people/enrichment', ALICE, { action: 'disable' })
+  expect((await people()).find((p) => p.email === DANA)?.research).toBeUndefined()
 })

@@ -1,9 +1,12 @@
+import { chmod, rm, symlink, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../../src/config.js'
+import { runGit } from '../../src/git/index.js'
+import { isIndexable } from '../../src/index/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import {
   attachWebSocket,
@@ -16,6 +19,7 @@ import {
   WS_UNAUTHORIZED,
 } from '../../src/sync/index.js'
 import { ALICE, makeTempDir, OutsideEditor, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 const BOB = { name: 'Bob', email: 'bob@example.test' }
 
@@ -224,6 +228,26 @@ describe('Syncer', () => {
     ])
   })
 
+  it("a save's sync reads HEAD once and diffs without checking each commit first", async () => {
+    await services.git.commit('team', {
+      changes: [{ path: 'docs/saved.md', content: '# Saved\n' }],
+      author: ALICE,
+      message: 'docs: create "Saved"',
+    })
+    const head = await services.git.headOid('team')
+
+    const { calls } = await countGitSpawns(() => syncer.afterHeadChanged('team'))
+
+    // HEAD, the diff from the sync point, and reading the one changed file.
+    expect(calls, calls.join('\n')).toHaveLength(3)
+    expect(calls.filter((c) => c.startsWith('rev-parse'))).toEqual([
+      'rev-parse --verify --quiet HEAD^{commit}',
+    ])
+    expect(calls.filter((c) => c.startsWith('diff '))).toHaveLength(1)
+    expect(services.index.getSyncState('team')?.headOid).toBe(head)
+    expect(services.index.getFile('team', 'docs/saved.md')?.title).toBe('Saved')
+  })
+
   it('never moves the sync point back to the head a poll read before a save landed', async () => {
     const { socket } = await connect(ALICE.email)
     const editor = await outside('team')
@@ -257,6 +281,263 @@ describe('Syncer', () => {
     const heads = socket.messages.flatMap((m) => (m.type === 'changed' ? [m.headOid] : []))
     expect(heads).toEqual([saved])
     expect(services.index.getFile('team', 'docs/outside.md')?.title).toBe('Outside')
+  })
+})
+
+describe('Syncer: indexing a commit reads every changed file in one git process', () => {
+  const clone = () => join(root, 'data', 'repos', 'team')
+
+  /** `git ls-tree -r` at HEAD in the server's clone: indexable regular files and their blob ids. */
+  async function lsTree(): Promise<Map<string, string>> {
+    const head = await services.git.headOid('team')
+    const out = await runGit(clone(), ['ls-tree', '-r', '-z', head])
+    const files = new Map<string, string>()
+    for (const line of out.split('\0')) {
+      const match = /^(\d+) blob ([0-9a-f]+)\t(.*)$/s.exec(line)
+      if (match?.[1] === '100644' || match?.[1] === '100755') {
+        const path = match[3] ?? ''
+        if (isIndexable(path)) files.set(path, match[2] ?? '')
+      }
+    }
+    return files
+  }
+
+  /** Every index row in the team space, by path, with its blob id. */
+  function indexed(): Map<string, string> {
+    return new Map(
+      services.index.listFiles({ space: 'team' }).map((row) => [row.path, row.blobOid ?? '']),
+    )
+  }
+
+  /** Fetches the outside push into the clone, then counts the processes afterHeadChanged spawns. */
+  async function indexPushed() {
+    const { socket } = await connect(ALICE.email)
+    await services.git.sync('team')
+    const { calls } = await countGitSpawns(() => syncer.afterHeadChanged('team'))
+    const events = socket.messages.filter((m) => m.type === 'changed')
+    expect(events).toHaveLength(1)
+    return { calls, event: events[0] as Extract<SyncEvent, { type: 'changed' }> }
+  }
+
+  it('a 5-file commit with a symlink and a delete costs 3 processes: HEAD, the diff, one batch read', async () => {
+    const editor = await outside('team')
+    await editor.push({ 'docs/gone.md': '# Gone\n', 'docs/edit-1.md': '# Edit one\n' })
+    await syncer.syncSpace('team')
+    expect(services.index.getFile('team', 'docs/gone.md')?.title).toBe('Gone')
+
+    const pushed = await editor.pushWith(async (dir, git) => {
+      await writeFile(join(dir, 'docs/edit-1.md'), '# Edit one, again\n')
+      for (let i = 2; i <= 5; i++) await writeFile(join(dir, `docs/new-${i}.md`), `# New ${i}\n`)
+      await symlink('/etc/hostname', join(dir, 'docs/link.md'))
+      await git(['add', '--', 'docs'])
+      await git(['rm', '--quiet', '--', 'docs/gone.md'])
+    })
+
+    const { calls, event } = await indexPushed()
+
+    expect(calls, calls.join('\n')).toHaveLength(3)
+    expect(calls[0]).toBe('rev-parse --verify --quiet HEAD^{commit}')
+    expect(calls[1]).toMatch(/^diff /)
+    expect(calls[2]).toBe('cat-file --batch')
+    expect(event.headOid).toBe(pushed)
+    expect([...event.paths].sort()).toEqual([
+      'docs/edit-1.md',
+      'docs/gone.md',
+      'docs/link.md',
+      'docs/new-2.md',
+      'docs/new-3.md',
+      'docs/new-4.md',
+      'docs/new-5.md',
+    ])
+    expect(event.kinds).toEqual({
+      'docs/edit-1.md': 'M',
+      'docs/gone.md': 'D',
+      'docs/link.md': 'A',
+      'docs/new-2.md': 'A',
+      'docs/new-3.md': 'A',
+      'docs/new-4.md': 'A',
+      'docs/new-5.md': 'A',
+    })
+    expect(services.index.getFile('team', 'docs/edit-1.md')?.title).toBe('Edit one, again')
+    expect(services.index.getFile('team', 'docs/new-5.md')?.title).toBe('New 5')
+    expect(services.index.getFile('team', 'docs/gone.md')).toBeNull()
+    expect(services.index.getFile('team', 'docs/link.md')).toBeNull()
+    expect(indexed()).toEqual(await lsTree())
+    expect(services.index.getSyncState('team')?.headOid).toBe(pushed)
+  })
+
+  it('a 25-file commit reads them in one batch, without listing the whole space', async () => {
+    const editor = await outside('team')
+    const files: Record<string, string> = {}
+    for (let i = 0; i < 25; i++) files[`docs/many/doc-${i}.md`] = `# Many ${i}\n`
+    await editor.push(files)
+
+    const { calls } = await indexPushed()
+
+    expect(calls, calls.join('\n')).toHaveLength(3)
+    expect(calls.filter((c) => c.startsWith('ls-tree'))).toEqual([])
+    expect(calls.filter((c) => c === 'cat-file --batch')).toHaveLength(1)
+    expect(services.index.getFile('team', 'docs/many/doc-24.md')?.title).toBe('Many 24')
+    expect(indexed()).toEqual(await lsTree())
+  })
+
+  it('a rename, a chmod +x and a file replaced by a symlink', async () => {
+    const editor = await outside('team')
+    await editor.push({
+      'docs/before.md': '# Moving\n',
+      'docs/script.md': '# Script\n',
+      'docs/becomes-link.md': '# Soon a link\n',
+    })
+    await syncer.syncSpace('team')
+
+    await editor.pushWith(async (dir, git) => {
+      await git(['mv', 'docs/before.md', 'docs/after.md'])
+      await chmod(join(dir, 'docs/script.md'), 0o755)
+      await git(['add', '--', 'docs/script.md'])
+      await rm(join(dir, 'docs/becomes-link.md'))
+      await symlink('/etc/hostname', join(dir, 'docs/becomes-link.md'))
+      await git(['add', '--', 'docs/becomes-link.md'])
+    })
+
+    const { calls, event } = await indexPushed()
+
+    expect(calls, calls.join('\n')).toHaveLength(3)
+    // --no-renames: a rename is a delete and an add; a symlink in a file's place is a type change.
+    expect(event.kinds).toEqual({
+      'docs/before.md': 'D',
+      'docs/after.md': 'A',
+      'docs/script.md': 'M',
+      'docs/becomes-link.md': 'T',
+    })
+    expect(services.index.getFile('team', 'docs/before.md')).toBeNull()
+    expect(services.index.getFile('team', 'docs/after.md')?.title).toBe('Moving')
+    expect(services.index.getFile('team', 'docs/script.md')?.title).toBe('Script')
+    expect(services.index.getFile('team', 'docs/becomes-link.md')).toBeNull()
+    expect(indexed()).toEqual(await lsTree())
+  })
+
+  it('paths with spaces, accents, CJK and quotes arrive whole', async () => {
+    const names = [
+      'docs/with space.md',
+      'docs/naïve résumé.md',
+      'docs/über/日本語 メモ.md',
+      'docs/"quoted".md',
+    ]
+    const editor = await outside('team')
+    await editor.push(Object.fromEntries(names.map((n, i) => [n, `# Odd ${i}\n`])))
+
+    const { calls, event } = await indexPushed()
+
+    expect(calls, calls.join('\n')).toHaveLength(3)
+    expect([...event.paths].sort()).toEqual([...names].sort())
+    for (const [i, n] of names.entries()) {
+      expect(services.index.getFile('team', n)?.title).toBe(`Odd ${i}`)
+    }
+    expect(indexed()).toEqual(await lsTree())
+
+    await editor.push({ [names[2] as string]: null })
+    const second = await indexPushed()
+    expect(second.event.kinds).toEqual({ [names[2] as string]: 'D' })
+    expect(services.index.getFile('team', names[2] as string)).toBeNull()
+  })
+
+  it('a force-push that rewrites history still leaves the index exactly matching HEAD', async () => {
+    const editor = await outside('team')
+    const base = await editor.push({ 'docs/kept.md': '# Kept\n', 'docs/doomed.md': '# Doomed\n' })
+    await syncer.syncSpace('team')
+    await editor.push({ 'docs/kept.md': '# Kept, edited\n', 'docs/later.md': '# Later\n' })
+    await syncer.syncSpace('team')
+    expect(services.index.getFile('team', 'docs/later.md')?.title).toBe('Later')
+
+    // Rewrite main from `base`: the recorded sync point is no longer an ancestor of the new HEAD.
+    const git = (args: string[]) => runGit(editor.dir, args)
+    await git(['reset', '--quiet', '--hard', base])
+    await git(['rm', '--quiet', '--', 'docs/doomed.md'])
+    await writeFile(join(editor.dir, 'docs/rewritten.md'), '# Rewritten\n')
+    await git(['add', '--', 'docs/rewritten.md'])
+    await git(['-c', 'user.name=O', '-c', 'user.email=o@x.test', 'commit', '-qm', 'rewrite'])
+    await git(['push', '--quiet', '--force', 'origin', 'HEAD:refs/heads/main'])
+
+    const { calls, event } = await indexPushed()
+
+    // Still the diff from the old sync point, not a full reindex: git diff compares trees.
+    expect(calls, calls.join('\n')).toHaveLength(3)
+    expect(calls[1]).toMatch(/^diff /)
+    expect(event.kinds).toEqual({
+      'docs/kept.md': 'M',
+      'docs/later.md': 'D',
+      'docs/doomed.md': 'D',
+      'docs/rewritten.md': 'A',
+    })
+    expect(services.index.getFile('team', 'docs/later.md')).toBeNull()
+    expect(services.index.getFile('team', 'docs/doomed.md')).toBeNull()
+    expect(services.index.getFile('team', 'docs/kept.md')?.title).toBe('Kept')
+    expect(services.index.getFile('team', 'docs/rewritten.md')?.title).toBe('Rewritten')
+    expect(indexed()).toEqual(await lsTree())
+  })
+
+  it('a folder replaced by a symlink to another folder drops the files it held', async () => {
+    const editor = await outside('team')
+    await editor.push({
+      'docs/folder/a.md': '# A\n',
+      'docs/folder/deep/b.md': '# B\n',
+      'docs/elsewhere/c.md': '# C\n',
+    })
+    await syncer.syncSpace('team')
+    expect(services.index.getFile('team', 'docs/folder/deep/b.md')?.title).toBe('B')
+
+    await editor.pushWith(async (dir, git) => {
+      await git(['rm', '-r', '--quiet', '--', 'docs/folder'])
+      await symlink('elsewhere', join(dir, 'docs/folder'))
+      await git(['add', '--', 'docs/folder'])
+    })
+
+    const { event } = await indexPushed()
+
+    expect(event.kinds).toEqual({
+      'docs/folder': 'A',
+      'docs/folder/a.md': 'D',
+      'docs/folder/deep/b.md': 'D',
+    })
+    expect(services.index.getFile('team', 'docs/folder/a.md')).toBeNull()
+    expect(services.index.getFile('team', 'docs/folder/deep/b.md')).toBeNull()
+    expect(services.index.getFile('team', 'docs/folder/c.md')).toBeNull()
+    expect(indexed()).toEqual(await lsTree())
+  })
+
+  it('reads on its own a file the batch read answers without', async () => {
+    const editor = await outside('team')
+    await editor.push({ 'docs/one.md': '# One\n', 'docs/two.md': '# Two\n' })
+    await services.git.sync('team')
+    const batch = vi.spyOn(services.git, 'readBlobsBatch').mockResolvedValueOnce(new Map())
+    const single = vi.spyOn(services.git, 'readFile')
+
+    await syncer.afterHeadChanged('team')
+
+    expect(batch).toHaveBeenCalledTimes(1)
+    expect(single.mock.calls.map((c) => c[1]).sort()).toEqual(['docs/one.md', 'docs/two.md'])
+    expect(indexed()).toEqual(await lsTree())
+    batch.mockRestore()
+    single.mockRestore()
+  })
+
+  it('reads on its own anything the batch read misses or that makes it throw', async () => {
+    const editor = await outside('team')
+    await editor.push({ 'docs/one.md': '# One\n', 'docs/two.md': '# Two\n' })
+    await services.git.sync('team')
+    const batch = vi
+      .spyOn(services.git, 'readBlobsBatch')
+      .mockRejectedValueOnce(new Error('batch exploded'))
+    const single = vi.spyOn(services.git, 'readFile')
+
+    await syncer.afterHeadChanged('team')
+
+    expect(batch).toHaveBeenCalledTimes(1)
+    expect(single.mock.calls.map((c) => c[1]).sort()).toEqual(['docs/one.md', 'docs/two.md'])
+    expect(services.index.getFile('team', 'docs/two.md')?.title).toBe('Two')
+    expect(indexed()).toEqual(await lsTree())
+    batch.mockRestore()
+    single.mockRestore()
   })
 })
 

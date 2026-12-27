@@ -130,14 +130,15 @@ export class Tables {
       updated: now,
       updated_by: principal.email,
     })
-    await this.#commit(space, principal, {
-      changes: [{ path: tablePath(id), content: tableFile(fm, cells) }],
+    const content = tableFile(fm, cells)
+    const written = await this.#commit(space, principal, {
+      changes: [{ path: tablePath(id), content }],
       verb: 'create',
       title,
       via,
       unchanged: { path: tablePath(id), blobOid: null },
     })
-    return this.get(principal, space, id)
+    return answer(space, content, written)
   }
 
   /** A new table from a .csv or .xlsx file (the first sheet). */
@@ -221,8 +222,7 @@ export class Tables {
     const columns = fitColumns(parsedColumns.data, cells[0]?.length ?? 1)
     const title = cleanTitle(input.title)
     if (!title) throw new HotsauceError('bad_request', 'A table needs a name')
-    await this.#write(principal, space, fm, { title, columns, cells }, input.blobOid, 'edit', via)
-    return this.get(principal, space, id)
+    return this.#write(principal, space, fm, { title, columns, cells }, input.blobOid, 'edit', via)
   }
 
   /** Sets cells by address and adds rows at the bottom (MCP `update_table`). */
@@ -256,7 +256,7 @@ export class Tables {
     }
     const next = normalizeCells(grid)
     const columns = fitColumns(fm.columns, next[0]?.length ?? 1)
-    await this.#write(
+    return this.#write(
       principal,
       space,
       fm,
@@ -265,7 +265,6 @@ export class Tables {
       'edit',
       via,
     )
-    return this.get(principal, space, id)
   }
 
   /** Moves the table to the space's trash. */
@@ -323,6 +322,11 @@ export class Tables {
 
   // ── internals ─────────────────────────────────────────────────────────
 
+  /**
+   * Commits the table and answers with what was written: the text just committed, parsed, and its
+   * blob. Reading the file back would cost a git process, and would hand back someone else's
+   * version if their commit landed first; the client would then save over it without a 409.
+   */
   async #write(
     principal: Principal,
     space: string,
@@ -331,7 +335,7 @@ export class Tables {
     blobOid: string,
     verb: string,
     via: string | undefined,
-  ) {
+  ): Promise<TableView> {
     const problem = tableProblem(next.columns, next.cells)
     if (problem) throw new HotsauceError('bad_request', problem)
     const updated = TableFrontmatter.parse({
@@ -341,13 +345,15 @@ export class Tables {
       updated: this.#iso(),
       updated_by: principal.email,
     })
-    await this.#commit(space, principal, {
-      changes: [{ path: tablePath(fm.id), content: tableFile(updated, next.cells) }],
+    const content = tableFile(updated, next.cells)
+    const written = await this.#commit(space, principal, {
+      changes: [{ path: tablePath(fm.id), content }],
       verb,
       title: next.title,
       via,
       unchanged: { path: tablePath(fm.id), blobOid },
     })
+    return answer(space, content, written)
   }
 
   async #read(space: string, id: string) {
@@ -375,7 +381,7 @@ export class Tables {
       via: string | undefined
       unchanged: { path: string; blobOid: string | null }
     },
-  ): Promise<void> {
+  ): Promise<string> {
     const result = await this.#deps.git
       .commit(space, {
         changes: args.changes,
@@ -395,6 +401,9 @@ export class Tables {
       })
     if (result.status === 'conflict') throw stale()
     await this.#deps.syncer.afterHeadChanged(space)
+    // The first change's blob at HEAD right after this commit, read under the space's lock, so
+    // it is ours even if another commit has landed since (`unchanged` never merges).
+    return result.blobOid
   }
 
   #assertAccess(principal: Principal, space: string) {
@@ -411,6 +420,15 @@ export class Tables {
 }
 
 const DEFAULT_CELLS = [['Name', 'Notes']]
+
+/**
+ * The reply to a write: the text just committed, parsed the way a read parses it, with the blob
+ * the commit made. Reading it back would cost a git process.
+ */
+function answer(space: string, content: string, blobOid: string): TableView {
+  const { fm, cells } = parseTableFile(content)
+  return view(space, fm, cells, blobOid)
+}
 
 /** A row without its trailing empty cells (spreadsheets often export a row of commas). */
 function trimRow(row: string[]): string[] {

@@ -398,7 +398,8 @@ export function SkyBand({
 }
 
 /** Without a place, the sun is up from 7:00 to 17:00 by the clock. */
-function clockSun(now: Date): number | null {
+export function clockSun(now: Date): number | null {
   const h = now.getHours() + now.getMinutes() / 60
-  return h < 7 || h > 17 ? null : (h - 7) / 10
+  // Same hours as the theme (sunScheme): up from 7:00, set at 17:00.
+  return h < 7 || h >= 17 ? null : (h - 7) / 10
 }

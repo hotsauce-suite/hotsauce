@@ -4,6 +4,7 @@
 
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
+import type { HeadFileCache } from '../git/head-file-cache.js'
 import type { Author, GitStore } from '../git/index.js'
 import type { SpaceService } from '../spaces/index.js'
 import { MAX_WORD_LENGTH } from './store.js'
@@ -236,6 +237,8 @@ export interface SuggestionStoreDeps {
   git: Pick<GitStore, 'readFile' | 'commit'>
   spaces: Pick<SpaceService, 'visibleSpaces'>
   afterCommit?: (space: string) => Promise<void>
+  /** Saves the git read on every page load; pass the same one to reads and writes. */
+  cache?: HeadFileCache
 }
 
 async function personalSpaceOf(
@@ -253,13 +256,36 @@ export async function readDismissedSuggestions(
   const space = await personalSpaceOf(deps, principal)
   if (!space) return []
   try {
-    const file = await deps.git.readFile(space, DISMISSED_SUGGESTIONS_PATH)
-    const parsed = JSON.parse(file.content) as unknown
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((w): w is string => typeof w === 'string')
+    return await readDismissedIn(deps, space)
   } catch {
     return []
   }
+}
+
+/** The dismissed list in a space. A read that fails throws, so a write never builds on an empty list. */
+async function readDismissedIn(
+  deps: Pick<SuggestionStoreDeps, 'git' | 'cache'>,
+  space: string,
+): Promise<string[]> {
+  let content: string | null
+  if (deps.cache) content = await deps.cache.readFile(deps.git, space, DISMISSED_SUGGESTIONS_PATH)
+  else {
+    try {
+      content = (await deps.git.readFile(space, DISMISSED_SUGGESTIONS_PATH)).content
+    } catch (err) {
+      if (!(err instanceof HotsauceError && err.code === 'not_found')) throw err
+      content = null
+    }
+  }
+  if (content === null) return []
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(content)
+  } catch {
+    return []
+  }
+  if (!Array.isArray(parsed)) return []
+  return parsed.filter((w): w is string => typeof w === 'string')
 }
 
 export async function dismissWordSuggestion(
@@ -272,7 +298,8 @@ export async function dismissWordSuggestion(
   if (!cleaned) throw new HotsauceError('bad_request', 'Provide a word to dismiss')
   const space = await personalSpaceOf(deps, principal)
   if (!space) throw new HotsauceError('forbidden', 'Your personal space is not available')
-  const existing = await readDismissedSuggestions(deps, principal)
+  // What the write builds on comes from git, not the cache.
+  const existing = await readDismissedIn({ git: deps.git }, space)
   const key = cleaned.toLowerCase()
   if (existing.some((w) => w.toLowerCase() === key)) return
   const next = [cleaned, ...existing].slice(0, MAX_DISMISSED)
@@ -281,5 +308,6 @@ export async function dismissWordSuggestion(
     message: `dictate: dismiss suggestion "${cleaned}"`,
     changes: [{ path: DISMISSED_SUGGESTIONS_PATH, content: `${JSON.stringify(next, null, 2)}\n` }],
   })
+  deps.cache?.clear(space, DISMISSED_SUGGESTIONS_PATH)
   if (deps.afterCommit) await deps.afterCommit(space)
 }

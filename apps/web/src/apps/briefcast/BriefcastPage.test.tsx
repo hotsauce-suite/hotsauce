@@ -146,3 +146,12 @@ describe('Briefcast page (R10)', () => {
     expect(screen.getByTestId('briefcast-no-audio')).toHaveTextContent(/deleted after 30 days/)
   })
 })
+
+describe('episode length', () => {
+  it('rounds to the nearest second without ever showing :60', async () => {
+    const { duration } = await import('./BriefcastPage')
+    expect(duration(119.6)).toBe('2:00')
+    expect(duration(59.5)).toBe('1:00')
+    expect(duration(61.2)).toBe('1:01')
+  })
+})

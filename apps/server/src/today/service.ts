@@ -8,6 +8,7 @@ import type { Index } from '../index/index.js'
 import type { MeetingActionItems } from '../meetings/action-items.js'
 import type { CalendarEvent, CalendarSource } from '../meetings/calendar/types.js'
 import { attendeeEmail, strings } from '../meetings/list.js'
+import { meetingRows } from '../meetings/rows.js'
 import { MAX_NOTE_LIST, type Notes, type NoteView } from '../notes/index.js'
 import {
   decisionsOf,
@@ -64,7 +65,7 @@ export interface TodayView {
 }
 
 export interface TodayDeps {
-  index: Pick<Index, 'listFiles' | 'bodies'>
+  index: Pick<Index, 'listFiles' | 'listPaths' | 'bodies' | 'changeCount'>
   spaces: Pick<SpaceService, 'visibleSpaces'>
   tasks: Pick<Tasks, 'list' | 'fromMeetings'> & Partial<Pick<Tasks, 'people'>>
   notes: Pick<Notes, 'list'>
@@ -269,7 +270,7 @@ export class Today {
 function readMeetings(index: TodayDeps['index'], spaces: Space[]): MeetingFile[] {
   const out: MeetingFile[] = []
   for (const space of spaces) {
-    for (const file of index.listFiles({ space: space.name, kind: 'meeting' })) {
+    for (const file of meetingRows(index, space.name).meetings) {
       const fm = file.frontmatter
       if (fm?.type !== 'meeting') continue
       const date = typeof fm.date === 'string' ? fm.date : ''

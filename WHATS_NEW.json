@@ -1,6 +1,239 @@
 {
   "releases": [
     {
+      "version": "0.142.50",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Today, Links, Notes and People load faster in a big workspace."
+        },
+        {
+          "text": "Dismissing a word suggestion no longer wipes your other dismissed ones if a read fails"
+        },
+        {
+          "text": "Tidy shows the year only for dates in other years"
+        },
+        {
+          "text": "Live assist names speakers the same way the transcript does"
+        },
+        {
+          "text": "Today's sky: with no place set, the sun sets at 17:00 together with the dark theme"
+        },
+        {
+          "text": "Voice notes: Send to Tasks tells you when the note couldn't be saved first, instead of skipping to-dos"
+        },
+        {
+          "text": "Tables: in a sorted or filtered view, Delete says it deletes this row; Insert a column is off at the column limit"
+        },
+        {
+          "text": "Briefcast lengths never read 1:60"
+        },
+        {
+          "text": "Ask: a conversation whose delete failed stays listed and says why"
+        },
+        {
+          "text": "Version history says when a version couldn't load, instead of showing no changes"
+        },
+        {
+          "text": "Google Drive and Contacts approval screens use your organization's own product name"
+        },
+        {
+          "text": "The slow-mic tip and the Dictate help page point to Settings → Dictate → Microphone priority"
+        },
+        {
+          "text": "Form answer CSVs keep negative numbers as numbers"
+        },
+        {
+          "text": "Meeting folder suggestions you dismissed no longer come back after a server hiccup"
+        },
+        {
+          "text": "The slow-mic tip points to Microphone priority",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.142.49",
+      "date": "2026-12-27",
+      "notes": [
+        {
+          "text": "Opening Files is quicker: listing a folder no longer reads from Git every time."
+        }
+      ]
+    },
+    {
+      "version": "0.142.44",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Saving runs fewer git processes in the background, so changes show up in search and lists a little sooner."
+        }
+      ]
+    },
+    {
+      "version": "0.142.43",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "The app downloads less in the background to keep your offline copy fresh: meeting notes and starred files that haven't changed aren't fetched again."
+        }
+      ]
+    },
+    {
+      "version": "0.142.42",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "The Meetings view's \"Add to folder\" suggestions now load in a fraction of the time, and they no longer stall the app for everyone else on large workspaces."
+        }
+      ]
+    },
+    {
+      "version": "0.142.41",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Images and attachments in docs load faster, and much faster when they haven't changed."
+        }
+      ]
+    },
+    {
+      "version": "0.142.40",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Whiteboards no longer download the whole board again after each of your own autosaves."
+        }
+      ]
+    },
+    {
+      "version": "0.142.39",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Signed documents record the signer's address from the header your host's own proxy sets, so it can't be faked on Cloudflare or self-hosted installs."
+        },
+        {
+          "text": "Meetings → Upload audio keeps the recording only when keeping meeting audio is your workspace's default, and takes files up to 500 MB like the other upload dialog."
+        },
+        {
+          "text": "Changing the workspace address while a meeting is recording no longer stops the recording.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.142.38",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "When two people save the same table at the same moment, the second now gets the \"someone changed this table\" message instead of quietly overwriting the first person's change, and saving and creating a table are a touch faster."
+        }
+      ]
+    },
+    {
+      "version": "0.142.37",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Images in shared docs load faster."
+        }
+      ]
+    },
+    {
+      "version": "0.142.36",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Saving a doc does less work behind the scenes, so saves finish a little sooner."
+        }
+      ]
+    },
+    {
+      "version": "0.142.35",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Saving a doc does a little less work behind the scenes, so saves finish slightly sooner."
+        }
+      ]
+    },
+    {
+      "version": "0.142.34",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Today and the Meetings list load faster when you have many meeting notes."
+        }
+      ]
+    },
+    {
+      "version": "0.142.33",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Needs you and task lists with due times load faster on large workspaces."
+        }
+      ]
+    },
+    {
+      "version": "0.142.32",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Needs you lists who's waiting on you faster in workspaces with many tasks."
+        }
+      ]
+    },
+    {
+      "version": "0.142.31",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Task lists, Today and Needs you answer faster for teams with many tasks."
+        }
+      ]
+    },
+    {
+      "version": "0.142.30",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Today and every page load a little faster: the server no longer re-reads your screen-break, Today layout, Tidy and word-suggestion settings each time."
+        }
+      ]
+    },
+    {
+      "version": "0.142.29",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Opening docs, meetings and tasks is a little faster."
+        }
+      ]
+    },
+    {
+      "version": "0.142.28",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Opening a doc and listing a folder are a little faster."
+        }
+      ]
+    },
+    {
+      "version": "0.142.27",
+      "date": "2026-12-26",
+      "notes": [
+        {
+          "text": "Links: the server does less work while you read."
+        },
+        {
+          "text": "Dictate: text appears a little sooner after you let go of the key."
+        }
+      ]
+    },
+    {
       "version": "0.142.26",
       "date": "2026-12-26",
       "notes": [

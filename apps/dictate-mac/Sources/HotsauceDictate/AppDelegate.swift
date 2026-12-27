@@ -627,16 +627,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let server = Workspace.origin(fromInput: text) else {
                 return "Enter your workspace’s address, like team.example.com (http only for localhost)."
             }
-            if self.settings.suiteServer != server {
-                self.settings.appSignedIn = false
-                self.browserSignIn = nil
-                self.signInSheet.cancel()
-            }
-            self.settings.suiteServer = server
-            self.suite.setServer(server)
-            self.updater.offer(nil, server: nil)
-            self.checkForUpdate()
-            model.reload()
+            // Same path as the Workspace step, so a meeting being recorded isn't cut off.
+            self.saveWorkspace(server)
             return nil
         }
         model.setEdgeGlow = { [weak self] on in
@@ -1396,7 +1388,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             signInSheet.cancel()
         }
         settings.suiteServer = server
-        if suite.recordingMeetingSession == nil { suite.setServer(server) }
+        if suite.recordingMeetingSession == nil {
+            suite.pendingServer = nil
+            suite.setServer(server)
+        } else {
+            // Opened once the recording is over and the window is shown again (SuiteWindow).
+            suite.pendingServer = server
+        }
         // A different workspace may offer a different Mac app (M7).
         updater.offer(nil, server: nil)
         checkForUpdate()

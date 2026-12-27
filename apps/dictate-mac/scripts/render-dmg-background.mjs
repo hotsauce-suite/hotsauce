@@ -12,6 +12,8 @@ import { chromium } from '@playwright/test'
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'Resources', 'dmg')
 const tmp = mkdtempSync(join(tmpdir(), 'dmg-bg-'))
+// Removed however the script ends, a failed sips or tiffutil included.
+process.on('exit', () => rmSync(tmp, { recursive: true, force: true }))
 const browser = await chromium.launch()
 try {
   for (const scale of [1, 2]) {
@@ -60,5 +62,4 @@ execFileSync('tiffutil', [
   '-out',
   join(dir, 'background.tiff'),
 ])
-rmSync(tmp, { recursive: true, force: true })
 console.log('Wrote', join(dir, 'background.tiff'))

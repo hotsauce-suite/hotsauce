@@ -72,6 +72,7 @@ import {
 import { Files } from './files/index.js'
 import { ChatRooms, Forms } from './forms/index.js'
 import { ForYou } from './foryou/index.js'
+import { HeadFileCache } from './git/head-file-cache.js'
 import { GitStore } from './git/index.js'
 import { FakeGoogleDrive, GOOGLE_DRIVE_SCOPE, GoogleDrive } from './google-drive/index.js'
 import { createHostAdapter } from './hosts/index.js'
@@ -523,6 +524,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     nightly: config.LLM_PROVIDER !== 'none',
     ...(overrides.briefNow ? { now: overrides.briefNow } : {}),
   })
+  // Small per-member files read on every dictation or page load: one cache for reads and writes.
+  const fileCache = new HeadFileCache(index)
   // Write it out in my voice (docs/PLAN-write-it-out.md): points to a reply, nothing stored.
   const writeOut = new WriteOut({
     llm: overrides.llm || config.LLM_PROVIDER !== 'none' ? llm : null,
@@ -530,7 +533,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     briefs: config.APP_EDITION === 'voice' ? null : briefs,
     index,
     checkins: config.APP_EDITION === 'voice' ? null : checkins,
-    customStyle: (principal) => readWritingStyle({ git, spaces }, principal),
+    customStyle: (principal) => readWritingStyle({ git, spaces, cache: fileCache }, principal),
   })
   dictation.setVoiceWriter(
     writeOut.enabled
@@ -538,7 +541,9 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
           (await writeOut.write(principal, { points, place, spellings, context })).text
       : null,
   )
-  dictation.setModesResolver((principal) => readDictationModes({ git, spaces }, principal))
+  dictation.setModesResolver((principal) =>
+    readDictationModes({ git, spaces, cache: fileCache }, principal),
+  )
   // Briefcast (docs/plans/2026-11-12-briefcast.md): a spoken briefing each weekday morning.
   const speaker =
     overrides.speaker ??
@@ -558,6 +563,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     syncer,
     store: meetings.audioStore,
     dataDir: config.DATA_DIR,
+    cache: fileCache,
     ...(overrides.diskFreeBytes ? { freeBytes: overrides.diskFreeBytes } : {}),
     ...(overrides.filesNow ? { now: overrides.filesNow } : {}),
     // A file that deleted itself takes its link with it.
@@ -606,6 +612,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     links,
     tasks: taskService,
     files,
+    cache: fileCache,
     ...(overrides.tidyNow ? { now: overrides.tidyNow } : {}),
   })
   const briefcasts = new Briefcasts({
@@ -693,6 +700,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       : null
   const services = {
     research,
+    fileCache,
     config,
     themes,
     git,
@@ -750,6 +758,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       networkAI:
         overrides.llm || config.LLM_PROVIDER !== 'none' ? { llm, model: config.TASKS_MODEL } : null,
       git,
+      cache: fileCache,
       index,
       spaces,
       syncer,
@@ -834,7 +843,12 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       ...(overrides.forYouNow ? { now: overrides.forYouNow } : {}),
     }),
     // Who's waiting on me (docs/PLAN-waiting.md): both directions, from comments and tasks.
-    waiting: new Waiting({ index, comments, names: () => checkinMembers.all() }),
+    waiting: new Waiting({
+      index,
+      tasks: taskService,
+      comments,
+      names: () => checkinMembers.all(),
+    }),
     writeOut,
     // Catch me up (docs/PLAN-catch-up.md): changes since a member's last visit; visits in Git.
     catchUp: new CatchUp({

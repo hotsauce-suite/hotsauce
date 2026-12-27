@@ -17,6 +17,7 @@ import type { Feedback } from '../feedback/index.js'
 import type { Files } from '../files/index.js'
 import type { ChatRooms, Forms } from '../forms/index.js'
 import type { ForYou } from '../foryou/index.js'
+import type { HeadFileCache } from '../git/head-file-cache.js'
 import type { Author, GitStore } from '../git/index.js'
 import type { GoogleDrive } from '../google-drive/index.js'
 import type { HostAdapter } from '../hosts/index.js'
@@ -72,6 +73,8 @@ export interface AppDeps {
   syncer: Syncer
   meetings: MeetingServices
   dictation: Dictation
+  /** Small per-member files (Dictate's modes, breaks, the Today layout…) by indexed HEAD; writes clear them. */
+  fileCache: HeadFileCache
   assistant: Assistant
   clips: Clips
   tasks: TaskServices

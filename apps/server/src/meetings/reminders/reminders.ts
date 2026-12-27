@@ -119,7 +119,10 @@ export class MeetingReminders {
           url: `/meetings?prep=${encodeURIComponent(event.id)}`,
           tag: `prep-${event.id}`,
         })
-        .catch(() => null)
+        .catch((err) => {
+          this.#log(`prep push to ${member.email} failed: ${err}`)
+          return null
+        })
       if (result === 'gone') await this.#store.unsubscribe(sub.subscription.endpoint, member.email)
       else if (result) sent = true
     }

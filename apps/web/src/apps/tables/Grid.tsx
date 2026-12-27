@@ -627,6 +627,7 @@ export function Grid({
               firstRow={modelRow(range.r0)}
               firstColumn={range.c0}
               sorted={Boolean(sort || filters.length)}
+              canInsert={sheet.width < MAX_TABLE_COLUMNS}
               onStructure={(op) => {
                 clearView()
                 onStructure?.(op)
@@ -1008,7 +1009,7 @@ function ColumnMenu({
   )
 }
 
-function CellMenu({
+export function CellMenu({
   row,
   column,
   rows,
@@ -1016,6 +1017,7 @@ function CellMenu({
   firstRow,
   firstColumn,
   sorted,
+  canInsert,
   onStructure,
 }: {
   row: number
@@ -1025,6 +1027,7 @@ function CellMenu({
   firstRow: number
   firstColumn: number
   sorted: boolean
+  canInsert: boolean
   onStructure: (op: Structure) => void
 }) {
   const many = (n: number, one: string, more: string) => (n === 1 ? one : `${n} ${more}`)
@@ -1062,13 +1065,15 @@ function CellMenu({
           onStructure({ kind: 'deleteRows', at: sorted ? row : firstRow, count: sorted ? 1 : rows })
         }
       >
-        Delete {many(rows, 'this row', 'rows')}
+        {/* Sorted or filtered, the selected rows aren't side by side in the table: only this one. */}
+        Delete {many(sorted ? 1 : rows, 'this row', 'rows')}
       </button>
       <div className="my-1 border-t border-ash/70" />
       <button
         type="button"
         role="menuitem"
         className={menuItem}
+        disabled={!canInsert}
         onClick={() => onStructure({ kind: 'insertColumns', at: column, count: 1 })}
       >
         Insert a column to the left

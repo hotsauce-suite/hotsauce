@@ -3,6 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type { AppDeps } from '../../api/env.js'
 import type { Principal } from '../../auth/index.js'
+import { evaluateCells } from '../../tables/index.js'
 import { mcpVia, READ_ONLY, runTool } from '../result.js'
 
 export type TableToolDeps = Pick<AppDeps, 'tables' | 'config'>
@@ -113,13 +114,14 @@ export function registerTableTools(
     },
     ({ space, id, set, append, blobOid }) =>
       runTool(async () => {
-        await tables.edit(principal, space, id, { set, append, blobOid }, via)
-        const t = await tables.values(principal, space, id)
+        // The edit's own answer, not a fresh read: that would cost a git process and could
+        // hand back another writer's version if their commit landed in between.
+        const t = await tables.edit(principal, space, id, { set, append, blobOid }, via)
         return {
           id: t.id,
           title: t.title,
           url: tableUrl(space, id),
-          rows: t.values,
+          rows: evaluateCells(t.cells),
           blobOid: t.blobOid,
         }
       }),

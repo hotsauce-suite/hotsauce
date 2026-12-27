@@ -375,8 +375,9 @@ export function meetingRoutes(deps: AppDeps) {
             .map((f) => suggestNote(space, f.path, f.frontmatter))
             .filter((n) => n !== null),
         )
-        const dismissed = await readDismissed(git, names)
-        return c.json(suggestFolders(notes, principal.email, dismissed))
+        const dismissed = await readDismissed(git, names, deps.fileCache)
+        const readable = notes.filter((n) => !dismissed.unreadable.has(n.space))
+        return c.json(suggestFolders(readable, principal.email, dismissed.keys))
       })
       .post(
         '/suggestions/dismiss',
@@ -385,7 +386,11 @@ export function meetingRoutes(deps: AppDeps) {
           const principal = c.get('principal')
           const body = c.req.valid('json')
           assertAccess(principal, body.space)
-          await dismissSuggestion(folderDeps(principal), body, authorOf(principal))
+          await dismissSuggestion(
+            { ...folderDeps(principal), cache: deps.fileCache },
+            body,
+            authorOf(principal),
+          )
           return c.body(null, 204)
         },
       )

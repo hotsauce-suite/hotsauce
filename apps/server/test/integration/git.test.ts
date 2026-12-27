@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { extractLinks, resolveRelative, rewriteLinksForMove } from '@hotsauce/format'
 import { ulid } from 'ulid'
@@ -11,6 +11,7 @@ import {
   GitStore,
   type GitStoreOptions,
   runGit,
+  runGitBuffer,
 } from '../../src/git/index.js'
 import { LocalHost } from '../../src/hosts/index.js'
 import {
@@ -24,6 +25,7 @@ import {
   refOid,
   removeDir,
 } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 const MAIN = 'refs/heads/main'
 const ALICE_BY_HOTSAUCE = 'Alice Example <alice@example.test> | Hotsauce <hotsauce@example.test>'
@@ -134,6 +136,369 @@ describe('GitStore: reading', () => {
   })
 })
 
+describe('GitStore: readFile in one git process', () => {
+  const SPACED = 'docs/Q4 plan — café ☕/Résumé notes.md'
+  const BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x0a, 0xc3, 0x28, 0x80])
+
+  /** A space with root, nested, spaced and unicode, binary, symlinked and submodule entries. */
+  async function fixture(store: GitStore) {
+    const seeded = await seed(store, 'team', {
+      'README.md': '# Team\n',
+      'docs/plan.md': 'plan\n',
+      'docs/notes/deep/a.md': 'deep\n',
+      [SPACED]: 'spaced ✓\n',
+      'docs/empty.md': '',
+    })
+    expectStatus(await store.commit('team', edit('assets/pixel.bin', BYTES)), 'committed')
+    await seeded.outside.pushSymlinks({ 'docs/link.md': '/etc/passwd', linkdir: '/etc' })
+    await pushGitlink(seeded.outside, 'vendor/sub', seeded.seedOid)
+    await store.sync('team')
+    return seeded
+  }
+
+  it('reads root, nested, spaced and unicode, empty and binary files with one git call', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    for (const path of [
+      'README.md',
+      'docs/plan.md',
+      'docs/notes/deep/a.md',
+      SPACED,
+      'docs/empty.md',
+    ]) {
+      const { result, calls } = await countGitSpawns(() => store.readFile('team', path))
+      expect(result).toEqual({
+        content: await catFile(outside.dir, 'origin/main', path),
+        blobOid: await outside.blobOid(path),
+      })
+      expect(calls, path).toHaveLength(1)
+    }
+    const binary = await countGitSpawns(() => store.readFile('team', 'assets/pixel.bin'))
+    expect(binary.result.content).toBe(Buffer.from(BYTES).toString('utf8'))
+    expect(binary.result.blobOid).toBe(await outside.blobOid('assets/pixel.bin'))
+    expect(binary.calls).toHaveLength(1)
+  })
+
+  it('answers not_found for symlinks, submodules, folders, and missing paths or parents', async () => {
+    const store = newStore()
+    await fixture(store)
+    for (const path of [
+      'docs/link.md',
+      'linkdir/passwd',
+      'vendor/sub',
+      'vendor/sub/README.md',
+      'docs',
+      'docs/notes',
+      'docs/missing.md',
+      'nowhere/missing.md',
+      'docs/plan.md/inside.md',
+      'missing.md',
+    ]) {
+      await expect(store.readFile('team', path), path).rejects.toMatchObject({ code: 'not_found' })
+    }
+    await expect(store.readFile('team', 'docs/plan.md', 'no-such-branch')).rejects.toMatchObject({
+      code: 'not_found',
+    })
+  })
+
+  it('answers not_found in a space with no commits', async () => {
+    const store = newStore()
+    const { cloneUrl } = await host.ensureRepo('alice')
+    await store.ensureClone('alice', cloneUrl)
+    await expect(store.readFile('alice', 'README.md')).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  it('answers exactly what the two-process read did, at HEAD and at older commits', async () => {
+    const store = newStore()
+    const { seedOid } = await fixture(store)
+    const clone = join(root, 'data', 'repos', 'team')
+    const paths = [
+      ...(await store.listAll('team')).map((e) => e.path),
+      'docs/link.md',
+      'vendor/sub',
+      'docs',
+      'docs/missing.md',
+      'nowhere/x.md',
+    ]
+    expect(paths.length).toBeGreaterThan(10)
+    for (const ref of ['HEAD', seedOid, 'HEAD~1']) {
+      for (const path of paths) {
+        const expected = await twoProcessRead(clone, ref, path)
+        const actual = await store.readFile('team', path, ref).catch((err) => {
+          expect(err).toMatchObject({ code: 'not_found' })
+          return null
+        })
+        expect(actual, `${ref}:${path}`).toEqual(expected)
+      }
+    }
+  })
+
+  it('reads files in a SHA-256 repository', async () => {
+    const remote = host.repoPath('team')
+    await mkdir(remote, { recursive: true })
+    await runGit(remote, [
+      'init',
+      '--quiet',
+      '--bare',
+      '--initial-branch=main',
+      '--object-format=sha256',
+    ])
+    const store = newStore()
+    const { outside } = await seed(store, 'team', { 'docs/plan.md': 'plan\n', 'top.md': 'top\n' })
+    const oid = await outside.blobOid('docs/plan.md')
+    expect(oid).toMatch(/^[0-9a-f]{64}$/)
+    expect(await store.readFile('team', 'docs/plan.md')).toEqual({
+      content: 'plan\n',
+      blobOid: oid,
+    })
+    expect(await store.readFile('team', 'top.md')).toMatchObject({ content: 'top\n' })
+    await expect(store.readFile('team', 'docs/nope.md')).rejects.toMatchObject({
+      code: 'not_found',
+    })
+  })
+
+  it('falls back to the two-process read when the batch read fails', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    const read = await withBatchReadsFailing(() => store.readFile('team', 'docs/plan.md'))
+    expect(read).toEqual({ content: 'plan\n', blobOid: await outside.blobOid('docs/plan.md') })
+    await expect(
+      withBatchReadsFailing(() => store.readFile('team', 'docs/link.md')),
+    ).rejects.toMatchObject({ code: 'not_found' })
+  })
+})
+
+describe('GitStore: readTextFiles in one git process', () => {
+  it('answers what readFile does for each path, with one git call', async () => {
+    const store = newStore()
+    const { outside } = await seed(store, 'team', {
+      'README.md': '# Team\n',
+      'docs/plan.md': 'plan\n',
+      'docs/notes/a.md': 'a\n',
+      'docs/empty.md': '',
+      'docs/with space.md': '\uFEFF# Spaced\r\nline\r\n',
+      'docs/a:b.md': 'colon\n',
+      'docs/a.md missing': 'tricky name\n',
+    })
+    await outside.pushSymlinks({ 'docs/link.md': '/etc/passwd' })
+    await store.sync('team')
+    const paths = [
+      'README.md',
+      'docs/plan.md',
+      'docs/with space.md',
+      'docs/a:b.md',
+      'docs/a.md missing',
+      'docs/b.md missing',
+      './docs/plan.md',
+      'docs/notes/a.md',
+      'docs/empty.md',
+      'docs/link.md',
+      'docs',
+      'docs/missing.md',
+      'nowhere/missing.md',
+    ]
+    const { result, calls } = await countGitSpawns(() => store.readTextFiles('team', paths))
+    expect(calls).toEqual(['cat-file --batch'])
+    for (const path of paths) {
+      const expected = await store.readFile('team', path).catch((err) => {
+        expect(err).toMatchObject({ code: 'not_found' })
+        return null
+      })
+      expect(result.get(path), path).toEqual(expected)
+    }
+    // A path readFile refuses is left out, for the caller to read and get that error.
+    const refused = await store.readTextFiles('team', ['../outside.md', 'docs/plan.md'])
+    expect([...refused.keys()]).toEqual(['docs/plan.md'])
+    const failing = await withBatchReadsFailing(() =>
+      store.readTextFiles('team', ['docs/plan.md', 'docs/link.md']),
+    )
+    expect(failing.get('docs/plan.md')).toEqual({
+      content: 'plan\n',
+      blobOid: await outside.blobOid('docs/plan.md'),
+    })
+    expect(failing.get('docs/link.md')).toBeNull()
+  })
+})
+
+describe('GitStore: readBlob in one git process', () => {
+  // PNG magic, a NUL, and bytes that are not valid UTF-8 (0xff 0xfe, a lone 0xc3 0x28, 0x80).
+  const BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x0a, 0xc3, 0x28, 0x80])
+
+  async function fixture(store: GitStore) {
+    const seeded = await seed(store, 'team', { 'README.md': '# Team\n', 'docs/plan.md': 'plan\n' })
+    expectStatus(await store.commit('team', edit('pixel.png', BYTES)), 'committed')
+    expectStatus(await store.commit('team', edit('assets/2026/12/pixel.png', BYTES)), 'committed')
+    await seeded.outside.pushSymlinks({ 'assets/link.png': '/etc/passwd', linkdir: '/etc' })
+    await pushGitlink(seeded.outside, 'vendor/sub', seeded.seedOid)
+    await store.sync('team')
+    return seeded
+  }
+
+  it('reads binary bytes unchanged, at the root and nested, with one cat-file --batch', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    for (const path of ['pixel.png', 'assets/2026/12/pixel.png']) {
+      const { result, calls } = await countGitSpawns(() => store.readBlob('team', path))
+      expect(Buffer.isBuffer(result.content), path).toBe(true)
+      expect(Buffer.compare(result.content, Buffer.from(BYTES)), path).toBe(0)
+      expect(result.blobOid).toBe(await outside.blobOid(path))
+      expect(calls, path).toHaveLength(1)
+      expect(calls[0], path).toMatch(/^cat-file --batch/)
+    }
+  })
+
+  it('answers not_found for symlinks, submodules, folders, and missing paths or refs', async () => {
+    const store = newStore()
+    await fixture(store)
+    for (const path of [
+      'assets/link.png',
+      'linkdir/passwd',
+      'vendor/sub',
+      'vendor/sub/README.md',
+      'assets',
+      'assets/2026',
+      'assets/missing.png',
+      'nowhere/missing.png',
+      'pixel.png/inside.png',
+    ]) {
+      await expect(store.readBlob('team', path), path).rejects.toMatchObject({ code: 'not_found' })
+    }
+    await expect(store.readBlob('team', 'pixel.png', 'no-such-branch')).rejects.toMatchObject({
+      code: 'not_found',
+    })
+  })
+
+  it('answers the same bytes as the two-process read, at HEAD and at older commits', async () => {
+    const store = newStore()
+    const { seedOid } = await fixture(store)
+    const clone = join(root, 'data', 'repos', 'team')
+    const paths = [
+      ...(await store.listAll('team')).map((e) => e.path),
+      'assets/link.png',
+      'vendor/sub',
+      'assets',
+      'nowhere/x.png',
+    ]
+    for (const ref of ['HEAD', seedOid, 'HEAD~2']) {
+      for (const path of paths) {
+        const expected = await twoProcessBlobRead(clone, ref, path)
+        const actual = await store.readBlob('team', path, ref).catch((err) => {
+          expect(err).toMatchObject({ code: 'not_found' })
+          return null
+        })
+        expect(actual, `${ref}:${path}`).toEqual(expected)
+      }
+    }
+  })
+
+  it('keeps bytes that look like batch headers, and names that end in " missing"', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    // Content that mimics cat-file's own output: a missing line, a header, and a trailing LF.
+    const tricky = Buffer.from(
+      `HEAD:x missing\n${'a'.repeat(40)} blob 3\nabc\n\n\u0000 missing\n`,
+      'utf8',
+    )
+    expectStatus(await store.commit('team', edit('assets/a missing', tricky)), 'committed')
+    expectStatus(await store.commit('team', edit('b ambiguous/c.bin', tricky)), 'committed')
+    expectStatus(await store.commit('team', edit('empty.bin', new Uint8Array())), 'committed')
+    for (const [path, bytes] of [
+      ['assets/a missing', tricky],
+      ['b ambiguous/c.bin', tricky],
+      ['empty.bin', Buffer.alloc(0)],
+    ] as const) {
+      const { result, calls } = await countGitSpawns(() => store.readBlob('team', path))
+      expect(Buffer.compare(result.content, bytes), path).toBe(0)
+      expect(result.blobOid, path).toBe(await outside.blobOid(path))
+      expect(calls, path).toHaveLength(1)
+    }
+    for (const path of ['assets/b missing', 'b ambiguous/d.bin', 'c ambiguous/c.bin']) {
+      await expect(store.readBlob('team', path), path).rejects.toMatchObject({ code: 'not_found' })
+    }
+  })
+
+  it('falls back to the two-process read when the batch read fails', async () => {
+    const store = newStore()
+    const { outside } = await fixture(store)
+    const read = await withBatchReadsFailing(() =>
+      store.readBlob('team', 'assets/2026/12/pixel.png'),
+    )
+    expect(Buffer.compare(read.content, Buffer.from(BYTES))).toBe(0)
+    expect(read.blobOid).toBe(await outside.blobOid('assets/2026/12/pixel.png'))
+    await expect(
+      withBatchReadsFailing(() => store.readBlob('team', 'assets/link.png')),
+    ).rejects.toMatchObject({ code: 'not_found' })
+  })
+})
+
+/** readBlob as it was before it used one `cat-file --batch`: `ls-tree`, then `cat-file blob`. */
+async function twoProcessBlobRead(
+  repo: string,
+  ref: string,
+  path: string,
+): Promise<{ content: Buffer; blobOid: string } | null> {
+  const text = await twoProcessRead(repo, ref, path)
+  if (text === null) return null
+  return {
+    content: await runGitBuffer(repo, ['cat-file', 'blob', text.blobOid]),
+    blobOid: text.blobOid,
+  }
+}
+
+/** Commits a submodule entry (mode 160000) at `path` pointing at `commit`, and pushes. */
+async function pushGitlink(outside: OutsideEditor, path: string, commit: string): Promise<void> {
+  await runGit(outside.dir, ['fetch', '--quiet', 'origin'])
+  await runGit(outside.dir, ['reset', '--quiet', '--hard', 'origin/main'])
+  await runGit(outside.dir, ['update-index', '--add', '--cacheinfo', `160000,${commit},${path}`])
+  await runGit(outside.dir, ['commit', '--quiet', '-m', 'add submodule'], {
+    GIT_AUTHOR_NAME: 'Outside',
+    GIT_AUTHOR_EMAIL: 'outside@example.test',
+    GIT_COMMITTER_NAME: 'Outside',
+    GIT_COMMITTER_EMAIL: 'outside@example.test',
+  })
+  await runGit(outside.dir, ['push', '--quiet', 'origin', 'HEAD:refs/heads/main'])
+}
+
+/** readFile as it was before it used one `cat-file --batch`: `ls-tree`, then `cat-file blob`. */
+async function twoProcessRead(
+  repo: string,
+  ref: string,
+  path: string,
+): Promise<{ content: string; blobOid: string } | null> {
+  let out: string
+  try {
+    out = await runGit(repo, ['ls-tree', '-z', '--long', ref, '--', path])
+  } catch (err) {
+    if (err instanceof GitError && err.exitCode === 128) return null
+    throw err
+  }
+  const line = out.split('\0').find((l) => l.endsWith(`\t${path}`))
+  const match = line && /^(\d+) (\w+) ([0-9a-f]+) +\S+\t/.exec(line)
+  if (!match || match[2] !== 'blob' || match[1] === '120000') return null
+  const blobOid = match[3] ?? ''
+  return { content: await runGit(repo, ['cat-file', 'blob', blobOid]), blobOid }
+}
+
+/** Runs `fn` with a `git` first on PATH that fails every `cat-file --batch`. */
+async function withBatchReadsFailing<T>(fn: () => Promise<T>): Promise<T> {
+  const realGit = (await runGit(root, ['--exec-path'])).trim()
+  const dir = await makeTempDir('hotsauce-git-broken-')
+  const shim = join(dir, 'git')
+  await writeFile(
+    shim,
+    `#!/bin/sh\nif [ "$1" = cat-file ] && [ "$2" = --batch ]; then echo broken >&2; exit 2; fi\nexec '${realGit}/git' "$@"\n`,
+  )
+  await chmod(shim, 0o755)
+  const path = process.env.PATH
+  process.env.PATH = `${dir}:${path ?? ''}`
+  try {
+    return await fn()
+  } finally {
+    process.env.PATH = path
+    await removeDir(dir)
+  }
+}
+
 describe('GitStore: binary files, changed paths, clones', () => {
   it('commits bytes and reads them back unchanged with readBlob', async () => {
     const store = newStore()
@@ -175,6 +540,81 @@ describe('GitStore: binary files, changed paths, clones', () => {
     await expect(store.changedPaths('team', '0'.repeat(40), head)).rejects.toMatchObject({
       code: 'not_found',
     })
+  })
+
+  it('lists changed files with their kinds in one git process', async () => {
+    const store = newStore()
+    const { seedOid } = await seed(store, 'team', { 'docs/a.md': 'a\n', 'docs/b.md': 'b\n' })
+    await store.commit('team', edit('docs/a.md', 'a2\n'))
+    await store.commit('team', edit('docs/b.md', null))
+    await store.commit('team', edit('docs/new.md', 'new\n'))
+    const head = await store.headOid('team')
+
+    const { result, calls } = await countGitSpawns(() => store.changedFiles('team', seedOid, head))
+    const blob = async (path: string) => (await store.readFile('team', path)).blobOid
+    expect(result.sort((x, y) => x.path.localeCompare(y.path))).toEqual([
+      { path: 'docs/a.md', kind: 'M', mode: '100644', oid: await blob('docs/a.md') },
+      { path: 'docs/b.md', kind: 'D', mode: '000000', oid: '0'.repeat(40) },
+      { path: 'docs/new.md', kind: 'A', mode: '100644', oid: await blob('docs/new.md') },
+    ])
+    expect(calls, calls.join('\n')).toHaveLength(1)
+    expect(calls[0]).toMatch(/^diff /)
+  })
+
+  it('changed files: a raw line in an unexpected shape still lists its path, with no mode or oid', async () => {
+    const store = newStore()
+    const { seedOid } = await seed(store, 'team', { 'docs/a.md': 'a\n' })
+    await store.commit('team', edit('docs/a.md', 'a2\n'))
+    const head = await store.headOid('team')
+    const oid = 'a'.repeat(40)
+    const run = vi
+      .spyOn(store as unknown as { git: () => Promise<string> }, 'git')
+      .mockResolvedValueOnce(
+        `:100644 100644 ${oid} ${oid} M\0docs/a: colon.md\0:odd line X\0docs/odd.md\0`,
+      )
+
+    expect(await store.changedFiles('team', seedOid, head)).toEqual([
+      { path: 'docs/a: colon.md', kind: 'M', mode: '100644', oid },
+      { path: 'docs/odd.md', kind: 'X', mode: '', oid: '' },
+    ])
+    run.mockRestore()
+  })
+
+  it("changed files: not_found for an unknown commit, either side, or a root commit's parent", async () => {
+    const store = newStore()
+    const { remote } = await seed(store, 'team', { 'docs/a.md': 'a\n' })
+    await store.commit('team', edit('docs/a.md', 'a2\n'))
+    const head = await store.headOid('team')
+    const rootOid = (await runGit(remote, ['rev-list', '--max-parents=0', MAIN])).trim()
+    const tree = (await runGit(remote, ['rev-parse', `${MAIN}^{tree}`])).trim()
+
+    for (const [from, to] of [
+      ['0'.repeat(40), head],
+      [head, '0'.repeat(40)],
+      ['deadbeef', head],
+      // What the assistant's undo asks for when the commit is the space's first.
+      [`${rootOid}^`, rootOid],
+      // A tree is not a commit, as before.
+      [tree, head],
+    ] as const) {
+      await expect(store.changedFiles('team', from, to), `${from}..${to}`).rejects.toMatchObject({
+        code: 'not_found',
+      })
+    }
+  })
+
+  it('changed files: any other git failure still throws, never not_found', async () => {
+    const store = newStore()
+    const { seedOid } = await seed(store, 'team', { 'docs/a.md': 'a\n' })
+    const result = expectStatus(await store.commit('team', edit('docs/a.md', 'a2\n')), 'committed')
+    // Damage the clone: the new commit is there, its tree (a loose object) is not.
+    const clone = join(root, 'data', 'repos', 'team')
+    const tree = (await runGit(clone, ['rev-parse', `${result.oid}^{tree}`])).trim()
+    await rm(join(clone, '.git', 'objects', tree.slice(0, 2), tree.slice(2)))
+
+    const failure = await store.changedFiles('team', seedOid, result.oid).catch((err) => err)
+    expect(failure).toBeInstanceOf(GitError)
+    expect((failure as GitError).exitCode).toBe(128)
   })
 
   it('lists the spaces that have a clone', async () => {
@@ -244,6 +684,70 @@ describe('GitStore: an empty remote', () => {
     expect(await store.sync('alice')).toEqual({ changed: false, headOid: outsideOid, paths: [] })
   })
 })
+
+describe('GitStore: listing and history run one git process', () => {
+  it('lists a folder, everything, and history with one git call each', async () => {
+    const store = newStore()
+    await seed(store, 'team', { 'README.md': '# Team\n', 'docs/a.md': 'a\n' })
+
+    const top = await countGitSpawns(() => store.listTree('team'))
+    expect(top.result.map((e) => e.path)).toEqual(['docs', 'README.md'])
+    expect(top.calls).toHaveLength(1)
+    const docs = await countGitSpawns(() => store.listTree('team', 'docs'))
+    expect(docs.result.map((e) => e.path)).toEqual(['docs/a.md'])
+    expect(docs.calls).toHaveLength(1)
+    const all = await countGitSpawns(() => store.listAll('team'))
+    expect(all.result.map((e) => e.path)).toEqual(['README.md', 'docs/a.md'])
+    expect(all.calls).toHaveLength(1)
+    const history = await countGitSpawns(() => store.log('team', { path: 'docs/a.md' }))
+    expect(history.result.map((c) => c.message)).toEqual(['seed'])
+    expect(history.calls).toHaveLength(1)
+  })
+
+  it('answers empty for a space with no commits, with or without a path or folder', async () => {
+    const store = newStore()
+    const { cloneUrl } = await host.ensureRepo('alice')
+    await store.ensureClone('alice', cloneUrl)
+
+    expect(await store.listTree('alice', 'docs')).toEqual([])
+    expect(await store.listAll('alice')).toEqual([])
+    expect(await store.log('alice', { path: 'docs/a.md', limit: 5 })).toEqual([])
+  })
+
+  it('still fails, rather than answering empty, when the repository is damaged', async () => {
+    const store = newStore()
+    await seed(store, 'team', { 'docs/a.md': 'a\n' })
+    // Commits Hotsauce made itself are loose objects in its clone (the seed arrived packed).
+    expectStatus(await store.commit('team', edit('docs/a.md', 'a2\n')), 'committed')
+    expectStatus(await store.commit('team', edit('docs/a.md', 'a3\n')), 'committed')
+    const clone = join(root, 'data', 'repos', 'team')
+    const [head = '', parent = ''] = (await runGit(clone, ['rev-list', '--max-count=2', 'HEAD']))
+      .trim()
+      .split('\n')
+    const tree = (await runGit(clone, ['rev-parse', 'HEAD^{tree}'])).trim()
+    expect(head).not.toBe('')
+    // HEAD's own commit stays, so the space still has commits; its tree and its parent go.
+    await removeLooseObject(clone, tree)
+    await removeLooseObject(clone, parent)
+
+    await expect(store.listAll('team')).rejects.toBeInstanceOf(GitError)
+    await expect(store.log('team')).rejects.toBeInstanceOf(GitError)
+    await expect(store.log('team', { path: 'docs/a.md' })).rejects.toBeInstanceOf(GitError)
+
+    // Even HEAD's own commit gone: still damaged, not a space with no commits.
+    await removeLooseObject(clone, head)
+    await expect(store.listAll('team')).rejects.toBeInstanceOf(GitError)
+    await expect(store.log('team')).rejects.toBeInstanceOf(GitError)
+  })
+})
+
+/** Deletes one object from a clone's loose object store, failing if it was packed instead. */
+async function removeLooseObject(repo: string, oid: string): Promise<void> {
+  const file = join(repo, '.git', 'objects', oid.slice(0, 2), oid.slice(2))
+  expect(existsSync(file), `${oid} is a loose object`).toBe(true)
+  await chmod(file, 0o644)
+  await rm(file)
+}
 
 describe('GitStore: commit', () => {
   it('records the human as author and Hotsauce as committer, and pushes', async () => {

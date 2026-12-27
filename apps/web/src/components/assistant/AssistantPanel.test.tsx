@@ -188,4 +188,26 @@ describe('recipes in the assistant panel (PLAN-recipes)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Remove “Prep my day”' }))
     await waitFor(() => expect(screen.queryByText('Prep my day')).not.toBeInTheDocument())
   })
+  it('keeps a past conversation listed and says so when deleting it fails', async () => {
+    const at = '2026-12-01T10:00:00Z'
+    server.use(
+      http.get('*/api/assistant', () => HttpResponse.json({ name: 'Ask Acme', configured: true })),
+      http.get('*/api/assistant/conversations', () =>
+        HttpResponse.json({
+          conversations: [{ id: 'c1', title: 'Budget', createdAt: at, updatedAt: at }],
+        }),
+      ),
+      http.delete('*/api/assistant/conversations/:id', () =>
+        HttpResponse.json(
+          { error: { code: 'internal', message: 'Couldn’t delete it' } },
+          { status: 500 },
+        ),
+      ),
+    )
+    renderPanel()
+    await userEvent.click(screen.getByRole('button', { name: 'Past conversations' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete “Budget”' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t delete it')
+    expect(screen.getByRole('button', { name: 'Delete “Budget”' })).toBeInTheDocument()
+  })
 })

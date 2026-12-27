@@ -9,6 +9,7 @@ import {
   CheckinSummaryFrontmatter,
   checkinAnswerPath,
   checkinPath,
+  checkinRoundFolder,
   checkinSummaryPath,
   isCheckinDate,
   isCheckinId,
@@ -202,7 +203,7 @@ export class Checkins {
       if (fm.paused || this.#skipped(fm, me)) continue
       const round = currentRound(fm, now, await this.#zoneOf(me, fm.tz))
       if (!round || now.getTime() - round.opensAt.getTime() > DUE_FOR_MS) continue
-      if (this.#answerOf(fm.id, round.date, me)) continue
+      if (this.#hasAnswer(fm.id, round.date, me)) continue
       out.push({
         id: fm.id,
         title: fm.title,
@@ -450,7 +451,7 @@ export class Checkins {
   }
 
   hasAnswered(id: string, date: string, email: string): boolean {
-    return this.#answerOf(id, date, email.toLowerCase()) !== null
+    return this.#hasAnswer(id, date, email.toLowerCase())
   }
 
   /**
@@ -474,7 +475,7 @@ export class Checkins {
     const key = `${fm.id} ${round.date}`
     const path = checkinSummaryPath(fm.id, round.date)
     if (this.#summarized.has(key) || this.#d.index.getFile(TEAM_SPACE, path)) return
-    const answers = this.#answerRows(fm.id).filter((a) => a.date === round.date)
+    const answers = this.#roundRows(fm.id, round.date)
     if (answers.length === 0) return
     const asked = await this.askedWithZones(fm)
     const answeredSet = new Set(answers.map((a) => a.fm.submitted_by.toLowerCase()))
@@ -612,17 +613,48 @@ export class Checkins {
     )
   }
 
-  #rowsToAnswers(rows: FileRow[]): AnswerRow[] {
-    const out: AnswerRow[] = []
-    const ids = rows.map((r) => r.path)
-    const bodies = ids.length > 0 ? this.#bodies(ids) : new Map<string, string>()
+  /**
+   * One round's answers, from its own folder only: Today, the list and the summary never need the
+   * rounds before. `keep` picks answers before their bodies are read; `bodies: false` reads none.
+   */
+  #roundRows(
+    id: string,
+    date: string,
+    opts: { keep?: (fm: CheckinAnswerFrontmatter) => boolean; bodies?: boolean } = {},
+  ): AnswerRow[] {
+    const { keep, bodies } = opts
+    return this.#rowsToAnswers(
+      this.#d.index.listFiles({
+        space: TEAM_SPACE,
+        kind: 'checkin-answer',
+        prefix: checkinRoundFolder(id, date),
+      }),
+      { keep: (fm) => fm.date === date && (!keep || keep(fm)), bodies: bodies !== false },
+    )
+  }
+
+  #rowsToAnswers(
+    rows: FileRow[],
+    opts: { keep?: (fm: CheckinAnswerFrontmatter) => boolean; bodies?: boolean } = {},
+  ): AnswerRow[] {
+    const kept: Array<{ fm: CheckinAnswerFrontmatter; row: FileRow }> = []
     for (const row of rows) {
       const fm = CheckinAnswerFrontmatter.safeParse(row.frontmatter ?? {})
       if (!fm.success) continue
       if (row.path !== checkinAnswerPath(fm.data.checkin, fm.data.date, fm.data.id)) continue
-      out.push({ fm: fm.data, row, date: fm.data.date, body: (bodies.get(row.path) ?? '').trim() })
+      if (opts.keep && !opts.keep(fm.data)) continue
+      kept.push({ fm: fm.data, row })
     }
-    return out
+    const bodies =
+      opts.bodies !== false && kept.length > 0
+        ? this.#bodies(kept.map((k) => k.row.path))
+        : new Map<string, string>()
+    return kept.map(({ fm, row }) => ({
+      fm,
+      row,
+      date: fm.date,
+      body: (bodies.get(row.path) ?? '').trim(),
+    }))
   }
 
   #bodies(paths: string[]): Map<string, string> {
@@ -650,9 +682,18 @@ export class Checkins {
 
   #answerOf(id: string, date: string, email: string): AnswerRow | null {
     return (
-      this.#answerRows(id).find(
-        (a) => a.date === date && a.fm.submitted_by.toLowerCase() === email,
-      ) ?? null
+      this.#roundRows(id, date, { keep: (fm) => fm.submitted_by.toLowerCase() === email })[0] ??
+      null
+    )
+  }
+
+  /** Whether `email` answered: Today and the list need no answer text. */
+  #hasAnswer(id: string, date: string, email: string): boolean {
+    return (
+      this.#roundRows(id, date, {
+        keep: (fm) => fm.submitted_by.toLowerCase() === email,
+        bodies: false,
+      }).length > 0
     )
   }
 
@@ -703,6 +744,7 @@ export class Checkins {
   #item(fm: CheckinFrontmatter, principal: Principal, now: Date, tz: string): CheckinListItem {
     const round = currentRound(fm, now, tz)
     const me = principal.email.toLowerCase()
+    const answers = round ? this.#roundRows(fm.id, round.date, { bodies: false }) : []
     return {
       id: fm.id,
       title: fm.title,
@@ -716,8 +758,8 @@ export class Checkins {
       current: round
         ? {
             date: round.date,
-            answered: this.#answerOf(fm.id, round.date, me) !== null,
-            answers: this.#answerRows(fm.id).filter((a) => a.date === round.date).length,
+            answered: answers.some((a) => a.fm.submitted_by.toLowerCase() === me),
+            answers: answers.length,
           }
         : null,
     }

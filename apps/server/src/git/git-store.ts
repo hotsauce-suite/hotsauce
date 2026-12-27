@@ -64,6 +64,24 @@ const SYMLINK_MODE = '120000'
 
 type TreeEntry = { mode: string; type: string; oid: string; size: number | null; path: string }
 
+/** A path that differs between two commits: its status letter, and its mode and blob oid after. */
+export interface ChangedFile {
+  path: string
+  kind: string
+  mode: string
+  oid: string
+}
+
+/** One commit attempt's reads at HEAD, each made once (`GitStore.headReads`). */
+interface HeadReads {
+  /** `treeEntry` at HEAD. */
+  entry(path: string): Promise<TreeEntry | null>
+  /** The file at `path` at HEAD with its blob oid, or null unless it is a regular file there. */
+  blob(path: string): Promise<{ blobOid: string; content: string } | null>
+  /** The entries for `paths` when every one was already read, else null. */
+  known(paths: string[]): Promise<(TreeEntry | null)[] | null>
+}
+
 export class GitStore {
   private readonly reposDir: string
   private readonly committer: Author
@@ -148,12 +166,47 @@ export class GitStore {
     const path = normalizeRepoPath(rawPath)
     assertRev(ref)
     const dir = this.requireClone(space)
-    const entry = await this.treeEntry(dir, ref, path)
-    if (entry === null || !isRegularFile(entry)) {
+    const file = await this.textFileAt(dir, ref, path)
+    if (file === null)
       throw new HotsauceError('not_found', `${path} not found at ${ref} in ${space}`)
+    return file
+  }
+
+  /**
+   * `readFile` for a few paths at once, in one `git cat-file --batch`: each path's text and blob
+   * oid, or null where `readFile` would answer not_found. A path `readFile` would refuse as
+   * invalid is left out, so the caller can read it with `readFile` and get that error. Anything
+   * the batch can't answer cleanly is read the way `readFile` reads it.
+   */
+  async readTextFiles(
+    space: string,
+    rawPaths: readonly string[],
+    ref = 'HEAD',
+  ): Promise<Map<string, { content: string; blobOid: string } | null>> {
+    assertRev(ref)
+    const dir = this.requireClone(space)
+    const wanted = new Map<string, string>()
+    for (const raw of new Set(rawPaths)) {
+      try {
+        wanted.set(raw, normalizeRepoPath(raw))
+      } catch {
+        // Left out: readFile would refuse it.
+      }
     }
-    const content = await this.git(dir, ['cat-file', 'blob', entry.oid])
-    return { content, blobOid: entry.oid }
+    const out = new Map<string, { content: string; blobOid: string } | null>()
+    if (wanted.size === 0) return out
+    const found = await this.batchFilesAt(dir, ref, [...wanted.values()])
+    let i = 0
+    for (const [raw, path] of wanted) {
+      const object = found[i++]
+      out.set(
+        raw,
+        object === undefined
+          ? await this.textFileAt(dir, ref, path)
+          : object && { content: object.content.toString('utf8'), blobOid: object.oid },
+      )
+    }
+    return out
   }
 
   /** A blob's text by its oid, such as the version a client last read; bad_request if unknown. */
@@ -179,21 +232,9 @@ export class GitStore {
     if (unique.length === 0) return out
     const dir = this.requireClone(space)
     const buf = await runGitBatch(dir, ['cat-file', '--batch'], `${unique.join('\n')}\n`)
-    let pos = 0
-    while (pos < buf.length) {
-      const nl = buf.indexOf(0x0a, pos)
-      if (nl === -1) break
-      const header = buf.subarray(pos, nl).toString('utf8')
-      pos = nl + 1
-      const parts = header.split(' ')
-      const oid = parts[0]
-      const type = parts[1]
-      if (!oid || type === 'missing') continue
-      const size = Number(parts[2])
-      if (!Number.isFinite(size) || size < 0 || pos + size > buf.length) break
-      if (type === 'blob') out.set(oid, buf.subarray(pos, pos + size).toString('utf8'))
-      // Each object payload is followed by a trailing LF.
-      pos += size + 1
+    for (const object of parseCatFileBatch(buf).objects) {
+      if (object !== null && object.type === 'blob')
+        out.set(object.oid, object.content.toString('utf8'))
     }
     return out
   }
@@ -225,7 +266,10 @@ export class GitStore {
     return out
   }
 
-  /** `readFile` for binary files: the blob's bytes, undecoded. */
+  /**
+   * `readFile` for binary files: the blob's bytes, undecoded, read like `textFileAt` in one
+   * `git cat-file --batch`, with the two-process read kept for anything unexpected.
+   */
   async readBlob(
     space: string,
     rawPath: string,
@@ -234,6 +278,13 @@ export class GitStore {
     const path = normalizeRepoPath(rawPath)
     assertRev(ref)
     const dir = this.requireClone(space)
+    const found = await this.batchFileAt(dir, ref, path)
+    if (found !== undefined) {
+      if (found === null) {
+        throw new HotsauceError('not_found', `${path} not found at ${ref} in ${space}`)
+      }
+      return { content: found.content, blobOid: found.oid }
+    }
     const entry = await this.treeEntry(dir, ref, path)
     if (entry === null || !isRegularFile(entry)) {
       throw new HotsauceError('not_found', `${path} not found at ${ref} in ${space}`)
@@ -247,12 +298,11 @@ export class GitStore {
     assertRev(ref)
     const dir = rawDir ? normalizeRepoPath(rawDir) : ''
     const repo = this.requireClone(space)
-    if ((await this.revParse(repo, 'HEAD')) === null) return []
     let out: string
     try {
       out = await this.git(repo, ['ls-tree', '-z', '--long', dir ? `${ref}:${dir}` : ref])
     } catch (err) {
-      // Missing directory, or a file rather than a directory.
+      // Missing directory, a file rather than a directory, or a space with no commits yet.
       if (err instanceof GitError && err.exitCode === 128) return []
       throw err
     }
@@ -292,8 +342,9 @@ export class GitStore {
   /** Every file at HEAD, for indexing. Empty for a space with no commits. */
   async listAll(space: string): Promise<Entry[]> {
     const dir = this.requireClone(space)
-    if ((await this.revParse(dir, 'HEAD')) === null) return []
-    const out = await this.git(dir, ['ls-tree', '-r', '-z', '--long', 'HEAD'])
+    const out = await this.unlessNoCommits(dir, '', () =>
+      this.git(dir, ['ls-tree', '-r', '-z', '--long', 'HEAD']),
+    )
     return parseLsTree(out)
       .filter(isRegularFile)
       .map((e) => fileEntry(e.path, e))
@@ -305,14 +356,13 @@ export class GitStore {
       throw new HotsauceError('bad_request', `Invalid limit: ${opts.limit}`)
     }
     const dir = this.requireClone(space)
-    if ((await this.revParse(dir, 'HEAD')) === null) return []
 
     const args = ['log', '--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%B%x1e']
     if (opts.limit !== undefined) args.push(`--max-count=${opts.limit}`)
     if (path !== undefined) args.push('--follow', 'HEAD', '--', path)
     else args.push('HEAD')
 
-    const out = await this.git(dir, args)
+    const out = await this.unlessNoCommits(dir, '', () => this.git(dir, args))
     const commits: Commit[] = []
     for (const record of out.split('\x1e')) {
       const fields = record.replace(/^\n/, '').split('\x1f')
@@ -480,30 +530,53 @@ export class GitStore {
 
   /**
    * Like `changedPaths`, with each path's git status letter (`A`, `M`, `D`, `T`; a rename is a
-   * `D` and an `A`). Clients reload folder listings only for paths that aren't `M`.
+   * `D` and an `A`). Clients reload folder listings only for paths that aren't `M`. Each also
+   * carries its mode and blob oid at `to` (`000000` and zeros when deleted), so the indexer reads
+   * the new versions in one batch instead of a process per path.
    */
-  async changedFiles(
-    space: string,
-    from: string,
-    to: string,
-  ): Promise<Array<{ path: string; kind: string }>> {
+  async changedFiles(space: string, from: string, to: string): Promise<ChangedFile[]> {
     assertRev(from)
     assertRev(to)
     const dir = this.requireClone(space)
-    for (const rev of [from, to]) {
-      if ((await this.revParse(dir, rev)) === null) {
-        throw new HotsauceError('not_found', `Unknown commit ${rev} in ${space}`)
-      }
-    }
     if (from === to) return []
-    const out = await this.git(dir, ['diff', '--name-status', '-z', '--no-renames', from, to])
-    // -z output alternates status and path: `M\0path\0A\0path\0…`.
+    // One process, no `rev-parse` of each side first: a side that isn't a commit (unknown, a
+    // root commit's `^`, a tree) fails the diff with exit 128 and "bad revision" or "bad object".
+    // Anything else, a damaged repository included, still throws.
+    let out: string
+    try {
+      out = await this.git(dir, [
+        'diff',
+        '--raw',
+        '-z',
+        '--no-renames',
+        '--no-abbrev',
+        `${from}^{commit}`,
+        `${to}^{commit}`,
+        '--',
+      ])
+    } catch (err) {
+      if (
+        err instanceof GitError &&
+        err.exitCode === 128 &&
+        /bad object|bad revision|unknown revision/.test(err.stderr)
+      ) {
+        throw new HotsauceError('not_found', `Unknown commit ${from} or ${to} in ${space}`)
+      }
+      throw err
+    }
+    // -z output alternates a raw line and its path:
+    // `:<old mode> <new mode> <old oid> <new oid> <status>\0<path>\0…`.
     const fields = out.split('\0')
-    const files: Array<{ path: string; kind: string }> = []
+    const files: ChangedFile[] = []
     for (let i = 0; i + 1 < fields.length; i += 2) {
-      const kind = fields[i]
+      const line = fields[i] ?? ''
       const path = fields[i + 1]
-      if (kind && path) files.push({ path, kind })
+      if (!line || !path) continue
+      const raw = /^:\d+ (\d+) [0-9a-f]+ ([0-9a-f]+) (\S+)$/.exec(line)
+      // A line in a shape this doesn't expect still names a changed path: keep it, with no mode or
+      // oid, so callers still see it and the indexer reads it on its own instead of skipping it.
+      if (raw) files.push({ path, kind: raw[3] ?? '', mode: raw[1] ?? '', oid: raw[2] ?? '' })
+      else files.push({ path, kind: line.split(' ').pop() ?? '', mode: '', oid: '' })
     }
     return files
   }
@@ -778,9 +851,12 @@ export class GitStore {
     const primaryPath = args.base?.path ?? args.changes[0]?.path ?? ''
 
     for (let attempt = 1; attempt <= MAX_PUSH_ATTEMPTS; attempt++) {
-      // 1. Catch up with origin.
-      await this.catchUp(space, dir)
-      const before = await this.revParse(dir, 'HEAD')
+      // 1. Catch up with origin. When it found both heads level, it read HEAD under this lock.
+      const level = await this.catchUp(space, dir)
+      const before = level ? level.local : await this.revParse(dir, 'HEAD')
+      // This attempt's reads at HEAD, made once: nothing moves HEAD before its commit, and a retry
+      // (after a reset) or the next attempt makes new ones.
+      const atHead = this.headReads(dir)
       for (const g of args.guards ?? []) {
         const actual = await this.treeEntry(dir, 'HEAD', g.path)
         if ((actual?.oid ?? null) !== g.blobOid)
@@ -799,11 +875,7 @@ export class GitStore {
 
       // A base names the version the client edited. If that file has since been moved or
       // deleted, writing it would bring the old path back; refuse instead.
-      if (
-        args.base &&
-        !args.allowRecreate &&
-        (await this.treeEntry(dir, 'HEAD', args.base.path)) === null
-      ) {
+      if (args.base && !args.allowRecreate && (await atHead.entry(args.base.path)) === null) {
         throw new HotsauceError(
           'not_found',
           `${args.base.path} was moved or deleted while it was being edited`,
@@ -815,7 +887,7 @@ export class GitStore {
       let merged: string | null = null
       const target = args.base && changes.find((c) => c.path === args.base?.path)
       if (args.base && target && typeof target.content === 'string') {
-        const head = await this.blobAt(dir, 'HEAD', args.base.path)
+        const head = await atHead.blob(args.base.path)
         if (head && head.blobOid !== args.base.blobOid && head.content !== target.content) {
           const baseContent = await this.blobContent(dir, args.base.blobOid)
           const result = await this.mergeFile(dir, target.content, baseContent, head.content)
@@ -842,8 +914,8 @@ export class GitStore {
       }
 
       // 3. Commit (an empty diff commits nothing).
-      if (!args.trusted) await this.guard(dir, changes, args.copiedFrom)
-      await this.writeChanges(dir, changes)
+      if (!args.trusted) await this.guard(changes, atHead, args.copiedFrom)
+      await this.writeChanges(dir, changes, atHead)
       if (await this.hasStagedChanges(dir)) {
         await this.git(dir, ['commit', '--quiet', '--no-verify', '-m', args.message], {
           GIT_AUTHOR_NAME: args.author.name,
@@ -1206,6 +1278,37 @@ export class GitStore {
   }
 
   /**
+   * Runs `read`, a git command on HEAD, and answers `empty` when it failed because the space has
+   * no commits yet. HEAD is only checked after a failure, so a normal read is one git process.
+   * Exit 128 also means a damaged repository; that error is rethrown, never read as "empty"
+   * (the indexer would drop every file).
+   */
+  private async unlessNoCommits<T>(dir: string, empty: T, read: () => Promise<T>): Promise<T> {
+    try {
+      return await read()
+    } catch (err) {
+      if (err instanceof GitError && err.exitCode === 128 && (await this.headUnborn(dir))) {
+        return empty
+      }
+      throw err
+    }
+  }
+
+  /**
+   * True when HEAD names a branch with no commits yet. Unlike `revParse`, a HEAD whose commit
+   * object is missing (a damaged repository) still counts as born.
+   */
+  private async headUnborn(dir: string): Promise<boolean> {
+    try {
+      await this.git(dir, ['rev-parse', '--verify', '--quiet', 'HEAD'])
+      return false
+    } catch (err) {
+      if (err instanceof GitError && err.exitCode === 1) return true
+      throw err
+    }
+  }
+
+  /**
    * Two revisions in one `git rev-parse`. That fails if either is missing (an unborn HEAD, no
    * origin/main yet), so an empty repository falls back to one read each.
    */
@@ -1234,25 +1337,140 @@ export class GitStore {
     }
   }
 
+  /**
+   * `path` at `rev` as text with its blob oid, or null unless it is a regular file there. One
+   * `git cat-file --batch` reads the parent tree (for the entry's mode: symlinks and submodules
+   * are not files) and the blob together; the two-process read is kept for anything unexpected.
+   */
+  private async textFileAt(
+    dir: string,
+    rev: string,
+    path: string,
+  ): Promise<{ content: string; blobOid: string } | null> {
+    const found = await this.batchFileAt(dir, rev, path)
+    if (found !== undefined) {
+      return found && { content: found.content.toString('utf8'), blobOid: found.oid }
+    }
+    // The batch failed or answered something unexpected: read it the way it was read before.
+    const entry = await this.treeEntry(dir, rev, path)
+    if (entry === null || !isRegularFile(entry)) return null
+    return { content: await this.git(dir, ['cat-file', 'blob', entry.oid]), blobOid: entry.oid }
+  }
+
+  /**
+   * One `git cat-file --batch` over the parent tree and `path` at `rev`: the file's blob, null
+   * unless it is a regular file there, or undefined when the batch failed or answered something
+   * unexpected (the caller then reads it the two-process way).
+   */
+  private async batchFileAt(
+    dir: string,
+    rev: string,
+    path: string,
+  ): Promise<BatchObject | null | undefined> {
+    return (await this.batchFilesAt(dir, rev, [path]))[0]
+  }
+
+  /** `batchFileAt` for several paths in the same one `git cat-file --batch`, in their order. */
+  private async batchFilesAt(
+    dir: string,
+    rev: string,
+    paths: readonly string[],
+  ): Promise<(BatchObject | null | undefined)[]> {
+    // Each path asks for its parent tree (for the entry's mode) and itself; shared names once.
+    const lines: string[] = []
+    const lineOf = new Map<string, number>()
+    const line = (name: string) => {
+      let at = lineOf.get(name)
+      if (at === undefined) {
+        at = lines.push(name) - 1
+        lineOf.set(name, at)
+      }
+      return at
+    }
+    const asked = paths.map((path) => {
+      const slash = path.lastIndexOf('/')
+      const parent = slash === -1 ? '' : path.slice(0, slash)
+      return {
+        name: path.slice(slash + 1),
+        parentAt: line(`${rev}:${parent}`),
+        fileAt: line(`${rev}:${path}`),
+      }
+    })
+    let objects: (BatchObject | null)[] | null = null
+    try {
+      const parsed = parseCatFileBatch(
+        await runGitBatch(dir, ['cat-file', '--batch'], `${lines.join('\n')}\n`),
+      )
+      if (parsed.complete && parsed.objects.length === lines.length) objects = parsed.objects
+    } catch (err) {
+      if (!(err instanceof GitError)) throw err
+    }
+    return asked.map((a) =>
+      objects
+        ? regularFileIn(objects[a.parentAt] ?? null, a.name, objects[a.fileAt] ?? null)
+        : undefined,
+    )
+  }
+
   /** The tree entry for `path` at `rev`, or null when the path or the revision does not exist. */
   private async treeEntry(dir: string, rev: string, path: string): Promise<TreeEntry | null> {
+    const entry = await this.readTreeEntry(dir, rev, path)
+    return entry === 'failed' ? null : entry
+  }
+
+  /** `treeEntry`, keeping apart a read git refused (exit 128: no such revision, or damage). */
+  private async readTreeEntry(
+    dir: string,
+    rev: string,
+    path: string,
+  ): Promise<TreeEntry | null | 'failed'> {
     try {
       const out = await this.git(dir, ['ls-tree', '-z', '--long', rev, '--', path])
       return parseLsTree(out).find((e) => e.path === path) ?? null
     } catch (err) {
-      if (err instanceof GitError && err.exitCode === 128) return null
+      if (err instanceof GitError && err.exitCode === 128) return 'failed'
       throw err
     }
   }
 
-  private async blobAt(
-    dir: string,
-    rev: string,
-    path: string,
-  ): Promise<{ blobOid: string; content: string } | null> {
-    const entry = await this.treeEntry(dir, rev, path)
-    if (entry === null || !isRegularFile(entry)) return null
-    return { blobOid: entry.oid, content: await this.blobContent(dir, entry.oid) }
+  /**
+   * Reads at HEAD that one commit attempt makes several times (the base check, the merge, the
+   * markdown guard and the work-tree write all look at the same file), each made once. Only for
+   * use under the space lock, and only until something moves HEAD.
+   */
+  private headReads(dir: string): HeadReads {
+    const entries = new Map<string, Promise<TreeEntry | null | 'failed'>>()
+    const blobs = new Map<string, Promise<string>>()
+    const read = (path: string) => {
+      let entry = entries.get(path)
+      if (entry === undefined) {
+        entry = this.readTreeEntry(dir, 'HEAD', path)
+        entries.set(path, entry)
+      }
+      return entry
+    }
+    const entry = async (path: string) => {
+      const found = await read(path)
+      return found === 'failed' ? null : found
+    }
+    return {
+      entry,
+      blob: async (path) => {
+        const found = await entry(path)
+        if (found === null || !isRegularFile(found)) return null
+        let content = blobs.get(found.oid)
+        if (content === undefined) {
+          content = this.blobContent(dir, found.oid)
+          blobs.set(found.oid, content)
+        }
+        return { blobOid: found.oid, content: await content }
+      },
+      known: async (paths) => {
+        if (!paths.every((p) => entries.has(p))) return null
+        const found = await Promise.all(paths.map(read))
+        return found.includes('failed') ? null : (found as (TreeEntry | null)[])
+      },
+    }
   }
 
   private async blobContent(dir: string, oid: string): Promise<string> {
@@ -1271,13 +1489,19 @@ export class GitStore {
     return parseLsTree(out).filter((e) => e.path.startsWith(`${folder}/`))
   }
 
-  /** The only place Hotsauce writes into a work tree; every path is re-checked here. */
-  private async writeChanges(dir: string, changes: Change[]): Promise<void> {
+  /**
+   * The only place Hotsauce writes into a work tree; every path is re-checked here. `atHead`
+   * answers for paths this attempt already read at HEAD.
+   */
+  private async writeChanges(dir: string, changes: Change[], atHead?: HeadReads): Promise<void> {
     const paths = changes.map((c) => c.path)
     for (const path of paths) assertRepoPath(path)
-    if ((await this.revParse(dir, 'HEAD')) !== null) {
-      const out = await this.git(dir, ['ls-tree', '-z', '--long', 'HEAD', '--', ...paths])
-      const notFile = parseLsTree(out).find((e) => paths.includes(e.path) && !isRegularFile(e))
+    const known = (await atHead?.known(paths)) ?? null
+    if (known !== null || (await this.revParse(dir, 'HEAD')) !== null) {
+      const entries =
+        known ??
+        parseLsTree(await this.git(dir, ['ls-tree', '-z', '--long', 'HEAD', '--', ...paths]))
+      const notFile = entries.find((e) => e !== null && paths.includes(e.path) && !isRegularFile(e))
       if (notFile) {
         throw new HotsauceError(
           'bad_request',
@@ -1308,8 +1532,8 @@ export class GitStore {
 
   /** Runs `guardMarkdown` on each markdown file about to be written, against the path at HEAD. */
   private async guard(
-    dir: string,
     changes: Change[],
+    atHead: HeadReads,
     copiedFrom?: Map<string, string | null>,
   ): Promise<void> {
     if (!this.guardMarkdown) return
@@ -1321,7 +1545,7 @@ export class GitStore {
           : Buffer.from(change.content).toString('utf8')
       const previous = copiedFrom?.has(change.path)
         ? (copiedFrom.get(change.path) ?? null)
-        : ((await this.blobAt(dir, 'HEAD', change.path))?.content ?? null)
+        : ((await atHead.blob(change.path))?.content ?? null)
       this.guardMarkdown(change.path, text, previous)
     }
   }
@@ -1424,6 +1648,92 @@ export class GitStore {
     const [name = '', email = ''] = out.trim().split('\x1f')
     return name && email ? { name, email } : this.committer
   }
+}
+
+type BatchObject = { oid: string; type: string; content: Buffer }
+
+/**
+ * Parses `git cat-file --batch` output: one object per input line, null for a missing (or
+ * ambiguous) name. `complete` is false when the output stopped short of a full object.
+ */
+function parseCatFileBatch(buf: Buffer): { objects: (BatchObject | null)[]; complete: boolean } {
+  const objects: (BatchObject | null)[] = []
+  let pos = 0
+  while (pos < buf.length) {
+    const nl = buf.indexOf(0x0a, pos)
+    if (nl === -1) return { objects, complete: false }
+    const header = buf.subarray(pos, nl).toString('utf8')
+    pos = nl + 1
+    // `<name> missing` repeats the name asked for, which may contain spaces.
+    if (header.endsWith(' missing') || header.endsWith(' ambiguous')) {
+      objects.push(null)
+      continue
+    }
+    const [oid = '', type = '', rawSize = ''] = header.split(' ')
+    const size = Number(rawSize)
+    if (!oid || !Number.isInteger(size) || size < 0 || pos + size > buf.length) {
+      return { objects, complete: false }
+    }
+    objects.push({ oid, type, content: buf.subarray(pos, pos + size) })
+    // Each object payload is followed by a trailing LF.
+    pos += size + 1
+  }
+  return { objects, complete: true }
+}
+
+/** Tree entry modes git writes; anything else sends readFile down the two-process read. */
+const DIR_MODE = '40000'
+const GITLINK_MODE = '160000'
+const FILE_MODES = new Set(['100644', '100755'])
+
+/**
+ * Given a parent tree object and the object at `<parent>/<name>` from one batch read: the file's
+ * blob, null when it isn't a regular file there, or undefined when the answer looks wrong.
+ */
+function regularFileIn(
+  parent: BatchObject | null,
+  name: string,
+  object: BatchObject | null,
+): BatchObject | null | undefined {
+  // No such revision or parent folder, or the parent is a file or a symlink.
+  if (parent === null || parent.type !== 'tree') return null
+  // A hex oid names the object format: 40 digits for SHA-1, 64 for SHA-256.
+  const entry = treeEntryNamed(parent.content, name, parent.oid.length / 2)
+  if (entry === undefined) return undefined
+  if (entry === null) return null
+  if (entry.mode === SYMLINK_MODE || entry.mode === GITLINK_MODE || entry.mode === DIR_MODE) {
+    return null
+  }
+  if (!FILE_MODES.has(entry.mode)) return undefined
+  if (object === null || object.type !== 'blob' || object.oid !== entry.oid) return undefined
+  return object
+}
+
+/**
+ * The entry called `name` in a raw tree object (`<mode> <name>\0<oid bytes>` repeated), null when
+ * there is none, or undefined when the tree doesn't parse.
+ */
+function treeEntryNamed(
+  tree: Buffer,
+  name: string,
+  oidBytes: number,
+): { mode: string; oid: string } | null | undefined {
+  if (oidBytes !== 20 && oidBytes !== 32) return undefined
+  const wanted = Buffer.from(name, 'utf8')
+  let pos = 0
+  while (pos < tree.length) {
+    const space = tree.indexOf(0x20, pos)
+    const nul = space === -1 ? -1 : tree.indexOf(0x00, space + 1)
+    if (nul === -1 || nul + 1 + oidBytes > tree.length) return undefined
+    if (tree.subarray(space + 1, nul).equals(wanted)) {
+      return {
+        mode: tree.toString('latin1', pos, space),
+        oid: tree.toString('hex', nul + 1, nul + 1 + oidBytes),
+      }
+    }
+    pos = nul + 1 + oidBytes
+  }
+  return null
 }
 
 function parseLsTree(out: string): TreeEntry[] {

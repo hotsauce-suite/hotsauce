@@ -292,6 +292,62 @@ describe('Indexer', () => {
     expect(index.getFile('team', 'docs/roadmap.md')?.title).toBe('Roadmap 2')
   })
 
+  it('incrementalChanges() batch-reads regular files, drops gone ones, and reads the rest at head', async () => {
+    const batches: string[][] = []
+    const singles: Array<[string, string | undefined]> = []
+    class BatchGit extends MemoryGit {
+      async readBlobsBatch(space: string, oids: readonly string[]) {
+        batches.push([...oids])
+        const wanted = new Set(oids)
+        const out = new Map<string, string>()
+        for (const e of await this.listAll(space)) {
+          if (e.oid && wanted.has(e.oid))
+            out.set(e.oid, (await super.readFile(space, e.path)).content)
+        }
+        return out
+      }
+      override async readFile(space: string, path: string, ref?: string) {
+        singles.push([path, ref])
+        return super.readFile(space, path)
+      }
+    }
+    const git = new BatchGit()
+    git.seed('team', teamCorpus)
+    const changes = new Indexer(git, index)
+    await changes.full('team')
+    batches.length = 0
+    singles.length = 0
+
+    git.write('team', 'docs/roadmap.md', '# Roadmap 3\n')
+    git.write('team', 'docs/hiring/plan.md', null)
+    git.write('team', 'docs/odd.md', '# Odd mode\n')
+    const head = await git.headOid('team')
+    const zeros = '0'.repeat(40)
+    await changes.incrementalChanges(
+      'team',
+      [
+        { path: 'docs/roadmap.md', kind: 'M', mode: '100755', oid: blobOid('# Roadmap 3\n') },
+        { path: 'docs/hiring/plan.md', kind: 'D', mode: '000000', oid: zeros },
+        { path: 'docs/link.md', kind: 'A', mode: '120000', oid: blobOid('/etc/hostname') },
+        { path: 'docs/sub.md', kind: 'A', mode: '160000', oid: blobOid('x') },
+        // A mode the batch doesn't expect is read on its own, at the head being indexed.
+        { path: 'docs/odd.md', kind: 'A', mode: '100664', oid: blobOid('# Odd mode\n') },
+        { path: 'assets/x.png', kind: 'A', mode: '100644', oid: blobOid('png') },
+      ],
+      head,
+    )
+
+    expect(batches).toEqual([[blobOid('# Roadmap 3\n')]])
+    expect(singles).toEqual([['docs/odd.md', head]])
+    expect(index.getFile('team', 'docs/roadmap.md')?.title).toBe('Roadmap 3')
+    expect(index.getFile('team', 'docs/roadmap.md')?.blobOid).toBe(blobOid('# Roadmap 3\n'))
+    expect(index.getFile('team', 'docs/odd.md')?.title).toBe('Odd mode')
+    expect(index.getFile('team', 'docs/hiring/plan.md')).toBeNull()
+    expect(index.getFile('team', 'docs/link.md')).toBeNull()
+    expect(index.getFile('team', 'assets/x.png')).toBeNull()
+    expect(index.getSyncState('team')?.headOid).toBe(head)
+  })
+
   it('full() indexes a repo with no commits as empty and records no sync point', async () => {
     class EmptyGit extends MemoryGit {
       override async headOid(space: string): Promise<string> {

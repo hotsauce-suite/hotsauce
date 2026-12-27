@@ -7,6 +7,7 @@ import {
   meetingsApi,
 } from '../../../api/meetings'
 import type { Track, TranscriptSegment } from '../../../api/types'
+import { speakerLabel } from './transcriptGroups'
 
 export interface LiveAssistCard {
   id: string
@@ -25,17 +26,17 @@ const DETECT_INTERVAL_MS = 12_000
 const MAX_CARDS = 24
 const RECENT_TURNS_LIMIT = 24
 
-function toRecentTurns(
+export function toRecentTurns(
   segments: readonly TranscriptSegment[],
   myName: string | null,
 ): LiveAssistTurn[] {
-  const mine = myName ? `${myName}'s mic` : 'Your mic'
+  // The same names the transcript shows, so Live assist never mentions one the member can't see.
   return segments
     .filter((s) => s.final && s.text.trim().length > 0)
     .slice(-RECENT_TURNS_LIMIT)
     .map((s) => ({
       track: s.track,
-      speaker: s.track === 'me' ? mine : s.speaker || 'Call audio',
+      speaker: speakerLabel(s, myName),
       text: s.text.trim(),
     }))
 }

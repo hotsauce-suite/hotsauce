@@ -96,6 +96,8 @@ export class Tasks {
   readonly #syncer: TasksDeps['syncer']
   readonly #now: () => Date
   readonly #log: (message: string) => void
+  /** Each space's parsed tasks, frozen, as of the index's change count for that space. */
+  readonly #parsed = new Map<string, { count: number; records: readonly TaskRecord[] }>()
 
   constructor(deps: TasksDeps) {
     this.#git = deps.git
@@ -767,6 +769,14 @@ export class Tasks {
     return rootTrash
   }
 
+  /**
+   * Every task in `space` as parsed from the index, frozen and kept until that space changes. For
+   * readers that already work out who may see what (Who's waiting on me); no access check here.
+   */
+  parsedTasks(space: string): readonly TaskRecord[] {
+    return this.#spaceRecords(space)
+  }
+
   /** Whether the task has a conversation under it (Tidy leaves those alone, docs/PLAN-tidy.md). */
   hasComments(space: string, id: string): boolean {
     return commentRemovals(this.#index, space, [taskPath(id)]).length > 0
@@ -1188,16 +1198,31 @@ export class Tasks {
     return { parent, project: target.project, section: target.section }
   }
 
+  /**
+   * Every task in `spaces`, from the index. Parsing each one is most of a list's work, so each
+   * space's parsed tasks are kept until the index says that space changed. They are frozen:
+   * anything per member or per moment is worked out from them by the caller, never stored.
+   */
   #records(spaces: Space[]): TaskRecord[] {
     const out: TaskRecord[] = []
-    for (const s of spaces) {
-      for (const row of this.#index.listFiles({ space: s.name, kind: 'task' })) {
-        const id = taskIdOf(row.path)
-        const fm = id ? parseTask(row.frontmatter) : null
-        if (id && fm) out.push({ space: s.name, path: row.path, id, blobOid: row.blobOid, fm })
-      }
-    }
+    for (const s of spaces) out.push(...this.#spaceRecords(s.name))
     return out
+  }
+
+  #spaceRecords(space: string): readonly TaskRecord[] {
+    // The count before the rows, so rows read after it are never older than the count kept.
+    const count = this.#index.changeCount(space)
+    const kept = this.#parsed.get(space)
+    if (kept && kept.count === count) return kept.records
+    const records: TaskRecord[] = []
+    for (const row of this.#index.listFiles({ space, kind: 'task' })) {
+      const id = taskIdOf(row.path)
+      const fm = id ? parseTask(row.frontmatter) : null
+      if (id && fm)
+        records.push(deepFreeze({ space, path: row.path, id, blobOid: row.blobOid, fm }))
+    }
+    this.#parsed.set(space, { count, records: Object.freeze(records) })
+    return records
   }
 
   #searchPaths(q: string, spaces: Space[]): Set<string> {
@@ -1566,4 +1591,13 @@ export class Tasks {
       )
     }
   }
+}
+
+/** Freezes `value` and everything in it, so a kept task can't be changed through a view of it. */
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const v of Object.values(value)) deepFreeze(v)
+    Object.freeze(value)
+  }
+  return value
 }

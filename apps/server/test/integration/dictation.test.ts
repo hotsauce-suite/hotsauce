@@ -7,6 +7,7 @@ import { HotsauceError } from '../../src/errors.js'
 import { FakeLLM, type LLMRequest, wavHeader } from '../../src/meetings/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
+import { countGitSpawns } from '../helpers/git-spawns.js'
 
 const ALICE = 'alice@example.test'
 const BOB = 'bob@example.test'
@@ -582,6 +583,119 @@ describe('word lists', () => {
       }),
       400,
     )
+  })
+})
+
+describe('word suggestions, read on every page load', () => {
+  const suggestions = async (as = ALICE) =>
+    (await json<{ suggestions: string[] }>(await call('GET', '/api/dictation/words', { as })))
+      .suggestions
+  const personal = async (as: string) =>
+    (
+      await json<{ spaces: Array<{ kind: string; name: string }> }>(
+        await call('GET', '/api/me', { as }),
+      )
+    ).spaces.find((s) => s.kind === 'personal')?.name ?? ''
+  /** A meeting note naming two companies, so they come up as suggestions. */
+  async function meetingWith(space: string, companies: string[]) {
+    await services.git.commit(space, {
+      author: { name: 'Alice', email: ALICE },
+      message: 'test: a meeting',
+      changes: [
+        {
+          path: 'meetings/2026-12-01-sync.md',
+          content: `---\ntitle: Sync\ncompanies: [${companies.join(', ')}]\n---\n\nNotes.\n`,
+        },
+      ],
+    })
+    await services.syncer.afterHeadChanged(space)
+  }
+
+  it('reads the dismissed list from git once, then answers without a git process', async () => {
+    await meetingWith(await personal(ALICE), ['Zorblax', 'Quuxcorp'])
+    const first = await suggestions()
+    expect(first).toEqual(expect.arrayContaining(['Zorblax', 'Quuxcorp']))
+    const { result, calls } = await countGitSpawns(() => suggestions())
+    expect(result).toEqual(first)
+    expect(calls).toEqual([])
+  })
+
+  it('drops a dismissed word at once, and one dismissed in git once it is indexed', async () => {
+    const space = await personal(ALICE)
+    await meetingWith(space, ['Zorblax', 'Quuxcorp'])
+    expect(await suggestions()).toEqual(expect.arrayContaining(['Zorblax', 'Quuxcorp']))
+    const dismissed = await call('POST', '/api/dictation/suggestions/dismiss', {
+      as: ALICE,
+      json: { word: 'Zorblax' },
+    })
+    expect(dismissed.status).toBe(204)
+    expect(await suggestions()).not.toContain('Zorblax')
+    await services.git.commit(space, {
+      author: { name: 'Alice', email: ALICE },
+      message: 'test: dismissed elsewhere',
+      changes: [
+        {
+          path: '.hearth/dictation/dismissed-suggestions.json',
+          content: JSON.stringify(['Zorblax', 'Quuxcorp']),
+        },
+      ],
+    })
+    await services.syncer.afterHeadChanged(space)
+    const after = await suggestions()
+    expect(after).not.toContain('Zorblax')
+    expect(after).not.toContain('Quuxcorp')
+  })
+
+  it('keeps each member’s dismissed words to themselves', async () => {
+    await meetingWith(await personal(ALICE), ['Zorblax'])
+    await meetingWith(await personal(BOB), ['Zorblax'])
+    expect(await suggestions(ALICE)).toContain('Zorblax')
+    expect(await suggestions(BOB)).toContain('Zorblax')
+    await call('POST', '/api/dictation/suggestions/dismiss', {
+      as: ALICE,
+      json: { word: 'Zorblax' },
+    })
+    expect(await suggestions(ALICE)).not.toContain('Zorblax')
+    expect(await suggestions(BOB)).toContain('Zorblax')
+  })
+})
+
+describe('per-app modes, read on every dictation', () => {
+  const ids = async () =>
+    (
+      await json<{ modes: Array<{ id: string }> }>(
+        await call('GET', '/api/dictation/modes', { as: ALICE }),
+      )
+    ).modes.map((m) => m.id)
+  const mode = (id: string) => ({
+    id,
+    name: id,
+    baseMode: 'clean',
+    instructions: '',
+    apps: ['Linear'],
+    enabled: true,
+  })
+
+  it('reads a save back at once, and a change made in Git once it is indexed', async () => {
+    const me = await json<{ spaces: Array<{ kind: string; name: string }> }>(
+      await call('GET', '/api/me', { as: ALICE }),
+    )
+    const personal = me.spaces.find((s) => s.kind === 'personal')?.name ?? ''
+    expect(await ids()).toEqual(['coding', 'email', 'chat'])
+    await json(
+      await call('PUT', '/api/dictation/modes', { as: ALICE, json: { modes: [mode('standup')] } }),
+    )
+    expect(await ids()).toEqual(['standup'])
+    // Another device or a push changes the file; Hotsauce sees it once HEAD is indexed.
+    await services.git.commit(personal, {
+      author: { name: 'Alice', email: ALICE },
+      message: 'test: modes from elsewhere',
+      changes: [
+        { path: '.hearth/dictation/modes.json', content: JSON.stringify([mode('review')]) },
+      ],
+    })
+    await services.syncer.afterHeadChanged(personal)
+    expect(await ids()).toEqual(['review'])
   })
 })
 

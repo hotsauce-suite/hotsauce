@@ -7,12 +7,14 @@
 // tab, never alongside a save, never on mobile data or in "save data" mode, never offline, and
 // never while the page is hidden (a background tab or the Mac app's hidden window).
 //
-// Nothing is fetched twice for no reason: a doc the Docs tree lists at the same version the device
-// already holds is only marked used (so it doesn't age out), and a page load within 15 minutes of
-// the last finished warm-up for the same member skips its first round.
+// Nothing is fetched twice for no reason: a file the Docs tree, Recents, Stars or the Meetings list
+// shows at the same version the device already holds, and an unread link the Links list shows
+// unchanged (its file's version, your reading place), is only marked used (so it doesn't age out),
+// and a page load within 15 minutes of the last finished warm-up for the same member skips its
+// first round.
 
 import { api, fileCopyAddress } from '../api/client'
-import { linksApi } from '../api/links'
+import { type LinkView, linkCopyAddress, linksApi, type ReadingPlace } from '../api/links'
 import { meetingsApi } from '../api/meetings'
 import { notesApi } from '../api/notes'
 import { memberTimeZone, tasksApi } from '../api/tasks'
@@ -56,6 +58,36 @@ async function heldAt(space: string, path: string, blobOid: string): Promise<boo
   return true
 }
 
+const samePlace = (a: ReadingPlace | null | undefined, b: ReadingPlace | null) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.anchor === b.anchor &&
+    a.percent === b.percent &&
+    a.furthest === b.furthest &&
+    a.updated === b.updated)
+
+/** Whether the device holds this unread link as the list shows it now (same version of its file,
+ * same reading place, same fetch status); if so, marks it current, as a fresh read would have. */
+async function linkHeld(link: LinkView): Promise<boolean> {
+  const who = copyOwner()
+  const address = linkCopyAddress(link.space, link.id)
+  if (!who || !address || !link.blobOid) return false
+  const kept = (await readCopy(who, address).catch(() => null))?.body as
+    | Partial<LinkView>
+    | undefined
+  if (
+    !kept ||
+    kept.blobOid !== link.blobOid ||
+    !samePlace(kept.reading, link.reading) ||
+    kept.status !== link.status ||
+    kept.fetchError !== link.fetchError
+  )
+    return false
+  await markCopyCurrent(who, address).catch(() => {})
+  return true
+}
+
 /** Whether the connection asks to be spared: "save data", or a mobile-data connection. */
 function spareConnection(): boolean {
   const conn = (navigator as Navigator & { connection?: { saveData?: boolean; type?: string } })
@@ -64,8 +96,9 @@ function spareConnection(): boolean {
 }
 
 /** The reads one warm-up makes, in order: the lists first, then what they point to (docs
- * opened in the last 30 days, starred docs, unread links, recent meeting notes). A doc the Docs
- * tree (read earlier in the same round) lists at the version the device holds is not re-read. */
+ * opened in the last 30 days, starred docs, unread links, recent meeting notes). A file that the
+ * Docs tree (read earlier in the same round), Recents, Stars or the Meetings list shows at the
+ * version the device holds is not re-read. Only lists the server answered count. */
 export async function warmReads(now = new Date(), onShort: () => void = () => {}): Promise<Read[]> {
   const today = todayIn(memberTimeZone(), now)
   const views: TaskViewSpec[] = [
@@ -87,7 +120,8 @@ export async function warmReads(now = new Date(), onShort: () => void = () => {}
   ]
   const me = await api.me()
   if (me.settings.deviceCopies === false) return []
-  // Each file's current version, as the server's Docs tree lists it (one level: docs/ itself).
+  // Each file's current version, as the server lists it: Recents, Stars and the Meetings list
+  // (below), then the Docs tree (one level: docs/ itself), which reads git and so wins.
   const listed = new Map<string, string>()
   for (const space of me.spaces)
     reads.push(async () => {
@@ -129,9 +163,24 @@ export async function warmReads(now = new Date(), onShort: () => void = () => {}
     linksApi.list({ view: 'unread' }).then(fresh, short({ links: [] })),
     meetingsApi.list({}).then(fresh, short([])),
   ])
+  // An answer from the device copy (offline, or after an error) says nothing about the server now.
+  const versions = (items: ReadonlyArray<{ space: string; path: string; blobOid?: unknown }>) => {
+    if (isFromDevice(items)) return
+    for (const i of items)
+      if (typeof i.blobOid === 'string' && i.blobOid) listed.set(`${i.space}\n${i.path}`, i.blobOid)
+  }
+  versions(recents)
+  versions(stars)
+  versions(meetings)
   for (const r of recents) if (at - Date.parse(r.openedAt) <= RECENT_MS) file(r.space, r.path)
   for (const s of stars) file(s.space, s.path)
-  for (const l of links.links.slice(0, 30)) reads.push(() => linksApi.get(l.space, l.id))
+  // A link the device holds as the list shows it (an answer from the server) isn't read again.
+  const linksListed = !isFromDevice(links)
+  for (const l of links.links.slice(0, 30))
+    reads.push(async () => {
+      if (linksListed && (await linkHeld(l))) return SKIPPED
+      return linksApi.get(l.space, l.id)
+    })
   for (const m of meetings) {
     const when = Date.parse(m.date)
     if (Number.isFinite(when) && at - when <= RECENT_MS) file(m.space, m.path)

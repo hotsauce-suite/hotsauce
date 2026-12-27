@@ -74,7 +74,9 @@ describe('member lists survive', () => {
     await call('POST', '/api/recents', { space: 'team', path: 'docs/plan.md' })
     await call('PUT', '/api/pins', { pins: ['tasks', 'docs'] })
     const before = await lists()
-    expect(before.stars).toEqual([{ space: 'team', path: 'docs/plan.md', title: 'Plan' }])
+    expect(before.stars).toEqual([
+      { space: 'team', path: 'docs/plan.md', title: 'Plan', blobOid: expect.any(String) },
+    ])
 
     stop()
     await rm(join(config.DATA_DIR, 'index.sqlite'))
@@ -96,10 +98,18 @@ describe('member lists survive', () => {
 
     await start()
     expect(await lists()).toEqual({
-      stars: [{ space: 'team', path: 'docs/plan.md', title: 'Plan' }],
+      stars: [{ space: 'team', path: 'docs/plan.md', title: 'Plan', blobOid: expect.any(String) }],
       // …with For you added once, under Today (comments plan R13).
       pins: { pins: ['chat', 'today', 'for-you'] },
-      recents: [{ space: 'team', path: 'docs/plan.md', title: 'Plan', openedAt: at }],
+      recents: [
+        {
+          space: 'team',
+          path: 'docs/plan.md',
+          title: 'Plan',
+          blobOid: expect.any(String),
+          openedAt: at,
+        },
+      ],
     })
 
     // Copied once: an unstar sticks through the next restart.

@@ -572,3 +572,4 @@ export {
   workdaysSince,
 } from './waiting.js'
 export { daysSinceMonday, endOfWeek, monthGrid, startOfWeek, WEEK_DAY_NAMES } from './weeks.js'
+export { type ZoneFormatKind, zoneFormatter } from './zone-format.js'

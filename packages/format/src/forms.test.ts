@@ -181,6 +181,15 @@ describe('answer text and CSV (R9, R11)', () => {
     )
   })
 
+  it('keeps negative numbers as numbers in CSV, and still guards formulas', () => {
+    const csv = answersCsv(QUESTIONS.slice(0, 1), [
+      { submitted: 's', submittedBy: null, answers: { name: '-12.5' } },
+      { submitted: 's', submittedBy: null, answers: { name: '+3' } },
+      { submitted: 's', submittedBy: null, answers: { name: '-1+cmd' } },
+    ])
+    expect(csv.split('\r\n').slice(1, 4)).toEqual(['s,,-12.5', 's,,+3', "s,,'-1+cmd"])
+  })
+
   it('makes question ids that are new', () => {
     let n = 0
     const rnd = () => [0, 0, 0.5][n++] ?? 0.5

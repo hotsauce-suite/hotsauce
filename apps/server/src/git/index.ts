@@ -1,4 +1,9 @@
-export { GitStore, type GitStoreOptions, type MarkdownGuard } from './git-store.js'
+export {
+  type ChangedFile,
+  GitStore,
+  type GitStoreOptions,
+  type MarkdownGuard,
+} from './git-store.js'
 export {
   customMessage,
   formatCommitMessage,

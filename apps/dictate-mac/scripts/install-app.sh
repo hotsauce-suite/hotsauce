@@ -5,9 +5,11 @@
 # microphone, Accessibility and Speech Recognition permissions carry over.
 #
 #   apps/dictate-mac/scripts/install-app.sh
+#   APP_EDITION=voice apps/dictate-mac/scripts/install-app.sh   # the Voice edition's build
 set -euo pipefail
 cd "$(dirname "$0")/.."
-APP_NAME="$(sed -n 's/.*static let name = "\(.*\)".*/\1/p' Sources/DictateCore/Brand.swift)"
+# The same names as build-app.sh gives each edition.
+if [[ "${APP_EDITION:-full}" == "voice" ]]; then APP_NAME="Hotsauce Voice"; else APP_NAME="Hotsauce"; fi
 NEW="build/${APP_NAME}.app"
 DEST="/Applications/${APP_NAME}.app"
 [[ -d "$NEW" ]] || { echo "No $NEW: run scripts/build-app.sh first" >&2; exit 1; }

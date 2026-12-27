@@ -34,7 +34,7 @@ export const boardsApi = {
     id: string,
     input: { scene?: BoardScene; title?: string; baseBlobOid?: string },
   ) =>
-    request<BoardView & { merged: boolean }>(
+    request<BoardView & { merged: boolean; commitOid?: string }>(
       `/api/boards/${encodeURIComponent(space)}/${encodeURIComponent(id)}`,
       { method: 'PUT', json: input },
     ),

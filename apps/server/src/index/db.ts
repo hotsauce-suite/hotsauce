@@ -125,6 +125,11 @@ export class Index {
   #pruneNeeded = true
   /** The current model's vectors in memory, loaded at the first search by meaning. */
   #vectors: { model: string; store: VectorStore } | null = null
+  /** Per space, moved by every write to its files (see changeCount). */
+  readonly #changes = new Map<string, number>()
+  /** Moves when another connection (the reindex command) has committed to the index file. */
+  #outsideWrites = 0
+  #dataVersion: number | null = null
 
   /** `file` is a path, or ':memory:'. */
   constructor(file: string, opts: IndexOptions = {}) {
@@ -161,6 +166,21 @@ export class Index {
   }
 
   /**
+   * How SQLite runs one of the index's own prepared statements, a line per step, so tests can pin
+   * its plan. Only plans (EXPLAIN QUERY PLAN runs nothing), and only statements named here.
+   */
+  queryPlan(statement: string, ...params: unknown[]): string[] {
+    const named = Object.hasOwn(this.#q, statement)
+      ? (this.#q as Record<string, Database.Statement>)[statement]
+      : undefined
+    if (!named) throw new Error(`No index statement named ${statement}`)
+    return this.#db
+      .prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${named.source}`)
+      .all(...params)
+      .map((row) => row.detail)
+  }
+
+  /**
    * Replaces everything indexed for `space`, atomically. A file whose content is unchanged keeps
    * its `mtime`, so a restart's reindex doesn't make every file look just changed.
    */
@@ -174,6 +194,7 @@ export class Index {
       for (const { path } of had) if (!keep.has(path)) this.#deleteFile(space, path)
       for (const file of files) this.#writeFile(space, file, mtime)
     })()
+    this.#bump(space)
     this.#changed()
   }
 
@@ -182,6 +203,7 @@ export class Index {
     this.#db.transaction(() => {
       for (const file of files) this.#writeFile(space, file, mtime)
     })()
+    this.#bump(space)
     this.#changed()
   }
 
@@ -192,7 +214,25 @@ export class Index {
         if (this.#deleteFile(space, p)) deleted = true
       }
     })()
+    this.#bump(space)
     if (deleted) this.#changed()
+  }
+
+  /**
+   * A number that moves whenever `space`'s indexed files may have changed (an upsert, a removal
+   * or a reindex), so a reader can keep what it built from them until it does. A commit by
+   * another connection to the same file (the `reindex` command run while the server is up)
+   * moves every space's count, seen through SQLite's `data_version`.
+   */
+  changeCount(space: string): number {
+    const version = this.#db.pragma('data_version', { simple: true }) as number
+    if (this.#dataVersion !== null && version !== this.#dataVersion) this.#outsideWrites++
+    this.#dataVersion = version
+    return (this.#changes.get(space) ?? 0) + this.#outsideWrites
+  }
+
+  #bump(space: string): void {
+    this.#changes.set(space, (this.#changes.get(space) ?? 0) + 1)
   }
 
   /** Called after files change, so search by meaning can embed what's new. Returns an unsubscribe. */
@@ -390,15 +430,23 @@ export class Index {
   /** Indexed files of one space; no limit unless given. */
   listFiles(opts: ListFilesOptions): FileRow[] {
     const limit = opts.limit === undefined ? -1 : Math.max(Math.trunc(opts.limit), 0)
-    return this.#q.listFiles
-      .all({
-        space: opts.space,
-        kind: opts.kind ?? null,
-        prefix: opts.prefix ?? null,
-        order: opts.order ?? 'path',
-        limit,
-      })
-      .map(toFileRow)
+    const params = {
+      space: opts.space,
+      prefix: opts.prefix ?? null,
+      order: opts.order ?? 'path',
+      limit,
+    }
+    // A kind has its own statement: `@kind IS NULL OR kind = @kind` can't use the kind index.
+    const rows =
+      opts.kind == null
+        ? this.#q.listFiles.all(params)
+        : this.#q.listFilesOfKind.all({ ...params, kind: opts.kind })
+    return rows.map(toFileRow)
+  }
+
+  /** Paths of one kind of file in `space`, by path, read from the index alone (no bodies). */
+  listPaths(space: string, kind: FileKind): string[] {
+    return this.#q.kindPaths.all(space, kind).map((row) => row.path)
   }
 
   /**
@@ -506,6 +554,12 @@ export class Index {
   /** The title a file is indexed under, or null when it isn't indexed. */
   titleOf(space: string, path: string): string | null {
     return this.#q.titleOf.get(space, path)?.title ?? null
+  }
+
+  /** The title and blob id a file is indexed under, in one lookup; nulls when it isn't indexed. */
+  titleAndBlobOf(space: string, path: string): { title: string | null; blobOid: string | null } {
+    const row = this.#q.titleOf.get(space, path)
+    return { title: row?.title ?? null, blobOid: row?.blobOid ?? null }
   }
 
   /**
@@ -688,25 +742,39 @@ function prepareStatements(db: Database.Database) {
     getFile: db.prepare<[string, string], RawFileRow>(
       `SELECT ${FILE_COLUMNS} FROM files WHERE space = ? AND path = ?`,
     ),
+    // `+path` keeps the order but stops the planner sorting by the (space, path) index: without
+    // ANALYZE stats it would walk the whole space to skip a sort of the few rows sharing an id.
     fileById: db.prepare<[string, string], RawFileRow>(
       `SELECT ${FILE_COLUMNS} FROM files
-       WHERE space = ? AND id = ? AND kind != 'comment' ORDER BY path LIMIT 20`,
+       WHERE space = ? AND id = ? AND kind != 'comment' ORDER BY +path LIMIT 20`,
     ),
     byShareToken: db.prepare<[string], RawFileRow>(
       `SELECT ${FILE_COLUMNS} FROM files
        WHERE json_extract(frontmatter, '$.share') = ? AND kind != 'file' LIMIT 5`,
     ),
     listFiles: db.prepare<
-      { space: string; kind: string | null; prefix: string | null; order: string; limit: number },
+      { space: string; prefix: string | null; order: string; limit: number },
       RawFileRow
     >(`
       SELECT ${FILE_COLUMNS} FROM files
       WHERE space = @space
-        AND (@kind IS NULL OR kind = @kind)
         AND (@prefix IS NULL OR substr(path, 1, length(@prefix)) = @prefix)
       ORDER BY CASE WHEN @order = 'date_desc' THEN json_extract(frontmatter, '$.date') END DESC,
         path
       LIMIT @limit`),
+    listFilesOfKind: db.prepare<
+      { space: string; kind: string; prefix: string | null; order: string; limit: number },
+      RawFileRow
+    >(`
+      SELECT ${FILE_COLUMNS} FROM files
+      WHERE space = @space AND kind = @kind
+        AND (@prefix IS NULL OR substr(path, 1, length(@prefix)) = @prefix)
+      ORDER BY CASE WHEN @order = 'date_desc' THEN json_extract(frontmatter, '$.date') END DESC,
+        path
+      LIMIT @limit`),
+    kindPaths: db.prepare<[string, string], { path: string }>(
+      'SELECT path FROM files WHERE space = ? AND kind = ? ORDER BY path',
+    ),
 
     commentsMentioning: db.prepare<
       { space: string; email: string },
@@ -796,8 +864,8 @@ function prepareStatements(db: Database.Database) {
       'SELECT ref, path, created_at AS createdAt FROM conflicts WHERE space = ? ORDER BY created_at, ref',
     ),
 
-    titleOf: db.prepare<[string, string], { title: string }>(
-      'SELECT title FROM files WHERE space = ? AND path = ?',
+    titleOf: db.prepare<[string, string], { title: string; blobOid: string }>(
+      'SELECT title, blob_oid AS blobOid FROM files WHERE space = ? AND path = ?',
     ),
     legacyRecents: db.prepare<[], LegacyMemberLists['recents'][number]>(
       'SELECT user, space, path, opened_at AS openedAt FROM recents ORDER BY user, space, path',

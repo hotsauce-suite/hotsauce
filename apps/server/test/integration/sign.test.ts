@@ -547,7 +547,7 @@ describe('signing it yourself (R9)', () => {
       headers: {
         'x-hearth-dev-user': ALICE,
         'content-type': 'application/json',
-        'x-forwarded-for': `${'x'.repeat(150)}, 10.0.0.1`,
+        'x-forwarded-for': `10.0.0.1, ${'x'.repeat(150)}`,
       },
       body: JSON.stringify({ consent: true, blobOid: env.blobOid, values: SIGNED }),
     })

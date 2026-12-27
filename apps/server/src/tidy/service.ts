@@ -26,6 +26,7 @@ import {
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Files } from '../files/index.js'
+import type { HeadFileCache } from '../git/head-file-cache.js'
 import { formatCommitMessage, type GitStore } from '../git/index.js'
 import { KeyedMutex } from '../git/mutex.js'
 import type { Links } from '../links/index.js'
@@ -79,6 +80,8 @@ export interface TidyDeps {
   files: Pick<Files, 'available' | 'all' | 'remove' | 'restoreFromTrash'> | null
   now?: () => Date
   log?: (message: string) => void
+  /** Saves the git read when a page asks for suggestions; writes still read from git. */
+  cache?: HeadFileCache
 }
 
 export class Tidy {
@@ -98,7 +101,7 @@ export class Tidy {
     const items = await this.#candidates(principal, app)
     let snoozed = false
     const personal = await this.#personalOrNull(principal)
-    if (personal) snoozed = isSnoozed((await this.#readFile(personal)).file, app, this.#now())
+    if (personal) snoozed = isSnoozed(await this.#readForView(personal), app, this.#now())
     return {
       app,
       label: items.length > 0 ? tidyLabel(app, items.length) : '',
@@ -183,7 +186,7 @@ export class Tidy {
   async recent(principal: Principal, app?: TidyApp): Promise<TidyRunView[]> {
     const personal = await this.#personalOrNull(principal)
     if (!personal) return []
-    const file = pruneTidyFile((await this.#readFile(personal)).file, this.#now())
+    const file = pruneTidyFile(await this.#readForView(personal), this.#now())
     return file.runs.filter((r) => !app || r.app === app).map(runView)
   }
 
@@ -218,7 +221,7 @@ export class Tidy {
         space: l.space,
         id: l.id,
         title: l.title || l.url,
-        detail: `${l.site ? `${l.site} · ` : ''}saved ${shortDate(l.saved)}`,
+        detail: `${l.site ? `${l.site} · ` : ''}saved ${shortDate(l.saved, now)}`,
       }))
     }
     if (app === 'tasks') {
@@ -235,7 +238,7 @@ export class Tidy {
           space: t.space,
           id: t.id,
           title: t.title || 'Untitled task',
-          detail: `${t.project ? `${t.project} · ` : ''}added ${shortDate(t.created)}`,
+          detail: `${t.project ? `${t.project} · ` : ''}added ${shortDate(t.created, now)}`,
         }))
     }
     const files = this.#d.files
@@ -245,7 +248,7 @@ export class Tidy {
       space: f.space,
       id: f.id,
       title: f.name,
-      detail: `${f.folder ? `${f.folder} · ` : ''}copy uploaded ${shortDate(f.createdAt)}`,
+      detail: `${f.folder ? `${f.folder} · ` : ''}copy uploaded ${shortDate(f.createdAt, now)}`,
     }))
   }
 
@@ -284,6 +287,13 @@ export class Tidy {
 
   // ── the member's file ────────────────────────────────────────────────────
 
+  /** The file for showing only, from the cache when it has it. Never for a write: no blob id. */
+  async #readForView(space: string): Promise<TidyFile> {
+    if (!this.#d.cache) return (await this.#readFile(space)).file
+    return parseTidyFile((await this.#d.cache.readFile(this.#d.git, space, TIDY_PATH)) ?? '')
+  }
+
+  /** The file and its blob id, straight from git: what a write checks it hasn't changed against. */
   async #readFile(space: string): Promise<{ file: TidyFile; blobOid: string | null }> {
     try {
       const { content, blobOid } = await this.#d.git.readFile(space, TIDY_PATH)
@@ -314,6 +324,7 @@ export class Tidy {
           unchanged: { path: TIDY_PATH, blobOid },
         })
         if (result.status === 'conflict') throw new HotsauceError('conflict', 'Changed meanwhile')
+        this.#d.cache?.clear(space, TIDY_PATH)
       } catch (err) {
         if (err instanceof HotsauceError && err.code === 'conflict' && attempt < WRITE_ATTEMPTS)
           continue
@@ -375,8 +386,9 @@ export function runLabel(app: TidyApp, count: number): string {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** "Oct 2", or "Oct 2, 2025" outside this year's dates (UTC is close enough for a hint). */
-function shortDate(iso: string): string {
+export function shortDate(iso: string, now: Date): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return 'a while ago'
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`
+  const day = `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`
+  return d.getUTCFullYear() === now.getUTCFullYear() ? day : `${day}, ${d.getUTCFullYear()}`
 }

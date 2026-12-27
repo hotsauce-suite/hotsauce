@@ -70,7 +70,9 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     private var historyObservations: [NSKeyValueObservation] = []
     private var hasLoaded = false
     /// The meeting recording of "Any app on this Mac", while the Meetings page has one going.
-    private var meetingCapture: AnyObject?
+    private var meetingCapture: AnyObject? {
+        didSet { if meetingCapture == nil { recordingMayHaveEnded() } }
+    }
     /// Today's weather asks the app for its position (the web view can't ask macOS itself).
     private let location = LocationService()
     /// The page's background music, as it last said (docs/PLAN-background-music.md M9); nil until
@@ -240,6 +242,7 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     }
 
     func show() {
+        applyPendingServer()
         loadIfNeeded()
         retryNow()
         NSApp.activate(ignoringOtherApps: true)
@@ -618,7 +621,28 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     /// A live meeting started from the call notice in a mode this app doesn't record (mic only,
     /// the Meet tab), by the session its page gave (`follow-call`). Cleared by its `stop` or when
     /// the page goes away.
-    private var followedCallSession: String?
+    private var followedCallSession: String? {
+        didSet { if followedCallSession == nil { recordingMayHaveEnded() } }
+    }
+
+    /// A workspace picked while a meeting was being recorded (AppDelegate.saveWorkspace). It isn't
+    /// opened when the recording stops, since the page is still saving the meeting then; it opens
+    /// the next time the window is shown with nothing recording.
+    var pendingServer: URL?
+
+    /// Checked on the next turn, so a recording that a new start replaces doesn't count as ended.
+    private func recordingMayHaveEnded() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.recordingMeetingSession == nil, self.pendingServer != nil else { return }
+            self.showMessage("\(Brand.name) opens the new workspace the next time you open this window.")
+        }
+    }
+
+    private func applyPendingServer() {
+        guard let server = pendingServer, recordingMeetingSession == nil else { return }
+        pendingServer = nil
+        setServer(server)
+    }
 
     /// The meeting recording in this window (paused counts), by its session: the "Any app on this
     /// Mac" recording, or else a meeting that follows the call. The "Any app" capture doesn't count
