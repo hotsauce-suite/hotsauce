@@ -1,29 +1,9 @@
-import { useEffect, useState } from 'react'
-import { meetingsApi } from '../../../api/meetings'
 import type { MeetingTemplate } from '../../../api/types'
 
 /** The shared top bar under its first name; new code imports `PageHeader`. */
 export { PageHeader as MeetingsPageHeader } from '../../../components/PageHeader'
-
-/** Built-in templates plus the team's and the member's own (`GET /api/meetings/templates`). */
-export function useTemplates(): MeetingTemplate[] {
-  const [templates, setTemplates] = useState<MeetingTemplate[]>([])
-  useEffect(() => {
-    let cancelled = false
-    meetingsApi.templates().then(
-      (list) => {
-        if (!cancelled) setTemplates(list)
-      },
-      () => {
-        // The select keeps showing the current template; enhancing still works.
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [])
-  return templates
-}
+/** The shared template list (templates.ts). */
+export { resetTemplates, useTemplates } from '../templates'
 
 const SOURCE_LABEL: Record<MeetingTemplate['source'], string> = {
   builtin: '',

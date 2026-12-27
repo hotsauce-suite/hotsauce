@@ -2,7 +2,7 @@
 // apps/meetings/audio/socket.ts.
 
 import type { GranolaMeeting } from '../apps/meetings/granolaExport'
-import { carryDeviceMark } from '../lib/deviceCopy'
+import { carryDeviceMark, copyEpoch } from '../lib/deviceCopy'
 import {
   api,
   apiUrl,
@@ -149,6 +149,20 @@ export type LiveAssistStreamEvent =
   | { type: 'done'; costUsd?: number }
   | { type: 'error'; message: string }
 
+// Reads of a pointer file still running, by sign-in, space and meeting. Only while they run:
+// the next ask (a re-open, or a poll after Stop) reads the file again.
+const keptAudioReads = new Map<string, Promise<AudioTrack[]>>()
+
+async function readKeptAudio(space: string, id: string): Promise<AudioTrack[]> {
+  try {
+    const { content } = await api.readFile(space, `.hearth/meetings/audio/${id}.yaml`)
+    return (['me', 'them'] as const).filter((t) => new RegExp(`^  ${t}:`, 'm').test(content))
+  } catch (err) {
+    if (err instanceof HotsauceApiError && err.status === 404) return []
+    throw err
+  }
+}
+
 export const meetingsApi = {
   templates: () => request<MeetingTemplate[]>(`${BASE}/templates`),
 
@@ -166,15 +180,17 @@ export const meetingsApi = {
   testNotification: () =>
     request<{ sent: number; failed: number }>(`${BASE}/reminders/test`, { method: 'POST' }),
 
-  /** The tracks whose audio was kept for this meeting, from its pointer file; none if not kept. */
-  keptAudio: async (space: string, id: string): Promise<AudioTrack[]> => {
-    try {
-      const { content } = await api.readFile(space, `.hearth/meetings/audio/${id}.yaml`)
-      return (['me', 'them'] as const).filter((t) => new RegExp(`^  ${t}:`, 'm').test(content))
-    } catch (err) {
-      if (err instanceof HotsauceApiError && err.status === 404) return []
-      throw err
-    }
+  /**
+   * The tracks whose audio was kept for this meeting, from its pointer file; none if not kept.
+   * A note's header and its transcript both ask as it opens: they share one read while it runs.
+   */
+  keptAudio: (space: string, id: string): Promise<AudioTrack[]> => {
+    const key = `${copyEpoch()}\0${space}\0${id}`
+    const pending = keptAudioReads.get(key)
+    if (pending) return pending
+    const read = readKeptAudio(space, id).finally(() => keptAudioReads.delete(key))
+    keptAudioReads.set(key, read)
+    return read
   },
 
   audio: (space: string, id: string, track: AudioTrack) =>

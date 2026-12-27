@@ -17,6 +17,7 @@ import { resetFolders } from '../apps/meetings/folders/store'
 import { formatClock } from '../apps/meetings/format'
 import { type LiveSnapshot, useLive } from '../apps/meetings/live/liveState'
 import { forgetRemindersHere } from '../apps/meetings/reminders'
+import { resetTemplates } from '../apps/meetings/templates'
 import { forgetNoteLists } from '../apps/notes/useNotes'
 import {
   entryId,
@@ -554,7 +555,7 @@ function RailItem({
 
 /**
  * Signs out after forgetting what this member left in memory (app places, task and note lists,
- * recipes, meeting folders, reminders), so whoever signs in next on this page never sees them.
+ * recipes, meeting templates and folders, reminders), so whoever signs in next on this page never sees them.
  */
 export function useSignOut(): () => void {
   const auth = useAuthState()
@@ -568,6 +569,7 @@ export function useSignOut(): () => void {
     forgetTaskMeta()
     forgetNoteLists()
     resetRecipes()
+    resetTemplates()
     resetFolders()
     // The Mac app keeps the recipe names for its menus between launches.
     macRecipesHandler()?.postMessage(macRecipesMessage([]))

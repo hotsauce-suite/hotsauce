@@ -11,6 +11,7 @@ import { setAuthHeaders, setUnauthorizedHandler } from '../api/client'
 import { resetFeedbackForTests } from '../api/feedback'
 import { hotsauceSocket } from '../api/ws'
 import { resetFolders } from '../apps/meetings/folders/store'
+import { resetTemplates } from '../apps/meetings/templates'
 import { forgetPins } from '../apps/pins'
 import { resetBreaksForTests } from '../breaks/breaks'
 import { resetBreakSettingsForTests } from '../breaks/settings'
@@ -106,6 +107,7 @@ afterEach(async () => {
   reloadSeasonal()
   resetMusicForTests()
   resetRecipes()
+  resetTemplates()
   resetFolders()
   resetBreaksForTests()
   resetBreakSettingsForTests()
