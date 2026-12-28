@@ -132,6 +132,12 @@ Each requirement is built and tested in its own pull request.
 50. **Importing many docs makes one request and one commit** (#527: 100 docs 200 → 1 request,
     1,702 → 17 git processes, 14.5 → 0.23 s), and creating a doc checks the name inside the write
     lock, so two people creating the same name can no longer overwrite each other.
+51. **A save runs about half the git processes** (owner-approved refactor of the core save path:
+    one doc 13 → 6 git processes, a save through the app 17 → 10 with indexing). Every path a
+    commit checks is read at HEAD in one `cat-file --batch`, the result in one `--batch-check`,
+    and a save whose main was level with origin/main pushes first with a lease instead of fetching;
+    a lost push still fetches, rebases and retries, and refusals, merges and conflicts are decided
+    against the host's main as before.
 
 ## Ideas tried and dropped
 Measured or reviewed and not built, so the next hunt doesn't repeat them: re-stamping the marks
@@ -145,8 +151,8 @@ found WebSocket changes already filtered by space, MCP list tools at 4–15 ms, 
 requests already lean and the Chrome extension not polling. Round 20 parked pruning old search
 embeddings (low value until a workspace holds far more passages) and batching to-dos made from a
 voice note (marginal). Round 22 found the save path at about 15 git processes (a ~2x refactor of
-core save code, listed below) and completing a task reading the whole tasks folder (about 1.6x at
-3,000 tasks). Round 23 dropped a combined recents call, a catch-up write inside a GET, a dictation
+core save code, since built as requirement 51) and completing a task reading the whole tasks
+folder (about 1.6x at 3,000 tasks). Round 23 dropped a combined recents call, a catch-up write inside a GET, a dictation
 word-list cache and fewer boot setup calls (1.8x). Round 24 parked batching to-dos from Ramble.
 Round 25 measured every read at its floor; one Mac poll instead of three is 3x on requests but
 about 1.15x on server work, Needs you's per-wait index lookups (315 SQL statements, about 3 ms) and
@@ -163,8 +169,6 @@ Product, spending or core-save choices, not built:
 - Trimming silence before sending audio to the speech service.
 - How long kept meeting audio is retained (deletes data).
 - Usage tracking for every AI call.
-- Save path: drop the duplicate reads in a commit (about 15 → 7 git processes per save after #494
-  and #496; core save code, refactor only) and pushing before fetching when nothing is behind.
 - Batching "last visited" marks and flushing them about once a minute instead of one commit and push
   per first open (a crash can lose up to a minute of marks). Measured: each first visit costs 17
   git processes plus about 8 more on the next Today or Needs you.

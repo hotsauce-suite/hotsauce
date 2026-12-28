@@ -393,7 +393,7 @@ describe('files', () => {
     )
   })
 
-  it('a save reads the file at HEAD once under the lock, and HEAD once after catching up', async () => {
+  it('a save reads the file at HEAD once under the lock, and HEAD once before pushing', async () => {
     const created = await json('PUT', url('team', 'file'), {
       json: { path: 'docs/m.md', content: '# M\n\none\n' },
     })
@@ -408,13 +408,19 @@ describe('files', () => {
     )
     expect(result.status).toBe('committed')
     const count = (prefix: string) => calls.filter((c) => c.startsWith(prefix)).length
-    // Under the lock, the base check's read of the file is the one the merge, the markdown guard
-    // and the work-tree write use; the second read is the new blob after the commit.
-    expect(count('ls-tree -z --long HEAD -- docs/m.md')).toBe(2)
-    expect(count('cat-file blob ')).toBe(1)
-    // The push, the new commit's oid and the sync; catching up already read HEAD for the rest.
-    expect(count('rev-parse --verify --quiet HEAD^{commit}')).toBe(3)
-    expect(calls).toHaveLength(17)
+    // Under the lock, one batch reads the file at HEAD for the base check, the merge, the markdown
+    // guard and the work-tree write; one batch-check reads the new commit and blob after the push.
+    // The other two batches are the save's read before the lock and the sync's indexing.
+    expect(count('ls-tree')).toBe(0)
+    expect(count('cat-file blob ')).toBe(0)
+    expect(calls.filter((c) => c === 'cat-file --batch')).toHaveLength(3)
+    expect(count('cat-file --batch-check')).toBe(1)
+    // HEAD is read with origin/main in one rev-parse before the save (main was level: no fetch),
+    // and once by the sync.
+    expect(count('rev-parse HEAD^{commit} refs/remotes/origin/main^{commit}')).toBe(1)
+    expect(count('rev-parse --verify --quiet HEAD^{commit}')).toBe(1)
+    expect(count('fetch')).toBe(0)
+    expect(calls).toHaveLength(10)
   })
 
   it('answers overlapping edits with 409, lists the conflict, and resolving clears it', async () => {

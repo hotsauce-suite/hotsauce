@@ -76,6 +76,26 @@ export interface ChangedFile {
   oid: string
 }
 
+/** `commitUnlocked`'s arguments. */
+interface CommitArgs {
+  changes: Change[]
+  author: Author
+  message: string
+  base?: { path: string; blobOid: string }
+  /**
+   * Refuse (conflict) if, after catching up, this file is no longer this blob, or is gone
+   * (unless `missingOk`: a move's removal of a source someone else already removed).
+   */
+  unchanged?: { path: string; blobOid: string; missingOk?: boolean }
+  guards?: Array<{ path: string; blobOid: string | null }>
+  /** Write `base.path` even if HEAD no longer has it (resolving a conflict). */
+  allowRecreate?: boolean
+  trusted?: boolean
+  /** The text each path was copied from (a move from another space), for `guardMarkdown`. */
+  copiedFrom?: Map<string, string | null>
+  createOnly?: 'refuse' | 'rename'
+}
+
 /** One commit attempt's reads at HEAD, each made once (`GitStore.headReads`). */
 interface HeadReads {
   /** `treeEntry` at HEAD. */
@@ -896,39 +916,67 @@ export class GitStore {
   private async commitUnlocked(
     space: string,
     dir: string,
-    args: {
-      changes: Change[]
-      author: Author
-      message: string
-      base?: { path: string; blobOid: string }
-      /**
-       * Refuse (conflict) if, after catching up, this file is no longer this blob, or is gone
-       * (unless `missingOk`: a move's removal of a source someone else already removed).
-       */
-      unchanged?: { path: string; blobOid: string; missingOk?: boolean }
-      guards?: Array<{ path: string; blobOid: string | null }>
-      /** Write `base.path` even if HEAD no longer has it (resolving a conflict). */
-      allowRecreate?: boolean
-      trusted?: boolean
-      /** The text each path was copied from (a move from another space), for `guardMarkdown`. */
-      copiedFrom?: Map<string, string | null>
-      createOnly?: 'refuse' | 'rename'
-    },
+    args: CommitArgs,
   ): Promise<CommitResult> {
-    for (let attempt = 1; attempt <= MAX_PUSH_ATTEMPTS; attempt++) {
+    // 0. Push before fetching when main was level with origin/main as of the last fetch or push:
+    // a save then needs no fetch. The push carries a lease on that origin/main, so it lands only
+    // if the host's main is still exactly what this attempt committed on. Anything that a fetch
+    // could have decided differently (a refusal, a conflict, nothing to commit, a lost push) goes
+    // the usual way below, as if this attempt had never run; a lost push counts as one attempt.
+    let attempt = 1
+    const [local, known] = await this.revParsePair(dir, 'HEAD', ORIGIN_MAIN)
+    if (local !== null && local === known) {
+      const early = await this.commitAttempt(space, dir, args, local, { lease: local })
+      if (early.status === 'done') return early.result
+      if (early.status === 'rejected') attempt = 2
+    }
+    // origin/main as read above stays right until the first fetch (a lost push doesn't move it).
+    let fetched = false
+    for (; attempt <= MAX_PUSH_ATTEMPTS; attempt++) {
       // 1. Catch up with origin. When it found both heads level, it read HEAD under this lock.
-      const level = await this.catchUp(space, dir)
+      const level = await this.catchUp(space, dir, fetched ? {} : { known })
+      fetched = true
       const before = level ? level.local : await this.revParse(dir, 'HEAD')
-      // This attempt's reads at HEAD, made once: nothing moves HEAD before its commit, and a retry
-      // (after a reset) or the next attempt makes new ones.
-      const atHead = this.headReads(dir)
+      const tried = await this.commitAttempt(space, dir, args, before, { level })
+      if (tried.status === 'done') return tried.result
+    }
+    throw new HotsauceError(
+      'push_failed',
+      `Push to origin was rejected ${MAX_PUSH_ATTEMPTS} times; another writer keeps winning the race`,
+    )
+  }
+
+  /**
+   * One commit attempt on `before` (HEAD, under the lock), pushed. 'rejected' means another writer
+   * pushed first (this attempt's commit is dropped). With `lease` (step 0 above) it runs before any
+   * fetch: 'fallback' means it stopped, having committed nothing, where a fetch first could have
+   * changed the outcome.
+   */
+  private async commitAttempt(
+    space: string,
+    dir: string,
+    args: CommitArgs,
+    before: string | null,
+    mode: { lease: string } | { level: { local: string; remote: string } | null },
+  ): Promise<
+    { status: 'done'; result: CommitResult } | { status: 'rejected' } | { status: 'fallback' }
+  > {
+    const early = 'lease' in mode
+    // This attempt's reads at HEAD, made once: nothing moves HEAD before its commit, and a retry
+    // (after a reset) or the next attempt makes new ones. Every path the checks below look at is
+    // read up front, in one process.
+    const atHead = this.headReads(dir, before)
+    let changes: Change[]
+    let merged: string | null = null
+    try {
+      await atHead.prefetch(...this.pathsToRead(args))
       for (const g of args.guards ?? []) {
-        const actual = await this.treeEntry(dir, 'HEAD', g.path)
+        const actual = await atHead.entry(g.path)
         if ((actual?.oid ?? null) !== g.blobOid)
           throw new HotsauceError('conflict', 'A related file changed. Reload and try again.')
       }
       if (args.unchanged) {
-        const head = await this.treeEntry(dir, 'HEAD', args.unchanged.path)
+        const head = await atHead.entry(args.unchanged.path)
         const gone = head === null && !args.unchanged.missingOk
         if (gone || (head !== null && head.oid !== args.unchanged.blobOid)) {
           throw new HotsauceError(
@@ -948,12 +996,11 @@ export class GitStore {
       }
 
       // Create only: decided here, against the HEAD this attempt commits on.
-      let changes = args.createOnly
+      changes = args.createOnly
         ? await this.claimNewPaths(dir, args.changes, atHead, args.createOnly)
         : args.changes
 
       // 2. Three-way merge against a concurrent change to the file the client edited.
-      let merged: string | null = null
       const target = args.base && changes.find((c) => c.path === args.base?.path)
       if (args.base && target && typeof target.content === 'string') {
         const head = await atHead.blob(args.base.path)
@@ -966,6 +1013,8 @@ export class GitStore {
               c === target ? { path: c.path, content: result.text } : c,
             )
           } else {
+            // A conflict is parked only against the host's main, never one not yet fetched.
+            if (early) return { status: 'fallback' }
             const conflictRef = await this.branchConflictUnlocked(
               dir,
               args.base.path,
@@ -973,10 +1022,13 @@ export class GitStore {
               args.author,
             )
             return {
-              status: 'conflict',
-              conflictRef,
-              theirs: { blobOid: head.blobOid, content: head.content },
-              ours: { content: target.content },
+              status: 'done',
+              result: {
+                status: 'conflict',
+                conflictRef,
+                theirs: { blobOid: head.blobOid, content: head.content },
+                ours: { content: target.content },
+              },
             }
           }
         }
@@ -984,34 +1036,118 @@ export class GitStore {
 
       // 3. Commit (an empty diff commits nothing).
       if (!args.trusted) await this.guard(changes, atHead, args.copiedFrom)
-      await this.writeChanges(dir, changes, atHead)
-      if (await this.hasStagedChanges(dir)) {
-        await this.git(dir, ['commit', '--quiet', '--no-verify', '-m', args.message], {
-          GIT_AUTHOR_NAME: args.author.name,
-          GIT_AUTHOR_EMAIL: args.author.email,
-        })
-      }
-
-      // 4. Push. On a rejection, drop this attempt's commit and redo the edit against the new
-      // origin/main, so the merge in step 2 sees the change we raced with.
-      if ((await this.pushMain(space, dir)) === 'rejected') {
-        if (before !== null) await this.git(dir, ['reset', '--quiet', '--hard', before])
-        continue
-      }
-
-      const oid = (await this.revParse(dir, 'HEAD')) ?? ''
-      // blobOid is '' when the primary path was deleted.
-      const primaryPath = args.base?.path ?? changes[0]?.path ?? ''
-      const blobOid = (await this.treeEntry(dir, 'HEAD', primaryPath))?.oid ?? ''
-      if (merged !== null) return { status: 'merged', oid, blobOid, content: merged }
-      return args.createOnly === 'rename'
-        ? { status: 'committed', oid, blobOid, paths: changes.map((c) => c.path) }
-        : { status: 'committed', oid, blobOid }
+      await this.checkChanges(dir, changes, atHead)
+    } catch (err) {
+      // Every refusal above was made against main as it was before any fetch.
+      if (early && err instanceof HotsauceError) return { status: 'fallback' }
+      throw err
     }
-    throw new HotsauceError(
-      'push_failed',
-      `Push to origin was rejected ${MAX_PUSH_ATTEMPTS} times; another writer keeps winning the race`,
+    await this.stageChanges(dir, changes)
+    const committed = await this.commitStaged(dir, args)
+    // Nothing to commit against a main not fetched: what the host has may differ.
+    if (early && !committed) return { status: 'fallback' }
+
+    // 4. Push. On a rejection, drop this attempt's commit and redo the edit against the new
+    // origin/main, so the merge in step 2 sees the change we raced with.
+    const pushed = await this.pushMain(
+      space,
+      dir,
+      committed
+        ? { ahead: true, ...('lease' in mode ? { lease: mode.lease } : {}) }
+        : 'level' in mode
+          ? (mode.level ?? undefined)
+          : undefined,
     )
+    if (pushed === 'rejected') {
+      if (before !== null) await this.git(dir, ['reset', '--quiet', '--hard', before])
+      return { status: 'rejected' }
+    }
+
+    // blobOid is '' when the primary path was deleted.
+    const primaryPath = args.base?.path ?? changes[0]?.path ?? ''
+    const { oid, blobOid } = await this.headAndBlobOid(dir, primaryPath, changes)
+    if (merged !== null) {
+      return { status: 'done', result: { status: 'merged', oid, blobOid, content: merged } }
+    }
+    return {
+      status: 'done',
+      result:
+        args.createOnly === 'rename'
+          ? { status: 'committed', oid, blobOid, paths: changes.map((c) => c.path) }
+          : { status: 'committed', oid, blobOid },
+    }
+  }
+
+  /** Every path a commit attempt reads at HEAD, and those whose text it reads. */
+  private pathsToRead(args: CommitArgs): [string[], string[]] {
+    const paths = args.changes.map((c) => c.path)
+    const texts: string[] = []
+    for (const g of args.guards ?? []) paths.push(g.path)
+    if (args.unchanged) paths.push(args.unchanged.path)
+    if (args.base) {
+      paths.push(args.base.path)
+      const target = args.changes.find((c) => c.path === args.base?.path)
+      if (target && typeof target.content === 'string') texts.push(args.base.path)
+    }
+    if (this.guardMarkdown && !args.trusted) {
+      for (const c of args.changes) {
+        if (c.content !== null && isMarkdownPath(c.path) && !args.copiedFrom?.has(c.path)) {
+          texts.push(c.path)
+        }
+      }
+    }
+    return [paths, texts]
+  }
+
+  /**
+   * Commits what is staged; false when nothing is. `git commit` refuses an empty commit, so the
+   * index is only checked when it fails.
+   */
+  private async commitStaged(dir: string, args: { author: Author; message: string }) {
+    try {
+      await this.git(dir, ['commit', '--quiet', '--no-verify', '-m', args.message], {
+        GIT_AUTHOR_NAME: args.author.name,
+        GIT_AUTHOR_EMAIL: args.author.email,
+      })
+      return true
+    } catch (err) {
+      if (err instanceof GitError && !(await this.hasStagedChanges(dir))) return false
+      throw err
+    }
+  }
+
+  /**
+   * HEAD and the blob at `path` there ('' when either is missing), in one process. After a
+   * commit every path it wrote is a regular file or gone; anything else, or an answer this
+   * doesn't expect, is read the two-process way.
+   */
+  private async headAndBlobOid(
+    dir: string,
+    path: string,
+    changes: Change[],
+  ): Promise<{ oid: string; blobOid: string }> {
+    const slow = async () => ({
+      oid: (await this.revParse(dir, 'HEAD')) ?? '',
+      blobOid: (await this.treeEntry(dir, 'HEAD', path))?.oid ?? '',
+    })
+    let lines: string[]
+    try {
+      const out = await runGitBatch(dir, ['cat-file', '--batch-check'], `HEAD\nHEAD:${path}\n`)
+      lines = out.toString('utf8').split('\n')
+    } catch (err) {
+      if (err instanceof GitError) return slow()
+      throw err
+    }
+    const [head = '', file = ''] = lines
+    const headMatch = /^([0-9a-f]{40}|[0-9a-f]{64}) commit \d+$/.exec(head)
+    if (!headMatch) return slow()
+    const oid = headMatch[1] ?? ''
+    const blob = /^([0-9a-f]{40}|[0-9a-f]{64}) blob \d+$/.exec(file)
+    if (blob) return { oid, blobOid: blob[1] ?? '' }
+    // Gone after this commit deleted it; anything else (a path it never wrote) the slow way.
+    const deleted = changes.some((c) => c.path === path && c.content === null)
+    if (file === `HEAD:${path} missing` && deleted) return { oid, blobOid: '' }
+    return slow()
   }
 
   private async moveUnlocked(
@@ -1194,23 +1330,29 @@ export class GitStore {
 
   /**
    * Pushes main when local is ahead of origin/main. 'rejected' means someone else pushed first.
-   * `level` is catchUp's report that both heads were just read equal: nothing to push or read.
+   * `known` is either catchUp's report that both heads were just read equal (nothing to push or
+   * read), or `ahead`: a commit was just made on main, so there is something to push. With
+   * `lease`, the push lands only while the host's main is still that commit (`--force-with-lease`;
+   * main here descends from it, so what lands is a fast-forward), and is 'rejected' otherwise.
    */
   private async pushMain(
     space: string,
     dir: string,
-    level?: { local: string; remote: string },
+    known?: { local: string; remote: string } | { ahead: true; lease?: string },
   ): Promise<'pushed' | 'rejected'> {
-    if (level && level.local === level.remote) return 'pushed'
-    const local = await this.revParse(dir, 'HEAD')
-    if (local === null || local === (await this.revParse(dir, ORIGIN_MAIN))) return 'pushed'
+    if (!(known && 'ahead' in known)) {
+      if (known && known.local === known.remote) return 'pushed'
+      const local = await this.revParse(dir, 'HEAD')
+      if (local === null || local === (await this.revParse(dir, ORIGIN_MAIN))) return 'pushed'
+    }
     await this.beforePush?.(space)
+    const lease = known && 'lease' in known ? [`--force-with-lease=${MAIN}:${known.lease}`] : []
     try {
-      await this.git(dir, ['push', '--porcelain', 'origin', `${MAIN}:${MAIN}`])
+      await this.git(dir, ['push', '--porcelain', ...lease, 'origin', `${MAIN}:${MAIN}`])
       return 'pushed'
     } catch (err) {
-      // --porcelain marks each rejected ref with a leading "!" (non-fast-forward, or a ref lock
-      // lost to a concurrent push).
+      // --porcelain marks each rejected ref with a leading "!" (non-fast-forward, a lease the
+      // host's main no longer matches, or a ref lock lost to a concurrent push).
       if (err instanceof GitError && /^!\t/m.test(err.stdout)) return 'rejected'
       throw loggedError('push_failed', `Could not push ${space} to the Git host`, err)
     }
@@ -1518,16 +1660,17 @@ export class GitStore {
 
   /**
    * Reads at HEAD that one commit attempt makes several times (the base check, the merge, the
-   * markdown guard and the work-tree write all look at the same file), each made once. Only for
-   * use under the space lock, and only until something moves HEAD.
+   * markdown guard and the work-tree write all look at the same file), each made once. `head` is
+   * HEAD's commit (null: no commits yet, so nothing is there). Only for use under the space lock,
+   * and only until something moves HEAD.
    */
-  private headReads(dir: string): HeadReads {
+  private headReads(dir: string, head: string | null): HeadReads {
     const entries = new Map<string, Promise<TreeEntry | null | 'failed'>>()
     const blobs = new Map<string, Promise<string>>()
     const read = (path: string) => {
       let entry = entries.get(path)
       if (entry === undefined) {
-        entry = this.readTreeEntry(dir, 'HEAD', path)
+        entry = head === null ? Promise.resolve(null) : this.readTreeEntry(dir, head, path)
         entries.set(path, entry)
       }
       return entry
@@ -1535,6 +1678,29 @@ export class GitStore {
     const entry = async (path: string) => {
       const found = await read(path)
       return found === 'failed' ? null : found
+    }
+    /** The two-process prefetch: one `ls-tree` for the paths, one batch for the texts. */
+    const prefetchApart = async (raw: readonly string[], texts: readonly string[]) => {
+      const paths = [...new Set(raw)].filter((p) => !entries.has(p))
+      if (paths.length > 0 && head !== null) {
+        const found = await this.treeEntriesAt(dir, head, paths)
+        for (const path of paths) {
+          const value = found === 'failed' ? 'failed' : (found.get(path) ?? null)
+          entries.set(path, Promise.resolve(value))
+        }
+      }
+      const oids: string[] = []
+      for (const path of new Set(texts)) {
+        const e = await read(path)
+        if (e !== 'failed' && e !== null && isRegularFile(e) && !blobs.has(e.oid)) oids.push(e.oid)
+      }
+      if (oids.length === 0) return
+      // Whatever the batch misses (or a batch that fails) is read on its own by `blob`.
+      const batch = await this.blobsBatch(dir, oids).catch((err: unknown) => {
+        if (err instanceof GitError) return new Map<string, string>()
+        throw err
+      })
+      for (const [oid, text] of batch) blobs.set(oid, Promise.resolve(text))
     }
     return {
       entry,
@@ -1553,28 +1719,77 @@ export class GitStore {
         const found = await Promise.all(paths.map(read))
         return found.includes('failed') ? null : (found as (TreeEntry | null)[])
       },
-      prefetch: async (raw, texts) => {
-        const paths = [...new Set(raw)].filter((p) => !entries.has(p))
-        if (paths.length > 0) {
-          const found = await this.treeEntriesAt(dir, 'HEAD', paths)
-          for (const path of paths) {
-            const value = found === 'failed' ? 'failed' : (found.get(path) ?? null)
-            entries.set(path, Promise.resolve(value))
+      prefetch: async (raw, rawTexts) => {
+        const texts = [...new Set(rawTexts)]
+        const paths = [...new Set([...raw, ...texts])].filter((p) => !entries.has(p))
+        if (head === null) {
+          for (const path of paths) entries.set(path, Promise.resolve(null))
+          return
+        }
+        // One `cat-file --batch`: each new path's parent tree (its entry: mode and oid) and, for
+        // texts, the path itself; texts already read only as entries are asked for by blob id.
+        const lines: string[] = []
+        const lineOf = new Map<string, number>()
+        const line = (name: string) => {
+          let at = lineOf.get(name)
+          if (at === undefined) {
+            at = lines.push(name) - 1
+            lineOf.set(name, at)
+          }
+          return at
+        }
+        const wantsText = new Set(texts)
+        const asked = paths.map((path) => {
+          const slash = path.lastIndexOf('/')
+          return {
+            path,
+            name: path.slice(slash + 1),
+            parentAt: line(`${head}:${slash === -1 ? '' : path.slice(0, slash)}`),
+            fileAt: wantsText.has(path) ? line(`${head}:${path}`) : -1,
+          }
+        })
+        const byOid: number[] = []
+        for (const path of texts) {
+          if (!entries.has(path)) continue
+          const e = await read(path)
+          if (e !== 'failed' && e !== null && isRegularFile(e) && !blobs.has(e.oid)) {
+            byOid.push(line(e.oid))
           }
         }
-        const oids: string[] = []
-        for (const path of new Set(texts)) {
-          const e = await read(path)
-          if (e !== 'failed' && e !== null && isRegularFile(e) && !blobs.has(e.oid))
-            oids.push(e.oid)
+        if (lines.length === 0) return
+        let objects: (BatchObject | null)[] | null = null
+        try {
+          const parsed = parseCatFileBatch(
+            await runGitBatch(dir, ['cat-file', '--batch'], `${lines.join('\n')}\n`),
+          )
+          if (parsed.complete && parsed.objects.length === lines.length) objects = parsed.objects
+        } catch (err) {
+          if (!(err instanceof GitError)) throw err
         }
-        if (oids.length === 0) return
-        // Whatever the batch misses (or a batch that fails) is read on its own by `blob`.
-        const batch = await this.blobsBatch(dir, oids).catch((err: unknown) => {
-          if (err instanceof GitError) return new Map<string, string>()
-          throw err
-        })
-        for (const [oid, text] of batch) blobs.set(oid, Promise.resolve(text))
+        if (objects === null) return prefetchApart(raw, texts)
+        const keep = (object: BatchObject | null | undefined) => {
+          if (object?.type === 'blob' && !blobs.has(object.oid)) {
+            blobs.set(object.oid, Promise.resolve(object.content.toString('utf8')))
+          }
+        }
+        const unclear: string[] = []
+        for (const a of asked) {
+          const found = entryIn(objects[a.parentAt] ?? null, a.path, a.name)
+          if (found === undefined) {
+            unclear.push(a.path)
+            continue
+          }
+          entries.set(a.path, Promise.resolve(found))
+          const object = a.fileAt === -1 ? null : objects[a.fileAt]
+          if (found && isRegularFile(found) && object?.oid === found.oid) keep(object)
+        }
+        for (const at of byOid) keep(objects[at])
+        // A tree this doesn't parse: those paths are read the way they were read before.
+        if (unclear.length > 0)
+          await prefetchApart(
+            unclear,
+            texts.filter((t) => unclear.includes(t)),
+          )
       },
     }
   }
@@ -1626,6 +1841,12 @@ export class GitStore {
    * answers for paths this attempt already read at HEAD.
    */
   private async writeChanges(dir: string, changes: Change[], atHead?: HeadReads): Promise<void> {
+    await this.checkChanges(dir, changes, atHead)
+    await this.stageChanges(dir, changes)
+  }
+
+  /** `writeChanges`'s checks, which write nothing: every path, and what HEAD has there. */
+  private async checkChanges(dir: string, changes: Change[], atHead?: HeadReads): Promise<void> {
     const paths = changes.map((c) => c.path)
     for (const path of paths) assertRepoPath(path)
     const known = (await atHead?.known(paths)) ?? null
@@ -1642,7 +1863,10 @@ export class GitStore {
       }
     }
     for (const path of paths) await assertSafeWorktreePath(dir, path)
+  }
 
+  /** Writes `changes` into the work tree and stages them; only after `checkChanges`. */
+  private async stageChanges(dir: string, changes: Change[]): Promise<void> {
     const written: string[] = []
     const deleted: string[] = []
     for (const change of changes) {
@@ -1908,6 +2132,30 @@ function regularFileIn(
   if (!FILE_MODES.has(entry.mode)) return undefined
   if (object === null || object.type !== 'blob' || object.oid !== entry.oid) return undefined
   return object
+}
+
+/**
+ * The tree entry for `path` (called `name` in its parent folder) from that folder's tree object,
+ * as `ls-tree --long` would list it (size left out): null when the folder or the name isn't
+ * there, or undefined when the tree doesn't parse.
+ */
+function entryIn(
+  parent: BatchObject | null,
+  path: string,
+  name: string,
+): TreeEntry | null | undefined {
+  // No such folder, or it is a file, a symlink or a submodule.
+  if (parent === null || parent.type !== 'tree') return null
+  const entry = treeEntryNamed(parent.content, name, parent.oid.length / 2)
+  if (!entry) return entry
+  if (entry.mode === DIR_MODE)
+    return { mode: '040000', type: 'tree', oid: entry.oid, size: null, path }
+  if (entry.mode === GITLINK_MODE)
+    return { mode: entry.mode, type: 'commit', oid: entry.oid, size: null, path }
+  if (FILE_MODES.has(entry.mode) || entry.mode === SYMLINK_MODE) {
+    return { mode: entry.mode, type: 'blob', oid: entry.oid, size: null, path }
+  }
+  return undefined
 }
 
 /**
