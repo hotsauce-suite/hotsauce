@@ -218,9 +218,12 @@ class DeepgramSession implements TranscriberSession {
     const fail = (err: Error) => {
       if (!this.#finished) this.#events.error(err)
     }
+    const gap = (track: Track) => {
+      if (!this.#finished) this.#events.gap(track)
+    }
     this.#tracks = {
-      me: new TrackStream('me', config, deliver, fail),
-      them: new TrackStream('them', config, deliver, fail),
+      me: new TrackStream('me', config, deliver, fail, gap),
+      them: new TrackStream('them', config, deliver, fail, gap),
     }
   }
 
@@ -245,6 +248,7 @@ class TrackStream {
   readonly #config: SessionConfig
   readonly #deliver: (seg: TranscriptSegment) => void
   readonly #fail: (err: Error) => void
+  readonly #gap: (track: Track) => void
   #ws: WebSocket | null = null
   #queue: Uint8Array[] = []
   #queuedBytes = 0
@@ -261,11 +265,13 @@ class TrackStream {
     config: SessionConfig,
     deliver: (seg: TranscriptSegment) => void,
     fail: (err: Error) => void,
+    gap: (track: Track) => void,
   ) {
     this.#track = track
     this.#config = config
     this.#deliver = deliver
     this.#fail = fail
+    this.#gap = gap
   }
 
   send(pcm16: Uint8Array): void {
@@ -276,6 +282,7 @@ class TrackStream {
     }
     this.#queue.push(pcm16)
     this.#queuedBytes += pcm16.length
+    if (this.#queuedBytes > MAX_QUEUED_BYTES) this.#gap(this.#track)
     while (this.#queuedBytes > MAX_QUEUED_BYTES) {
       const dropped = this.#queue.shift()
       this.#queuedBytes -= dropped?.length ?? 0
@@ -292,19 +299,32 @@ class TrackStream {
     if (this.#ws === null && this.#queue.length > 0) this.#connect()
     const ws = this.#ws
     if (ws === null) return Promise.resolve()
+    // Only a normal close after CloseStream means Deepgram flushed every word; a flush that
+    // times out, ends abnormally or never starts (the socket was already closing) left a hole.
+    let gapped = false
+    const flushFailed = () => {
+      if (gapped) return
+      gapped = true
+      this.#gap(this.#track)
+    }
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.#config.log(`deepgram ${this.#config.sessionId}/${this.#track}: no close after flush`)
+        flushFailed()
         ws.terminate()
       }, this.#config.finishTimeoutMs)
-      ws.once('close', () => {
+      ws.once('close', (code: number) => {
         clearTimeout(timer)
+        if (code !== 1000) flushFailed()
         resolve()
       })
       const closeStream = () => ws.send(JSON.stringify({ type: 'CloseStream' }))
       if (ws.readyState === WebSocket.OPEN) closeStream()
       else if (ws.readyState === WebSocket.CONNECTING) ws.once('open', closeStream)
-      else ws.terminate()
+      else {
+        flushFailed()
+        ws.terminate()
+      }
     })
   }
 
@@ -344,6 +364,8 @@ class TrackStream {
       this.#keepAlive = null
       if (this.#ws === ws) this.#ws = null
       this.#retryAt = Date.now() + this.#config.retryMs
+      // Words in flight on a connection that closed before its flush were never delivered.
+      if (!this.#finishing) this.#gap(this.#track)
       // Words in flight on the dropped connection are gone: for a dictation, say so, so the
       // whole recording is sent again rather than a transcript with a hole in it.
       if (this.#config.failOnDrop && !this.#finishing) {

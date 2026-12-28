@@ -21,6 +21,12 @@ export interface TranscriberSession {
   finish(): Promise<void>
   on(event: 'segment', cb: (seg: TranscriptSegment) => void): () => void
   on(event: 'error', cb: (err: Error) => void): () => void
+  /**
+   * Some of a track's audio may never have been transcribed (a dropped connection with words in
+   * flight, audio dropped while reconnecting). Not shown to anyone; the after-call pass re-sends
+   * that track (ARCHITECTURE §7.11).
+   */
+  on(event: 'gap', cb: (track: Track) => void): () => void
 }
 
 export interface Transcriber {

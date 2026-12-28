@@ -1,6 +1,7 @@
 import type { WriteStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import {
+  dropEchoes,
   MeetingFrontmatter,
   newId,
   parseFrontmatter,
@@ -127,6 +128,8 @@ interface Live {
   audio: Partial<Record<Track, WriteStream>>
   transcriber: TranscriberSession | null
   transcriberStarting: Promise<void> | null
+  /** A transcriber's final flush in progress; Stop waits for it before calling the flush done. */
+  transcriberFinishing?: Promise<void> | null
   socket: AudioSocket | null
   /** Since when (ms since the epoch) no socket has been attached, while `socket` is null. */
   idleSince: number
@@ -215,7 +218,20 @@ export class MeetingSessions {
    */
   async recover(): Promise<number> {
     const recovered = await this.#store.loadUnsaved(this.#log)
-    for (const r of recovered) this.#sessions.set(r.meta.id, this.#live(r))
+    for (const r of recovered) {
+      const live = this.#live(r)
+      this.#sessions.set(r.meta.id, live)
+      // The previous process's live stream had words in flight, and audio that reached it after
+      // its last saved segment was never heard: the mic's live lines can't be trusted whole.
+      // That holds for a stopped session too unless its final flush was recorded as done.
+      const unflushed =
+        r.meta.state === 'recording' ||
+        r.meta.state === 'paused' ||
+        (r.meta.state === 'stopped' && !r.meta.liveFlushed)
+      if (unflushed && r.bytes.me > 0) {
+        this.#liveGap(live, 'me')
+      }
+    }
     // Uploads a previous process didn't finish (a deploy mid-upload, R2 down) start again.
     for (const meta of await this.#store.loadPendingAudio(this.#log)) {
       this.#pendingAudio.set(meta.id, { meta, retryAt: 0 })
@@ -679,6 +695,11 @@ export class MeetingSessions {
       author: { name: meta.ownerName, email: meta.owner },
       vocabulary: meta.vocabulary ?? [],
     }
+    if (meta.liveGaps?.length) job.liveGaps = [...meta.liveGaps]
+    // The mic's lines as saved, to the millisecond, in case only the call is sent again.
+    job.liveMine = dropEchoes(live.segments.filter((s) => s.final)).filter(
+      (s) => s.track === 'me' && s.text.trim() !== '',
+    )
     if (keep) {
       job.audio = Object.fromEntries(
         TRACKS.map((t) => [t, { file: this.#store.audioPath(meta.id, t), bytes: live.bytes[t] }]),
@@ -805,13 +826,33 @@ export class MeetingSessions {
           const base = { ...live.bytes }
           session.on('segment', (seg) => this.#segment(live, base, seg))
           session.on('error', (err) => live.socket?.send({ type: 'error', message: err.message }))
+          session.on('gap', (track) => this.#liveGap(live, track))
           live.transcriber = session
+        })
+        .catch((err: unknown) => {
+          // Audio that arrives without a transcriber is saved but not heard live.
+          for (const track of TRACKS) this.#liveGap(live, track)
+          throw err
         })
         .finally(() => {
           live.transcriberStarting = null
         })
     }
     await live.transcriberStarting
+  }
+
+  /**
+   * Records that a track's live transcript may have a hole (in meta.json, so a restart keeps it):
+   * the after-call pass then re-transcribes that track rather than keeping its live lines (§7.11).
+   */
+  #liveGap(live: Live, track: Track): void {
+    const gaps = live.meta.liveGaps ?? []
+    if (gaps.includes(track)) return
+    live.meta.liveGaps = [...gaps, track]
+    this.#log(`meeting ${live.meta.id}: live transcription of ${track} has a gap`)
+    void this.#store
+      .writeMeta(live.meta)
+      .catch((err) => this.#log(`meeting ${live.meta.id}: recording a gap failed: ${err}`))
   }
 
   #segment(live: Live, base: Record<Track, number>, seg: TranscriptSegment): void {
@@ -884,7 +925,18 @@ export class MeetingSessions {
     await live.transcriberStarting?.catch(() => {})
     const transcriber = live.transcriber
     live.transcriber = null
-    await transcriber?.finish()
+    if (transcriber) {
+      const finishing = transcriber.finish()
+      live.transcriberFinishing = finishing
+      try {
+        await finishing
+      } finally {
+        if (live.transcriberFinishing === finishing) live.transcriberFinishing = null
+      }
+    } else {
+      // Another caller (a detached socket's idle timer) may still be flushing.
+      await live.transcriberFinishing?.catch(() => {})
+    }
   }
 
   async #closeAudio(live: Live): Promise<void> {
@@ -925,6 +977,12 @@ export class MeetingSessions {
     live.idleTimer = null
     await this.#finishTranscriber(live)
     await this.#closeAudio(live)
+    if (!meta.liveFlushed) {
+      // The live transcript is complete on disk: a restart from here can trust it (recover()).
+      while (this.#segmentWrites.size > 0) await Promise.allSettled([...this.#segmentWrites])
+      meta.liveFlushed = true
+      await this.#store.writeMeta(meta)
+    }
 
     const audioBytes = Math.max(live.bytes.me, live.bytes.them)
     // A restart can temporarily remove the configured store. A previously accepted

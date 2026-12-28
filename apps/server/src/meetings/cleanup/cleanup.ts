@@ -26,6 +26,16 @@ export interface CleanupJob {
   vocabulary: string[]
   /** The kept audio's PCM per track, still on disk: re-transcribe it. Absent: spelling pass. */
   audio?: Partial<Record<Track, { file: string; bytes: number }>>
+  /**
+   * Tracks whose live transcription may have a hole (a dropped connection, audio dropped while
+   * reconnecting, a server restart mid-meeting): those are always re-transcribed.
+   */
+  liveGaps?: Track[]
+  /**
+   * The microphone's live final segments as saved (ms times, echo filter applied). Kept as they
+   * are when only the call is re-transcribed; absent: read from the saved transcript.
+   */
+  liveMine?: TranscriptSegment[]
 }
 
 export interface TranscriptCleanupOptions {
@@ -49,8 +59,9 @@ interface Job {
 }
 
 /**
- * After-call transcript cleanup (ARCHITECTURE §7.11). Once a meeting is saved, its transcript is
- * transcribed again from the kept audio in one pass, or, without kept audio, Claude fixes names
+ * After-call transcript cleanup (ARCHITECTURE §7.11). Once a meeting is saved, the call's side of
+ * its transcript is transcribed again from the kept audio in one pass (the mic's too when its live
+ * transcript is missing or may have a hole), or, without kept audio, Claude fixes names
  * and terms from the word list. The result is one commit as the owner, made only if the
  * transcript is still exactly what was saved; Git keeps the live version. Best effort: any
  * failure leaves the live transcript, and Enhance waits for a running cleanup (`settled`).
@@ -214,40 +225,58 @@ export class TranscriptCleanup {
     const retranscriber = this.#opts.retranscriber
     const audio = job.audio
     if (!retranscriber || !audio) return null
-    const tracks = TRACKS.flatMap((track) => {
-      const a = audio[track]
-      return a && a.bytes > 0 ? [{ track, ...a }] : []
-    })
-    if (tracks.length === 0) return null
     const liveLines = parseTranscript(live)
-    let segments: TranscriptSegment[]
+    const liveWords = (track: Track) =>
+      words(liveLines.filter((l) => onTrack(l.speaker, track)).map((l) => l.text))
+    const liveMine =
+      job.liveMine ?? liveLines.filter((l) => onTrack(l.speaker, 'me')).map(lineSegment)
+    const has = (track: Track) => (audio[track]?.bytes ?? 0) > 0
+    if (!has('me') && !has('them')) return null
+    // After a call, the member's own words stay as the live transcript heard them and only the
+    // call's side is sent again (it gains speaker labels). The mic is sent too when its live
+    // transcript is missing or may have a hole, or when the call side has no speech (an
+    // in-person meeting, where the mic is the whole room, or a call track that stayed silent).
+    let sendMine =
+      has('me') &&
+      (!has('them') ||
+        (job.liveGaps ?? []).includes('me') ||
+        words(liveMine.map((s) => s.text)) === 0)
+    const transcribe = (track: Track) => {
+      const a = audio[track]
+      if (!a || a.bytes <= 0) return Promise.resolve([] as TranscriptSegment[])
+      return retranscriber.transcribe({
+        track,
+        file: a.file,
+        bytes: a.bytes,
+        vocabulary: job.vocabulary,
+        signal,
+      })
+    }
+    const results: Partial<Record<Track, TranscriptSegment[]>> = {}
     try {
-      const results = await Promise.all(
-        tracks.map((t) =>
-          retranscriber.transcribe({
-            track: t.track,
-            file: t.file,
-            bytes: t.bytes,
-            vocabulary: job.vocabulary,
-            signal,
-          }),
-        ),
-      )
+      if (!sendMine && liveWords('them') === 0) {
+        // Whether the call side said anything is known only once it is heard again.
+        results.them = await transcribe('them')
+        if (words(results.them.map((s) => s.text)) === 0) sendMine = has('me')
+        if (sendMine) results.me = await transcribe('me')
+      } else {
+        const sent = TRACKS.filter((t) => has(t) && (t === 'them' || sendMine))
+        if (sent.length === 0) return null
+        const heard = await Promise.all(sent.map(transcribe))
+        for (const [i, t] of sent.entries()) results[t] = heard[i] ?? []
+      }
       // Each side on its own: a track Deepgram heard little of keeps the whole live transcript,
       // rather than silently losing that side.
-      for (const [i, t] of tracks.entries()) {
-        const heard = words((results[i] ?? []).map((s) => s.text))
-        const before = words(
-          liveLines.filter((l) => onTrack(l.speaker, t.track)).map((l) => l.text),
-        )
+      for (const t of TRACKS) {
+        const got = results[t]
+        if (!got) continue
+        const heard = words(got.map((s) => s.text))
+        const before = liveWords(t)
         if (before > 0 && heard < before * MIN_WORD_SHARE) {
-          this.#log(
-            `meeting ${job.id}: the re-transcription heard much less on ${t.track}; kept live`,
-          )
+          this.#log(`meeting ${job.id}: the re-transcription heard much less on ${t}; kept live`)
           return null
         }
       }
-      segments = results.flat()
     } catch (err) {
       if (signal.aborted) return null
       const why = err instanceof HotsauceError ? err.message : String(err)
@@ -256,8 +285,22 @@ export class TranscriptCleanup {
       )
       return null
     }
+    if (!results.them && !results.me) return null
+    const segments = [...(results.them ?? []), ...(results.me ?? (sendMine ? [] : liveMine))]
     const text = transcriptText(job.title, segments)
     return parseTranscript(text).length > 0 ? text : null
+  }
+}
+
+/** A saved mic line as a final segment (whole seconds, as the line shows; jobs carry ms). */
+function lineSegment(line: { at: number; speaker: string; text: string }): TranscriptSegment {
+  return {
+    track: 'me',
+    speaker: line.speaker,
+    at: line.at * 1000,
+    durationMs: 0,
+    text: line.text,
+    final: true,
   }
 }
 
