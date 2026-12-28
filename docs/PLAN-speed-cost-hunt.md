@@ -132,6 +132,11 @@ Each requirement is built and tested in its own pull request.
 50. **Importing many docs makes one request and one commit** (#527: 100 docs 200 → 1 request,
     1,702 → 17 git processes, 14.5 → 0.23 s), and creating a doc checks the name inside the write
     lock, so two people creating the same name can no longer overwrite each other.
+51. **"Last visited" marks are saved once a minute, not on every first open** (owner-approved: a
+    crash can lose up to a minute of marks). A new mark is kept in memory and every read sees it at
+    once; all pending marks go to `.hearth/visits.json` in one commit and push per member about
+    every 60 s and on shutdown, before git drains, laid over the file as it is in Git. Ten first
+    opens: 162 → 27 git processes and 10 → 1 commits and pushes; marking a doc seen runs no git.
 
 ## Ideas tried and dropped
 Measured or reviewed and not built, so the next hunt doesn't repeat them: re-stamping the marks
@@ -166,9 +171,6 @@ Product, spending or core-save choices, not built:
 - Usage tracking for every AI call.
 - Save path: drop the duplicate reads in a commit (about 15 → 7 git processes per save after #494
   and #496; core save code, refactor only) and pushing before fetching when nothing is behind.
-- Batching "last visited" marks and flushing them about once a minute instead of one commit and push
-  per first open (a crash can lose up to a minute of marks). Measured: each first visit costs 17
-  git processes plus about 8 more on the next Today or Needs you.
 - Caching the Google access token from Clerk between calls (sign-in adjacent).
 - Daily Edition timer: it asks Clerk for members before checking whether it is the right hour
   (sign-in adjacent).

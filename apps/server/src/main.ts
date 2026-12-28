@@ -298,6 +298,10 @@ async function main(): Promise<void> {
     stopping = true
     server.close()
     await poller.stop()
+    // Catch me up keeps new visits in memory for up to a minute: write them first, well inside
+    // Fly's 30 s kill. A visit recorded by a request still in flight is written at once;
+    // `catchUp.settled()` below waits for it before the last drain.
+    await services.catchUp.close()
     stopMacAppWatch?.()
     broadcaster.stop()
     meetings.sockets.stop()
@@ -322,6 +326,7 @@ async function main(): Promise<void> {
     // drain; a second pass, a moment later, waits for those too.
     await git.drain()
     await new Promise((resolve) => setTimeout(resolve, 500))
+    await services.catchUp.settled()
     await git.drain()
     index.close()
     services.account.close()

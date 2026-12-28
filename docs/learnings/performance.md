@@ -121,5 +121,11 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
   the device's offline copy (#524). Look for side effects of the read you remove.
 - **Check a disk budget before writing, and count bytes already written once.** They have already
   left the free space, so reserving them again refuses imports that fit (#526).
+- **Batch small per-click writes in memory, and make every read lay them over the file.** Catch
+  me up committed and pushed `.hearth/visits.json` on each first open (15–17 git processes). Now
+  marks wait up to a minute and are written in one commit, flushed again on shutdown before the
+  git drain; a mark made after shutdown began is written at once. Forget only the marks a write
+  actually took, so one made mid-write isn't lost, and re-read the file on a conflict so an
+  outside edit is kept (ten first opens 162 → 27 git processes).
 - **Check "doesn't exist yet" inside the write lock, against the HEAD you commit on.** A check
   before the lock lets two people creating the same name overwrite each other (#527).
