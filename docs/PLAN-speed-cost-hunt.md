@@ -166,7 +166,8 @@ re-downloads about 680 KB of app files, of which an import map would save about 
 ## Waiting for the owner
 Product, spending or core-save choices, not built:
 - Meeting Ask (CHAT_MODEL) on Sonnet instead of Opus.
-- Skipping the nightly brief and Briefcast for members who never read or listen.
+- Built, owner approved (2026-12-28): the nightly brief, Briefcast and the Daily Edition pause for
+  a member who hasn't opened or played them for 14 days, until they next do.
 - A slower local poller for Haven (POLL_INTERVAL_MS, a Fly setting).
 - Trimming silence before sending audio to the speech service.
 - How long kept meeting audio is retained (deletes data).

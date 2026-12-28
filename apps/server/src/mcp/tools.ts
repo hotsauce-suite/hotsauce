@@ -101,6 +101,7 @@ export function registerTools(
     () =>
       run(async () => {
         await deps.briefs.touch(principal)
+        await deps.briefs.opened(principal)
         let state = await deps.briefs.read(principal)
         // The first time, write it now rather than answer with nothing.
         if (state.brief === null) {

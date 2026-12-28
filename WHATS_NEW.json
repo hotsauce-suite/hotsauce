@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.143.0",
+      "date": "2026-12-28",
+      "notes": [
+        {
+          "text": "The nightly agent brief, the daily Briefcast and the Daily Edition pause for anyone who hasn't opened or played them in 14 days. Open the page (or play a briefing in the app) and they start again at the next scheduled run. Being subscribed in a podcast app that downloads new briefings keeps Briefcast coming. The pages say so."
+        },
+        {
+          "text": "No change to the app."
+        },
+        {
+          "text": "Nothing you'd notice: a test that could fail at random during cleanup no longer does."
+        }
+      ]
+    },
+    {
       "version": "0.142.63",
       "date": "2026-12-27",
       "notes": [

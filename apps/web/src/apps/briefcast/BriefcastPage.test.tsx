@@ -28,6 +28,20 @@ describe('Briefcast page (R10)', () => {
     )
   })
 
+  it('counts as opening Briefcast and says briefings pause after 14 days unopened', async () => {
+    const asked: string[] = []
+    server.events.on('request:start', ({ request }) => {
+      const url = new URL(request.url)
+      if (url.pathname === '/api/briefcast') asked.push(url.search)
+    })
+    renderApp('/briefcast')
+    expect(await screen.findByTestId('briefcast-empty')).toHaveTextContent(
+      /don’t open or play Briefcast for 14 days, new briefings pause until you open it again/,
+    )
+    expect(asked.some((q) => new URLSearchParams(q).get('opened') === '1')).toBe(true)
+    server.events.removeAllListeners()
+  })
+
   it('says so when there is nothing to brief on', async () => {
     const user = userEvent.setup()
     server.use(
