@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.144.2",
+      "date": "2026-12-28",
+      "notes": [
+        {
+          "text": "After a call with kept audio, only the other people's side is transcribed a second time. Your own words stay as they were heard live, which halves the speech-to-text cost of that clean-up."
+        }
+      ]
+    },
+    {
       "version": "0.144.1",
       "date": "2026-12-28",
       "notes": [
