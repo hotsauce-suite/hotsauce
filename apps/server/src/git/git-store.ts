@@ -1049,15 +1049,27 @@ export class GitStore {
 
     // 4. Push. On a rejection, drop this attempt's commit and redo the edit against the new
     // origin/main, so the merge in step 2 sees the change we raced with.
-    const pushed = await this.pushMain(
-      space,
-      dir,
-      committed
-        ? { ahead: true, ...('lease' in mode ? { lease: mode.lease } : {}) }
-        : 'level' in mode
-          ? (mode.level ?? undefined)
-          : undefined,
-    )
+    let pushed: 'pushed' | 'rejected'
+    try {
+      pushed = await this.pushMain(
+        space,
+        dir,
+        committed
+          ? { ahead: true, ...('lease' in mode ? { lease: mode.lease } : {}) }
+          : 'level' in mode
+            ? (mode.level ?? undefined)
+            : undefined,
+      )
+    } catch (err) {
+      if (!('lease' in mode)) throw err
+      // Pushing before fetching: an unreachable host fails this save outright, exactly as a failed
+      // fetch would. Undo the commit so a caller that retries (autosave, create) doesn't apply the
+      // change twice, the second time as a conflict with itself.
+      if (before !== null) await this.git(dir, ['reset', '--quiet', '--hard', before])
+      // pushMain has already logged git's output.
+      if (err instanceof HotsauceError) throw new HotsauceError('host_error', err.message)
+      throw err
+    }
     if (pushed === 'rejected') {
       if (before !== null) await this.git(dir, ['reset', '--quiet', '--hard', before])
       return { status: 'rejected' }
@@ -1741,10 +1753,16 @@ export class GitStore {
         const wantsText = new Set(texts)
         const asked = paths.map((path) => {
           const slash = path.lastIndexOf('/')
+          const parent = slash === -1 ? '' : path.slice(0, slash)
+          const up = parent.lastIndexOf('/')
           return {
             path,
             name: path.slice(slash + 1),
-            parentAt: line(`${head}:${slash === -1 ? '' : path.slice(0, slash)}`),
+            parent,
+            parentName: parent.slice(up + 1),
+            parentAt: line(`${head}:${parent}`),
+            // The grandparent tree tells a folder that isn't there from one git can't read.
+            grandAt: slash === -1 ? -1 : line(`${head}:${up === -1 ? '' : parent.slice(0, up)}`),
             fileAt: wantsText.has(path) ? line(`${head}:${path}`) : -1,
           }
         })
@@ -1774,7 +1792,18 @@ export class GitStore {
         }
         const unclear: string[] = []
         for (const a of asked) {
-          const found = entryIn(objects[a.parentAt] ?? null, a.path, a.name)
+          const parent = objects[a.parentAt] ?? null
+          if (parent === null) {
+            // No folder at HEAD: the path is absent if the folder above doesn't list it as one. A
+            // folder it lists that git can't read is damage: 'failed', so `known` is null and
+            // callers read the way they did before. Anything less clear is read with `ls-tree`.
+            const grand = a.grandAt === -1 ? null : (objects[a.grandAt] ?? null)
+            const listed = grand === null ? undefined : entryIn(grand, a.parent, a.parentName)
+            if (listed === undefined) unclear.push(a.path)
+            else entries.set(a.path, Promise.resolve(listed?.type === 'tree' ? 'failed' : null))
+            continue
+          }
+          const found = entryIn(parent, a.path, a.name)
           if (found === undefined) {
             unclear.push(a.path)
             continue
