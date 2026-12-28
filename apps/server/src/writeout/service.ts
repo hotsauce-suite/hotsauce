@@ -37,7 +37,7 @@ export interface WriteOutDeps {
   /** Null: AI is off, so there is nothing to write with. */
   llm: LLM | null
   model: string
-  briefs: Pick<AgentBriefs, 'read'> | null
+  briefs: Pick<AgentBriefs, 'read' | 'opened'> | null
   index: Pick<Index, 'commentsAround'>
   checkins: Pick<Checkins, 'answersSince'> | null
   /** Optional member-written "How I write" note (docs/PLAN-hotsauce-voice.md R8). */
@@ -126,6 +126,8 @@ export class WriteOut {
     if (this.#d.briefs) {
       try {
         const { brief } = await this.#d.briefs.read(principal)
+        // Writing in their voice reads the brief, so it keeps being rewritten (no pause for disuse).
+        if (brief) await this.#d.briefs.opened(principal)
         const briefStyle = brief ? styleSection(brief.body) : ''
         if (briefStyle) style = style ? `${style}\n\n${briefStyle}` : briefStyle
       } catch {

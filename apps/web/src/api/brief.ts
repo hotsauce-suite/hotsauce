@@ -25,6 +25,12 @@ export type RefreshStatus = 'written' | 'unchanged' | 'empty'
 
 const BASE = '/api/brief'
 
+/**
+ * The agent brief, Briefcast and the Daily Edition stop being made for a member who hasn't opened
+ * or played them for this many days, until they next do (the server's UNUSED_PAUSE_DAYS).
+ */
+export const PAUSE_UNUSED_DAYS = 14
+
 export const briefApi = {
   /** Also tells the server the member's zone, so the nightly brief is written in their night. */
   get: () => request<BriefState>(`${BASE}?tz=${encodeURIComponent(memberTimeZone())}`),

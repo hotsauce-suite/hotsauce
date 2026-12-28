@@ -99,6 +99,11 @@ Ask Ask (press {key:global.assistant}) “bring back the meeting note I deleted 
 
 Open [Ask across meetings](/meetings/ask) and type a question, like “what did we decide about pricing?”. The answer links the meetings it used.
 
+## Keep your agent brief up to date
+
+1. Open [Agent brief](/meetings/brief) from the Meetings sidebar. It's rewritten each night from your meetings and tasks.
+2. If neither you nor your AI tool reads it for 14 days, it stops being rewritten. Open the page (or let your AI tool read it) and it's written again that night.
+
 ## Upload an audio or video recording
 
 1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.
