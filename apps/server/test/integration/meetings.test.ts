@@ -916,7 +916,7 @@ describe('the audio socket', () => {
 
   it('keeps the audio on request: a WAV per track, a pointer in Git, served to the owner only', async () => {
     expect(await api('GET', '/api/meetings/settings')).toEqual({
-      keepAudio: { available: true, byDefault: false },
+      keepAudio: { available: true, byDefault: false, retentionDays: 90 },
       upload: { available: false },
       liveAssist: { available: true },
     })

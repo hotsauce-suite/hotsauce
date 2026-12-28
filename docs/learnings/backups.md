@@ -25,3 +25,7 @@ Learnings from running nightly backups on a real instance (`docs/PLAN-backups-st
   rollback; a copy-once marker silently loses what members did on the older release after a
   rollback and re-upgrade (the review caught this). Save a fingerprint of the old rows with the
   copy, in the same transaction, and treat a changed fingerprint as "the older release ran".
+- **Deleting from the audio store doesn't delete from backups.** Local kept audio lives under
+  `DATA_DIR/kept-audio/`, which volume backups include, so a recording removed by the 90-day
+  retention job (`MEETING_AUDIO_RETENTION_DAYS`) still sits in older backups until they age out.
+  Audio on R2 isn't in volume backups at all. Say so wherever a retention promise is made.

@@ -1,15 +1,17 @@
 // Catch me up (docs/PLAN-catch-up.md): what changed in a doc since the member last opened it, a
 // two-line gist of it, and a summary of a long conversation. Only the member's visits are written,
 // to `.hearth/visits.json` in their personal space; gists and summaries are cached in memory.
+// A new visit is kept in memory first and every pending one is written in one commit per space
+// about once a minute and on shutdown (`close`), so a crash can lose up to a minute of visits.
 
 import {
   type CatchUpRange,
   catchUpSince,
   type DocCommit,
   parseVisits,
-  recordVisit,
   serializeVisits,
   VISITS_PATH,
+  type Visit,
   type VisitsState,
   visitKey,
 } from '@hotsauce/format'
@@ -30,6 +32,8 @@ const DIFF_LIMIT = 12_000
 export const SUMMARY_AFTER = 8
 const CACHE_LIMIT = 500
 const WRITE_ATTEMPTS = 3
+/** How long a new visit waits in memory before it and every other pending one are written. */
+export const VISITS_FLUSH_MS = 60_000
 
 export interface CatchUpPerson {
   email: string
@@ -79,6 +83,12 @@ interface Item {
   path: string
 }
 
+/** Visits not yet in Git, for one personal space, by `visitKey`. */
+interface PendingVisits {
+  author: { name: string; email: string }
+  marks: Map<string, Visit & { title: string }>
+}
+
 export class CatchUp {
   readonly #d: CatchUpDeps
   readonly #now: () => Date
@@ -87,6 +97,11 @@ export class CatchUp {
   readonly #summaries = new Map<string, Promise<string | null>>()
   /** The doc's newest commit as `get` read it, by space, path and the space's index head. */
   readonly #newest = new Map<string, string | null>()
+  /** Visits waiting to be written, by personal space. Reads lay them over the file. */
+  readonly #pending = new Map<string, PendingVisits>()
+  #timer: ReturnType<typeof setTimeout> | null = null
+  #flushing: Promise<void> = Promise.resolve()
+  #closed = false
 
   constructor(deps: CatchUpDeps) {
     this.#d = deps
@@ -128,44 +143,45 @@ export class CatchUp {
         : (await this.#d.git.log(item.space, { path: item.path, limit: 1 }))[0]?.oid
     if (!newest || newest !== item.head) return { recorded: false }
     const key = this.#key(item)
-    // Already recorded at this commit (as last read), with nothing new to move it: no reads.
+    // Already recorded at this commit (as last read or still pending), with nothing new to move
+    // it: no write. Teammates' comments since then do move it, so the "New since your last
+    // visit" line moves on.
     const known = (await this.#state(personal)).docs[key]
     if (known?.commit === newest && !(await this.#newComments(principal, item, known.at))) {
       return { recorded: false }
     }
-    for (let attempt = 1; ; attempt++) {
-      const file = await this.#readVisits(personal)
-      const before = parseVisits(file?.content ?? '')
-      const was = before.docs[key]
-      // Same text as last time: write only when teammates have commented since, so the "New
-      // since your last visit" line moves on (a write per open would be a commit per click).
-      if (was?.commit === newest && !(await this.#newComments(principal, item, was.at))) {
-        return { recorded: false }
-      }
-      const state = recordVisit(before, key, newest, this.#now())
-      const content = serializeVisits(state)
-      let oid: string | null = null
-      try {
-        const result = await this.#d.git.commit(personal, {
-          changes: [{ path: VISITS_PATH, content }],
-          author: { name: principal.name, email: principal.email },
-          message: formatCommitMessage({
-            app: 'catch up',
-            verb: 'open',
-            title: this.#titleOf(item).replace(/"/g, "'"),
-          }),
-          unchanged: { path: VISITS_PATH, blobOid: file?.blobOid ?? null },
-        })
-        oid = result.status === 'committed' ? result.oid : null
-      } catch (err) {
-        if (err instanceof HotsauceError && err.code === 'conflict' && attempt < WRITE_ATTEMPTS)
-          continue
-        throw err
-      }
-      await this.#d.syncer.afterHeadChanged(personal)
-      this.#remember(personal, oid, parseVisits(content))
-      return { recorded: true }
-    }
+    this.#mark(personal, principal, key, {
+      commit: newest,
+      at: this.#now().toISOString(),
+      title: this.#titleOf(item),
+    })
+    return { recorded: true }
+  }
+
+  /**
+   * Writes every pending visit now: one commit per personal space, laid over the file as it is
+   * in Git (another device's visits are kept). A failed write keeps its visits for the next try.
+   */
+  flush(): Promise<void> {
+    const run = this.#flushing.then(() => this.#flushAll())
+    this.#flushing = run.catch(() => {})
+    return run
+  }
+
+  /**
+   * On shutdown, first thing: writes what is pending. A visit recorded after this (by a request
+   * still in flight) is written at once; `settled` waits for those writes.
+   */
+  async close(): Promise<void> {
+    this.#closed = true
+    if (this.#timer) clearTimeout(this.#timer)
+    this.#timer = null
+    await this.flush().catch(logFlushError)
+  }
+
+  /** Resolves once every write started so far, including those after `close`, has finished. */
+  settled(): Promise<void> {
+    return this.#flushing
   }
 
   /** R5: two short lines saying what changed between two commits of the doc. */
@@ -331,13 +347,122 @@ export class CatchUp {
     })
   }
 
+  /** The member's visits: the file as last read, with the ones not yet written laid over it. */
   async #state(space: string): Promise<VisitsState> {
+    const saved = await this.#saved(space)
+    const pending = this.#pending.get(space)
+    if (!pending || pending.marks.size === 0) return saved
+    const docs = { ...saved.docs }
+    for (const [key, v] of pending.marks) docs[key] = { commit: v.commit, at: v.at }
+    return { schema: 1, docs }
+  }
+
+  async #saved(space: string): Promise<VisitsState> {
     const head = this.#d.index.getSyncState(space)?.headOid ?? ''
     const hit = this.#visits.get(space)
     if (hit && head && hit.head === head) return hit.state
     const state = parseVisits((await this.#readVisits(space))?.content ?? '')
     if (head) this.#visits.set(space, { head, state })
     return state
+  }
+
+  #mark(space: string, principal: Principal, key: string, visit: Visit & { title: string }): void {
+    let pending = this.#pending.get(space)
+    if (!pending) {
+      pending = { author: { name: principal.name, email: principal.email }, marks: new Map() }
+      this.#pending.set(space, pending)
+    }
+    pending.author = { name: principal.name, email: principal.email }
+    pending.marks.delete(key)
+    pending.marks.set(key, visit)
+    this.#schedule()
+  }
+
+  #schedule(): void {
+    if (this.#closed) {
+      void this.flush().catch(logFlushError)
+      return
+    }
+    if (this.#timer) return
+    this.#timer = setTimeout(() => {
+      this.#timer = null
+      void this.flush()
+        .catch(logFlushError)
+        .finally(() => {
+          // Visits made while writing, or kept after a failed write, wait for the next minute.
+          if (this.#pending.size > 0) this.#schedule()
+        })
+    }, VISITS_FLUSH_MS)
+    this.#timer.unref?.()
+  }
+
+  async #flushAll(): Promise<void> {
+    let failure: unknown = null
+    for (const space of [...this.#pending.keys()]) {
+      try {
+        await this.#flushSpace(space)
+      } catch (err) {
+        failure ??= err
+      }
+    }
+    if (failure) throw failure
+  }
+
+  async #flushSpace(space: string): Promise<void> {
+    const pending = this.#pending.get(space)
+    if (!pending || pending.marks.size === 0) {
+      this.#pending.delete(space)
+      return
+    }
+    const taken = new Map(pending.marks)
+    const titles = [...taken.values()].map((v) => v.title)
+    const title =
+      titles.length === 1
+        ? (titles[0] ?? '')
+        : `${titles.at(-1) ?? ''} and ${titles.length - 1} more`
+    for (let attempt = 1; ; attempt++) {
+      const file = await this.#readVisits(space)
+      // The same rule as one visit at a time: the file as it is in Git, with ours laid over it.
+      const before = parseVisits(file?.content ?? '')
+      const docs = { ...before.docs }
+      for (const [key, v] of taken) docs[key] = { commit: v.commit, at: v.at }
+      const content = serializeVisits({ schema: 1, docs })
+      let oid: string | null = null
+      try {
+        const result = await this.#d.git.commit(space, {
+          changes: [{ path: VISITS_PATH, content }],
+          author: pending.author,
+          message: formatCommitMessage({
+            app: 'catch up',
+            verb: 'open',
+            title: title.replace(/"/g, "'"),
+          }),
+          unchanged: { path: VISITS_PATH, blobOid: file?.blobOid ?? null },
+        })
+        oid = result.status === 'committed' ? result.oid : null
+      } catch (err) {
+        if (err instanceof HotsauceError && err.code === 'conflict' && attempt < WRITE_ATTEMPTS)
+          continue
+        // The space is gone (a removed member): its visits have nowhere to go, so don't retry.
+        if (err instanceof HotsauceError && err.code === 'not_found') {
+          if (this.#pending.get(space) === pending) this.#pending.delete(space)
+          console.warn(`[catch-up] dropped ${taken.size} visits: ${space} no longer exists`)
+          return
+        }
+        throw err
+      }
+      await this.#d.syncer.afterHeadChanged(space)
+      this.#remember(space, oid, parseVisits(content))
+      // Only now, so a read never sees neither copy. Forget only what was written: a visit made
+      // meanwhile (or a newer one for the same doc) stays pending.
+      for (const [key, v] of taken) {
+        if (pending.marks.get(key) === v) pending.marks.delete(key)
+      }
+      if (pending.marks.size === 0 && this.#pending.get(space) === pending) {
+        this.#pending.delete(space)
+      }
+      return
+    }
   }
 
   #remember(space: string, oid: string | null, state: VisitsState): void {
@@ -361,6 +486,10 @@ export class CatchUp {
     const spaces = await this.#d.spaces.visibleSpaces(principal)
     return spaces.find((s) => s.kind === 'personal')?.name ?? null
   }
+}
+
+function logFlushError(err: unknown): void {
+  console.warn('[catch-up] could not save visits; will retry:', err)
 }
 
 function docCommit(c: Commit): DocCommit {

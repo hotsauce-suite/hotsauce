@@ -18,10 +18,16 @@ test('a doc says what a teammate changed since your last visit', async ({
   await page.goto(docUrl(user.team, file))
   await expect(page.getByTestId('editor-content')).toContainText('The budget is flat')
   await expect(page.getByTestId('catch-up')).toHaveCount(0)
-  // The visit is recorded once the doc has loaded.
+  // The visit is recorded once the doc has loaded (in memory at once; written to
+  // `.hearth/visits.json` with the other pending visits about once a minute).
   await expect
-    .poll(async () => (await api.history(user.personal, '.hearth/visits.json')).length)
-    .toBeGreaterThan(0)
+    .poll(async () => {
+      const res = await page.request.get('/api/catch-up', {
+        params: { space: user.team, path: file },
+      })
+      return ((await res.json()) as { visitedAt: string | null }).visitedAt
+    })
+    .not.toBeNull()
 
   const request = await playwright.request.newContext({
     ...(baseURL ? { baseURL } : {}),

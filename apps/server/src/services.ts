@@ -86,6 +86,7 @@ import {
   ReadingStore,
 } from './links/index.js'
 import { type Mailer, mailerFor } from './mail/index.js'
+import { KeptAudioRetention } from './meetings/audio/retention.js'
 import {
   DeepgramRetranscriber,
   FakeRetranscriber,
@@ -162,7 +163,7 @@ import { Send, SendStore } from './send/index.js'
 import { assertOwnShare, LinkStore, Shares } from './shares/index.js'
 import { Sign } from './sign/index.js'
 import { SlideDrafter } from './slides/index.js'
-import { SpaceService } from './spaces/index.js'
+import { SpaceService, TEAM_SPACE } from './spaces/index.js'
 import { masterKeyOptions } from './state/key-sealing.js'
 import { ensureSealKey } from './state/seal-key.js'
 import type { ObjectStore } from './storage/s3.js'
@@ -244,6 +245,8 @@ export interface ServiceOverrides {
   diskFreeBytes?: () => Promise<number>
   /** The clock Files reads for files that delete themselves; tests pin it. */
   filesNow?: () => Date
+  /** The clock the kept-audio retention job reads; tests pin it. */
+  keptAudioNow?: () => Date
   /** The updater's view of the newest release and of Fly (docs/PLAN-releases-and-updates.md). */
   latestRelease?: () => Promise<Release | null>
   imageDigest?: (version: string) => Promise<string>
@@ -642,6 +645,18 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     nightly: config.LLM_PROVIDER !== 'none',
     ...(overrides.briefcastNow ? { now: overrides.briefcastNow } : {}),
   })
+  // Kept meeting audio past MEETING_AUDIO_RETENTION_DAYS is deleted daily; notes stay.
+  const keptAudioRetention = new KeptAudioRetention({
+    git,
+    spaces: () => {
+      const names = index.listSpaces().map((r) => r.name)
+      return names.includes(TEAM_SPACE) ? names : [TEAM_SPACE, ...names]
+    },
+    store: meetings.audioStore,
+    days: config.MEETING_AUDIO_RETENTION_DAYS,
+    dataDir: config.DATA_DIR,
+    ...(overrides.keptAudioNow ? { now: overrides.keptAudioNow } : {}),
+  })
   const forms = new Forms({
     git,
     index,
@@ -782,6 +797,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     })(),
     briefcasts,
     editions,
+    keptAudioRetention,
     tidy,
     bookings: createBookings(
       config,
