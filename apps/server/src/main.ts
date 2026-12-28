@@ -318,6 +318,10 @@ async function main(): Promise<void> {
     await services.sign.settled()
     await services.backups?.close()
     await meetings.calendarSync?.close()
+    // Catch me up keeps new visits in memory for up to a minute: write them before git drains.
+    // A visit recorded by a request still in flight is written straight away, and the second
+    // drain below waits for it.
+    await services.catchUp.close()
     // Requests that were mid-flight when shutdown began may queue a write after the first
     // drain; a second pass, a moment later, waits for those too.
     await git.drain()

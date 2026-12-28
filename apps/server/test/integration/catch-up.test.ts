@@ -38,6 +38,7 @@ async function boot(env: Record<string, string> = {}, llm?: FakeLLM): Promise<vo
 }
 
 async function shutdown(): Promise<void> {
+  await services.catchUp.close()
   await services.comments.idle()
   await services.checkinScheduler.close()
   await services.meetings.sessions.close()
@@ -300,6 +301,7 @@ describe('one history read per open', () => {
   it('retries a visit write that raced another device, reading the visits from Git', async () => {
     const first = await catchUp(BOB)
     await seen(BOB, first.head)
+    await services.catchUp.flush()
     await write(DOC, '# Pilot plan\n\nThe budget is in section three.\n', ALICE)
     const view = await catchUp(BOB)
     const commit = services.git.commit.bind(services.git)
@@ -324,6 +326,8 @@ describe('one history read per open', () => {
       return commit(space, args)
     })
     expect(await seen(BOB, view.head)).toEqual({ recorded: true })
+    // Visits are written about once a minute; write this one now.
+    await services.catchUp.flush()
     expect(spy.mock.calls.filter(([, a]) => a.changes[0]?.path === VISITS_PATH)).toHaveLength(2)
     const space = spy.mock.calls[0]?.[0] as string
     const docs = parseVisits((await services.git.readFile(space, VISITS_PATH)).content).docs
