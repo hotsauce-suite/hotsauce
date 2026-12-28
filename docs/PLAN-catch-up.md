@@ -36,8 +36,11 @@ call.
   `apps/server/test/integration/catch-up.test.ts`.
 - **R4** `POST /api/catch-up/seen { space, path, head }` records the visit at that commit when it is
   the doc's newest commit and differs from the record, or when teammates commented since the
-  recorded visit (so the "new" divider doesn't stick); otherwise it writes nothing. Tests:
-  `apps/server/test/integration/catch-up.test.ts`.
+  recorded visit (so the "new" divider doesn't stick); otherwise it writes nothing. A new visit is
+  kept in memory and counts at once for every read; all pending visits are written to the file in
+  one commit per member about once a minute and on shutdown, laid over the file as it is in Git
+  (so another device's visits are kept). A crash can lose up to a minute of visits. Tests:
+  `apps/server/test/integration/catch-up.test.ts`, `catch-up-marks.test.ts`.
 - **R5** `GET /api/catch-up/gist?space&path&base&head` answers `{ gist }`: two short plain lines
   from the diff (cut to 12,000 characters), null when AI is off or the diff is empty. One AI call
   per (space, path, base, head). `GET /api/catch-up/diff` (same query) answers `{ diff }` for **See

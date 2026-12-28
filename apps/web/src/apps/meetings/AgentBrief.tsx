@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import { Link } from 'react-router'
 import remarkGfm from 'remark-gfm'
-import { type BriefState, briefApi } from '../../api/brief'
+import { type BriefState, briefApi, PAUSE_UNUSED_DAYS } from '../../api/brief'
 import { product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { MeetingsPageHeader, primaryButton, secondaryButton } from './components/common'
@@ -121,7 +121,9 @@ export default function AgentBrief() {
             Every night, {product()} reads your last 30 days of meetings and your tasks and writes a
             short brief: your priorities, projects, the people you work with, your jargon and how
             you like to write. Your AI tool reads it before helping you, so you don’t have to
-            explain the background. Only you can see it.
+            explain the background. Only you can see it. If neither you nor your AI tool reads it
+            for {PAUSE_UNUSED_DAYS} days, it stops being rewritten; open this page and it’s written
+            again that night.
           </p>
 
           {load.status === 'loading' ? (

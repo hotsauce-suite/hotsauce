@@ -202,7 +202,7 @@ export {
   parseFrontmatter,
   patchFrontmatter,
 } from './frontmatter.js'
-export { isId, newId } from './ids.js'
+export { idTime, isId, newId } from './ids.js'
 export {
   addHighlight,
   findQuote,

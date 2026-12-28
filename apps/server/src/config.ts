@@ -185,6 +185,9 @@ export const ConfigSchema = z
       .enum(['true', 'false', '1', '0'])
       .default('false')
       .transform((v) => v === 'true' || v === '1'),
+    // Kept meeting audio older than this many days (by recording date) is deleted once a day;
+    // the note and transcript stay. 0 keeps it forever.
+    MEETING_AUDIO_RETENTION_DAYS: z.coerce.number().int().min(0).max(36_500).default(90),
     // Where kept audio goes: Cloudflare R2, a folder on the volume (dev and test), or nowhere, in
     // which case "Keep audio" isn't offered. Defaults to r2 when its keys are set, else local in
     // development and test and none in production.

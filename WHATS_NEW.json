@@ -1,6 +1,39 @@
 {
   "releases": [
     {
+      "version": "0.144.0",
+      "date": "2026-12-28",
+      "notes": [
+        {
+          "text": "Kept meeting audio is now deleted 90 days after it was recorded or uploaded. The first time a server runs this, it waits 14 days, and recordings due to go say when, so people can download what they want. Notes and transcripts stay. A meeting whose audio was removed says so instead of offering a download that fails. Self-hosters can change the window with `MEETING_AUDIO_RETENTION_DAYS` (0 keeps audio forever)."
+        }
+      ]
+    },
+    {
+      "version": "0.143.1",
+      "date": "2026-12-28",
+      "notes": [
+        {
+          "text": "\"Last visited\" marks (Catch me up's \"Changed since your last visit\") are saved once a minute instead of on every first open. Nothing changes for members: the mark counts the moment the doc is opened."
+        }
+      ]
+    },
+    {
+      "version": "0.143.0",
+      "date": "2026-12-28",
+      "notes": [
+        {
+          "text": "The nightly agent brief, the daily Briefcast and the Daily Edition pause for anyone who hasn't opened or played them in 14 days. Open the page (or play a briefing in the app) and they start again at the next scheduled run. Being subscribed in a podcast app that downloads new briefings keeps Briefcast coming. The pages say so."
+        },
+        {
+          "text": "No change to the app."
+        },
+        {
+          "text": "Nothing you'd notice: a test that could fail at random during cleanup no longer does."
+        }
+      ]
+    },
+    {
       "version": "0.142.63",
       "date": "2026-12-27",
       "notes": [

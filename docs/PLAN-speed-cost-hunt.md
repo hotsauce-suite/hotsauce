@@ -132,7 +132,12 @@ Each requirement is built and tested in its own pull request.
 50. **Importing many docs makes one request and one commit** (#527: 100 docs 200 → 1 request,
     1,702 → 17 git processes, 14.5 → 0.23 s), and creating a doc checks the name inside the write
     lock, so two people creating the same name can no longer overwrite each other.
-51. **A save runs about half the git processes** (owner-approved refactor of the core save path:
+51. **"Last visited" marks are saved once a minute, not on every first open** (owner-approved: a
+    crash can lose up to a minute of marks). A new mark is kept in memory and every read sees it at
+    once; all pending marks go to `.hearth/visits.json` in one commit and push per member about
+    every 60 s and on shutdown, before git drains, laid over the file as it is in Git. Ten first
+    opens: 162 → 27 git processes and 10 → 1 commits and pushes; marking a doc seen runs no git.
+52. **A save runs about half the git processes** (owner-approved refactor of the core save path:
     one doc 13 → 6 git processes, a save through the app 17 → 10 with indexing). Every path a
     commit checks is read at HEAD in one `cat-file --batch`, the result in one `--batch-check`,
     and a save whose main was level with origin/main pushes first with a lease instead of fetching;
@@ -151,7 +156,7 @@ found WebSocket changes already filtered by space, MCP list tools at 4–15 ms, 
 requests already lean and the Chrome extension not polling. Round 20 parked pruning old search
 embeddings (low value until a workspace holds far more passages) and batching to-dos made from a
 voice note (marginal). Round 22 found the save path at about 15 git processes (a ~2x refactor of
-core save code, since built as requirement 51) and completing a task reading the whole tasks
+core save code, since built as requirement 52) and completing a task reading the whole tasks
 folder (about 1.6x at 3,000 tasks). Round 23 dropped a combined recents call, a catch-up write inside a GET, a dictation
 word-list cache and fewer boot setup calls (1.8x). Round 24 parked batching to-dos from Ramble.
 Round 25 measured every read at its floor; one Mac poll instead of three is 3x on requests but
@@ -164,14 +169,13 @@ re-downloads about 680 KB of app files, of which an import map would save about 
 Product, spending or core-save choices, not built:
 - Meeting Ask (CHAT_MODEL) on Sonnet instead of Opus.
 - Re-transcribing only the call track after a call.
-- Skipping the nightly brief and Briefcast for members who never read or listen.
+- Built, owner approved (2026-12-28): the nightly brief, Briefcast and the Daily Edition pause for
+  a member who hasn't opened or played them for 14 days, until they next do.
 - A slower local poller for Haven (POLL_INTERVAL_MS, a Fly setting).
 - Trimming silence before sending audio to the speech service.
-- How long kept meeting audio is retained (deletes data).
+- Built, owner approved (2026-12-28): kept meeting audio is deleted 90 days after recording
+  (`MEETING_AUDIO_RETENTION_DAYS`, 0 keeps it forever); notes and transcripts stay.
 - Usage tracking for every AI call.
-- Batching "last visited" marks and flushing them about once a minute instead of one commit and push
-  per first open (a crash can lose up to a minute of marks). Measured: each first visit costs 17
-  git processes plus about 8 more on the next Today or Needs you.
 - Caching the Google access token from Clerk between calls (sign-in adjacent).
 - Daily Edition timer: it asks Clerk for members before checking whether it is the right hour
   (sign-in adjacent).

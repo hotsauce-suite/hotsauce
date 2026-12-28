@@ -263,8 +263,16 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: 'Open [Ask across meetings](/meetings/ask) and type a question, like “what did we decide about pricing?”. The answer links the meetings it used.',
       },
       {
+        heading: 'Keep your agent brief up to date',
+        body: "1. Open [Agent brief](/meetings/brief) from the Meetings sidebar. It's rewritten each night from your meetings and tasks.\n2. If neither you nor your AI tool reads it for 14 days, it stops being rewritten. Open the page (or let your AI tool read it) and it's written again that night.",
+      },
+      {
         heading: 'Upload an audio or video recording',
-        body: "1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.\n2. Drop in or choose an MP3, M4A, WAV, OGG, WebM, FLAC, AAC, MP4 or MOV file (up to 500 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**. When your workspace can keep audio, tick or untick **Keep audio on the meeting note** (it starts at the workspace's default). If the note saves but the audio fails, keep the original file. Press **Retry keeping audio** within two hours to add playback without creating a duplicate note.",
+        body: "1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.\n2. Drop in or choose an MP3, M4A, WAV, OGG, WebM, FLAC, AAC, MP4 or MOV file (up to 500 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**. When your workspace can keep audio, tick or untick **Keep audio on the meeting note** (it starts at the workspace's default; kept audio is deleted 90 days after it was uploaded unless the server keeps it longer). If the note saves but the audio fails, keep the original file. Press **Retry keeping audio** within two hours to add playback without creating a duplicate note.",
+      },
+      {
+        heading: "Download a meeting's audio",
+        body: '1. When a meeting kept its audio, the note\'s header says Audio kept, with a link for each side of the call (Me and Them). Click one to download it as a WAV file.\n2. Kept audio is deleted 90 days after it was recorded or uploaded (the server can keep it longer, or forever). After that the header says "Audio was removed after 90 days"; the transcript and the notes stay.\n3. When your server first starts deleting old audio, it waits 14 days. Recordings due to go say "Audio will be removed on" a date, and their links still work: download what you want to keep before then.',
       },
       {
         heading: 'Name speakers in a transcript',
@@ -690,7 +698,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Read the Daily Edition',
-        body: "1. Open [Links](/links?view=edition) and click the **Edition** tab, next to Unread. The Mac app has Go → Daily Edition.\n2. Each morning it lists the pages you saved but haven't read, a few lines each, grouped by topic. Click **Read** to open one; the check marks it done.\n3. **Archive the rest** marks done every page you haven't opened; **Undo** brings them back.\n4. **Arrives at** picks the hour it's made (7 AM unless you change it). **Notify me** sends one notification then, only when there's something to read. **Make it again** adds what you saved since it was made.",
+        body: "1. Open [Links](/links?view=edition) and click the **Edition** tab, next to Unread. The Mac app has Go → Daily Edition.\n2. Each morning it lists the pages you saved but haven't read, a few lines each, grouped by topic. Click **Read** to open one; the check marks it done.\n3. **Archive the rest** marks done every page you haven't opened; **Undo** brings them back.\n4. **Arrives at** picks the hour it's made (7 AM unless you change it). **Notify me** sends one notification then, only when there's something to read. **Make it again** adds what you saved since it was made.\n5. If you don't open the Edition for 14 days, it stops being made each morning. Open it and today's is made on the spot; the mornings start again.",
       },
       {
         heading: 'Tidy up old saves',
@@ -889,6 +897,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Send it to your podcast app',
         body: 'Press Listen in your podcast app and add the private feed address to any podcast app. Make a fresh one any time; don’t share it.',
+      },
+      {
+        heading: 'Why briefings stopped coming',
+        body: 'If you don’t open Briefcast or play a briefing for 14 days, new briefings pause, so nobody pays for briefings that go unheard. Open [Briefcast](/briefcast), or play an episode in Briefcast or on Today, and they start again the next weekday morning.\n\nIf you subscribed in a podcast app that downloads new episodes, each download counts as listening, so briefings keep coming. To stop them, unsubscribe in the podcast app, or press Turn off under Listen in your podcast app in [Briefcast](/briefcast). Playing an episode your podcast app already downloaded may never reach Hotsauce, so it doesn’t restart briefings; open Briefcast instead.',
       },
       {
         heading: "What you can't do here",

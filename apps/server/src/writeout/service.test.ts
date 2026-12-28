@@ -33,6 +33,7 @@ function deps(over: Partial<WriteOutDeps> = {}): WriteOutDeps & { llm: FakeLLM }
     llm: new FakeLLM(),
     model: 'm',
     briefs: {
+      opened: async () => {},
       read: async () => ({
         brief: {
           space: 'p',
@@ -90,6 +91,19 @@ describe('WriteOut (docs/PLAN-write-it-out.md)', () => {
     expect(prompt).not.toContain('ANA WROTE THIS')
     expect(prompt.indexOf('newest from me')).toBeLessThan(prompt.indexOf('older one from me'))
     expect(prompt).toContain('shipped the thing, next up docs')
+  })
+
+  it('reading the brief for its style counts as using the brief (it keeps being rewritten)', async () => {
+    const opened: string[] = []
+    const base = deps()
+    const d = deps({
+      briefs: {
+        read: base.briefs!.read,
+        opened: async (p: Principal) => void opened.push(p.email),
+      },
+    })
+    await new WriteOut(d).voice(me)
+    expect(opened).toEqual([me.email])
   })
 
   it('R2: with no brief and no samples it still writes, plainly', async () => {

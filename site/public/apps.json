@@ -339,7 +339,8 @@
       "What's due and which docs changed",
       "A private feed for your podcast app",
       "Speed controls, and the script to read instead",
-      "Make a fresh one any time"
+      "Make a fresh one any time",
+      "Pauses after 14 days unheard, so nobody pays for briefings nobody plays; open it to start again"
     ],
     "needs": "An Anthropic key writes the briefing, and an OpenAI key reads it aloud. Without OpenAI you get the script to read.",
     "video": "briefcast",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isId, newId } from './ids.js'
+import { idTime, isId, newId } from './ids.js'
 
 describe('newId', () => {
   it('makes uppercase ULIDs', () => {
@@ -33,5 +33,23 @@ describe('isId', () => {
 
   it('rejects a timestamp beyond the 48-bit range', () => {
     expect(isId('81JA2Z8Q4M7V3K9R5T1XWYB6CD')).toBe(false)
+  })
+})
+
+describe('idTime', () => {
+  it('reads the time a ULID was made', () => {
+    const before = Date.now()
+    const id = newId()
+    const t = idTime(id)
+    expect(t).not.toBeNull()
+    expect(t as number).toBeGreaterThanOrEqual(before)
+    expect(t as number).toBeLessThanOrEqual(Date.now())
+    expect(idTime('01JA2Z8Q4M7V3K9R5T1XWYB6CD')).toBe(Date.parse('2024-10-13T12:57:17.204Z'))
+  })
+
+  it('is null for anything that isn’t an id', () => {
+    expect(idTime('')).toBeNull()
+    expect(idTime('01ja2z8q4m7v3k9r5t1xwyb6cd')).toBeNull()
+    expect(idTime('../01JA2Z8Q4M7V3K9R5T1XWYB6CD')).toBeNull()
   })
 })
