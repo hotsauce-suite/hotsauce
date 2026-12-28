@@ -420,6 +420,11 @@ export function UploadRecordingDialog({ onClose }: { onClose: () => void }) {
               className="size-4 rounded border-ash-strong accent-ember"
             />
             Keep audio on the meeting note
+            {settings.keepAudio.retentionDays ? (
+              <span className="text-ink-faint">
+                (deleted after {settings.keepAudio.retentionDays} days)
+              </span>
+            ) : null}
           </label>
         ) : null}
 

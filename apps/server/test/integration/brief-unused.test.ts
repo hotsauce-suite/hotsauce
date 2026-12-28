@@ -445,13 +445,16 @@ describe.each(hostCases)('briefs pause for people who don’t use them: $name', 
       expect(editionCalls()).toBe(before + 2)
     })
 
-    /** `days` mornings at 7:05 AM in New York, each with new saves; returns the model calls made. */
+    /**
+     * `days` mornings at 7:05 AM in New York; returns the model calls made. The test saves four
+     * unread pages first (enough for the model to name topics): each morning's edition gathers
+     * them again, and saving more every day is slow against a real host.
+     */
     async function mornings(days: number): Promise<number> {
       const before = editionCalls()
       for (let i = 0; i < days; i++) {
         later(1, 12)
         now = new Date(now.getTime() + 5 * 60_000)
-        await saveLinks(4)
         await services.editions.tick()
       }
       return editionCalls() - before
@@ -460,6 +463,7 @@ describe.each(hostCases)('briefs pause for people who don’t use them: $name', 
     it('is made for a new member who never opened it, for two weeks', async () => {
       now = new Date('2026-12-12T12:05:00Z')
       await services.editions.touch(principal(), NY) // enrolled without opening it
+      await saveLinks(4)
       expect(await mornings(13)).toBe(13)
       expect(await mornings(2)).toBe(0)
     })
@@ -467,6 +471,7 @@ describe.each(hostCases)('briefs pause for people who don’t use them: $name', 
     it('gives a member from before this change two weeks from the first morning', async () => {
       now = new Date('2026-12-12T12:05:00Z')
       await members('edition', { [`dev:${email}`]: { email, tz: NY, checkedAt: null } })
+      await saveLinks(4)
       // The two weeks start at the first morning that sees them (tomorrow's), not today.
       expect(await mornings(14)).toBe(14)
       expect(await mornings(1)).toBe(0)

@@ -124,3 +124,20 @@
 - **Mic-only meetings are not calls.** With no call audio, or a call track with no speech, the mic
   is the whole room (several people, not diarized), so the after-call pass still re-transcribes
   it; keeping its live lines would drop the only better transcript an in-person meeting gets.
+
+## Kept audio retention (2026-12-28)
+
+- **The same audio store holds more than meeting audio.** Briefcast episodes, Clips and Files share
+  it, so the retention job only deletes keys that exactly match `meetings/<space>/<meeting id>/
+  (me|them).wav` *and* are named by that meeting's own pointer file. Keep that filter strict and its
+  unit tests hard; a looser prefix match would delete other apps' files.
+- **A meeting id is a ULID, so it carries the recording time.** `idTime()` in `@hotsauce/format`
+  decodes it, and the retention job uses it for the cutoff. After adding an export to
+  `packages/format`, run `pnpm build:format` or server and web tests fail with "is not a function".
+- **Say "removed" from the job's record, not from a date sum.** The first version had the browser
+  work out "removed" from the id's age; review caught that the note would say so before the job had
+  run, during the first-run grace period, or after the setting was raised. The server now answers
+  from the job's own progress file (`/api/meetings/audio/status`).
+- **Switching a deleting job on needs a grace period.** Without one, the first run on an instance
+  deletes every old recording at once. Nothing goes for 14 days after the first run, and the note
+  says when each recording will go.

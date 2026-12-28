@@ -116,6 +116,22 @@ describe('loadConfig', () => {
     )
   })
 
+  it('takes MEETING_AUDIO_RETENTION_DAYS as whole days, 0 to keep audio forever, and refuses the rest', () => {
+    const dev = { NODE_ENV: 'test', AUTH_MODE: 'dev' }
+    expect(loadConfig(dev).MEETING_AUDIO_RETENTION_DAYS).toBe(90)
+    expect(
+      loadConfig({ ...dev, MEETING_AUDIO_RETENTION_DAYS: '0' }).MEETING_AUDIO_RETENTION_DAYS,
+    ).toBe(0)
+    expect(
+      loadConfig({ ...dev, MEETING_AUDIO_RETENTION_DAYS: '30' }).MEETING_AUDIO_RETENTION_DAYS,
+    ).toBe(30)
+    for (const bad of ['-1', '1.5', 'ninety', '99999']) {
+      expect(() => loadConfig({ ...dev, MEETING_AUDIO_RETENTION_DAYS: bad }), bad).toThrow(
+        /MEETING_AUDIO_RETENTION_DAYS/,
+      )
+    }
+  })
+
   it('bounds meeting sessions: idle minutes and maximum hours, positive whole numbers', () => {
     const dev = { NODE_ENV: 'test', AUTH_MODE: 'dev' }
     expect(loadConfig(dev)).toMatchObject({ SESSION_IDLE_STOP_MINUTES: 120, SESSION_MAX_HOURS: 8 })
