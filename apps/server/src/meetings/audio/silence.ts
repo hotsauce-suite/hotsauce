@@ -1,6 +1,4 @@
-import { once } from 'node:events'
-import { createReadStream, createWriteStream } from 'node:fs'
-import { finished } from 'node:stream/promises'
+import { createReadStream } from 'node:fs'
 
 // Session audio is 16 kHz mono PCM16 little-endian (ARCHITECTURE §7.1): 32 bytes a millisecond.
 const BYTES_PER_MS = 32
@@ -8,19 +6,64 @@ const BYTES_PER_MS = 32
 export interface SilenceOptions {
   /** Loudness is measured over frames this long. */
   frameMs?: number
-  /** A frame quieter than this (RMS, dB below full scale) is silent. */
-  thresholdDb?: number
+  /** A frame is never silent above this (RMS, dB below full scale), however loud the file. */
+  ceilingDb?: number
+  /** A frame is silent only within this many dB of the file's noise floor (its 10th percentile)… */
+  floorMarginDb?: number
+  /** …and at least this many dB under its speech level (90th percentile of the louder frames). */
+  speechMarginDb?: number
   /** Silent stretches at least this long are shortened. */
   minSilenceMs?: number
-  /** What is left of each shortened stretch, half at each edge, so speech keeps a natural pause. */
+  /**
+   * What is left of each shortened stretch, half at each edge. Longer than the speech service's
+   * utterance split (`utt_split`, 0.8 s), so separate turns never come back as one utterance.
+   */
   keepMs?: number
 }
 
 const DEFAULTS: Required<SilenceOptions> = {
   frameMs: 20,
-  thresholdDb: -50,
-  minSilenceMs: 1_000,
-  keepMs: 500,
+  ceilingDb: -50,
+  floorMarginDb: 6,
+  speechMarginDb: 30,
+  minSilenceMs: 2_000,
+  keepMs: 1_200,
+}
+
+/** Exact digital silence (a muted tab) is silent whatever else the file holds. */
+const DIGITAL_SILENCE_DB = -90
+/** The quietest a noise floor is taken to be, so digital silence doesn't drag it to -infinity. */
+const FLOOR_MIN_DB = -90
+
+/**
+ * The level (dBFS) under which a frame of this file counts as silent: within `floorMarginDb` of
+ * its noise floor, `speechMarginDb` under its speech, and never above `ceilingDb`. A quiet speaker
+ * in a loud meeting stays above it.
+ */
+export function silenceThresholdDb(frameDbs: ArrayLike<number>, opts: SilenceOptions = {}): number {
+  const o = { ...DEFAULTS, ...opts }
+  if (frameDbs.length === 0) return DIGITAL_SILENCE_DB
+  const sorted = Float64Array.from(frameDbs).sort()
+  const floor = Math.max(FLOOR_MIN_DB, percentile(sorted, 0.1))
+  const louder = sorted.subarray(lowerBound(sorted, floor + 10))
+  // No frame clearly above the floor: nothing to tell speech from, so nothing is cut.
+  const speech = louder.length > 0 ? percentile(louder, 0.9) : floor
+  return Math.min(o.ceilingDb, floor + o.floorMarginDb, speech - o.speechMarginDb)
+}
+
+function percentile(sorted: Float64Array, q: number): number {
+  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0
+}
+
+function lowerBound(sorted: Float64Array, value: number): number {
+  let lo = 0
+  let hi = sorted.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if ((sorted[mid] ?? 0) < value) lo = mid + 1
+    else hi = mid
+  }
+  return lo
 }
 
 /** A stretch of the original audio that is kept: bytes `[from, to)`, starting at byte `at` of the trimmed audio. */
@@ -86,7 +129,7 @@ export class TrimMap {
   toOriginalMs(trimmedMs: number, edge: 'start' | 'end' = 'start'): number {
     if (this.spans.length === 0) return trimmedMs
     const b = Math.max(0, trimmedMs * BYTES_PER_MS)
-    const span = this.#spanAt(b, edge)
+    const span = this.spans[this.#spanAt(b, edge)] as KeptSpan
     const offset = Math.min(Math.max(0, b - span.at), span.to - span.from)
     return (span.from + offset) / BYTES_PER_MS
   }
@@ -102,8 +145,15 @@ export class TrimMap {
     return out / BYTES_PER_MS
   }
 
+  /** Which kept span a time (ms) of the trimmed audio falls in; times on a cut start the next. */
+  spanIndex(trimmedMs: number): number {
+    return this.spans.length === 0
+      ? 0
+      : this.#spanAt(Math.max(0, trimmedMs * BYTES_PER_MS), 'start')
+  }
+
   /** The last span starting at or before trimmed byte `b` (`start`), or before it (`end`). */
-  #spanAt(b: number, edge: 'start' | 'end'): KeptSpan {
+  #spanAt(b: number, edge: 'start' | 'end'): number {
     const spans = this.spans
     let lo = 0
     let hi = spans.length - 1
@@ -113,13 +163,14 @@ export class TrimMap {
       if (edge === 'start' ? at <= b : at < b) lo = mid
       else hi = mid - 1
     }
-    return spans[lo] as KeptSpan
+    return lo
   }
 }
 
 /**
  * Reads a PCM file's first `bytes` bytes once and returns its silent stretches (`[start, end)`
- * in bytes, frame-aligned). A last frame shorter than `frameMs` counts as sound.
+ * in bytes, frame-aligned), by `silenceThresholdDb`. A last frame shorter than `frameMs` counts
+ * as sound.
  */
 export async function findSilences(
   file: string,
@@ -130,13 +181,11 @@ export async function findSilences(
   const o = { ...DEFAULTS, ...opts }
   const frameBytes = o.frameMs * BYTES_PER_MS
   const samples = frameBytes / 2
-  // Mean square of a frame at the threshold, in PCM16 units.
-  const limit = (32_768 * 10 ** (o.thresholdDb / 20)) ** 2 * samples
   const silences: Array<[number, number]> = []
-  let runStart = -1
-  let pos = 0
-  let carry: Buffer = Buffer.alloc(0)
   if (bytes <= 0) return silences
+  let dbs = new Float64Array(Math.ceil(bytes / frameBytes))
+  let frames = 0
+  let carry: Buffer = Buffer.alloc(0)
   for await (const chunk of createReadStream(file, { start: 0, end: bytes - 1 })) {
     signal?.throwIfAborted()
     const buf = carry.length > 0 ? Buffer.concat([carry, chunk as Buffer]) : (chunk as Buffer)
@@ -147,17 +196,24 @@ export async function findSilences(
         const v = buf.readInt16LE(j)
         sum += v * v
       }
-      if (sum < limit) {
-        if (runStart < 0) runStart = pos
-      } else if (runStart >= 0) {
-        silences.push([runStart, pos])
-        runStart = -1
-      }
-      pos += frameBytes
+      const rms = Math.sqrt(sum / samples)
+      dbs[frames++] = rms > 0 ? 20 * Math.log10(rms / 32_768) : -120
     }
     carry = buf.subarray(i)
   }
-  if (runStart >= 0) silences.push([runStart, pos])
+  dbs = dbs.subarray(0, frames)
+  const threshold = silenceThresholdDb(dbs, o)
+  let runStart = -1
+  for (let f = 0; f < frames; f++) {
+    const db = dbs[f] ?? 0
+    if (db < threshold || db < DIGITAL_SILENCE_DB) {
+      if (runStart < 0) runStart = f
+    } else if (runStart >= 0) {
+      silences.push([runStart * frameBytes, f * frameBytes])
+      runStart = -1
+    }
+  }
+  if (runStart >= 0) silences.push([runStart * frameBytes, frames * frameBytes])
   return silences
 }
 
@@ -172,24 +228,17 @@ export async function silenceMap(
   return new TrimMap(planTrim(silences, bytes, opts), bytes)
 }
 
-/** Writes the kept spans of `file`, in order, to `out`: the trimmed PCM. */
-export async function writeTrimmed(
+/** The kept spans of a PCM file, in order, read from disk as they are consumed: the trimmed PCM. */
+export async function* readSpans(
   file: string,
-  spans: readonly KeptSpan[],
-  out: string,
+  spans: ReadonlyArray<{ from: number; to: number }>,
   signal?: AbortSignal,
-): Promise<void> {
-  const stream = createWriteStream(out)
-  try {
-    for (const span of spans) {
-      if (span.to <= span.from) continue
-      for await (const chunk of createReadStream(file, { start: span.from, end: span.to - 1 })) {
-        signal?.throwIfAborted()
-        if (!stream.write(chunk)) await once(stream, 'drain')
-      }
+): AsyncGenerator<Buffer> {
+  for (const span of spans) {
+    if (span.to <= span.from) continue
+    for await (const chunk of createReadStream(file, { start: span.from, end: span.to - 1 })) {
+      signal?.throwIfAborted()
+      yield chunk as Buffer
     }
-  } finally {
-    stream.end()
-    await finished(stream)
   }
 }

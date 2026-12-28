@@ -844,10 +844,11 @@ describe('continue recording on a finished meeting (docs/PLAN-meeting-continue-r
   it('trims long silences before the after-call pass and keeps transcript times on the recording', async () => {
     const store = new LocalAudioStore(join(dir, 'store'))
     await sessions.close()
-    const fake = new FakeRetranscriber({ speakers: 2 })
+    // Hears words in what it is sent and splits utterances at 0.8 s of quiet, as Deepgram does.
+    const fake = new FakeRetranscriber({ speakers: 2, listen: true })
     sessions = openSessions(store, {
       // Like the live service, which hears speech, not silence: a few lines for the whole call.
-      transcriber: new FakeTranscriber({ bytesPerSegment: 32_000 * 4 }),
+      transcriber: new FakeTranscriber({ bytesPerSegment: 32_000 * 8 }),
       cleanup: new TranscriptCleanup({
         git: repo,
         afterCommit: async () => {},
@@ -859,39 +860,24 @@ describe('continue recording on a finished meeting (docs/PLAN-meeting-continue-r
     })
     const session = await sessions.create(ALICE, { title: 'Call' })
     const conn = await sessions.attachAudio(session.id, { send: () => {}, close: () => {} })
-    // The other side talks for 3 s, is quiet for 20 s, then talks for 3 s more.
-    const pcm = syntheticSpeech([{ speechMs: 3_000 }, { silenceMs: 20_000 }, { speechMs: 3_000 }])
+    // One person talks for 2 s; 21 s later another answers.
+    const pcm = syntheticSpeech([{ speechMs: 2_000 }, { silenceMs: 21_000 }, { speechMs: 2_000 }])
     for (let i = 0; i < pcm.length; i += 3_200) {
       conn.audio(audioFrame('them', pcm.subarray(i, i + 3_200)))
     }
     const saved = await sessions.stop(session.id, { keepAudio: true })
     await sessions.settled()
 
-    // 26 s recorded, about 6.4 s sent: the speech plus half a second where the silence was.
+    // 25 s recorded, 5.2 s sent: the speech plus 1.2 s where the silence was.
     expect(fake.calls).toHaveLength(1)
-    const sent = (fake.calls[0]?.bytes ?? 0) / 32_000
-    expect(sent).toBeGreaterThan(6)
-    expect(sent).toBeLessThan(7)
-    // The fake hears a line a second of what it got; the lines after the cut are timed where
-    // that speech is in the recording, not where it was in the shorter copy.
+    expect((fake.calls[0]?.bytes ?? 0) / 32_000).toBe(5.2)
+    // Two turns, each timed where it is in the recording, not where it was in what was sent.
     const lines = parseTranscript(repo.files.get(saved.transcriptPath) ?? '')
-    expect(lines.map((l) => [l.at, l.text])).toEqual([
-      [0, 'their tidy sentence 1'],
-      [1, 'their tidy sentence 2'],
-      [2, 'their tidy sentence 3'],
-      [3, 'their tidy sentence 4'],
-      [23, 'their tidy sentence 5'],
-      [24, 'their tidy sentence 6'],
+    expect(lines.map((l) => [l.at, l.speaker])).toEqual([
+      [0, 'Speaker 1'],
+      [23, 'Speaker 2'],
     ])
-    expect(lines.map((l) => l.speaker)).toEqual([
-      'Speaker 1',
-      'Speaker 2',
-      'Speaker 1',
-      'Speaker 2',
-      'Speaker 1',
-      'Speaker 2',
-    ])
-    // The kept recording is the original, whole: those times seek into it.
+    // The kept recording is the original, whole: those times seek into it. Nothing was copied.
     expect((await store.get(`meetings/alice/${session.id}/them.wav`))?.size).toBe(pcm.length + 44)
     expect(await readdir(join(dir, 'sessions', session.id)).catch(() => [])).not.toContainEqual(
       expect.stringMatching(/trimmed/),

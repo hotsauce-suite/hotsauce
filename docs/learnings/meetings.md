@@ -118,7 +118,12 @@
   re-transcription "hears" far fewer words than the live one and is thrown away as a failure
   (under half the live words). Tests of trimming need a live fake that hears less
   (`bytesPerSegment`), as the real service does with silence.
-- **A line that crosses a cut spans the silence in the original.** Mapping a segment's start and
-  end separately is right: a start on a cut belongs to the speech after it, an end to the speech
-  before it. A segment that runs across a cut (the fake's fixed one-second lines can) becomes as
-  long as the original stretch it covers; real utterances end at a pause, so that is rare.
+- **A kept gap shorter than the service's utterance split glues turns together.** With 0.5 s
+  kept of a long silence, Deepgram (which ends an utterance at 0.8 s of quiet) heard speech at
+  0 s and at 23 s of a call as one line, timed 0–25 s. Now each trimmed silence keeps 1.2 s,
+  `utt_split` is set explicitly, and an utterance that still crosses a cut is split by its
+  words' times. The fake retranscriber's `listen` mode hears words and splits utterances the
+  same way, so tests catch this; its fixed one-second lines could not.
+- **A fixed silence level cuts quiet speakers.** A -50 dBFS line removed a remote speaker at
+  about -52 dBFS. The threshold now follows each recording's own noise floor and speech level
+  (`silenceThresholdDb`), capped at -50 dBFS.

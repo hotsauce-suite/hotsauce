@@ -1,5 +1,6 @@
 import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
+import { readSpans } from './silence.js'
 
 // Session audio is 16 kHz mono PCM16 little-endian (ARCHITECTURE §7.1).
 const SAMPLE_RATE = 16_000
@@ -27,11 +28,19 @@ export function wavHeader(dataBytes: number): Buffer {
   return h
 }
 
-/** A WAV stream of a PCM file's first `pcmBytes` bytes, read from disk as it's sent. */
-export function wavStream(pcmFile: string, pcmBytes: number): Readable {
+/**
+ * A WAV stream of a PCM file's first `pcmBytes` bytes, read from disk as it's sent; with `spans`,
+ * of just those byte ranges, in order (`pcmBytes` is then their total).
+ */
+export function wavStream(
+  pcmFile: string,
+  pcmBytes: number,
+  spans?: ReadonlyArray<{ from: number; to: number }>,
+): Readable {
   async function* chunks() {
     yield wavHeader(pcmBytes)
-    if (pcmBytes > 0) yield* createReadStream(pcmFile, { start: 0, end: pcmBytes - 1 })
+    if (spans) yield* readSpans(pcmFile, spans)
+    else if (pcmBytes > 0) yield* createReadStream(pcmFile, { start: 0, end: pcmBytes - 1 })
   }
   return Readable.from(chunks())
 }

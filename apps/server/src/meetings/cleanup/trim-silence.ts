@@ -1,10 +1,8 @@
-import { rm } from 'node:fs/promises'
-import { randomId } from '../../crypto/index.js'
-import { type SilenceOptions, silenceMap, type TrimMap, writeTrimmed } from '../audio/silence.js'
+import { type SilenceOptions, silenceMap, type TrimMap } from '../audio/silence.js'
 import type { TranscriptSegment } from '../transcriber/types.js'
-import type { MeetingRetranscriber, RetranscribeInput } from './retranscriber.js'
+import type { HeardSegment, MeetingRetranscriber, RetranscribeInput } from './retranscriber.js'
 
-/** Below this much silence to take out, the track goes as it is (no copy is written). */
+/** Below this much silence to take out, the track goes as it is. */
 const MIN_SAVED_MS = 5_000
 
 export interface SilenceTrimmingOptions {
@@ -17,7 +15,7 @@ export interface SilenceTrimmingOptions {
  * Shortens long silences in a track before it goes to the speech service, which bills by the
  * second of audio, and maps the answer's times back to the original recording (ARCHITECTURE
  * §7.11), so transcript times, speaker turns and seeking in the kept audio still line up. The
- * trimmed copy is written beside the track and removed afterwards.
+ * kept spans are streamed from the track itself: no copy is written.
  */
 export class SilenceTrimmingRetranscriber implements MeetingRetranscriber {
   readonly #inner: MeetingRetranscriber
@@ -32,31 +30,68 @@ export class SilenceTrimmingRetranscriber implements MeetingRetranscriber {
     const log = this.#opts.log ?? console.error
     const map = await silenceMap(input.file, input.bytes, this.#opts.silence, input.signal)
     const savedMs = (input.bytes - map.trimmedBytes) / 32
-    if (savedMs < (this.#opts.minSavedMs ?? MIN_SAVED_MS)) return this.#inner.transcribe(input)
-    const trimmed = `${input.file}.trimmed-${randomId()}.pcm`
-    try {
-      await writeTrimmed(input.file, map.spans, trimmed, input.signal)
-      log(
-        `speech-to-text: ${input.track} track trimmed of silence, ` +
-          `${seconds(map.trimmedBytes)} s sent of ${seconds(input.bytes)} s`,
-      )
-      const segments = await this.#inner.transcribe({
-        ...input,
-        file: trimmed,
-        bytes: map.trimmedBytes,
-      })
-      return segments.map((s) => toOriginal(s, map))
-    } finally {
-      await rm(trimmed, { force: true })
+    if (savedMs < (this.#opts.minSavedMs ?? MIN_SAVED_MS)) {
+      return (await this.#inner.transcribe(input)).map(withoutWords)
     }
+    log(
+      `speech-to-text: ${input.track} track trimmed of silence, ` +
+        `${seconds(map.trimmedBytes)} s sent of ${seconds(input.bytes)} s`,
+    )
+    const segments = await this.#inner.transcribe({
+      ...input,
+      bytes: map.trimmedBytes,
+      spans: map.spans,
+    })
+    return segments.flatMap((s) => toOriginal(s, map))
   }
 }
 
-/** A segment of the trimmed audio, timed in the original recording. */
-export function toOriginal(segment: TranscriptSegment, map: TrimMap): TranscriptSegment {
-  const at = Math.round(map.toOriginalMs(segment.at, 'start'))
-  const end = Math.round(map.toOriginalMs(segment.at + segment.durationMs, 'end'))
-  return { ...segment, at, durationMs: Math.max(0, end - at) }
+/**
+ * A segment of the trimmed audio, timed in the original recording. One that runs across a cut
+ * (the service joined speech from both sides of a removed silence into one utterance) is split
+ * there by its words' times, so each part lands where it was said. Without word times it is
+ * mapped whole: a start on a cut belongs to the speech after it, an end to the speech before it.
+ */
+export function toOriginal(segment: HeardSegment, map: TrimMap): TranscriptSegment[] {
+  const words = segment.words ?? []
+  const { words: _words, ...base } = segment
+  if (words.length === 0) {
+    const at = Math.round(map.toOriginalMs(segment.at, 'start'))
+    const end = Math.round(map.toOriginalMs(segment.at + segment.durationMs, 'end'))
+    return [{ ...base, at, durationMs: Math.max(0, end - at) }]
+  }
+  const parts: Array<{ span: number; words: typeof words }> = []
+  for (const w of words) {
+    const span = map.spanIndex(w.at)
+    const last = parts.at(-1)
+    if (last && last.span === span) last.words.push(w)
+    else parts.push({ span, words: [w] })
+  }
+  if (parts.length === 1) {
+    const first = words[0]
+    const last = words.at(-1)
+    const at = Math.round(map.toOriginalMs(Math.min(segment.at, first?.at ?? segment.at), 'start'))
+    const endTrimmed = Math.max(segment.at + segment.durationMs, last?.end ?? 0)
+    const end = Math.round(map.toOriginalMs(endTrimmed, 'end'))
+    return [{ ...base, at, durationMs: Math.max(0, end - at) }]
+  }
+  return parts.map((part) => {
+    const first = part.words[0]
+    const last = part.words.at(-1)
+    const at = Math.round(map.toOriginalMs(first?.at ?? 0, 'start'))
+    const end = Math.round(map.toOriginalMs(last?.end ?? 0, 'end'))
+    return {
+      ...base,
+      at,
+      durationMs: Math.max(0, end - at),
+      text: part.words.map((w) => w.text).join(' '),
+    }
+  })
+}
+
+function withoutWords(segment: HeardSegment): TranscriptSegment {
+  const { words: _words, ...rest } = segment
+  return rest
 }
 
 function seconds(bytes: number): number {

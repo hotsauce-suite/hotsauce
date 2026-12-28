@@ -1,10 +1,17 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { syntheticSpeech } from '../../../test/helpers/speech.js'
-import { findSilences, planTrim, silenceMap, TrimMap, writeTrimmed } from './silence.js'
+import {
+  findSilences,
+  planTrim,
+  readSpans,
+  silenceMap,
+  silenceThresholdDb,
+  TrimMap,
+} from './silence.js'
 
 const MS = 32 // bytes of 16 kHz PCM16 a millisecond
 
@@ -34,7 +41,7 @@ const layout = fc
   })
 
 describe('planTrim and TrimMap', () => {
-  it('keeps every sound and every short pause, and shortens long silences to half a second', () => {
+  it('keeps every sound and every short pause, and shortens long silences to 1.2 s', () => {
     fc.assert(
       fc.property(layout, ({ silences, total }) => {
         const spans = planTrim(silences, total)
@@ -58,11 +65,12 @@ describe('planTrim and TrimMap', () => {
           for (let b = cursor; b < start; b += 997) expect(kept(b)).toBe(true)
           cursor = end
         }
-        // Each silence keeps all of itself when short, or exactly 500 ms when long.
+        // Each silence keeps all of itself when under 2 s, or exactly 1.2 s (more than the speech
+        // service's 0.8 s utterance split) when longer.
         for (const [start, end] of silences) {
           let left = 0
           for (const s of spans) left += Math.max(0, Math.min(s.to, end) - Math.max(s.from, start))
-          expect(left).toBe(end - start >= 1_000 * MS ? 500 * MS : end - start)
+          expect(left).toBe(end - start >= 2_000 * MS ? 1_200 * MS : end - start)
         }
       }),
     )
@@ -104,7 +112,7 @@ describe('planTrim and TrimMap', () => {
   it('is the identity when nothing is long enough to cut', () => {
     fc.assert(
       fc.property(
-        fc.integer({ min: 0, max: 999 }),
+        fc.integer({ min: 0, max: 1_999 }),
         fc.integer({ min: 0, max: 600_000 }),
         (silenceMs, t) => {
           const total = 600_000 * MS
@@ -118,21 +126,76 @@ describe('planTrim and TrimMap', () => {
   })
 
   it('puts a time on a cut after the silence when it starts, before it when it ends', () => {
-    // 2 s of sound, 10 s of silence, 2 s of sound: 2.25 s kept, 9.5 s cut, 2.25 s kept.
+    // 2 s of sound, 10 s of silence, 2 s of sound: 2.6 s kept, 8.8 s cut, 2.6 s kept.
     const total = 14_000 * MS
     const map = new TrimMap(planTrim([[2_000 * MS, 12_000 * MS]], total), total)
-    expect(map.trimmedBytes / MS).toBe(4_500)
-    expect(map.toOriginalMs(2_250, 'start')).toBe(11_750)
-    expect(map.toOriginalMs(2_250, 'end')).toBe(2_250)
-    expect(map.toOriginalMs(3_000)).toBe(12_500)
+    expect(map.trimmedBytes / MS).toBe(5_200)
+    expect(map.toOriginalMs(2_600, 'start')).toBe(11_400)
+    expect(map.toOriginalMs(2_600, 'end')).toBe(2_600)
+    expect(map.toOriginalMs(3_000)).toBe(11_800)
     expect(map.toOriginalMs(1_000)).toBe(1_000)
     expect(map.toOriginalMs(99_000)).toBe(14_000)
-    expect(map.toTrimmedMs(7_000)).toBe(2_250)
+    expect(map.toTrimmedMs(7_000)).toBe(2_600)
+    expect([0, 2_599, 2_600, 5_000].map((t) => map.spanIndex(t))).toEqual([0, 0, 1, 1])
   })
 })
 
-describe('findSilences and writeTrimmed', () => {
-  it('finds the long silences in speech-like audio and writes only what is kept', async () => {
+describe('silenceThresholdDb', () => {
+  const frames = (counts: Array<[db: number, n: number]>) =>
+    counts.flatMap(([db, n]) => Array<number>(n).fill(db))
+
+  it('sits near the noise floor, well under the speech, and never above -50 dBFS', () => {
+    // A quiet room (-70) with speech at -20: 6 dB over the floor.
+    expect(
+      silenceThresholdDb(
+        frames([
+          [-70, 40],
+          [-20, 60],
+        ]),
+      ),
+    ).toBe(-64)
+    // A noisy room (-45 floor): capped at -50 and 30 dB under the speech (-25).
+    expect(
+      silenceThresholdDb(
+        frames([
+          [-45, 40],
+          [-15, 60],
+        ]),
+      ),
+    ).toBe(-50)
+    expect(
+      silenceThresholdDb(
+        frames([
+          [-58, 40],
+          [-25, 60],
+        ]),
+      ),
+    ).toBe(-55)
+    // Digital silence doesn't drag the floor to -infinity.
+    expect(
+      silenceThresholdDb(
+        frames([
+          [-120, 40],
+          [-20, 60],
+        ]),
+      ),
+    ).toBe(-84)
+    // Mostly silence: the speech level still comes from the speech frames.
+    expect(
+      silenceThresholdDb(
+        frames([
+          [-70, 95],
+          [-20, 5],
+        ]),
+      ),
+    ).toBe(-64)
+    // Nothing clearly above the floor: nothing counts as silent.
+    expect(silenceThresholdDb(frames([[-60, 100]]))).toBe(-90)
+  })
+})
+
+describe('findSilences and readSpans', () => {
+  it('finds the long silences in speech-like audio and streams only what is kept', async () => {
     const pcm = syntheticSpeech([
       { silenceMs: 3_000 },
       { speechMs: 4_000 },
@@ -145,26 +208,43 @@ describe('findSilences and writeTrimmed', () => {
     const file = join(dir, 'them.pcm')
     await writeFile(file, pcm)
     const silences = await findSilences(file, pcm.length)
-    const long = silences.filter(([s, e]) => e - s >= 1_000 * MS).map(([s, e]) => [s / MS, e / MS])
+    const long = silences.filter(([s, e]) => e - s >= 2_000 * MS).map(([s, e]) => [s / MS, e / MS])
     expect(long).toEqual([
       [0, 3_000],
-      // The burst before it ends on a pause between words, so the silence starts there (to a frame).
-      [10_260, 30_400],
+      [10_400, 30_400],
       [35_400, 65_400],
     ])
     const map = await silenceMap(file, pcm.length)
-    // 12.26 s of speech (the 0.4 s pause and the dips between words included) plus half a
-    // second for each of the three long silences: 65.4 s in, 13.76 s out.
-    expect(map.trimmedBytes / MS).toBe(13_760)
-    const out = join(dir, 'them.trimmed.pcm')
-    await writeTrimmed(file, map.spans, out)
-    const trimmed = await readFile(out)
+    // 12.4 s of speech (the 0.4 s pause and the dips between words included) plus 1.2 s for
+    // each of the three long silences: 65.4 s in, 16 s out.
+    expect(map.trimmedBytes / MS).toBe(16_000)
+    const chunks: Buffer[] = []
+    for await (const chunk of readSpans(file, map.spans)) chunks.push(chunk)
+    const trimmed = Buffer.concat(chunks)
     expect(trimmed.length).toBe(map.trimmedBytes)
-    // The second burst of speech, cut out of the original, is where the map says it is.
-    const at = map.toTrimmedMs(30_400 - 250) * MS
+    // The last burst of speech, cut out of the original, is where the map says it is.
+    const at = map.toTrimmedMs(30_400 - 600) * MS
     expect(trimmed.subarray(at, at + 5_000 * MS)).toEqual(
-      pcm.subarray((30_400 - 250) * MS, (35_400 - 250) * MS),
+      pcm.subarray((30_400 - 600) * MS, (35_400 - 600) * MS),
     )
+  })
+
+  it('never cuts a quiet speaker (about -52 dBFS) between loud ones', async () => {
+    const pcm = syntheticSpeech([
+      { speechMs: 5_000 },
+      { silenceMs: 5_000 },
+      { speechMs: 5_000, gainDb: -30 },
+      { silenceMs: 5_000 },
+      { speechMs: 5_000 },
+    ])
+    const file = join(dir, 'them.pcm')
+    await writeFile(file, pcm)
+    const map = await silenceMap(file, pcm.length)
+    // Only the two real silences are shortened: 25 s in, 15 s + 2 × 1.2 s out.
+    expect(map.trimmedBytes / MS).toBe(17_400)
+    for (let ms = 10_000; ms < 15_000; ms += 10) {
+      expect(map.toOriginalMs(map.toTrimmedMs(ms))).toBe(ms)
+    }
   })
 
   it('treats a file of nothing but sound, or of nothing at all, as nothing to cut', async () => {
@@ -173,5 +253,13 @@ describe('findSilences and writeTrimmed', () => {
     await writeFile(file, pcm)
     expect((await silenceMap(file, pcm.length)).trimmedBytes).toBe(pcm.length)
     expect(await findSilences(file, 0)).toEqual([])
+  })
+
+  it('cuts long digital silence (a muted tab) even when nothing else is quiet', async () => {
+    const speech = syntheticSpeech([{ speechMs: 3_000 }])
+    const pcm = Buffer.concat([speech, Buffer.alloc(10_000 * MS), speech])
+    const file = join(dir, 'them.pcm')
+    await writeFile(file, pcm)
+    expect((await silenceMap(file, pcm.length)).trimmedBytes / MS).toBe(7_200)
   })
 })

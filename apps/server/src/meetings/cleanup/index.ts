@@ -7,6 +7,7 @@ export {
 export {
   DeepgramRetranscriber,
   FakeRetranscriber,
+  type HeardSegment,
   type MeetingRetranscriber,
   type RetranscribeInput,
   retranscribeUrl,
