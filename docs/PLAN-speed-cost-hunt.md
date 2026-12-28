@@ -137,8 +137,10 @@ Each requirement is built and tested in its own pull request.
     member's own microphone lines as the live transcript heard them, merged in time order with the
     call's new lines (speaker labels unchanged). A two-sided call sends half the audio it did: an
     hour-long call sends 60 minutes instead of 120, and a 3 s test call 6 s → 3 s. The mic is still
-    sent, as before, when its live transcript is missing, when live transcription reported an error
-    during the meeting, or when there is no call audio (an in-person meeting).
+    sent, as before, when its live transcript is missing, when its live stream had a gap (a drop,
+    audio dropped while reconnecting, a server restart mid-meeting), or when the call side has no
+    speech (an in-person meeting, or a silent call track). The member's own lines keep the live
+    wording and don't get the word-list spelling pass.
 
 ## Ideas tried and dropped
 Measured or reviewed and not built, so the next hunt doesn't repeat them: re-stamping the marks

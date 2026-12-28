@@ -839,9 +839,9 @@ describe('continue recording on a finished meeting (docs/PLAN-meeting-continue-r
     expect(renamed).toContain('**Speaker 2:**')
   })
 
-  it('after a call re-sends only the call’s audio, or both when live transcription failed', async () => {
+  it('after a call re-sends only the call’s audio, or both when the mic’s live stream had a gap', async () => {
     const store = new LocalAudioStore(join(dir, 'store'))
-    /** Records a 3 s call; `fail` makes the live transcriber report an error midway. */
+    /** Records a 3 s call; `fail` makes the live transcriber report a gap on the mic midway. */
     async function record(fail: boolean): Promise<FakeRetranscriber> {
       await sessions.close()
       const retranscriber = new FakeRetranscriber({ speakers: 2 })
@@ -852,10 +852,10 @@ describe('continue recording on a finished meeting (docs/PLAN-meeting-continue-r
           return {
             sendAudio: (track, pcm) => session.sendAudio(track, pcm),
             finish: () => session.finish(),
-            on: ((event: 'segment' | 'error', cb: (arg: never) => void) => {
-              if (event === 'error' && fail) setTimeout(() => cb(new Error('dropped') as never), 0)
+            on: ((event: 'segment' | 'error' | 'gap', cb: (arg: never) => void) => {
+              if (event === 'gap' && fail) setTimeout(() => cb('me' as never), 0)
               return session.on(event as 'segment', cb as never)
-            }) as typeof session.on,
+            }) as unknown as typeof session.on,
           }
         },
       }
@@ -892,6 +892,39 @@ describe('continue recording on a finished meeting (docs/PLAN-meeting-continue-r
       ['me', 3],
       ['them', 3],
     ])
+  })
+
+  it('a restart mid-meeting marks the mic’s live transcript as having a gap, kept in meta.json', async () => {
+    const store = new LocalAudioStore(join(dir, 'store'))
+    const session = await sessions.create(ALICE, { title: 'Call' })
+    const conn = await sessions.attachAudio(session.id, { send: () => {}, close: () => {} })
+    for (let i = 0; i < 3; i++) {
+      conn.audio(audioFrame('me', new Uint8Array(32_000)))
+      conn.audio(audioFrame('them', new Uint8Array(32_000)))
+    }
+    await new Promise((r) => setTimeout(r, 20))
+    // The process dies (no stop); a new one recovers the session from disk.
+    await sessions.close()
+    const retranscriber = new FakeRetranscriber({ speakers: 2 })
+    sessions = openSessions(store, {
+      cleanup: new TranscriptCleanup({
+        git: repo,
+        afterCommit: async () => {},
+        retranscriber,
+        llm: null,
+        model: 'test',
+        log: () => {},
+      }),
+    })
+    expect(await sessions.recover()).toBe(1)
+    await vi.waitFor(async () =>
+      expect(
+        JSON.parse(await readFile(join(dir, 'sessions', session.id, 'meta.json'), 'utf8')).liveGaps,
+      ).toEqual(['me']),
+    )
+    await sessions.stop(session.id, { keepAudio: true })
+    await sessions.settled()
+    expect(retranscriber.calls.map((c) => c.track).sort()).toEqual(['me', 'them'])
   })
 
   it('retains and deletes separate recordings even during a transcription outage', async () => {

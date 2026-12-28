@@ -218,9 +218,12 @@ class DeepgramSession implements TranscriberSession {
     const fail = (err: Error) => {
       if (!this.#finished) this.#events.error(err)
     }
+    const gap = (track: Track) => {
+      if (!this.#finished) this.#events.gap(track)
+    }
     this.#tracks = {
-      me: new TrackStream('me', config, deliver, fail),
-      them: new TrackStream('them', config, deliver, fail),
+      me: new TrackStream('me', config, deliver, fail, gap),
+      them: new TrackStream('them', config, deliver, fail, gap),
     }
   }
 
@@ -245,6 +248,7 @@ class TrackStream {
   readonly #config: SessionConfig
   readonly #deliver: (seg: TranscriptSegment) => void
   readonly #fail: (err: Error) => void
+  readonly #gap: (track: Track) => void
   #ws: WebSocket | null = null
   #queue: Uint8Array[] = []
   #queuedBytes = 0
@@ -261,11 +265,13 @@ class TrackStream {
     config: SessionConfig,
     deliver: (seg: TranscriptSegment) => void,
     fail: (err: Error) => void,
+    gap: (track: Track) => void,
   ) {
     this.#track = track
     this.#config = config
     this.#deliver = deliver
     this.#fail = fail
+    this.#gap = gap
   }
 
   send(pcm16: Uint8Array): void {
@@ -276,6 +282,7 @@ class TrackStream {
     }
     this.#queue.push(pcm16)
     this.#queuedBytes += pcm16.length
+    if (this.#queuedBytes > MAX_QUEUED_BYTES) this.#gap(this.#track)
     while (this.#queuedBytes > MAX_QUEUED_BYTES) {
       const dropped = this.#queue.shift()
       this.#queuedBytes -= dropped?.length ?? 0
@@ -344,6 +351,8 @@ class TrackStream {
       this.#keepAlive = null
       if (this.#ws === ws) this.#ws = null
       this.#retryAt = Date.now() + this.#config.retryMs
+      // Words in flight on a connection that closed before its flush were never delivered.
+      if (!this.#finishing) this.#gap(this.#track)
       // Words in flight on the dropped connection are gone: for a dictation, say so, so the
       // whole recording is sent again rather than a transcript with a hole in it.
       if (this.#config.failOnDrop && !this.#finishing) {

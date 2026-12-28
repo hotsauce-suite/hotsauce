@@ -154,10 +154,10 @@ describe('TranscriptCleanup', () => {
     expect(sentSeconds(fake)).toEqual({ me: 0, them: 5 })
   })
 
-  it('re-transcribes the mic too when its live transcript is missing or failed, or there is no call', async () => {
-    // Live transcription reported an error: today's behaviour, both tracks.
+  it('re-transcribes the mic too when its live transcript is missing or had a gap, or there is no call', async () => {
+    // Live transcription of the mic had a gap (a drop, an overflow, a restart): both tracks.
     let fake = new FakeRetranscriber({ speakers: 2 })
-    expect(await cleanup({ retranscriber: fake }).start({ ...job(true), liveFailed: true })).toBe(
+    expect(await cleanup({ retranscriber: fake }).start({ ...job(true), liveGaps: ['me'] })).toBe(
       'retranscribed',
     )
     expect(fake.calls.map((c) => c.track).sort()).toEqual(['me', 'them'])
@@ -178,6 +178,95 @@ describe('TranscriptCleanup', () => {
     const micOnly = { ...job(true), audio: { me: { file: join(dir, 'me.pcm'), bytes: 64_000 } } }
     expect(await cleanup({ retranscriber: fake }).start(micOnly)).toBe('retranscribed')
     expect(fake.calls.map((c) => c.track)).toEqual(['me'])
+  })
+
+  it('a gap on the call’s side alone still keeps the mic’s live lines', async () => {
+    const fake = new FakeRetranscriber({ speakers: 2 })
+    expect(await cleanup({ retranscriber: fake }).start({ ...job(true), liveGaps: ['them'] })).toBe(
+      'retranscribed',
+    )
+    expect(fake.calls.map((c) => c.track)).toEqual(['them'])
+  })
+
+  it('sends the mic too when the call track was silent', async () => {
+    // Nothing heard from the call live, and nothing on a second listen either.
+    git.content = '# Sync: transcript\n\n[00:00:00] **Me:** we met pria at acme bio lab\n'
+    const silent: MeetingRetranscriber & { calls: string[] } = {
+      calls: [],
+      async transcribe(input) {
+        this.calls.push(input.track)
+        return input.track === 'them'
+          ? []
+          : [
+              {
+                track: 'me',
+                speaker: 'Me',
+                at: 0,
+                durationMs: 1_000,
+                text: 'we met Priya at AcmeBioLab',
+                final: true,
+              },
+            ]
+      },
+    }
+    expect(await cleanup({ retranscriber: silent }).start(job(true))).toBe('retranscribed')
+    expect(silent.calls).toEqual(['them', 'me'])
+    expect(git.content).toContain('**Me:** we met Priya at AcmeBioLab')
+
+    // Silent live, but the second listen hears the call: the mic's live lines stay.
+    git = new OneFileGit()
+    git.content = '# Sync: transcript\n\n[00:00:00] **Me:** we met pria at acme bio lab\n'
+    const fake = new FakeRetranscriber({ speakers: 2 })
+    expect(await cleanup({ retranscriber: fake }).start(job(true))).toBe('retranscribed')
+    expect(fake.calls.map((c) => c.track)).toEqual(['them'])
+    expect(git.content).toContain('**Me:** we met pria at acme bio lab')
+  })
+
+  it('keeps the mic lines’ milliseconds, so a line said later stays later', async () => {
+    // Them at 12.3 s and Me at 12.8 s print as the same second; order comes from the ms.
+    const oneLine: MeetingRetranscriber = {
+      async transcribe(input) {
+        return [
+          {
+            track: input.track,
+            speaker: 'Speaker 1',
+            at: 12_300,
+            durationMs: 400,
+            text: 'over to you',
+            final: true,
+          },
+        ]
+      },
+    }
+    git.content = [
+      '# Sync: transcript',
+      '',
+      '[00:00:12] **Me:** thanks I will take it from here',
+      '[00:00:12] **Them:** over to you',
+      '',
+    ].join('\n')
+    const liveMine: TranscriptSegment[] = [
+      {
+        track: 'me',
+        speaker: 'Me',
+        at: 12_800,
+        durationMs: 1_500,
+        text: 'thanks I will take it from here',
+        final: true,
+      },
+    ]
+    expect(await cleanup({ retranscriber: oneLine }).start({ ...job(true), liveMine })).toBe(
+      'retranscribed',
+    )
+    expect(git.content).toBe(
+      [
+        '# Sync: transcript',
+        '',
+        '[00:00:12] **Speaker 1:** over to you',
+        '[00:00:12] **Me:** thanks I will take it from here',
+        '',
+      ].join('\n'),
+    )
   })
 
   it('falls back to the spelling pass without kept audio, or when re-transcribing fails', async () => {

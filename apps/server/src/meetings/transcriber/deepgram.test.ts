@@ -311,10 +311,15 @@ describe('DeepgramTranscriber against a fake server', () => {
     const session = await transcriber.start({ sessionId: 's2' })
     const segments: TranscriptSegment[] = []
     session.on('segment', (seg) => segments.push(seg))
+    const gaps: string[] = []
+    session.on('gap', (track) => gaps.push(track))
 
     for (let i = 0; i < 20; i++) session.sendAudio('me', FRAME) // 2 s
     await vi.waitFor(() => expect(fake?.audio[0]).toBe(64_000))
+    expect(gaps).toEqual([])
     fake.sockets[0]?.close(1011)
+    // Words in flight on the dropped connection are lost: the mic's live transcript has a gap.
+    await vi.waitFor(() => expect(gaps).toEqual(['me']))
     await vi.waitFor(() => expect(fake?.sockets[0]?.readyState).toBe(3))
     await new Promise((resolve) => setTimeout(resolve, 20))
 
@@ -322,6 +327,37 @@ describe('DeepgramTranscriber against a fake server', () => {
     await vi.waitFor(() => expect(fake?.requests).toHaveLength(2))
     await vi.waitFor(() => expect(segments.filter((s) => s.at >= 2000)).toHaveLength(2))
     expect(segments.filter((s) => s.at >= 2000).map((s) => s.at)).toEqual([2480, 2480])
+    await session.finish()
+    // The reconnect itself and the finish's own close are not gaps.
+    expect(gaps).toEqual(['me'])
+  })
+
+  it('reports a gap when audio queued while reconnecting overflows, and none for a clean finish', async () => {
+    fake = await FakeDeepgram.start()
+    fake.reply = []
+    const transcriber = new DeepgramTranscriber({ apiKey: 'k', url: fake.url, retryMs: 60_000 })
+    const clean = await transcriber.start({ sessionId: 's-clean' })
+    const cleanGaps: string[] = []
+    clean.on('gap', (track) => cleanGaps.push(track))
+    clean.sendAudio('them', FRAME)
+    await vi.waitFor(() => expect(fake?.audio[0]).toBe(3_200))
+    await clean.finish()
+    expect(cleanGaps).toEqual([])
+
+    const session = await transcriber.start({ sessionId: 's-over' })
+    const gaps: string[] = []
+    session.on('gap', (track) => gaps.push(track))
+    session.sendAudio('them', FRAME)
+    await vi.waitFor(() => expect(fake?.audio[1]).toBe(3_200))
+    fake.sockets[1]?.close(1011)
+    await vi.waitFor(() => expect(gaps).toEqual(['them']))
+    gaps.length = 0
+    // Within the retry delay: 30 s is held, and the 31st second pushes the oldest out.
+    for (let i = 0; i < 300; i++) session.sendAudio('them', FRAME)
+    expect(gaps).toEqual([])
+    for (let i = 0; i < 10; i++) session.sendAudio('them', FRAME)
+    expect(gaps.length).toBeGreaterThan(0)
+    expect(new Set(gaps)).toEqual(new Set(['them']))
     await session.finish()
   })
 

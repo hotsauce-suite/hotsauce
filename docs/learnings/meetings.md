@@ -113,11 +113,14 @@
   encoding (blocking `..` and `//`) so "Open in Hotsauce" can open saved `.md` meeting/voice-note
   paths directly in the TWA.
 
-- **The live transcript had no record of whether its stream failed.** The live transcriber's
-  `error` event carries no track, and nothing about it was kept, so the after-call pass couldn't
-  tell a complete mic transcript from one with a hole. Keeping the mic's live lines (2026-12-28)
-  needed a `liveFailed` flag on the session; any error sends both tracks again, as before. It lives
-  in memory, so a restart mid-meeting forgets it.
-- **Mic-only meetings are not calls.** With no call audio the mic is the whole room (several
-  people, not diarized), so the after-call pass still re-transcribes it; keeping its live lines
-  would drop the only better transcript an in-person meeting gets.
+- **The live transcript had no record of where it had holes.** The live transcriber's `error`
+  event carries no track and fires only for errors; drops that reconnect, audio dropped from the
+  reconnect queue and a restart mid-meeting left holes silently. Keeping the mic's live lines
+  (2026-12-28) needed a per-track `gap` event from `TrackStream` and `liveGaps` in the session's
+  meta.json; a recovered session marks the mic gapped.
+- **Markdown transcripts round times down to the second.** Rebuilding the mic's lines from the saved
+  transcript put a line said at 12.8 s before a call line at 12.3 s. Carry the live segments (ms)
+  into the cleanup job instead.
+- **Mic-only meetings are not calls.** With no call audio, or a call track with no speech, the mic
+  is the whole room (several people, not diarized), so the after-call pass still re-transcribes
+  it; keeping its live lines would drop the only better transcript an in-person meeting gets.
