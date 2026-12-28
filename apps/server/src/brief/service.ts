@@ -123,7 +123,16 @@ export class AgentBriefs {
   /** Records the member for the nightly pass, with their zone when the browser says it. */
   async touch(principal: Principal, tz?: string): Promise<void> {
     if (principal.userId === '') return
-    await this.#d.members.touch(principal.userId, principal.email, validZone(tz))
+    await this.#d.members.touch(principal.userId, principal.email, validZone(tz), this.#now())
+  }
+
+  /**
+   * The member (or their AI tool) read the brief: the nightly pass writes it for them again after
+   * a pause for disuse (UNUSED_PAUSE_DAYS).
+   */
+  async opened(principal: Principal): Promise<void> {
+    if (principal.userId === '') return
+    await this.#d.members.markUsed(principal.userId, this.#now())
   }
 
   async read(principal: Principal): Promise<BriefState> {
@@ -194,13 +203,20 @@ export class AgentBriefs {
 
   async #tick(): Promise<void> {
     const now = this.#now()
+    let paused = 0
     for (const member of await this.#d.members.list()) {
-      if (this.#stopping) return
+      if (this.#stopping) break
       if (!isDue(member.checkedAt, now, member.tz, this.#d.hour)) continue
       try {
         const principal = await this.#d.auth.principalForUser(member.userId)
         if (!principal) {
           await this.#d.members.remove(member.userId)
+          continue
+        }
+        // Nobody has read it for two weeks: no model call until they (or their AI tool) do.
+        if (await this.#d.members.isPaused(member.userId, now)) {
+          paused++
+          await this.#d.members.markChecked(member.userId, now)
           continue
         }
         await this.#d.spaces.ensurePersonalSpace(principal)
@@ -221,6 +237,7 @@ export class AgentBriefs {
       }
       await this.#d.members.markChecked(member.userId, now)
     }
+    if (paused > 0) this.#log(`brief: skipped ${paused} unread brief(s) tonight`)
   }
 
   // ── writing ──────────────────────────────────────────────────────────────

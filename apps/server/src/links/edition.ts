@@ -90,12 +90,16 @@ export class Editions {
   /** Enrols the member for mornings, with their zone when the browser says it. */
   async touch(principal: Principal, tz?: string): Promise<void> {
     if (principal.userId === '') return
-    await this.#d.members.touch(principal.userId, principal.email, validZone(tz))
+    await this.#d.members.touch(principal.userId, principal.email, validZone(tz), this.#now())
   }
 
-  /** R4: the current edition, made first when there is none for the edition's day yet. */
+  /**
+   * R4: the current edition, made first when there is none for the edition's day yet. Opening it
+   * keeps the mornings coming (they pause after UNUSED_PAUSE_DAYS unopened).
+   */
   async today(principal: Principal): Promise<EditionView> {
     const personal = await this.#personal(principal)
+    if (principal.userId !== '') await this.#d.members.markUsed(principal.userId, this.#now())
     const tz = await this.#zone(principal)
     return this.#lock.run(principal.email, async () => {
       const { file } = await this.#readFile(personal)
@@ -200,8 +204,9 @@ export class Editions {
 
   async #tick(): Promise<void> {
     const now = this.#now()
+    let paused = 0
     for (const member of await this.#d.members.list()) {
-      if (this.#stopping) return
+      if (this.#stopping) break
       const tz = validZone(member.tz) ?? 'UTC'
       try {
         const principal = await this.#d.auth.principalForUser(member.userId)
@@ -216,6 +221,12 @@ export class Editions {
         const since = (zonedParts(now, tz).hour - hour + 24) % 24
         if (since >= MORNING_WINDOW_HOURS) continue
         if (!isDue(member.checkedAt, now, tz, hour)) continue
+        // Unopened for two weeks: none made until they open the Edition (which makes one then).
+        if (await this.#d.members.isPaused(member.userId, now)) {
+          paused++
+          await this.#d.members.markChecked(member.userId, now)
+          continue
+        }
         const day = editionDay(now, tz, hour)
         if (!isCurrent(file, day)) {
           const made = await this.#lock.run(principal.email, async () => {
@@ -232,6 +243,7 @@ export class Editions {
         await this.#d.members.markChecked(member.userId, now)
       }
     }
+    if (paused > 0) this.#log(`edition: skipped ${paused} unopened edition(s) this morning`)
   }
 
   async #notify(principal: Principal, day: string, topics: EditionTopic[]): Promise<void> {

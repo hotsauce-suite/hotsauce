@@ -1,4 +1,4 @@
-export { type BriefMember, BriefMembers } from './members.js'
+export { type BriefMember, BriefMembers, UNUSED_PAUSE_DAYS } from './members.js'
 export { BRIEF_SECTIONS, buildBriefPrompt, cleanBrief } from './prompt.js'
 export {
   type AgentBrief,
