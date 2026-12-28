@@ -132,6 +132,15 @@ Each requirement is built and tested in its own pull request.
 50. **Importing many docs makes one request and one commit** (#527: 100 docs 200 → 1 request,
     1,702 → 17 git processes, 14.5 → 0.23 s), and creating a doc checks the name inside the write
     lock, so two people creating the same name can no longer overwrite each other.
+51. **After a call, only the other people's audio is re-transcribed** (approved by the owner on
+    2026-12-28). The after-call pass sends the call's track to the speech service and keeps the
+    member's own microphone lines as the live transcript heard them, merged in time order with the
+    call's new lines (speaker labels unchanged). A two-sided call sends half the audio it did: an
+    hour-long call sends 60 minutes instead of 120, and a 3 s test call 6 s → 3 s. The mic is still
+    sent, as before, when its live transcript is missing, when its live stream had a gap (a drop,
+    audio dropped while reconnecting, a server restart mid-meeting), or when the call side has no
+    speech (an in-person meeting, or a silent call track). The member's own lines keep the live
+    wording and don't get the word-list spelling pass.
 52. **Silence is trimmed before transcription** (approved by the owner on 2026-12-28). Before a
     whole recording goes to the speech service (the after-call pass, uploaded recordings and
     recovered takes), every silent stretch of 2 s or more is shortened to 1.2 s, and the answer's
@@ -169,7 +178,6 @@ re-downloads about 680 KB of app files, of which an import map would save about 
 ## Waiting for the owner
 Product, spending or core-save choices, not built:
 - Meeting Ask (CHAT_MODEL) on Sonnet instead of Opus.
-- Re-transcribing only the call track after a call.
 - Built, owner approved (2026-12-28): the nightly brief, Briefcast and the Daily Edition pause for
   a member who hasn't opened or played them for 14 days, until they next do.
 - A slower local poller for Haven (POLL_INTERVAL_MS, a Fly setting).

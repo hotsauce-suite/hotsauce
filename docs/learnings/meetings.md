@@ -127,3 +127,14 @@
 - **A fixed silence level cuts quiet speakers.** A -50 dBFS line removed a remote speaker at
   about -52 dBFS. The threshold now follows each recording's own noise floor and speech level
   (`silenceThresholdDb`), capped at -50 dBFS.
+- **The live transcript had no record of where it had holes.** The live transcriber's `error`
+  event carries no track and fires only for errors; drops that reconnect, audio dropped from the
+  reconnect queue and a restart mid-meeting left holes silently. Keeping the mic's live lines
+  (2026-12-28) needed a per-track `gap` event from `TrackStream` and `liveGaps` in the session's
+  meta.json; a recovered session marks the mic gapped.
+- **Markdown transcripts round times down to the second.** Rebuilding the mic's lines from the saved
+  transcript put a line said at 12.8 s before a call line at 12.3 s. Carry the live segments (ms)
+  into the cleanup job instead.
+- **Mic-only meetings are not calls.** With no call audio, or a call track with no speech, the mic
+  is the whole room (several people, not diarized), so the after-call pass still re-transcribes
+  it; keeping its live lines would drop the only better transcript an in-person meeting gets.

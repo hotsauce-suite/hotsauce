@@ -228,9 +228,13 @@ describe('transcript cleanup after the call', () => {
     // Straight after Stop, as the note page does: Enhance waits for the cleanup.
     await api('POST', '/api/meetings/enhance', { json: { space: 'alice', path: saved.path } })
     expect(prompt).toContain('**Speaker 2:** their tidy sentence 2')
-    expect(prompt).not.toContain('segment')
+    // The call's live lines were replaced; the member's own stay as heard live.
+    expect(prompt).not.toContain('them segment')
+    expect(prompt).toContain('**Me:** me segment 1')
     const transcript = await readRemote('alice', saved.transcriptPath)
-    expect(transcript).toContain('[00:00:00] **Me:** my clean words 1')
+    // The member's own words stay as heard live; only the call's side was transcribed again.
+    expect(transcript).toContain('[00:00:00] **Me:** me segment 1')
+    expect(transcript).not.toContain('my clean words')
     expect(transcript).toContain('[00:00:01] **Speaker 2:** their tidy sentence 2')
     expect(transcript).not.toContain('them segment')
     const log = await runGit(bare('alice'), ['log', '--format=%s', 'main'])
@@ -239,9 +243,9 @@ describe('transcript cleanup after the call', () => {
     expect(
       await runGit(bare('alice'), ['log', '-p', '--format=%s', 'main', '--', saved.transcriptPath]),
     ).toContain('-[00:00:00] **Them:** them segment 1')
-    // Both tracks were sent with the meeting's word list, and the audio was kept afterwards.
+    // Only the call's track was sent, with the meeting's word list, and the audio was kept afterwards.
     const fake = retranscriber as FakeRetranscriber
-    expect(fake.calls.map((c) => c.track).sort()).toEqual(['me', 'them'])
+    expect(fake.calls.map((c) => c.track)).toEqual(['them'])
     expect(fake.calls[0]?.vocabulary).toContain('Dana Lee')
     await services.meetings.sessions.settled()
     expect(await readRemote('alice', `.hearth/meetings/audio/${session.id}.yaml`)).toContain(
