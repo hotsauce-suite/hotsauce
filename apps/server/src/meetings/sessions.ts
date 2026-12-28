@@ -128,6 +128,8 @@ interface Live {
   audio: Partial<Record<Track, WriteStream>>
   transcriber: TranscriberSession | null
   transcriberStarting: Promise<void> | null
+  /** A transcriber's final flush in progress; Stop waits for it before calling the flush done. */
+  transcriberFinishing?: Promise<void> | null
   socket: AudioSocket | null
   /** Since when (ms since the epoch) no socket has been attached, while `socket` is null. */
   idleSince: number
@@ -221,7 +223,12 @@ export class MeetingSessions {
       this.#sessions.set(r.meta.id, live)
       // The previous process's live stream had words in flight, and audio that reached it after
       // its last saved segment was never heard: the mic's live lines can't be trusted whole.
-      if ((r.meta.state === 'recording' || r.meta.state === 'paused') && r.bytes.me > 0) {
+      // That holds for a stopped session too unless its final flush was recorded as done.
+      const unflushed =
+        r.meta.state === 'recording' ||
+        r.meta.state === 'paused' ||
+        (r.meta.state === 'stopped' && !r.meta.liveFlushed)
+      if (unflushed && r.bytes.me > 0) {
         this.#liveGap(live, 'me')
       }
     }
@@ -918,7 +925,18 @@ export class MeetingSessions {
     await live.transcriberStarting?.catch(() => {})
     const transcriber = live.transcriber
     live.transcriber = null
-    await transcriber?.finish()
+    if (transcriber) {
+      const finishing = transcriber.finish()
+      live.transcriberFinishing = finishing
+      try {
+        await finishing
+      } finally {
+        if (live.transcriberFinishing === finishing) live.transcriberFinishing = null
+      }
+    } else {
+      // Another caller (a detached socket's idle timer) may still be flushing.
+      await live.transcriberFinishing?.catch(() => {})
+    }
   }
 
   async #closeAudio(live: Live): Promise<void> {
@@ -959,6 +977,12 @@ export class MeetingSessions {
     live.idleTimer = null
     await this.#finishTranscriber(live)
     await this.#closeAudio(live)
+    if (!meta.liveFlushed) {
+      // The live transcript is complete on disk: a restart from here can trust it (recover()).
+      while (this.#segmentWrites.size > 0) await Promise.allSettled([...this.#segmentWrites])
+      meta.liveFlushed = true
+      await this.#store.writeMeta(meta)
+    }
 
     const audioBytes = Math.max(live.bytes.me, live.bytes.them)
     // A restart can temporarily remove the configured store. A previously accepted

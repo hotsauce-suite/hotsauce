@@ -47,6 +47,8 @@ const SessionMeta = z.object({
   vocabulary: z.array(z.string()).optional(),
   /** Tracks whose live transcription may have a hole (§7.11): re-transcribed after the call. */
   liveGaps: z.array(z.enum(['me', 'them'])).optional(),
+  /** Stop finished the live transcriber's final flush and saved its last segments. */
+  liveFlushed: z.boolean().optional(),
   /** Existing meeting note being continued (docs/PLAN-meeting-continue-recording.md). */
   resumeTarget: z
     .object({
