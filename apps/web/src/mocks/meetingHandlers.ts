@@ -277,6 +277,11 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
       return HttpResponse.json({ sent: 0, failed: 0 })
     }),
 
+    // The retention job's record: nothing removed in the demo.
+    http.get('/api/meetings/audio/status', async () => {
+      await wait()
+      return HttpResponse.json({ removed: null, removesOn: null })
+    }),
     http.get('/api/meetings/settings', async () => {
       await wait()
       return HttpResponse.json({

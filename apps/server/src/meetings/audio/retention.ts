@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { idTime, isId, SPACE_LAYOUT } from '@hotsauce/format'
@@ -5,6 +6,7 @@ import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
 import type { GitStore } from '../../git/index.js'
 import { KeptAudioSchema, keptAudioKey } from '../files.js'
+import { LocalAudioStore } from './local.js'
 import type { AudioStore } from './types.js'
 
 /** Where each space keeps its kept-audio pointers, one `<meeting id>.yaml` per recording. */
@@ -16,6 +18,11 @@ const DAY_MS = 86_400_000
 /** Recordings handled between pauses, so a first run with a long backlog doesn't hog the server. */
 const BATCH = 100
 const FIRST_RUN_MS = 5 * 60_000
+/**
+ * Days after the job first runs on an instance before it deletes anything, so switching it on
+ * doesn't remove every old recording at once and people can download what they want first.
+ */
+export const RETENTION_GRACE_DAYS = 14
 const EVERY_MS = DAY_MS
 
 /**
@@ -51,6 +58,16 @@ export function keptAudioKeysToDelete(
   return keys
 }
 
+/** Which store a pointer says its audio is in, or null when it isn't a readable pointer. */
+export function pointerStore(content: string): AudioStore['kind'] | null {
+  try {
+    const parsed = KeptAudioSchema.safeParse(parseYaml(content))
+    return parsed.success ? parsed.data.store : null
+  } catch {
+    return null
+  }
+}
+
 /** When the recording was made: its meeting id is a ULID. Null when the file name isn't one. */
 export function recordedAt(pointerPath: string): number | null {
   const id = POINTER.exec(pointerPath)?.[1]
@@ -62,11 +79,25 @@ export interface RetentionResult {
   recordings: number
   /** Audio files deleted (one or two per recording). */
   files: number
-  /** Recordings that failed and are tried again on the next run. */
+  /** Recordings that failed or were skipped; they are tried again on the next run. */
   failed: number
 }
 
-const State = z.object({ done: z.record(z.string(), z.string()).default({}) })
+/** What happened to one recording's kept audio, for the meeting page. */
+export interface KeptAudioStatus {
+  /** When the job deleted it, and the retention it deleted it under; null while it's there. */
+  removed: { at: string; afterDays: number } | null
+  /** When it will be deleted, while the first-run grace period holds it back; null otherwise. */
+  removesOn: string | null
+}
+
+const Removed = z.object({ at: z.string(), days: z.number().int() })
+const State = z.object({
+  /** When the job first ran on this instance: nothing is deleted for RETENTION_GRACE_DAYS. */
+  firstRunAt: z.string().nullable().default(null),
+  /** Recordings whose audio was actually deleted, by `<space>/<pointer path>`. */
+  done: z.record(z.string(), Removed).default({}),
+})
 type State = z.infer<typeof State>
 
 type Deps = {
@@ -84,9 +115,10 @@ type Deps = {
 /**
  * Deletes kept meeting audio older than MEETING_AUDIO_RETENTION_DAYS (by recording date, from the
  * meeting id), once a day, in batches. Only the audio goes: the note, the transcript and the
- * pointer in Git stay, and the note shows the audio was removed. Which recordings are done is
- * volume state (`DATA_DIR/kept-audio-retention.json`), so each is read and deleted once; losing it
- * only means the next run looks at them again.
+ * pointer in Git stay. Nothing is deleted until RETENTION_GRACE_DAYS after the job first ran on
+ * this instance. Which recordings were removed is volume state
+ * (`DATA_DIR/kept-audio-retention.json`); the meeting page asks it (`status`), so it says
+ * "removed" only once the audio really is gone.
  */
 export class KeptAudioRetention {
   readonly #d: Deps
@@ -139,12 +171,41 @@ export class KeptAudioRetention {
     return this.#running
   }
 
+  /**
+   * Whether recording `id`'s kept audio in `space` was removed (from the job's own record, so it
+   * stays true if the setting is raised or set to 0 later), or when it will be.
+   */
+  async status(space: string, id: string): Promise<KeptAudioStatus> {
+    const state = await this.#load()
+    const pointerPath = `${KEPT_AUDIO_POINTER_DIR}/${id}.yaml`
+    const done = state.done[doneKey(space, pointerPath)]
+    if (done) return { removed: { at: done.at, afterDays: done.days }, removesOn: null }
+    if (!this.enabled) return { removed: null, removesOn: null }
+    const at = recordedAt(pointerPath)
+    if (at === null) return { removed: null, removesOn: null }
+    const now = this.#now().getTime()
+    const due = at + this.#d.days * DAY_MS
+    // Only while the grace period holds back audio that is already past its date.
+    if (due > now) return { removed: null, removesOn: null }
+    const graceEnds = graceEnd(state, now)
+    return { removed: null, removesOn: graceEnds > now ? new Date(graceEnds).toISOString() : null }
+  }
+
   async #run(): Promise<RetentionResult> {
     const result: RetentionResult = { recordings: 0, files: 0, failed: 0 }
     const store = this.#d.store
     if (!store || this.#d.days <= 0) return result
-    const cutoff = this.#now().getTime() - this.#d.days * DAY_MS
+    const now = this.#now().getTime()
     const state = await this.#load()
+    if (!state.firstRunAt) {
+      state.firstRunAt = new Date(now).toISOString()
+      await this.#save(state)
+      this.#log(
+        `kept audio: retention switched on; nothing is deleted for ${RETENTION_GRACE_DAYS} days`,
+      )
+    }
+    if (now < graceEnd(state, now)) return result
+    const cutoff = now - this.#d.days * DAY_MS
 
     const due: Array<{ space: string; path: string }> = []
     for (const space of this.#d.spaces()) {
@@ -167,24 +228,38 @@ export class KeptAudioRetention {
     for (let i = 0; i < due.length; i += BATCH) {
       if (this.#stopping) break
       for (const item of due.slice(i, i + BATCH)) {
+        const where = `${item.space}/${item.path}`
         try {
           const file = await this.#d.git.readFile(item.space, item.path).catch((err: unknown) => {
             if (isNotFound(err)) return null
             throw err
           })
-          const keys = file
-            ? keptAudioKeysToDelete(item.space, item.path, file.content, store.kind)
-            : []
-          // A missing object is fine: delete of nothing isn't an error.
-          for (const key of keys) await store.delete(key)
-          if (keys.length > 0) {
-            result.recordings++
-            result.files += keys.length
+          if (!file) continue // the pointer went (the meeting was deleted with its audio)
+          const target = this.#storeFor(pointerStore(file.content))
+          if (!target) {
+            result.failed++
+            this.#log(
+              `kept audio: skipped ${where}: not a readable pointer, or its audio is in a store this server can't reach`,
+            )
+            continue
           }
-          state.done[doneKey(item.space, item.path)] = this.#now().toISOString()
+          const keys = keptAudioKeysToDelete(item.space, item.path, file.content, target.kind)
+          if (keys.length === 0) {
+            result.failed++
+            this.#log(`kept audio: skipped ${where}: it names no kept meeting audio of its own`)
+            continue
+          }
+          // A missing object is fine: delete of nothing isn't an error.
+          for (const key of keys) await target.delete(key)
+          result.recordings++
+          result.files += keys.length
+          state.done[doneKey(item.space, item.path)] = {
+            at: this.#now().toISOString(),
+            days: this.#d.days,
+          }
         } catch (err) {
           result.failed++
-          this.#log(`kept audio: couldn't remove ${item.space}/${item.path}: ${errorText(err)}`)
+          this.#log(`kept audio: couldn't remove ${where}: ${errorText(err)}`)
         }
       }
       await this.#save(state)
@@ -193,10 +268,25 @@ export class KeptAudioRetention {
 
     if (result.recordings > 0 || result.failed > 0) {
       this.#log(
-        `kept audio: removed audio of ${result.recordings} recording(s) (${result.files} file(s)) older than ${this.#d.days} days; ${result.failed} failed`,
+        `kept audio: removed audio of ${result.recordings} recording(s) (${result.files} file(s)) older than ${this.#d.days} days; ${result.failed} skipped or failed`,
       )
     }
     return result
+  }
+
+  /**
+   * The store a pointer's audio is in: the server's own, or the volume's kept-audio folder for a
+   * pointer written while the server kept audio locally (it has since moved to R2). Null when the
+   * audio is somewhere this server can't reach.
+   */
+  #storeFor(kind: AudioStore['kind'] | null): AudioStore | null {
+    const store = this.#d.store
+    if (!kind || !store) return null
+    if (store.kind === kind) return store
+    if (kind === 'local' && existsSync(path.join(this.#d.dataDir, 'kept-audio'))) {
+      return new LocalAudioStore(this.#d.dataDir)
+    }
+    return null
   }
 
   async #load(): Promise<State> {
@@ -206,7 +296,7 @@ export class KeptAudioRetention {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
         this.#log(`kept audio: ${this.#file} is unreadable, starting over: ${errorText(err)}`)
       }
-      return { done: {} }
+      return { firstRunAt: null, done: {} }
     }
   }
 
@@ -215,6 +305,12 @@ export class KeptAudioRetention {
     await writeFile(`${this.#file}.tmp`, JSON.stringify(state))
     await rename(`${this.#file}.tmp`, this.#file)
   }
+}
+
+/** When the first-run grace period ends; before the first run, it would end 14 days from now. */
+function graceEnd(state: State, now: number): number {
+  const first = state.firstRunAt ? Date.parse(state.firstRunAt) : now
+  return first + RETENTION_GRACE_DAYS * DAY_MS
 }
 
 function doneKey(space: string, pointerPath: string): string {

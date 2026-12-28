@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { api } from '../../api/client'
-import { keptAudioExpired, meetingsApi } from '../../api/meetings'
+import { meetingsApi } from '../../api/meetings'
 import { PANES_QUERY } from '../../hooks/useMediaQuery'
 import { PRIYA } from '../../mocks/seed'
 import { mockApi, server } from '../../test/mockServer'
@@ -116,7 +116,11 @@ kept_takes: ["${take}", "../private", "${take}"]
       return id
     }
 
-    it('says the audio was removed after 90 days instead of offering it', async () => {
+    const status = (body: object) =>
+      server.use(http.get('/api/meetings/audio/status', () => HttpResponse.json(body)))
+
+    it('says the audio was removed when the server removed it, instead of offering it', async () => {
+      status({ removed: { at: '2025-01-12T06:00:00Z', afterDays: 90 }, removesOn: null })
       const path = await acmeKickoff()
       await keepAudio(path)
       renderApp(`/meetings/ada/${path}`)
@@ -134,31 +138,26 @@ kept_takes: ["${take}", "../private", "${take}"]
       expect(within(panel).queryByRole('button', { name: /Listen/ })).toBeNull()
     })
 
-    it('offers the audio while the server keeps it forever', async () => {
-      server.use(
-        http.get('/api/meetings/settings', () =>
-          HttpResponse.json({
-            keepAudio: { available: true, byDefault: false, retentionDays: 0 },
-            upload: { available: true },
-            liveAssist: { available: true },
-          }),
-        ),
-      )
+    it('offers old audio the server hasn’t removed, however old the recording is', async () => {
+      // The seeded recording is from 2024, but nothing has been removed yet.
       const path = await acmeKickoff()
       await keepAudio(path)
       renderApp(`/meetings/ada/${path}`)
       expect(await screen.findByTestId('kept-audio')).toHaveTextContent('Audio kept:')
       expect(screen.queryByTestId('kept-audio-removed')).toBeNull()
+      expect(screen.queryByTestId('kept-audio-removes-on')).toBeNull()
     })
 
-    it('counts the days from when the recording was made', () => {
-      const id = '01JA2Z8Q4M7V3K9R5T1XWYB6CD' // made 2024-10-13T12:57:17Z
-      const made = Date.parse('2024-10-13T12:57:17.204Z')
-      const day = 86_400_000
-      expect(keptAudioExpired(id, 90, made + 89 * day)).toBe(false)
-      expect(keptAudioExpired(id, 90, made + 91 * day)).toBe(true)
-      expect(keptAudioExpired(id, 0, made + 9_000 * day)).toBe(false)
-      expect(keptAudioExpired('not-an-id', 90, made + 900 * day)).toBe(false)
+    it('says when audio will be removed during the grace period, with working links', async () => {
+      status({ removed: null, removesOn: '2027-01-11T12:00:00Z' })
+      const path = await acmeKickoff()
+      await keepAudio(path)
+      renderApp(`/meetings/ada/${path}`)
+      const kept = await screen.findByTestId('kept-audio')
+      expect(within(kept).getByRole('button', { name: 'your mic' })).toBeInTheDocument()
+      expect(screen.getByTestId('kept-audio-removes-on')).toHaveTextContent(
+        /Audio will be removed on Jan 11, 2027/,
+      )
     })
   })
 

@@ -1,7 +1,6 @@
 // Client for `/api/meetings` (ARCHITECTURE §7.2). The audio socket is in
 // apps/meetings/audio/socket.ts.
 
-import { idTime } from '@hotsauce/format'
 import type { GranolaMeeting } from '../apps/meetings/granolaExport'
 import { carryDeviceMark, copyEpoch } from '../lib/deviceCopy'
 import {
@@ -155,33 +154,24 @@ export type LiveAssistStreamEvent =
   | { type: 'done'; costUsd?: number }
   | { type: 'error'; message: string }
 
-/** A meeting's kept audio: its tracks, or how many days after which it was removed. */
-export interface KeptAudioState {
+/** What the retention job did, or will do, with a recording's kept audio (the server's record). */
+export interface KeptAudioStatus {
+  /** Set once the job deleted it, with the retention it was deleted under. */
+  removed: { at: string; afterDays: number } | null
+  /** When it will be deleted, while the first-run grace period holds it back. */
+  removesOn: string | null
+}
+
+/** A meeting's kept audio: its tracks (none once removed), and what retention did or will do. */
+export interface KeptAudioState extends KeptAudioStatus {
   tracks: AudioTrack[]
-  /** Set when the audio was kept but is past the server's retention: the tracks are gone. */
-  removedAfterDays: number | null
 }
 
 // Reads of a pointer file still running, by sign-in, space and meeting. Only while they run:
 // the next ask (a re-open, or a poll after Stop) reads the file again.
 const keptAudioReads = new Map<string, Promise<KeptAudioState>>()
 
-// The server's retention, asked only once a note turns out to have kept audio.
-function keptAudioRetentionDays(): Promise<number> {
-  return meetingsApi.settings().then(
-    (s) => s.keepAudio.retentionDays ?? 0,
-    () => 0,
-  )
-}
-
-/**
- * Whether kept audio recorded with meeting `id` is past `days` (0 keeps it forever): the server
- * deletes it once a day, by the recording date in the id.
- */
-export function keptAudioExpired(id: string, days: number, now = Date.now()): boolean {
-  const at = idTime(id)
-  return days > 0 && at !== null && now - at > days * 86_400_000
-}
+const NO_STATUS: KeptAudioStatus = { removed: null, removesOn: null }
 
 async function readKeptAudio(space: string, id: string): Promise<KeptAudioState> {
   let tracks: AudioTrack[]
@@ -193,13 +183,14 @@ async function readKeptAudio(space: string, id: string): Promise<KeptAudioState>
     throw err
   }
   if (tracks.length === 0) return EMPTY_AUDIO
-  const days = await keptAudioRetentionDays()
-  return keptAudioExpired(id, days)
-    ? { tracks: [], removedAfterDays: days }
-    : { tracks, removedAfterDays: null }
+  // Asked only once a note turns out to have kept audio; an older server has no answer.
+  const status = await request<KeptAudioStatus>(`${BASE}/audio/status`, {
+    query: { space, id },
+  }).catch(() => NO_STATUS)
+  return status.removed ? { ...status, tracks: [] } : { ...status, tracks }
 }
 
-const EMPTY_AUDIO: KeptAudioState = { tracks: [], removedAfterDays: null }
+const EMPTY_AUDIO: KeptAudioState = { tracks: [], ...NO_STATUS }
 
 export const meetingsApi = {
   templates: () => request<MeetingTemplate[]>(`${BASE}/templates`),
@@ -225,7 +216,7 @@ export const meetingsApi = {
   keptAudio: (space: string, id: string): Promise<AudioTrack[]> =>
     meetingsApi.keptAudioState(space, id).then((s) => s.tracks),
 
-  /** The tracks, or that the audio was removed after the server's retention (none once removed). */
+  /** The tracks, and whether the server's retention removed them or will (none once removed). */
   keptAudioState: (space: string, id: string): Promise<KeptAudioState> => {
     const key = `${copyEpoch()}\0${space}\0${id}`
     const pending = keptAudioReads.get(key)

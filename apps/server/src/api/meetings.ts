@@ -160,6 +160,22 @@ export function meetingRoutes(deps: AppDeps) {
           return c.json(saved)
         },
       )
+      /**
+       * Whether a recording's kept audio was removed by the retention job (from its own record),
+       * or when it will be while the first-run grace period holds it back.
+       */
+      .get(
+        '/audio/status',
+        valid(
+          'query',
+          z.object({ space: z.string().min(1), id: z.string().regex(/^[0-9A-Z]{26}$/) }),
+        ),
+        async (c) => {
+          const { space, id } = c.req.valid('query')
+          assertAccess(c.get('principal'), space)
+          return c.json(await deps.keptAudioRetention.status(space, id))
+        },
+      )
       /** A meeting's kept audio, one track as WAV, for anyone who can see the space it's in. */
       .get(
         '/audio',

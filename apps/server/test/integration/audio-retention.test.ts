@@ -56,9 +56,22 @@ describe.each(hostCases)('kept meeting audio is deleted after 90 days: $name', (
   let app: ReturnType<typeof createApp>
   let space: string
   let email: string
+  let now: number
 
-  async function setUp(days?: string) {
+  /**
+   * A server with MEETING_AUDIO_RETENTION_DAYS=`days`. Unless `firstRun` is set, the job has
+   * been running on it for a month, so its first-run grace period is over.
+   */
+  async function setUp(days?: string, opts: { firstRun?: boolean } = {}) {
     root = await makeTempDir('hotsauce-audio-retention-')
+    now = NOW
+    if (!opts.firstRun) {
+      await mkdir(join(root, 'data'), { recursive: true })
+      await writeFile(
+        join(root, 'data', 'kept-audio-retention.json'),
+        JSON.stringify({ firstRunAt: new Date(NOW - 30 * DAY).toISOString(), done: {} }),
+      )
+    }
     const config = loadConfig({
       NODE_ENV: 'test',
       AUTH_MODE: 'dev',
@@ -68,7 +81,7 @@ describe.each(hostCases)('kept meeting audio is deleted after 90 days: $name', (
       ...(days !== undefined ? { MEETING_AUDIO_RETENTION_DAYS: days } : {}),
       ...host.env(root),
     })
-    services = createServices(config, { keptAudioNow: () => new Date(NOW) })
+    services = createServices(config, { keptAudioNow: () => new Date(now) })
     await services.spaces.ensureTeamSpace()
     app = createApp(services)
     space = `a${runId}${counter++}`
@@ -94,8 +107,8 @@ describe.each(hostCases)('kept meeting audio is deleted after 90 days: $name', (
     })
   }
 
-  async function put(path: string, content: string) {
-    const res = await call('PUT', `/api/spaces/${space}/file`, { path, content })
+  async function put(path: string, content: string, inSpace = space) {
+    const res = await call('PUT', `/api/spaces/${inSpace}/file`, { path, content })
     expect(res.status, await res.clone().text()).toBe(200)
   }
 
@@ -106,13 +119,18 @@ describe.each(hostCases)('kept meeting audio is deleted after 90 days: $name', (
   }
 
   /** A meeting recorded `daysAgo` days ago with both tracks kept; `bytes: false` leaves the store empty. */
-  async function recording(daysAgo: number, opts: { bytes?: boolean } = {}) {
+  async function recording(daysAgo: number, opts: { bytes?: boolean; space?: string } = {}) {
+    const where = opts.space ?? space
     const id = ulid(NOW - daysAgo * DAY)
     const note = `meetings/2026/${id}.md`
-    await put(note, `---\ntype: meeting\nid: ${id}\ntitle: Call ${id}\n---\n# Call\n\nNotes\n`)
+    await put(
+      note,
+      `---\ntype: meeting\nid: ${id}\ntitle: Call ${id}\n---\n# Call\n\nNotes\n`,
+      where,
+    )
     const keys = {
-      me: `meetings/${space}/${id}/me.wav`,
-      them: `meetings/${space}/${id}/them.wav`,
+      me: `meetings/${where}/${id}/me.wav`,
+      them: `meetings/${where}/${id}/them.wav`,
     }
     await put(
       `.hearth/meetings/audio/${id}.yaml`,
@@ -125,6 +143,7 @@ describe.each(hostCases)('kept meeting audio is deleted after 90 days: $name', (
           them: { key: keys.them, bytes: 12, seconds: 1 },
         },
       }),
+      where,
     )
     if (opts.bytes !== false) {
       await storeBytes(keys.me)
@@ -132,6 +151,10 @@ describe.each(hostCases)('kept meeting audio is deleted after 90 days: $name', (
     }
     return { id, note, keys }
   }
+
+  // biome-ignore lint/suspicious/noExplicitAny: shape checked by the assertions
+  const status = async (id: string, inSpace = space): Promise<any> =>
+    (await call('GET', `/api/meetings/audio/status?space=${inSpace}&id=${id}`)).json()
 
   const read = async (path: string) =>
     (await call('GET', `/api/spaces/${space}/file?path=${encodeURIComponent(path)}`)).status
@@ -153,6 +176,12 @@ describe.each(hostCases)('kept meeting audio is deleted after 90 days: $name', (
       expect(await read(`.hearth/meetings/audio/${old.id}.yaml`)).toBe(200)
       const res = await call('GET', `/api/meetings/audio?space=${space}&id=${old.id}&track=me`)
       expect(res.status).toBe(404)
+      // The meeting page asks the job's record: removed for the old one, there for the new one.
+      expect(await status(old.id)).toEqual({
+        removed: { at: new Date(NOW).toISOString(), afterDays: 90 },
+        removesOn: null,
+      })
+      expect(await status(fresh.id)).toEqual({ removed: null, removesOn: null })
       // Each recording is handled once: the next day's run has nothing to do.
       expect(await services.keptAudioRetention.run()).toEqual({
         recordings: 0,
@@ -193,8 +222,9 @@ describe.each(hostCases)('kept meeting audio is deleted after 90 days: $name', (
       await put(`docs/${ulid(NOW - 300 * DAY)}.md`, '# An old doc\n')
 
       const result = await services.keptAudioRetention.run()
-      expect(result.failed).toBe(0)
-      expect(result.files).toBe(0)
+      // The forged pointer is skipped and logged, never marked done; nothing is deleted.
+      expect(result).toEqual({ recordings: 0, files: 0, failed: 1 })
+      expect((await status(id)).removed).toBeNull()
       for (const key of [...others, victim]) expect(existsSync(stored(key)), key).toBe(true)
     })
 
@@ -205,6 +235,48 @@ describe.each(hostCases)('kept meeting audio is deleted after 90 days: $name', (
       expect(result.failed).toBe(0)
       expect(existsSync(stored(old.keys.me))).toBe(false)
       expect(await read(gone.note)).toBe(200)
+    })
+
+    it('deletes old kept audio in the team space too', async () => {
+      const team = await recording(100, { space: 'team' })
+      const result = await services.keptAudioRetention.run()
+      expect(result).toMatchObject({ recordings: 1, files: 2, failed: 0 })
+      expect(existsSync(stored(team.keys.me))).toBe(false)
+      expect(existsSync(stored(team.keys.them))).toBe(false)
+      expect((await status(team.id, 'team')).removed).not.toBeNull()
+    })
+  })
+
+  describe('the first time it runs on a server', () => {
+    beforeEach(() => setUp(undefined, { firstRun: true }))
+
+    it('deletes nothing for 14 days, and says when old audio will go', async () => {
+      const old = await recording(200)
+      const fresh = await recording(10)
+      // Before the first run, and after it: nothing goes, and the old one has a date.
+      const graceEnds = new Date(NOW + 14 * DAY).toISOString()
+      expect(await status(old.id)).toEqual({ removed: null, removesOn: graceEnds })
+      expect(await services.keptAudioRetention.run()).toEqual({
+        recordings: 0,
+        files: 0,
+        failed: 0,
+      })
+      expect(existsSync(stored(old.keys.me))).toBe(true)
+      expect(await status(old.id)).toEqual({ removed: null, removesOn: graceEnds })
+      expect(await status(fresh.id)).toEqual({ removed: null, removesOn: null })
+      // The links keep working meanwhile.
+      const res = await call('GET', `/api/meetings/audio?space=${space}&id=${old.id}&track=me`)
+      expect(res.status).toBe(200)
+
+      now = NOW + 13 * DAY
+      await services.keptAudioRetention.run()
+      expect(existsSync(stored(old.keys.me))).toBe(true)
+
+      now = NOW + 14 * DAY
+      expect(await services.keptAudioRetention.run()).toMatchObject({ recordings: 1, files: 2 })
+      expect(existsSync(stored(old.keys.me))).toBe(false)
+      expect(existsSync(stored(fresh.keys.me))).toBe(true)
+      expect((await status(old.id)).removed).toMatchObject({ afterDays: 90 })
     })
   })
 

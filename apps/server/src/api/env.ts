@@ -23,6 +23,7 @@ import type { GoogleDrive } from '../google-drive/index.js'
 import type { HostAdapter } from '../hosts/index.js'
 import type { Index } from '../index/index.js'
 import type { Editions, Links } from '../links/index.js'
+import type { KeptAudioRetention } from '../meetings/audio/retention.js'
 import type { MeetingServices } from '../meetings/index.js'
 import type { NeedsYou } from '../needsyou/index.js'
 import type { Notes } from '../notes/index.js'
@@ -72,6 +73,8 @@ export interface AppDeps {
   spaces: SpaceService
   syncer: Syncer
   meetings: MeetingServices
+  /** Which recordings' kept audio the retention job removed (MEETING_AUDIO_RETENTION_DAYS). */
+  keptAudioRetention: Pick<KeptAudioRetention, 'status'>
   dictation: Dictation
   /** Small per-member files (Dictate's modes, breaks, the Today layout…) by indexed HEAD; writes clear them. */
   fileCache: HeadFileCache

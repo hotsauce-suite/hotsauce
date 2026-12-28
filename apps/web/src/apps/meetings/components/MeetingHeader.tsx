@@ -361,21 +361,25 @@ function KeptAudio({
 }) {
   const [tracks, setTracks] = useState<AudioTrack[]>([])
   const [removedAfter, setRemovedAfter] = useState<number | null>(null)
+  const [removesOn, setRemovesOn] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let live = true
     let timeout: ReturnType<typeof setTimeout> | undefined
     setTracks([])
     setRemovedAfter(null)
+    setRemovesOn(null)
     // Stop can return before background storage publishes the audio pointer.
     const check = async (attempt: number) => {
       const found = await meetingsApi
         .keptAudioState(space, id)
-        .catch(() => ({ tracks: [], removedAfterDays: null }))
+        .catch(() => ({ tracks: [], removed: null, removesOn: null }))
       if (!live) return
-      if (found.removedAfterDays !== null) setRemovedAfter(found.removedAfterDays)
-      else if (found.tracks.length) setTracks(found.tracks)
-      else if (justSaved && attempt < 5) {
+      if (found.removed) setRemovedAfter(found.removed.afterDays)
+      else if (found.tracks.length) {
+        setTracks(found.tracks)
+        setRemovesOn(found.removesOn)
+      } else if (justSaved && attempt < 5) {
         timeout = setTimeout(() => void check(attempt + 1), 1000 * 2 ** attempt)
       }
     }
@@ -421,7 +425,21 @@ function KeptAudio({
           </button>
         </span>
       ))}
+      {removesOn ? (
+        <span data-testid="kept-audio-removes-on" className="ml-2 text-ink-faint">
+          Audio will be removed on {removalDate(removesOn)}. Download what you want to keep.
+        </span>
+      ) : null}
       {error ? <span className="ml-2 text-ember-strong">{error}</span> : null}
     </span>
   )
+}
+
+/** "Jan 11, 2027", in the member's own locale. */
+function removalDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
 }
