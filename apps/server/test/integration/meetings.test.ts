@@ -313,12 +313,21 @@ describe('transcript cleanup after the call', () => {
       json: { keepAudio: true },
     })
     await socket.close()
-    // What the panel loaded straight after Stop: the live transcript.
+    // What the panel loaded straight after Stop: the live transcript, as Stop committed it. Read
+    // at that commit: a save is quick enough that the cleanup can replace it at HEAD before any
+    // request after Stop reads it.
+    const capture = (
+      await runGit(bare('alice'), ['log', '--format=%H', '--grep=^meetings: capture ', 'main'])
+    ).split('\n')[0]
     const live = await api(
       'GET',
-      `/api/spaces/alice/file?path=${encodeURIComponent(saved.transcriptPath)}`,
+      `/api/spaces/alice/file?path=${encodeURIComponent(saved.transcriptPath)}&ref=${capture}`,
     )
     await services.meetings.sessions.settled()
+    // The cleanup has replaced it since.
+    expect((await services.git.readFile('alice', saved.transcriptPath)).blobOid).not.toBe(
+      live.blobOid,
+    )
     await api('POST', '/api/meetings/speakers', {
       json: {
         space: 'alice',
