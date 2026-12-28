@@ -2,8 +2,9 @@ import { mkdtemp, readdir, readFile, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
-import { parseFrontmatter, renameSpeakers } from '@hotsauce/format'
+import { parseFrontmatter, parseTranscript, renameSpeakers } from '@hotsauce/format'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { syntheticSpeech } from '../../test/helpers/speech.js'
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Change, CommitResult } from '../git/index.js'
@@ -11,6 +12,7 @@ import { type AudioStore, LocalAudioStore } from './audio/index.js'
 import { FakeCalendar } from './calendar/fake.js'
 import { TranscriptCleanup } from './cleanup/cleanup.js'
 import { FakeRetranscriber } from './cleanup/retranscriber.js'
+import { SilenceTrimmingRetranscriber } from './cleanup/trim-silence.js'
 import { deleteMeeting } from './delete.js'
 import { audioFrame } from './frames.js'
 import {
@@ -1001,6 +1003,49 @@ describe('continue recording on a finished meeting (docs/PLAN-meeting-continue-r
     expect(await sessions.recover()).toBe(1)
     await new Promise((r) => setTimeout(r, 20))
     expect(JSON.parse(await readFile(metaFile, 'utf8')).liveGaps).toBeUndefined()
+  })
+
+  it('trims long silences before the after-call pass and keeps transcript times on the recording', async () => {
+    const store = new LocalAudioStore(join(dir, 'store'))
+    await sessions.close()
+    // Hears words in what it is sent and splits utterances at 0.8 s of quiet, as Deepgram does.
+    const fake = new FakeRetranscriber({ speakers: 2, listen: true })
+    sessions = openSessions(store, {
+      // Like the live service, which hears speech, not silence: a few lines for the whole call.
+      transcriber: new FakeTranscriber({ bytesPerSegment: 32_000 * 8 }),
+      cleanup: new TranscriptCleanup({
+        git: repo,
+        afterCommit: async () => {},
+        retranscriber: new SilenceTrimmingRetranscriber(fake, { log: () => {} }),
+        llm: null,
+        model: 'test',
+        log: () => {},
+      }),
+    })
+    const session = await sessions.create(ALICE, { title: 'Call' })
+    const conn = await sessions.attachAudio(session.id, { send: () => {}, close: () => {} })
+    // One person talks for 2 s; 21 s later another answers.
+    const pcm = syntheticSpeech([{ speechMs: 2_000 }, { silenceMs: 21_000 }, { speechMs: 2_000 }])
+    for (let i = 0; i < pcm.length; i += 3_200) {
+      conn.audio(audioFrame('them', pcm.subarray(i, i + 3_200)))
+    }
+    const saved = await sessions.stop(session.id, { keepAudio: true })
+    await sessions.settled()
+
+    // 25 s recorded, 5.2 s sent: the speech plus 1.2 s where the silence was.
+    expect(fake.calls).toHaveLength(1)
+    expect((fake.calls[0]?.bytes ?? 0) / 32_000).toBe(5.2)
+    // Two turns, each timed where it is in the recording, not where it was in what was sent.
+    const lines = parseTranscript(repo.files.get(saved.transcriptPath) ?? '')
+    expect(lines.map((l) => [l.at, l.speaker])).toEqual([
+      [0, 'Speaker 1'],
+      [23, 'Speaker 2'],
+    ])
+    // The kept recording is the original, whole: those times seek into it. Nothing was copied.
+    expect((await store.get(`meetings/alice/${session.id}/them.wav`))?.size).toBe(pcm.length + 44)
+    expect(await readdir(join(dir, 'sessions', session.id)).catch(() => [])).not.toContainEqual(
+      expect.stringMatching(/trimmed/),
+    )
   })
 
   it('retains and deletes separate recordings even during a transcription outage', async () => {

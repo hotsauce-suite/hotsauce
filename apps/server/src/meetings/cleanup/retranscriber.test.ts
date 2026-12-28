@@ -17,6 +17,8 @@ describe('retranscribeUrl', () => {
     )
     expect(url.searchParams.get('model')).toBe('nova-3')
     expect(url.searchParams.get('utterances')).toBe('true')
+    // Set, not left to the default: trimmed silences keep longer gaps than this.
+    expect(url.searchParams.get('utt_split')).toBe('0.8')
     expect(url.searchParams.get('diarize')).toBe('true')
     expect(url.searchParams.getAll('keyterm')).toEqual(['Priya Shah', 'AcmeBioLab'])
     const plain = retranscribeUrl('https://dg.test/v1/listen', {
@@ -50,6 +52,32 @@ describe('segmentsFromUtterances', () => {
         final: true,
       },
       { track: 'them', speaker: 'Speaker 1', at: 4000, durationMs: 500, text: 'Hi.', final: true },
+    ])
+  })
+
+  it("keeps each word's time in milliseconds, punctuated where Deepgram punctuated it", () => {
+    const [seg] = segmentsFromUtterances(
+      {
+        results: {
+          utterances: [
+            {
+              transcript: 'Hello there.',
+              start: 1.25,
+              end: 2.5,
+              words: [
+                { word: 'hello', punctuated_word: 'Hello', start: 1.25, end: 1.6 },
+                { word: 'there', start: 1.8, end: 2.5 },
+              ],
+            },
+          ],
+        },
+      },
+      'me',
+      false,
+    )
+    expect(seg?.words).toEqual([
+      { at: 1250, end: 1600, text: 'Hello' },
+      { at: 1800, end: 2500, text: 'there' },
     ])
   })
 
@@ -107,6 +135,40 @@ describe('DeepgramRetranscriber', () => {
     expect(new URL(req.url).searchParams.get('diarize')).toBe('true')
     expect(req.bytes.length).toBe(44 + 3200)
     expect(new TextDecoder().decode(req.bytes.slice(0, 4))).toBe('RIFF')
+  })
+
+  it('sends only the kept spans when silence was trimmed, sized to match', async () => {
+    const pcm = new Uint8Array(3200)
+    for (let i = 0; i < pcm.length; i++) pcm[i] = i % 251
+    await writeFile(join(dir, 'them.pcm'), pcm)
+    const sent: Uint8Array[] = []
+    const lengths: Array<string | null> = []
+    const fetchStub = (async (_url: string, init: RequestInit) => {
+      lengths.push(new Headers(init.headers).get('content-length'))
+      sent.push(new Uint8Array(await new Response(init.body as BodyInit).arrayBuffer()))
+      return Response.json({ results: { utterances: [] } })
+    }) as unknown as typeof fetch
+    const dg = new DeepgramRetranscriber({
+      apiKey: 'k',
+      url: 'https://dg.test/v1/listen',
+      fetch: fetchStub,
+    })
+    await dg.transcribe({
+      track: 'them',
+      file: join(dir, 'them.pcm'),
+      bytes: 640 + 960,
+      spans: [
+        { from: 0, to: 640 },
+        { from: 2240, to: 3200 },
+      ],
+      vocabulary: [],
+    })
+    const body = sent[0]
+    if (!body) throw new Error('no request')
+    expect(body.length).toBe(44 + 1600)
+    if (lengths[0] !== null) expect(lengths[0]).toBe(String(44 + 1600))
+    expect(new DataView(body.buffer).getUint32(40, true)).toBe(1600)
+    expect(body.slice(44)).toEqual(new Uint8Array([...pcm.slice(0, 640), ...pcm.slice(2240)]))
   })
 
   it('does not diarize the mic, and turns a refusal into asr_error without the body', async () => {

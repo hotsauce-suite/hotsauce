@@ -7,9 +7,11 @@ export {
 export {
   DeepgramRetranscriber,
   FakeRetranscriber,
+  type HeardSegment,
   type MeetingRetranscriber,
   type RetranscribeInput,
   retranscribeUrl,
   segmentsFromUtterances,
 } from './retranscriber.js'
 export { parseSpellingFixes, spellingFixes, spellingPrompt } from './spelling.js'
+export { SilenceTrimmingRetranscriber, toOriginal } from './trim-silence.js'

@@ -152,6 +152,18 @@ Each requirement is built and tested in its own pull request.
     audio dropped while reconnecting, a server restart mid-meeting), or when the call side has no
     speech (an in-person meeting, or a silent call track). The member's own lines keep the live
     wording and don't get the word-list spelling pass.
+54. **Silence is trimmed before transcription** (approved by the owner on 2026-12-28). Before a
+    whole recording goes to the speech service (the after-call pass, uploaded recordings and
+    recovered takes), every silent stretch of 2 s or more is shortened to 1.2 s, and the answer's
+    times are mapped back (split at a cut by word times) so transcript times, speaker turns and
+    seeking in the kept audio match the original. "Silent" is judged against each recording's own
+    noise floor and speech level, never louder than -50 dBFS, so quiet speakers are kept. The
+    kept audio is streamed straight to the service; no copy is written. Measured on synthetic
+    speech-like audio only: a 30-minute call track where the other side talks about 58% of the
+    time, 1,808 s → 1,159 s sent (36% less); a 3-minute file of three 20 s turns with 40 s
+    silences, 180 s → 63.6 s. Finding the silences reads the file once (about 0.15 s per 30
+    minutes). The real saving still needs checking on a real recording. Live streaming is
+    unchanged.
 
 ## Ideas tried and dropped
 Measured or reviewed and not built, so the next hunt doesn't repeat them: re-stamping the marks
@@ -180,7 +192,6 @@ Product, spending or core-save choices, not built:
 - Built, owner approved (2026-12-28): the nightly brief, Briefcast and the Daily Edition pause for
   a member who hasn't opened or played them for 14 days, until they next do.
 - A slower local poller for Haven (POLL_INTERVAL_MS, a Fly setting).
-- Trimming silence before sending audio to the speech service.
 - Built, owner approved (2026-12-28): kept meeting audio is deleted 90 days after recording
   (`MEETING_AUDIO_RETENTION_DAYS`, 0 keeps it forever); notes and transcripts stay.
 - Usage tracking for every AI call.
