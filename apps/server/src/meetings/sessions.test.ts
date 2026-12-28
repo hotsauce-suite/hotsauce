@@ -839,6 +839,61 @@ describe('continue recording on a finished meeting (docs/PLAN-meeting-continue-r
     expect(renamed).toContain('**Speaker 2:**')
   })
 
+  it('after a call re-sends only the call’s audio, or both when live transcription failed', async () => {
+    const store = new LocalAudioStore(join(dir, 'store'))
+    /** Records a 3 s call; `fail` makes the live transcriber report an error midway. */
+    async function record(fail: boolean): Promise<FakeRetranscriber> {
+      await sessions.close()
+      const retranscriber = new FakeRetranscriber({ speakers: 2 })
+      const fake = new FakeTranscriber()
+      const transcriber: Transcriber = {
+        async start(opts) {
+          const session = await fake.start(opts)
+          return {
+            sendAudio: (track, pcm) => session.sendAudio(track, pcm),
+            finish: () => session.finish(),
+            on: ((event: 'segment' | 'error', cb: (arg: never) => void) => {
+              if (event === 'error' && fail) setTimeout(() => cb(new Error('dropped') as never), 0)
+              return session.on(event as 'segment', cb as never)
+            }) as typeof session.on,
+          }
+        },
+      }
+      sessions = openSessions(store, {
+        transcriber,
+        cleanup: new TranscriptCleanup({
+          git: repo,
+          afterCommit: async () => {},
+          retranscriber,
+          llm: null,
+          model: 'test',
+          log: () => {},
+        }),
+      })
+      const session = await sessions.create(ALICE, { title: 'Call' })
+      const conn = await sessions.attachAudio(session.id, { send: () => {}, close: () => {} })
+      for (let i = 0; i < 3; i++) {
+        conn.audio(audioFrame('me', new Uint8Array(32_000)))
+        conn.audio(audioFrame('them', new Uint8Array(32_000)))
+      }
+      await new Promise((r) => setTimeout(r, 5))
+      const saved = await sessions.stop(session.id, { keepAudio: true })
+      await sessions.settled()
+      const transcript = repo.files.get(saved.transcriptPath) ?? ''
+      expect(transcript).toContain('**Speaker 2:** their tidy sentence 2')
+      if (!fail) expect(transcript).toContain('[00:00:00] **Me:** me segment 1')
+      return retranscriber
+    }
+
+    const healthy = await record(false)
+    expect(healthy.calls.map((c) => [c.track, c.bytes / 32_000])).toEqual([['them', 3]])
+    const failed = await record(true)
+    expect(failed.calls.map((c) => [c.track, c.bytes / 32_000]).sort()).toEqual([
+      ['me', 3],
+      ['them', 3],
+    ])
+  })
+
   it('retains and deletes separate recordings even during a transcription outage', async () => {
     await sessions.close()
     const store = new LocalAudioStore(join(dir, 'store'))

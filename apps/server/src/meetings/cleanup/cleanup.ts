@@ -26,6 +26,11 @@ export interface CleanupJob {
   vocabulary: string[]
   /** The kept audio's PCM per track, still on disk: re-transcribe it. Absent: spelling pass. */
   audio?: Partial<Record<Track, { file: string; bytes: number }>>
+  /**
+   * Live transcription reported an error during the meeting, so the live transcript may have a
+   * hole: the microphone is re-transcribed too, not kept.
+   */
+  liveFailed?: boolean
 }
 
 export interface TranscriptCleanupOptions {
@@ -49,8 +54,9 @@ interface Job {
 }
 
 /**
- * After-call transcript cleanup (ARCHITECTURE §7.11). Once a meeting is saved, its transcript is
- * transcribed again from the kept audio in one pass, or, without kept audio, Claude fixes names
+ * After-call transcript cleanup (ARCHITECTURE §7.11). Once a meeting is saved, the call's side of
+ * its transcript is transcribed again from the kept audio in one pass (the mic's too when its live
+ * transcript is missing or may have a hole), or, without kept audio, Claude fixes names
  * and terms from the word list. The result is one commit as the owner, made only if the
  * transcript is still exactly what was saved; Git keeps the live version. Best effort: any
  * failure leaves the live transcript, and Enhance waits for a running cleanup (`settled`).
@@ -214,12 +220,20 @@ export class TranscriptCleanup {
     const retranscriber = this.#opts.retranscriber
     const audio = job.audio
     if (!retranscriber || !audio) return null
+    const liveLines = parseTranscript(live)
+    const liveMine = liveLines.filter((l) => onTrack(l.speaker, 'me'))
+    // After a call, the member's own words stay as the live transcript heard them and only the
+    // call's side is sent again (it gains speaker labels). The mic is sent too when the live
+    // transcript of it is missing or may have a hole, or when there is no call audio at all (an
+    // in-person meeting, where the mic is the whole room).
+    const keepMine =
+      !job.liveFailed && (audio.them?.bytes ?? 0) > 0 && words(liveMine.map((l) => l.text)) > 0
     const tracks = TRACKS.flatMap((track) => {
+      if (track === 'me' && keepMine) return []
       const a = audio[track]
       return a && a.bytes > 0 ? [{ track, ...a }] : []
     })
     if (tracks.length === 0) return null
-    const liveLines = parseTranscript(live)
     let segments: TranscriptSegment[]
     try {
       const results = await Promise.all(
@@ -248,6 +262,7 @@ export class TranscriptCleanup {
         }
       }
       segments = results.flat()
+      if (keepMine) segments.push(...liveMine.map(liveSegment))
     } catch (err) {
       if (signal.aborted) return null
       const why = err instanceof HotsauceError ? err.message : String(err)
@@ -258,6 +273,18 @@ export class TranscriptCleanup {
     }
     const text = transcriptText(job.title, segments)
     return parseTranscript(text).length > 0 ? text : null
+  }
+}
+
+/** A live transcript line as a final mic segment (its time is whole seconds, as the line shows). */
+function liveSegment(line: { at: number; speaker: string; text: string }): TranscriptSegment {
+  return {
+    track: 'me',
+    speaker: line.speaker,
+    at: line.at * 1000,
+    durationMs: 0,
+    text: line.text,
+    final: true,
   }
 }
 

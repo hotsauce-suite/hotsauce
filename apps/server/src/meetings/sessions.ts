@@ -123,6 +123,8 @@ interface Live {
   bytes: Record<Track, number>
   /** Audio beyond real time was dropped (and the client told once). */
   overCap?: boolean
+  /** Live transcription reported an error, so its transcript may have a hole (§7.11). */
+  liveFailed?: boolean
   segments: TranscriptSegment[]
   audio: Partial<Record<Track, WriteStream>>
   transcriber: TranscriberSession | null
@@ -679,6 +681,7 @@ export class MeetingSessions {
       author: { name: meta.ownerName, email: meta.owner },
       vocabulary: meta.vocabulary ?? [],
     }
+    if (live.liveFailed) job.liveFailed = true
     if (keep) {
       job.audio = Object.fromEntries(
         TRACKS.map((t) => [t, { file: this.#store.audioPath(meta.id, t), bytes: live.bytes[t] }]),
@@ -804,7 +807,10 @@ export class MeetingSessions {
           // A transcriber hears only the audio after it starts; its times count from there.
           const base = { ...live.bytes }
           session.on('segment', (seg) => this.#segment(live, base, seg))
-          session.on('error', (err) => live.socket?.send({ type: 'error', message: err.message }))
+          session.on('error', (err) => {
+            live.liveFailed = true
+            live.socket?.send({ type: 'error', message: err.message })
+          })
           live.transcriber = session
         })
         .finally(() => {

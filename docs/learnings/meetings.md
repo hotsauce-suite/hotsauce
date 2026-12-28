@@ -112,3 +112,12 @@
 - On Android (`apps/android`), `LauncherActivity.SAFE_PATH` must allow single dots and `%XX`
   encoding (blocking `..` and `//`) so "Open in Hotsauce" can open saved `.md` meeting/voice-note
   paths directly in the TWA.
+
+- **The live transcript had no record of whether its stream failed.** The live transcriber's
+  `error` event carries no track, and nothing about it was kept, so the after-call pass couldn't
+  tell a complete mic transcript from one with a hole. Keeping the mic's live lines (2026-12-28)
+  needed a `liveFailed` flag on the session; any error sends both tracks again, as before. It lives
+  in memory, so a restart mid-meeting forgets it.
+- **Mic-only meetings are not calls.** With no call audio the mic is the whole room (several
+  people, not diarized), so the after-call pass still re-transcribes it; keeping its live lines
+  would drop the only better transcript an in-person meeting gets.

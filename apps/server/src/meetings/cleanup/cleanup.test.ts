@@ -87,6 +87,13 @@ function job(withAudio: boolean): CleanupJob {
   }
 }
 
+/** Seconds of audio sent to the speech service, per track. */
+function sentSeconds(fake: FakeRetranscriber): Record<'me' | 'them', number> {
+  const out = { me: 0, them: 0 }
+  for (const call of fake.calls) out[call.track] += call.bytes / 32_000
+  return out
+}
+
 const fixes = new FakeLLM(() =>
   JSON.stringify([
     { line: 0, from: 'pria', to: 'Priya' },
@@ -95,13 +102,82 @@ const fixes = new FakeLLM(() =>
 )
 
 describe('TranscriptCleanup', () => {
-  it('re-transcribes kept audio and commits it as the owner', async () => {
-    const c = cleanup({ retranscriber: new FakeRetranscriber({ speakers: 2 }), llm: fixes })
+  it('re-transcribes the call’s kept audio, keeps the mic’s live lines, and commits as the owner', async () => {
+    const fake = new FakeRetranscriber({ speakers: 2 })
+    const c = cleanup({ retranscriber: fake, llm: fixes })
     expect(await c.start(job(true))).toBe('retranscribed')
     expect(git.commits).toHaveLength(1)
     expect(git.commits[0]?.message).toBe('meetings: clean up transcript of "Sync"')
     expect(git.content).toContain('[00:00:01] **Speaker 2:** their tidy sentence 2')
+    expect(git.content).toContain('[00:00:00] **Me:** we met pria at acme bio lab')
+    expect(git.content).not.toContain('my clean words')
+    expect(git.content).not.toContain('great to meet you all today')
+    // Only the call's track went to the speech service: 2 s of the meeting's 4 s of audio.
+    expect(fake.calls.map((c) => c.track)).toEqual(['them'])
+    expect(sentSeconds(fake)).toEqual({ me: 0, them: 2 })
+  })
+
+  it('merges the kept mic lines with the call’s new lines in time order', async () => {
+    git.content = [
+      '# Sync: transcript',
+      '',
+      '[00:00:00] **Them:** hello there',
+      '[00:00:01] **Me:** hi everyone thanks for joining',
+      '[00:00:03] **Me:** shall we start with the numbers',
+      '[00:00:04] **Them:** sure',
+      '',
+    ].join('\n')
+    await writeFile(join(dir, 'them.pcm'), new Uint8Array(32_000 * 5))
+    const fake = new FakeRetranscriber({ speakers: 2 })
+    const withCall = {
+      ...job(true),
+      audio: {
+        me: { file: join(dir, 'me.pcm'), bytes: 64_000 },
+        them: { file: join(dir, 'them.pcm'), bytes: 32_000 * 5 },
+      },
+    }
+    expect(await cleanup({ retranscriber: fake }).start(withCall)).toBe('retranscribed')
+    expect(git.content).toBe(
+      [
+        '# Sync: transcript',
+        '',
+        '[00:00:00] **Speaker 1:** their tidy sentence 1',
+        '[00:00:01] **Speaker 2:** their tidy sentence 2',
+        '[00:00:01] **Me:** hi everyone thanks for joining',
+        '[00:00:02] **Speaker 1:** their tidy sentence 3',
+        '[00:00:03] **Speaker 2:** their tidy sentence 4',
+        '[00:00:03] **Me:** shall we start with the numbers',
+        '[00:00:04] **Speaker 1:** their tidy sentence 5',
+        '',
+      ].join('\n'),
+    )
+    expect(sentSeconds(fake)).toEqual({ me: 0, them: 5 })
+  })
+
+  it('re-transcribes the mic too when its live transcript is missing or failed, or there is no call', async () => {
+    // Live transcription reported an error: today's behaviour, both tracks.
+    let fake = new FakeRetranscriber({ speakers: 2 })
+    expect(await cleanup({ retranscriber: fake }).start({ ...job(true), liveFailed: true })).toBe(
+      'retranscribed',
+    )
+    expect(fake.calls.map((c) => c.track).sort()).toEqual(['me', 'them'])
+    expect(sentSeconds(fake)).toEqual({ me: 2, them: 2 })
     expect(git.content).toContain('[00:00:00] **Me:** my clean words 1')
+
+    // The live transcript has nothing from the mic though the mic recorded audio.
+    git = new OneFileGit()
+    git.content = '# Sync: transcript\n\n[00:00:02] **Them:** great to meet you all today\n'
+    fake = new FakeRetranscriber({ speakers: 2 })
+    expect(await cleanup({ retranscriber: fake }).start(job(true))).toBe('retranscribed')
+    expect(fake.calls.map((c) => c.track).sort()).toEqual(['me', 'them'])
+    expect(git.content).toContain('**Me:** my clean words 1')
+
+    // No call audio (an in-person meeting): the mic is the whole room, so it is sent.
+    git = new OneFileGit()
+    fake = new FakeRetranscriber()
+    const micOnly = { ...job(true), audio: { me: { file: join(dir, 'me.pcm'), bytes: 64_000 } } }
+    expect(await cleanup({ retranscriber: fake }).start(micOnly)).toBe('retranscribed')
+    expect(fake.calls.map((c) => c.track)).toEqual(['me'])
   })
 
   it('falls back to the spelling pass without kept audio, or when re-transcribing fails', async () => {
