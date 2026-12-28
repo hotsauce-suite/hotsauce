@@ -102,7 +102,12 @@ Open [Ask across meetings](/meetings/ask) and type a question, like “what did 
 ## Upload an audio or video recording
 
 1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.
-2. Drop in or choose an MP3, M4A, WAV, OGG, WebM, FLAC, AAC, MP4 or MOV file (up to 500 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**. When your workspace can keep audio, tick or untick **Keep audio on the meeting note** (it starts at the workspace's default). If the note saves but the audio fails, keep the original file. Press **Retry keeping audio** within two hours to add playback without creating a duplicate note.
+2. Drop in or choose an MP3, M4A, WAV, OGG, WebM, FLAC, AAC, MP4 or MOV file (up to 500 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**. When your workspace can keep audio, tick or untick **Keep audio on the meeting note** (it starts at the workspace's default; kept audio is deleted after 90 days unless the server keeps it longer). If the note saves but the audio fails, keep the original file. Press **Retry keeping audio** within two hours to add playback without creating a duplicate note.
+
+## Download a meeting's audio
+
+1. When a meeting kept its audio, the note's header says Audio kept, with a link for each side of the call (Me and Them). Click one to download it as a WAV file.
+2. Kept audio is deleted 90 days after it was recorded (the server can keep it longer, or forever). After that the header says "Audio was removed after 90 days"; the transcript and the notes stay.
 
 ## Name speakers in a transcript
 

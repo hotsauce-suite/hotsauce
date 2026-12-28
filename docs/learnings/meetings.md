@@ -112,3 +112,14 @@
 - On Android (`apps/android`), `LauncherActivity.SAFE_PATH` must allow single dots and `%XX`
   encoding (blocking `..` and `//`) so "Open in Hotsauce" can open saved `.md` meeting/voice-note
   paths directly in the TWA.
+
+## Kept audio retention (2026-12-28)
+
+- **The same audio store holds more than meeting audio.** Briefcast episodes, Clips and Files share
+  it, so the retention job only deletes keys that exactly match `meetings/<space>/<meeting id>/
+  (me|them).wav` *and* are named by that meeting's own pointer file. Keep that filter strict and its
+  unit tests hard; a looser prefix match would delete other apps' files.
+- **A meeting id is a ULID, so it carries the recording time.** `idTime()` in `@hotsauce/format`
+  decodes it; the web app uses it with the retention setting to show "Audio was removed after 90
+  days" instead of a broken download. After adding an export to `packages/format`, run
+  `pnpm build:format` or server and web tests fail with "is not a function".

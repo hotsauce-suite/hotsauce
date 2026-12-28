@@ -280,7 +280,7 @@ export function meetingHandlers(deps: MeetingHandlerDeps): {
     http.get('/api/meetings/settings', async () => {
       await wait()
       return HttpResponse.json({
-        keepAudio: { available: true, byDefault: false },
+        keepAudio: { available: true, byDefault: false, retentionDays: 90 },
         upload: { available: true },
         liveAssist: { available: true },
       })

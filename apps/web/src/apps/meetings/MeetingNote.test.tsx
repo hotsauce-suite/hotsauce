@@ -4,7 +4,8 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { meetingsApi } from '../../api/meetings'
+import { api } from '../../api/client'
+import { keptAudioExpired, meetingsApi } from '../../api/meetings'
 import { PANES_QUERY } from '../../hooks/useMediaQuery'
 import { PRIYA } from '../../mocks/seed'
 import { mockApi, server } from '../../test/mockServer'
@@ -89,6 +90,76 @@ kept_takes: ["${take}", "../private", "${take}"]
     expect(
       screen.getAllByTestId('meeting-attendee').map((a) => [a.textContent, a.getAttribute('href')]),
     ).toEqual([['Dana Lee', '/people/dana%40acme.com']])
+  })
+
+  describe('kept audio', () => {
+    /** Keeps both tracks of the seeded note's audio (its id is from October 2024). */
+    async function keepAudio(path: string) {
+      const { content } = await api.readFile('ada', path)
+      const id = parseFrontmatter(content).data.id as string
+      const pointer = [
+        `id: ${id}`,
+        `note: ${path}`,
+        'store: local',
+        'tracks:',
+        '  me:',
+        `    key: meetings/ada/${id}/me.wav`,
+        '    bytes: 44',
+        '    seconds: 1',
+        '  them:',
+        `    key: meetings/ada/${id}/them.wav`,
+        '    bytes: 44',
+        '    seconds: 1',
+        '',
+      ].join('\n')
+      await api.putFile('ada', { path: `.hearth/meetings/audio/${id}.yaml`, content: pointer })
+      return id
+    }
+
+    it('says the audio was removed after 90 days instead of offering it', async () => {
+      const path = await acmeKickoff()
+      await keepAudio(path)
+      renderApp(`/meetings/ada/${path}`)
+      expect(await screen.findByTestId('kept-audio-removed')).toHaveTextContent(
+        'Audio was removed after 90 days. The transcript and notes are kept.',
+      )
+      expect(screen.queryByTestId('kept-audio')).toBeNull()
+      // The transcript is still there, without voice samples to play.
+      const panel = await screen.findByTestId('transcript-panel')
+      await waitFor(() =>
+        expect(
+          within(panel).getByText('Yes, Okta. IT won’t onboard anything without it.'),
+        ).toBeInTheDocument(),
+      )
+      expect(within(panel).queryByRole('button', { name: /Listen/ })).toBeNull()
+    })
+
+    it('offers the audio while the server keeps it forever', async () => {
+      server.use(
+        http.get('/api/meetings/settings', () =>
+          HttpResponse.json({
+            keepAudio: { available: true, byDefault: false, retentionDays: 0 },
+            upload: { available: true },
+            liveAssist: { available: true },
+          }),
+        ),
+      )
+      const path = await acmeKickoff()
+      await keepAudio(path)
+      renderApp(`/meetings/ada/${path}`)
+      expect(await screen.findByTestId('kept-audio')).toHaveTextContent('Audio kept:')
+      expect(screen.queryByTestId('kept-audio-removed')).toBeNull()
+    })
+
+    it('counts the days from when the recording was made', () => {
+      const id = '01JA2Z8Q4M7V3K9R5T1XWYB6CD' // made 2024-10-13T12:57:17Z
+      const made = Date.parse('2024-10-13T12:57:17.204Z')
+      const day = 86_400_000
+      expect(keptAudioExpired(id, 90, made + 89 * day)).toBe(false)
+      expect(keptAudioExpired(id, 90, made + 91 * day)).toBe(true)
+      expect(keptAudioExpired(id, 0, made + 9_000 * day)).toBe(false)
+      expect(keptAudioExpired('not-an-id', 90, made + 900 * day)).toBe(false)
+    })
   })
 
   it('opens with the transcript beside the note', async () => {

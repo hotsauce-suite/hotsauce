@@ -159,6 +159,8 @@ async function main(): Promise<void> {
     services.chatReader.start()
     services.files.start()
   }
+  // Kept meeting and voice-note audio past MEETING_AUDIO_RETENTION_DAYS goes, in every edition.
+  services.keptAudioRetention.start()
   // Search by meaning embeds what the index holds, in the background (PLAN-search-by-meaning).
   services.embedWorker?.start()
   // An update this server started either took or was rolled back; then keep checking.
@@ -313,6 +315,7 @@ async function main(): Promise<void> {
     await services.chatReader.close()
     services.chatReader.store.close()
     await services.files.close()
+    await services.keptAudioRetention.close()
     await services.embedWorker?.stop()
     services.updates.stopTimer()
     await services.sign.settled()

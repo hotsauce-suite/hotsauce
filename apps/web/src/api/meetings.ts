@@ -1,6 +1,7 @@
 // Client for `/api/meetings` (ARCHITECTURE §7.2). The audio socket is in
 // apps/meetings/audio/socket.ts.
 
+import { idTime } from '@hotsauce/format'
 import type { GranolaMeeting } from '../apps/meetings/granolaExport'
 import { carryDeviceMark, copyEpoch } from '../lib/deviceCopy'
 import {
@@ -92,7 +93,12 @@ export function defaultTitleFromFilename(name: string): string {
 
 export interface MeetingSettings {
   /** Whether a meeting's audio can be kept (the server has somewhere to put it), and if by default. */
-  keepAudio: { available: boolean; byDefault: boolean }
+  keepAudio: {
+    available: boolean
+    byDefault: boolean
+    /** Kept audio is deleted this many days after it was recorded; 0 keeps it forever. */
+    retentionDays?: number
+  }
   /** Whether pre-recorded audio/video upload transcription is available on this server. */
   upload?: { available: boolean }
   /** Whether Live assist is available on this server (Anthropic key configured or dev fake). */
@@ -149,19 +155,51 @@ export type LiveAssistStreamEvent =
   | { type: 'done'; costUsd?: number }
   | { type: 'error'; message: string }
 
+/** A meeting's kept audio: its tracks, or how many days after which it was removed. */
+export interface KeptAudioState {
+  tracks: AudioTrack[]
+  /** Set when the audio was kept but is past the server's retention: the tracks are gone. */
+  removedAfterDays: number | null
+}
+
 // Reads of a pointer file still running, by sign-in, space and meeting. Only while they run:
 // the next ask (a re-open, or a poll after Stop) reads the file again.
-const keptAudioReads = new Map<string, Promise<AudioTrack[]>>()
+const keptAudioReads = new Map<string, Promise<KeptAudioState>>()
 
-async function readKeptAudio(space: string, id: string): Promise<AudioTrack[]> {
+// The server's retention, asked only once a note turns out to have kept audio.
+function keptAudioRetentionDays(): Promise<number> {
+  return meetingsApi.settings().then(
+    (s) => s.keepAudio.retentionDays ?? 0,
+    () => 0,
+  )
+}
+
+/**
+ * Whether kept audio recorded with meeting `id` is past `days` (0 keeps it forever): the server
+ * deletes it once a day, by the recording date in the id.
+ */
+export function keptAudioExpired(id: string, days: number, now = Date.now()): boolean {
+  const at = idTime(id)
+  return days > 0 && at !== null && now - at > days * 86_400_000
+}
+
+async function readKeptAudio(space: string, id: string): Promise<KeptAudioState> {
+  let tracks: AudioTrack[]
   try {
     const { content } = await api.readFile(space, `.hearth/meetings/audio/${id}.yaml`)
-    return (['me', 'them'] as const).filter((t) => new RegExp(`^  ${t}:`, 'm').test(content))
+    tracks = (['me', 'them'] as const).filter((t) => new RegExp(`^  ${t}:`, 'm').test(content))
   } catch (err) {
-    if (err instanceof HotsauceApiError && err.status === 404) return []
+    if (err instanceof HotsauceApiError && err.status === 404) return EMPTY_AUDIO
     throw err
   }
+  if (tracks.length === 0) return EMPTY_AUDIO
+  const days = await keptAudioRetentionDays()
+  return keptAudioExpired(id, days)
+    ? { tracks: [], removedAfterDays: days }
+    : { tracks, removedAfterDays: null }
 }
+
+const EMPTY_AUDIO: KeptAudioState = { tracks: [], removedAfterDays: null }
 
 export const meetingsApi = {
   templates: () => request<MeetingTemplate[]>(`${BASE}/templates`),
@@ -184,7 +222,11 @@ export const meetingsApi = {
    * The tracks whose audio was kept for this meeting, from its pointer file; none if not kept.
    * A note's header and its transcript both ask as it opens: they share one read while it runs.
    */
-  keptAudio: (space: string, id: string): Promise<AudioTrack[]> => {
+  keptAudio: (space: string, id: string): Promise<AudioTrack[]> =>
+    meetingsApi.keptAudioState(space, id).then((s) => s.tracks),
+
+  /** The tracks, or that the audio was removed after the server's retention (none once removed). */
+  keptAudioState: (space: string, id: string): Promise<KeptAudioState> => {
     const key = `${copyEpoch()}\0${space}\0${id}`
     const pending = keptAudioReads.get(key)
     if (pending) return pending

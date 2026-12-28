@@ -360,16 +360,21 @@ function KeptAudio({
   justSaved: boolean
 }) {
   const [tracks, setTracks] = useState<AudioTrack[]>([])
+  const [removedAfter, setRemovedAfter] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let live = true
     let timeout: ReturnType<typeof setTimeout> | undefined
     setTracks([])
+    setRemovedAfter(null)
     // Stop can return before background storage publishes the audio pointer.
     const check = async (attempt: number) => {
-      const found = await meetingsApi.keptAudio(space, id).catch(() => [])
+      const found = await meetingsApi
+        .keptAudioState(space, id)
+        .catch(() => ({ tracks: [], removedAfterDays: null }))
       if (!live) return
-      if (found.length) setTracks(found)
+      if (found.removedAfterDays !== null) setRemovedAfter(found.removedAfterDays)
+      else if (found.tracks.length) setTracks(found.tracks)
       else if (justSaved && attempt < 5) {
         timeout = setTimeout(() => void check(attempt + 1), 1000 * 2 ** attempt)
       }
@@ -396,6 +401,14 @@ function KeptAudio({
     }
   }
 
+  if (removedAfter !== null) {
+    return (
+      <span data-testid="kept-audio-removed" className="block text-xs text-ink-faint">
+        {take ? `Continued recording ${take}: ` : ''}Audio was removed after {removedAfter} days.
+        The transcript and notes are kept.
+      </span>
+    )
+  }
   if (tracks.length === 0) return null
   return (
     <span data-testid="kept-audio" className="block text-xs">

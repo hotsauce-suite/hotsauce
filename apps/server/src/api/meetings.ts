@@ -84,7 +84,12 @@ export function meetingRoutes(deps: AppDeps) {
       .basePath('/meetings')
       .get('/settings', (c) =>
         c.json({
-          keepAudio: { available: sessions.canKeepAudio, byDefault: sessions.keepsAudioByDefault },
+          keepAudio: {
+            available: sessions.canKeepAudio,
+            byDefault: sessions.keepsAudioByDefault,
+            // Kept audio is deleted this many days after recording; 0 keeps it forever.
+            retentionDays: deps.config.MEETING_AUDIO_RETENTION_DAYS,
+          },
           upload: { available: meetings.uploads.available },
           liveAssist: { available: deps.config.LLM_PROVIDER !== 'none' },
         }),
