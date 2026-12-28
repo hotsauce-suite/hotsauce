@@ -189,7 +189,16 @@ export class Briefcasts {
 
   async touch(principal: Principal, tz?: string): Promise<void> {
     if (principal.userId === '') return
-    await this.#d.members.touch(principal.userId, principal.email, validZone(tz))
+    await this.#d.members.touch(principal.userId, principal.email, validZone(tz), this.#now())
+  }
+
+  /**
+   * The member opened Briefcast or played an episode: mornings resume for them after a pause for
+   * disuse (UNUSED_PAUSE_DAYS).
+   */
+  async opened(principal: Principal): Promise<void> {
+    if (principal.userId === '') return
+    await this.#d.members.markUsed(principal.userId, this.#now())
   }
 
   async overview(principal: Principal): Promise<BriefcastOverview> {
@@ -209,12 +218,15 @@ export class Briefcasts {
   async episode(principal: Principal, date: string): Promise<Episode> {
     const episode = await this.#read(await this.#personal(principal), assertDate(date))
     if (!episode) throw new HotsauceError('not_found', 'No Briefcast for that day')
+    await this.opened(principal)
     return episode
   }
 
   /** The episode's MP3, or not_found once it is gone (deleted after 30 days, or never made). */
   async audio(principal: Principal, date: string): Promise<Uint8Array> {
-    return this.#audioFor(principal.userId, assertDate(date))
+    const bytes = await this.#audioFor(principal.userId, assertDate(date))
+    await this.opened(principal)
+    return bytes
   }
 
   // ── writing ──────────────────────────────────────────────────────────────
@@ -606,6 +618,7 @@ export class Briefcasts {
   async #tick(): Promise<void> {
     const now = this.#now()
     const start = Math.max(0, this.#d.hour - 1)
+    let paused = 0
     for (const member of await this.#d.members.list()) {
       if (this.#stopping) return
       // Due once a morning: from the start hour until noon (a server that was down catches up).
@@ -617,6 +630,12 @@ export class Briefcasts {
       // Retries count per member per morning, so yesterday's failures don't shorten today's.
       const failureKey = `${member.userId} ${localDay(now, member.tz).date}`
       if (weekday === 'Sat' || weekday === 'Sun') {
+        await this.#d.members.markChecked(member.userId, now)
+        continue
+      }
+      // Not opened or played for two weeks: no script or voice until they next open Briefcast.
+      if (await this.#d.members.isPaused(member.userId, now)) {
+        paused++
         await this.#d.members.markChecked(member.userId, now)
         continue
       }
@@ -643,6 +662,7 @@ export class Briefcasts {
       }
       await this.#d.members.markChecked(member.userId, now)
     }
+    if (paused > 0) this.#log(`briefcast: skipped ${paused} unplayed briefing(s) this morning`)
     await this.cleanup().catch((err) =>
       this.#log(`briefcast: audio clean-up failed: ${errorText(err)}`),
     )
@@ -740,9 +760,12 @@ export class Briefcasts {
     ].join('\n')
   }
 
+  /** A podcast app fetching an episode counts as listening (polling the feed itself doesn't). */
   async feedAudio(token: string, date: string): Promise<Uint8Array> {
     const principal = await this.#feedOwner(token)
-    return this.#audioFor(principal.userId, assertDate(date))
+    const bytes = await this.#audioFor(principal.userId, assertDate(date))
+    await this.opened(principal)
+    return bytes
   }
 
   async #feedOwner(token: string): Promise<Principal> {

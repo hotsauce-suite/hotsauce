@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { PAUSE_UNUSED_DAYS } from '../../api/brief'
 import { type BriefcastOverview, briefcastApi, type Episode } from '../../api/briefcast'
 import { HotsauceApiError } from '../../api/client'
 import { product } from '../../brand/product'
@@ -35,7 +36,7 @@ export default function BriefcastPage() {
     let cancelled = false
     setLoad({ status: 'loading' })
     briefcastApi
-      .get()
+      .get({ opened: true })
       .then(async (overview) => {
         const episode =
           date && date !== overview.latest?.date
@@ -159,7 +160,8 @@ function Empty({ hour }: { hour: number }) {
       <p className="mt-2 text-sm text-ink-soft">
         Every weekday by {hour} AM, Briefcast reads you a five-minute rundown of your day: your
         meetings with a line of prep for each, what changed yesterday, what’s due, and anything that
-        looks stuck. Your first one arrives tomorrow morning, or make one now.
+        looks stuck. Your first one arrives tomorrow morning, or make one now. If you don’t open or
+        play Briefcast for {PAUSE_UNUSED_DAYS} days, new briefings pause until you open it again.
       </p>
     </section>
   )
@@ -380,7 +382,8 @@ function Feed({ url, onChange }: { url: string | null; onChange: (url: string | 
       <p className="mt-1 text-sm text-ink-soft">
         A private feed only you can use: add it once and each morning’s briefing downloads on its
         own. Anyone with the link can listen, so keep it to yourself; making a new link turns the
-        old one off.
+        old one off. If you don’t open or play a briefing for {PAUSE_UNUSED_DAYS} days, new ones
+        pause; open Briefcast and they start again the next weekday morning.
       </p>
       {url ? (
         <>

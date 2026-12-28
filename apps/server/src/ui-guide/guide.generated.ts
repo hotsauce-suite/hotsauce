@@ -263,6 +263,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: 'Open [Ask across meetings](/meetings/ask) and type a question, like “what did we decide about pricing?”. The answer links the meetings it used.',
       },
       {
+        heading: 'Keep your agent brief up to date',
+        body: "1. Open [Agent brief](/meetings/brief) from the Meetings sidebar. It's rewritten each night from your meetings and tasks.\n2. If neither you nor your AI tool reads it for 14 days, it stops being rewritten. Open the page (or let your AI tool read it) and it's written again that night.",
+      },
+      {
         heading: 'Upload an audio or video recording',
         body: "1. Open [Upload audio](/meetings/upload) from the Meetings sidebar.\n2. Drop in or choose an MP3, M4A, WAV, OGG, WebM, FLAC, AAC, MP4 or MOV file (up to 500 MB), pick Personal or Team and a template, then press **Transcribe & generate notes**. When your workspace can keep audio, tick or untick **Keep audio on the meeting note** (it starts at the workspace's default). If the note saves but the audio fails, keep the original file. Press **Retry keeping audio** within two hours to add playback without creating a duplicate note.",
       },
@@ -690,7 +694,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Read the Daily Edition',
-        body: "1. Open [Links](/links?view=edition) and click the **Edition** tab, next to Unread. The Mac app has Go → Daily Edition.\n2. Each morning it lists the pages you saved but haven't read, a few lines each, grouped by topic. Click **Read** to open one; the check marks it done.\n3. **Archive the rest** marks done every page you haven't opened; **Undo** brings them back.\n4. **Arrives at** picks the hour it's made (7 AM unless you change it). **Notify me** sends one notification then, only when there's something to read. **Make it again** adds what you saved since it was made.",
+        body: "1. Open [Links](/links?view=edition) and click the **Edition** tab, next to Unread. The Mac app has Go → Daily Edition.\n2. Each morning it lists the pages you saved but haven't read, a few lines each, grouped by topic. Click **Read** to open one; the check marks it done.\n3. **Archive the rest** marks done every page you haven't opened; **Undo** brings them back.\n4. **Arrives at** picks the hour it's made (7 AM unless you change it). **Notify me** sends one notification then, only when there's something to read. **Make it again** adds what you saved since it was made.\n5. If you don't open the Edition for 14 days, it stops being made each morning. Open it and today's is made on the spot; the mornings start again.",
       },
       {
         heading: 'Tidy up old saves',
@@ -889,6 +893,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Send it to your podcast app',
         body: 'Press Listen in your podcast app and add the private feed address to any podcast app. Make a fresh one any time; don’t share it.',
+      },
+      {
+        heading: 'Why briefings stopped coming',
+        body: 'If you don’t open Briefcast or play a briefing for 14 days, new briefings pause, so nobody pays for briefings that go unheard. Open [Briefcast](/briefcast), or play an episode (in Briefcast, on Today or in your podcast app), and they start again the next weekday morning.',
       },
       {
         heading: "What you can't do here",

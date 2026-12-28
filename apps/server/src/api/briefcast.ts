@@ -19,14 +19,23 @@ export function briefcastRoutes(deps: Pick<AppDeps, 'briefcasts'>) {
   return (
     new Hono<AppEnv>()
       .basePath('/briefcast')
-      /** Episodes, the newest in full, the feed URL; `tz` enrols the member for mornings. */
-      .get('/', valid('query', z.object({ tz: Zone })), async (c) => {
-        const principal = c.get('principal')
-        await briefcasts.touch(principal, c.req.valid('query').tz)
-        const overview = await briefcasts.overview(principal)
-        // A podcast feed URL is an unauthenticated secret that outlives token revocation.
-        return c.json(principal.via ? { ...overview, feedUrl: null } : overview)
-      })
+      /**
+       * Episodes, the newest in full, the feed URL; `tz` enrols the member for mornings. `opened`
+       * is the Briefcast page itself (not the Today tile): it keeps the mornings coming.
+       */
+      .get(
+        '/',
+        valid('query', z.object({ tz: Zone, opened: z.literal('1').optional() })),
+        async (c) => {
+          const principal = c.get('principal')
+          const query = c.req.valid('query')
+          await briefcasts.touch(principal, query.tz)
+          if (query.opened) await briefcasts.opened(principal)
+          const overview = await briefcasts.overview(principal)
+          // A podcast feed URL is an unauthenticated secret that outlives token revocation.
+          return c.json(principal.via ? { ...overview, feedUrl: null } : overview)
+        },
+      )
       /** Makes today's episode now, even if one exists. */
       .post('/refresh', valid('json', z.object({ tz: Zone }).default({})), async (c) => {
         const principal = c.get('principal')

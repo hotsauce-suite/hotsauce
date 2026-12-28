@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { PAUSE_UNUSED_DAYS } from '../../api/brief'
 import {
   type EditionView as Edition,
   type LinkView,
@@ -220,7 +221,9 @@ export function EditionView() {
       {all.length === 0 ? (
         <EmptyState icon="bookmark" title="Nothing waiting" testId="edition-empty">
           Each morning this page gathers the pages you saved but haven’t read yet, a few lines each,
-          grouped by topic. Save a page and it will be in tomorrow’s edition.
+          grouped by topic. Save a page and it will be in tomorrow’s edition. If you don’t open the
+          Edition for {PAUSE_UNUSED_DAYS} days, it stops being made each morning until you open it
+          again.
         </EmptyState>
       ) : (
         <>

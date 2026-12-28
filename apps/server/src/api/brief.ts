@@ -13,10 +13,14 @@ export function briefRoutes(deps: Pick<AppDeps, 'briefs'>) {
   return (
     new Hono<AppEnv>()
       .basePath('/brief')
-      /** The brief and the member's corrections; `tz` enrols them for the nightly brief. */
+      /**
+       * The brief and the member's corrections; `tz` enrols them for the nightly brief, and
+       * opening it keeps it written (it pauses after two weeks unread).
+       */
       .get('/', valid('query', z.object({ tz: Zone })), async (c) => {
         const principal = c.get('principal')
         await briefs.touch(principal, c.req.valid('query').tz)
+        await briefs.opened(principal)
         return c.json(await briefs.read(principal))
       })
       /** Writes the brief now, even when nothing changed since the last one. */
