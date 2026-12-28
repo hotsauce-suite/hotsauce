@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.144.1",
+      "date": "2026-12-28",
+      "notes": [
+        {
+          "text": "Saving a doc does about half the behind-the-scenes git work. The server spends less time and CPU on each save, and that adds up during autosave."
+        },
+        {
+          "text": "If nothing new has arrived from GitHub/Forgejo since the server last checked, a save is sent straight away instead of downloading first. If someone else saved in the meantime, the save is turned down. The server then downloads their change, merges it in and tries again, as it always has."
+        },
+        {
+          "text": "Nothing changes for people using the app: the same saves, merges, conflicts and refusals."
+        }
+      ]
+    },
+    {
       "version": "0.144.0",
       "date": "2026-12-28",
       "notes": [

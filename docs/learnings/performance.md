@@ -39,6 +39,15 @@ Learnings from the speed and cost hunt (December 2026, docs/PLAN-speed-cost-hunt
   win. `commit`'s `createOnly` checks every path against the HEAD it commits on, in the same
   `ls-tree` the guard reuses, and renames (`name-N`) or refuses there: 100 docs now take one request
   and 17 processes (0.23 s), and a single new doc one process fewer.
+- **Push before fetching, with a lease.** When main is level with origin/main as of the last
+  fetch or push, a save commits on HEAD and pushes with `--force-with-lease=main:<origin/main>`
+  instead of fetching first (one doc: 13 → 6 git processes; through the app, indexing included,
+  17 → 10). A plain push is not enough: if the host's main was force-pushed back, our commit is
+  a fast-forward of the shorter main and would bring the dropped commits back; the lease refuses
+  it. Only a clean commit may land that way: a refusal, an unclean merge or an empty diff was
+  decided against a main not fetched, so it goes the fetch-first way as if never tried. When
+  someone else did push first, the save costs what it did before (20), reusing the origin/main
+  it read until the first fetch.
 - **Hidden tabs and the Mac app's hidden window poll forever** unless told not to. Use
   `refreshWhileVisible` (apps/web/src/hooks/useLiveRefresh.ts) for any interval refresh, and
   throttle the catch-up load when the page comes back so it doesn't load twice.

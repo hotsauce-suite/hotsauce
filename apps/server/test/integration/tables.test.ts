@@ -185,12 +185,14 @@ describe('Tables', () => {
     )
     // A read is one `cat-file --batch`. A save makes three: its read before the write, the
     // share-link check of the file at HEAD, and the index catching up with the commit. The reply
-    // comes from the text just committed, unread.
+    // comes from the text just committed, unread: after the push, one `--batch-check` reads only
+    // the new commit's and the file's ids.
     const { calls: read } = await countGitSpawns(() => api('GET', `/api/tables/team/${t.id}`))
     expect(read).toEqual(['cat-file --batch'])
     expect(calls.filter((c) => c.startsWith('cat-file'))).toEqual([
       'cat-file --batch',
       'cat-file --batch',
+      'cat-file --batch-check',
       'cat-file --batch',
     ])
   })
@@ -204,8 +206,10 @@ describe('Tables', () => {
     expect(made.blobOid).toBe(
       (await runGit(repo('team'), ['rev-parse', `HEAD:tables/${made.id}.md`])).trim(),
     )
-    // The only `cat-file --batch` is the index catching up with the commit; the reply is unread.
-    expect(calls.filter((c) => c === 'cat-file --batch')).toHaveLength(1)
+    // One `cat-file --batch` checks the new path is free at HEAD (create only), the other is the
+    // index catching up with the commit; the reply is unread (the `--batch-check` reads only ids).
+    expect(calls.filter((c) => c === 'cat-file --batch')).toHaveLength(2)
+    expect(calls.filter((c) => c.startsWith('cat-file blob'))).toHaveLength(0)
     // An import goes through the same create, with cells and a quoted comma.
     const imported = await api('POST', '/api/tables/import', {
       body: upload('Budget.csv', 'Item,Cost\n"Tips, 200",3\nGloves,=B2*2\n'),
