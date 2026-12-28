@@ -620,7 +620,7 @@ export class Briefcasts {
     const start = Math.max(0, this.#d.hour - 1)
     let paused = 0
     for (const member of await this.#d.members.list()) {
-      if (this.#stopping) return
+      if (this.#stopping) break
       // Due once a morning: from the start hour until noon (a server that was down catches up).
       const hour = zonedParts(now, validZone(member.tz) ?? 'UTC').hour
       if (hour < start || hour >= 12) continue
@@ -633,16 +633,16 @@ export class Briefcasts {
         await this.#d.members.markChecked(member.userId, now)
         continue
       }
-      // Not opened or played for two weeks: no script or voice until they next open Briefcast.
-      if (await this.#d.members.isPaused(member.userId, now)) {
-        paused++
-        await this.#d.members.markChecked(member.userId, now)
-        continue
-      }
       try {
         const principal = await this.#d.auth.principalForUser(member.userId)
         if (!principal) {
           await this.#d.members.remove(member.userId)
+          continue
+        }
+        // Not opened or played for two weeks: no script or voice until they next open Briefcast.
+        if (await this.#d.members.isPaused(member.userId, now)) {
+          paused++
+          await this.#d.members.markChecked(member.userId, now)
           continue
         }
         await this.#d.spaces.ensurePersonalSpace(principal)
@@ -663,6 +663,7 @@ export class Briefcasts {
       await this.#d.members.markChecked(member.userId, now)
     }
     if (paused > 0) this.#log(`briefcast: skipped ${paused} unplayed briefing(s) this morning`)
+    if (this.#stopping) return
     await this.cleanup().catch((err) =>
       this.#log(`briefcast: audio clean-up failed: ${errorText(err)}`),
     )
@@ -760,11 +761,19 @@ export class Briefcasts {
     ].join('\n')
   }
 
-  /** A podcast app fetching an episode counts as listening (polling the feed itself doesn't). */
-  async feedAudio(token: string, date: string): Promise<Uint8Array> {
+  /**
+   * A podcast app downloading an episode counts as listening (a subscription is a fair sign the
+   * member wants Briefcast). Polling the feed doesn't, and neither does a `listened: false` fetch:
+   * a HEAD request or a probe for the first few bytes (see `countsAsListening`).
+   */
+  async feedAudio(
+    token: string,
+    date: string,
+    opts: { listened?: boolean } = {},
+  ): Promise<Uint8Array> {
     const principal = await this.#feedOwner(token)
     const bytes = await this.#audioFor(principal.userId, assertDate(date))
-    await this.opened(principal)
+    if (opts.listened ?? true) await this.opened(principal)
     return bytes
   }
 

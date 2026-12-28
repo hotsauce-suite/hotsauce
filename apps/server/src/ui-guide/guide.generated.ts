@@ -896,7 +896,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Why briefings stopped coming',
-        body: 'If you don’t open Briefcast or play a briefing for 14 days, new briefings pause, so nobody pays for briefings that go unheard. Open [Briefcast](/briefcast), or play an episode (in Briefcast, on Today or in your podcast app), and they start again the next weekday morning.',
+        body: 'If you don’t open Briefcast or play a briefing for 14 days, new briefings pause, so nobody pays for briefings that go unheard. Open [Briefcast](/briefcast), or play an episode in Briefcast or on Today, and they start again the next weekday morning.\n\nIf you subscribed in a podcast app that downloads new episodes, each download counts as listening, so briefings keep coming. To stop them, unsubscribe in the podcast app, or press Turn off under Listen in your podcast app in [Briefcast](/briefcast). Playing an episode your podcast app already downloaded may never reach Hotsauce, so it doesn’t restart briefings; open Briefcast instead.',
       },
       {
         heading: "What you can't do here",

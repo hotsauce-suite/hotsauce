@@ -382,8 +382,9 @@ function Feed({ url, onChange }: { url: string | null; onChange: (url: string | 
       <p className="mt-1 text-sm text-ink-soft">
         A private feed only you can use: add it once and each morning’s briefing downloads on its
         own. Anyone with the link can listen, so keep it to yourself; making a new link turns the
-        old one off. If you don’t open or play a briefing for {PAUSE_UNUSED_DAYS} days, new ones
-        pause; open Briefcast and they start again the next weekday morning.
+        old one off. Each download counts as listening, so briefings keep coming while you’re
+        subscribed; to stop them, unsubscribe or turn the feed off. Without downloads or visits for{' '}
+        {PAUSE_UNUSED_DAYS} days, new briefings pause until you open Briefcast.
       </p>
       {url ? (
         <>

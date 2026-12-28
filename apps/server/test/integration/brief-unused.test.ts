@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -153,6 +153,26 @@ describe.each(hostCases)('briefs pause for people who don’t use them: $name', 
     now = d
   }
 
+  /** Writes a schedule's members.json as a release before this change (or a departed member) left it. */
+  async function members(dir: 'brief' | 'briefcast' | 'edition', list: Record<string, object>) {
+    await mkdir(join(root, 'data', dir), { recursive: true })
+    await writeFile(join(root, 'data', dir, 'members.json'), JSON.stringify({ members: list }))
+  }
+  async function enrolled(dir: 'brief' | 'briefcast' | 'edition'): Promise<string[]> {
+    const raw = JSON.parse(await readFile(join(root, 'data', dir, 'members.json'), 'utf8'))
+    return Object.keys(raw.members)
+  }
+  /** Someone who left the organization (no longer signs in) and hasn't used it in a month. */
+  const departed = () => ({
+    user_gone: {
+      email: 'gone@example.test',
+      tz: 'UTC',
+      checkedAt: null,
+      since: new Date(now.getTime() - 30 * DAY).toISOString(),
+      usedAt: null,
+    },
+  })
+
   it('pauses after two weeks', () => {
     expect(UNUSED_PAUSE_DAYS).toBe(14)
   })
@@ -234,6 +254,26 @@ describe.each(hostCases)('briefs pause for people who don’t use them: $name', 
       await services.briefs.tick()
       expect(briefCalls()).toBe(2)
     })
+
+    it('still drops a member who left, even while their brief is paused', async () => {
+      await members('brief', departed())
+      await services.briefs.tick()
+      expect(await enrolled('brief')).toEqual([])
+      expect(briefCalls()).toBe(0)
+    })
+
+    it('counts writing in the member’s voice (it reads the brief’s style)', async () => {
+      await api('GET', '/api/brief')
+      await meeting('Weekly sync')
+      await services.briefs.tick() // first brief written
+      expect(briefCalls()).toBe(1)
+      later(10)
+      await services.writeOut.voice(principal())
+      later(10) // 20 days since opening, 10 since writing in their voice
+      await meeting('Planning')
+      await services.briefs.tick()
+      expect(briefCalls()).toBe(2)
+    })
   })
 
   describe('Briefcast', () => {
@@ -283,6 +323,99 @@ describe.each(hostCases)('briefs pause for people who don’t use them: $name', 
     })
   })
 
+  describe('Briefcast: what counts as listening', () => {
+    /** Thursday's episode, then 15 days on (a Friday), paused; returns the episode's date. */
+    async function pausedWithEpisode(): Promise<string> {
+      await api('GET', '/api/briefcast?opened=1')
+      await meeting('Standup')
+      await services.briefcasts.tick()
+      expect(castCalls()).toBe(1)
+      const first = now.toISOString().slice(0, 10)
+      later(15)
+      await meeting('Standup again')
+      await services.briefcasts.tick()
+      expect(castCalls()).toBe(1)
+      return first
+    }
+    /** Monday morning after: did Briefcast make an episode? */
+    async function mondayMakes(): Promise<boolean> {
+      const before = castCalls()
+      later(3)
+      await meeting('Monday standup')
+      await services.briefcasts.tick()
+      return castCalls() > before
+    }
+    async function feedAudio(date: string, init: { method?: string; range?: string } = {}) {
+      const { feedUrl } = await api('POST', '/api/briefcast/feed')
+      const path = new URL(feedUrl).pathname.replace(/\.xml$/, '')
+      return app.request(`${path}/${date}.mp3`, {
+        method: init.method ?? 'GET',
+        headers: init.range ? { range: init.range } : {},
+      })
+    }
+
+    it('opening an episode’s page counts', async () => {
+      const first = await pausedWithEpisode()
+      await api('GET', `/api/briefcast/episodes/${first}`)
+      expect(await mondayMakes()).toBe(true)
+    })
+
+    it('a podcast app downloading an episode counts', async () => {
+      const first = await pausedWithEpisode()
+      const res = await feedAudio(first)
+      expect(res.status).toBe(200)
+      expect(await mondayMakes()).toBe(true)
+    })
+
+    it('a podcast app’s HEAD request doesn’t count', async () => {
+      const first = await pausedWithEpisode()
+      const res = await feedAudio(first, { method: 'HEAD' })
+      expect(res.status).toBe(200)
+      expect(await mondayMakes()).toBe(false)
+    })
+
+    it('a probe for the first few bytes doesn’t count', async () => {
+      const first = await pausedWithEpisode()
+      const res = await feedAudio(first, { range: 'bytes=0-1' })
+      expect(res.status).toBe(206)
+      expect(await mondayMakes()).toBe(false)
+    })
+
+    it('makes episodes for a new member who never opened it, for two weeks', async () => {
+      await services.briefcasts.touch(principal()) // enrolled without opening Briefcast
+      later(13) // Wednesday, November 25
+      await meeting('Standup')
+      await services.briefcasts.tick()
+      expect(castCalls()).toBe(1)
+      later(2) // Friday: 15 days
+      await meeting('Standup again')
+      await services.briefcasts.tick()
+      expect(castCalls()).toBe(1)
+    })
+
+    it('gives a member from before this change two weeks from the first morning', async () => {
+      await members('briefcast', { [`dev:${email}`]: { email, tz: 'UTC', checkedAt: null } })
+      await meeting('Standup')
+      await services.briefcasts.tick()
+      expect(castCalls()).toBe(1)
+      later(13) // Wednesday
+      await meeting('Standup again')
+      await services.briefcasts.tick()
+      expect(castCalls()).toBe(2)
+      later(2) // Friday: 15 days
+      await meeting('Friday standup')
+      await services.briefcasts.tick()
+      expect(castCalls()).toBe(2)
+    })
+
+    it('still drops a member who left, even while Briefcast is paused for them', async () => {
+      await members('briefcast', departed())
+      await services.briefcasts.tick()
+      expect(await enrolled('briefcast')).toEqual([])
+      expect(castCalls()).toBe(0)
+    })
+  })
+
   describe('Daily Edition', () => {
     const NY = 'America/New_York'
     let saved = 0
@@ -310,6 +443,33 @@ describe.each(hostCases)('briefs pause for people who don’t use them: $name', 
       await saveLinks(1)
       await services.editions.tick()
       expect(editionCalls()).toBe(before + 2)
+    })
+
+    /** `days` mornings at 7:05 AM in New York, each with new saves; returns the model calls made. */
+    async function mornings(days: number): Promise<number> {
+      const before = editionCalls()
+      for (let i = 0; i < days; i++) {
+        later(1, 12)
+        now = new Date(now.getTime() + 5 * 60_000)
+        await saveLinks(4)
+        await services.editions.tick()
+      }
+      return editionCalls() - before
+    }
+
+    it('is made for a new member who never opened it, for two weeks', async () => {
+      now = new Date('2026-12-12T12:05:00Z')
+      await services.editions.touch(principal(), NY) // enrolled without opening it
+      expect(await mornings(13)).toBe(13)
+      expect(await mornings(2)).toBe(0)
+    })
+
+    it('gives a member from before this change two weeks from the first morning', async () => {
+      now = new Date('2026-12-12T12:05:00Z')
+      await members('edition', { [`dev:${email}`]: { email, tz: NY, checkedAt: null } })
+      // The two weeks start at the first morning that sees them (tomorrow's), not today.
+      expect(await mornings(14)).toBe(14)
+      expect(await mornings(1)).toBe(0)
     })
   })
 })

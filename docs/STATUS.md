@@ -92,7 +92,7 @@ Tidy (`docs/PLAN-tidy.md`): five or more of the member's own pages saved 60+ day
 Needs nothing extra; the AI summary and the Edition's topic names need the AI key (without it, pages group by their first tag).
 
 ### Briefcast
-A five-minute spoken briefing each weekday morning, as a private podcast feed. Pauses for a member who hasn't opened Briefcast or played an episode for 14 days, and starts again the next morning after they do (`UNUSED_PAUSE_DAYS` in `apps/server/src/brief/members.ts`; the Daily Edition and agent briefs do the same).
+A five-minute spoken briefing each weekday morning, as a private podcast feed. Pauses for a member who hasn't opened Briefcast or played an episode for 14 days, and starts again the next weekday morning after they do (`UNUSED_PAUSE_DAYS` in `apps/server/src/brief/members.ts`; the Daily Edition and agent briefs do the same).
 Needs the AI key for the script and `OPENAI_API_KEY` for the voice (it also needs an audio store, which every install has unless `AUDIO_STORE=none`).
 
 ## Built into every app

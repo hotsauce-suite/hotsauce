@@ -73,10 +73,27 @@ export function briefcastRoutes(deps: Pick<AppDeps, 'briefcasts'>) {
         const token = Token.safeParse(c.req.param('token'))
         const match = /^(\d{4}-\d{2}-\d{2})\.mp3$/.exec(c.req.param('file'))
         if (!token.success || !match?.[1]) throw new HotsauceError('not_found', 'No such episode')
-        const bytes = await briefcasts.feedAudio(token.data, match[1])
-        return mp3(c.req.header('range'), bytes, 'private, max-age=86400')
+        const range = c.req.header('range')
+        const bytes = await briefcasts.feedAudio(token.data, match[1], {
+          listened: countsAsListening(c.req.method, range),
+        })
+        return mp3(range, bytes, 'private, max-age=86400')
       })
   )
+}
+
+/** Range probes that end before this byte only check the file; they aren't a download. */
+const PROBE_BYTES = 64 * 1024
+
+/**
+ * Whether a podcast app's episode fetch is a real download: not a HEAD request (Hono answers it
+ * with the GET handler) and not a range that only asks for the first few bytes.
+ */
+export function countsAsListening(method: string, range: string | undefined): boolean {
+  if (method.toUpperCase() === 'HEAD') return false
+  const m = range ? /^bytes=\s*(\d*)\s*-\s*(\d*)\s*$/i.exec(range) : null
+  if (!m || m[2] === '' || m[2] === undefined) return true
+  return Number(m[2]) >= PROBE_BYTES
 }
 
 /** The MP3 with byte ranges: Safari and podcast apps seek with them. */

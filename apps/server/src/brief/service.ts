@@ -207,16 +207,16 @@ export class AgentBriefs {
     for (const member of await this.#d.members.list()) {
       if (this.#stopping) break
       if (!isDue(member.checkedAt, now, member.tz, this.#d.hour)) continue
-      // Nobody has read it for two weeks: no model call until they (or their AI tool) do.
-      if (await this.#d.members.isPaused(member.userId, now)) {
-        paused++
-        await this.#d.members.markChecked(member.userId, now)
-        continue
-      }
       try {
         const principal = await this.#d.auth.principalForUser(member.userId)
         if (!principal) {
           await this.#d.members.remove(member.userId)
+          continue
+        }
+        // Nobody has read it for two weeks: no model call until they (or their AI tool) do.
+        if (await this.#d.members.isPaused(member.userId, now)) {
+          paused++
+          await this.#d.members.markChecked(member.userId, now)
           continue
         }
         await this.#d.spaces.ensurePersonalSpace(principal)
