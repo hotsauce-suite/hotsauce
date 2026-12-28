@@ -299,19 +299,32 @@ class TrackStream {
     if (this.#ws === null && this.#queue.length > 0) this.#connect()
     const ws = this.#ws
     if (ws === null) return Promise.resolve()
+    // Only a normal close after CloseStream means Deepgram flushed every word; a flush that
+    // times out, ends abnormally or never starts (the socket was already closing) left a hole.
+    let gapped = false
+    const flushFailed = () => {
+      if (gapped) return
+      gapped = true
+      this.#gap(this.#track)
+    }
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.#config.log(`deepgram ${this.#config.sessionId}/${this.#track}: no close after flush`)
+        flushFailed()
         ws.terminate()
       }, this.#config.finishTimeoutMs)
-      ws.once('close', () => {
+      ws.once('close', (code: number) => {
         clearTimeout(timer)
+        if (code !== 1000) flushFailed()
         resolve()
       })
       const closeStream = () => ws.send(JSON.stringify({ type: 'CloseStream' }))
       if (ws.readyState === WebSocket.OPEN) closeStream()
       else if (ws.readyState === WebSocket.CONNECTING) ws.once('open', closeStream)
-      else ws.terminate()
+      else {
+        flushFailed()
+        ws.terminate()
+      }
     })
   }
 

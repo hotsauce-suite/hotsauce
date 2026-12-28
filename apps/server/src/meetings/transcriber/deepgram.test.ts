@@ -205,6 +205,8 @@ class FakeDeepgram {
   flush: unknown[] = STREAM.slice(5)
   /** False: CloseStream is answered but the connection is never closed (a stalled Deepgram). */
   closeOnFlush = true
+  /** The close code after a flush: 1000 is Deepgram's normal close. */
+  flushCloseCode = 1000
 
   private constructor(server: WebSocketServer) {
     this.server = server
@@ -222,7 +224,7 @@ class FakeDeepgram {
         this.control.push(text)
         if (JSON.parse(text).type === 'CloseStream') {
           for (const m of this.flush) ws.send(JSON.stringify(m))
-          if (this.closeOnFlush) ws.close(1000)
+          if (this.closeOnFlush) ws.close(this.flushCloseCode)
         }
       })
     })
@@ -392,6 +394,8 @@ describe('DeepgramTranscriber against a fake server', () => {
     const session = await transcriber.start({ sessionId: 's-stall', failOnDrop: true })
     const errors: Error[] = []
     session.on('error', (err) => errors.push(err))
+    const gaps: string[] = []
+    session.on('gap', (track) => gaps.push(track))
     session.sendAudio('me', FRAME)
     await vi.waitFor(() => expect(fake?.audio[0]).toBe(3_200))
     const started = performance.now()
@@ -402,7 +406,52 @@ describe('DeepgramTranscriber against a fake server', () => {
     expect(DICTATION_FINISH_TIMEOUT_MS).toBeLessThanOrEqual(3_000)
     expect(log).toHaveBeenCalledWith(expect.stringContaining('no close after flush'))
     expect(errors).toEqual([])
+    // A flush that never finished may have lost words: that track's transcript has a gap.
+    expect(gaps).toEqual(['me'])
   }, 8_000)
+
+  it('reports a gap when the flush ends in an abnormal close, and none when it closes normally', async () => {
+    fake = await FakeDeepgram.start()
+    const transcriber = new DeepgramTranscriber({ apiKey: 'k', url: fake.url })
+    const clean = await transcriber.start({ sessionId: 's-flush-ok' })
+    const cleanGaps: string[] = []
+    clean.on('gap', (track) => cleanGaps.push(track))
+    clean.sendAudio('me', FRAME)
+    await vi.waitFor(() => expect(fake?.audio[0]).toBe(3_200))
+    await clean.finish()
+    expect(cleanGaps).toEqual([])
+
+    fake.flushCloseCode = 1011
+    const session = await transcriber.start({ sessionId: 's-flush-bad' })
+    const gaps: string[] = []
+    session.on('gap', (track) => gaps.push(track))
+    session.sendAudio('me', FRAME)
+    await vi.waitFor(() => expect(fake?.audio[1]).toBe(3_200))
+    await session.finish()
+    expect(gaps).toEqual(['me'])
+  })
+
+  it('reports a gap when finish finds the connection already closing', async () => {
+    fake = await FakeDeepgram.start()
+    const transcriber = new DeepgramTranscriber({ apiKey: 'k', url: fake.url, retryMs: 60_000 })
+    const session = await transcriber.start({ sessionId: 's-closing' })
+    const gaps: string[] = []
+    session.on('gap', (track) => gaps.push(track))
+    session.sendAudio('them', FRAME)
+    await vi.waitFor(() => expect(fake?.audio[0]).toBe(3_200))
+    // The server starts a close handshake that never completes (it stops reading, so the
+    // client's reply goes unanswered): the client socket stays CLOSING when finish() runs.
+    const server = fake.sockets[0] as unknown as {
+      _socket: { pause(): void }
+      close(c: number): void
+    }
+    server._socket.pause()
+    server.close(1000)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(gaps).toEqual([])
+    await session.finish()
+    expect(gaps).toEqual(['them'])
+  })
 
   it('on finish, sends audio queued while waiting to reconnect before flushing', async () => {
     fake = await FakeDeepgram.start()

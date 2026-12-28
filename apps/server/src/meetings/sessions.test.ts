@@ -927,6 +927,82 @@ describe('continue recording on a finished meeting (docs/PLAN-meeting-continue-r
     expect(retranscriber.calls.map((c) => c.track).sort()).toEqual(['me', 'them'])
   })
 
+  it('a restart after Stop but before the final flush finished marks the mic as having a gap', async () => {
+    const store = new LocalAudioStore(join(dir, 'store'))
+    await sessions.close()
+    // A live transcriber whose final flush never completes (the process dies during it).
+    const fake = new FakeTranscriber()
+    const stalled: Transcriber = {
+      async start(opts) {
+        const session = await fake.start(opts)
+        return {
+          sendAudio: (track, pcm) => session.sendAudio(track, pcm),
+          on: session.on.bind(session),
+          finish: () => new Promise<void>(() => {}),
+        }
+      },
+    }
+    const dying = openSessions(store, { transcriber: stalled })
+    const session = await dying.create(ALICE, { title: 'Call' })
+    const conn = await dying.attachAudio(session.id, { send: () => {}, close: () => {} })
+    for (let i = 0; i < 3; i++) {
+      conn.audio(audioFrame('me', new Uint8Array(32_000)))
+      conn.audio(audioFrame('them', new Uint8Array(32_000)))
+    }
+    await new Promise((r) => setTimeout(r, 20))
+    void dying.stop(session.id, { keepAudio: true })
+    const metaFile = join(dir, 'sessions', session.id, 'meta.json')
+    await vi.waitFor(async () =>
+      expect(JSON.parse(await readFile(metaFile, 'utf8')).state).toBe('stopped'),
+    )
+    expect(JSON.parse(await readFile(metaFile, 'utf8')).liveFlushed).toBeUndefined()
+
+    // A new process recovers the stopped session from disk.
+    const retranscriber = new FakeRetranscriber({ speakers: 2 })
+    sessions = openSessions(store, {
+      cleanup: new TranscriptCleanup({
+        git: repo,
+        afterCommit: async () => {},
+        retranscriber,
+        llm: null,
+        model: 'test',
+        log: () => {},
+      }),
+    })
+    expect(await sessions.recover()).toBe(1)
+    await vi.waitFor(async () =>
+      expect(JSON.parse(await readFile(metaFile, 'utf8')).liveGaps).toEqual(['me']),
+    )
+    await sessions.stop(session.id, { keepAudio: true })
+    await sessions.settled()
+    expect(retranscriber.calls.map((c) => c.track).sort()).toEqual(['me', 'them'])
+  })
+
+  it('a stopped session whose final flush finished is trusted after a restart', async () => {
+    const store = new LocalAudioStore(join(dir, 'store'))
+    await sessions.close()
+    // The save itself fails (the push is refused), after the flush: the session stays stopped.
+    sessions = openSessions(store)
+    const session = await sessions.create(ALICE, { title: 'Call' })
+    const conn = await sessions.attachAudio(session.id, { send: () => {}, close: () => {} })
+    for (let i = 0; i < 3; i++) {
+      conn.audio(audioFrame('me', new Uint8Array(32_000)))
+      conn.audio(audioFrame('them', new Uint8Array(32_000)))
+    }
+    await new Promise((r) => setTimeout(r, 20))
+    repo.failNextPush = true
+    await sessions.stop(session.id, { keepAudio: true }).catch(() => {})
+    const metaFile = join(dir, 'sessions', session.id, 'meta.json')
+    const before = JSON.parse(await readFile(metaFile, 'utf8'))
+    expect(before.state).toBe('stopped')
+    expect(before.liveFlushed).toBe(true)
+    await sessions.close()
+    sessions = openSessions(store)
+    expect(await sessions.recover()).toBe(1)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(JSON.parse(await readFile(metaFile, 'utf8')).liveGaps).toBeUndefined()
+  })
+
   it('retains and deletes separate recordings even during a transcription outage', async () => {
     await sessions.close()
     const store = new LocalAudioStore(join(dir, 'store'))
