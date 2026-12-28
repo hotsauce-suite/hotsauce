@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.144.0",
+      "date": "2026-12-28",
+      "notes": [
+        {
+          "text": "Kept meeting audio is now deleted 90 days after it was recorded or uploaded. The first time a server runs this, it waits 14 days, and recordings due to go say when, so people can download what they want. Notes and transcripts stay. A meeting whose audio was removed says so instead of offering a download that fails. Self-hosters can change the window with `MEETING_AUDIO_RETENTION_DAYS` (0 keeps audio forever)."
+        }
+      ]
+    },
+    {
       "version": "0.143.1",
       "date": "2026-12-28",
       "notes": [
