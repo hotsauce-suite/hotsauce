@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.143.1",
+      "date": "2026-12-28",
+      "notes": [
+        {
+          "text": "\"Last visited\" marks (Catch me up's \"Changed since your last visit\") are saved once a minute instead of on every first open. Nothing changes for members: the mark counts the moment the doc is opened."
+        }
+      ]
+    },
+    {
       "version": "0.143.0",
       "date": "2026-12-28",
       "notes": [
