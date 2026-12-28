@@ -184,10 +184,13 @@ export class GitStore {
 
 `commit()` algorithm, under the space lock:
 
+0. If `main` is level with `origin/main` as of the last fetch or push (`rev-parse` of both), skip the fetch: run steps 2–3 on HEAD and push with `--force-with-lease=main:<that origin/main>`, so the push lands only if the host's main hasn't moved (a fast-forward). Anything a fetch first could have decided differently goes on to step 1 as if this never ran: a refusal, an unclean merge (no conflict branch is made against an unfetched main) or an empty diff (nothing committed); a rejected push resets the commit and counts as one of the three attempts. A push that fails outright (the host is unreachable) also resets the commit and fails the save as `host_error` (502), exactly as a failed fetch would, so a caller that retries the save applies it once.
 1. `fetch origin main`. If local `main` is behind: fast-forward. If local has unpushed commits (an earlier push failed): `rebase origin/main`; on conflict, for each conflicting file, `branchConflict` with our version, take theirs, continue. If `main` was rewritten on the host (the new `origin/main` doesn't contain the one we had before fetching), the host wins: local resets to it, and only commits we never pushed (`<old origin/main>..HEAD`) are replayed with `rebase --onto`.
 2. If `base` is given and HEAD's blob for `base.path` ≠ `base.blobOid` and HEAD content ≠ new content: `git merge-file -p <ours=new> <base> <theirs=HEAD>`. Clean → the merged text becomes the change, result is `merged`. Conflict → `branchConflict(ours)`, return `conflict` (nothing is committed on main).
 3. Write changes into the work tree, `git add -A -- <paths>`, commit with `GIT_AUTHOR_*` = author and `GIT_COMMITTER_*` = Hotsauce. Empty diff → no commit, return `committed` with current HEAD.
 4. `push origin main`. Rejected non-fast-forward → go to 1, at most 3 times, then throw `HotsauceError('push_failed')`.
+
+Every path the attempt checks (the changed paths, `base`, guards) is read at HEAD in one `cat-file --batch` (each parent folder's tree, and the text of the files the merge and the markdown guard read), and the new HEAD and the primary path's blob in one `cat-file --batch-check` after the push: a one-doc save is 6 git processes when nothing is behind (13 before).
 
 Commit message convention: `<app>: <verb> "<title>"` with an optional trailer `Hearth-Label: <label>` for named versions.
 

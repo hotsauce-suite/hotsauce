@@ -59,6 +59,27 @@ function edit(path: string, content: string | Uint8Array | null, message = `docs
   return { changes: [{ path, content }], author: ALICE, message }
 }
 
+/**
+ * A `beforePush` for a host that goes away after our fetch has succeeded. A save whose clone is
+ * level with the host pushes before fetching, so while `broken` the first push loses a race to an
+ * outside writer (rejected, so the save fetches) and every push after that finds the host gone.
+ */
+function breaksAfterFetch(
+  get: () => { remote: string; outside: OutsideEditor | undefined; broken: boolean },
+) {
+  let raced = false
+  return async () => {
+    const { remote, outside, broken } = get()
+    if (!broken) return
+    if (!raced) {
+      raced = true
+      await outside?.push({ 'docs/race.md': 'race\n' }, 'race')
+      return
+    }
+    await rename(remote, `${remote}.away`)
+  }
+}
+
 function expectStatus<S extends CommitResult['status']>(
   result: CommitResult,
   status: S,
@@ -980,15 +1001,15 @@ describe('GitStore: sync', () => {
 
   it('rebases a commit whose push failed onto outside pushes, and pushes it', async () => {
     let remote = ''
+    let outside: OutsideEditor | undefined
     let pushBroken = true
     const store = newStore({
       // Simulates the host being unreachable at push time (after a successful fetch).
-      beforePush: async () => {
-        if (pushBroken) await rename(remote, `${remote}.away`)
-      },
+      beforePush: breaksAfterFetch(() => ({ remote, outside, broken: pushBroken })),
     })
     const seeded = await seed(store, 'team', { 'docs/a.md': 'a\n', 'docs/b.md': 'b\n' })
     remote = seeded.remote
+    outside = seeded.outside
 
     await expect(store.commit('team', edit('docs/a.md', 'a (alice)\n'))).rejects.toMatchObject({
       code: 'push_failed',
@@ -1011,14 +1032,14 @@ describe('GitStore: sync', () => {
 
   it('on a rebase conflict, keeps our version on a conflict branch and takes theirs', async () => {
     let remote = ''
+    let outside: OutsideEditor | undefined
     let pushBroken = true
     const store = newStore({
-      beforePush: async () => {
-        if (pushBroken) await rename(remote, `${remote}.away`)
-      },
+      beforePush: breaksAfterFetch(() => ({ remote, outside, broken: pushBroken })),
     })
     const seeded = await seed(store, 'team', { 'docs/a.md': 'a\n' })
     remote = seeded.remote
+    outside = seeded.outside
 
     await expect(store.commit('team', edit('docs/a.md', 'a (alice)\n'))).rejects.toMatchObject({
       code: 'push_failed',
@@ -1055,14 +1076,14 @@ describe('GitStore: sync', () => {
 
   it('replays only unpushed commits onto history rewritten on the host', async () => {
     let remote = ''
+    let outside: OutsideEditor | undefined
     let pushBroken = false
     const store = newStore({
-      beforePush: async () => {
-        if (pushBroken) await rename(remote, `${remote}.away`)
-      },
+      beforePush: breaksAfterFetch(() => ({ remote, outside, broken: pushBroken })),
     })
     const seeded = await seed(store, 'team', { 'docs/a.md': 'a\n', 'docs/b.md': 'b\n' })
     remote = seeded.remote
+    outside = seeded.outside
     await store.commit('team', edit('docs/a.md', 'a2\n'))
     pushBroken = true
     await expect(store.commit('team', edit('docs/b.md', 'b (alice)\n'))).rejects.toMatchObject({
@@ -1388,6 +1409,28 @@ describe('GitStore: crash recovery', () => {
 })
 
 describe('GitStore: safety', () => {
+  it('in a clone missing a folder’s tree, refuses a save before writing anything', async () => {
+    const store = newStore()
+    await seed(store, 'team', { 'docs/a.md': 'a\n' })
+    await store.commit('team', edit('docs/b.md', 'b\n'))
+    // The clone's own commit wrote HEAD's docs/ tree as a loose object: lose it.
+    const clone = join(root, 'data', 'repos', 'team')
+    const tree = (await runGit(clone, ['rev-parse', 'HEAD:docs'])).trim()
+    await rm(join(clone, '.git', 'objects', tree.slice(0, 2), tree.slice(2)))
+    const head = await store.headOid('team')
+    const index = await runGit(clone, ['ls-files', '--stage'])
+
+    // A folder git can't read is not a folder that isn't there: neither save reads docs/ as empty.
+    await expect(store.commit('team', edit('docs/a.md', 'a2\n'))).rejects.toThrow()
+    await expect(
+      store.commit('team', { ...edit('docs/c.md', 'c\n'), createOnly: 'rename' }),
+    ).rejects.toThrow()
+    expect(await store.headOid('team')).toBe(head)
+    expect(await runGit(clone, ['ls-files', '--stage'])).toBe(index)
+    expect(await readFile(join(clone, 'docs', 'a.md'), 'utf8')).toBe('a\n')
+    expect(existsSync(join(clone, 'docs', 'c.md'))).toBe(false)
+  })
+
   it('never follows symlinks pushed from outside: hidden, unreadable, unwritable', async () => {
     const secretDir = await makeTempDir('hotsauce-secret-')
     try {
@@ -1455,13 +1498,12 @@ describe('GitStore: safety', () => {
 
   it('logs git’s output in full but keeps it out of error messages', async () => {
     let remote = ''
+    let outside: OutsideEditor | undefined
     let pushBroken = false
     const store = newStore({
-      beforePush: async () => {
-        if (pushBroken) await rename(remote, `${remote}.away`)
-      },
+      beforePush: breaksAfterFetch(() => ({ remote, outside, broken: pushBroken })),
     })
-    remote = (await seed(store, 'team', { 'docs/a.md': 'a\n' })).remote
+    ;({ remote, outside } = await seed(store, 'team', { 'docs/a.md': 'a\n' }))
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       pushBroken = true

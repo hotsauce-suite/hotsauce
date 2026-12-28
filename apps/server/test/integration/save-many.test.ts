@@ -113,6 +113,12 @@ describe.each(hostCases)('saving many files checks them in one git call: $name',
   // Reads of named paths at HEAD (not listings of the whole tree, which indexing makes).
   const pathReads = (calls: string[]) =>
     calls.filter((c) => c.startsWith('ls-tree') && !c.includes(' -r ')).length
+  // A commit reads every path at HEAD in one `cat-file --batch` before it commits, and the new
+  // HEAD and the committed file's blob in one `cat-file --batch-check` after the push.
+  const batchReads = (calls: string[]) => ({
+    before: calls.filter((c) => c === 'cat-file --batch').length,
+    after: calls.filter((c) => c === 'cat-file --batch-check').length,
+  })
 
   it('commits 200 new docs with one path read and at most 15 git processes', async () => {
     const changes = Array.from({ length: 200 }, (_, i) => ({
@@ -122,14 +128,15 @@ describe.each(hostCases)('saving many files checks them in one git call: $name',
     const { result, calls } = await countGitSpawns(() => commit(changes))
     expect(result.status).toBe('committed')
     // One read of every path before the commit, and the committed file's blob after it.
-    expect(pathReads(calls), calls.join('\n')).toBe(2)
+    expect(pathReads(calls), calls.join('\n')).toBe(0)
+    expect(batchReads(calls), calls.join('\n')).toEqual({ before: 1, after: 1 })
     expect(calls.length, calls.join('\n')).toBeLessThanOrEqual(15)
     expect((await services.git.readFile(space, 'docs/batch/doc-199.md')).content).toBe(
       '# Doc 199\n',
     )
   })
 
-  it('saves one existing doc with the same 13 git processes as before', async () => {
+  it('saves one existing doc with 6 git processes (13 before the save path was trimmed)', async () => {
     await seed({ 'docs/one.md': '# One\n' })
     const { blobOid } = await services.git.readFile(space, 'docs/one.md')
     const { result, calls } = await countGitSpawns(() =>
@@ -141,7 +148,7 @@ describe.each(hostCases)('saving many files checks them in one git call: $name',
       }),
     )
     expect(result.status).toBe('committed')
-    expect(calls.length, calls.join('\n')).toBe(13)
+    expect(calls.length, calls.join('\n')).toBe(6)
   })
 
   it('reads 200 existing docs with one path read and one cat-file', async () => {
@@ -155,9 +162,11 @@ describe.each(hostCases)('saving many files checks them in one git call: $name',
     }))
     const { result, calls } = await countGitSpawns(() => commit(changes))
     expect(result.status).toBe('committed')
-    // One read of every path before the commit, and the committed file's blob after it.
-    expect(pathReads(calls), calls.join('\n')).toBe(2)
-    expect(calls.filter((c) => c.startsWith('cat-file')).length, calls.join('\n')).toBe(1)
+    // One read of every path (and every doc's text) before the commit, and the committed file's
+    // blob after it.
+    expect(pathReads(calls), calls.join('\n')).toBe(0)
+    expect(batchReads(calls), calls.join('\n')).toEqual({ before: 1, after: 1 })
+    expect(calls.filter((c) => c.startsWith('cat-file')).length, calls.join('\n')).toBe(2)
     expect(calls.length, calls.join('\n')).toBeLessThanOrEqual(15)
   })
 
