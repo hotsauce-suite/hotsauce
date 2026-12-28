@@ -132,6 +132,14 @@ Each requirement is built and tested in its own pull request.
 50. **Importing many docs makes one request and one commit** (#527: 100 docs 200 → 1 request,
     1,702 → 17 git processes, 14.5 → 0.23 s), and creating a doc checks the name inside the write
     lock, so two people creating the same name can no longer overwrite each other.
+52. **Silence is trimmed before transcription** (approved by the owner on 2026-12-28). Before a
+    whole recording goes to the speech service (the after-call pass, uploaded recordings and
+    recovered takes), every silent stretch of 1 s or more (quieter than -50 dBFS) is shortened to
+    0.5 s, and the answer's times are mapped back so transcript times, speaker turns and seeking
+    in the kept audio match the original. Measured on synthetic speech-like audio: a 30-minute call
+    track where the other side talks about 56% of the time, 1,818 s → 1,073 s sent (41% less); a
+    3-minute file of three 20 s turns with 40 s silences, 180 s → 61.5 s. Finding the silences
+    reads the file once (about 0.4 s per 30 minutes). Live streaming is unchanged.
 
 ## Ideas tried and dropped
 Measured or reviewed and not built, so the next hunt doesn't repeat them: re-stamping the marks
@@ -160,7 +168,6 @@ Product, spending or core-save choices, not built:
 - Re-transcribing only the call track after a call.
 - Skipping the nightly brief and Briefcast for members who never read or listen.
 - A slower local poller for Haven (POLL_INTERVAL_MS, a Fly setting).
-- Trimming silence before sending audio to the speech service.
 - How long kept meeting audio is retained (deletes data).
 - Usage tracking for every AI call.
 - Save path: drop the duplicate reads in a commit (about 15 → 7 git processes per save after #494

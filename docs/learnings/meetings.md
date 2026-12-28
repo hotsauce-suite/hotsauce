@@ -112,3 +112,13 @@
 - On Android (`apps/android`), `LauncherActivity.SAFE_PATH` must allow single dots and `%XX`
   encoding (blocking `..` and `//`) so "Open in Hotsauce" can open saved `.md` meeting/voice-note
   paths directly in the TWA.
+
+- **Trimming silence trips the after-call pass's own safety check in tests.** The fake live
+  transcriber writes a line for every second of audio, silence included, so a trimmed
+  re-transcription "hears" far fewer words than the live one and is thrown away as a failure
+  (under half the live words). Tests of trimming need a live fake that hears less
+  (`bytesPerSegment`), as the real service does with silence.
+- **A line that crosses a cut spans the silence in the original.** Mapping a segment's start and
+  end separately is right: a start on a cut belongs to the speech after it, an end to the speech
+  before it. A segment that runs across a cut (the fake's fixed one-second lines can) becomes as
+  long as the original stretch it covers; real utterances end at a pause, so that is rare.

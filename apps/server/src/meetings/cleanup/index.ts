@@ -13,3 +13,4 @@ export {
   segmentsFromUtterances,
 } from './retranscriber.js'
 export { parseSpellingFixes, spellingFixes, spellingPrompt } from './spelling.js'
+export { SilenceTrimmingRetranscriber, toOriginal } from './trim-silence.js'

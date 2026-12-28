@@ -90,6 +90,7 @@ import {
   DeepgramRetranscriber,
   FakeRetranscriber,
   type MeetingRetranscriber,
+  SilenceTrimmingRetranscriber,
   TranscriptCleanup,
 } from './meetings/cleanup/index.js'
 import {
@@ -1044,7 +1045,10 @@ function createMeetingServices(
     overrides.retranscriber !== undefined
       ? overrides.retranscriber
       : config.ASR_PROVIDER === 'deepgram'
-        ? new DeepgramRetranscriber({ apiKey: config.DEEPGRAM_API_KEY ?? '' })
+        ? // Long silences are shortened before the audio is sent (billed by the second).
+          new SilenceTrimmingRetranscriber(
+            new DeepgramRetranscriber({ apiKey: config.DEEPGRAM_API_KEY ?? '' }),
+          )
         : null
   const uploadRetranscriber =
     overrides.retranscriber !== undefined
