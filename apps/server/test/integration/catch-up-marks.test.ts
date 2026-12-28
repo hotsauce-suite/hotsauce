@@ -187,9 +187,52 @@ describe.each(hostCases)('last-visited marks are saved once a minute: $name', (h
     for (const path of docs.slice(0, 3)) expect(marks[key(path)]).toBeDefined()
     // A mark made after shutdown began is saved straight away, ahead of the last git drain.
     await open(docs[3] as string)
+    await vi.waitFor(async () => expect(await markCommits()).toHaveLength(2), {
+      timeout: 10_000,
+      interval: 50,
+    })
+    await services.catchUp.settled()
+    expect((await savedMarks())[key(docs[3] as string)]).toBeDefined()
+  })
+
+  it('a mark made while a save is running is kept, and saved the next time', async () => {
+    await seedDocs()
+    const [first, during] = docs as [string, string]
+    await open(first)
+    const commit = services.git.commit.bind(services.git)
+    let opened = false
+    vi.spyOn(services.git, 'commit').mockImplementation(async (s, args) => {
+      if (!opened && args.changes[0]?.path === VISITS_PATH) {
+        opened = true
+        expect((await open(during)).recorded).toBe(true)
+      }
+      return commit(s, args)
+    })
+    await services.catchUp.flush()
+    expect(await markCommits()).toHaveLength(1)
+    expect((await savedMarks())[key(first)]).toBeDefined()
+    expect((await savedMarks())[key(during)]).toBeUndefined()
+    // Not saved yet, but it counts: reads see it.
+    expect((await view(during)).visitedAt).toEqual(expect.any(String))
     await services.catchUp.flush()
     expect(await markCommits()).toHaveLength(2)
-    expect((await savedMarks())[key(docs[3] as string)]).toBeDefined()
+    expect((await savedMarks())[key(during)]).toBeDefined()
+  })
+
+  it('a save that fails keeps its marks and the next one writes them', async () => {
+    await seedDocs()
+    const [path] = docs as [string]
+    const { head } = await open(path)
+    const spy = vi
+      .spyOn(services.git, 'commit')
+      .mockRejectedValueOnce(new Error('push failed: host unreachable'))
+    await expect(services.catchUp.flush()).rejects.toThrow('host unreachable')
+    expect(await markCommits()).toHaveLength(0)
+    expect((await view(path)).visitedAt).toEqual(expect.any(String))
+    spy.mockRestore()
+    await services.catchUp.flush()
+    expect(await markCommits()).toHaveLength(1)
+    expect((await savedMarks())[key(path)]?.commit).toBe(head)
   })
 
   it('a save racing an outside edit of the marks file keeps both', async () => {

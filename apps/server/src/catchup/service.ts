@@ -168,12 +168,20 @@ export class CatchUp {
     return run
   }
 
-  /** On shutdown, before git drains: writes what is pending; later visits are written at once. */
+  /**
+   * On shutdown, first thing: writes what is pending. A visit recorded after this (by a request
+   * still in flight) is written at once; `settled` waits for those writes.
+   */
   async close(): Promise<void> {
     this.#closed = true
     if (this.#timer) clearTimeout(this.#timer)
     this.#timer = null
     await this.flush().catch(logFlushError)
+  }
+
+  /** Resolves once every write started so far, including those after `close`, has finished. */
+  settled(): Promise<void> {
+    return this.#flushing
   }
 
   /** R5: two short lines saying what changed between two commits of the doc. */
@@ -435,6 +443,12 @@ export class CatchUp {
       } catch (err) {
         if (err instanceof HotsauceError && err.code === 'conflict' && attempt < WRITE_ATTEMPTS)
           continue
+        // The space is gone (a removed member): its visits have nowhere to go, so don't retry.
+        if (err instanceof HotsauceError && err.code === 'not_found') {
+          if (this.#pending.get(space) === pending) this.#pending.delete(space)
+          console.warn(`[catch-up] dropped ${taken.size} visits: ${space} no longer exists`)
+          return
+        }
         throw err
       }
       await this.#d.syncer.afterHeadChanged(space)

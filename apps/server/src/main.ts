@@ -298,6 +298,10 @@ async function main(): Promise<void> {
     stopping = true
     server.close()
     await poller.stop()
+    // Catch me up keeps new visits in memory for up to a minute: write them first, well inside
+    // Fly's 30 s kill. A visit recorded by a request still in flight is written at once;
+    // `catchUp.settled()` below waits for it before the last drain.
+    await services.catchUp.close()
     stopMacAppWatch?.()
     broadcaster.stop()
     meetings.sockets.stop()
@@ -318,14 +322,11 @@ async function main(): Promise<void> {
     await services.sign.settled()
     await services.backups?.close()
     await meetings.calendarSync?.close()
-    // Catch me up keeps new visits in memory for up to a minute: write them before git drains.
-    // A visit recorded by a request still in flight is written straight away, and the second
-    // drain below waits for it.
-    await services.catchUp.close()
     // Requests that were mid-flight when shutdown began may queue a write after the first
     // drain; a second pass, a moment later, waits for those too.
     await git.drain()
     await new Promise((resolve) => setTimeout(resolve, 500))
+    await services.catchUp.settled()
     await git.drain()
     index.close()
     services.account.close()
