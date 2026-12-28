@@ -152,6 +152,12 @@ export class TrimMap {
       : this.#spanAt(Math.max(0, trimmedMs * BYTES_PER_MS), 'start')
   }
 
+  /** Where kept span `index` ends in the trimmed audio (ms): the cut after it. */
+  spanEndMs(index: number): number {
+    const span = this.spans[index]
+    return span ? (span.at + span.to - span.from) / BYTES_PER_MS : this.trimmedBytes / BYTES_PER_MS
+  }
+
   /** The last span starting at or before trimmed byte `b` (`start`), or before it (`end`). */
   #spanAt(b: number, edge: 'start' | 'end'): number {
     const spans = this.spans

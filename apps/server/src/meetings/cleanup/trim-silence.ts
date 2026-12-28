@@ -67,19 +67,23 @@ export function toOriginal(segment: HeardSegment, map: TrimMap): TranscriptSegme
     if (last && last.span === span) last.words.push(w)
     else parts.push({ span, words: [w] })
   }
-  if (parts.length === 1) {
+  // A part ends no later than its kept span: a word the service timed across a cut would
+  // otherwise stretch over the whole removed silence.
+  const endOf = (part: (typeof parts)[number], endTrimmed: number) =>
+    Math.round(map.toOriginalMs(Math.min(endTrimmed, map.spanEndMs(part.span)), 'end'))
+  const [only] = parts
+  if (parts.length === 1 && only) {
     const first = words[0]
     const last = words.at(-1)
     const at = Math.round(map.toOriginalMs(Math.min(segment.at, first?.at ?? segment.at), 'start'))
-    const endTrimmed = Math.max(segment.at + segment.durationMs, last?.end ?? 0)
-    const end = Math.round(map.toOriginalMs(endTrimmed, 'end'))
+    const end = endOf(only, Math.max(segment.at + segment.durationMs, last?.end ?? 0))
     return [{ ...base, at, durationMs: Math.max(0, end - at) }]
   }
   return parts.map((part) => {
     const first = part.words[0]
     const last = part.words.at(-1)
     const at = Math.round(map.toOriginalMs(first?.at ?? 0, 'start'))
-    const end = Math.round(map.toOriginalMs(last?.end ?? 0, 'end'))
+    const end = endOf(part, last?.end ?? 0)
     return {
       ...base,
       at,

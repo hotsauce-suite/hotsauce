@@ -141,6 +141,31 @@ describe('SilenceTrimmingRetranscriber', () => {
     ])
   })
 
+  it('ends a one-word line timed across a cut where its kept speech ends', async () => {
+    const input = await track([{ speechMs: 2_000 }, { silenceMs: 30_000 }, { speechMs: 2_000 }])
+    // The cut is at 2.6 s of what was sent; the service timed one word from 2 s to 2.9 s.
+    const straddling: MeetingRetranscriber = {
+      async transcribe(i) {
+        return [
+          {
+            track: i.track,
+            speaker: 'Speaker 1',
+            at: 2_000,
+            durationMs: 900,
+            text: 'okay',
+            final: true,
+            words: [{ at: 2_000, end: 2_900, text: 'okay' }],
+          },
+        ]
+      },
+    }
+    const segments = await new SilenceTrimmingRetranscriber(straddling, {
+      log: () => {},
+    }).transcribe(input)
+    // Not 2 s to 31.7 s: the line stops at the cut, 2.6 s into the original.
+    expect(segments.map((s) => [s.at, s.at + s.durationMs])).toEqual([[2_000, 2_600]])
+  })
+
   it('maps a line with no word times whole, across the silence', async () => {
     const input = await track([{ speechMs: 2_000 }, { silenceMs: 30_000 }, { speechMs: 2_000 }])
     const spanning: MeetingRetranscriber = {
