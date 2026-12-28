@@ -105,7 +105,7 @@ fly volumes create hotsauce_voice_data --size 5 --region sjc -a hotsauce-voice</
   DEEPGRAM_API_KEY="..."</pre><button class="voice-copy" type="button" aria-live="polite">Copy</button></div>
     <ul class="voice-list">
       <li><span><b>Google Calendar:</b> Enable Google sign-in with the <code>calendar.readonly</code> scope in Clerk so upcoming calls and meeting prep cards appear automatically.</span></li>
-      <li><span><b>Keep live audio by default:</b> Leave <code>KEEP_AUDIO</code> unset (off by default; the per-meeting toggle stays available, and uploaded audio files always keep their audio).</span></li>
+      <li><span><b>Keep live audio by default:</b> Leave <code>KEEP_AUDIO</code> unset (off by default; the per-meeting toggle stays available, and uploaded audio files always keep their audio). Kept audio is deleted 90 days after it was recorded or uploaded (after a 14-day wait the first time the server runs this); set <code>MEETING_AUDIO_RETENTION_DAYS</code> to change that, or <code>0</code> to keep it forever.</span></li>
     </ul>
   </section>
 

@@ -256,6 +256,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   // null until the server says whether audio can be kept; then the member's choice.
   const isResuming = Boolean(meeting.session.resuming)
   const [keepAudio, setKeepAudio] = useState<boolean | null>(null)
+  const [audioDays, setAudioDays] = useState(0)
   const [assistAvailable, setAssistAvailable] = useState(true)
   const userId = session.me?.principal.userId
   const assistEnabled = live.assist?.enabled ?? false
@@ -267,6 +268,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
       ({ keepAudio: ka, liveAssist }) => {
         if (!active) return
         if (ka.available) setKeepAudio(meeting.keepAudio ?? ka.byDefault)
+        setAudioDays(ka.retentionDays ?? 0)
         const avail = liveAssist?.available ?? true
         setAssistAvailable(avail)
         if (userId && !meeting.snapshot?.assist) {
@@ -542,7 +544,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
         {keepAudio !== null ? (
           <label
             className="flex items-center gap-1.5 text-sm text-ink-soft"
-            title={`Keeps a recording of this meeting in this workspace’s storage, never in Git. Otherwise the audio is deleted once the transcript is saved.`}
+            title={`Keeps a recording of this meeting in this workspace’s storage, never in Git${audioDays > 0 ? `, for ${audioDays} days` : ''}. Otherwise the audio is deleted once the transcript is saved.`}
           >
             <input
               type="checkbox"

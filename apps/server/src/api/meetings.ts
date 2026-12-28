@@ -84,7 +84,12 @@ export function meetingRoutes(deps: AppDeps) {
       .basePath('/meetings')
       .get('/settings', (c) =>
         c.json({
-          keepAudio: { available: sessions.canKeepAudio, byDefault: sessions.keepsAudioByDefault },
+          keepAudio: {
+            available: sessions.canKeepAudio,
+            byDefault: sessions.keepsAudioByDefault,
+            // Kept audio is deleted this many days after recording; 0 keeps it forever.
+            retentionDays: deps.config.MEETING_AUDIO_RETENTION_DAYS,
+          },
           upload: { available: meetings.uploads.available },
           liveAssist: { available: deps.config.LLM_PROVIDER !== 'none' },
         }),
@@ -153,6 +158,22 @@ export function meetingRoutes(deps: AppDeps) {
             (p, space, id, opts) => deps.files.openMedia(p, space, id, opts),
           )
           return c.json(saved)
+        },
+      )
+      /**
+       * Whether a recording's kept audio was removed by the retention job (from its own record),
+       * or when it will be while the first-run grace period holds it back.
+       */
+      .get(
+        '/audio/status',
+        valid(
+          'query',
+          z.object({ space: z.string().min(1), id: z.string().regex(/^[0-9A-Z]{26}$/) }),
+        ),
+        async (c) => {
+          const { space, id } = c.req.valid('query')
+          assertAccess(c.get('principal'), space)
+          return c.json(await deps.keptAudioRetention.status(space, id))
         },
       )
       /** A meeting's kept audio, one track as WAV, for anyone who can see the space it's in. */

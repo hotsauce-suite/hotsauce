@@ -92,7 +92,12 @@ export function defaultTitleFromFilename(name: string): string {
 
 export interface MeetingSettings {
   /** Whether a meeting's audio can be kept (the server has somewhere to put it), and if by default. */
-  keepAudio: { available: boolean; byDefault: boolean }
+  keepAudio: {
+    available: boolean
+    byDefault: boolean
+    /** Kept audio is deleted this many days after it was recorded; 0 keeps it forever. */
+    retentionDays?: number
+  }
   /** Whether pre-recorded audio/video upload transcription is available on this server. */
   upload?: { available: boolean }
   /** Whether Live assist is available on this server (Anthropic key configured or dev fake). */
@@ -149,19 +154,43 @@ export type LiveAssistStreamEvent =
   | { type: 'done'; costUsd?: number }
   | { type: 'error'; message: string }
 
+/** What the retention job did, or will do, with a recording's kept audio (the server's record). */
+export interface KeptAudioStatus {
+  /** Set once the job deleted it, with the retention it was deleted under. */
+  removed: { at: string; afterDays: number } | null
+  /** When it will be deleted, while the first-run grace period holds it back. */
+  removesOn: string | null
+}
+
+/** A meeting's kept audio: its tracks (none once removed), and what retention did or will do. */
+export interface KeptAudioState extends KeptAudioStatus {
+  tracks: AudioTrack[]
+}
+
 // Reads of a pointer file still running, by sign-in, space and meeting. Only while they run:
 // the next ask (a re-open, or a poll after Stop) reads the file again.
-const keptAudioReads = new Map<string, Promise<AudioTrack[]>>()
+const keptAudioReads = new Map<string, Promise<KeptAudioState>>()
 
-async function readKeptAudio(space: string, id: string): Promise<AudioTrack[]> {
+const NO_STATUS: KeptAudioStatus = { removed: null, removesOn: null }
+
+async function readKeptAudio(space: string, id: string): Promise<KeptAudioState> {
+  let tracks: AudioTrack[]
   try {
     const { content } = await api.readFile(space, `.hearth/meetings/audio/${id}.yaml`)
-    return (['me', 'them'] as const).filter((t) => new RegExp(`^  ${t}:`, 'm').test(content))
+    tracks = (['me', 'them'] as const).filter((t) => new RegExp(`^  ${t}:`, 'm').test(content))
   } catch (err) {
-    if (err instanceof HotsauceApiError && err.status === 404) return []
+    if (err instanceof HotsauceApiError && err.status === 404) return EMPTY_AUDIO
     throw err
   }
+  if (tracks.length === 0) return EMPTY_AUDIO
+  // Asked only once a note turns out to have kept audio; an older server has no answer.
+  const status = await request<KeptAudioStatus>(`${BASE}/audio/status`, {
+    query: { space, id },
+  }).catch(() => NO_STATUS)
+  return status.removed ? { ...status, tracks: [] } : { ...status, tracks }
 }
+
+const EMPTY_AUDIO: KeptAudioState = { tracks: [], ...NO_STATUS }
 
 export const meetingsApi = {
   templates: () => request<MeetingTemplate[]>(`${BASE}/templates`),
@@ -184,7 +213,11 @@ export const meetingsApi = {
    * The tracks whose audio was kept for this meeting, from its pointer file; none if not kept.
    * A note's header and its transcript both ask as it opens: they share one read while it runs.
    */
-  keptAudio: (space: string, id: string): Promise<AudioTrack[]> => {
+  keptAudio: (space: string, id: string): Promise<AudioTrack[]> =>
+    meetingsApi.keptAudioState(space, id).then((s) => s.tracks),
+
+  /** The tracks, and whether the server's retention removed them or will (none once removed). */
+  keptAudioState: (space: string, id: string): Promise<KeptAudioState> => {
     const key = `${copyEpoch()}\0${space}\0${id}`
     const pending = keptAudioReads.get(key)
     if (pending) return pending

@@ -167,7 +167,8 @@ Product, spending or core-save choices, not built:
   a member who hasn't opened or played them for 14 days, until they next do.
 - A slower local poller for Haven (POLL_INTERVAL_MS, a Fly setting).
 - Trimming silence before sending audio to the speech service.
-- How long kept meeting audio is retained (deletes data).
+- Built, owner approved (2026-12-28): kept meeting audio is deleted 90 days after recording
+  (`MEETING_AUDIO_RETENTION_DAYS`, 0 keeps it forever); notes and transcripts stay.
 - Usage tracking for every AI call.
 - Save path: drop the duplicate reads in a commit (about 15 → 7 git processes per save after #494
   and #496; core save code, refactor only) and pushing before fetching when nothing is behind.
