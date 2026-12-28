@@ -27,6 +27,7 @@ Click Links in the left bar, or press {key:go.links}. It opens [Links](/links).
 2. Each morning it lists the pages you saved but haven't read, a few lines each, grouped by topic. Click **Read** to open one; the check marks it done.
 3. **Archive the rest** marks done every page you haven't opened; **Undo** brings them back.
 4. **Arrives at** picks the hour it's made (7 AM unless you change it). **Notify me** sends one notification then, only when there's something to read. **Make it again** adds what you saved since it was made.
+5. If you don't open the Edition for 14 days, it stops being made each morning. Open it and today's is made on the spot; the mornings start again.
 
 ## Tidy up old saves
 

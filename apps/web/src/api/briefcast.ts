@@ -38,8 +38,15 @@ export type CastStatus = 'written' | 'unchanged' | 'empty'
 const BASE = '/api/briefcast'
 
 export const briefcastApi = {
-  /** Also tells the server the member's zone, so the morning episode is ready in their morning. */
-  get: () => request<BriefcastOverview>(`${BASE}?tz=${encodeURIComponent(memberTimeZone())}`),
+  /**
+   * Also tells the server the member's zone, so the morning episode is ready in their morning.
+   * `opened` is the Briefcast page itself: it keeps the mornings coming (they pause after
+   * PAUSE_UNUSED_DAYS unopened); the Today tile leaves it off.
+   */
+  get: (opts: { opened?: boolean } = {}) =>
+    request<BriefcastOverview>(
+      `${BASE}?tz=${encodeURIComponent(memberTimeZone())}${opts.opened ? '&opened=1' : ''}`,
+    ),
   episode: (date: string) => request<Episode>(`${BASE}/episodes/${date}`),
   /** The MP3, fetched with the member's credentials (an <audio> element can't send them). */
   audio: (date: string, version: string) =>
