@@ -73,7 +73,7 @@ describe('AnthropicLLM', () => {
       const { client: c } = client(error)
       const failure = await new AnthropicLLM(c, { log }).complete(REQUEST).catch((e) => e)
       expect(failure).toBeInstanceOf(HotsauceError)
-      expect(failure).toMatchObject({ code: 'llm_error', status: 502 })
+      expect(failure).toMatchObject({ code: 'llm_error', status: 503 })
       expect(failure.message).toMatch(message)
       expect(failure.message).not.toContain('sk-ant')
       expect(log).toHaveBeenCalledOnce()

@@ -233,7 +233,7 @@ describe('correcting someone after sending (R19–R23)', () => {
     mailer.send = async () => {
       throw new Error('Resend is down')
     }
-    const res = await correct(sent.id, 's2', { email: MAYA_RIGHT }, { status: 502 })
+    const res = await correct(sent.id, 's2', { email: MAYA_RIGHT }, { status: 503 })
     expect(res.error.message).toMatch(/couldn’t be emailed/)
     const after = await api('GET', `/api/sign/alice/${sent.id}`)
     expect(after.blobOid).toBe(before.blobOid)

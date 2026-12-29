@@ -671,7 +671,8 @@ export function meetingRoutes(deps: AppDeps) {
               if (!(err instanceof HotsauceError)) console.error('live-assist: stream failed:', err)
               const message =
                 err instanceof HotsauceError ? err.message : 'Something went wrong; try again.'
-              send({ type: 'error', message })
+              const details = err instanceof HotsauceError ? err.details : undefined
+              send({ type: 'error', message, ...(details !== undefined ? { details } : {}) })
             } finally {
               clearInterval(keepalive)
             }

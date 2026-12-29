@@ -4,6 +4,7 @@ import { estimateCostUsd } from '../../assistant/index.js'
 import type { AssistantUsage } from '../../assistant/model.js'
 import type { AssistantStore } from '../../assistant/store.js'
 import type { Principal } from '../../auth/index.js'
+import { claudeError } from '../../claude-errors.js'
 import { effortParams, MIN_MAX_TOKENS } from '../llm/effort.js'
 import { formatTranscript } from './context.js'
 import type { LiveAssistDetectInput, LiveAssistDetectResult, LiveAssistTurn } from './types.js'
@@ -142,17 +143,23 @@ export async function detectLiveAssistOpportunity(
     `Recent transcript:\n${formatTranscript(input.recentTranscript, 3200, true)}`,
   ].join('\n\n')
 
-  const message = await client.messages.create(
-    {
-      model: deps.model,
-      // A one-line JSON verdict; the rest is room for thinking, which counts toward the cap.
-      max_tokens: MIN_MAX_TOKENS,
-      system: DETECT_SYSTEM,
-      messages: [{ role: 'user', content: userContent }],
-      ...effortParams(deps.model, 'low'),
-    },
-    { timeout: 12_000, maxRetries: 0, ...(signal ? { signal } : {}) },
-  )
+  const message = await client.messages
+    .create(
+      {
+        model: deps.model,
+        // A one-line JSON verdict; the rest is room for thinking, which counts toward the cap.
+        max_tokens: MIN_MAX_TOKENS,
+        system: DETECT_SYSTEM,
+        messages: [{ role: 'user', content: userContent }],
+        ...effortParams(deps.model, 'low'),
+      },
+      { timeout: 12_000, maxRetries: 0, ...(signal ? { signal } : {}) },
+    )
+    .catch((err) => {
+      if (!(err instanceof Anthropic.APIError)) throw err
+      console.error(`live assist ${deps.model} failed: ${err.status ?? 'no status'} ${err.message}`)
+      throw claudeError(err)
+    })
 
   const u = message.usage
   const usage: AssistantUsage = {

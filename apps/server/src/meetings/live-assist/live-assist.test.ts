@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type Anthropic from '@anthropic-ai/sdk'
+import Anthropic from '@anthropic-ai/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../app.js'
 import { openToolbox } from '../../assistant/toolbox.js'
@@ -256,6 +256,65 @@ describe('Live assist server engine', () => {
       expect.stringMatching(/stopped at max_tokens \(1024\) before any text/),
     )
     warn.mockRestore()
+  })
+
+  it('L5: says when the AI spending limit is reached, on detection and in a card', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const limit = Anthropic.APIError.generate(
+      400,
+      {
+        type: 'error',
+        error: {
+          type: 'invalid_request_error',
+          message:
+            'You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.',
+        },
+      },
+      undefined,
+      new Headers(),
+    )
+    const refused = {
+      code: 'llm_error',
+      details: { reason: 'spending_limit', resetsAt: '2027-01-01T00:00:00.000Z' },
+    }
+    const turns = [{ track: 'them' as const, speaker: 'Bob', text: 'When is the launch?' }]
+    const { deps } = await makeTestEnv()
+    const shared = { provider: 'anthropic' as const, store: { addUsage: vi.fn() } }
+    await expect(
+      detectLiveAssistOpportunity(
+        {
+          ...shared,
+          model: 'claude-haiku-5-5',
+          client: { messages: { create: vi.fn().mockRejectedValue(limit) } } as unknown as Pick<
+            Anthropic,
+            'messages'
+          >,
+        },
+        ALICE,
+        '',
+        { recentTranscript: turns, coveredTopics: [], singleMic: false },
+      ),
+    ).rejects.toMatchObject(refused)
+    await expect(
+      streamLiveAssist(
+        {
+          ...shared,
+          model: 'claude-sonnet-5-5',
+          toolboxDeps: deps,
+          client: {
+            messages: {
+              stream: () => ({ on: () => {}, finalMessage: () => Promise.reject(limit) }),
+            },
+          } as unknown as Pick<Anthropic, 'messages'>,
+        },
+        ALICE,
+        '',
+        { mode: 'custom', prompt: 'When is the launch?', recentTranscript: turns },
+        () => {},
+      ),
+    ).rejects.toMatchObject(refused)
+    expect(error).toHaveBeenCalledTimes(2)
+    error.mockRestore()
   })
 
   it('checks the triggering question against its actual turn on separated tracks', async () => {

@@ -112,7 +112,7 @@ describe('calendar sync routes', () => {
     await api('POST', '/api/test/calendar/sync')
     await api('GET', '/api/calendar/upcoming')
     services.meetings.fakeGoogle?.refuse(ALICE, 500)
-    await api('POST', '/api/test/calendar/sync', { status: 502 })
+    await api('POST', '/api/test/calendar/sync', { status: 503 })
     expect(await api('GET', '/api/calendar/upcoming')).toHaveLength(2)
     expect((await api('GET', '/api/calendar/status')).error).toMatch(/500/)
   })

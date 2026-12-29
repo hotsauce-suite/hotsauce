@@ -19,7 +19,7 @@ export type AssistantEvent =
   | { type: 'tool_result'; id: string; isError: boolean; undo?: string }
   | { type: 'confirm'; id: string; name: string; input: unknown }
   | { type: 'done'; usage: AssistantUsage }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; details?: unknown }
 
 /** Records what a write tool call changed, so it can be undone; returns an undo id or null. */
 export interface WriteTracker {

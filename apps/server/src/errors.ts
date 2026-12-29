@@ -22,10 +22,12 @@ const DEFAULT_STATUS: Record<ErrorCode, number> = {
   bad_request: 400,
   conflict: 409,
   push_failed: 503,
-  host_error: 502,
+  // Never 502 or 504 from here: a CDN in front of the server (Cloudflare on its non-Enterprise
+  // plans) swaps the body of those for its own page, so the message never reaches the member.
+  host_error: 503,
   // The language model or the transcription service failed; the detail is in the server log.
-  llm_error: 502,
-  asr_error: 502,
+  llm_error: 503,
+  asr_error: 503,
   rate_limited: 429,
   // A feature whose provider key hasn't been added yet (Settings → Organization).
   not_configured: 503,

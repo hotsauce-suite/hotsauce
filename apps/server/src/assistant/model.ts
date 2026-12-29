@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages'
+import { claudeError } from '../claude-errors.js'
 import { HotsauceError } from '../errors.js'
 import { ANTHROPIC_MISSING } from '../org/unconfigured.js'
 
@@ -98,7 +99,7 @@ export class AnthropicAssistantModel implements AssistantModel {
     } catch (err) {
       if (!(err instanceof Anthropic.APIError)) throw err
       this.#log(`assistant ${req.model} failed: ${err.status ?? 'no status'} ${err.message}`)
-      throw new HotsauceError('llm_error', messageFor(err))
+      throw claudeError(err)
     }
     if (message.stop_reason === 'refusal') {
       this.#log(`assistant ${req.model} declined: ${JSON.stringify(message.stop_details ?? null)}`)
@@ -116,18 +117,6 @@ export class AnthropicAssistantModel implements AssistantModel {
       },
     }
   }
-}
-
-function messageFor(err: InstanceType<typeof Anthropic.APIError>): string {
-  if (err instanceof Anthropic.RateLimitError) return 'Claude is busy right now; try again shortly'
-  if (
-    err instanceof Anthropic.AuthenticationError ||
-    err instanceof Anthropic.PermissionDeniedError
-  ) {
-    return 'Claude refused the Anthropic API key'
-  }
-  if (err instanceof Anthropic.APIConnectionError) return "Couldn't reach Claude"
-  return `Claude request failed${err.status ? ` (${err.status})` : ''}`
 }
 
 /** No Anthropic key yet: every turn says so (Settings → Organization adds one). */
