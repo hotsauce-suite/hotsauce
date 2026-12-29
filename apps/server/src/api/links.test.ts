@@ -80,13 +80,23 @@ describe('rewriteLinksToMoved: double brackets', () => {
 describe('linkCandidatePattern', () => {
   it('searches for the longest letter-and-digit run of the moved name, or any percent-escape', () => {
     expect(linkCandidatePattern('docs/alpha.md')).toBe(
-      'alpha|\\[\\[[^]]*[Aa][Ll][Pp][Hh][Aa]|%[0-9A-Fa-f]{2}',
+      'alpha|\\[\\[[^]]*([Aa][Ll][Pp][Hh][Aa]|[^ -~])|%[0-9A-Fa-f]{2}',
     )
-    expect(linkCandidatePattern('docs/café.md')).toBe('caf|\\[\\[[^]]*[Cc][Aa][Ff]|%[0-9A-Fa-f]{2}')
-    expect(linkCandidatePattern('docs/2026-q4 plan')).toBe('2026|\\[\\[[^]]*2026|%[0-9A-Fa-f]{2}')
+    expect(linkCandidatePattern('docs/café.md')).toBe(
+      'caf|\\[\\[[^]]*([Cc][Aa][Ff]|[^ -~])|%[0-9A-Fa-f]{2}',
+    )
+    expect(linkCandidatePattern('docs/2026-q4 plan')).toBe(
+      '2026|\\[\\[[^]]*(2026|[^ -~])|%[0-9A-Fa-f]{2}',
+    )
     expect(linkCandidatePattern('meetings')).toBe(
-      'meetings|\\[\\[[^]]*[Mm][Ee][Ee][Tt][Ii][Nn][Gg][Ss]|%[0-9A-Fa-f]{2}',
+      'meetings|\\[\\[[^]]*([Mm][Ee][Ee][Tt][Ii][Nn][Gg][Ss]|[^ -~])|%[0-9A-Fa-f]{2}',
     )
+  })
+
+  it('finds a double-bracket name written with accents', () => {
+    const pattern = new RegExp(linkCandidatePattern('docs/resume-plan.md') ?? '')
+    expect(pattern.test('See [[Résumé plan]].')).toBe(true)
+    expect(pattern.test('See [[Other plan]].')).toBe(false)
   })
 
   it('gives up on a name with no run of 3, so every file is read', () => {
