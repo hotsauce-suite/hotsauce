@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import { patchFrontmatter } from './frontmatter.js'
 import { isId, newId } from './ids.js'
+import { wikiLinksInLine } from './wikiLinks.js'
 import { zoneFormatter } from './zone-format.js'
 
 export const TASKS_FOLDER = 'tasks'
@@ -462,7 +463,10 @@ function parseTime(m: RegExpExecArray): string | null {
 export function parseQuickAdd(text: string, opts: { today: string }): ParsedTask {
   const today = opts.today
   const matches: Match[] = []
-  const taken = (from: number, to: number) => matches.some((m) => from < m.to && to > m.from)
+  // What a double-bracket link points at is a name, never a date or a project.
+  const links = wikiLinksInLine(text)
+  const taken = (from: number, to: number) =>
+    matches.some((m) => from < m.to && to > m.from) || links.some((l) => from < l.to && to > l.from)
   const add = (kind: QuickToken, from: number, to: number, apply: (out: Draft) => void) => {
     if (taken(from, to)) return false
     if (matches.some((m) => m.kind === kind || (kind === 'date' && m.kind === 'recur'))) {

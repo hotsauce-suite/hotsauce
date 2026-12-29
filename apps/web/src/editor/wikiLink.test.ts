@@ -2,12 +2,8 @@ import { CompletionContext } from '@codemirror/autocomplete'
 import { EditorState } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  type OfferedLink,
-  type WikiLinkServices,
-  wikiLinkBrackets,
-  wikiLinkSource,
-} from './wikiLink'
+import type { OfferedLink } from '../lib/linkPicking'
+import { type WikiLinkServices, wikiLinkBrackets, wikiLinkSource } from './wikiLink'
 
 const views: EditorView[] = []
 afterEach(() => {
@@ -129,21 +125,15 @@ describe('typing brackets', () => {
     expect(before.state.doc.toString()).toBe('[[plan')
   })
 
-  it.each([
-    ['[[Q4^ plan]] x', '[[docs/q4-plan|Q4 plan]]^ x'],
-    ['[[docs/old^|the plan]]', '[[docs/q4-plan|the plan]]^'],
-    ['[[Q4^#Goals]]', '[[docs/q4-plan#Goals|Q4 plan]]^'],
-    ['[[Q4^ and [[Ben]]', '[[docs/q4-plan|Q4 plan]]^ and [[Ben]]'],
-  ])('picking inside %s replaces the whole link', async (before, after) => {
-    const at = before.indexOf('^')
-    const view = mount(before.replace('^', ''), at)
-    const result = await wikiLinkSource({ suggestLinks: async () => [PLAN] })(
-      new CompletionContext(view.state, at, true),
-    )
-    const option = result?.options[0]
-    if (!result || typeof option?.apply !== 'function') throw new Error('nothing offered')
-    option.apply(view, option, result.from, at)
-    expect(textAndCursor(view)).toBe(after)
+  it('offers the headings after a #, from the page named or this one', async () => {
+    const suggestHeadings = vi.fn(async () => [{ text: 'Goals' }, { text: 'Decisions' }])
+    const other = mount('[[Q4 plan#dec]]', 13)
+    await pick(other, PLAN, { suggestHeadings })
+    expect(suggestHeadings).toHaveBeenCalledWith('Q4 plan')
+    expect(textAndCursor(other)).toBe('[[Q4 plan#Decisions]]^')
+    const own = mount('# Title\n## Risks\n[[#ri')
+    await pick(own, PLAN, { suggestHeadings })
+    expect(own.state.doc.line(3).text).toBe('[[#Risks]]')
   })
 
   it('leaves the link on Enter instead of breaking it in two', () => {
