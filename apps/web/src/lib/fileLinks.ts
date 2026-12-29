@@ -73,6 +73,29 @@ export function itemUrl(item: Pick<LinkItem, 'space' | 'path' | 'kind'>): string
   return hitUrl(item.space, item.path)
 }
 
+const HEADING_HASH = '#heading='
+
+/** Where a link opens: the item, at the heading it names. */
+export function linkUrl(
+  item: Pick<LinkItem, 'space' | 'path' | 'kind'>,
+  heading?: string | null,
+): string {
+  return `${itemUrl(item)}${heading ? headingUrl(heading) : ''}`
+}
+
+/** A heading on the page already open. */
+export const headingUrl = (heading: string) => `${HEADING_HASH}${encodeURIComponent(heading)}`
+
+/** The heading an address opens at, or null. */
+export function headingFromHash(hash: string): string | null {
+  if (!hash.startsWith(HEADING_HASH)) return null
+  try {
+    return decodeURIComponent(hash.slice(HEADING_HASH.length)) || null
+  } catch {
+    return null
+  }
+}
+
 export function itemKindLabel(item: Pick<LinkItem, 'path' | 'kind'>): string {
   return item.kind === 'clip' ? 'Clip' : kindLabel(item.path)
 }

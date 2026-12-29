@@ -173,13 +173,24 @@ function Page({
       </div>
       <ul className="mt-1 space-y-1">
         {page.mentions.map((mention) => (
-          <li key={mention.at} className="flex items-start gap-3 text-ink-soft">
+          <li
+            key={`${mention.comment ?? ''}${mention.at}`}
+            className="flex items-start gap-3 text-ink-soft"
+          >
             <span className="min-w-0 flex-1 break-words">
+              {mention.comment ? (
+                <Link
+                  to={`${itemUrl(page)}#comment-${mention.comment}`}
+                  className="mr-1.5 text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
+                >
+                  Comment
+                </Link>
+              ) : null}
               {mention.before}
               <mark className="rounded-sm bg-ember/15 px-0.5 text-ink">{mention.match}</mark>
               {mention.after}
             </span>
-            {onLink ? (
+            {onLink && mention.words && !mention.comment ? (
               <button
                 type="button"
                 disabled={busy}

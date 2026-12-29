@@ -9,15 +9,16 @@ import {
   newDoc,
   slugify,
 } from '@hotsauce/format'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { type LinkRef, mentionsApi } from '../api/mentions'
 import { appForFile } from '../apps/registry'
 import { useConfirm } from '../components/ConfirmDialog'
 import { Dialog } from '../components/Dialog'
+import { LinkPreview } from '../components/LinkPreview'
 import type { OpenHow } from '../editor/livePreview'
-import { itemKindLabel, itemUrl } from '../lib/fileLinks'
+import { headingUrl, itemKindLabel, linkUrl } from '../lib/fileLinks'
 import type { OfferedLink } from '../lib/linkPicking'
 import { displayName, docUrl } from '../lib/paths'
 import { WikiLinks } from '../lib/wikiLinks'
@@ -27,15 +28,29 @@ import { freeDocPath } from '../state/treeStore'
 export interface PageWikiLinks {
   wikiLinks: WikiLinks
   suggestLinks: (query: string) => Promise<OfferedLink[]>
+  /** The headings of the page a link names, as written. */
+  suggestHeadings: (target: string) => Promise<Array<{ text: string }>>
   /** Asks before a team page links to something only the member can open. */
   allowLink: (item: Pick<LinkItem, 'space' | 'title'>) => boolean | Promise<boolean>
   openWikiLink: (link: LinkRef, how: OpenHow) => void
+  /** The pointer rests on a link (`el`), or left it: shows what it opens. */
+  previewLink: (link: LinkRef | null, el?: Element) => void
   dialogs: ReactNode
 }
 
 interface Choice {
   items: LinkItem[]
   how: OpenHow
+  heading: string | undefined
+}
+
+/** How long the pointer rests on a link before its preview, and may be off both before it goes. */
+const REST_MS = 400
+const LEAVE_MS = 200
+
+interface Preview {
+  link: LinkRef
+  place: { left: number; top: number; bottom: number }
 }
 
 export function useWikiLinks({
@@ -62,6 +77,9 @@ export function useWikiLinks({
   useEffect(() => wikiLinks.setSpace(space), [wikiLinks, space])
   const { confirm, dialog } = useConfirm()
   const [choice, setChoice] = useState<Choice | null>(null)
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(previewTimer.current), [])
 
   const labelOf = useCallback(
     (name: string) => {
@@ -103,6 +121,37 @@ export function useWikiLinks({
     [anySpace, space, path, tree, detailOf],
   )
 
+  const suggestHeadings = useCallback(
+    async (target: string) => {
+      const page = await mentionsApi.page(space, { target }).catch(() => null)
+      return (page?.headings ?? []).map((text) => ({ text }))
+    },
+    [space],
+  )
+
+  const keepPreview = useCallback(() => clearTimeout(previewTimer.current), [])
+  const leavePreview = useCallback(() => {
+    clearTimeout(previewTimer.current)
+    previewTimer.current = setTimeout(() => setPreview(null), LEAVE_MS)
+  }, [])
+  const closePreview = useCallback(() => {
+    clearTimeout(previewTimer.current)
+    setPreview(null)
+  }, [])
+  const previewLink = useCallback(
+    (link: LinkRef | null, el?: Element) => {
+      if (!link || !el || link.target === '') return leavePreview()
+      clearTimeout(previewTimer.current)
+      previewTimer.current = setTimeout(() => {
+        if (!el.isConnected) return
+        // A link that wraps has a box per line; the first is where the reader is looking.
+        const { left, top, bottom } = el.getClientRects()[0] ?? el.getBoundingClientRect()
+        setPreview({ link, place: { left, top, bottom } })
+      }, REST_MS)
+    },
+    [leavePreview],
+  )
+
   const isPersonalInTeam = useCallback(
     (item: Pick<LinkItem, 'space'>) => {
       const kindOf = (name: string) => spaces.find((s) => s.name === name)?.kind
@@ -133,6 +182,12 @@ export function useWikiLinks({
 
   const openWikiLink = useCallback(
     (link: LinkRef, how: OpenHow) => {
+      closePreview()
+      const { heading } = link
+      if (link.target === '') {
+        if (heading) go(headingUrl(heading), how)
+        return
+      }
       // A double click is one click: two would each make the doc.
       if (opening.current.has(link.target)) return
       opening.current.add(link.target)
@@ -145,8 +200,8 @@ export function useWikiLinks({
             if (known && known.status !== 'none') return known
             throw err
           })
-          if (answer.status === 'found') return go(itemUrl(answer.item), how)
-          if (answer.status === 'many') return setChoice({ items: answer.items, how })
+          if (answer.status === 'found') return go(linkUrl(answer.item, heading), how)
+          if (answer.status === 'many') return setChoice({ items: answer.items, how, heading })
           if (answer.status === 'hidden') {
             return notify('That’s in a space you can’t open.')
           }
@@ -162,7 +217,7 @@ export function useWikiLinks({
         }
       })()
     },
-    [wikiLinks, go, space],
+    [wikiLinks, go, space, closePreview],
   )
 
   const pick = (item: LinkItem) => {
@@ -170,11 +225,23 @@ export function useWikiLinks({
     setChoice(null)
     // Opening something personal is no reason to write its path where the team reads it.
     if (!isPersonalInTeam(item)) choice.how.pin?.(targetOf(item, anySpace ? null : space))
-    go(itemUrl(item), choice.how)
+    go(linkUrl(item, choice.heading), choice.how)
   }
+  const openers = useMemo(() => ({ wikiLinks, openWikiLink }), [wikiLinks, openWikiLink])
   const dialogs = (
     <>
       {dialog}
+      {preview ? (
+        <LinkPreview
+          key={JSON.stringify(preview.link)}
+          {...preview}
+          space={space}
+          links={openers}
+          onKeep={keepPreview}
+          onLeave={leavePreview}
+          onClose={closePreview}
+        />
+      ) : null}
       {choice ? (
         <Dialog title="Which one?" testId="link-choice" onClose={() => setChoice(null)}>
           <ul className="-mx-2">
@@ -195,7 +262,15 @@ export function useWikiLinks({
       ) : null}
     </>
   )
-  return { wikiLinks, suggestLinks, allowLink, openWikiLink, dialogs }
+  return {
+    wikiLinks,
+    suggestLinks,
+    suggestHeadings,
+    allowLink,
+    openWikiLink,
+    previewLink,
+    dialogs,
+  }
 }
 
 /** A target that can only mean `item`, from a page in `from` (null: any space). */

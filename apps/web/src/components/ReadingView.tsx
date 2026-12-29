@@ -1,24 +1,21 @@
-import { parseFrontmatter, resolveRelative } from '@hotsauce/format'
 import {
-  type MouseEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+  findHeading,
+  headingTarget,
+  pageHeadings,
+  parseFrontmatter,
+  resolveRelative,
+} from '@hotsauce/format'
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import { useNavigate } from 'react-router'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
-import type { LinkRef } from '../api/mentions'
-import { type PageWikiLinks, useWikiLinks } from '../hooks/useWikiLinks'
-import { itemUrl } from '../lib/fileLinks'
+import { useWikiLinks } from '../hooks/useWikiLinks'
 import { docUrl, isExternalHref, isMarkdown } from '../lib/paths'
 import { remarkCallouts } from '../lib/remarkCallouts'
 import { wikiRefOf, wikiToMarkdownLinks } from '../lib/wikiMarkdown'
 import { TaskQueryList } from './TaskQueryList'
+import { type LinkOpener, WikiAnchor } from './WikiText'
 
 /** Turns an image src from the document into a loadable URL (see `ImageUrls`). */
 export type ResolveImage = (src: string) => Promise<string>
@@ -48,42 +45,6 @@ function RepoImage({
   return url ? <img src={url} alt={alt} /> : <span className="block h-40" aria-hidden="true" />
 }
 
-type LinkOpener = Pick<PageWikiLinks, 'wikiLinks' | 'openWikiLink'>
-
-/** A double-bracket link: opens what it names, faded while that has no page. */
-function WikiAnchor({
-  link,
-  wikiLinks,
-  openWikiLink,
-  children,
-}: LinkOpener & { link: LinkRef; children: ReactNode }) {
-  const answer = useSyncExternalStore(
-    useCallback((listener) => wikiLinks.subscribe(listener), [wikiLinks]),
-    () => wikiLinks.get(link),
-  )
-  const open = (event: MouseEvent) => {
-    event.preventDefault()
-    openWikiLink(link, { newTab: event.metaKey || event.ctrlKey })
-  }
-  if (answer?.status === 'found') {
-    return (
-      <a href={itemUrl(answer.item)} onClick={open}>
-        {children}
-      </a>
-    )
-  }
-  const missing = answer?.status === 'none' || answer?.status === 'hidden'
-  return (
-    <button
-      type="button"
-      className={missing ? 'cm-lp-link cm-lp-link-missing' : 'cm-lp-link'}
-      onClick={open}
-    >
-      {children}
-    </button>
-  )
-}
-
 interface ReadingViewProps {
   markdown: string
   space: string
@@ -97,6 +58,9 @@ interface ReadingViewProps {
   className?: string
   /** The page's double-bracket links, when it keeps them for its editor too. */
   links?: LinkOpener
+  /** The heading a link opened the page at, and which visit that was. */
+  heading?: string | null
+  visit?: string
 }
 
 /** The whole document rendered, read-only. Relative links to docs open in the app. */
@@ -126,9 +90,16 @@ function Reading({
   embedded = false,
   personalSpace = null,
   className = '',
-  links: { wikiLinks, openWikiLink } = {},
+  links: { wikiLinks, openWikiLink, previewLink } = {},
+  heading = null,
+  visit,
 }: Omit<ReadingViewProps, 'links'> & { links?: Partial<LinkOpener> }) {
   const navigate = useNavigate()
+  const article = useRef<HTMLElement>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for each visit, but not as the text changes.
+  useEffect(() => {
+    if (heading) headingElement(article.current, markdown, heading)?.scrollIntoView()
+  }, [heading, visit])
   const body = useMemo(() => wikiToMarkdownLinks(parseFrontmatter(markdown).body), [markdown])
 
   const components = useMemo<Components>(
@@ -138,7 +109,10 @@ function Reading({
         if (ref) {
           if (!wikiLinks || !openWikiLink) return <>{children}</>
           return (
-            <WikiAnchor link={ref} wikiLinks={wikiLinks} openWikiLink={openWikiLink}>
+            <WikiAnchor
+              link={ref}
+              links={{ wikiLinks, openWikiLink, ...(previewLink ? { previewLink } : {}) }}
+            >
               {children}
             </WikiAnchor>
           )
@@ -186,11 +160,12 @@ function Reading({
           <RepoImage src={src} alt={alt ?? ''} resolveImage={resolveImage} />
         ) : null,
     }),
-    [navigate, space, path, resolveImage, personalSpace, wikiLinks, openWikiLink],
+    [navigate, space, path, resolveImage, personalSpace, wikiLinks, openWikiLink, previewLink],
   )
 
   return (
     <article
+      ref={article}
       data-testid={embedded ? undefined : 'reading-view'}
       className={`prose-hotsauce ${className}`.trim()}
     >
@@ -203,6 +178,17 @@ function Reading({
       </Markdown>
     </article>
   )
+}
+
+/** The heading on screen that a link names, found in the text so every view agrees on which. */
+function headingElement(article: HTMLElement | null, markdown: string, wanted: string) {
+  const headings = pageHeadings(markdown)
+  const found = findHeading(headings, wanted)
+  if (!article || !found) return null
+  const same = (text: string) => headingTarget(text) === headingTarget(found.text)
+  const before = headings.filter((h) => h.from < found.from && same(h.text)).length
+  const shown = [...article.querySelectorAll('h1, h2, h3, h4, h5, h6')]
+  return shown.filter((el) => same(el.textContent ?? ''))[before] ?? null
 }
 
 /** The plain text of a hast element (a code block's source, before highlighting is applied). */

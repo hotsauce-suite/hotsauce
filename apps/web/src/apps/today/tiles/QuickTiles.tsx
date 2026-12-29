@@ -3,6 +3,7 @@
 
 import {
   parseChecklist,
+  plainWikiLinks,
   QUICK_ACTIONS,
   type QuickAction,
   quickActionsOf,
@@ -331,14 +332,16 @@ function NoteBody({
                   data-testid="today-pinned-note-item"
                 />
                 <span className={item.checked ? 'text-ink-faint line-through' : ''}>
-                  {item.text}
+                  {plainWikiLinks(item.text)}
                 </span>
               </label>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="line-clamp-6 whitespace-pre-line text-sm text-ink-soft">{note.body}</p>
+        <p className="line-clamp-6 whitespace-pre-line text-sm text-ink-soft">
+          {plainWikiLinks(note.body)}
+        </p>
       )}
       {failed ? (
         <p role="alert" className="mt-1 text-xs text-ember">
@@ -397,7 +400,7 @@ function NotePicker({
 
 function noteName(n: NoteView): string {
   if (n.title.trim()) return n.title.trim()
-  const first = n.body
+  const first = plainWikiLinks(n.body)
     .split('\n')
     .map((l) => l.replace(/^\s*[-*+]\s+\[[ xX]\]\s*/, '').trim())
     .find(Boolean)

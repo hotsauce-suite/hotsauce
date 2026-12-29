@@ -11,7 +11,7 @@ export function wikiToMarkdownLinks(markdown: string): string {
   let out = ''
   let cursor = 0
   for (const link of extractWikiLinks(markdown)) {
-    const ref = JSON.stringify([link.target, link.text ?? ''])
+    const ref = JSON.stringify([link.target, link.text ?? '', link.heading ?? ''])
     // Encoded further than a URI needs, since a bare `(`, `)` or `'` can end a Markdown address.
     const href = encodeURIComponent(ref).replace(
       /[!'()*]/g,
@@ -28,8 +28,11 @@ export function wikiToMarkdownLinks(markdown: string): string {
 export function wikiRefOf(href: string): LinkRef | null {
   if (!href.startsWith(PREFIX)) return null
   try {
-    const [target, text] = JSON.parse(decodeURIComponent(href.slice(PREFIX.length))) as string[]
-    return target === undefined ? null : { target, ...(text ? { text } : {}) }
+    const [target, text, heading] = JSON.parse(
+      decodeURIComponent(href.slice(PREFIX.length)),
+    ) as string[]
+    if (target === undefined) return null
+    return { target, ...(text ? { text } : {}), ...(heading ? { heading } : {}) }
   } catch {
     return null
   }

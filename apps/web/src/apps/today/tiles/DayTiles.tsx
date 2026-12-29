@@ -1,6 +1,6 @@
 // The tiles Today always had (ARCHITECTURE §16): they show what `GET /api/today` returned.
 
-import { parseQuickAdd } from '@hotsauce/format'
+import { parseQuickAdd, plainWikiLinks } from '@hotsauce/format'
 import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router'
 import { HotsauceApiError } from '../../../api/client'
@@ -291,7 +291,7 @@ function TaskLine({ task, onDone }: { task: TaskView; onDone: (task: TaskView) =
       <button
         type="button"
         aria-busy={busy}
-        aria-label={`Complete “${task.title}”`}
+        aria-label={`Complete “${plainWikiLinks(task.title)}”`}
         data-testid="today-task-done"
         disabled={busy}
         onClick={() => void complete()}
@@ -303,7 +303,7 @@ function TaskLine({ task, onDone }: { task: TaskView; onDone: (task: TaskView) =
         to={fileUrl(task.space, task.path)}
         className="min-w-0 flex-1 truncate text-sm text-ink hover:underline"
       >
-        {task.title}
+        {plainWikiLinks(task.title)}
       </Link>
       {task.dueAt ? (
         <span className="shrink-0 text-xs text-ink-faint tabular-nums">
@@ -379,7 +379,7 @@ export function NotesCard({ notes, now }: { notes: TodayView['notes']; now: Date
               {n.title ? (
                 <span className="block truncate text-sm font-medium text-ink">{n.title}</span>
               ) : null}
-              <span className="line-clamp-2 text-sm text-ink-soft">{n.body}</span>
+              <span className="line-clamp-2 text-sm text-ink-soft">{plainWikiLinks(n.body)}</span>
               <span className="mt-1 block text-xs text-ink-faint">
                 {formatWhen(n.created, now)}
               </span>

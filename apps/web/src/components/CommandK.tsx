@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import { Command } from 'cmdk'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useRouteLoaderData } from 'react-router'
@@ -324,7 +325,7 @@ export default function CommandK({
   const addTask = (text: string) => {
     close()
     tasksApi.quick({ text, tz: memberTimeZone() }).then(
-      (task) => session.notify(`Added “${task.title}” to Tasks`),
+      (task) => session.notify(`Added “${plainWikiLinks(task.title)}” to Tasks`),
       (err: unknown) =>
         session.notify(err instanceof Error ? err.message : 'Couldn’t add the task. Try again.'),
     )

@@ -7,6 +7,8 @@ import {
 } from '@hotsauce/format'
 import { useEffect, useRef, useState } from 'react'
 import type { NoteInput } from '../../api/notes'
+import { LinkField } from '../../components/LinkField'
+import { useWikiLinks } from '../../hooks/useWikiLinks'
 import { ChecklistEditor } from './ChecklistEditor'
 import { ColorPicker, LabelPicker, ToolButton } from './NoteTools'
 
@@ -53,13 +55,17 @@ export function Composer({
   defaultLabels,
   labelSuggestions,
   onCreate,
+  space,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   defaultLabels: string[]
   labelSuggestions: readonly string[]
   onCreate: (note: NoteInput) => void
+  /** Where the note is saved. */
+  space: string
 }) {
+  const links = useWikiLinks({ space })
   const [draft, setDraft] = useState<Draft>(() => empty(defaultLabels))
   const [startChecklist, setStartChecklist] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -86,6 +92,7 @@ export function Composer({
       const target = e.target as Node
       // A popover's portal or the composer itself keeps it open.
       if (root.current?.contains(target)) return
+      if (target instanceof Element && target.closest('[data-link-picker], [role="dialog"]')) return
       close.current()
     }
     document.addEventListener('pointerdown', onDown)
@@ -127,7 +134,7 @@ export function Composer({
       data-testid="notes-composer"
       {...(draft.color ? { 'data-color': draft.color } : {})}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !e.defaultPrevented) {
           e.preventDefault()
           close.current()
         }
@@ -155,19 +162,21 @@ export function Composer({
           <ChecklistEditor
             items={draft.items}
             autoFocus={startChecklist}
+            links={links}
             onChange={(items) => set({ items })}
           />
         ) : (
-          <textarea
-            // biome-ignore lint/a11y/noAutofocus: the composer opens to type into
+          <LinkField
+            multiline
+            links={links}
             autoFocus
             value={draft.body}
             placeholder="Take a note…"
             aria-label="Note"
             data-testid="composer-body"
             rows={Math.min(14, Math.max(2, draft.body.split('\n').length + 1))}
-            onChange={(e) => set({ body: e.target.value })}
-            className="w-full resize-none bg-transparent py-1 text-[0.95rem] text-ink outline-none placeholder:text-ink-faint"
+            onChange={(body) => set({ body })}
+            className="resize-none bg-transparent py-1 text-[0.95rem] text-ink outline-none placeholder:text-ink-faint"
           />
         )}
         {draft.labels.length > 0 ? (
@@ -207,6 +216,7 @@ export function Composer({
           Close
         </button>
       </div>
+      {links.dialogs}
     </div>
   )
 }

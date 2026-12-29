@@ -1,4 +1,4 @@
-import { addDays } from '@hotsauce/format'
+import { addDays, plainWikiLinks } from '@hotsauce/format'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useMatches, useNavigate, useParams, useSearchParams } from 'react-router'
 import { HotsauceApiError } from '../../api/client'
@@ -207,7 +207,10 @@ export default function TasksPage() {
   useEffect(() => setQ(''), [listUrl])
   // The row's search filters the list on screen by name (PLAN-consistency, requirement 13).
   const tasks = useMemo(
-    () => (q.trim() ? (list.tasks?.filter((t) => matchesName(t.title, q)) ?? null) : list.tasks),
+    () =>
+      q.trim()
+        ? (list.tasks?.filter((t) => matchesName(plainWikiLinks(t.title), q)) ?? null)
+        : list.tasks,
     [list.tasks, q],
   )
   const space =
@@ -371,8 +374,8 @@ export default function TasksPage() {
       showToast({
         family,
         message: task.recur
-          ? `“${task.title}” moved to its next date`
-          : `Completed “${task.title}”`,
+          ? `“${plainWikiLinks(task.title)}” moved to its next date`
+          : `Completed “${plainWikiLinks(task.title)}”`,
         undo: () => {
           if (pendingRef.current.has(family)) return
           setToast(null)
@@ -408,7 +411,7 @@ export default function TasksPage() {
         await tasksApi.remove(task.space, task.id)
         return null
       })
-      .then(() => showToast({ message: `Deleted “${task.title}”` }))
+      .then(() => showToast({ message: `Deleted “${plainWikiLinks(task.title)}”` }))
       .catch(() => {})
   }
 
@@ -576,8 +579,8 @@ export default function TasksPage() {
                 id: 'tasks-complete',
                 title:
                   chosen.status === 'done'
-                    ? `Reopen “${chosen.title}”`
-                    : `Complete “${chosen.title}”`,
+                    ? `Reopen “${plainWikiLinks(chosen.title)}”`
+                    : `Complete “${plainWikiLinks(chosen.title)}”`,
                 icon: 'check',
                 keywords: ['done', 'finish', 'tick'],
                 shortcut: 'tasks.complete',

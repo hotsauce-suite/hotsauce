@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { memberTimeZone, type TaskView, taskKey, tasksApi } from '../api/tasks'
 import { dueWords, isOverdue, todayIn } from '../apps/tasks/logic'
@@ -114,7 +115,11 @@ export function TaskQueryList({ source, personalSpace, onOpen }: TaskQueryListPr
                   type="checkbox"
                   checked={done}
                   disabled={pending.has(taskKey(task))}
-                  aria-label={done ? `Reopen ${task.title}` : `Complete ${task.title}`}
+                  aria-label={
+                    done
+                      ? `Reopen ${plainWikiLinks(task.title)}`
+                      : `Complete ${plainWikiLinks(task.title)}`
+                  }
                   onChange={() => void toggle(task)}
                 />
                 <a
@@ -125,7 +130,7 @@ export function TaskQueryList({ source, personalSpace, onOpen }: TaskQueryListPr
                     onOpen(url)
                   }}
                 >
-                  {task.title}
+                  {plainWikiLinks(task.title)}
                 </a>
                 {task.due ? (
                   <span

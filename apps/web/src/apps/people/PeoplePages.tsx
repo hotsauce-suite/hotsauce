@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 // People combines shared profiles with meetings and tasks visible to the current member.
 
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
@@ -509,7 +510,7 @@ export function PersonPage() {
                       to={taskUrl(t.space, t.path)}
                       className="text-sm text-ink hover:text-ember-strong"
                     >
-                      {t.title}
+                      {plainWikiLinks(t.title)}
                     </Link>
                     {t.due ? (
                       <span className="ml-2 text-xs text-ink-faint">due {t.due.slice(0, 10)}</span>

@@ -6,6 +6,7 @@ import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
 import { mentionsApi } from '../api/mentions'
+import { headingFromHash } from '../lib/fileLinks'
 import { type PageWikiLinks, placeFor, useWikiLinks } from './useWikiLinks'
 
 const notify = vi.fn()
@@ -28,9 +29,10 @@ const item = (space: string, path: string): LinkItem => ({
 })
 
 let where = ''
+let hash = ''
 let links: PageWikiLinks
 function Page({ children }: { children?: ReactNode }) {
-  where = useLocation().pathname
+  ;({ pathname: where, hash } = useLocation())
   return children
 }
 
@@ -99,6 +101,58 @@ describe('opening a link', () => {
     act(() => links.openWikiLink({ target: 'Never seen' }, { newTab: false }))
     await waitFor(() => expect(notify).toHaveBeenCalledWith('You’re offline.'))
     expect(put).not.toHaveBeenCalled()
+  })
+})
+
+describe('a link to a heading', () => {
+  it('opens the page there, or jumps within the same page', async () => {
+    answers({ status: 'found', item: item('team', 'docs/q4-plan.md') })
+    show()
+    act(() => links.openWikiLink({ target: 'Q4 plan', heading: 'Next steps' }, { newTab: false }))
+    await waitFor(() => expect(where).toBe('/docs/team/docs/q4-plan.md'))
+    expect(headingFromHash(hash)).toBe('Next steps')
+    act(() => links.openWikiLink({ target: '', heading: 'Risks & 100%' }, { newTab: false }))
+    expect(where).toBe('/docs/team/docs/q4-plan.md')
+    expect(headingFromHash(hash)).toBe('Risks & 100%')
+  })
+})
+
+describe('resting on a link', () => {
+  const page = (excerpt: string) =>
+    vi
+      .spyOn(mentionsApi, 'page')
+      .mockResolvedValue({ item: item('team', 'docs/q4-plan.md'), headings: [], excerpt })
+
+  it('shows the start of what it opens, and goes with the pointer', async () => {
+    const asked = page('# Q4 plan\n\nShip the pilot.')
+    show()
+    const el = document.body.appendChild(document.createElement('a'))
+    act(() => links.previewLink({ target: 'Q4 plan' }, el))
+    expect(asked).not.toHaveBeenCalled()
+    const card = await screen.findByTestId('link-preview')
+    expect(await screen.findByText('Ship the pilot.')).toBeVisible()
+    // Its title once, at the top.
+    expect(card.textContent?.match(/Q4 plan/g)).toHaveLength(1)
+    act(() => links.previewLink(null))
+    await waitFor(() => expect(screen.queryByTestId('link-preview')).toBeNull())
+    el.remove()
+  })
+
+  it('shows nothing when the pointer only passes over, or the member can’t open it', async () => {
+    const asked = page('Text')
+    show()
+    const el = document.body.appendChild(document.createElement('a'))
+    act(() => {
+      links.previewLink({ target: 'Q4 plan' }, el)
+      links.previewLink(null)
+    })
+    await new Promise((r) => setTimeout(r, 600))
+    expect(asked).not.toHaveBeenCalled()
+    asked.mockResolvedValue(null)
+    act(() => links.previewLink({ target: 'Q4 plan' }, el))
+    await waitFor(() => expect(asked).toHaveBeenCalled())
+    expect(screen.queryByTestId('link-preview')).toBeNull()
+    el.remove()
   })
 })
 

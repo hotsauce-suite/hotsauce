@@ -32,7 +32,7 @@ import {
 import type { SyntaxNode } from '@lezer/common'
 import type { LinkRef } from '../api/mentions'
 import { isExternalHref } from '../lib/paths'
-import type { WikiLinks } from '../lib/wikiLinks'
+import { refOfLink, type WikiLinks } from '../lib/wikiLinks'
 
 export interface OpenHow {
   /** Cmd or Ctrl was held. */
@@ -49,6 +49,8 @@ export interface LivePreviewOptions {
   /** What double-bracket links point at, to fade those with no page yet. */
   wikiLinks?: WikiLinks | undefined
   openWikiLink?: ((link: LinkRef, how: OpenHow) => void) | undefined
+  /** The pointer rests on a link (`el`), or left it. */
+  previewLink?: ((link: LinkRef | null, el?: Element) => void) | undefined
   /**
    * Draws a `tasks` block's live task list into `host` (its text without the fences); returns
    * the cleanup. Without it, the block stays as source.
@@ -239,9 +241,10 @@ export function inlineHtml(
   return html.replace(/\uE000(\d+)\uE000/g, (_, n: string) => {
     const link = links[Number(n)]
     if (!link) return ''
-    const { target, text } = link
-    const state = stateOf({ target, ...(text ? { text } : {}) })
-    return `<span class="${wikiClass(state)}" title="${escapeHtml(wikiTitle(state, target))}" data-wiki="${escapeHtml(target)}" data-wiki-text="${escapeHtml(text ?? '')}">${escapeHtml(wikiLinkText(link))}</span>`
+    const attributes = Object.entries(wikiAttributes(link, stateOf(refOfLink(link))))
+      .map(([name, value]) => ` ${name}="${escapeHtml(value)}"`)
+      .join('')
+    return `<span${attributes}>${escapeHtml(wikiLinkText(link))}</span>`
   })
 }
 
@@ -267,26 +270,41 @@ function linkState(answer: LinkResolution | null | undefined): LinkState {
 const wikiClass = (state: LinkState) =>
   state === 'open' ? 'cm-lp-link' : 'cm-lp-link cm-lp-link-missing'
 
+/** What the link's text carries, for a click and for the pointer resting on it. */
+const wikiAttributes = (link: WikiLink, state: LinkState): Record<string, string> => ({
+  class: wikiClass(state),
+  title: wikiTitle(state, link.target),
+  'data-wiki': link.target,
+  'data-wiki-text': link.text ?? '',
+  'data-wiki-heading': link.heading ?? '',
+})
+
 function wikiTitle(state: LinkState, target: string): string {
   if (state === 'hidden') return 'In a space you can’t open'
-  return state === 'missing' ? `No page called “${target}” yet. Click to create it.` : target
+  return state === 'missing' ? `No page called “${target}” yet. Click to create it.` : ''
 }
 
 /** Redraws the links in drawn tables, which CodeMirror keeps while their source is the same. */
 function paintTableLinks(view: EditorView): void {
   const { wikiLinks } = view.state.facet(previewOptions)
   for (const el of view.contentDOM.querySelectorAll('.cm-lp-table-widget [data-wiki]')) {
-    const { target, text } = refOf(el)
-    const state = linkState(wikiLinks?.get({ target, ...(text ? { text } : {}) }))
+    const ref = refOf(el)
+    const state = stateOfRef(wikiLinks, ref)
     el.className = wikiClass(state)
-    el.setAttribute('title', wikiTitle(state, target))
+    el.setAttribute('title', wikiTitle(state, ref.target))
   }
 }
 
-const refOf = (el: Element): { target: string; text: string } => ({
-  target: el.getAttribute('data-wiki') ?? '',
-  text: el.getAttribute('data-wiki-text') ?? '',
-})
+const refOf = (el: Element): LinkRef =>
+  refOfLink({
+    target: el.getAttribute('data-wiki') ?? '',
+    text: el.getAttribute('data-wiki-text'),
+    heading: el.getAttribute('data-wiki-heading'),
+  })
+
+/** A heading on the same page has nothing to ask about. */
+const stateOfRef = (wikiLinks: WikiLinks | undefined, ref: LinkRef): LinkState =>
+  ref.target === '' ? 'open' : linkState(wikiLinks?.get(ref))
 
 class TableWidget extends WidgetType {
   constructor(readonly source: string) {
@@ -310,7 +328,7 @@ class TableWidget extends WidgetType {
       const width = Math.max(aligns.length, 1)
       for (let i = 0; i < width; i++) {
         const cell = document.createElement(tag)
-        cell.innerHTML = inlineHtml(cells[i] ?? '', (link) => linkState(wikiLinks?.get(link)))
+        cell.innerHTML = inlineHtml(cells[i] ?? '', (link) => stateOfRef(wikiLinks, link))
         const align = aligns[i]
         if (align) cell.style.textAlign = align
         tr.append(cell)
@@ -549,14 +567,7 @@ const linkMark = (href: string) =>
   })
 
 const wikiMark = (link: WikiLink, state: LinkState) =>
-  Decoration.mark({
-    class: wikiClass(state),
-    attributes: {
-      'data-wiki': link.target,
-      'data-wiki-text': link.text ?? '',
-      title: wikiTitle(state, link.target),
-    },
-  })
+  Decoration.mark({ attributes: wikiAttributes(link, state) })
 const HEADING_ARROW = Decoration.replace({ widget: new TextWidget('cm-lp-link', ' > ') })
 
 /** Whether the tree says this is code, where brackets are only brackets. */
@@ -747,13 +758,12 @@ function buildDecorations(view: EditorView): DecorationSet {
       pos = line.to + 1
       if (line.from <= frontmatterTo || !line.text.includes('[[')) continue
       for (const link of wikiLinksInLine(line.text, line.from)) {
-        if (link.target === '' || inCode(state, link.from + 1)) continue
+        if (inCode(state, link.from + 1)) continue
         // Still being typed: asking about every letter would be noise.
         const typing =
           view.hasFocus &&
           state.selection.ranges.some((r) => r.from <= link.to && r.to >= link.from)
-        const ref = { target: link.target, ...(link.text ? { text: link.text } : {}) }
-        const mark = wikiMark(link, typing ? 'open' : linkState(wikiLinks?.get(ref)))
+        const mark = wikiMark(link, typing ? 'open' : stateOfRef(wikiLinks, refOfLink(link)))
         const end = link.to - 2
         ranges.push(mark.range(link.text === null ? link.targetFrom : link.textFrom, end))
         if (active.has(line.number)) continue
@@ -764,7 +774,8 @@ function buildDecorations(view: EditorView): DecorationSet {
           replace(HIDE, link.from, link.targetFrom)
           if (link.heading !== null) {
             const hash = doc.sliceString(link.targetTo, end).indexOf('#')
-            replace(HEADING_ARROW, link.targetTo, link.targetTo + hash + 1)
+            const mark = link.target === '' ? HIDE : HEADING_ARROW
+            replace(mark, link.targetTo, link.targetTo + hash + 1)
           }
         }
       }
@@ -856,6 +867,26 @@ const linkClicks = EditorView.domEventHandlers({
   },
 })
 
+/** Resting the pointer on a link shows what it opens, except on the line being edited. */
+const linkHovers = EditorView.domEventHandlers({
+  mouseover(event, view) {
+    const el = (event.target as HTMLElement | null)?.closest?.('[data-wiki]')
+    if (!el || el.contains(event.relatedTarget as Node | null)) return false
+    if (!window.matchMedia?.('(hover: hover)').matches || isEditing(view, view.posAtDOM(el))) {
+      return false
+    }
+    view.state.facet(previewOptions).previewLink?.(refOf(el), el)
+    return false
+  },
+  mouseout(event, view) {
+    const el = (event.target as HTMLElement | null)?.closest?.('[data-wiki]')
+    if (el && !el.contains(event.relatedTarget as Node | null)) {
+      view.state.facet(previewOptions).previewLink?.(null)
+    }
+    return false
+  },
+})
+
 function openAt(view: EditorView, el: Element, pos: number, newTab: boolean): void {
   const { openLink, openWikiLink } = view.state.facet(previewOptions)
   const href = el.getAttribute('data-href')
@@ -863,7 +894,6 @@ function openAt(view: EditorView, el: Element, pos: number, newTab: boolean): vo
     openLink?.(href, { newTab })
     return
   }
-  const { target, text } = refOf(el)
   // Where it is written; a table's cells are drawn, so there it stays as it is.
   const line = view.state.doc.lineAt(pos)
   const link = el.closest('.cm-lp-table-widget')
@@ -878,7 +908,7 @@ function openAt(view: EditorView, el: Element, pos: number, newTab: boolean): vo
       )
       view.dispatch({ changes: { from: line.from, to: line.to, insert } })
     })
-  openWikiLink?.({ target, ...(text ? { text } : {}) }, { newTab, pin })
+  openWikiLink?.(refOf(el), { newTab, pin })
 }
 
 export function livePreview(options: LivePreviewOptions = {}): Extension {
@@ -890,5 +920,6 @@ export function livePreview(options: LivePreviewOptions = {}): Extension {
     blockPreview,
     livePreviewPlugin,
     linkClicks,
+    linkHovers,
   ]
 }

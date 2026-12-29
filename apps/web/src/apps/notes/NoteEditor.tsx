@@ -10,10 +10,12 @@ import { createPortal } from 'react-dom'
 import { HotsauceApiError } from '../../api/client'
 import { type NoteInput, type NoteView, notesApi } from '../../api/notes'
 import { AttachmentChips, FilePicker } from '../../components/FilePicker'
+import { LinkField } from '../../components/LinkField'
 import { Mentions } from '../../components/Mentions'
 import { below, Menu, type MenuAnchor, MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
 import { ReadOnlyLinkItems, useReadOnlyLink } from '../../components/ReadOnlyLink'
+import { useWikiLinks } from '../../hooks/useWikiLinks'
 import { ChecklistEditor } from './ChecklistEditor'
 import { editedLabel } from './logic'
 import { ColorPicker, LabelPicker, ToolButton } from './NoteTools'
@@ -71,6 +73,7 @@ export function NoteEditor({
   const pending = useRef<Text | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const refused = useRef(false)
+  const surface = useRef<HTMLDivElement>(null)
   const onSavedRef = useRef(onSaved)
   onSavedRef.current = onSaved
 
@@ -139,6 +142,7 @@ export function NoteEditor({
   const bodyOf = (list: boolean, list_items: ChecklistItem[], body: string) =>
     list ? checklistText(list_items) : body
 
+  const links = useWikiLinks({ space: note.space, path: note.path })
   const close = useCallback(async () => {
     // A failed save keeps the editor open once, with its banner or error, so the typing isn't
     // lost unseen; closing again closes.
@@ -148,7 +152,8 @@ export function NoteEditor({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) void close()
+      // Not when it was for a question asked on top of the note.
+      if (e.key === 'Escape' && !e.defaultPrevented && !dialogAbove(surface.current)) void close()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -212,6 +217,7 @@ export function NoteEditor({
         onClick={() => void close()}
       />
       <div
+        ref={surface}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -297,19 +303,22 @@ export function NoteEditor({
                 setItems(next)
                 edit({ title: text.title, body: checklistText(next) })
               }}
+              links={links}
               onMakeTask={(t) => onMakeTask(note, t)}
             />
           ) : (
-            <textarea
-              // biome-ignore lint/a11y/noAutofocus: an opened note is for typing into
-              autoFocus={!compact}
+            <LinkField
+              multiline
+              links={links}
+              // An opened note is for typing into, unless its links are there to click.
+              autoFocus={!compact && !initial.body.includes('[[')}
               value={text.body}
               placeholder="Note"
               aria-label="Note"
               data-testid="note-editor-body"
               rows={Math.min(20, Math.max(4, text.body.split('\n').length + 1))}
-              onChange={(e) => edit({ title: text.title, body: e.target.value })}
-              className="w-full resize-none bg-transparent py-1 text-[0.95rem] text-ink outline-none placeholder:text-ink-faint"
+              onChange={(body) => edit({ title: text.title, body })}
+              className="resize-none bg-transparent py-1 text-[0.95rem] text-ink outline-none placeholder:text-ink-faint"
             />
           )}
           {checklist ? null : <AttachmentChips text={text.body} className="mt-1" />}
@@ -373,6 +382,7 @@ export function NoteEditor({
           />
         </div>
       </div>
+      {links.dialogs}
       {picking ? (
         <FilePicker
           targetSpace={note.space}
@@ -386,6 +396,16 @@ export function NoteEditor({
       ) : null}
     </div>,
     document.body,
+  )
+}
+
+/** Whether another dialog is open over this one. */
+function dialogAbove(own: HTMLElement | null): boolean {
+  return [...document.querySelectorAll('[aria-modal="true"]')].some(
+    (el) =>
+      own !== null &&
+      el !== own &&
+      own.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
   )
 }
 

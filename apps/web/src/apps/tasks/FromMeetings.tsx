@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { meetingsApi } from '../../api/meetings'
@@ -144,7 +145,7 @@ export function FromMeetings({
                 className="inline-flex max-w-full items-center gap-1 truncate text-[0.8rem] text-ink-faint hover:text-ink"
               >
                 <Icon name="calendar" className="size-3 shrink-0" />
-                <span className="truncate">{item.title}</span>
+                <span className="truncate">{plainWikiLinks(item.title)}</span>
               </Link>
             </span>
             <button

@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { displayName, type PersonView, type Profile, peopleApi, personUrl } from '../../api/people'
@@ -314,7 +315,7 @@ export function FollowUps({
         >
           <div className="min-w-0 flex-1 basis-48 break-words">
             <Link className="block font-medium hover:underline" to={taskUrl(t.space, t.path)}>
-              {t.title}
+              {plainWikiLinks(t.title)}
             </Link>
             {!person && (
               <Link

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { api } from '../api/client'
 import { mentionsApi } from '../api/mentions'
+import { tasksApi } from '../api/tasks'
 
 // The demo answers double-bracket links from its own files (docs/PLAN-double-bracket-links.md R13).
 
@@ -50,5 +51,26 @@ describe('mock double-bracket links', () => {
     const after = await mentionsApi.list(PLAN.space, PLAN.path)
     expect(after.linked.map((p) => p.path)).toContain(path)
     expect(after.unlinked.map((p) => p.path)).not.toContain(path)
+  })
+
+  it('says what a link opens, and counts a link in a task’s title', async () => {
+    const page = await mentionsApi.page('team', { target: 'Q4 plan' })
+    expect(page?.item).toMatchObject(PLAN)
+    const [heading = ''] = page?.headings ?? []
+    expect(heading).not.toBe('')
+    const at = await mentionsApi.page('team', { target: 'Q4 plan', heading })
+    expect(at?.excerpt).toMatch(new RegExp(`^#+ ${heading}`))
+    expect(await mentionsApi.page('team', { target: 'Nothing called this' })).toBeNull()
+
+    const task = await tasksApi.create({
+      title: 'Send the [[Q4 plan]] to Ben',
+      space: 'team',
+      tz: 'UTC',
+    })
+    const { linked } = await mentionsApi.list(PLAN.space, PLAN.path)
+    expect(linked.find((p) => p.path === task.path)).toMatchObject({
+      title: 'Send the Q4 plan to Ben',
+      mentions: [{ at: -1, words: '', match: 'Send the Q4 plan to Ben' }],
+    })
   })
 })

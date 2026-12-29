@@ -2,7 +2,7 @@
 // server says, per member; this asks once for all the links on screen and keeps the answers for
 // as long as the page is open.
 
-import type { LinkResolution } from '@hotsauce/format'
+import type { LinkResolution, WikiLink } from '@hotsauce/format'
 import { type LinkRef, mentionsApi } from '../api/mentions'
 
 /** Links wanted within this long are asked about together. */
@@ -14,6 +14,19 @@ const RETRY_MS = 5_000
 const MAX_PER_REQUEST = 500
 
 const keyOf = (link: LinkRef) => `${link.target}\n${link.text ?? ''}`
+
+/** What a link says about itself, without where it is written. */
+export function refOfLink(link: {
+  target: string
+  text?: WikiLink['text'] | undefined
+  heading?: WikiLink['heading'] | undefined
+}): LinkRef {
+  return {
+    target: link.target,
+    ...(link.text ? { text: link.text } : {}),
+    ...(link.heading ? { heading: link.heading } : {}),
+  }
+}
 
 export class WikiLinks {
   #space: string
