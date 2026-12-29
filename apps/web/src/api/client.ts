@@ -149,6 +149,13 @@ export function errorText(message: string, details: unknown): string {
   return `AI spending limit reached. It resets ${when}, or an admin can raise it in the Claude Console.`
 }
 
+/** What to say when a call failed because the account's AI limit is used up; null for any other error. */
+export function aiLimitText(err: unknown): string | null {
+  if (!(err instanceof HotsauceApiError)) return null
+  const reason = (err.details as { reason?: unknown } | undefined)?.reason
+  return reason === 'spending_limit' || reason === 'no_credit' ? err.message : null
+}
+
 interface RequestOptions {
   method?: string
   query?: Query

@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { describe, expect, it } from 'vitest'
 import { claudeError, isClaudeLimit } from './claude-errors.js'
-import { type ErrorCode, HotsauceError } from './errors.js'
+import { DEFAULT_STATUS, HotsauceError } from './errors.js'
 
 const headers = new Headers()
 const refused = (status: number, message: string) =>
@@ -58,9 +58,11 @@ describe('claudeError', () => {
 
 describe('error statuses', () => {
   it('L4: never 502 or 504, whose body a CDN replaces with its own page', () => {
-    const codes: ErrorCode[] = ['host_error', 'llm_error', 'asr_error', 'push_failed', 'internal']
-    for (const code of codes) {
-      expect([502, 504], code).not.toContain(new HotsauceError(code, 'x').status)
+    for (const [code, status] of Object.entries(DEFAULT_STATUS)) {
+      expect([502, 504], code).not.toContain(status)
+    }
+    for (const status of [502, 504]) {
+      expect(new HotsauceError('llm_error', 'x', { status }).status).toBe(503)
     }
   })
 })

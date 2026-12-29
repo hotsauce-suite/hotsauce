@@ -156,7 +156,7 @@ export async function detectLiveAssistOpportunity(
       { timeout: 12_000, maxRetries: 0, ...(signal ? { signal } : {}) },
     )
     .catch((err) => {
-      if (!(err instanceof Anthropic.APIError)) throw err
+      if (!(err instanceof Anthropic.APIError) || signal?.aborted) throw err
       console.error(`live assist ${deps.model} failed: ${err.status ?? 'no status'} ${err.message}`)
       throw claudeError(err)
     })

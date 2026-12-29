@@ -7,6 +7,7 @@ import { runGit } from '../../src/git/index.js'
 import { FakeLLM } from '../../src/meetings/index.js'
 import { DEV_TURNSTILE_TOKEN } from '../../src/scheduling/turnstile.js'
 import { createServices, type Services } from '../../src/services.js'
+import { spendingLimit } from '../helpers/claude.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
 
 // Hotsauce Forms (docs/plans/2026-11-12-forms.md R1, R5–R13; ARCHITECTURE §21) through the API
@@ -21,6 +22,7 @@ let services: Services
 let app: ReturnType<typeof createApp>
 let posts: Array<{ url: string; body: { text: string } }>
 let llm: FakeLLM
+let respond: () => string
 
 beforeEach(async () => {
   root = await makeTempDir('hotsauce-forms-')
@@ -35,7 +37,8 @@ beforeEach(async () => {
     PUBLIC_URL: 'https://hearth.example.test',
   })
   posts = []
-  llm = new FakeLLM(() => '- Most people want earlier lab hours (2 answers).')
+  respond = () => '- Most people want earlier lab hours (2 answers).'
+  llm = new FakeLLM(() => respond())
   services = createServices(config, {
     llm,
     chatFetch: async (input, init) => {
@@ -478,6 +481,12 @@ describe('reading answers (R11, R12)', () => {
     const out = await api('POST', `/api/forms/team/${form.id}/summary`)
     expect(out.summary).toContain('earlier lab hours')
     expect(out).toMatchObject({ read: 2, total: 2 })
+    // docs/PLAN-ai-limit-message.md L5
+    respond = () => {
+      throw spendingLimit()
+    }
+    const limited = await api('POST', `/api/forms/team/${form.id}/summary`, { status: 503 })
+    expect(limited.error.message).toMatch(/AI spending limit reached/)
     expect(out.tallies).toEqual([
       {
         question: 'role',

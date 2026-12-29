@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Principal } from '../auth/index.js'
+import { isClaudeLimit } from '../claude-errors.js'
 import { hash } from '../crypto/index.js'
 import { HotsauceError } from '../errors.js'
 import { formatCommitMessage } from '../git/index.js'
@@ -186,6 +187,8 @@ export class Enrichment {
         if (err instanceof ResearchBusyError) return { ...status(), busy: true }
         if (err instanceof ResearchAllowanceError) return { ...status(), paused: true }
         if (err instanceof ResearchUnavailableError) return { ...status(), unavailable: true }
+        // Nothing was spent, and the member should hear why.
+        if (isClaudeLimit(err)) throw err
         // The search ran and was paid for: don't spend again on this person on every visit.
         prune()
         data.entries[target.key] = { checked: now, retry: now + retryAfter, facts: {} }

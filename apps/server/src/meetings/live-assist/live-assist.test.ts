@@ -258,6 +258,35 @@ describe('Live assist server engine', () => {
     warn.mockRestore()
   })
 
+  it('a check the browser cancels is not logged as a Claude failure', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const abort = new AbortController()
+    const create = vi.fn(async () => {
+      abort.abort()
+      throw new Anthropic.APIUserAbortError()
+    })
+    await expect(
+      detectLiveAssistOpportunity(
+        {
+          provider: 'anthropic',
+          store: { addUsage: vi.fn() },
+          model: 'claude-haiku-5-5',
+          client: { messages: { create } } as unknown as Pick<Anthropic, 'messages'>,
+        },
+        ALICE,
+        '',
+        {
+          recentTranscript: [{ track: 'them', speaker: 'Bob', text: 'When is the launch?' }],
+          coveredTopics: [],
+          singleMic: false,
+        },
+        abort.signal,
+      ),
+    ).rejects.toBeInstanceOf(Anthropic.APIUserAbortError)
+    expect(error).not.toHaveBeenCalled()
+    error.mockRestore()
+  })
+
   it('L5: says when the AI spending limit is reached, on detection and in a card', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const limit = Anthropic.APIError.generate(

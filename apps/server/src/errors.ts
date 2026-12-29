@@ -14,7 +14,7 @@ export type ErrorCode =
   | 'setup_required'
   | 'internal'
 
-const DEFAULT_STATUS: Record<ErrorCode, number> = {
+export const DEFAULT_STATUS: Record<ErrorCode, number> = {
   unauthorized: 401,
   domain_not_allowed: 403,
   forbidden: 403,
@@ -45,7 +45,8 @@ export class HotsauceError extends Error {
     super(message)
     this.name = 'HotsauceError'
     this.code = code
-    this.status = opts?.status ?? DEFAULT_STATUS[code]
+    const status = opts?.status ?? DEFAULT_STATUS[code]
+    this.status = status === 502 || status === 504 ? 503 : status
     this.details = opts?.details
   }
 

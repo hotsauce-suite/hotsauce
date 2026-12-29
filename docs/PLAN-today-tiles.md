@@ -29,7 +29,7 @@ Each requirement maps to a test, named in brackets.
 - H3: The next-up line names the next meeting that hasn't ended, as "Title in N min", "Title now", or "Title at 3:00 PM". A Join link appears when the meeting has a Meet link and starts within 15 minutes. With no more meetings, it says "No more meetings today". [TodayHeader.test]
 - H4: The next-up line counts the tasks due today, and the overdue ones separately, for example "3 tasks due · 1 overdue". Zero shows nothing. [TodayHeader.test]
 - H5: Weather is off until the member clicks "Show weather". The browser then asks for their location, and the header shows the current temperature, the conditions, and the high and low over the next 24 hours. It uses °F for a US locale and °C everywhere else. If location is refused, the header says so quietly. [TodayHeader.test, weather.test]
-- H6: `GET /api/today/weather?lat&lon` rounds the position to 2 decimals. It asks MET Norway with an identifying User-Agent and caches each place for 20 minutes (oldest dropped first). If MET fails, it answers 502 with a plain message and doesn't ask again for that place for a minute. Each member gets 10 new places a minute, so one person can't get the instance throttled. [server weather.test]
+- H6: `GET /api/today/weather?lat&lon` rounds the position to 2 decimals. It asks MET Norway with an identifying User-Agent and caches each place for 20 minutes (oldest dropped first). If MET fails, it answers 503 with a plain message and doesn't ask again for that place for a minute. Each member gets 10 new places a minute, so one person can't get the instance throttled. [server weather.test]
 
 **Layout**
 
