@@ -55,6 +55,25 @@ describe('the board', () => {
     expect(cardTitles()[1]).toBe('Call the plumber')
   })
 
+  it('links to things with [[, and the card shows their names', async () => {
+    const user = userEvent.setup()
+    await openBoard()
+    await user.click(screen.getByTestId('notes-take-note'))
+    await user.type(screen.getByTestId('composer-body'), 'Print the [[[[q4 plan')
+    await user.click((await screen.findAllByTestId('link-option'))[0] as HTMLElement)
+    // Picking from the list is not a click away from the note.
+    expect(screen.getByTestId('composer-body')).toHaveValue(
+      'Print the [[team/docs/plans/q4-plan|Q4 plan]]',
+    )
+    await user.click(screen.getByTestId('composer-close'))
+    const card = await screen.findByText('Print the Q4 plan')
+    expect(card).toHaveAttribute('data-testid', 'note-card-body')
+    // Opened again, the link is there to click rather than the text to type in.
+    await user.click(screen.getByRole('button', { name: 'Open note Print the Q4 plan' }))
+    const drawn = await screen.findByTestId('link-field-text')
+    expect(await within(drawn).findByRole('link', { name: 'Q4 plan' })).toBeInTheDocument()
+  })
+
   it('makes a checklist from the list button', async () => {
     const user = userEvent.setup()
     await openBoard()

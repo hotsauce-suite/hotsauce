@@ -46,7 +46,7 @@ export function NoteCard({
     >
       <button
         type="button"
-        aria-label={`Open note ${note.title || plainWikiLinks(notePreview(note.body, 40)) || 'Empty note'}`}
+        aria-label={`Open note ${note.title || notePreview(plainWikiLinks(note.body), 40) || 'Empty note'}`}
         data-testid="note-card-open"
         data-list-item
         data-list-order={order}

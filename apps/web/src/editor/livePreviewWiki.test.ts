@@ -110,6 +110,20 @@ describe('double-bracket links in the live preview', () => {
     )
   })
 
+  it('opens at a heading, in this page too', () => {
+    const { view, openWikiLink } = mount('Intro\n\nSee [[docs/q4-plan#Goals]] and [[#Risks]]\n')
+    press(
+      linkNamed(view, 'docs/q4-plan > Goals') ??
+        view.contentDOM.querySelector('.cm-lp-link') ??
+        undefined,
+    )
+    expect(openWikiLink.mock.calls[0]?.[0]).toEqual({ target: 'docs/q4-plan', heading: 'Goals' })
+    const own = linkNamed(view, 'Risks')
+    expect(own?.className).not.toContain('missing')
+    press(own)
+    expect(openWikiLink.mock.calls[1]?.[0]).toEqual({ target: '', heading: 'Risks' })
+  })
+
   it('leaves code alone', () => {
     const { view } = mount('Intro\n\nType `[[name]]` here\n')
     expect(view.contentDOM.querySelector('.cm-lp-link')).toBeNull()
