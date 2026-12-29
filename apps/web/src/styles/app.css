@@ -907,6 +907,25 @@ button:hover > .rail-logo {
   margin-top: 1.3em;
 }
 
+/* What a link opens, in a card beside it. */
+.prose-hotsauce.link-preview {
+  padding: 0.5rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.prose-hotsauce.link-preview > :first-child {
+  margin-top: 0;
+}
+
+.prose-hotsauce.link-preview h1 {
+  font-size: 1.35em;
+}
+
+.prose-hotsauce.link-preview h2 {
+  font-size: 1.2em;
+}
+
 /* The agent brief (Meetings → Agent brief): a card of short sections. */
 .prose-hotsauce.brief-body {
   font-size: 1rem;

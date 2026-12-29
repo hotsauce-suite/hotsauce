@@ -54,6 +54,12 @@ export function useLinkPicker(
   const el = useRef<TextBox | null>(null)
   const listEl = useRef<HTMLUListElement>(null)
   const asking = useRef(false)
+  /** Where the cursor goes once the picked link is in the box: before the next key is typed. */
+  const cursor = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (cursor.current !== null) el.current?.setSelectionRange(cursor.current, cursor.current)
+    cursor.current = null
+  })
   const [at, setAt] = useState<{ value: string; caret: number } | null>(null)
   const [offered, setOffered] = useState<{ key: string; options: Option[] } | null>(null)
   const [active, setActive] = useState(0)
@@ -136,7 +142,9 @@ export function useLinkPicker(
       const from = link.start + edit.from
       onChange(value.slice(0, from) + edit.insert + value.slice(link.start + edit.to))
       setAt(null)
-      focusAt(from + edit.insert.length)
+      const to = from + edit.insert.length
+      if (asking.current) focusAt(to)
+      else cursor.current = to
     }
     const focusAt = (to: number) =>
       requestAnimationFrame(() => {

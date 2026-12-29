@@ -52,7 +52,7 @@ export function TaskRow({
 }: TaskRowProps) {
   const done = task.status === 'done'
   const overdue = isOverdue(task, today, now)
-  const firstLine = task.notes
+  const firstLine = plainWikiLinks(task.notes)
     .split('\n')
     .find((l) => l.trim())
     ?.trim()
