@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "0.147.0",
+      "date": "2026-12-29",
+      "notes": [
+        {
+          "text": "Type `[[` in a task, a sticky note or a comment to link to anything you can open."
+        },
+        {
+          "text": "Link to one heading of a page by typing `#` after its name."
+        },
+        {
+          "text": "Rest the pointer on a link to see the start of what it opens."
+        },
+        {
+          "text": "The same links in tasks, notes and comments.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.146.0",
       "date": "2026-12-29",
       "notes": [
