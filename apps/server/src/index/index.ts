@@ -21,7 +21,7 @@ export {
 } from './db.js'
 export { extractDoc, type FileKind, isIndexable, kindOf } from './extract.js'
 export { type Entry, type GitReader, Indexer } from './indexer.js'
-export { LINKABLE_KINDS, LINKING_KINDS, relativeKey } from './page-links.js'
+export { IN_TITLE, LINKABLE_KINDS, LINKING_KINDS, relativeKey } from './page-links.js'
 export { embeddingInput, MEANING_KINDS, type Passage, passagesOf } from './passages.js'
 export { toFtsAnyQuery, toFtsQuery } from './query.js'
 

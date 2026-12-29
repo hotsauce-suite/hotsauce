@@ -8,6 +8,7 @@ import {
   isSnoozed,
   newId,
   parseTidyFile,
+  plainWikiLinks,
   pruneTidyFile,
   serializeTidyFile,
   snoozeUntil,
@@ -237,7 +238,7 @@ export class Tidy {
         .map((t) => ({
           space: t.space,
           id: t.id,
-          title: t.title || 'Untitled task',
+          title: plainWikiLinks(t.title) || 'Untitled task',
           detail: `${t.project ? `${t.project} · ` : ''}added ${shortDate(t.created, now)}`,
         }))
     }

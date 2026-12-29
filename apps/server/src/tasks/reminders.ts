@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import type { PushSender } from '../meetings/reminders/sender.js'
 import type { ReminderStore, Subscriber } from '../meetings/reminders/store.js'
 import type { Tasks, TaskView } from './service.js'
@@ -98,7 +99,7 @@ export class TaskReminders {
           const key = taskReminderKey(email, task)
           if (await this.#store.wasSent(key)) continue
           const payload = {
-            title: `Due now: ${task.title}`,
+            title: `Due now: ${plainWikiLinks(task.title)}`,
             body: task.project ?? 'Tasks',
             url: '/tasks/today',
             tag: `task-${task.id}`,

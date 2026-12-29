@@ -5,6 +5,7 @@ import {
   CommentFrontmatter,
   mentionedEmails,
   nudgeText,
+  plainWikiLinks,
   readyToNudge,
   TaskFrontmatter,
   workdaysSince,
@@ -149,7 +150,8 @@ export class Waiting {
           if (s.author !== me && email !== me) continue
           const k = `${s.author} ${email}`
           const had = newest.get(k)
-          if (!had || when > had.since) newest.set(k, { since: when, text: oneLine(s.body, 200) })
+          if (!had || when > had.since)
+            newest.set(k, { since: when, text: oneLine(plainWikiLinks(s.body), 200) })
         }
       }
       for (const [k, { since, text }] of newest) {

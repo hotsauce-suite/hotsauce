@@ -3,7 +3,7 @@ import type { LinkResolution, LinkSuggestion } from '@hotsauce/format'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
-import type { MentionList } from '../../src/mentions/index.js'
+import type { LinkedPage, MentionList } from '../../src/mentions/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
 
@@ -204,6 +204,93 @@ describe('mentions', () => {
       words: 'Q4 plan',
     })
     expect(res.status).toBe(404)
+  })
+})
+
+describe('tasks and comments', () => {
+  const create = async <T>(url: string, json: unknown): Promise<T> => {
+    const res = await call('POST', url, ALICE, json)
+    expect(res.status, await res.clone().text()).toBeLessThan(300)
+    return (await res.json()) as T
+  }
+  const task = (title: string, notes = '') =>
+    create<{ path: string }>('/api/tasks', { title, notes, space: 'team', tz: 'UTC' })
+
+  it('counts links in a task’s title and notes, and shows the title’s words', async () => {
+    await write('team', 'docs/q4-plan.md', '# Q4 plan\n')
+    await task('Read [[docs/q4-plan|the plan]] twice [[Q4 plan]]')
+    await task('Other', 'After [[Q4 plan]] is done.')
+    const { linked } = await mentions('team', 'docs/q4-plan.md')
+    expect(linked.map((p) => [p.title, p.mentions.map((m) => m.match)]).sort()).toEqual([
+      ['Other', ['Q4 plan']],
+      ['Read the plan twice Q4 plan', ['Read the plan twice Q4 plan']],
+    ])
+  })
+
+  it('links an unlinked mention in a task’s notes', async () => {
+    await write('team', 'docs/q4-plan.md', '# Q4 plan\n')
+    const { path } = await task('Other', 'After Q4 plan is done.')
+    const [page] = (await mentions('team', 'docs/q4-plan.md')).unlinked
+    expect(page).toMatchObject({ path, canLink: true })
+    await ok('POST', '/api/mentions/link', ALICE, {
+      item: { space: 'team', path: 'docs/q4-plan.md' },
+      page: { space: 'team', path },
+      at: page?.mentions[0]?.at,
+      words: 'Q4 plan',
+    })
+    expect(await read('team', path)).toContain('After [[docs/q4-plan|Q4 plan]] is done.')
+  })
+
+  it('shows a comment’s link under the item it is on, never as a page of its own', async () => {
+    await write('team', 'docs/q4-plan.md', '# Q4 plan\n')
+    await write('team', 'docs/budget.md', '# Budget\n')
+    const say = (path: string, text: string) =>
+      create('/api/comments', { space: 'team', path, text })
+    await say('docs/budget.md', 'See [[Q4 plan]] first. Q4 plan!')
+    await say('docs/q4-plan.md', 'This is [[Q4 plan]].')
+    const list = await mentions('team', 'docs/q4-plan.md')
+    expect(list.linked.map((p) => [p.path, p.title])).toEqual([['docs/budget.md', 'Budget']])
+    expect(list.linked[0]?.mentions).toMatchObject([
+      { match: 'Q4 plan', before: 'See ', comment: expect.any(String) },
+    ])
+    expect(list.unlinked).toEqual([])
+  })
+})
+
+describe('the page a link opens', () => {
+  const page = (space: string, link: Record<string, string>, as = ALICE) =>
+    ok<{ page: LinkedPage | null }>(
+      'GET',
+      `/api/wiki-links/page?${new URLSearchParams({ space, ...link })}`,
+      as,
+    ).then((r) => r.page)
+
+  it('gives its headings, and its start or the section named', async () => {
+    await write(
+      'team',
+      'docs/plan.md',
+      '# Plan\n\nIntro.\n\n## Costs\n\nLots.\n\n## Next\n\nMore.\n',
+    )
+    const whole = await page('team', { target: 'Plan' })
+    expect(whole?.headings).toEqual(['Plan', 'Costs', 'Next'])
+    expect(whole?.excerpt).toContain('Intro.')
+    const costs = await page('team', { target: 'Plan', heading: 'costs' })
+    expect(costs?.excerpt).toBe('## Costs\n\nLots.')
+    expect((await page('team', { target: 'Plan', heading: 'Gone' }))?.excerpt).toContain('Intro.')
+  })
+
+  it('keeps a long page short', async () => {
+    await write('team', 'docs/long.md', `# Long\n\n${'words here\n'.repeat(5000)}`)
+    expect((await page('team', { target: 'Long' }))?.excerpt.length).toBeLessThan(1300)
+  })
+
+  it('says nothing about what the member can’t open', async () => {
+    await write('bob', 'docs/raise.md', '# My raise\n\nA lot.\n', BOB)
+    expect(await page('team', { target: 'bob/docs/raise' })).toBeNull()
+    expect(await page('bob', { target: 'docs/raise' })).toBeNull()
+    expect(await page('team', { target: 'bob/docs/raise' }, BOB)).toMatchObject({
+      excerpt: '# My raise\n\nA lot.',
+    })
   })
 })
 

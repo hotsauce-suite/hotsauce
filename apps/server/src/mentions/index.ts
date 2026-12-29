@@ -1,4 +1,5 @@
 export {
+  type LinkedPage,
   type Mention,
   type MentionList,
   type MentionPage,

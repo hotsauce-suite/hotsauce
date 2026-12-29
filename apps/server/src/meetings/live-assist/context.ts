@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import type { Principal } from '../../auth/index.js'
 import type { People } from '../../people/index.js'
 import { type CalendarSource, findEvent } from '../calendar/types.js'
@@ -79,7 +80,7 @@ export async function buildMeetingContext(
           lines.push(
             `Open related tasks:\n${prep.tasks
               .slice(0, 6)
-              .map((t) => `- ${t.title}${t.due ? ` (due ${t.due})` : ''}`)
+              .map((t) => `- ${plainWikiLinks(t.title)}${t.due ? ` (due ${t.due})` : ''}`)
               .join('\n')}`,
           )
         }

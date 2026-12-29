@@ -193,6 +193,11 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE files ADD COLUMN linked INTEGER NOT NULL DEFAULT 0;
   DELETE FROM sync_state;
   `,
+  `
+  -- Links in comments and task titles count too, so those files are read again.
+  UPDATE files SET linked = 0 WHERE kind IN ('comment', 'task');
+  DELETE FROM sync_state;
+  `,
 ]
 
 /** Applies pending migrations in one IMMEDIATE transaction, so a second process waits instead of racing. */

@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream'
-import { parseFrontmatter } from '@hotsauce/format'
+import { parseFrontmatter, plainWikiLinks } from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
 import { type Authenticator, isMemberEmail, memberEmails, type Principal } from '../auth/index.js'
 import { type BriefMembers, isDue } from '../brief/index.js'
@@ -444,7 +444,7 @@ export class Briefcasts {
     ]
       .slice(0, MAX_TASKS)
       .map((t) => ({
-        title: t.title,
+        title: plainWikiLinks(t.title),
         status: t.status,
         due: t.due,
         project: t.project,

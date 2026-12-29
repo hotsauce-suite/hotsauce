@@ -4,7 +4,7 @@ import Database from 'better-sqlite3'
 import * as sqliteVec from 'sqlite-vec'
 import type { LegacyMemberLists } from '../account/store.js'
 import { type ExtractedDoc, extractDoc, type FileKind } from './extract.js'
-import { LINKABLE_KINDS, LINKING_KINDS, type PageLink, pageLinks } from './page-links.js'
+import { LINKABLE_KINDS, MENTIONING_KINDS, type PageLink, pageLinks } from './page-links.js'
 import { type Passage, passagesOf } from './passages.js'
 import { toFtsAnyQuery, toFtsQuery } from './query.js'
 import { migrate } from './schema.js'
@@ -312,7 +312,7 @@ export class Index {
     const row = this.#q.linkedOf.get(space, path)
     if (!row || (row.linked === 1 && !changed)) return
     this.#q.deleteLinks.run(row.rowid)
-    pageLinks(doc.kind, path, doc.body).forEach((link, seq) => {
+    pageLinks(doc.kind, path, doc.body, doc.frontmatter?.title).forEach((link, seq) => {
       this.#q.insertLink.run({
         ...link,
         fileRowid: row.rowid,
@@ -347,7 +347,7 @@ export class Index {
     return this.#q.pagesWith.all({
       match: `body : (${terms.map((t) => `"${t.replaceAll('"', '""')}"`).join(' OR ')})`,
       spaces: JSON.stringify(spaces),
-      kinds: JSON.stringify(LINKING_KINDS),
+      kinds: JSON.stringify(MENTIONING_KINDS),
       limit,
     })
   }
