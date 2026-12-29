@@ -5,7 +5,7 @@ const file = (path: string, content: string) => ({ path, content, blobOid: `${pa
 
 function fresh(): Index {
   const index = new Index(':memory:')
-  index.upsertSpace({ name: 'team', kind: 'team', ownerEmail: null, cloneUrl: '' })
+  index.upsertSpace({ name: 'team', kind: 'team', ownerEmail: null })
   return index
 }
 

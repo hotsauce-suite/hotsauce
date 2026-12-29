@@ -7,6 +7,7 @@ import { product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
 import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
+import { Mentions } from '../../components/Mentions'
 import { MenuItem, menuItemClass } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
 import { clipLink, ReadOnlyLinkItems, useLink } from '../../components/ReadOnlyLink'
@@ -599,6 +600,7 @@ export default function ClipPage() {
                 clip={clip}
                 onChange={(updated) => setData((d) => (d ? { ...d, clip: updated } : d))}
               />
+              <Mentions space="" path={`clips/${clip.id}`} className="mt-6" />
               <p className="mt-4 hidden text-xs text-ink-faint lg:block">
                 <Kbd>Space</Kbd> play or pause · <Kbd>←</Kbd> <Kbd>→</Kbd> 5 s · <Kbd>&lt;</Kbd>{' '}
                 <Kbd>&gt;</Kbd> speed

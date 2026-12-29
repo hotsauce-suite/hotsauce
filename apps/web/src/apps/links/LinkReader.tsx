@@ -16,6 +16,7 @@ import { useShell } from '../../components/AppShell'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { Icon } from '../../components/Icon'
 import { readingColumn } from '../../components/ItemColumn'
+import { Mentions } from '../../components/Mentions'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
 import { ShareButton } from '../../components/ShareButton'
@@ -661,6 +662,7 @@ export default function LinkReader() {
                 .
               </p>
             )}
+            <Mentions space={link.space} path={`links/${link.id}.md`} />
           </div>
         </article>
       </div>

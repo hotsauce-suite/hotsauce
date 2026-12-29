@@ -591,6 +591,7 @@ export {
   unlinkedMentions,
 } from './wikiCatalog.js'
 export {
+  decodeTarget,
   encodeTarget,
   extractWikiLinks,
   plainWikiLinks,

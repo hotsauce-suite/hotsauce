@@ -9,6 +9,7 @@ import { DatePicker } from '../../components/DatePicker'
 import { AttachmentChips, FilePicker } from '../../components/FilePicker'
 import { useFocusTrap } from '../../components/focusTrap'
 import { Icon } from '../../components/Icon'
+import { Mentions } from '../../components/Mentions'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
 import { meetingUrl } from '../../lib/paths'
@@ -632,6 +633,8 @@ export function TaskDetail(props: TaskDetailProps) {
             />
           </div>
         ) : null}
+
+        <Mentions space={task.space} path={task.path} className="mt-0" />
 
         <p className="text-xs text-ink-faint">
           Added {new Date(task.created).toLocaleDateString(undefined, { dateStyle: 'medium' })}

@@ -21,6 +21,7 @@ import { readingColumn } from '../../components/ItemColumn'
 import { ListBar, ListColumn, ListPanel } from '../../components/ListBar'
 import { ListCard, listRowPad } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
+import { Mentions } from '../../components/Mentions'
 import { useListKeys } from '../../keyboard/listKeys'
 import { meetingUrl, taskUrl } from '../../lib/paths'
 import { PersonPhoto } from '../../profile/MemberFace'
@@ -521,6 +522,7 @@ export function PersonPage() {
           <Card title="Meetings" icon="calendar" testId="person-meetings">
             <MeetingList meetings={person.history} testId="person-meeting" />
           </Card>
+          <Mentions space="" path={`people/${person.email}`} className="mt-2" />
         </div>
       )}
     </Page>

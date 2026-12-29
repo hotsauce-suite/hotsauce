@@ -25,8 +25,9 @@ import { docsApp } from '../apps/docs/manifest'
 import type { AppManifest } from '../apps/registry'
 import { isVoiceEdition, product } from '../brand/product'
 import { commentsSlot } from '../editor/commentsSlot'
-import type { LinkTarget } from '../editor/wikiLink'
+import type { OpenHow } from '../editor/livePreview'
 import { type DocumentHandle, GONE_WHILE_EDITING, useDocument } from '../hooks/useDocument'
+import { useWikiLinks } from '../hooks/useWikiLinks'
 import { useCommands } from '../keyboard/commands'
 import { ImageUrls } from '../lib/assets'
 import { offerToMacExport } from '../lib/download/download'
@@ -56,6 +57,7 @@ import { QuoteButton } from './comments/QuoteButton'
 import { useComments } from './comments/useComments'
 import { FilePicker } from './FilePicker'
 import { type EditorBridge, type EditorSelectionJSON, MarkdownEditor } from './MarkdownEditor'
+import { Mentions } from './Mentions'
 import { OfflineEmpty } from './Offline'
 import { PropertiesPanel } from './PropertiesPanel'
 import { TaskQueryList } from './TaskQueryList'
@@ -237,8 +239,14 @@ export function DocumentView({
       drafting.current = false
     }
   }
+  const links = useWikiLinks({ space, path })
+  const { wikiLinks, suggestLinks, allowLink, openWikiLink } = links
   const services = useMemo(
     () => ({
+      wikiLinks,
+      suggestLinks,
+      allowLink,
+      openWikiLink,
       // A `tasks` block's live list is its own React root inside the editor's widget.
       mountTaskList: (source: string, host: HTMLElement) => {
         const root = createRoot(host)
@@ -249,19 +257,20 @@ export function DocumentView({
         return () => queueMicrotask(() => root.unmount())
       },
       resolveImage: (src: string) => images.resolve(src),
-      openLink: (href: string) => {
-        // A Hotsauce Files attachment (§18.4) opens in Files.
-        if (/^\/files\//.test(href)) {
-          navigate(href)
-          return
+      openLink: (href: string, { newTab }: OpenHow) => {
+        const go = (url: string) => {
+          if (newTab) window.open(url, '_blank', 'noopener')
+          else navigate(url)
         }
+        // A Hotsauce Files attachment (§18.4) opens in Files.
+        if (/^\/files\//.test(href)) return go(href)
         if (isExternalHref(href)) {
           if (!openExternal(href)) notify(`This link can’t be opened from ${product()}: ${href}`)
           return
         }
         const target = resolveRelative(path, href)
-        if (isBoardFile(target)) navigate(boardUrl(space, target))
-        else if (isMarkdown(target)) navigate(app.urlFor(space, target))
+        if (isBoardFile(target)) go(boardUrl(space, target))
+        else if (isMarkdown(target)) go(app.urlFor(space, target))
         else notify(`Only links to docs open here: ${href}`)
       },
       upload: async (file: File) => {
@@ -271,26 +280,22 @@ export function DocumentView({
       // Several images dropped or pasted at once are saved in one commit.
       uploadMany: async (files: File[]) =>
         (await api.uploadAssets(space, files)).map((asset) => relativeLink(path, asset)),
-      findTargets: async (query: string): Promise<LinkTarget[]> => {
-        const known = tree
-          .knownDocs()
-          .filter((d) => d.space === space)
-          .map((d) => ({ path: d.path, title: displayName(d.path) }))
-        const q = query.trim().toLowerCase()
-        if (!q) return known.slice(0, 20)
-        const hits = await api.search(q, [space]).catch(() => [])
-        const targets = new Map<string, LinkTarget>()
-        for (const hit of hits) targets.set(hit.path, { path: hit.path, title: hit.title })
-        for (const doc of known) {
-          if (!targets.has(doc.path) && doc.title.toLowerCase().includes(q))
-            targets.set(doc.path, doc)
-        }
-        return [...targets.values()].slice(0, 20)
-      },
       onError: notify,
       onNotify: notify,
     }),
-    [space, path, app, images, navigate, notify, tree, personalSpace],
+    [
+      space,
+      path,
+      app,
+      images,
+      navigate,
+      notify,
+      personalSpace,
+      wikiLinks,
+      suggestLinks,
+      allowLink,
+      openWikiLink,
+    ],
   )
 
   // The conversation under a team doc or meeting note (docs/PLAN-comments.md). It loads after
@@ -324,6 +329,14 @@ export function DocumentView({
     ],
     [extensions, commentsHost, quoteIntoComment],
   )
+  const mentions = opened ? (
+    <Mentions
+      space={space}
+      path={path}
+      refreshKey={state.lastCommittedAt}
+      onLinked={() => wikiLinks.refresh()}
+    />
+  ) : null
   const focusComment = commentIdFromHash(location.hash)
   const readingPane = useRef<HTMLDivElement | null>(null)
 
@@ -802,7 +815,6 @@ export function DocumentView({
                 <MarkdownEditor
                   key={state.loadKey}
                   initialText={state.initialText}
-                  path={path}
                   readOnly={conflict !== null || renaming || readOnly}
                   autoFocus={isNew}
                   {...(carriedSelection ? { initialSelection: carriedSelection } : {})}
@@ -822,48 +834,53 @@ export function DocumentView({
                     space={space}
                     path={path}
                     resolveImage={services.resolveImage}
+                    links={links}
                   />
                 </Suspense>
+                <div className="reading-comments">
+                  {conversation.canComment ? (
+                    <Conversation
+                      conversation={conversation}
+                      focusId={focusComment}
+                      focusBox={focusBox}
+                      visitedAt={catchUp.visitedAt}
+                      summaryOf={{ space, path }}
+                    />
+                  ) : null}
+                  {mentions}
+                </div>
                 {conversation.canComment ? (
-                  <>
-                    <div className="reading-comments">
-                      <Conversation
-                        conversation={conversation}
-                        focusId={focusComment}
-                        focusBox={focusBox}
-                        visitedAt={catchUp.visitedAt}
-                        summaryOf={{ space, path }}
-                      />
-                    </div>
-                    <QuoteButton container={readingPane} onQuote={quoteIntoComment} />
-                  </>
+                  <QuoteButton container={readingPane} onQuote={quoteIntoComment} />
                 ) : null}
               </div>
             ) : null}
             {state.status === 'ready' && !reading
               ? createPortal(
-                  conversation.canComment || conversation.status === 'error' ? (
-                    // The gap above the conversation still belongs to the doc: a click there
-                    // goes on writing at the end of the text.
-                    // biome-ignore lint/a11y/noStaticElementInteractions: the editor's own margin
-                    <div
-                      className="pt-10"
-                      onMouseDown={(e) => {
-                        if (e.target !== e.currentTarget) return
-                        e.preventDefault()
-                        editor.current?.focusEnd?.()
-                      }}
-                    >
-                      <Conversation
-                        conversation={conversation}
-                        focusId={focusComment}
-                        focusBox={focusBox}
-                        visitedAt={catchUp.visitedAt}
-                        summaryOf={{ space, path }}
-                        onReveal={() => editor.current?.revealEnd?.()}
-                      />
-                    </div>
-                  ) : null,
+                  <>
+                    {conversation.canComment || conversation.status === 'error' ? (
+                      // The gap above the conversation still belongs to the doc: a click there
+                      // goes on writing at the end of the text.
+                      // biome-ignore lint/a11y/noStaticElementInteractions: the editor's own margin
+                      <div
+                        className="pt-10"
+                        onMouseDown={(e) => {
+                          if (e.target !== e.currentTarget) return
+                          e.preventDefault()
+                          editor.current?.focusEnd?.()
+                        }}
+                      >
+                        <Conversation
+                          conversation={conversation}
+                          focusId={focusComment}
+                          focusBox={focusBox}
+                          visitedAt={catchUp.visitedAt}
+                          summaryOf={{ space, path }}
+                          onReveal={() => editor.current?.revealEnd?.()}
+                        />
+                      </div>
+                    ) : null}
+                    {mentions}
+                  </>,
                   commentsHost,
                 )
               : null}
@@ -896,6 +913,7 @@ export function DocumentView({
         {extraPanel?.render(() => setPanel(null), doc)}
       </div>
 
+      {links.dialogs}
       {presenting ? (
         <Suspense fallback={null}>
           <SlideShow

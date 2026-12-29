@@ -19,6 +19,7 @@ import { useShell } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
 import { type EditorBridge, MarkdownEditor } from '../../components/MarkdownEditor'
 import { IconButton } from '../../components/TopBar'
+import { useWikiLinks } from '../../hooks/useWikiLinks'
 import { shortcut } from '../../keyboard/catalog'
 import { formatSpec } from '../../keyboard/keys'
 import { useShortcut } from '../../keyboard/shortcuts'
@@ -300,6 +301,12 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   useEffect(() => {
     meeting.rememberSpace(spaceKind)
   }, [meeting, spaceKind])
+  // A live note can still be saved to either space, so its links always name theirs.
+  const personalSpace = session.spaces.find((s) => s.kind === 'personal')?.name
+  const links = useWikiLinks({
+    space: (spaceKind === 'team' ? teamSpace?.name : personalSpace) ?? 'team',
+    anySpace: true,
+  })
   const toggleSpace = async () => {
     if (!teamSpace || isResuming || live.syncingSpace || stopping || ended) return
     const next = spaceKind === 'team' ? 'personal' : 'team'
@@ -751,7 +758,6 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
                 compact
                 autoFocus
                 initialText={initialNotes}
-                path="notes.md"
                 readOnly={stopping || ended}
                 extensions={notepadExtensions}
                 onChange={onChange}
@@ -761,7 +767,10 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
                 upload={() =>
                   Promise.reject(new Error('Add images to the note after the meeting.'))
                 }
-                findTargets={async () => []}
+                wikiLinks={links.wikiLinks}
+                suggestLinks={links.suggestLinks}
+                allowLink={links.allowLink}
+                openWikiLink={links.openWikiLink}
                 onError={notify}
                 openLink={(href) => {
                   if (isExternalHref(href) && !openExternal(href)) {

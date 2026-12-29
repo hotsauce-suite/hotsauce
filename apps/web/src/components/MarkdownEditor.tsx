@@ -53,9 +53,8 @@ export function adoptText(view: EditorView, next: string): void {
   })
 }
 
-export interface MarkdownEditorProps extends Omit<EditorServices, 'onChange' | 'currentPath'> {
+export interface MarkdownEditorProps extends Omit<EditorServices, 'onChange'> {
   initialText: string
-  path: string
   readOnly: boolean
   autoFocus?: boolean
   /** Mount with this selection (clamped to the text) instead of the default, and focus. */
@@ -92,13 +91,16 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
               latest.current.uploadMany?.(files) ?? Promise.resolve([]),
           }
         : {}),
-      findTargets: (query) => latest.current.findTargets(query),
-      currentPath: () => latest.current.path,
+      suggestLinks: (query) => latest.current.suggestLinks(query),
+      allowLink: (item) => latest.current.allowLink?.(item) ?? true,
+      // One instance for the life of the page, so it needn't be read through `latest`.
+      wikiLinks: props.wikiLinks,
+      openWikiLink: (link, how) => latest.current.openWikiLink?.(link, how),
       onError: (message) => latest.current.onError(message),
       onNotify: (message) => latest.current.onNotify?.(message),
       resolveImage: (src) =>
         latest.current.resolveImage?.(src) ?? Promise.reject(new Error('no image resolver')),
-      openLink: (href) => latest.current.openLink?.(href),
+      openLink: (href, how) => latest.current.openLink?.(href, how),
       ...(props.mountTaskList
         ? {
             mountTaskList: (source: string, host: HTMLElement) =>

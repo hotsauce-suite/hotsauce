@@ -677,6 +677,11 @@ button:hover > .rail-logo {
   cursor: pointer;
 }
 
+.cm-lp-link-missing {
+  opacity: 0.6;
+  text-decoration-style: dotted;
+}
+
 .cm-lp-bullet {
   display: inline-block;
   width: 1ch;

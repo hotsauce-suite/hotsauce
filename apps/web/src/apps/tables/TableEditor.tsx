@@ -7,6 +7,7 @@ import { type TableView, tablesApi } from '../../api/tables'
 import { product } from '../../brand/product'
 import { Dialog } from '../../components/Dialog'
 import { ItemStatus } from '../../components/ItemStatus'
+import { Mentions } from '../../components/Mentions'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu, useNameWhenFresh } from '../../components/PageHeader'
 import { useSession } from '../../state/session'
@@ -364,6 +365,7 @@ function TableEditor() {
         onUndo={() => step(undo, redo)}
         onRedo={() => step(redo, undo)}
       />
+      <Mentions space={space} path={`tables/${id}.md`} strip />
       {confirmDelete ? (
         <Dialog title="Delete this table?" onClose={() => setConfirmDelete(false)}>
           <p className="text-sm text-ink-soft">

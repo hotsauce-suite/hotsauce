@@ -15,6 +15,7 @@ import { Icon, type IconName } from '../../components/Icon'
 import { ListBar, ListColumn } from '../../components/ListBar'
 import { ListCard, listRowPad } from '../../components/ListCard'
 import { LoadError } from '../../components/LoadError'
+import { Mentions } from '../../components/Mentions'
 import { Menu, type MenuAnchor, MenuItem } from '../../components/Menu'
 import { needsConnection } from '../../components/Offline'
 import { MainButton, MoreMenu } from '../../components/PageHeader'
@@ -1136,6 +1137,7 @@ function FileDialog({
               </button>
             </div>
           ) : null}
+          <Mentions space={file.space} path={`files/${file.id}.md`} className="mt-2" />
         </aside>
       </div>
     </Dialog>
