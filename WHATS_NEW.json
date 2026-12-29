@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.146.0",
+      "date": "2026-12-29",
+      "notes": [
+        {
+          "text": "Notes saved under the wrong meeting? Open the note and press **Change meeting** to pick the right one. The title, attendees and heading switch over; what you typed and the transcript stay."
+        },
+        {
+          "text": "When several meetings start together, one card lists them so you pick the one you're joining, and a call that could be more than one asks which meeting it is.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.145.0",
       "date": "2026-12-29",
       "notes": [
