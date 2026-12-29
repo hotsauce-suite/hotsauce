@@ -2,7 +2,7 @@
 
 ## Status
 
-- **State:** In progress (2026-12-29)
+- **State:** Shipped in 0.146.0 (2026-12-29)
 - **Owner:** Morgan (product)
 
 ## Problem
