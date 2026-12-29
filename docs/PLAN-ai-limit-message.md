@@ -2,7 +2,7 @@
 
 ## Status
 
-- **State:** In progress (2026-12-29)
+- **State:** Shipped (2026-12-29, #536)
 - **Owner:** Morgan (product)
 
 ## Problem

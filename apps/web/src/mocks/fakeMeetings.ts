@@ -1121,7 +1121,12 @@ export class FakeMeetings {
     const title = event.title.trim() || (typeof data.title === 'string' ? data.title : 'Meeting')
     const date = event.start
 
-    const saved = patchFrontmatter(text, {
+    // Like the server: a note already linked takes the new meeting's name in its heading too.
+    const renamed =
+      typeof data.calendar_event_id === 'string' && typeof data.title === 'string'
+        ? text.replace(`\n# ${data.title}\n`, () => `\n# ${title}\n`)
+        : text
+    const saved = patchFrontmatter(renamed, {
       title,
       date,
       attendees,

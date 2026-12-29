@@ -61,6 +61,38 @@ public struct UpcomingMeeting: Decodable, Equatable, Sendable {
         return "Starts in 1 min"
     }
 
+    /// What tells this meeting from another in a list: its call service, or that it has no link.
+    public var choiceDetail: String { callServiceName ?? (hasCallLink ? "Call link" : "No call link") }
+
+    /// Whether a call window's title shows this meeting: its Google Meet code, or its name.
+    func isNamed(inCallWindow title: String) -> Bool {
+        let shown = title.lowercased()
+        if let url = joinURL, url.host?.lowercased() == "meet.google.com" {
+            let code = url.lastPathComponent.lowercased()
+            if code.count >= 10, shown.contains(code) { return true }
+        }
+        // The name must be all the window says, beside the service's and browser's own words: "Sync"
+        // isn't the call titled "Design sync", and "Meeting" isn't named by "Zoom Meeting".
+        let name = Self.words(title: displayTitle)
+        guard !name.allSatisfy(Self.serviceWords.contains) else { return false }
+        let window = Self.words(title: shown)
+        guard name.count <= window.count else { return false }
+        return (0 ... window.count - name.count).contains { at in
+            Array(window[at ..< at + name.count]) == name
+                && (window[..<at] + window[(at + name.count)...]).allSatisfy(Self.serviceWords.contains)
+        }
+    }
+
+    /// Words a call window shows whatever the meeting is called.
+    private static let serviceWords: Set<String> = [
+        "meet", "google", "zoom", "microsoft", "teams", "webex", "whereby", "meeting", "meetings", "call",
+        "workplace", "chrome", "safari", "edge", "arc", "firefox", "brave",
+    ]
+
+    private static func words(title: String) -> [String] {
+        title.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+    }
+
     /// The server's JSON array; ISO timestamps with or without milliseconds.
     public static func decodeList(_ data: Data) throws -> [UpcomingMeeting] {
         let decoder = JSONDecoder()
@@ -129,6 +161,15 @@ public struct UpcomingMeeting: Decodable, Equatable, Sendable {
     }
 }
 
+/// Which reminded meeting a call belongs to (docs/PLAN-right-meeting.md).
+public enum CallMatch: Equatable, Sendable {
+    /// No reminded meeting is on: just a call.
+    case none
+    case one(UpcomingMeeting)
+    /// Several start together and nothing tells them apart: the member picks.
+    case choose([UpcomingMeeting])
+}
+
 /// The rule of the server's web push reminders (meetings/reminders/reminders.ts): a meeting with
 /// attendees or a call link (a focus block has neither), starting within the next 90 seconds, reminded once per event and start time (a
 /// moved meeting is reminded again at its new time).
@@ -154,6 +195,8 @@ public struct ReminderPlanner {
     public static let joinEarly: TimeInterval = 5 * 60
     /// A meeting with no end on the invite counts as this long.
     public static let assumedLength: TimeInterval = 30 * 60
+    /// Meetings starting at most this far apart start together: neither is the likelier one.
+    public static let together: TimeInterval = 60
 
     public init() {}
 
@@ -212,15 +255,42 @@ public struct ReminderPlanner {
         return due
     }
 
-    /// The reminded meeting a call starting `now` belongs to: from a few minutes before its start
-    /// to its end. Of two, the one starting nearest `now`.
+    /// The meeting a call starting `now` belongs to. One the member just accepted wins, then one
+    /// the call's own window names, then the one starting nearest `now`. When several of those
+    /// start together, or the window names an earlier one (its tab can outlast the call), the
+    /// member has to say which: guessing files the notes under the wrong one.
+    public func match(at now: Date, windowTitles: [String] = []) -> CallMatch {
+        let current = remindedMeetings(at: now)
+        guard let nearest = current.first else { return .none }
+        if let accepted = current.first(where: { wasRecentlyAccepted($0, at: now) }) { return .one(accepted) }
+        // Only a call's own window counts: a calendar or email tab can show a meeting's name too.
+        let calls = windowTitles.filter { MicApps.isSureService(MicApps.callName(windowTitles: [$0], browser: "")) }
+        let named = current.filter { meeting in calls.contains { meeting.isNamed(inCallWindow: $0) } }
+        let tied = current.filter { abs($0.start.timeIntervalSince(nearest.start)) <= Self.together }
+        if named.count == 1 {
+            return tied.contains(named[0]) ? .one(named[0]) : .choose(tied + named)
+        }
+        return tied.count == 1 ? .one(nearest) : .choose(tied)
+    }
+
+    /// The reminded meeting nearest `now`, when one is on.
     public func remindedMeeting(at now: Date) -> UpcomingMeeting? {
+        remindedMeetings(at: now).first
+    }
+
+    /// The reminded meetings a call starting `now` could belong to: from a few minutes before
+    /// their start to their end, nearest start first (by name when they start together).
+    public func remindedMeetings(at now: Date) -> [UpcomingMeeting] {
         reminded.values
             .filter { meeting in
                 let end = meeting.end ?? meeting.start.addingTimeInterval(Self.assumedLength)
                 return now >= meeting.start.addingTimeInterval(-Self.joinEarly) && now <= end
             }
-            .min { abs($0.start.timeIntervalSince(now)) < abs($1.start.timeIntervalSince(now)) }
+            .sorted { a, b in
+                let near = (abs(a.start.timeIntervalSince(now)), abs(b.start.timeIntervalSince(now)))
+                if near.0 != near.1 { return near.0 < near.1 }
+                return (a.displayTitle, a.id) < (b.displayTitle, b.id)
+            }
     }
 }
 

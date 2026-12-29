@@ -17,12 +17,14 @@ const defaultButton =
 
 /**
  * Picks a calendar meeting and attaches this voice note (or unattached meeting note) to it so
- * it carries the meeting's title, attendees, calendar link, and series context.
+ * it carries the meeting's title, attendees, calendar link, and series context. On a note already
+ * linked to an event (`currentEventId`) it is "Change meeting" (docs/PLAN-right-meeting.md).
  */
 export function AttachToMeetingButton({
   space,
   path,
   noteDate,
+  currentEventId = null,
   disabled = false,
   className = defaultButton,
   beforeAttach,
@@ -31,6 +33,8 @@ export function AttachToMeetingButton({
   space: string
   path: string
   noteDate: Date | null
+  /** The event the note is linked to now, left out of the list. */
+  currentEventId?: string | null
   disabled?: boolean
   className?: string
   /** Saves unsaved edits before the server patches the note; returns false to abort. */
@@ -38,6 +42,8 @@ export function AttachToMeetingButton({
   onAttached: (result: AttachMeetingResult) => void | Promise<void>
 }) {
   const online = useOnline()
+  const changing = currentEventId !== null
+  const label = changing ? 'Change meeting' : 'Attach to a meeting'
   const [open, setOpen] = useState(false)
   const [events, setEvents] = useState<CalendarEvent[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -65,9 +71,12 @@ export function AttachToMeetingButton({
       .then((list) => {
         if (cancelled) return
         // Closest meeting to when the note was recorded sits at the top.
-        const sorted = [...list].sort(
-          (a, b) => Math.abs(Date.parse(a.start) - anchor) - Math.abs(Date.parse(b.start) - anchor),
-        )
+        const sorted = list
+          .filter((e) => e.id !== currentEventId)
+          .sort(
+            (a, b) =>
+              Math.abs(Date.parse(a.start) - anchor) - Math.abs(Date.parse(b.start) - anchor),
+          )
         setEvents(sorted)
       })
       .catch((err) => {
@@ -78,7 +87,7 @@ export function AttachToMeetingButton({
     return () => {
       cancelled = true
     }
-  }, [open, noteDateMs])
+  }, [open, noteDateMs, currentEventId])
 
   const filtered = useMemo(() => {
     if (!events) return []
@@ -122,26 +131,27 @@ export function AttachToMeetingButton({
     <>
       <button
         type="button"
-        data-testid="attach-to-meeting"
+        data-testid={changing ? 'change-meeting' : 'attach-to-meeting'}
         disabled={disabled || !online}
         {...(online ? {} : { title: NEEDS_CONNECTION })}
         onClick={() => setOpen(true)}
         className={className}
       >
         <Icon name="calendar" />
-        Attach to a meeting
+        {label}
       </button>
       {open ? (
         <Dialog
-          title="Attach to a meeting"
+          title={label}
           onClose={() => {
             if (!attachingId) setOpen(false)
           }}
           testId="attach-meeting-dialog"
         >
           <p className="mb-3 text-sm text-ink-soft">
-            Pick a calendar meeting. This note gets its title, attendees, and meeting context, just
-            as if you had recorded it there.
+            {changing
+              ? 'Pick the meeting this was. The note takes its title, attendees, and context. What you typed and the transcript stay.'
+              : 'Pick a calendar meeting. This note gets its title, attendees, and meeting context, just as if you had recorded it there.'}
           </p>
           <label className="mb-3 block">
             <span className="sr-only">Filter meetings</span>
@@ -200,7 +210,9 @@ export function AttachToMeetingButton({
                       className="w-full rounded-lg border border-ash bg-paper-raised px-3 py-2 text-left transition-colors hover:border-ember disabled:opacity-60"
                     >
                       <span className="block truncate text-sm font-medium text-ink">
-                        {busy ? `Attaching to ${event.title}…` : event.title}
+                        {busy
+                          ? `${changing ? 'Moving' : 'Attaching'} to ${event.title}…`
+                          : event.title}
                       </span>
                       {when ? <span className="block text-xs text-ink-soft">{when}</span> : null}
                       {people ? (

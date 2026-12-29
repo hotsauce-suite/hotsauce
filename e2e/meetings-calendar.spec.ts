@@ -136,3 +136,27 @@ test('Settings adds a second calendar, whose meetings then show', async ({ page,
     page.getByTestId('coverage').locator('[data-event-id="fake-team-standup"]'),
   ).toHaveCount(1)
 })
+
+// docs/PLAN-right-meeting.md R3, R4
+test('a note saved under the wrong meeting moves to the right one', async ({ page, member }) => {
+  const path = `meetings/2026/12/design-review-${uid()}.md`
+  await member.api.writeFile(
+    member.personal,
+    path,
+    '---\ntype: meeting\ntitle: Design review\ndate: 2026-12-16T15:00:00Z\ntemplate: general\ncalendar_event_id: fake-design-review\n---\n# Design review\n\n- Dana wants SSO first\n',
+  )
+  await page.goto(`/meetings/${member.personal}/${path}`)
+  await expect(page.getByTestId('attach-to-meeting')).toHaveCount(0)
+  await page.getByTestId('change-meeting').click()
+  const dialog = page.getByTestId('attach-meeting-dialog')
+  await expect(dialog.locator('[data-event-id="fake-acme-sync"]')).toBeVisible()
+  await expect(dialog.locator('[data-event-id="fake-design-review"]')).toHaveCount(0)
+  await dialog.locator('[data-event-id="fake-acme-sync"]').click()
+
+  await expect(dialog).toBeHidden()
+  await expect(page.getByTestId('meeting-attendee').filter({ hasText: 'Dana Lee' })).toBeVisible()
+  await expect(page.locator('.cm-content')).toContainText('Acme sync')
+  await expect(page.locator('.cm-content')).not.toContainText('Design review')
+  await expect(page.locator('.cm-content')).toContainText('Dana wants SSO first')
+  await expect(page.getByTestId('change-meeting')).toBeVisible()
+})

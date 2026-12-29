@@ -65,7 +65,7 @@ final class CallDetector {
         }
     }
 
-    private func apply(_ call: (name: String, sure: Bool)?) {
+    private func apply(_ call: Call?) {
         guard isEnabled() else {
             watch = CallWatch()
             withdrawOffer()
@@ -76,7 +76,8 @@ final class CallDetector {
         switch action {
         case .offerNotes(let name):
             callApp = name
-            if let meeting = reminders.remindedMeeting(at: now) {
+            switch reminders.match(at: now, windowTitles: call?.titles ?? []) {
+            case .one(let meeting):
                 if reminders.wasRecentlyAccepted(meeting, at: now) {
                     reminders.withdraw(meeting)
                     record(name, "not offered: reminder already accepted for “\(meeting.title)”")
@@ -84,10 +85,14 @@ final class CallDetector {
                 }
                 // Replace the proactive reminder card in place with the active-call offer.
                 record(name, "offered for “\(meeting.title)”")
+                withdrawReminders(at: now)
                 offerNotes(title: meeting.displayTitle, app: name, detail: reminders.prepLine(for: meeting),
                            path: meeting.callStartPath(app: name))
-                reminders.withdraw(meeting)
-            } else {
+            case .choose(let meetings):
+                record(name, "asked which of \(meetings.count) meetings: \(meetings.map { "“\($0.title)”" }.joined(separator: ", "))")
+                withdrawReminders(at: now)
+                offerChoice(of: meetings, app: name)
+            case .none:
                 record(name, "offered")
                 offerNotes(title: "Meeting detected", app: name, path: MicApps.startPath(app: name))
             }
@@ -145,7 +150,7 @@ final class CallDetector {
         case .skipped(let name, .recording):
             callApp = name
             // Already taking notes: the meeting's reminder has nothing left to offer.
-            if let meeting = reminders.remindedMeeting(at: now) { reminders.withdraw(meeting) }
+            withdrawReminders(at: now)
             record(name, "not offered: a meeting was already recording")
         case .skipped(let name, .cooldown):
             callApp = name
@@ -179,11 +184,33 @@ final class CallDetector {
     /// opens the meeting, which starts listening to the mic and the Mac's sound at once.
     private func offerNotes(title: String, app: String, detail: String? = nil, path: String) {
         offer.show(title: title, subtitle: app, detail: detail, tag: Self.offerTag) { [weak self] in
-            guard let self else { return }
-            self.record(app, "take notes pressed")
-            self.suite.show()
-            self.suite.open(path: path)
+            self?.takeNotes(app: app, path: path)
         }
+    }
+
+    /// Several meetings start together and the call doesn't say which it is: a button each, and one
+    /// for a call that is none of them.
+    private func offerChoice(of meetings: [UpcomingMeeting], app: String) {
+        var choices = meetings.prefix(CallOffer.mostChoices - 1).map { meeting in
+            CallOffer.Choice(title: meeting.displayTitle, detail: meeting.choiceDetail, label: "Take notes", action: { [weak self] in
+                self?.takeNotes(app: app, path: meeting.callStartPath(app: app))
+            })
+        }
+        choices.append(CallOffer.Choice(title: "Another call", detail: "Not on this list", label: "Take notes", action: { [weak self] in
+            self?.takeNotes(app: app, path: MicApps.startPath(app: app))
+        }))
+        offer.choose(title: "Which meeting is this?", subtitle: app + CallOffer.unlisted(meetings.count - (CallOffer.mostChoices - 1)), choices: choices,
+                     showFor: CallOffer.showFor, tag: Self.offerTag)
+    }
+
+    private func takeNotes(app: String, path: String) {
+        record(app, "take notes pressed")
+        suite.show()
+        suite.open(path: path)
+    }
+
+    private func withdrawReminders(at now: Date) {
+        for meeting in reminders.remindedMeetings(at: now) { reminders.withdraw(meeting) }
     }
 
     /// An offer left up after its call ended would start listening later.
@@ -216,6 +243,15 @@ final class CallDetector {
         let bundleID: String?
     }
 
+    /// A call another app is on.
+    struct Call: Sendable {
+        let name: String
+        /// A call app, or a browser whose window shows a call service.
+        let sure: Bool
+        /// The browser's window titles, which can name the meeting; none for an app.
+        var titles: [String] = []
+    }
+
     /// Every process with its input running.
     nonisolated static func micUsers() -> [MicUser] {
         processObjects().compactMap { process in
@@ -233,10 +269,10 @@ final class CallDetector {
     /// The call in `users`, and whether it surely is one: a call app, or a browser whose window
     /// shows a call service. A browser on some other site is a call only once it has held the mic
     /// for a few seconds. A sure call comes first when several apps hold the mic.
-    nonisolated static func callUsingMic(_ users: [MicUser], fresh: Bool) -> (name: String, sure: Bool)? {
+    nonisolated static func callUsingMic(_ users: [MicUser], fresh: Bool) -> Call? {
         let own = Bundle.main.bundleIdentifier
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        var unsure: String?
+        var unsure: Call?
         var seen = Set<String>()
         for user in users where user.pid != ownPID {
             // Chrome and its helpers can all hold the mic: read each app once per tick.
@@ -244,9 +280,9 @@ final class CallDetector {
             guard MicApps.isCallCandidate(user.bundleID, ownBundleID: own), seen.insert(key).inserted,
                   let call = call(of: user, fresh: fresh) else { continue }
             if call.sure { return call }
-            unsure = unsure ?? call.name
+            unsure = unsure ?? call
         }
-        return unsure.map { ($0, false) }
+        return unsure
     }
 
     /// The app with a Dock icon behind a process (itself, or the app a helper belongs to). Drivers,
@@ -255,9 +291,9 @@ final class CallDetector {
         call(of: user, fresh: false)?.name
     }
 
-    nonisolated private static func call(of user: MicUser, fresh: Bool) -> (name: String, sure: Bool)? {
+    nonisolated private static func call(of user: MicUser, fresh: Bool) -> Call? {
         // FaceTime and iPhone calls: the audio runs in a background service, not the FaceTime app.
-        if user.bundleID == "com.apple.avconferenced" { return ("FaceTime", true) }
+        if user.bundleID == "com.apple.avconferenced" { return Call(name: "FaceTime", sure: true) }
         var candidates: [NSRunningApplication] = []
         if let bundleID = user.bundleID {
             candidates += NSRunningApplication.runningApplications(withBundleIdentifier: MicApps.mainBundleID(bundleID))
@@ -266,9 +302,12 @@ final class CallDetector {
         guard let app = candidates.first(where: { $0.activationPolicy == .regular }),
               let name = app.localizedName else { return nil }
         // A call in a browser is named for the service in its window ("Google Meet").
-        guard MicApps.isBrowser(user.bundleID) else { return (name, MicApps.isMeetingApp(user.bundleID)) }
-        let service = MicApps.callName(windowTitles: windowTitles(of: app.processIdentifier, fresh: fresh), browser: name)
-        return (service, MicApps.isSureService(service))
+        guard MicApps.isBrowser(user.bundleID) else {
+            return Call(name: name, sure: MicApps.isMeetingApp(user.bundleID))
+        }
+        let titles = windowTitles(of: app.processIdentifier, fresh: fresh)
+        let service = MicApps.callName(windowTitles: titles, browser: name)
+        return Call(name: service, sure: MicApps.isSureService(service), titles: titles)
     }
 
     /// The titles of an app's windows (each browser window shows its front tab's title), read

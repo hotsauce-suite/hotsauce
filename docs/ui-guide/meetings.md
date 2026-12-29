@@ -91,6 +91,10 @@ Open any finished meeting note or voice note → **Continue recording** → pick
 
 Open any voice note or unlinked meeting note → **Attach to a meeting** → pick the calendar meeting. It gets the meeting’s title, attendees, and template, re-enhances with that meeting’s context, and counts as that meeting’s notes.
 
+## Change the meeting a note belongs to
+
+Open the note → **Change meeting** → pick the right calendar meeting. The title, attendees and heading switch to that meeting; what you typed and the transcript stay, and the summary is written again (if you edited it, Hotsauce asks first).
+
 ## Delete a meeting note
 
 There is no Delete button for meeting notes yet. Press {key:global.assistant} and ask “delete the meeting note …”; Ask shows a Confirm button and moves it to the trash once you press it. A voice note (in Dictate → Voice notes) has its own Delete button.

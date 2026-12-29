@@ -9,7 +9,19 @@ import SwiftUI
 /// a button is pressed.
 @MainActor
 final class CallOffer {
+    /// One of several meetings on a card that asks which one (docs/PLAN-right-meeting.md).
+    struct Choice {
+        let title: String
+        let detail: String
+        let label: String
+        let action: () -> Void
+        /// Takes notes without opening the call, for joining another way; nil when there is no link.
+        var notesOnly: (() -> Void)?
+    }
+
     final class Model: ObservableObject {
+        /// The meetings to pick from; empty on a card about one thing.
+        @Published var choices: [Choice] = []
         @Published var title = "Meeting detected"
         @Published var subtitle = ""
         /// The meeting's prep in one line, when available (PLAN-meeting-prep R11).
@@ -31,6 +43,11 @@ final class CallOffer {
 
     /// Whether the card is on screen (for the probe and tests).
     var isShowing: Bool { panel.isVisible }
+
+    func isShowing(tag: String) -> Bool { panel.isVisible && currentTag == tag }
+
+    /// What a card says about meetings that don't fit on it.
+    nonisolated static func unlisted(_ count: Int) -> String { count > 0 ? " (\(count) more not shown)" : "" }
 
     init() {
         panel = OfferPanel(
@@ -66,6 +83,10 @@ final class CallOffer {
                 self.hide()
                 action()
             },
+            choose: { [weak self] action in
+                self?.hide()
+                action()
+            },
             dismiss: { [weak self] in self?.hide() }
         )
         panel.contentView = FirstClickHostingView(rootView: view)
@@ -84,7 +105,7 @@ final class CallOffer {
         primaryAction: @escaping () -> Void,
         secondaryAction: (() -> Void)? = nil
     ) {
-        hideWork?.cancel()
+        model.choices = []
         model.title = title
         model.subtitle = subtitle
         model.detail = detail?.isEmpty == false ? detail : nil
@@ -98,6 +119,30 @@ final class CallOffer {
         panel.setContentSize(NSSize(width: cardWidth + 16, height: cardHeight + 16))
         self.primaryAction = primaryAction
         self.secondaryAction = secondaryAction
+        present(for: duration)
+    }
+
+    /// Shows the card as a question: a row and a button per choice, and nothing picked for the
+    /// member.
+    func choose(title: String, subtitle: String, choices: [Choice], showFor duration: TimeInterval, tag: String) {
+        model.title = title
+        model.subtitle = subtitle
+        model.detail = nil
+        model.secondaryLabel = nil
+        model.choices = Array(choices.prefix(Self.mostChoices))
+        currentTag = tag
+        primaryAction = {}
+        secondaryAction = nil
+        panel.setContentSize(NSSize(width: Self.choiceWidth + 16, height: Self.choiceHeight(model.choices.count) + 16))
+        present(for: duration)
+    }
+
+    nonisolated static let mostChoices = 6
+    nonisolated static let choiceWidth: CGFloat = 440
+    nonisolated static func choiceHeight(_ count: Int) -> CGFloat { 58 + CGFloat(count) * 42 }
+
+    private func present(for duration: TimeInterval) {
+        hideWork?.cancel()
         position()
         panel.orderFrontRegardless()
         let work = DispatchWorkItem { [weak self] in self?.hide() }
@@ -142,16 +187,99 @@ private struct CallOfferView: View {
     @ObservedObject var model: CallOffer.Model
     let primaryAction: () -> Void
     let secondaryAction: () -> Void
+    let choose: (@escaping () -> Void) -> Void
     let dismiss: () -> Void
 
-    private var cardWidth: CGFloat { model.secondaryLabel == nil ? 340 : 404 }
+    private var cardWidth: CGFloat {
+        guard model.choices.isEmpty else { return CallOffer.choiceWidth }
+        return model.secondaryLabel == nil ? 340 : 404
+    }
     private var cardHeight: CGFloat {
-        model.detail == nil
+        guard model.choices.isEmpty else { return CallOffer.choiceHeight(model.choices.count) }
+        return model.detail == nil
             ? (model.secondaryLabel == nil ? 64 : 80)
             : (model.secondaryLabel == nil ? 100 : 106)
     }
 
     var body: some View {
+        Group {
+            if model.choices.isEmpty { single } else { list }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 12)
+        .frame(width: cardWidth, height: cardHeight)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color(red: 0.16, green: 0.13, blue: 0.11).opacity(0.96)))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.08)))
+        .overlay(alignment: .topLeading) {
+            // Close. Always shown: hover isn't tracked reliably in an inactive app's panel.
+            Button(action: dismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(Color(white: 0.3)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss")
+            .offset(x: -6, y: -6)
+        }
+        .padding(8)
+    }
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(model.title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Text(model.subtitle)
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.6))
+                .lineLimit(1)
+                .padding(.bottom, 4)
+            ForEach(Array(model.choices.enumerated()), id: \.offset) { index, choice in
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(choice.title)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(choice.detail)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    if let notesOnly = choice.notesOnly {
+                        Button(action: { choose(notesOnly) }) {
+                            Text("Notes only")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.68))
+                                .fixedSize()
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Notes only: \(choice.title)")
+                    }
+                    Button(action: { choose(choice.action) }) {
+                        Text(choice.label)
+                            .font(.system(size: 12, weight: .semibold))
+                            .fixedSize()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .frame(height: 28)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.78, green: 0.24, blue: 0.10)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(choice.label): \(choice.title)")
+                    .accessibilityIdentifier("call-offer-choice-\(index)")
+                }
+                .frame(height: 42)
+            }
+        }
+    }
+
+    private var single: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.title)
@@ -206,24 +334,5 @@ private struct CallOfferView: View {
                 }
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 12)
-        .frame(width: cardWidth, height: cardHeight)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color(red: 0.16, green: 0.13, blue: 0.11).opacity(0.96)))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.08)))
-        .overlay(alignment: .topLeading) {
-            // Close. Always shown: hover isn't tracked reliably in an inactive app's panel.
-            Button(action: dismiss) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .frame(width: 18, height: 18)
-                    .background(Circle().fill(Color(white: 0.3)))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
-            .offset(x: -6, y: -6)
-        }
-        .padding(8)
     }
 }
