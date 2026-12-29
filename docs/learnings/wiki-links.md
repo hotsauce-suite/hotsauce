@@ -27,3 +27,4 @@
 - **Names are what clutter a graph.** Draw them best-joined first and skip any that would overlap one already there.
 - **A canvas says nothing to the keyboard or a screen reader.** The graph's search box lists what it finds as plain links, which is also what the tests open.
 - **A function made while drawing can undo a whole subtree.** The reading view builds its parts from what it is given, so one new arrow function made React throw away everything inside an embed and load nested ones again, on every keystroke. Test that a redraw keeps the same elements.
+- **A test that fails only sometimes is worth ten minutes.** Two did here: one typed before the editor had appeared, one typed while the page was still moving the keyboard back to a button (`requestAnimationFrame`). Wait for the thing the page does, and the test checks more than it did.

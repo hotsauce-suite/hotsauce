@@ -49,6 +49,7 @@ export function Embed({
   const [edits, setEdits] = useState(0)
   const canShow = target !== '' && within.length <= MAX_DEPTH
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `edits` asks for another read.
   useEffect(() => {
     if (!canShow) return
     let live = true
