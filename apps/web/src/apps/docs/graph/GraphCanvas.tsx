@@ -38,6 +38,7 @@ const MAX_ZOOM = 6
 const CLICK_SLOP = 5
 /** How long a big graph may take to settle before it is first drawn. */
 const SETTLE_MS = 250
+const SLICE_MS = 12
 
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
 
@@ -115,7 +116,7 @@ export function GraphCanvas({
       const at = places.current.get(nodeKey(dot.node))
       if (at) Object.assign(dot, at)
     }
-    const known = dots.some((dot) => dot.x !== undefined)
+    const known = dots.every((dot) => dot.x !== undefined)
     const lines: Line[] = view.lines.map(([source, target]) => ({ source, target }))
     const run = forceSimulation<Dot, Line>(dots)
       .force(
@@ -133,24 +134,41 @@ export function GraphCanvas({
       .force('y', forceY<Dot>(0).strength(0.06))
       .stop()
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-    if (known) run.alpha(0.5)
-    const until = performance.now() + (calm ? SETTLE_MS * 6 : SETTLE_MS)
-    while (run.alpha() > (calm ? run.alphaMin() : 0.12) && performance.now() < until) run.tick()
-    run.on('tick', () => {
+    const remember = () => {
       for (const dot of dots) {
         places.current.set(nodeKey(dot.node), { x: dot.x ?? 0, y: dot.y ?? 0 })
       }
+    }
+    const tickFor = (ms: number, until: number) => {
+      const end = performance.now() + ms
+      while (run.alpha() > until && performance.now() < end) run.tick()
+      remember()
+    }
+    let slice = 0
+    if (known) {
+      // Fewer of the same pages: they close up from where they are, or stay put without motion.
+      run.alpha(calm ? 0 : 0.4)
+    } else tickFor(SETTLE_MS, calm ? run.alphaMin() : 0.12)
+    run.on('tick', () => {
+      remember()
       redraw()
     })
     if (!calm) run.restart()
-    for (const dot of dots) {
-      places.current.set(nodeKey(dot.node), { x: dot.x ?? 0, y: dot.y ?? 0 })
+    else if (run.alpha() > run.alphaMin()) {
+      // The rest of the way a little at a time, so the page still answers, and drawn once.
+      const settle = () => {
+        tickFor(SLICE_MS, run.alphaMin())
+        slice = run.alpha() > run.alphaMin() ? requestAnimationFrame(settle) : 0
+        if (!slice) redraw()
+      }
+      slice = requestAnimationFrame(settle)
     }
     sim.current = run
     overRef.current = null
     setOver(null)
     redraw()
     return () => {
+      cancelAnimationFrame(slice)
       run.stop()
     }
   }, [dots, view, redraw])
@@ -252,10 +270,11 @@ export function GraphCanvas({
       <canvas
         ref={canvas}
         role="img"
-        aria-label={`Graph of ${view.nodes.length} ${view.nodes.length === 1 ? 'page' : 'pages'} and ${view.lines.length} ${view.lines.length === 1 ? 'link' : 'links'}. Find a page by name to open it with the keyboard.`}
+        aria-label={`Graph of ${view.nodes.length} ${view.nodes.length === 1 ? 'page' : 'pages'} and ${view.lines.length} ${view.lines.length === 1 ? 'link' : 'links'}. ${around ? 'The list before it has a link to each page.' : 'Find a page by name to open it with the keyboard.'}`}
         className={`absolute inset-0 size-full touch-none select-none ${over === null ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
         onPointerDown={(event) => {
-          if (event.button !== 0) return
+          // Control and a click is a Mac's right click: its menu swallows the release.
+          if (event.button !== 0 || (event.ctrlKey && event.pointerType === 'mouse')) return
           event.currentTarget.setPointerCapture?.(event.pointerId)
           const at = pointer(event)
           fingers.current.set(event.pointerId, at)
@@ -271,6 +290,11 @@ export function GraphCanvas({
         }}
         onPointerMove={(event) => {
           const at = pointer(event)
+          if (event.pointerType === 'mouse' && event.buttons === 0 && press.current) {
+            // Let go somewhere that didn't say so.
+            fingers.current.delete(event.pointerId)
+            letGo()
+          }
           const last = fingers.current.get(event.pointerId)
           if (!last) {
             const dot = dotAt(at, 4)

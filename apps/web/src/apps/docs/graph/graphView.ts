@@ -51,7 +51,10 @@ export function graphView(graph: LinkGraph, choices: GraphChoices): GraphView {
   const { space, without, alone, around, steps } = choices
   const words = choices.words.toLowerCase().split(/\s+/).filter(Boolean)
   const all = graph.nodes
-  const reached = around === null ? null : within(graph, around, steps)
+  const reached =
+    around === null
+      ? null
+      : within(graph, around, steps, (node) => !without.has(groupOf(node.kind)))
 
   const wanted = all.map((node, i) => {
     if (reached && !reached.has(i)) return false
@@ -87,7 +90,12 @@ export function graphView(graph: LinkGraph, choices: GraphChoices): GraphView {
 }
 
 /** The places in `graph.nodes` within `steps` links of a page. */
-function within(graph: LinkGraph, around: string, steps: number): Set<number> {
+function within(
+  graph: LinkGraph,
+  around: string,
+  steps: number,
+  shown: (node: GraphNode) => boolean,
+): Set<number> {
   const start = graph.nodes.findIndex((node) => nodeKey(node) === around)
   if (start === -1) return new Set()
   const near = neighbours(graph.nodes.length, graph.lines)
@@ -97,7 +105,9 @@ function within(graph: LinkGraph, around: string, steps: number): Set<number> {
     const next: number[] = []
     for (const at of edge) {
       for (const other of near[at] ?? []) {
-        if (reached.has(other)) continue
+        const node = graph.nodes[other]
+        // Nothing is reached through a page that is left out.
+        if (reached.has(other) || !node || !shown(node)) continue
         reached.add(other)
         next.push(other)
       }

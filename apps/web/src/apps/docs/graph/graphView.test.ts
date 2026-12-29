@@ -68,6 +68,11 @@ describe('graphView', () => {
     expect(titles({ around, steps: 3 })).toEqual(['Q4 plan', 'Launch call', 'Ben Cogan', 'Diary'])
     // The page itself stays when its kind is left out.
     expect(titles({ around, without: new Set(['docs']) })).toEqual(['Diary'])
+    // Nor is anything reached through a kind that is left out.
+    expect(titles({ around, steps: 3, without: new Set(['meetings']) })).toEqual([
+      'Q4 plan',
+      'Diary',
+    ])
     expect(titles({ around: 'team:docs/gone.md' })).toEqual([])
   })
 

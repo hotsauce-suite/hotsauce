@@ -1,11 +1,19 @@
 import { wikiLinkText } from '@hotsauce/format'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { type LinkedPage, type LinkRef, mentionsApi } from '../api/mentions'
+import { hotsauceSocket } from '../api/ws'
 import { ImageUrls } from '../lib/assets'
 import { itemKindLabel } from '../lib/fileLinks'
+import type { WikiLinks } from '../lib/wikiLinks'
 import { type LinkOpener, WikiAnchor } from './WikiText'
 
 const ReadingView = lazy(() => import('./ReadingView'))
+
+/**
+ * What each embed on a page showed last. The editor drops one that is scrolled away, and it must
+ * come back at the size it was, offline too.
+ */
+const lastShown = new WeakMap<WikiLinks, Map<string, LinkedPage>>()
 
 /** Pages inside pages inside pages: further in, a link will do. */
 const MAX_DEPTH = 3
@@ -33,7 +41,12 @@ export function Embed({
   personalSpace?: string | null | undefined
 }) {
   const { target, text, heading } = link
-  const [page, setPage] = useState<LinkedPage | null | undefined>(undefined)
+  const shownKey = [space, target, text ?? '', heading ?? ''].join('\n')
+  const { wikiLinks } = links
+  const [page, setPage] = useState<LinkedPage | null | undefined>(() =>
+    lastShown.get(wikiLinks)?.get(shownKey),
+  )
+  const [edits, setEdits] = useState(0)
   const canShow = target !== '' && within.length <= MAX_DEPTH
 
   useEffect(() => {
@@ -42,29 +55,54 @@ export function Embed({
     const load = () => {
       if (document.visibilityState === 'hidden') return
       mentionsApi.page(space, { target, text, heading }, true).then(
-        (found) => live && setPage(found),
+        (found) => {
+          if (!live) return
+          setPage(found)
+          const shown = lastShown.get(wikiLinks) ?? new Map<string, LinkedPage>()
+          lastShown.set(wikiLinks, shown)
+          if (found) shown.set(shownKey, found)
+          else shown.delete(shownKey)
+        },
         // Offline: what was shown stays.
         () => live && setPage((had) => had ?? null),
       )
     }
     load()
-    // It may have been edited in another tab, or by a teammate.
+    // Back on the page, or on the network.
     document.addEventListener('visibilitychange', load)
+    window.addEventListener('online', load)
+    const offReconnect = hotsauceSocket.onReconnect(load)
     return () => {
       live = false
       document.removeEventListener('visibilitychange', load)
+      window.removeEventListener('online', load)
+      offReconnect()
     }
-  }, [canShow, space, target, text, heading])
+  }, [canShow, space, target, text, heading, wikiLinks, shownKey, edits])
 
   const item = page?.item
   const itemSpace = item?.space
   const itemPath = item?.path
+  // Someone saved the page it shows.
+  useEffect(
+    () =>
+      hotsauceSocket.onChanged((event) => {
+        if (event.space !== itemSpace || !itemPath) return
+        if (event.paths.includes(itemPath)) setEdits((n) => n + 1)
+      }),
+    [itemSpace, itemPath],
+  )
   const images = useMemo(
     () =>
       itemSpace !== undefined && itemPath !== undefined ? new ImageUrls(itemSpace, itemPath) : null,
     [itemSpace, itemPath],
   )
   useEffect(() => () => images?.release(), [images])
+  // The same one each time: a new one would start everything inside over.
+  const resolveImage = useCallback(
+    (src: string) => (images ? images.resolve(src) : Promise.reject(new Error('No page'))),
+    [images],
+  )
   const { linksOn } = links
   // biome-ignore lint/correctness/useExhaustiveDependencies: one per page shown, not per answer.
   const inner = useMemo(() => (item ? linksOn?.(item) : undefined), [itemSpace, itemPath, linksOn])
@@ -98,7 +136,7 @@ export function Embed({
             markdown={`\n${body}`}
             space={page.item.space}
             path={page.item.path}
-            resolveImage={(src) => images.resolve(src)}
+            resolveImage={resolveImage}
             links={inner}
             personalSpace={personalSpace ?? null}
             within={[...within, embedKey(page.item)]}

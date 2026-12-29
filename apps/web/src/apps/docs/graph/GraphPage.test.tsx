@@ -1,7 +1,7 @@
 import type { LinkGraph } from '@hotsauce/format'
-import { render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mentionsApi } from '../../../api/mentions'
 import GraphPage from './GraphPage'
@@ -38,8 +38,15 @@ function show(at = '/docs/graph', graph = GRAPH) {
   render(
     <MemoryRouter initialEntries={[at]}>
       <GraphPage />
+      <Back />
     </MemoryRouter>,
   )
+}
+let navigateTo: (by: number) => void = () => {}
+function Back() {
+  const navigate = useNavigate()
+  navigateTo = (by) => void navigate(by)
+  return null
 }
 const picture = (name: RegExp) => screen.findByRole('img', { name })
 
@@ -79,6 +86,24 @@ describe('GraphPage', () => {
     await picture(/^Graph of 3 pages and 2 links/)
     await user.click(screen.getByRole('link', { name: 'Show every page' }))
     await picture(/^Graph of 4 pages/)
+  })
+
+  it('lists what is around a page, whatever the whole graph was narrowed to', async () => {
+    const user = userEvent.setup()
+    show()
+    await picture(/4 pages/)
+    await user.type(screen.getByTestId('graph-words'), 'zzz')
+    expect(await screen.findByTestId('graph-said')).toBeVisible()
+    cleanup()
+    show(`/docs/graph?around=${encodeURIComponent('team:docs/plan.md')}`)
+    await picture(/^Graph of 3 pages/)
+    const near = within(screen.getByRole('list', { name: 'Pages shown' }))
+    expect(near.getAllByRole('link').map((a) => a.textContent)).toEqual(['Launch call', 'Diary'])
+    await user.click(screen.getByRole('link', { name: 'Show every page' }))
+    await user.type(await screen.findByTestId('graph-words'), 'lonely')
+    await picture(/^Graph of 1 page /)
+    act(() => navigateTo(-1))
+    await picture(/^Graph of 3 pages/)
   })
 
   it('says so when there is nothing, and when it could not be loaded', async () => {

@@ -175,15 +175,14 @@ export class Mentions {
   async graph(principal: Principal): Promise<LinkGraph> {
     const spaces = (await this.#deps.spaces.visibleSpaces(principal)).map((s) => s.name)
     const links: GraphLink[] = []
-    for (const { kind, relative, target, label, ...page } of this.#deps.index.allLinks(
-      spaces,
-      MAX_GRAPH_LINKS,
-    )) {
+    const rows = this.#deps.index.allLinks(spaces, MAX_GRAPH_LINKS + 1)
+    for (const { kind, relative, target, label, ...page } of rows.slice(0, MAX_GRAPH_LINKS)) {
       const comment = kind === 'comment' ? commentRefOf(page.path) : null
       const on = comment ? this.#commentedItem(comment.item) : page
       if (on) links.push({ space: on.space, path: on.path, relative, target, label })
     }
-    return linkGraph(await this.#catalog(principal), links)
+    const graph = linkGraph(await this.#catalog(principal), links)
+    return { ...graph, more: graph.more || rows.length > MAX_GRAPH_LINKS }
   }
 
   /** The pages that link to an item, and those that only say its name. */

@@ -1,9 +1,11 @@
 import type { LinkResolution } from '@hotsauce/format'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type LinkedPage, mentionsApi } from '../api/mentions'
+import { hotsauceSocket } from '../api/ws'
 import { useWikiLinks } from '../hooks/useWikiLinks'
 import { embedKey } from './Embed'
 import ReadingView from './ReadingView'
@@ -24,6 +26,9 @@ const pageOf = (path: string, title: string, excerpt: string, space = 'team'): L
   cut: false,
 })
 
+const noImage = async () => ''
+let redraw = () => {}
+
 /** Shows `markdown` as the doc `docs/a.md`; `pages` is what each link's target opens. */
 function read(markdown: string, pages: Record<string, LinkedPage>) {
   const asked = vi
@@ -38,6 +43,8 @@ function read(markdown: string, pages: Record<string, LinkedPage>) {
     }),
   )
   const Page = () => {
+    const [, again] = useState(0)
+    redraw = () => act(() => again((n) => n + 1))
     const links = useWikiLinks({ space: 'team', path: 'docs/a.md' })
     const at = useLocation().pathname
     return (
@@ -46,7 +53,7 @@ function read(markdown: string, pages: Record<string, LinkedPage>) {
           markdown={markdown}
           space="team"
           path="docs/a.md"
-          resolveImage={async () => ''}
+          resolveImage={noImage}
           links={links}
           within={[embedKey({ space: 'team', path: 'docs/a.md' })]}
         />
@@ -102,6 +109,42 @@ describe('a page shown inside another', () => {
     expect(await screen.findByText('In C.')).toBeVisible()
     expect(await screen.findByRole('link', { name: 'A' })).toBeVisible()
     await waitFor(() => expect(screen.getAllByTestId('embed')).toHaveLength(2))
+  })
+
+  it('stays as it is when the page around it is drawn again', async () => {
+    const asked = read('![[B]]\n', {
+      B: pageOf('docs/b.md', 'B', 'In B.\n\n![[C]]'),
+      C: pageOf('docs/c.md', 'C', 'In C.'),
+    })
+    const words = await screen.findByText('In C.')
+    const times = asked.mock.calls.length
+    for (let i = 0; i < 3; i++) redraw()
+    expect(screen.getByText('In C.')).toBe(words)
+    expect(asked).toHaveBeenCalledTimes(times)
+  })
+
+  it('is read again when someone saves it, and when the connection is back', async () => {
+    const changed: Array<Parameters<typeof hotsauceSocket.onChanged>[0]> = []
+    vi.spyOn(hotsauceSocket, 'onChanged').mockImplementation((listener) => {
+      changed.push(listener)
+      return () => changed.splice(changed.indexOf(listener), 1)
+    })
+    const pages = { B: pageOf('docs/b.md', 'B', 'First.') }
+    const asked = read('![[B]]\n', {})
+    asked.mockRejectedValue(new Error('offline'))
+    expect(await screen.findByRole('button', { name: 'B' })).toBeVisible()
+    expect(screen.queryByTestId('embed')).toBeNull()
+    asked.mockImplementation(async () => pages.B)
+    act(() => void window.dispatchEvent(new Event('online')))
+    expect(await screen.findByText('First.')).toBeVisible()
+
+    pages.B = pageOf('docs/b.md', 'B', 'Second.')
+    act(() => {
+      for (const tell of [...changed]) {
+        tell({ type: 'changed', space: 'team', paths: ['docs/b.md'] } as Parameters<typeof tell>[0])
+      }
+    })
+    expect(await screen.findByText('Second.')).toBeVisible()
   })
 
   it('says when there is more', async () => {

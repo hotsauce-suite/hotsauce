@@ -12,6 +12,8 @@ import { GraphCanvas } from './GraphCanvas'
 import { GROUPS, type GroupId, graphView, groupOf, nodeKey } from './graphView'
 
 const MAX_FOUND = 8
+const MAX_NEAR = 50
+const SETTLED_MS = 200
 
 export default function GraphPage() {
   const { spaces, spaceLabel } = useSession()
@@ -33,10 +35,21 @@ export default function GraphPage() {
   }, [])
   useEffect(load, [load])
 
+  // Around one page, only the kinds can be picked: nothing else is on screen to undo.
   const view = useMemo(
-    () => (graph ? graphView(graph, { space, without, words, alone, around, steps }) : null),
+    () =>
+      graph
+        ? graphView(
+            graph,
+            around
+              ? { space: '', without, words: '', alone: true, around, steps }
+              : { space, without, words, alone, around, steps },
+          )
+        : null,
     [graph, space, without, words, alone, around, steps],
   )
+  // A big graph takes a moment to lay out: not for each letter typed.
+  const drawn = useSettled(view, words)
   const centre = around ? graph?.nodes.find((node) => nodeKey(node) === around) : undefined
   const groups = useMemo(() => new Set(graph?.nodes.map((node) => groupOf(node.kind))), [graph])
   const open = (node: GraphNode) => navigate(itemUrl(node))
@@ -160,6 +173,21 @@ export default function GraphPage() {
         </fieldset>
       </div>
 
+      {around && view && view.nodes.length > 1 ? (
+        // The picture, for the keyboard and screen readers.
+        <ul
+          aria-label="Pages shown"
+          data-testid="graph-near"
+          className="sr-only shrink-0 flex-wrap gap-x-4 gap-y-1 border-b border-ash/70 px-3 py-2 text-sm focus-within:not-sr-only focus-within:flex md:px-4"
+        >
+          {view.nodes
+            .filter((node) => nodeKey(node) !== around)
+            .slice(0, MAX_NEAR)
+            .map((node) => (
+              <Found key={nodeKey(node)} node={node} />
+            ))}
+        </ul>
+      ) : null}
       {words.trim() && !around && view && view.nodes.length > 0 ? (
         <ul
           aria-label="Pages found"
@@ -167,12 +195,7 @@ export default function GraphPage() {
           className="flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-b border-ash/70 px-3 py-2 text-sm md:px-4"
         >
           {view.nodes.slice(0, MAX_FOUND).map((node) => (
-            <li key={nodeKey(node)} className="flex max-w-full items-baseline gap-1.5">
-              <Link to={itemUrl(node)} className="truncate text-ember-strong underline">
-                {node.title}
-              </Link>
-              <span className="shrink-0 text-xs text-ink-faint">{itemKindLabel(node)}</span>
-            </li>
+            <Found key={nodeKey(node)} node={node} />
           ))}
           {view.nodes.length > MAX_FOUND ? (
             <li className="text-ink-faint">and {view.nodes.length - MAX_FOUND} more</li>
@@ -196,15 +219,40 @@ export default function GraphPage() {
       ) : view.nodes.length === 0 ? (
         <Said>{around ? 'That page has no links yet.' : 'No page fits what you picked.'}</Said>
       ) : (
-        <GraphCanvas view={view} around={around} onOpen={open} />
+        <GraphCanvas view={drawn ?? view} around={around} onOpen={open} />
       )}
       {graph?.more ? (
         <p className="shrink-0 border-t border-ash/70 px-4 py-2 text-xs text-ink-faint">
-          Showing the {graph.nodes.length.toLocaleString()} pages with the most links.
+          There is too much to show at once: this is the {graph.nodes.length.toLocaleString()} best
+          linked pages, and the newest links.
         </p>
       ) : null}
     </>
   )
+}
+
+function Found({ node }: { node: GraphNode }) {
+  return (
+    <li className="flex max-w-full items-baseline gap-1.5">
+      <Link to={itemUrl(node)} className="truncate text-ember-strong underline">
+        {node.title}
+      </Link>
+      <span className="shrink-0 text-xs text-ink-faint">{itemKindLabel(node)}</span>
+    </li>
+  )
+}
+
+/** `value` now, except while `typed` is still changing: then once it stops. */
+function useSettled<T>(value: T, typed: string): T {
+  const [kept, setKept] = useState({ value, typed })
+  const waiting = kept.typed !== typed
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => setKept({ value, typed }), SETTLED_MS)
+    return () => clearTimeout(timer)
+  }, [waiting, value, typed])
+  if (!waiting && kept.value !== value) setKept({ value, typed })
+  return waiting ? kept.value : value
 }
 
 function Said({ children }: { children: React.ReactNode }) {

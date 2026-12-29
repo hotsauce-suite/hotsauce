@@ -116,7 +116,7 @@ Nothing shows when nobody mentions it. You only see pages you can open.
 1. In Docs, choose **Graph** in the sidebar, or press {key:global.commandK} and type "graph". Each dot is something you can open and each line is a link. Bigger dots have more links.
 2. Rest the pointer on a dot to see what it links to. Click it to open it. Drag a dot to move it, drag the space between dots to look around, and scroll (or pinch) to zoom. **Show everything** fits it all in view again.
 3. Type in **Find a page**, choose a space, press a kind (Docs, Meetings, People…) to hide it, or untick **Pages with no links**.
-4. To see only what is near one page, press **Graph around this page** at the top of a doc or meeting note (on a phone, **More** → **Graph around this page**), or **See it in the graph** under its mentions. Choose 1, 2 or 3 links away. **Show every page** goes back to the whole graph.
+4. To see only what is near one page, press **Graph around this page** at the top of a doc or meeting note (on a phone, **More** → **Graph around this page**; on a tablet or in a narrow window, press {key:global.commandK} and type "graph"), or **See it in the graph** under its mentions. Choose 1, 2 or 3 links away. **Show every page** goes back to the whole graph.
 
 ## Spelling and grammar
 

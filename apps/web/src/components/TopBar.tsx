@@ -283,6 +283,7 @@ export function TopBar(props: TopBarProps) {
             pressed={props.reading}
             onClick={props.onToggleReading}
           />
+          {/* On an upright tablet it would push Share off the screen; Command-K has it there. */}
           {iconOnly ? null : (
             <IconButton
               icon="graph"

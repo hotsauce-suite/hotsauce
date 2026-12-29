@@ -26,3 +26,4 @@
 - **Settle a graph before drawing it.** Running the layout for a quarter of a second first means it opens nearly still instead of exploding outward, and keeping the whole of it in view until someone moves it saves a "where did it go".
 - **Names are what clutter a graph.** Draw them best-joined first and skip any that would overlap one already there.
 - **A canvas says nothing to the keyboard or a screen reader.** The graph's search box lists what it finds as plain links, which is also what the tests open.
+- **A function made while drawing can undo a whole subtree.** The reading view builds its parts from what it is given, so one new arrow function made React throw away everything inside an embed and load nested ones again, on every keystroke. Test that a redraw keeps the same elements.
