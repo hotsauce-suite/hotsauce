@@ -829,6 +829,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           />
         ) : null}
       </div>
+      {links.dialogs}
     </>
   )
 }

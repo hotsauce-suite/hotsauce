@@ -1,7 +1,7 @@
 # Double-bracket links between everything
 
 ## Status
-Release 1 in progress (started 2026-12-29). The owner said yes to all four choices on 2026-12-29
+Release 1 built (2026-12-29), in PR #535; Releases 2 and 3 not started. The owner said yes to all four choices on 2026-12-29
 (link to everything, a hand-typed name becomes a link by itself, links cross Personal and Team,
 a list of what links here), then asked for it to work the way Obsidian does. Where the two differ,
 Obsidian's way wins, except where Hotsauce's permissions need more.
