@@ -179,7 +179,9 @@ export function MeetingHeader({
   const handleAttached = async (result: AttachMeetingResult) => {
     await doc.refetch()
     setPicked(null)
-    notify(`Attached to “${result.title}”. It now counts as that meeting’s notes.`)
+    notify(
+      `${meta.calendarEventId ? 'Moved' : 'Attached'} to “${result.title}”. It now counts as that meeting’s notes.`,
+    )
     if (meta.hasTranscript) {
       await enhance(false, result.template)
     }
@@ -272,11 +274,12 @@ export function MeetingHeader({
             beforeMove={saveFirst}
             onMoved={follow}
           />
-          {!meta.calendarEventId && meta.template !== 'voice-note' ? (
+          {meta.calendarEventId || meta.template !== 'voice-note' ? (
             <AttachToMeetingButton
               space={space}
               path={path}
               noteDate={meta.date}
+              currentEventId={meta.calendarEventId}
               disabled={enhancing}
               className="inline-flex h-7 items-center gap-1 rounded-md border border-ash-strong px-2 text-xs text-ink-soft hover:border-ember hover:text-ink disabled:opacity-50"
               beforeAttach={saveFirst}

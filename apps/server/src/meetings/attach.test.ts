@@ -5,6 +5,7 @@ import { HotsauceError } from '../errors.js'
 import type { CommitResult, GitStore } from '../git/index.js'
 import { attachMeeting } from './attach.js'
 import type { CalendarEvent, CalendarSource } from './calendar/types.js'
+import { blobOidOf } from './enhance/note.js'
 import type { MeetingTemplates } from './templates.js'
 
 function calendarOf(events: CalendarEvent[]): CalendarSource {
@@ -140,6 +141,63 @@ describe('attachMeeting', () => {
     expect(parsed.data.title).toBe('Acme Q4 Review')
     expect(parsed.data.companies).toEqual(['acme.example'])
     expect(afterCommit).toHaveBeenCalledOnce()
+  })
+
+  // docs/PLAN-right-meeting.md R4, R5
+  it('moves a note linked to the wrong event: heading, details, and it still counts as unedited', async () => {
+    const body = '# Daily standup\n\n- my own line\n\n## Summary\n\n- Daily standup moved\n'
+    const linked = (text: string, blobOf = text) =>
+      makeNote(
+        [
+          'calendar_event_id: evt-standup',
+          'calendar_series_id: series-standup',
+          'speaker_guesses: {Speaker 1: Sam Ortiz}',
+          `models: {enhance: some-model, enhanced_blob: ${blobOidOf(blobOf)}}`,
+        ].join('\n'),
+        text,
+      )
+        .replace('title: 10:12 PM Voice note', 'title: Daily standup')
+        .replace('template: voice-note', 'template: general')
+    const move = async (note: string) => {
+      const { git, getCommitted } = fakeGit(note)
+      await attachMeeting(
+        {
+          git,
+          calendar: calendarOf([event]),
+          templates: fakeTemplates(),
+          internalDomains: ['hotsauce.example'],
+          afterCommit: async () => {},
+        },
+        mira,
+        { space: 'mira', path: 'meetings/2026/12/x.md', eventId: 'evt-acme' },
+      )
+      const change = getCommitted()?.changes[0]
+      if (!change || !('content' in change) || typeof change.content !== 'string') {
+        throw new Error('nothing committed')
+      }
+      const parsed = parseFrontmatter(change.content)
+      return { data: parsed.data as Record<string, unknown>, body: parsed.body }
+    }
+
+    const moved = await move(linked(body))
+    expect(moved.body).toBe(body.replace('# Daily standup', '# Acme Q4 Review'))
+    expect(moved.data).toMatchObject({
+      title: 'Acme Q4 Review',
+      calendar_event_id: 'evt-acme',
+      calendar_series_id: 'series-acme-weekly',
+      companies: ['acme.example'],
+      models: { enhance: 'some-model', enhanced_blob: blobOidOf(moved.body) },
+    })
+
+    expect(moved.data).not.toHaveProperty('speaker_guesses')
+
+    // Edited since it was enhanced: still counts as edited, so Enhance asks first.
+    const edited = await move(linked(body, 'what Enhance wrote'))
+    expect(edited.data.models).toMatchObject({ enhanced_blob: blobOidOf('what Enhance wrote') })
+
+    // A heading the member wrote themselves stays.
+    const own = body.replace('# Daily standup', '# My own heading')
+    expect((await move(linked(own))).body).toBe(own)
   })
 
   it('finds events on another day when `at` is supplied and clears stale series id', async () => {

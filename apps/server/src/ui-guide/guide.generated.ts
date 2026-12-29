@@ -251,6 +251,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: 'Open any voice note or unlinked meeting note → **Attach to a meeting** → pick the calendar meeting. It gets the meeting’s title, attendees, and template, re-enhances with that meeting’s context, and counts as that meeting’s notes.',
       },
       {
+        heading: 'Change the meeting a note belongs to',
+        body: 'Open the note → **Change meeting** → pick the right calendar meeting. The title, attendees and heading switch to that meeting; what you typed and the transcript stay, and the summary is written again (if you edited it, Hotsauce asks first).',
+      },
+      {
         heading: 'Delete a meeting note',
         body: 'There is no Delete button for meeting notes yet. Press {key:global.assistant} and ask “delete the meeting note …”; Ask shows a Confirm button and moves it to the trash once you press it. A voice note (in Dictate → Voice notes) has its own Delete button.',
       },
@@ -1049,7 +1053,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Take notes on any call',
-        body: 'About a minute before a calendar meeting, a top-right card offers **Join & take notes** (opening the Google Meet, Zoom or Teams link and starting notes in one click) and **Notes only** (or **Take notes** when there is no link). When any call starts in Zoom, Teams, Slack, Meet or anything else, a Meeting detected card offers Take notes. It records the whole Mac’s audio.',
+        body: 'About a minute before a calendar meeting, a top-right card offers **Join & take notes** (opening the Google Meet, Zoom or Teams link and starting notes in one click) and **Notes only** (or **Take notes** when there is no link). When several meetings start together, one card lists them with a button each. When any call starts in Zoom, Teams, Slack, Meet or anything else, a Meeting detected card offers Take notes, or asks **Which meeting is this?** if it could be more than one. It records the whole Mac’s audio.',
       },
       {
         heading: 'Move a meeting note into a folder',

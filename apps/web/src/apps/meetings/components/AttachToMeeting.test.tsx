@@ -62,4 +62,31 @@ describe('Attach to a meeting', () => {
     await screen.findByTestId('enhance')
     expect(screen.queryByTestId('attach-to-meeting')).toBeNull()
   })
+
+  // docs/PLAN-right-meeting.md R3, R4
+  it('changes the meeting of a note linked to the wrong one', async () => {
+    const user = userEvent.setup()
+    const list = await meetingsApi.list({ space: 'ada' })
+    const acme = list.find((m) => m.title === 'Acme kickoff')
+    if (!acme) throw new Error('seed is missing Acme kickoff')
+    const before = parseFrontmatter((await api.readFile('ada', acme.path)).content)
+    renderApp(`/meetings/ada/${acme.path}`)
+
+    await user.click(await screen.findByTestId('change-meeting'))
+    const dialog = await screen.findByTestId('attach-meeting-dialog')
+    const options = await within(dialog).findAllByTestId('attach-meeting-option')
+    expect(options.map((o) => o.dataset.eventId)).not.toContain(before.data.calendar_event_id)
+    await user.type(within(dialog).getByTestId('attach-meeting-search'), 'Bolt')
+    await user.click(within(dialog).getByTestId('attach-meeting-option'))
+    await waitFor(() => expect(screen.queryByTestId('attach-meeting-dialog')).toBeNull())
+
+    await waitFor(async () => {
+      const after = parseFrontmatter((await api.readFile('ada', acme.path)).content)
+      expect(after.data.title).toBe('Intro call with Bolt')
+      expect(after.data.calendar_event_id).not.toBe(before.data.calendar_event_id)
+      expect(after.body).not.toMatch(/^# Acme kickoff$/m)
+    })
+    // It stays changeable: a second mistake can be put right too.
+    expect(await screen.findByTestId('change-meeting')).toBeVisible()
+  })
 })

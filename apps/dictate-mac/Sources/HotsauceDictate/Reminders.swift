@@ -18,6 +18,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     private var running = false
     /// Tag of the proactive reminder card currently presented, if any.
     private var shownTag: String?
+    /// The meetings that card is about: more than one when they start together.
+    private var shownMeetings: [UpcomingMeeting] = []
     /// Keeps App Nap from stretching the 30 s check past the 90 s lead while no window is seen.
     private var activity: NSObjectProtocol?
     private static let tick: TimeInterval = 30
@@ -95,20 +97,45 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                   let meetings = try? UpcomingMeeting.decodeList(body)
             else { return }
             UserDefaults.standard.set(Date(), forKey: "status.remindersLastChecked")
-            for meeting in planner.due(meetings, enabled: isEnabled(), now: now) {
+            let due = planner.due(meetings, enabled: isEnabled(), now: now)
+            defer {
+                authorizationStatus { UserDefaults.standard.set($0.rawValue, forKey: "status.notificationAuthorization") }
+            }
+            // One card for all of them: a card each would replace the one before it, leaving only
+            // the last meeting to click (docs/PLAN-right-meeting.md). That includes a meeting whose
+            // card is still up from the check before.
+            let together = due.isEmpty ? [] : waiting(at: now) + due
+            if together.count > 1 {
+                notifyTogether(together)
+                for meeting in due {
+                    if let prep = await prepLine(meeting) { prepLines[meeting.id] = prep }
+                }
+                return
+            }
+            for meeting in due {
                 let prep = await prepLine(meeting)
                 if let prep { prepLines[meeting.id] = prep }
                 guard isEnabled() else { return }
                 guard !planner.wasWithdrawn(meeting) else { continue }
                 notify(meeting, prep: prep)
             }
-            authorizationStatus { UserDefaults.standard.set($0.rawValue, forKey: "status.notificationAuthorization") }
         }
     }
 
+    /// The meetings on a reminder card that is still up, until they start.
+    private func waiting(at now: Date) -> [UpcomingMeeting] {
+        guard let tag = shownTag, offer.isShowing(tag: tag) else { return [] }
+        return shownMeetings.filter { $0.start > now }
+    }
+
     /// The meeting a call starting now belongs to, when it was reminded (CallDetector).
-    func remindedMeeting(at now: Date) -> UpcomingMeeting? {
-        planner.remindedMeeting(at: now)
+    func match(at now: Date, windowTitles: [String]) -> CallMatch {
+        planner.match(at: now, windowTitles: windowTitles)
+    }
+
+    /// Every reminded meeting on now: once a recording runs, none of them has anything to offer.
+    func remindedMeetings(at now: Date) -> [UpcomingMeeting] {
+        planner.remindedMeetings(at: now)
     }
 
     /// Whether the member just accepted the proactive card for `meeting`, so call detection skips
@@ -140,8 +167,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// Hides a meeting's proactive reminder card when call detection takes over or recording is running.
     func withdraw(_ meeting: UpcomingMeeting) {
         planner.markWithdrawn(meeting)
-        let tag = Self.identifier(meeting)
-        if shownTag == tag { shownTag = nil }
+        guard let tag = shownTag, shownMeetings.contains(where: { ReminderPlanner.key($0) == ReminderPlanner.key(meeting) }) else { return }
+        shownTag = nil
         offer.hide(ifTag: tag)
     }
 
@@ -158,9 +185,40 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Meetings that start together share one card with a button each.
+    private func notifyTogether(_ meetings: [UpcomingMeeting]) {
+        let tag = meetings.map { Self.identifier($0) }.joined(separator: " ")
+        shownTag = tag
+        shownMeetings = meetings
+        offer.choose(
+            title: "\(meetings.count) meetings are about to start",
+            subtitle: "Which one are you joining?" + CallOffer.unlisted(meetings.count - CallOffer.mostChoices),
+            choices: meetings.map { meeting in
+                CallOffer.Choice(
+                    title: meeting.displayTitle,
+                    detail: meeting.choiceDetail,
+                    label: meeting.joinURL == nil ? "Take notes" : "Join & take notes",
+                    action: { [weak self] in self?.accept(meeting, tag: tag, join: meeting.joinURL) },
+                    notesOnly: meeting.joinURL == nil
+                        ? nil : { [weak self] in self?.accept(meeting, tag: tag, join: nil) }
+                )
+            },
+            showFor: CallOffer.reminderShowFor,
+            tag: tag
+        )
+        recordShown(meetings.map(\.id).joined(separator: ", "))
+    }
+
+    private func accept(_ meeting: UpcomingMeeting, tag: String, join: URL?) {
+        planner.markAccepted(meeting, at: Date())
+        if shownTag == tag { shownTag = nil }
+        openNotes(path: meeting.startPath, join: join)
+    }
+
     private func notify(_ meeting: UpcomingMeeting, prep: String?) {
         let tag = Self.identifier(meeting)
         shownTag = tag
+        shownMeetings = [meeting]
         if let join = meeting.joinURL {
             offer.show(
                 title: meeting.displayTitle,
@@ -200,9 +258,13 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                 }
             )
         }
+        recordShown(meeting.id)
+    }
+
+    private func recordShown(_ ids: String) {
         // "shown" alone can't tell a card on screen from one hidden with the app (Dec 18).
         UserDefaults.standard.set(
-            "shown \(meeting.id) at \(ISO8601DateFormatter().string(from: Date())) visible=\(offer.isShowing) appHidden=\(NSApp.isHidden)",
+            "shown \(ids) at \(ISO8601DateFormatter().string(from: Date())) visible=\(offer.isShowing) appHidden=\(NSApp.isHidden)",
             forKey: "status.remindersLastPosted"
         )
     }

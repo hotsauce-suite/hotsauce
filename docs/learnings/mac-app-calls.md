@@ -79,3 +79,7 @@ Learnings from "Take notes on this Zoom call?" (`DictateCore/CallWatch.swift`, `
   leave the mic that long mid-call, so the end is undone (`call-resumed`) if the call takes the mic
   back within 35 s. Whether Meet and Zoom keep the mic while muted is unverified; the undo is what
   makes the shorter wait safe either way.
+- **One card, two meetings: the last one wins.** Reminders for meetings starting at the same minute
+  were shown one after another on the single floating card, so only the last could be clicked, and
+  "nearest start" broke the tie by dictionary order. Anything shown on a shared card has to take the
+  whole batch, and a tie has to be asked about, not broken (docs/PLAN-right-meeting.md).
