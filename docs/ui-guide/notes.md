@@ -15,6 +15,10 @@ Notes are quick sticky notes and checklists.
 
 Press New note (or {key:global.create}), type, and click away. It saves as you go.
 
+## Link a note to a page or person
+
+In a note or a checklist line, type `[[` and start typing a name, then pick it. When you click away it becomes a link you can open.
+
 ## Rename a note
 
 Open it and change its title at the top.

@@ -95,12 +95,16 @@ There is no Trash screen for docs yet. Press {key:global.assistant} and ask “b
 3. Click a link to open it; Cmd-click (Ctrl-click on Windows) opens it in a new tab. On the line you're editing, a click places the cursor instead.
 4. A faded link has no page yet. Click it to make a doc with that name. If several things share the name, a click asks which one.
 
+To link to one heading, type `#` inside the brackets after the page's name and pick it: `[[Q4 plan#Budget]]`. On a computer, rest the pointer on a link to see the start of what it opens.
+
+The same links work in a task's title and notes, a sticky note or checklist line, and a comment. There, the brackets turn into a link when you leave the box.
+
 Linking to something in your Personal space from a team page asks first: the team sees its name, but only you can open it. Links keep working when things are renamed or moved.
 
 ## See what links to a page
 
 1. Scroll to the bottom of any doc, meeting note, person, task, note, board, table, file, saved link or clip.
-2. **Linked mentions** lists the pages that link to it, with the words around each link.
+2. **Linked mentions** lists the pages, tasks, notes and comments that link to it, with the words around each link.
 3. Open **Unlinked mentions** for pages that say its name without a link, and press **Link** to turn one into a link.
 
 Nothing shows when nobody mentions it. You only see pages you can open.
