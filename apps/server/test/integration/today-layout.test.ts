@@ -224,7 +224,7 @@ describe('Today layout, read on every Today load', () => {
 })
 
 describe('Today weather', () => {
-  it('answers from MET Norway, and 502 when MET is down', async () => {
+  it('answers from MET Norway, and 503 when MET is down', async () => {
     const real = globalThis.fetch
     const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       if (!String(input).startsWith('https://api.met.no/')) return real(input, init)
@@ -253,7 +253,7 @@ describe('Today weather', () => {
 
     spy.mockImplementation(async () => new Response('down', { status: 503 }))
     const down = await call('GET', '/api/today/weather?lat=10&lon=10')
-    expect(down.status).toBe(502)
+    expect(down.status).toBe(503)
     expect((await call('GET', '/api/today/weather?lat=200&lon=0')).status).toBe(400)
   })
 })

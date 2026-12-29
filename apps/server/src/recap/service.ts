@@ -1,6 +1,7 @@
 import { parseTranscript, transcriptPathFor } from '@hotsauce/format'
 import { parse as fromYaml, stringify as toYaml } from 'yaml'
 import { isMemberEmail, memberEmails, type Principal } from '../auth/index.js'
+import { isClaudeLimit } from '../claude-errors.js'
 import { HotsauceError } from '../errors.js'
 import type { ActivityCommit, GitStore } from '../git/index.js'
 import { formatCommitMessage } from '../git/index.js'
@@ -523,9 +524,8 @@ export class Recaps {
       ).text
     } catch (err) {
       this.#log(`recap: the model didn't answer: ${message(err)}`)
-      throw new HotsauceError('llm_error', 'The AI didn’t answer. Try again in a minute.', {
-        status: 502,
-      })
+      if (isClaudeLimit(err)) throw err
+      throw new HotsauceError('llm_error', 'The AI didn’t answer. Try again in a minute.')
     }
     const picked = parsePersonalAnswer(answer, candidates.length)
     const line = picked.quote > 0 ? candidates[picked.quote - 1] : undefined

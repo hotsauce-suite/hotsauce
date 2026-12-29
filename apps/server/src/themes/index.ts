@@ -8,6 +8,7 @@ import {
 } from '@hotsauce/format'
 import { ulid } from 'ulid'
 import type { AccountStore } from '../account/index.js'
+import { isClaudeLimit } from '../claude-errors.js'
 import { HotsauceError } from '../errors.js'
 import type { LLM } from '../meetings/llm/types.js'
 
@@ -131,6 +132,7 @@ export class Themes {
     } catch (err) {
       // Never the description in the log.
       this.#log(`themes: the model failed (${err instanceof Error ? err.message : 'error'})`)
+      if (isClaudeLimit(err)) throw err
       throw new HotsauceError('llm_error', "Couldn't reach the AI. Try again in a moment.")
     } finally {
       clearTimeout(timer)

@@ -28,6 +28,7 @@ import {
 import { FakePushSender } from '../../src/meetings/reminders/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { attachWebSocket, WS_UNAUTHORIZED } from '../../src/sync/index.js'
+import { spendingLimit } from '../helpers/claude.js'
 import { catFile, identities, makeTempDir, removeDir } from '../helpers/git.js'
 
 const ALICE = 'alice@example.test'
@@ -483,6 +484,21 @@ describe('speakers on the call', () => {
     // The member's own line keeps its words.
     expect(note).toContain('Dana wants SSO before rollout')
     expect(note).not.toContain('speaker_guesses')
+
+    // docs/PLAN-ai-limit-message.md L1, L4: the reason reaches the page, and the note is untouched.
+    respond = () => {
+      throw spendingLimit()
+    }
+    const limited = await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: saved.path },
+      status: 503,
+    })
+    expect(limited.error).toMatchObject({
+      code: 'llm_error',
+      message: expect.stringMatching(/AI spending limit reached/),
+      details: { reason: 'spending_limit', resetsAt: '2027-01-01T00:00:00.000Z' },
+    })
+    expect(await readRemote('alice', saved.path)).toBe(note)
 
     // Hotsauce's own rename doesn't count as the member editing the note.
     respond = () => '## Summary\n- again'

@@ -4,6 +4,7 @@ import { type AssistantUsage, addUsage, NO_USAGE } from '../../assistant/model.j
 import type { AssistantStore } from '../../assistant/store.js'
 import { openToolbox, type ToolboxDeps } from '../../assistant/toolbox.js'
 import type { Principal } from '../../auth/index.js'
+import { claudeError } from '../../claude-errors.js'
 import { formatTranscript } from './context.js'
 import type {
   LiveAssistCardKind,
@@ -359,6 +360,10 @@ export async function streamLiveAssist(
         )
         messages.push({ role: 'user', content: results })
       }
+    } catch (err) {
+      if (!(err instanceof Anthropic.APIError) || signal?.aborted) throw err
+      console.error(`live assist ${deps.model} failed: ${err.status ?? 'no status'} ${err.message}`)
+      throw claudeError(err)
     } finally {
       const costUsd = estimateCostUsd(deps.model, totalUsage) + webSearches * WEB_SEARCH_COST_USD
       if (totalUsage.input > 0 || totalUsage.output > 0 || webSearches > 0) {

@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { claudeError } from '../../claude-errors.js'
 import { HotsauceError } from '../../errors.js'
 import { effortParams, MIN_MAX_TOKENS } from './effort.js'
 import type { LLM, LLMRequest, LLMUsage } from './types.js'
@@ -44,7 +45,7 @@ export class AnthropicLLM implements LLM {
     } catch (err) {
       if (!(err instanceof Anthropic.APIError)) throw err
       this.#log(`anthropic ${model} failed: ${err.status ?? 'no status'} ${err.message}`)
-      throw new HotsauceError('llm_error', messageFor(err))
+      throw claudeError(err)
     }
     if (message.stop_reason === 'refusal') {
       this.#log(`anthropic ${model} declined: ${JSON.stringify(message.stop_details ?? null)}`)
@@ -63,16 +64,4 @@ export class AnthropicLLM implements LLM {
       usage: { input: message.usage.input_tokens, output: message.usage.output_tokens },
     }
   }
-}
-
-function messageFor(err: InstanceType<typeof Anthropic.APIError>): string {
-  if (err instanceof Anthropic.RateLimitError) return 'Claude is busy right now; try again shortly'
-  if (
-    err instanceof Anthropic.AuthenticationError ||
-    err instanceof Anthropic.PermissionDeniedError
-  ) {
-    return 'Claude refused the Anthropic API key'
-  }
-  if (err instanceof Anthropic.APIConnectionError) return "Couldn't reach Claude"
-  return `Claude request failed${err.status ? ` (${err.status})` : ''}`
 }

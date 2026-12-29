@@ -79,7 +79,7 @@ describe('DeepgramDictationTranscriber', () => {
       refused.transcribe(new Uint8Array(1), { mimeType: 'audio/wav', keyterms: [] }),
     ).rejects.toMatchObject({
       code: 'asr_error',
-      status: 502,
+      status: 503,
     })
     const down = new DeepgramDictationTranscriber({
       apiKey: 'k',

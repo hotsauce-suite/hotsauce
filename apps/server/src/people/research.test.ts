@@ -1,5 +1,6 @@
-import type Anthropic from '@anthropic-ai/sdk'
-import { describe, expect, it } from 'vitest'
+import Anthropic from '@anthropic-ai/sdk'
+import { describe, expect, it, vi } from 'vitest'
+import { spendingLimit } from '../../test/helpers/claude.js'
 import type { AssistantStore } from '../assistant/store.js'
 import { buildBrief, MeetingResearch, publicGuests } from './research.js'
 import type { MeetingPrep } from './service.js'
@@ -241,4 +242,36 @@ it('filters non-public citation URLs, deduplicates sources, and allows immediate
   const recovered = await service.run(member, event, prep, true)
   expect(recovered?.facts).toHaveLength(1)
   expect(recovered?.strategy?.goal).toBe('Align on pilot')
+})
+
+// docs/PLAN-ai-limit-message.md
+it('L5: says the AI spending limit is reached, and asks again once it may have reset', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const member = { userId: 'one', email: 'me@test.com', name: 'Me', handle: 'me', isAdmin: false }
+  const create = vi
+    .fn()
+    .mockRejectedValue(
+      Anthropic.APIError.generate(
+        400,
+        { error: { message: 'You have reached your specified API usage limits.' } },
+        undefined,
+        new Headers(),
+      ),
+    )
+  const service = new MeetingResearch(
+    { messages: { create } } as unknown as Anthropic,
+    () => ({ model: 'test', monthlyLimitUsd: 10 }),
+    { usageOf: () => ({ costUsd: 0 }), addUsage: vi.fn() } as unknown as AssistantStore,
+  )
+  const limit = { code: 'llm_error', details: { reason: 'spending_limit' } }
+  await expect(service.run(member, event, prep)).rejects.toMatchObject(limit)
+  await expect(service.run(member, event, prep)).rejects.toMatchObject(limit)
+  expect(create).toHaveBeenCalledTimes(2)
+  await expect(service.profile(member, 'Pat Lee', 'acme.com')).rejects.toMatchObject(limit)
+  await expect(
+    buildBrief(event, prep, async () => {
+      throw spendingLimit()
+    }),
+  ).rejects.toMatchObject(limit)
+  error.mockRestore()
 })

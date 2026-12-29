@@ -25,7 +25,7 @@ W4. "Use a city" (in the header and in Settings → Weather) searches places by 
     five matches with their region and country; picking one shows the weather there. The choice is
     kept on that device only, like a shared location. [TodayHeader.test, WeatherSettings.test]
 W5. `GET /api/today/places?q=` asks Open-Meteo's geocoding API (no key) with the name only, caches
-    each query for a day, allows each member 20 uncached searches a minute, and answers 502 with a
+    each query for a day, allows each member 20 uncached searches a minute, and answers 503 with a
     plain message when Open-Meteo fails. Positions are rounded to 2 decimals. [server places.test]
 W6. An admin sets a default weather city in Settings → Organization → Weather (search, pick, or
     clear). `GET/PUT /api/today/default-place`; only an admin in a session may change it.

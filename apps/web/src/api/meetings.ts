@@ -6,6 +6,7 @@ import { carryDeviceMark, copyEpoch } from '../lib/deviceCopy'
 import {
   api,
   apiUrl,
+  errorText,
   getAuthHeaders,
   HotsauceApiError,
   request,
@@ -152,7 +153,7 @@ export type LiveAssistStreamEvent =
   | { type: 'text'; delta: string }
   | { type: 'sources'; sources: LiveAssistSource[] }
   | { type: 'done'; costUsd?: number }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; details?: unknown }
 
 /** What the retention job did, or will do, with a recording's kept audio (the server's record). */
 export interface KeptAudioStatus {
@@ -445,7 +446,11 @@ export const meetingsApi = {
           buffer = buffer.slice(end + 2)
           if (event) {
             if (event.type === 'done' || event.type === 'error') finished = true
-            onEvent(event)
+            onEvent(
+              event.type === 'error'
+                ? { ...event, message: errorText(event.message, event.details) }
+                : event,
+            )
           }
           end = buffer.indexOf('\n\n')
         }

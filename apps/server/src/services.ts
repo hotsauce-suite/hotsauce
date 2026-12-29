@@ -38,6 +38,7 @@ import {
 import { CatchUp } from './catchup/index.js'
 import { ChatClaude, ChatReader, ChatStore, chatInvolving } from './chat/index.js'
 import { CheckinMembers, CheckinScheduler, Checkins } from './checkins/index.js'
+import { isClaudeLimit } from './claude-errors.js'
 import {
   ClipStore,
   Clips,
@@ -916,7 +917,11 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
       meetings.reminders.prepare = async (member, event) => {
         const prep = await services.people.prep(member, event)
         if (!prep.guests.length) return false
-        const brief = await research.run(member, event, prep)
+        const brief = await research.run(member, event, prep).catch((err) => {
+          // A reminder still goes out without research when the AI spending limit is reached.
+          if (isClaudeLimit(err)) return null
+          throw err
+        })
         return Boolean(brief?.facts.length || brief?.strategy)
       }
     meetings.reminders.prepLine = async (principal, event) =>

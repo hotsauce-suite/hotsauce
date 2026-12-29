@@ -249,3 +249,35 @@ describe('meeting-specific agenda', () => {
     ])
   })
 })
+
+// docs/PLAN-ai-limit-message.md L5
+it('says the AI spending limit is reached instead of "Research unavailable"', async () => {
+  server.use(
+    http.get('/api/calendar/prep', () =>
+      HttpResponse.json({
+        automatic: false,
+        meetings: [],
+        tasks: [],
+        actionItems: [],
+        docs: [],
+        guests: [{ name: 'Dana Lee', email: 'dana@acme.com', meetings: 0 }],
+      }),
+    ),
+    http.post('/api/calendar/prep/research', () =>
+      HttpResponse.json(
+        {
+          error: {
+            code: 'llm_error',
+            message: 'AI spending limit reached.',
+            details: { reason: 'spending_limit' },
+          },
+        },
+        { status: 503 },
+      ),
+    ),
+  )
+  renderApp('/meetings?prep=evt-acme-sync')
+  await userEvent.click(await screen.findByRole('button', { name: 'Research this meeting' }))
+  expect(await screen.findByText(/^AI spending limit reached\./)).toBeVisible()
+  expect(screen.queryByText(/Research unavailable/)).toBeNull()
+})

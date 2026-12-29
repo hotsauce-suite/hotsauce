@@ -45,4 +45,4 @@ export type LiveAssistStreamEvent =
   | { type: 'text'; delta: string }
   | { type: 'sources'; sources: LiveAssistSource[] }
   | { type: 'done'; costUsd?: number | undefined }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; details?: unknown }

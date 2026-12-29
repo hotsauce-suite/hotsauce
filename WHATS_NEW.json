@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.144.4",
+      "date": "2026-12-29",
+      "notes": [
+        {
+          "text": "When your workspace's AI spending limit is reached, Enhance, Ask and the other AI features say so, with the day and time it resets, instead of \"Request failed (502)\"."
+        },
+        {
+          "text": "If the server can't be reached for a moment, the message says it isn't answering instead of showing an error number."
+        }
+      ]
+    },
+    {
       "version": "0.144.3",
       "date": "2026-12-28",
       "notes": [

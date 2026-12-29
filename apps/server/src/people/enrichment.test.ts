@@ -1,5 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { expect, it, vi } from 'vitest'
+import { spendingLimit } from '../../test/helpers/claude.js'
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { Enrichment, identity } from './enrichment.js'
@@ -171,5 +172,14 @@ it('an outage spends nothing, so the person stays eligible and the page says so'
   expect(result).toMatchObject({ unavailable: true })
   expect(result).not.toHaveProperty('paused')
   await run()
+  expect(profile).toHaveBeenCalledTimes(2)
+})
+it('a reached AI spending limit is passed on, and the person stays eligible', async () => {
+  const profile = vi.fn<Lookup>(async () => {
+    throw spendingLimit()
+  })
+  const { run } = setup(profile)
+  await expect(run()).rejects.toMatchObject({ details: { reason: 'spending_limit' } })
+  await expect(run()).rejects.toMatchObject({ details: { reason: 'spending_limit' } })
   expect(profile).toHaveBeenCalledTimes(2)
 })

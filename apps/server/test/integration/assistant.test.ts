@@ -5,6 +5,7 @@ import type { AssistantModel, ModelTurn, ModelTurnRequest } from '../../src/assi
 import { loadConfig } from '../../src/config.js'
 import { HotsauceError } from '../../src/errors.js'
 import { createServices, type ServiceOverrides, type Services } from '../../src/services.js'
+import { spendingLimit } from '../helpers/claude.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
 import { countGitSpawns } from '../helpers/git-spawns.js'
 
@@ -327,6 +328,26 @@ describe('the assistant with a scripted model', () => {
     const replay = JSON.stringify(model.requests.at(-1)?.messages)
     expect(replay).toContain('add_task')
     expect(replay).toContain('tool_result')
+  })
+
+  // docs/PLAN-ai-limit-message.md L3
+  it('sends the limit’s reset time with the message, for the page to show in local time', async () => {
+    await start(
+      {},
+      {
+        assistantModel: {
+          turn: async () => {
+            throw spendingLimit()
+          },
+        },
+      },
+    )
+    const { events } = await ask(BOB, CONV, 'hello')
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      message: expect.stringMatching(/AI spending limit reached/),
+      details: { reason: 'spending_limit', resetsAt: '2027-01-01T00:00:00.000Z' },
+    })
   })
 
   it('offers Undo for an edit and a create, and Undo puts the files back', async () => {
