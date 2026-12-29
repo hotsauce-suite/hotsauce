@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClerkClient } from '@clerk/backend'
-import { initialSpaceFiles, rewriteLinksForMove } from '@hotsauce/format'
+import { initialSpaceFiles, rewriteLinksForMove, rewriteWikiPaths } from '@hotsauce/format'
 import dotenv from 'dotenv'
 import { AccountStore, accountPath, type PhotoFetch, SignInPhotos } from './account/index.js'
 import {
@@ -130,6 +130,7 @@ import {
   ReminderStore,
   WebPushSender,
 } from './meetings/reminders/index.js'
+import { Mentions } from './mentions/index.js'
 import { NeedsYou } from './needsyou/index.js'
 import { Notes } from './notes/index.js'
 import { ClientMetadataResolver, OAuthStore } from './oauth/index.js'
@@ -273,7 +274,8 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   const git = new GitStore({
     dataDir: config.DATA_DIR,
     committer,
-    rewriteLinks: rewriteLinksForMove,
+    rewriteLinks: (markdown, from, to, folder) =>
+      rewriteWikiPaths(rewriteLinksForMove(markdown, from, to, folder), folder ?? { from, to }),
     guardMarkdown: assertOwnShare,
   })
   const host = createHostAdapter(config)
@@ -920,9 +922,11 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     meetings.reminders.prepLine = async (principal, event) =>
       (await services.people.prep(principal, event)).line
   }
+  // Double-bracket links between everything (docs/PLAN-double-bracket-links.md).
+  const mentions = new Mentions({ git, index, spaces, syncer, people: services.people, clips })
   // The built-in assistant (docs/PLAN-assistant.md): the member's own MCP tools, in-process.
   const assistant = new Assistant({
-    deps: services,
+    deps: { ...services, mentions },
     store: assistantStore,
     model: overrides.assistantModel ?? createAssistantModel(config),
     settings: () => assistantSettings(config, org),
@@ -943,7 +947,13 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     names: () => checkinMembers.all(),
     ...(overrides.forYouNow ? { now: overrides.forYouNow } : {}),
   })
-  return { ...services, assistant, needsYou, addressFetch: overrides.addressFetch ?? fetch }
+  return {
+    ...services,
+    assistant,
+    needsYou,
+    mentions,
+    addressFetch: overrides.addressFetch ?? fetch,
+  }
 }
 /**
  * Booking links' robot check: Cloudflare Turnstile with both keys; otherwise the dev stand-in, or

@@ -299,7 +299,7 @@ function inlineTail(
 }
 
 /** Index just past the code span opening at `start`, or past the backticks if it never closes. */
-function skipCodeSpan(src: string, start: number, to: number): number {
+export function skipCodeSpan(src: string, start: number, to: number): number {
   let open = start
   while (open < to && src[open] === '`') open++
   const length = open - start
