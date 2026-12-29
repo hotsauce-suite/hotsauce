@@ -1,7 +1,7 @@
 # Double-bracket links between everything
 
 ## Status
-Release 1 shipped in 0.145.0 (2026-12-29, PR #535). Release 2 built in PR #538 (2026-12-29); Release 3 not started. The owner said yes to all four choices on 2026-12-29
+Release 1 shipped in 0.145.0 (2026-12-29, PR #535). Release 2 shipped in 0.147.0 (2026-12-29, PR #538). Release 3 built (R20 to R24, 2026-12-29). The owner said yes to all four choices on 2026-12-29
 (link to everything, a hand-typed name becomes a link by itself, links cross Personal and Team,
 a list of what links here), then asked for it to work the way Obsidian does. Where the two differ,
 Obsidian's way wins, except where Hotsauce's permissions need more.
@@ -84,8 +84,23 @@ source shows, with the same picker; once it is left, its links show as words tha
 - **R19** Resting the pointer on a link shows the start of what it opens (or of the section it
   names), only when the member can open it. Nothing on touch. Tests: API test, component test.
 
-## Later
-- **Release 3**: `![[embed]]` and the graph.
+## Requirements (Release 3)
+- **R20** `![[page]]` alone on a line shows the page's text there, and `![[page#Heading]]` that
+  section, in the editor (while the cursor is elsewhere) and the reading view. A header names the
+  page and opens it. Links and pictures inside are read from the page they are on. Beside other
+  words, or in slides, Word, PDF and shared pages, it stays a link or its words. Tests:
+  `editor/livePreviewEmbed.test.ts`, `components/Embed.test.tsx`, API test, e2e.
+- **R21** What the member can't open, or isn't there, shows as the link does. An embed that would
+  show itself, or is more than three deep, is a link. A long page is cut, with a way to open it.
+  Tests: same.
+- **R22** Typing `![[` offers pages with the same picker, and picking keeps the `!`. An embed is a
+  linked mention of what it shows. Tests: `editor/wikiLink.test.ts`, API test.
+- **R23** **Graph** shows the pages the member can open as dots and the links between them as lines,
+  from the index, coloured by kind. It can be narrowed by space, kind and words, and pages with no
+  links left out. Resting on a dot picks out its neighbours; a click opens it; it can be dragged,
+  panned and zoomed. Tests: API test, `apps/docs/graph` tests, e2e.
+- **R24** From a doc or meeting note (its top bar, More on a phone, Command-K) and from any item's
+  mentions, the graph opens around that page, one to three links away. Tests: same.
 
 ## Pieces and shared files
 - `packages/format/src/wikiLinks.ts` (text) and `wikiCatalog.ts` (names, picking, mentions; pure, so

@@ -77,6 +77,15 @@ describe('picking a link', () => {
     expect(textAndCursor(view)).toBe('See [[docs/q4-plan|Q4 plan]]^')
   })
 
+  it('keeps the ! of a page shown in place', async () => {
+    const view = mount('')
+    type(view, '![[')
+    expect(textAndCursor(view)).toBe('![[^]]')
+    type(view, 'q4')
+    expect(await pick(view, PLAN)).toHaveBeenCalledWith('q4')
+    expect(textAndCursor(view)).toBe('![[docs/q4-plan|Q4 plan]]^')
+  })
+
   it('writes only the name for a person, and the alias something was found by', async () => {
     const person = mount('[[be')
     await pick(person, BEN)

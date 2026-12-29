@@ -119,9 +119,12 @@ describe('a link to a heading', () => {
 
 describe('resting on a link', () => {
   const page = (excerpt: string) =>
-    vi
-      .spyOn(mentionsApi, 'page')
-      .mockResolvedValue({ item: item('team', 'docs/q4-plan.md'), headings: [], excerpt })
+    vi.spyOn(mentionsApi, 'page').mockResolvedValue({
+      item: item('team', 'docs/q4-plan.md'),
+      headings: [],
+      excerpt,
+      cut: false,
+    })
 
   it('shows the start of what it opens, and goes with the pointer', async () => {
     const asked = page('# Q4 plan\n\nShip the pilot.')
@@ -143,6 +146,7 @@ describe('resting on a link', () => {
       item: item('ada', 'docs/diary.md'),
       headings: [],
       excerpt: 'See [[docs/plan|the plan]] and [[#Risks|risks]].',
+      cut: false,
     })
     const asked = vi
       .spyOn(mentionsApi, 'resolve')

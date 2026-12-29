@@ -47,13 +47,16 @@ export function wikiLinkRoutes(deps: Pick<AppDeps, 'mentions'>) {
           target: z.string().min(1).max(1000),
           text: z.string().max(1000).optional(),
           heading: z.string().max(1000).optional(),
+          /** For showing the page inside another, rather than a preview. */
+          whole: z.literal('1').optional(),
         }),
       ),
       async (c) => {
-        const { space, ...link } = c.req.valid('query')
-        return c.json({ page: await mentions.page(c.get('principal'), space, link) })
+        const { space, whole, ...link } = c.req.valid('query')
+        return c.json({ page: await mentions.page(c.get('principal'), space, link, whole === '1') })
       },
     )
+    .get('/graph', async (c) => c.json(await mentions.graph(c.get('principal'))))
     .get('/mentions', valid('query', Item), async (c) =>
       c.json(await mentions.list(c.get('principal'), c.req.valid('query'))),
     )

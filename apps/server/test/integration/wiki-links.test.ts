@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { LinkResolution, LinkSuggestion } from '@hotsauce/format'
+import type { LinkGraph, LinkResolution, LinkSuggestion } from '@hotsauce/format'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
@@ -284,6 +284,18 @@ describe('the page a link opens', () => {
     expect((await page('team', { target: 'Long' }))?.excerpt.length).toBeLessThan(1300)
   })
 
+  it('gives all of a page to show inside another, up to a limit', async () => {
+    await write('team', 'docs/long.md', `# Long\n\n${'words here\n'.repeat(500)}Last line.\n`)
+    expect(await page('team', { target: 'Long' })).toMatchObject({ cut: true })
+    const whole = await page('team', { target: 'Long', whole: '1' })
+    expect(whole).toMatchObject({ cut: false })
+    expect(whole?.excerpt).toContain('Last line.')
+    await write('team', 'docs/huge.md', `# Huge\n\n${'words here\n'.repeat(9000)}`)
+    const huge = await page('team', { target: 'Huge', whole: '1' })
+    expect(huge?.cut).toBe(true)
+    expect(huge?.excerpt.length).toBeLessThan(41_000)
+  })
+
   it('says nothing about what the member can’t open', async () => {
     await write('bob', 'docs/raise.md', '# My raise\n\nA lot.\n', BOB)
     expect(await page('team', { target: 'bob/docs/raise' })).toBeNull()
@@ -291,6 +303,33 @@ describe('the page a link opens', () => {
     expect(await page('team', { target: 'bob/docs/raise' }, BOB)).toMatchObject({
       excerpt: '# My raise\n\nA lot.',
     })
+  })
+})
+
+describe('the graph', () => {
+  it('joins the pages this member can open, and never hints at the rest', async () => {
+    await write('team', 'docs/plan.md', '# Plan\n\n![[Budget]] and [notes](notes.md).\n')
+    await write('team', 'docs/budget.md', '# Budget\n')
+    await write('team', 'docs/notes.md', '# Notes\n\n[[bob/docs/raise|a raise]]\n')
+    await write('bob', 'docs/raise.md', '# My raise\n\n[[Plan]]\n', BOB)
+    const drawn = async (as: string) => {
+      const { nodes, lines } = await ok<LinkGraph>('GET', '/api/graph', as)
+      const name = (i: number) => nodes[i]?.title ?? '?'
+      return {
+        names: nodes.map((n) => n.title).sort(),
+        lines: lines.map(([a, b]) => [name(a), name(b)].sort().join('-')).sort(),
+      }
+    }
+    expect(await drawn(ALICE)).toEqual({
+      names: ['Budget', 'Notes', 'Plan'],
+      lines: ['Budget-Plan', 'Notes-Plan'],
+    })
+    expect((await drawn(BOB)).lines).toEqual([
+      'Budget-Plan',
+      'My raise-Notes',
+      'My raise-Plan',
+      'Notes-Plan',
+    ])
   })
 })
 

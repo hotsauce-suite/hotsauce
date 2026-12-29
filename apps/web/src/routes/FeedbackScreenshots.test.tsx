@@ -111,7 +111,8 @@ describe('Send feedback screenshots', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove screenshot 2' }))
     expect(screen.getAllByTestId('feedback-shot')).toHaveLength(2)
-    expect(screen.getByLabelText('Add screenshot')).toBeInTheDocument()
+    // The keyboard goes back to the pictures a frame later; typing before that would lose the box.
+    await waitFor(() => expect(screen.getByLabelText('Add screenshot')).toHaveFocus())
 
     await write(user)
     await user.click(screen.getByTestId('feedback-send'))

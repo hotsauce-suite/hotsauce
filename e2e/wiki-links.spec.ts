@@ -231,3 +231,71 @@ test('link to a doc from the notes of a live call, and recording goes on', async
   // The call goes on while reading it.
   await expect(page.getByTestId('rail-live-meeting')).toHaveAttribute('data-state', 'recording')
 })
+
+test('a page shown inside another, in the editor and reading', async ({ page, api, user }) => {
+  const id = uid()
+  const plan = `docs/plan-${id}.md`
+  const notes = `docs/notes-${id}.md`
+  await api.writeFile(
+    user.team,
+    plan,
+    `# Shown plan ${id}\n\nThe opening.\n\n## Costs\n\nForty jars.\n\n## Later\n\nNot this.\n`,
+  )
+  await api.writeFile(user.team, notes, `# Notes ${id}\n\nTop.\n`)
+  await page.goto(docUrl(user.team, notes))
+  await docText(page).getByText('Top.').click()
+  await typeAtEnd(page, `\n![[Shown plan ${id}#cos`)
+  const saved = waitForSave(page, `![[Shown plan ${id}#Costs]]`, 10_000)
+  await page.locator('.cm-tooltip-autocomplete li').filter({ hasText: 'Costs' }).click()
+  await saved
+  await docText(page).getByText('Top.').click()
+
+  const embed = docText(page).getByTestId('embed')
+  await expect(embed).toContainText('Forty jars.')
+  await expect(embed).not.toContainText('Not this.')
+  await page.getByTestId('reading-toggle').click()
+  const reading = page.getByTestId('reading-view').getByTestId('embed')
+  await expect(reading).toContainText('Forty jars.')
+  await reading.getByRole('link', { name: `Shown plan ${id}` }).click()
+  await expect(page).toHaveURL(isDocUrl(user.team, plan))
+  await expect(page.getByTestId('mentions')).toContainText(`Notes ${id}`)
+})
+
+test('the graph around a page opens the pages it links to', async ({ page, api, user }) => {
+  const id = uid()
+  const plan = `docs/plan-${id}.md`
+  const notes = `docs/notes-${id}.md`
+  await api.writeFile(user.team, plan, `# Plan ${id}\n\nThe plan.\n`)
+  await api.writeFile(user.team, notes, `# Notes ${id}\n\nSee [[Plan ${id}]].\n`)
+  await page.goto(docUrl(user.team, plan))
+  await page.getByTestId('mentions-graph').click()
+  await expect(page.getByTestId('graph-around')).toContainText(`Around Plan ${id}`)
+  await expect(page.getByRole('img', { name: /^Graph of 2 pages and 1 link\b/ })).toBeVisible()
+
+  // The other page is somewhere on the picture: look for it, then click it.
+  const box = await page.getByTestId('graph').boundingBox()
+  if (!box) throw new Error('no graph')
+  const over = page.getByTestId('graph-over')
+  const find = async () => {
+    for (let y = box.height * 0.2; y < box.height * 0.8; y += 12) {
+      for (let x = box.width * 0.3; x < box.width * 0.7; x += 12) {
+        await page.mouse.move(box.x + x, box.y + y)
+        if ((await over.count()) && (await over.innerText()).includes(`Notes ${id}`)) return true
+      }
+    }
+    return false
+  }
+  expect(await find()).toBe(true)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(page).toHaveURL(isDocUrl(user.team, notes))
+
+  // The whole graph, by name.
+  await page.goto('/docs/graph')
+  await page.getByTestId('graph-words').fill(`plan ${id}`)
+  await page
+    .getByTestId('graph-found')
+    .getByRole('link', { name: `Plan ${id}` })
+    .click()
+  await expect(page).toHaveURL(isDocUrl(user.team, plan))
+})

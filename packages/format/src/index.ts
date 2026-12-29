@@ -599,6 +599,7 @@ export {
   rewriteWikiPaths,
   unlinkedMentions,
 } from './wikiCatalog.js'
+export { type GraphLink, type GraphNode, type LinkGraph, linkGraph } from './wikiGraph.js'
 export {
   decodeTarget,
   encodeTarget,

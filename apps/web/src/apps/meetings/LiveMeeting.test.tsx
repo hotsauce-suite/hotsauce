@@ -55,6 +55,7 @@ describe('Live meeting page', () => {
     const session = await startLive()
     renderApp(`/meetings/live/${session.id}`)
     const notepad = await screen.findByTestId('live-notepad')
+    await within(notepad).findByTestId('editor-content')
     typeNotes('\nSee [[Launch]] first')
     const link = await waitFor(() => {
       const el = notepad.querySelector('.cm-lp-link')

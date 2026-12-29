@@ -97,6 +97,7 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
       // One instance for the life of the page, so it needn't be read through `latest`.
       wikiLinks: props.wikiLinks,
       openWikiLink: (link, how) => latest.current.openWikiLink?.(link, how),
+      mountEmbed: props.mountEmbed,
       previewLink: (link, el) => latest.current.previewLink?.(link, el),
       onError: (message) => latest.current.onError(message),
       onNotify: (message) => latest.current.onNotify?.(message),

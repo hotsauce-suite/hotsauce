@@ -198,6 +198,36 @@ Notes: These come straight from the Q4 plan doc.
 Notes: Point at the Q4 plan for detail.
 `
 
+/** Only in the live demo: a page that links to many others, for the graph and a page shown in place. */
+const PILOT_HUB = `---
+title: Pilot hub
+---
+
+# Pilot hub
+
+Everything about the pilots in one place.
+
+## What we said we’d do
+
+![[Q4 plan#Goals]]
+
+## Calls
+
+- [[Acme intro call]], then [[Acme pilot scoping]]
+- [[Pilot debrief]] with Northwind
+
+## People
+
+- [[Priya Natarajan]] runs the lab side.
+- [[Sam Okafor]] looks after sample tracking.
+
+## Next to this
+
+- [[Hiring plan]]
+- [[Team rituals]]
+- [[Q4 kickoff slides]]
+`
+
 function seedTeam(repo: FakeRepo): void {
   const team = repo.space('team')
   const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000)
@@ -247,7 +277,17 @@ function seedTeam(repo: FakeRepo): void {
   seedTeamMeetings(repo, ADA)
 
   // The live demo (docs/PLAN-live-demo.md) starts clean; dev and tests get the conflict cases.
-  if (import.meta.env.MODE === 'demo') return
+  if (import.meta.env.MODE === 'demo') {
+    team.commit(
+      new Map([['docs/plans/pilot-hub.md', PILOT_HUB]]),
+      ADA,
+      'docs: create "Pilot hub"',
+      {
+        date: daysAgo(1),
+      },
+    )
+    return
+  }
 
   // A conflict left by an earlier save, so the banner and resolver show on open.
   repo.addConflict(

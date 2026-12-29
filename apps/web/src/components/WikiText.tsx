@@ -15,7 +15,7 @@ import { linkUrl } from '../lib/fileLinks'
 import { refOfLink } from '../lib/wikiLinks'
 
 export type LinkOpener = Pick<PageWikiLinks, 'wikiLinks' | 'openWikiLink'> &
-  Partial<Pick<PageWikiLinks, 'previewLink'>>
+  Partial<Pick<PageWikiLinks, 'previewLink' | 'linksOn'>>
 
 /** A double-bracket link: opens what it names, faded while that has no page. */
 export function WikiAnchor({

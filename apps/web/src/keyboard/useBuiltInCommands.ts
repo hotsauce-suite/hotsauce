@@ -180,6 +180,14 @@ export function useBuiltInCommands({ openShortcuts }: { openShortcuts: () => voi
       }),
     ),
     {
+      id: 'go-graph',
+      title: 'Graph',
+      group: 'go',
+      icon: 'graph',
+      keywords: ['links', 'backlinks', 'map', 'network', 'connections', 'mentions'],
+      run: () => navigate('/docs/graph'),
+    },
+    {
       id: 'go-agent-brief',
       title: 'Agent brief',
       group: 'go',

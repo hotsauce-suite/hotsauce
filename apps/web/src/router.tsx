@@ -120,6 +120,13 @@ export const createAppRouter = () =>
                   lazy: async () => ({ Component: (await import('./routes/KeptRoute')).default }),
                 },
                 {
+                  // The pages and the links between them (PLAN-double-bracket-links R23).
+                  path: 'graph',
+                  lazy: async () => ({
+                    Component: (await import('./apps/docs/graph/GraphPage')).default,
+                  }),
+                },
+                {
                   path: ':space/*',
                   lazy: async () => ({ Component: (await import('./routes/DocRoute')).default }),
                 },

@@ -14,6 +14,7 @@ import { useWikiLinks } from '../hooks/useWikiLinks'
 import { docUrl, isExternalHref, isMarkdown } from '../lib/paths'
 import { remarkCallouts } from '../lib/remarkCallouts'
 import { wikiRefOf, wikiToMarkdownLinks } from '../lib/wikiMarkdown'
+import { Embed } from './Embed'
 import { TaskQueryList } from './TaskQueryList'
 import { type LinkOpener, WikiAnchor } from './WikiText'
 
@@ -58,6 +59,11 @@ interface ReadingViewProps {
   className?: string
   /** The page's double-bracket links, when it keeps them for its editor too. */
   links?: LinkOpener
+  /**
+   * Shows `![[page]]` as the page: the pages this text is already inside, itself last
+   * (`embedKey`). Without it, it is a link.
+   */
+  within?: readonly string[]
   /** The heading a link opened the page at, and which visit that was. */
   heading?: string | null
   visit?: string
@@ -90,7 +96,8 @@ function Reading({
   embedded = false,
   personalSpace = null,
   className = '',
-  links: { wikiLinks, openWikiLink, previewLink } = {},
+  links: { wikiLinks, openWikiLink, previewLink, linksOn } = {},
+  within,
   heading = null,
   visit,
 }: Omit<ReadingViewProps, 'links'> & { links?: Partial<LinkOpener> }) {
@@ -100,8 +107,14 @@ function Reading({
   useEffect(() => {
     if (heading) headingElement(article.current, markdown, heading)?.scrollIntoView()
   }, [heading, visit])
-  const body = useMemo(() => wikiToMarkdownLinks(parseFrontmatter(markdown).body), [markdown])
+  const embeds = within !== undefined
+  const body = useMemo(
+    () => wikiToMarkdownLinks(parseFrontmatter(markdown).body, embeds),
+    [markdown, embeds],
+  )
 
+  // One string, as a new list of the same pages each draw would load every embed again.
+  const inside = within?.join('\0')
   const components = useMemo<Components>(
     () => ({
       a: ({ href = '', children }) => {
@@ -155,12 +168,43 @@ function Reading({
         }
         return <pre>{children}</pre>
       },
+      p: ({ children, node, ...rest }) => {
+        const [only, another] = node?.children ?? []
+        const src = only?.type === 'element' && only.tagName === 'img' ? only.properties.src : null
+        const ref = !another && typeof src === 'string' ? wikiRefOf(src) : null
+        if (!ref || !wikiLinks || !openWikiLink) return <p {...rest}>{children}</p>
+        return (
+          <Embed
+            link={ref}
+            space={space}
+            links={{
+              wikiLinks,
+              openWikiLink,
+              ...(previewLink ? { previewLink } : {}),
+              ...(linksOn ? { linksOn } : {}),
+            }}
+            within={inside ? inside.split('\0') : []}
+            personalSpace={personalSpace}
+          />
+        )
+      },
       img: ({ src, alt }) =>
         typeof src === 'string' ? (
           <RepoImage src={src} alt={alt ?? ''} resolveImage={resolveImage} />
         ) : null,
     }),
-    [navigate, space, path, resolveImage, personalSpace, wikiLinks, openWikiLink, previewLink],
+    [
+      navigate,
+      space,
+      path,
+      resolveImage,
+      personalSpace,
+      wikiLinks,
+      openWikiLink,
+      previewLink,
+      linksOn,
+      inside,
+    ],
   )
 
   return (
@@ -187,7 +231,9 @@ function headingElement(article: HTMLElement | null, markdown: string, wanted: s
   if (!article || !found) return null
   const same = (text: string) => headingTarget(text) === headingTarget(found.text)
   const before = headings.filter((h) => h.from < found.from && same(h.text)).length
-  const shown = [...article.querySelectorAll('h1, h2, h3, h4, h5, h6')]
+  const shown = [...article.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(
+    (el) => el.closest('article') === article,
+  )
   return shown.filter((el) => same(el.textContent ?? ''))[before] ?? null
 }
 

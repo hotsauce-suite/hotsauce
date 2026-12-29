@@ -219,7 +219,7 @@ and why rather than working around it.
 - Code we did take: SignuDoc's engine (MIT, `packages/sign/src/vendor/`, with its licence and OFL
   fonts beside it), craft-pptx and its craft crates (MIT OR Apache-2.0, `crates/office`, see its
   README for the dependency licences), Excalidraw (MIT, Boards), Driver.js (MIT, the tour),
-  tesseract.js (Apache-2.0, PDF text recognition), FluidAudio (Apache-2.0, the Mac's offline speech
+  tesseract.js (Apache-2.0, PDF text recognition), d3-force (ISC, the graph), FluidAudio (Apache-2.0, the Mac's offline speech
   model).
 
 ## 6. Where the product ideas came from

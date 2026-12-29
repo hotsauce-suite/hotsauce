@@ -143,6 +143,7 @@ describe('typing [[ in a text box', () => {
       item: offer('Q4 plan'),
       headings: ['Goals', 'Next steps'],
       excerpt: '',
+      cut: false,
     })
     const box = show()
     await type(box, '[[Q4 plan#ne')

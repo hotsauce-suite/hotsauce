@@ -926,6 +926,63 @@ button:hover > .rail-logo {
   font-size: 1.2em;
 }
 
+/* A page shown inside another (components/Embed.tsx), in the editor and the reading view. */
+.embed {
+  margin: 0.9em 0;
+  padding: 0.7em 0 0.7em 1.1em;
+  border-left: 2px solid var(--ember);
+}
+
+.embed-loading {
+  min-height: 4em;
+  border-left-color: var(--ash);
+}
+
+.cm-lp-embed .embed {
+  margin: 0;
+  /* The editor keeps line breaks as they are; the page inside is laid out as reading is. */
+  white-space: normal;
+}
+
+.prose-hotsauce .embed-title,
+.embed-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75em;
+  margin: 0;
+  padding-right: 3.5em;
+  font-weight: 600;
+}
+
+.embed-kind,
+.embed-more {
+  font-family: var(--type-ui);
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-faint);
+}
+
+.prose-hotsauce.embed-body {
+  padding: 0.4em 0 0;
+  font-size: inherit;
+}
+
+.prose-hotsauce.embed-body > :first-child {
+  margin-top: 0;
+}
+
+.prose-hotsauce.embed-body > :last-child {
+  margin-bottom: 0;
+}
+
+.prose-hotsauce.embed-body h1 {
+  font-size: 1.35em;
+}
+
+.prose-hotsauce.embed-body h2 {
+  font-size: 1.2em;
+}
+
 /* The agent brief (Meetings → Agent brief): a card of short sections. */
 .prose-hotsauce.brief-body {
   font-size: 1rem;

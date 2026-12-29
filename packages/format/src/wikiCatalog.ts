@@ -183,6 +183,13 @@ export class LinkCatalog {
     ])
   }
 
+  /** Everything, people and clips last. */
+  *items(): Iterable<LinkItem> {
+    for (const { names } of this.#parts.spaces) yield* names.items
+    yield* this.#parts.people.items
+    yield* this.#parts.clips.items
+  }
+
   /** The person or item at a page's own address, for its mentions. */
   itemAt(space: string, path: string): LinkItem | null {
     const p = linkPathKey(encodeTarget(path))

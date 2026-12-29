@@ -10,14 +10,17 @@ import {
   newDoc,
   slugify,
 } from '@hotsauce/format'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { type LinkRef, mentionsApi } from '../api/mentions'
 import { appForFile } from '../apps/registry'
 import { useConfirm } from '../components/ConfirmDialog'
 import { Dialog } from '../components/Dialog'
+import { Embed, embedKey } from '../components/Embed'
 import { LinkPreview } from '../components/LinkPreview'
+import type { LinkOpener } from '../components/WikiText'
 import type { OpenHow } from '../editor/livePreview'
 import { headingUrl, itemKindLabel, linkUrl } from '../lib/fileLinks'
 import type { OfferedLink } from '../lib/linkPicking'
@@ -38,6 +41,11 @@ export interface PageWikiLinks {
   openWikiLink: (link: LinkRef, how: OpenHow) => void
   /** The pointer rests on a link (`el`), or left it: shows what it opens. */
   previewLink: (link: LinkRef | null, el?: Element) => void
+  /** What the links written on another page, shown inside this one, open. */
+  linksOn: (page: LinkItem) => LinkOpener
+  /** Draws an `![[page]]` into `host`, in the editor; returns the cleanup. */
+  mountEmbed: (link: LinkRef, host: HTMLElement) => () => void
+  /** Includes the embeds, so they are part of the page. */
   dialogs: ReactNode
 }
 
@@ -53,6 +61,8 @@ const LEAVE_MS = 200
 const HEADINGS_MS = 20_000
 
 interface Preview {
+  /** The space of the page the link is on. */
+  space: string
   link: LinkRef
   place: { left: number; top: number; bottom: number }
 }
@@ -153,17 +163,17 @@ export function useWikiLinks({
     setPreview(null)
   }, [])
   const previewLink = useCallback(
-    (link: LinkRef | null, el?: Element) => {
+    (link: LinkRef | null, el?: Element, on = space) => {
       if (!link || !el || link.target === '') return leavePreview()
       clearTimeout(previewTimer.current)
       previewTimer.current = setTimeout(() => {
         if (!el.isConnected) return
         // A link that wraps has a box per line; the first is where the reader is looking.
         const { left, top, bottom } = el.getClientRects()[0] ?? el.getBoundingClientRect()
-        setPreview({ link, place: { left, top, bottom } })
+        setPreview({ space: on, link, place: { left, top, bottom } })
       }, REST_MS)
     },
-    [leavePreview],
+    [leavePreview, space],
   )
 
   const isPersonalInTeam = useCallback(
@@ -271,16 +281,26 @@ export function useWikiLinks({
     (link: LinkRef, how: OpenHow) => open(link, how, wikiLinks, space),
     [open, wikiLinks, space],
   )
-  const linksOn = useCallback(
-    (page: LinkItem) => {
+  const linksOn = useMemo(() => {
+    const on = (page: LinkItem): LinkOpener => {
       const theirs = new WikiLinks(page.space)
       return {
         wikiLinks: theirs,
-        openWikiLink: (link: LinkRef, how: OpenHow) => open(link, how, theirs, page.space, page),
+        openWikiLink: (link, how) => open(link, how, theirs, page.space, page),
+        previewLink: (link, el) => previewLink(link, el, page.space),
+        linksOn: on,
       }
-    },
-    [open],
-  )
+    }
+    return on
+  }, [open, previewLink])
+
+  const [embeds, setEmbeds] = useState<Array<{ id: number; link: LinkRef; host: HTMLElement }>>([])
+  const lastEmbed = useRef(0)
+  const mountEmbed = useCallback((link: LinkRef, host: HTMLElement) => {
+    const id = ++lastEmbed.current
+    setEmbeds((had) => [...had, { id, link, host }])
+    return () => setEmbeds((had) => had.filter((e) => e.id !== id))
+  }, [])
 
   const pick = (item: LinkItem) => {
     if (!choice) return
@@ -292,11 +312,23 @@ export function useWikiLinks({
   const dialogs = (
     <>
       {dialog}
+      {embeds.map(({ id, link, host }) =>
+        createPortal(
+          <Embed
+            link={link}
+            space={space}
+            links={{ wikiLinks, openWikiLink, previewLink, linksOn }}
+            within={[embedKey({ space, path: path ?? '' })]}
+            personalSpace={ownSpaceOf(spaces) || null}
+          />,
+          host,
+          id,
+        ),
+      )}
       {preview ? (
         <LinkPreview
           key={JSON.stringify(preview.link)}
           {...preview}
-          space={space}
           linksOn={linksOn}
           onKeep={keepPreview}
           onLeave={leavePreview}
@@ -331,6 +363,8 @@ export function useWikiLinks({
     allowText,
     openWikiLink,
     previewLink,
+    linksOn,
+    mountEmbed,
     dialogs,
   }
 }

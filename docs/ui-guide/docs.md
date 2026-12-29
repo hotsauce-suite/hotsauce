@@ -97,6 +97,8 @@ There is no Trash screen for docs yet. Press {key:global.assistant} and ask “b
 
 To link to one heading, type `#` inside the brackets after the page's name and pick it: `[[Q4 plan#Budget]]`. On a computer, rest the pointer on a link to see the start of what it opens.
 
+To show a page inside another, type `![[` on a line of its own and pick the page, or add `#` to show just one of its sections. When you leave the line, the page's text appears there and stays up to date. Click its title to open it. A long page is cut short here; open it to read the rest.
+
 The same links work in a task's title and notes, a sticky note or checklist line, and a comment. There, the brackets turn into a link when you leave the box.
 
 Linking to something in your Personal space from a team page asks first: the team sees its name, but only you can open it. Links keep working when things are renamed or moved.
@@ -108,6 +110,13 @@ Linking to something in your Personal space from a team page asks first: the tea
 3. Open **Unlinked mentions** for pages that say its name without a link, and press **Link** to turn one into a link.
 
 Nothing shows when nobody mentions it. You only see pages you can open.
+
+## See how pages link together
+
+1. In Docs, choose **Graph** in the sidebar, or press {key:global.commandK} and type "graph". Each dot is something you can open and each line is a link. Bigger dots have more links.
+2. Rest the pointer on a dot to see what it links to. Click it to open it. Drag a dot to move it, drag the space between dots to look around, and scroll (or pinch) to zoom. **Show everything** fits it all in view again.
+3. Type in **Find a page**, choose a space, press a kind (Docs, Meetings, People…) to hide it, or untick **Pages with no links**.
+4. To see only what is near one page, press **Graph around this page** at the top of a doc or meeting note (on a phone, **More** → **Graph around this page**; on a tablet or in a narrow window, press {key:global.commandK} and type "graph"), or **See it in the graph** under its mentions. Choose 1, 2 or 3 links away. **Show every page** goes back to the whole graph.
 
 ## Spelling and grammar
 

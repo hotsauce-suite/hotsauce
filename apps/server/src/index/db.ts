@@ -340,6 +340,13 @@ export class Index {
       .map((row) => ({ ...row, relative: row.relative === 1 }))
   }
 
+  /** Every link in pages of `spaces`, newest page first. */
+  allLinks(spaces: string[], limit: number): Array<Omit<LinkRow, 'body' | 'from' | 'to'>> {
+    return this.#q.allLinks
+      .all({ spaces: JSON.stringify(spaces), limit })
+      .map((row) => ({ ...row, relative: row.relative === 1 }))
+  }
+
   /** Pages of `spaces` holding any of `phrases`, newest first, with their bodies. */
   pagesWith(phrases: string[], spaces: string[], limit: number): PageRow[] {
     const terms = phrases.filter((p) => /[\p{L}\p{N}]/u.test(p))
@@ -798,6 +805,15 @@ function prepareStatements(db: Database.Database) {
       FROM hit JOIN file_links l USING (file_rowid, seq) JOIN files f ON f.rowid = l.file_rowid
       WHERE f.space IN (SELECT value FROM json_each(@spaces))
       ORDER BY date DESC, f.space, f.path, l.seq
+      LIMIT @limit`),
+    allLinks: db.prepare<
+      { spaces: string; limit: number },
+      Omit<LinkRow, 'relative' | 'body' | 'from' | 'to'> & { relative: number }
+    >(`
+      SELECT f.space, f.path, f.kind, f.title, ${PAGE_DATE}, l.relative, l.target, l.label
+      FROM file_links l JOIN files f ON f.rowid = l.file_rowid
+      WHERE f.space IN (SELECT value FROM json_each(@spaces))
+      ORDER BY date DESC
       LIMIT @limit`),
     pagesWith: db.prepare<
       { match: string; spaces: string; kinds: string; limit: number },
