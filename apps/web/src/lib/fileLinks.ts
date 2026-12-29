@@ -66,11 +66,11 @@ export function hitUrl(space: string, path: string): string {
   }
 }
 
-/** Where a double-bracket link opens. Clips aren't files; everything else opens as search does. */
+/** Where a double-bracket link opens. Clips and people aren't files; the rest open as search does. */
 export function itemUrl(item: Pick<LinkItem, 'space' | 'path' | 'kind'>): string {
-  return item.kind === 'clip'
-    ? `/clips/${encodeURIComponent(item.path.replace(/^clips\//, ''))}`
-    : hitUrl(item.space, item.path)
+  if (item.kind === 'clip') return `/clips/${encodeURIComponent(item.path.replace(/^clips\//, ''))}`
+  if (item.kind === 'person') return personUrl(item.path.replace(/^people\//, ''))
+  return hitUrl(item.space, item.path)
 }
 
 export function itemKindLabel(item: Pick<LinkItem, 'path' | 'kind'>): string {

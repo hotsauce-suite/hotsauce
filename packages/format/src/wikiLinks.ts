@@ -157,11 +157,12 @@ function lineAt(source: string, pos: number): string {
 /**
  * The text with each link replaced by its words, for a title, a copy, a download or a shared page.
  * A path without words of its own gives only its last part: where a file is kept isn't shared.
+ * Takes text whose frontmatter is already off: a body can start with a `---` of its own.
  */
 export function plainWikiLinks(markdown: string): string {
   let out = ''
   let cursor = 0
-  for (const link of extractWikiLinks(markdown)) {
+  for (const link of extractWikiLinks(markdown, 0)) {
     const target = link.target.slice(link.target.lastIndexOf('/') + 1)
     out += markdown.slice(cursor, link.from) + wikiLinkText({ ...link, target })
     cursor = link.to

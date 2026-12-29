@@ -119,6 +119,17 @@ describe('read-only links', () => {
     expect(linked).toContain('Ask Ben.')
     expect(linked).not.toContain('docs/pay')
 
+    // Also when the text itself starts with a rule, which isn't more frontmatter.
+    await writeDoc(
+      'team',
+      'docs/rule.md',
+      '---\ntitle: R\n---\n---\nSee [[alice/docs/pay|Ben]].\n---\n',
+    )
+    const rule = await share('team', 'docs/rule.md', true)
+    const ruled = (await api('GET', `/api/shared/${rule.token}`, { as: BOB })).markdown
+    expect(ruled).toContain('See Ben.')
+    expect(ruled).not.toContain('docs/pay')
+
     const off = await share('team', 'docs/plan.md', false)
     expect(off).toEqual({ token: null, url: null, link: null })
     expect(await lastCommit('team')).toBe('Alice|docs: unshare "Q4 plan"')

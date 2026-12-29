@@ -656,6 +656,10 @@ function buildDecorations(view: EditorView): DecorationSet {
             const open = marks[0]
             const close = marks[1]
             if (!url || !open || !close) return
+            // `[[people/ben@acme.test|Ben]]`: the inner brackets with an address aren't a link of their own.
+            const line = doc.lineAt(node.from)
+            const inWiki = (l: WikiLink) => l.from <= node.from && node.to <= l.to
+            if (wikiLinksInLine(line.text, line.from).some(inWiki)) return
             const href = doc.sliceString(url.from, url.to)
             if (close.from > open.to) ranges.push(linkMark(href).range(open.to, close.from))
             if (!isActive(node.from)) {

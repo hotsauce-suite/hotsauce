@@ -10,3 +10,7 @@
 - **A title can hold a link.** `# [[ben/docs/deal|Acme]] notes` put a personal path in the title, the file name and a public shared page. Anything that reads a title goes through `plainWikiLinks`.
 - **A name in a sentence isn't always a word.** Offering "Link" for "acme" inside `ben@acme.com` or `files/acme-deck.pdf` would break the address, so mentions skip anything that looks like part of one.
 - **Never write on a click.** Choosing between two matches saves the choice in the page, except when that would put a personal path in a team page.
+- **Follow every kind of link in a browser, not only docs.** The journeys clicked a doc, a missing
+  name and a mention, so a person's link shipped to review opening a dead page. The Markdown parser
+  also reads `[[people/ben@acme.test|Ben]]` as `[...]` around an email address and drew a second
+  link over ours. A person and a clip have no file, so nothing keyed on `.md` paths works for them.

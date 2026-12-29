@@ -43,6 +43,21 @@ test('pick a link in a doc, follow it, and find it under Linked mentions', async
     .toContain(`[[docs/archive/plan-${id}|Launch plan ${id}]]`)
 })
 
+test('a person’s link opens their People page', async ({ page, api, user }) => {
+  const id = uid()
+  const notes = `docs/notes-${id}.md`
+  await api.writeFile(
+    user.team,
+    notes,
+    `# Notes ${id}\n\nTop.\n\nAsk [[people/${user.email}|Me]].\n`,
+  )
+  await page.goto(docUrl(user.team, notes))
+  await docText(page).locator('.cm-lp-link', { hasText: 'Me' }).click()
+  await expect(page).toHaveURL(
+    (url) => decodeURIComponent(url.pathname) === `/people/${user.email.toLowerCase()}`,
+  )
+})
+
 test('a name with no page is faded, and a click makes the doc', async ({ page, api, user }) => {
   const id = uid()
   const notes = `docs/notes-${id}.md`

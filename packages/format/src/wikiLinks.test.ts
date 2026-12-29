@@ -87,6 +87,10 @@ describe('plainWikiLinks', () => {
     // Where a file is kept isn't for a shared page.
     expect(plainWikiLinks('[[ben/docs/secret-deal]]')).toBe('secret-deal')
   })
+  it('reaches links between two rules at the start of a body', () => {
+    const body = '---\nSee [[ben/docs/secret-deal|Deal]].\n---\n'
+    expect(plainWikiLinks(body)).toBe('---\nSee Deal.\n---\n')
+  })
   it('shows an encoded path as people read it', () => {
     expect(wikiLinkText({ target: 'docs/a%23b', heading: null, text: null })).toBe('docs/a#b')
   })

@@ -60,6 +60,16 @@ describe('double-bracket links in the live preview', () => {
     expect(view.contentDOM.textContent).toContain('See [[docs/q4-plan|the plan]] and [[Ben]]')
   })
 
+  it('reads an address inside a link as part of it, not as an email link', () => {
+    const { view, openWikiLink } = mount(
+      'Intro\n\nAsk [[people/ben@acme.test|Ben]] or amy@acme.test\n',
+    )
+    const plain = [...view.contentDOM.querySelectorAll('[data-href]')].map((el) => el.textContent)
+    expect(plain).toEqual(['amy@acme.test'])
+    press(linkNamed(view, 'Ben'))
+    expect(openWikiLink.mock.calls[0]?.[0]).toEqual({ target: 'people/ben@acme.test', text: 'Ben' })
+  })
+
   it('fades a name with no page once the server says so, asking about them together', async () => {
     const { view, resolve } = mount('Intro\n\n[[Q4 plan]] or [[New thing]]\n')
     expect(view.contentDOM.querySelector('.cm-lp-link-missing')).toBeNull()
