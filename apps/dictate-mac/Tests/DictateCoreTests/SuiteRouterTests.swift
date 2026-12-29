@@ -213,6 +213,88 @@ import Testing
         #expect(other.remindedMeeting(at: now.addingTimeInterval(32 * 60)) == nil)
     }
 
+    // docs/PLAN-right-meeting.md
+    private func twoAtOnce() -> (planner: ReminderPlanner, client: UpcomingMeeting, standup: UpcomingMeeting) {
+        let client = UpcomingMeeting(id: "client", title: "Acme <> Bolt", start: now.addingTimeInterval(60),
+                                     end: now.addingTimeInterval(31 * 60), attendees: [.init(email: "a@b.com")],
+                                     meetLink: "https://meet.google.com/abc-defg-hij")
+        let standup = UpcomingMeeting(id: "standup", title: "Daily standup", start: now.addingTimeInterval(60),
+                                      end: now.addingTimeInterval(16 * 60), attendees: [.init(email: "a@b.com")],
+                                      meetLink: "https://meet.google.com/xyz-uvwx-rst")
+        var planner = ReminderPlanner()
+        _ = planner.due([standup, client], now: now)
+        return (planner, client, standup)
+    }
+
+    @Test func asksWhichWhenTwoMeetingsStartTogether() {
+        let (planner, client, standup) = twoAtOnce()
+        #expect(planner.match(at: now) == .choose([client, standup]))
+        // A window that names neither, or a tab that isn't a call, settles nothing.
+        #expect(planner.match(at: now, windowTitles: ["Meet - new-code-now", "Daily standup - Google Calendar"])
+            == .choose([client, standup]))
+        // The standup is over: only the longer one can still be on.
+        #expect(planner.match(at: now.addingTimeInterval(20 * 60)) == .one(client))
+    }
+
+    @Test func theCallWindowSaysWhichMeetingItIs() {
+        let (planner, client, standup) = twoAtOnce()
+        #expect(planner.match(at: now, windowTitles: ["Inbox", "Meet - abc-defg-hij 🔊"]) == .one(client))
+        #expect(planner.match(at: now, windowTitles: ["Meet - Daily standup"]) == .one(standup))
+        #expect(planner.match(at: now, windowTitles: ["Meet - abc-defg-hij", "Meet - xyz-uvwx-rst"])
+            == .choose([client, standup]))
+    }
+
+    @Test func aWindowNamesAMeetingOnlyByItsWholeName() {
+        #expect(!meeting("Meeting", in: 0).isNamed(inCallWindow: "Zoom Meeting"))
+        #expect(!meeting("Sync", in: 0).isNamed(inCallWindow: "Meet - Design sync"))
+        #expect(!meeting("Sync", in: 0).isNamed(inCallWindow: "Meet - Async planning"))
+        #expect(meeting("Design sync", in: 0).isNamed(inCallWindow: "Meet - Design sync 🔊 - Google Chrome"))
+        #expect(meeting("Board <> Acme", in: 0).isNamed(inCallWindow: "Board <> Acme | Microsoft Teams"))
+    }
+
+    @Test func aTabLeftOpenFromTheLastCallDoesNotDecide() {
+        let (planner, client, _) = twoAtOnce()
+        var later = planner
+        let next = meeting("next", in: 30 * 60)
+        _ = later.due([next], now: now.addingTimeInterval(29 * 60))
+        #expect(later.match(at: now.addingTimeInterval(29 * 60), windowTitles: ["Meet - abc-defg-hij"])
+            == .choose([next, client]))
+    }
+
+    @Test func aMinuteApartStillCountsAsTogether() {
+        var planner = ReminderPlanner()
+        let first = meeting("first", in: 60)
+        let second = meeting("second", in: 120)
+        _ = planner.due([first], now: now)
+        _ = planner.due([second], now: now.addingTimeInterval(30))
+        #expect(planner.match(at: now.addingTimeInterval(60)) == .choose([first, second]))
+    }
+
+    @Test func theMeetingAcceptedOnTheReminderWins() {
+        var (planner, client, standup) = twoAtOnce()
+        planner.markAccepted(client, at: now)
+        #expect(planner.match(at: now.addingTimeInterval(10)) == .one(client))
+        #expect(planner.match(at: now.addingTimeInterval(120)) == .choose([client, standup]))
+    }
+
+    @Test func aLoneOrNearerMeetingNeedsNoQuestion() {
+        var planner = ReminderPlanner()
+        #expect(planner.match(at: now) == .none)
+        let first = meeting("first", in: 60)
+        let second = meeting("second", in: 600)
+        _ = planner.due([first], now: now)
+        #expect(planner.match(at: now) == .one(first))
+        _ = planner.due([second], now: now.addingTimeInterval(530))
+        #expect(planner.match(at: now.addingTimeInterval(560)) == .one(second))
+    }
+
+    @Test func aChoiceSaysHowToJoin() {
+        #expect(meeting("m", in: 0, link: "https://zoom.us/j/1").choiceDetail == "Zoom")
+        #expect(meeting("m", in: 0, link: "https://call.example.com/1").choiceDetail == "Call link")
+        #expect(meeting("m", in: 0, link: "zoommtg://zoom.us/join").choiceDetail == "Call link")
+        #expect(meeting("m", in: 0).choiceDetail == "No call link")
+    }
+
     @Test func callStartPathNamesTheEventAndTheApp() {
         #expect(meeting("a&b", in: 0).callStartPath(app: "Microsoft Teams")
             == "/meetings/start?event=a%26b&via=mac-call&app=Microsoft%20Teams")

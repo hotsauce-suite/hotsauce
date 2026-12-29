@@ -1518,6 +1518,26 @@ describe('voice notes', () => {
       json: { space: 'alice', path: saved.path, template: attached.template },
     })
     expect(llm.calls.at(-1)?.messages.at(-1)?.content).toContain('Agenda: SSO timeline')
+
+    // docs/PLAN-right-meeting.md R4, R5: moved to another meeting, an untouched note is written up
+    // again without asking; an edited one asks first.
+    const move = async (eventId: string) => {
+      const target = events.find((e) => e.id === eventId)
+      await api('POST', '/api/meetings/attach', {
+        json: { space: 'alice', path: saved.path, eventId, at: target?.start },
+      })
+    }
+    await move('fake-design-review')
+    expect(await readRemote('alice', saved.path)).toContain('title: Design review')
+    await api('POST', '/api/meetings/enhance', { json: { space: 'alice', path: saved.path } })
+    const edited = `${await readRemote('alice', saved.path)}\n- my own line\n`
+    await api('PUT', '/api/spaces/alice/file', { json: { path: saved.path, content: edited } })
+    await move('fake-acme-sync')
+    expect(await readRemote('alice', saved.path)).toContain('- my own line')
+    await api('POST', '/api/meetings/enhance', {
+      json: { space: 'alice', path: saved.path },
+      status: 409,
+    })
   })
 
   it('deleting straight after Stop keeps no audio, even while it is still uploading', async () => {

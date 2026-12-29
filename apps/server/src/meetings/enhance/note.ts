@@ -178,7 +178,8 @@ async function assertUnedited(
   if (enhanced) {
     edited = blobOidOf(body) !== enhanced
   } else {
-    // `meetings: attach` and `meetings: continue` only patch frontmatter, so skip them when looking for body edits.
+    // `meetings: attach` and `meetings: continue` never change the member's words (attach may rename the
+    // heading), so skip them when looking for body edits.
     const latestBodyCommit = (await git.log(space, { path })).find(
       (c) => !c.message.startsWith(ATTACH_PREFIX) && !c.message.startsWith(CONTINUE_PREFIX),
     )

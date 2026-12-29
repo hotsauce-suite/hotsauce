@@ -157,3 +157,11 @@
 - **Switching a deleting job on needs a grace period.** Without one, the first run on an instance
   deletes every old recording at once. Nothing goes for 14 days after the first run, and the note
   says when each recording will go.
+
+## Change the meeting of a linked note (Dec 29, docs/PLAN-right-meeting.md)
+
+- **Our own body edit looks like the member's.** Renaming the heading changes the body's blob, and
+  Enhance compares that with `models.enhanced_blob` to protect edits. Update the blob in the same
+  commit, but only when it matched before, or a real edit would be marked as untouched.
+- **A setting shown only while unset can't be corrected.** The attach button hid once a note was
+  linked, so a wrong link was permanent. Offer the change where the value is shown.
