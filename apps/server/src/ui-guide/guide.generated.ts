@@ -102,7 +102,7 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Send a mention',
-        body: 'In a team doc, meeting note or task, write a comment (or press the mic button beside Comment to dictate live in grey at the cursor), type @ and a name, pick the person and press Comment.',
+        body: 'In a team doc, meeting note or task, write a comment (or press the mic button beside Comment to dictate live in grey at the cursor), type @ and a name, pick the person and press Comment. Type `[[` and a name to link to a page, meeting, task or person.',
       },
       {
         heading: 'Write a reply in your own voice',
@@ -179,11 +179,11 @@ export const GUIDE_FILES: GuideFileData[] = [
       },
       {
         heading: 'Link to a person, page or file',
-        body: "1. In a doc or a meeting note (also while it records), type {key:docs.wikilink} and start typing a name: a person, meeting, doc, task, note, board, table, file, saved link or clip.\n2. Pick one, or keep typing the name and close with `]]`. A name typed by hand is a link too when it matches one thing.\n3. Click a link to open it; Cmd-click (Ctrl-click on Windows) opens it in a new tab. On the line you're editing, a click places the cursor instead.\n4. A faded link has no page yet. Click it to make a doc with that name. If several things share the name, a click asks which one.\n\nLinking to something in your Personal space from a team page asks first: the team sees its name, but only you can open it. Links keep working when things are renamed or moved.",
+        body: "1. In a doc or a meeting note (also while it records), type {key:docs.wikilink} and start typing a name: a person, meeting, doc, task, note, board, table, file, saved link or clip.\n2. Pick one, or keep typing the name and close with `]]`. A name typed by hand is a link too when it matches one thing.\n3. Click a link to open it; Cmd-click (Ctrl-click on Windows) opens it in a new tab. On the line you're editing, a click places the cursor instead.\n4. A faded link has no page yet. Click it to make a doc with that name. If several things share the name, a click asks which one.\n\nTo link to one heading, type `#` inside the brackets after the page's name and pick it: `[[Q4 plan#Budget]]`. On a computer, rest the pointer on a link to see the start of what it opens.\n\nThe same links work in a task's title and notes, a sticky note or checklist line, and a comment. There, the brackets turn into a link when you leave the box.\n\nLinking to something in your Personal space from a team page asks first: the team sees its name, but only you can open it. Links keep working when things are renamed or moved.",
       },
       {
         heading: 'See what links to a page',
-        body: '1. Scroll to the bottom of any doc, meeting note, person, task, note, board, table, file, saved link or clip.\n2. **Linked mentions** lists the pages that link to it, with the words around each link.\n3. Open **Unlinked mentions** for pages that say its name without a link, and press **Link** to turn one into a link.\n\nNothing shows when nobody mentions it. You only see pages you can open.',
+        body: '1. Scroll to the bottom of any doc, meeting note, person, task, note, board, table, file, saved link or clip.\n2. **Linked mentions** lists the pages, tasks, notes and comments that link to it, with the words around each link.\n3. Open **Unlinked mentions** for pages that say its name without a link, and press **Link** to turn one into a link.\n\nNothing shows when nobody mentions it. You only see pages you can open.',
       },
       {
         heading: 'Spelling and grammar',
@@ -312,6 +312,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: "1. Press {key:tasks.quickAdd} (or New task) and type it. Words like “tomorrow 3pm”, “p1” or “#project” set the date, priority and project.\n2. Press Enter.\n3. To say tasks out loud instead, choose **Ramble** (the mic beside Add task, or in the New task form). Talk, choose **Stop**, untick any you don’t want and add the rest. Name a section, such as “put that under House”, to file a task there; only sections the list already has are used (Inbox and projects have sections; Today, Upcoming and All don't). Ramble inside a project adds tasks to that project unless you name another.",
       },
       {
+        heading: 'Link a task to a page or person',
+        body: "1. In quick add, or in an open task's title or notes, type `[[` and start typing a name.\n2. Pick a person, meeting, doc, task, note, board, table, file, saved link or clip.\n3. Click away from the box. The name is now a link; click it to open it. To change it, click the text beside it.",
+      },
+      {
         heading: 'Use sections in List or Board',
         body: '1. Open [Inbox](/tasks) or a project. Choose **Add section**, type a name and press Enter.\n2. Choose **Board** to see a column for each section. **No section** comes first. The board uses the full width of the page, so a wide screen shows more columns; scroll sideways for the rest, or swipe on a phone. Choose **List** to stack the same groups vertically. Each list remembers your view across devices.\n3. Choose **+ Add task** in a column, or type `Send the deck fri /In_review` to add it to In review. Use the Section picker for names with punctuation.\n4. Drag a card to a new position or column. With a keyboard, open a task, tab to **Section**, enter the name and press Enter. Clear that field to move it to No section.\n5. Use the section’s **•••** menu to rename, move or delete it. Deleting a section keeps its tasks in No section. Drag a column heading to change the column order.\n\nEveryone in a Team project shares its sections. Your layout choice stays private. Tasks assigned to you in Team without a project appear in Team Inbox. Todoist imports keep task sections separate from labels.\nSection changes appear in other open sessions without reloading. If someone changes the list\nwhile you rename or remove a section, the edit stops and refreshes the list so you can try again.',
       },
@@ -379,6 +383,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Make a note',
         body: 'Press New note (or {key:global.create}), type, and click away. It saves as you go.',
+      },
+      {
+        heading: 'Link a note to a page or person',
+        body: 'In a note or a checklist line, type `[[` and start typing a name, then pick it. When you click away it becomes a link you can open.',
       },
       {
         heading: 'Rename a note',
