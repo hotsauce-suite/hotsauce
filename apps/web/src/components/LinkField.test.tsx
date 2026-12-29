@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mentionsApi } from '../api/mentions'
 import { useWikiLinks } from '../hooks/useWikiLinks'
 import { LinkField } from './LinkField'
+import { placeInText } from './WikiText'
 
 // `[[` in plain text boxes (docs/PLAN-double-bracket-links.md R15).
 
@@ -69,6 +70,20 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('typing [[ in a text box', () => {
+  it('keeps the choice when the page around the box is drawn again', async () => {
+    const { rerender } = render(<Box />, { wrapper: MemoryRouter })
+    const box = screen.getByLabelText('Box')
+    await type(box, '[[q4')
+    await screen.findByText('Q4 plan review')
+    await userEvent.keyboard('{ArrowDown}')
+    const asked = vi.mocked(mentionsApi.suggest).mock.calls.length
+    rerender(<Box />)
+    await new Promise((r) => setTimeout(r, 150))
+    expect(mentionsApi.suggest).toHaveBeenCalledTimes(asked)
+    await userEvent.keyboard('{Enter}')
+    expect(value).toBe('[[Q4 plan review]]')
+  })
+
   it('offers what matches and writes the one chosen with Enter', async () => {
     const box = show()
     await type(box, 'Read [[q4')
@@ -161,4 +176,17 @@ it('draws its links while nobody is typing, and shows the text as written when t
   await userEvent.click(box)
   expect(screen.queryByTestId('link-field-text')).toBeNull()
   expect(box).toHaveValue('Read [[Q4 plan]] first')
+})
+
+describe('a click on the drawn words', () => {
+  it('is that place in the text, and never inside a link', () => {
+    const text = 'Send [[docs/q4-plan|Q4 plan]] to Ben'
+    const at = (words: string) => placeInText(text, 'Send Q4 plan to Ben'.indexOf(words))
+    expect(at('end')).toBe(1)
+    expect(at('Q4')).toBe(text.indexOf('[['))
+    expect(at('plan')).toBe(text.indexOf(' to Ben'))
+    expect(at('to Ben')).toBe(text.indexOf('to Ben'))
+    expect(placeInText(text, 999)).toBe(text.length)
+    expect(placeInText('plain', 3)).toBe(3)
+  })
 })

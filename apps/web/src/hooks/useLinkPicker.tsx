@@ -42,7 +42,11 @@ export interface LinkPicker {
   /** The box lost its focus. True while that is only for a question about the link. */
   left: () => boolean
   open: boolean
-  aria: { 'aria-controls'?: string; 'aria-activedescendant'?: string }
+  aria: {
+    'aria-autocomplete'?: 'list'
+    'aria-controls'?: string
+    'aria-activedescendant'?: string
+  }
   list: ReactNode
 }
 
@@ -51,6 +55,10 @@ export function useLinkPicker(
   onChange: (value: string) => void,
 ): LinkPicker {
   const id = useId()
+  // A new object with every draw of the page, which mustn't ask again or move the choice.
+  const linksNow = useRef(links)
+  linksNow.current = links
+  const on = links !== undefined
   const el = useRef<TextBox | null>(null)
   const listEl = useRef<HTMLUListElement>(null)
   const asking = useRef(false)
@@ -67,23 +75,24 @@ export function useLinkPicker(
   const [dismissed, setDismissed] = useState<number | null>(null)
 
   const link = useMemo(() => {
-    if (!links || !at) return null
+    if (!on || !at) return null
     const start = at.value.lastIndexOf('\n', at.caret - 1) + 1
     const found = typedLink(at.value.slice(start, at.caret), at.caret - start)
     return found && { ...found, start }
-  }, [links, at])
+  }, [on, at])
   const wanted =
     link && link.start + link.from !== dismissed ? `${link.headingOf}\n${link.query}` : null
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `wanted` is what of `link` matters.
   useEffect(() => {
-    if (wanted === null || !link || !links) {
+    const from = linksNow.current
+    if (wanted === null || !link || !from) {
       setOffered(null)
       return
     }
     let live = true
     const timer = setTimeout(async () => {
-      const options = await optionsFor(link, links, el.current?.value ?? '')
+      const options = await optionsFor(link, linksNow.current ?? from, el.current?.value ?? '')
       if (!live) return
       setOffered({ key: wanted, options })
       setActive(0)
@@ -92,7 +101,7 @@ export function useLinkPicker(
       live = false
       clearTimeout(timer)
     }
-  }, [wanted, links])
+  }, [wanted])
 
   const options = (wanted !== null && offered?.options) || []
   const waiting = wanted !== null && offered?.key !== wanted
@@ -140,6 +149,10 @@ export function useLinkPicker(
         ? pickItem(line, link, inLine, item)
         : pickHeading(line, link, inLine, option.label)
       const from = link.start + edit.from
+      if (!asking.current && typeOver(box, from, link.start + edit.to, edit.insert)) {
+        setAt(null)
+        return
+      }
       onChange(value.slice(0, from) + edit.insert + value.slice(link.start + edit.to))
       setAt(null)
       const to = from + edit.insert.length
@@ -204,7 +217,10 @@ export function useLinkPicker(
       return false
     },
     open,
-    aria: open ? { 'aria-controls': id, 'aria-activedescendant': `${id}-${active}` } : {},
+    aria: {
+      ...(on ? { 'aria-autocomplete': 'list' } : {}),
+      ...(open ? { 'aria-controls': id, 'aria-activedescendant': `${id}-${active}` } : {}),
+    },
     list: open
       ? createPortal(
           <ul
@@ -245,6 +261,13 @@ export function useLinkPicker(
         )
       : null,
   }
+}
+
+/** Replaces part of the box as typing would, so undo takes it back; false where it can't. */
+function typeOver(box: TextBox, from: number, to: number, text: string): boolean {
+  if (typeof document.execCommand !== 'function' || document.activeElement !== box) return false
+  box.setSelectionRange(from, to)
+  return document.execCommand('insertText', false, text)
 }
 
 async function optionsFor(

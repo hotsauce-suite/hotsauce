@@ -145,6 +145,8 @@ export interface TasksDeps {
   index: TasksIndex
   spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
+  /** Text leaving the space `from`, with its links to files there naming it (services.ts). */
+  linksAcross?: (text: string, from: string) => string
   now?: () => Date
   log?: (message: string) => void
 }

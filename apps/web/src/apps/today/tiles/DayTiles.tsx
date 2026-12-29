@@ -339,11 +339,11 @@ export function ActionItemsCard({ view }: { view: TodayView }) {
         {view.actionItems.slice(0, 5).map((m) => (
           <li key={`${m.space}/${m.path}`} className="text-sm">
             <Link to={meetingUrl(m.space, m.path)} className="font-medium text-ink hover:underline">
-              {m.title}
+              {plainWikiLinks(m.title)}
             </Link>
             <ul className="mt-0.5 list-disc pl-5 text-ink-soft">
               {m.items.slice(0, 3).map((i) => (
-                <li key={i.line}>{i.text}</li>
+                <li key={i.line}>{plainWikiLinks(i.text)}</li>
               ))}
               {m.items.length > 3 ? (
                 <li className="text-ink-faint">and {m.items.length - 3} more</li>

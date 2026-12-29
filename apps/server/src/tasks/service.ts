@@ -12,6 +12,7 @@ import {
   parseFrontmatter,
   parseQuickAdd,
   patchFrontmatter,
+  rewriteTitle,
   SPACE_LAYOUT,
   type TaskFrontmatter,
   type TaskSource,
@@ -94,6 +95,7 @@ export class Tasks {
   readonly #index: TasksIndex
   readonly #spaces: TasksDeps['spaces']
   readonly #syncer: TasksDeps['syncer']
+  readonly #linksAcross: (text: string, from: string) => string
   readonly #now: () => Date
   readonly #log: (message: string) => void
   /** Each space's parsed tasks, frozen, as of the index's change count for that space. */
@@ -104,6 +106,7 @@ export class Tasks {
     this.#index = deps.index
     this.#spaces = deps.spaces
     this.#syncer = deps.syncer
+    this.#linksAcross = deps.linksAcross ?? ((text) => text)
     this.#now = deps.now ?? (() => new Date())
     this.#log = deps.log ?? console.warn
   }
@@ -458,16 +461,22 @@ export class Tasks {
     this.#assertAssignable(space, assignee, principal)
     const today = localNow(this.#now(), input.tz ?? 'UTC').date
     const fields = this.#fields(principal, input, null, today)
+    // A to-do from a meeting in another space keeps opening what it links to there.
+    const from = input.source?.kind === 'meeting' ? input.source.space : undefined
+    const written =
+      from && from !== space && this.#spaces.canAccess(principal, from)
+        ? this.#linksAcross(input.title, from)
+        : input.title
     const snapshot = input.parent ? await this.#familySnapshot(space) : null
     if (snapshot) Object.assign(fields, this.#parentFields(snapshot, '', input.parent, input))
     const file = newTaskFile({
       ...(fields as Omit<NewTask, 'createdBy' | 'title'>),
-      title: input.title,
+      title: written,
       notes: input.notes,
       createdBy: me,
       created: isoNow(this.#now()),
     })
-    const title = parseTask(parseFrontmatter(file.text).data)?.title ?? input.title
+    const title = parseTask(parseFrontmatter(file.text).data)?.title ?? written
     const result = await this.#commit(principal, space, {
       changes: [{ path: file.path, content: file.text }],
       verb: 'create',
@@ -858,7 +867,11 @@ export class Tasks {
     if (await this.#exists(toSpace, path)) {
       throw new HotsauceError('conflict', `A task with id ${id} is already in ${toSpace}`)
     }
-    const destination = (text: string) => patchFrontmatter(text, { section: undefined })
+    const destination = (text: string) =>
+      rewriteTitle(
+        this.#linksAcross(patchFrontmatter(text, { section: undefined }), space),
+        (title) => this.#linksAcross(title, space),
+      )
     let added = await this.#commit(principal, toSpace, {
       changes: [{ path, content: destination(file.content) }],
       verb: 'move',

@@ -63,15 +63,20 @@ checklist line and a comment. These fields stay plain text boxes. While one is b
 source shows, with the same picker; once it is left, its links show as words that open.
 - **R14** One picker for text boxes, with the editor's rules: `[[` offers, arrows and Enter or Tab
   or a click pick, Escape closes, a personal item on a team page asks first, and picking inside a
-  closed link replaces the whole of it. Tests: `lib/linkPicking.test.ts`,
+  closed link replaces the whole of it. The question also comes when text with a path to something
+  personal is added or moved to Team. Undo takes a pick back. Tests: `lib/linkPicking.test.ts`,
   `components/LinkField.test.tsx`.
 - **R15** Tasks: links work in the title and notes, in quick add too. Quick add never reads a date,
   project, label or priority out of a link. Lists, Today, notices, reminders and the calendar show
-  a title's words, never brackets or a path. Tests: `quickAdd.test.ts`, tasks page and API tests.
+  a title's words, never brackets or a path. A task or note that
+  changes space, and a meeting's to-do that becomes a task elsewhere, keep opening the same things;
+  a move rewrites paths in titles too. Tests: `quickAdd.test.ts`, tasks page and API tests.
 - **R16** Sticky notes: links work in the text and in checklist lines; the board's cards, the Today
   tile and a note made into a task keep them right. Tests: notes page test.
 - **R17** Comments: links work beside `@` mentions, and a comment that links somewhere counts as a
-  mention there, shown under the item the comment is on. A push shows words. Tests: comments test
+  mention there, shown under the item the comment is on. A push shows words. A comment is never
+  rewritten, so a path in one that has moved says it is gone rather than making a new doc. Tests:
+  comments test
   and API test.
 - **R18** `[[page#Heading]]` opens at that heading in the editor and the reading view; after `#` the
   picker offers the page's headings. A heading that is gone opens the page at the top. Tests:

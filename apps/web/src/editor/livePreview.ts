@@ -39,6 +39,8 @@ export interface OpenHow {
   newTab: boolean
   /** Writes the item chosen among several into the link, so it asks once. */
   pin?: ((target: string) => void) | undefined
+  /** The text can't follow a move, so a path that is gone is no new doc to write. */
+  onlyIfThere?: boolean
 }
 
 export interface LivePreviewOptions {

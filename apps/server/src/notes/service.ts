@@ -93,6 +93,8 @@ export interface NotesDeps {
   index: NotesIndex
   spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
+  /** Text leaving the space `from`, with its links to files there naming it (services.ts). */
+  linksAcross?: (text: string, from: string) => string
   now?: () => Date
   log?: (message: string) => void
 }
@@ -168,6 +170,7 @@ export class Notes {
   readonly #index: NotesIndex
   readonly #spaces: NotesDeps['spaces']
   readonly #syncer: NotesDeps['syncer']
+  readonly #linksAcross: (text: string, from: string) => string
   readonly #now: () => Date
   readonly #log: (message: string) => void
 
@@ -176,6 +179,7 @@ export class Notes {
     this.#index = deps.index
     this.#spaces = deps.spaces
     this.#syncer = deps.syncer
+    this.#linksAcross = deps.linksAcross ?? ((text) => text)
     this.#now = deps.now ?? (() => new Date())
     this.#log = deps.log ?? console.warn
   }
@@ -407,8 +411,9 @@ export class Notes {
         )
       }
       const name = noteName(file.record.fm.title ?? '', file.body)
+      const content = this.#linksAcross(file.content, space)
       const added = await this.#commit(principal, toSpace, {
-        changes: [{ path, content: file.content }],
+        changes: [{ path, content }],
         verb: 'move',
         title: name,
         via,
@@ -421,7 +426,7 @@ export class Notes {
           via,
           unchanged: { path, blobOid: file.record.blobOid },
         })
-        return this.#viewOf(toSpace, path, file.content, added)
+        return this.#viewOf(toSpace, path, content, added)
       } catch (err) {
         if (
           !(err instanceof HotsauceError && err.code === 'conflict') ||

@@ -64,6 +64,20 @@ export function WikiAnchor({
   )
 }
 
+/** Where in the text a place in its drawn words is; inside a link's words, just after the link. */
+export function placeInText(text: string, drawn: number): number {
+  let cursor = 0
+  let shown = 0
+  for (const link of extractWikiLinks(text, 0)) {
+    const starts = shown + (link.from - cursor)
+    if (drawn <= starts) break
+    shown = starts + wikiLinkText(link).length
+    cursor = link.to
+    if (drawn <= shown) return cursor
+  }
+  return Math.min(text.length, cursor + (drawn - shown))
+}
+
 /**
  * Text with its links drawn as links and everything else as `plain` makes it (`at` is where the
  * piece starts in the text).

@@ -45,6 +45,11 @@ export function CommentText({
   members: readonly CommentMember[]
   links: LinkOpener
 }) {
+  // A comment is never rewritten, so a page that moved on leaves its old path here.
+  const opens: LinkOpener = {
+    ...links,
+    openWikiLink: (link, how) => links.openWikiLink(link, { ...how, onlyIfThere: true }),
+  }
   const named = new Set(comment.mentions.map((m) => m.email.toLowerCase()))
   const matches =
     named.size > 0
@@ -76,7 +81,7 @@ export function CommentText({
       data-testid="comment-text"
       className="text-sm leading-relaxed break-words whitespace-pre-wrap text-ink"
     >
-      {wikiPieces(comment.text, links, plain)}
+      {wikiPieces(comment.text, opens, plain)}
     </p>
   )
 }

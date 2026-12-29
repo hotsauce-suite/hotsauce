@@ -1,6 +1,7 @@
 import {
   type ComponentPropsWithoutRef,
   type KeyboardEvent,
+  type MouseEvent,
   type Ref,
   useLayoutEffect,
   useRef,
@@ -8,7 +9,7 @@ import {
 } from 'react'
 import { type TextBox, useLinkPicker } from '../hooks/useLinkPicker'
 import type { PageWikiLinks } from '../hooks/useWikiLinks'
-import { wikiPieces } from './WikiText'
+import { placeInText, wikiPieces } from './WikiText'
 
 type Native = Omit<
   ComponentPropsWithoutRef<'textarea'>,
@@ -61,6 +62,10 @@ export function LinkField({
   // biome-ignore lint/correctness/useExhaustiveDependencies: once the drawn text is there.
   useLayoutEffect(follow, [reads])
 
+  // The words on show are shorter than the text under them, so a click there would put the cursor
+  // somewhere else, often inside a link.
+  const clicked = useRef<number | null>(null)
+
   const props = {
     ...native,
     ...picker.aria,
@@ -84,6 +89,16 @@ export function LinkField({
     },
     onKeyDown: (event: KeyboardEvent<TextBox>) => {
       if (!picker.onKeyDown(event)) onKeyDown?.(event)
+    },
+    onMouseDown: (event: MouseEvent<TextBox>) => {
+      const at = reads && drawn.current ? drawnPlace(drawn.current, event) : null
+      clicked.current = at === null ? null : placeInText(value, at)
+    },
+    onClick: (event: MouseEvent<TextBox>) => {
+      const el = event.currentTarget
+      const at = clicked.current
+      clicked.current = null
+      if (at !== null && el.selectionStart === el.selectionEnd) el.setSelectionRange(at, at)
     },
     onScroll: follow,
     className: `block w-full ${className}`,
@@ -111,4 +126,28 @@ export function LinkField({
       {picker.list}
     </div>
   )
+}
+
+/** How many characters of the drawn words come before the pointer; null when it can't be told. */
+function drawnPlace(drawn: HTMLElement, { clientX, clientY }: MouseEvent): number | null {
+  // Only what takes the pointer is found under it.
+  drawn.style.pointerEvents = 'auto'
+  try {
+    const range = document.createRange()
+    if (document.caretPositionFromPoint) {
+      const at = document.caretPositionFromPoint(clientX, clientY)
+      if (!at || !drawn.contains(at.offsetNode)) return null
+      range.setStart(drawn, 0)
+      range.setEnd(at.offsetNode, at.offset)
+    } else {
+      // Safari before 26.2.
+      const at = document.caretRangeFromPoint?.(clientX, clientY)
+      if (!at || !drawn.contains(at.startContainer)) return null
+      range.setStart(drawn, 0)
+      range.setEnd(at.startContainer, at.startOffset)
+    }
+    return range.toString().length
+  } finally {
+    drawn.style.pointerEvents = 'none'
+  }
 }

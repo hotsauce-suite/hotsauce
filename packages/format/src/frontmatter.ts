@@ -93,6 +93,19 @@ export function patchFrontmatter(text: string, patch: Record<string, unknown | u
   return text.slice(0, block.yamlFrom) + next + text.slice(block.yamlTo)
 }
 
+/** The file with its frontmatter `title` passed through `rewrite`; the rest keeps its bytes. */
+export function rewriteTitle(text: string, rewrite: (title: string) => string): string {
+  try {
+    const { title } = parseFrontmatter(text).data
+    if (typeof title !== 'string') return text
+    const next = rewrite(title)
+    return next === title ? text : patchFrontmatter(text, { title: next })
+  } catch {
+    // Frontmatter that can't be patched is left alone.
+    return text
+  }
+}
+
 /** Adds a ULID `id` unless the frontmatter already has a non-empty string `id`. */
 export function ensureId(text: string): { text: string; id: string; added: boolean } {
   const { data } = parseFrontmatter(text)

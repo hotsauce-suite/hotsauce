@@ -179,3 +179,47 @@ describe('placeFor', () => {
     }
   })
 })
+
+describe('text on its way to a team page', () => {
+  const diary: LinkResolution = {
+    status: 'found',
+    item: { ...item('ada', 'docs/diary.md'), title: 'Diary' },
+  }
+
+  it('asks once about paths to something personal', async () => {
+    const resolve = answers(diary)
+    show('ada')
+    const text = 'Read [[ada/docs/diary|Diary]]'
+    const first = links.allowText(text, 'team')
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(await first).toBe(false)
+    const second = links.allowText(text, 'team')
+    await userEvent.click(await screen.findByRole('button', { name: 'Link it' }))
+    expect(await second).toBe(true)
+    expect(await links.allowText(text, 'team')).toBe(true)
+    expect(resolve).toHaveBeenCalledWith('ada', [{ target: 'ada/docs/diary', text: 'Diary' }])
+  })
+
+  it('has nothing to ask about names, team pages or a personal task', async () => {
+    const resolve = answers({ status: 'found', item: item('team', 'docs/q4-plan.md') })
+    show('ada')
+    expect(await links.allowText('[[ada/docs/diary]]', 'ada')).toBe(true)
+    expect(await links.allowText('Read [[Diary]]', 'team')).toBe(true)
+    expect(resolve).not.toHaveBeenCalled()
+    expect(await links.allowText('Read [[team/docs/q4-plan]]', 'team')).toBe(true)
+  })
+
+  it('makes no doc for a path that is gone when the text can’t follow a move', async () => {
+    answers({ status: 'none' })
+    const put = vi.spyOn(api, 'putFile')
+    show()
+    act(() =>
+      links.openWikiLink(
+        { target: 'docs/old', text: 'Plan' },
+        { newTab: false, onlyIfThere: true },
+      ),
+    )
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('That’s gone, or it was never here.'))
+    expect(put).not.toHaveBeenCalled()
+  })
+})

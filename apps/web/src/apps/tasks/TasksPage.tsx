@@ -1001,8 +1001,8 @@ export default function TasksPage() {
           testId="task-delete-dialog"
         >
           <p className="text-sm text-ink-soft">
-            “{confirmDelete.title}” and its subtasks go to the space’s trash. Its history stays in
-            Git.
+            “{plainWikiLinks(confirmDelete.title)}” and its subtasks go to the space’s trash. Its
+            history stays in Git.
           </p>
           <div className="mt-5 flex justify-end gap-2">
             <button

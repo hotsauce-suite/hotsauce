@@ -594,7 +594,12 @@ export function TaskDetail(props: TaskDetailProps) {
                       !!task.assignee &&
                       task.assignee !== props.me)
                   }
-                  onClick={() => task.space !== s.name && props.onMove(s.name as string)}
+                  onClick={async () => {
+                    const to = s.name as string
+                    if (task.space === to) return
+                    if (await links.allowText(`${task.title}\n${task.notes}`, to).catch(() => true))
+                      props.onMove(to)
+                  }}
                   className="disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {s.label}
@@ -618,7 +623,7 @@ export function TaskDetail(props: TaskDetailProps) {
                 className="flex items-center gap-2 text-sm text-ink underline decoration-ash-strong underline-offset-2 hover:decoration-ember"
               >
                 <Icon name="calendar" className="size-3.5 text-ink-faint" />
-                {source.text ? `A meeting: “${source.text}”` : 'A meeting note'}
+                {source.text ? `A meeting: “${plainWikiLinks(source.text)}”` : 'A meeting note'}
               </Link>
             ) : (
               <p data-testid="detail-source" className="text-sm text-ink-soft">

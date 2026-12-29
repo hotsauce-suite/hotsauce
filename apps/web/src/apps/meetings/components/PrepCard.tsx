@@ -228,9 +228,9 @@ export function PrepCard({
                   →
                 </span>
                 <span className="min-w-0">
-                  {a.text}{' '}
+                  {plainWikiLinks(a.text)}{' '}
                   <Link to={meetingUrl(a.space, a.path)} className="text-ink-faint hover:text-ink">
-                    · {a.title}{' '}
+                    · {plainWikiLinks(a.title)}{' '}
                     {shortDate(
                       prep.meetings.find((m) => m.path === a.path && m.space === a.space)?.date ??
                         '',

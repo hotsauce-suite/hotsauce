@@ -201,6 +201,7 @@ export {
   type Parsed,
   parseFrontmatter,
   patchFrontmatter,
+  rewriteTitle,
 } from './frontmatter.js'
 export {
   findHeading,

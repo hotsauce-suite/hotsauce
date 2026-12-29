@@ -159,6 +159,11 @@ export function NoteEditor({
     return () => document.removeEventListener('keydown', onKey)
   }, [close])
 
+  // With nothing to type in yet, the keyboard still belongs to the note, not the page behind it.
+  useEffect(() => {
+    if (!surface.current?.contains(document.activeElement)) surface.current?.focus()
+  }, [])
+
   // Save what's typed if the page goes away.
   useEffect(() => () => void flush(), [flush])
 
@@ -199,6 +204,7 @@ export function NoteEditor({
     if (!teamSpace) return
     await flush()
     try {
+      if (!(await links.allowText(saved.current.body, teamSpace))) return
       onMoved(await notesApi.move(initial.space, initial.id, teamSpace))
     } catch (err) {
       setError(errorMessage(err))
@@ -221,9 +227,10 @@ export function NoteEditor({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
         data-testid="note-editor"
         {...(note.color ? { 'data-color': note.color } : {})}
-        className={`note-surface relative flex w-full flex-col border shadow-float ${compact ? 'max-h-[92dvh] rounded-t-2xl pb-[env(safe-area-inset-bottom)]' : 'max-h-[80dvh] max-w-xl rounded-xl'}`}
+        className={`note-surface relative flex w-full flex-col border shadow-float outline-none ${compact ? 'max-h-[92dvh] rounded-t-2xl pb-[env(safe-area-inset-bottom)]' : 'max-h-[80dvh] max-w-xl rounded-xl'}`}
       >
         <h2 id={titleId} className="sr-only">
           {text.title || 'Note'}

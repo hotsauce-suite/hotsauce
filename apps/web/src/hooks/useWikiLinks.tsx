@@ -4,6 +4,7 @@
 import {
   decodeTarget,
   encodeTarget,
+  extractWikiLinks,
   type LinkItem,
   type LinkSuggestion,
   newDoc,
@@ -21,7 +22,7 @@ import type { OpenHow } from '../editor/livePreview'
 import { headingUrl, itemKindLabel, linkUrl } from '../lib/fileLinks'
 import type { OfferedLink } from '../lib/linkPicking'
 import { displayName, docUrl } from '../lib/paths'
-import { WikiLinks } from '../lib/wikiLinks'
+import { refOfLink, WikiLinks } from '../lib/wikiLinks'
 import { type Session, useSession } from '../state/session'
 import { freeDocPath } from '../state/treeStore'
 
@@ -32,6 +33,8 @@ export interface PageWikiLinks {
   suggestHeadings: (target: string) => Promise<Array<{ text: string }>>
   /** Asks before a team page links to something only the member can open. */
   allowLink: (item: Pick<LinkItem, 'space' | 'title'>) => boolean | Promise<boolean>
+  /** The same for text about to be written in, or moved to, the space `to`. */
+  allowText: (text: string, to: string) => Promise<boolean>
   openWikiLink: (link: LinkRef, how: OpenHow) => void
   /** The pointer rests on a link (`el`), or left it: shows what it opens. */
   previewLink: (link: LinkRef | null, el?: Element) => void
@@ -47,6 +50,7 @@ interface Choice {
 /** How long the pointer rests on a link before its preview, and may be off both before it goes. */
 const REST_MS = 400
 const LEAVE_MS = 200
+const HEADINGS_MS = 20_000
 
 interface Preview {
   link: LinkRef
@@ -121,10 +125,20 @@ export function useWikiLinks({
     [anySpace, space, path, tree, detailOf],
   )
 
+  /** The headings of the page last asked about, while one of them is typed. */
+  const headings = useRef<{ key: string; until: number; found: Promise<string[] | null> }>(null)
   const suggestHeadings = useCallback(
     async (target: string) => {
-      const page = await mentionsApi.page(space, { target }).catch(() => null)
-      return (page?.headings ?? []).map((text) => ({ text }))
+      const key = `${space}\n${target}`
+      const kept = headings.current
+      const known = kept?.key === key && kept.until > Date.now() ? await kept.found : null
+      if (known) return known.map((text) => ({ text }))
+      const found = mentionsApi.page(space, { target }).then(
+        (page) => page?.headings ?? [],
+        () => null,
+      )
+      headings.current = { key, until: Date.now() + HEADINGS_MS, found }
+      return ((await found) ?? []).map((text) => ({ text }))
     },
     [space],
   )
@@ -153,23 +167,53 @@ export function useWikiLinks({
   )
 
   const isPersonalInTeam = useCallback(
-    (item: Pick<LinkItem, 'space'>) => {
+    (item: Pick<LinkItem, 'space'>, to = space) => {
       const kindOf = (name: string) => spaces.find((s) => s.name === name)?.kind
-      return kindOf(space) === 'team' && kindOf(item.space) === 'personal'
+      return kindOf(to) === 'team' && kindOf(item.space) === 'personal'
     },
     [spaces, space],
   )
-  const allowLink = useCallback(
-    (item: Pick<LinkItem, 'space' | 'title'>) => {
-      if (!isPersonalInTeam(item)) return true
-      return confirm({
+  /** What the member said yes to here, so sending it doesn't ask again. */
+  const allowed = useRef(new Set<string>())
+  const askPersonal = useCallback(
+    async (items: Array<Pick<LinkItem, 'space' | 'title'>>) => {
+      const [first] = items
+      const more = items.length - 1
+      const yes = await confirm({
         title: 'Link to something personal?',
-        message: `“${item.title}” is in your Personal space. The team will see its name here, but only you can open it.`,
-        confirmLabel: 'Link it',
+        message:
+          more === 0
+            ? `“${first?.title}” is in your Personal space. The team will see its name here, but only you can open it.`
+            : `“${first?.title}” and ${more} more ${more === 1 ? 'link' : 'links'} are in your Personal space. The team will see their names here, but only you can open them.`,
+        confirmLabel: more === 0 ? 'Link it' : 'Link them',
         testId: 'link-personal',
       })
+      if (yes) for (const { space, title } of items) allowed.current.add(`${space}\n${title}`)
+      return yes
     },
-    [isPersonalInTeam, confirm],
+    [confirm],
+  )
+  const allowLink = useCallback(
+    (item: Pick<LinkItem, 'space' | 'title'>) => !isPersonalInTeam(item) || askPersonal([item]),
+    [isPersonalInTeam, askPersonal],
+  )
+  const allowText = useCallback(
+    async (text: string, to: string) => {
+      if (!isPersonalInTeam({ space: ownSpaceOf(spaces) }, to)) return true
+      // A name says no more than its own words; a path says where the page is.
+      const paths = extractWikiLinks(text, 0)
+        .filter((l) => l.target.includes('/'))
+        .map(refOfLink)
+      if (paths.length === 0) return true
+      const personal = new Map<string, LinkItem>()
+      for (const answer of await mentionsApi.resolve(space, paths)) {
+        if (answer.status !== 'found' || !isPersonalInTeam(answer.item, to)) continue
+        const key = `${answer.item.space}\n${answer.item.title}`
+        if (!allowed.current.has(key)) personal.set(key, answer.item)
+      }
+      return personal.size === 0 || askPersonal([...personal.values()])
+    },
+    [spaces, space, isPersonalInTeam, askPersonal],
   )
 
   const go = useCallback(
@@ -205,7 +249,10 @@ export function useWikiLinks({
           if (answer.status === 'hidden') {
             return notify('That’s in a space you can’t open.')
           }
-          const place = placeFor(link, space, sessionNow.current)
+          const place =
+            how.onlyIfThere && link.target.includes('/')
+              ? null
+              : placeFor(link, space, sessionNow.current)
           if (!place) return notify('That’s gone, or it was never here.')
           const url = await createDoc(place, sessionNow.current)
           wikiLinks.refresh()
@@ -267,11 +314,16 @@ export function useWikiLinks({
     suggestLinks,
     suggestHeadings,
     allowLink,
+    allowText,
     openWikiLink,
     previewLink,
     dialogs,
   }
 }
+
+/** The member's own space, or a name no space has. */
+const ownSpaceOf = (spaces: Session['spaces']) =>
+  spaces.find((s) => s.kind === 'personal')?.name ?? ''
 
 /** A target that can only mean `item`, from a page in `from` (null: any space). */
 function targetOf(item: Pick<LinkItem, 'space' | 'path'>, from: string | null): string {

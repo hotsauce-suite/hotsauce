@@ -105,7 +105,7 @@ export async function buildBrief(
     previous: prep.meetings.map(({ title, decisions, line }) => ({ title, decisions, line })),
     open: [
       ...prep.tasks.map((t) => plainWikiLinks(t.title)),
-      ...prep.actionItems.map((a) => a.text),
+      ...prep.actionItems.map((a) => plainWikiLinks(a.text)),
     ],
     facts: facts.map((f) => f.text),
   }

@@ -143,6 +143,55 @@ test('link from a task and a comment, and find both on the doc', async ({ page, 
   await expect(page.getByTestId('comment-text')).toHaveText(`Ready: Dock plan ${id}`)
 })
 
+test('a personal link asks before it goes to the team, and undo and clicks keep links whole', async ({
+  page,
+  api,
+  user,
+}) => {
+  // Short, so all of the title shows in the task's panel.
+  const id = uid().slice(-5)
+  await api.writeFile(user.personal, `docs/diary-${id}.md`, `# Diary ${id}\n\nText.\n`)
+  await page.goto('/tasks/all')
+  await page.getByTestId('quick-add-open').click()
+  await page.getByTestId('space-personal').click()
+  const line = page.getByTestId('quick-add-input')
+  await line.pressSequentially(`Read [[diary ${id}`)
+  await expect(page.getByTestId('link-option')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  const linked = `Read [[${user.personal}/docs/diary-${id}|Diary ${id}]]`
+  await expect(line).toHaveValue(linked)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(line).not.toHaveValue(linked)
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(line).toHaveValue(linked)
+  await line.pressSequentially(' now')
+  await page.getByTestId('space-team').click()
+  await page.getByTestId('quick-add-submit').click()
+  await page.getByTestId('link-personal').getByRole('button', { name: 'Cancel' }).click()
+  await expect(line).toHaveValue(`${linked} now`)
+  await page.getByTestId('quick-add-submit').click()
+  await page.getByTestId('link-personal').getByRole('button', { name: 'Link it' }).click()
+
+  // A click on the drawn words puts the cursor at those words.
+  await page.getByTestId('task-row').getByText(`Read Diary ${id} now`).click()
+  const detail = page.getByTestId('task-detail')
+  await expect(detail.getByTestId('link-field-text').getByRole('link')).toBeVisible()
+  const spot = await detail.getByTestId('link-field-text').evaluate((el) => {
+    const range = document.createRange()
+    const words = el.lastChild as Text
+    const at = words.data.indexOf('now')
+    range.setStart(words, at)
+    range.setEnd(words, at + 1)
+    const { left, top, height } = range.getBoundingClientRect()
+    const box = el.getBoundingClientRect()
+    return { x: left - box.left + 1, y: top - box.top + height / 2 }
+  })
+  // Not the mouse: the panel is still sliding in.
+  await detail.getByTestId('detail-title').click({ position: spot })
+  await page.keyboard.type('very ')
+  await expect(detail.getByTestId('detail-title')).toHaveValue(`${linked} very now`)
+})
+
 test('an unlinked mention becomes a link', async ({ page, api, user }) => {
   const id = uid()
   const plan = `docs/plan-${id}.md`

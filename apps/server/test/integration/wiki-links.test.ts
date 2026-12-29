@@ -328,6 +328,61 @@ describe('titles and moves', () => {
     await ok('POST', '/api/spaces/team/move', ALICE, { from: 'docs/x', to: 'docs/y' })
     expect(await read('team', 'docs/y/b.md')).toContain('[[team/docs/y/cv|r]]')
   })
+
+  const add = async (url: string, json: unknown) => {
+    const res = await call('POST', url, ALICE, json)
+    expect(res.status, await res.clone().text()).toBeLessThan(300)
+    return (await res.json()) as { space: string; id: string; path: string; title: string }
+  }
+
+  it('updates links in a task’s title when what they open moves', async () => {
+    await write('team', 'docs/old-plan.md', '# Q4 plan\n')
+    const byPath = await add('/api/tasks', {
+      title: 'Read [[docs/old-plan|the plan]]',
+      notes: 'Or [[docs/old-plan|this]].',
+      space: 'team',
+      tz: 'UTC',
+    })
+    const byName = await add('/api/tasks', { title: 'Do [[old-plan]]', space: 'team', tz: 'UTC' })
+    await ok('POST', '/api/spaces/team/move', ALICE, {
+      from: 'docs/old-plan.md',
+      to: 'docs/new-plan.md',
+    })
+    const text = await read('team', byPath.path)
+    expect(text).toContain('Read [[docs/new-plan|the plan]]')
+    expect(text).toContain('Or [[docs/new-plan|this]].')
+    expect(await read('team', byName.path)).toContain('Do [[docs/new-plan|old-plan]]')
+  })
+
+  it('keeps the links of a task or a sticky note that moves to Team', async () => {
+    await write('alice', 'docs/diary.md', '# Diary\n')
+    await write('team', 'docs/diary.md', '# The team diary\n')
+    const task = await add('/api/tasks', {
+      title: 'Read [[docs/diary|mine]]',
+      notes: 'In [[docs/diary|here]].',
+      space: 'alice',
+      tz: 'UTC',
+    })
+    const note = await add('/api/notes', { body: 'See [[docs/diary|mine]].', space: 'alice' })
+    const moved = await add(`/api/tasks/alice/${task.id}/move`, { toSpace: 'team' })
+    expect(moved.title).toBe('Read [[alice/docs/diary|mine]]')
+    expect(await read('team', task.path)).toContain('In [[alice/docs/diary|here]].')
+    await add(`/api/notes/alice/${note.id}/move`, { toSpace: 'team' })
+    expect(await read('team', note.path)).toContain('See [[alice/docs/diary|mine]].')
+  })
+
+  it('keeps the links of a team meeting’s to-do that becomes a personal task', async () => {
+    await write('team', 'docs/q4-plan.md', '# Q4 plan\n')
+    const text = 'Send [[docs/q4-plan|the plan]]'
+    await write(
+      'team',
+      'meetings/m.md',
+      `---\ntype: meeting\ntitle: M\n---\n\n## Action items\n\n- [ ] ${text}\n`,
+    )
+    const source = { kind: 'meeting', space: 'team', path: 'meetings/m.md', line: 8, text }
+    const task = await add('/api/tasks', { title: text, tz: 'UTC', source })
+    expect(task).toMatchObject({ space: 'alice', title: 'Send [[team/docs/q4-plan|the plan]]' })
+  })
 })
 
 const linkIn = (text: string) => /\[\[([^\]|]+)/.exec(text)?.[1] ?? ''

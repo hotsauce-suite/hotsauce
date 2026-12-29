@@ -256,6 +256,7 @@ export function QuickAdd(props: QuickAddProps) {
     if (!parsed.title.trim() || busy) return
     setBusy(true)
     try {
+      if (space && !(await links.allowText(text, space))) return
       const body: Parameters<typeof tasksApi.quick>[0] = {
         text: quickText(text, parsed, props.dueTodayByDefault ?? false),
         tz: props.tz,
