@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { type LinkedPage, type LinkRef, mentionsApi } from '../api/mentions'
 import { itemKindLabel } from '../lib/fileLinks'
@@ -23,7 +23,7 @@ const noImages = () => Promise.reject(new Error('A preview shows no images'))
 export function LinkPreview({
   link,
   place,
-  links,
+  linksOn,
   space,
   onKeep,
   onLeave,
@@ -31,7 +31,8 @@ export function LinkPreview({
 }: {
   link: LinkRef
   place: LinkPlace
-  links: LinkOpener
+  /** The links written on the page shown, which mean what they mean there. */
+  linksOn: (page: LinkedPage['item']) => LinkOpener
   /** The space of the page the link is on. */
   space: string
   onKeep: () => void
@@ -92,12 +93,12 @@ export function LinkPreview({
     }
   }, [])
 
-  if (!page) return null
+  const links = useMemo(() => (page ? linksOn(page.item) : null), [page, linksOn])
+  if (!page || !links) return null
   const text = page.excerpt.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
   // The title is already at the top of the card.
   const body = link.heading ? text : text.replace(/^#\s+[^\n]*\n*/, '')
   return createPortal(
-    // biome-ignore lint/a11y/noStaticElementInteractions: resting on the card keeps it open
     <div
       ref={card}
       data-testid="link-preview"

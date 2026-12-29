@@ -21,3 +21,4 @@
 - **Ask at the end as well as at the pick.** "Is this personal link all right here?" was asked when a link was picked, but `+sam` typed afterwards sends the task to Team. Check the text again when it is sent or moved.
 - **Text that changes space needs its paths to name the old one.** Docs did; tasks, notes and a meeting's to-dos had their own copy code and silently opened the other space's file of the same name.
 - **A hook that returns a new object each draw mustn't be an effect's dependency.** The picker asked again and jumped to its first choice on every autosave.
+- **A preview is the page it shows.** Its links are read from that page's space, and `[[#heading]]` in it is a heading over there; reusing the openers of the page underneath opened the wrong file.

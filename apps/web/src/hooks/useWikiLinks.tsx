@@ -10,7 +10,7 @@ import {
   newDoc,
   slugify,
 } from '@hotsauce/format'
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { type LinkRef, mentionsApi } from '../api/mentions'
@@ -70,7 +70,7 @@ export function useWikiLinks({
 }): PageWikiLinks {
   const session = useSession()
   const navigate = useNavigate()
-  const { notify, tree, spaces } = session
+  const { tree, spaces } = session
   // The session changes with every notice and star; a page drawn from these must not.
   const sessionNow = useRef(session)
   useEffect(() => {
@@ -224,12 +224,13 @@ export function useWikiLinks({
     [navigate],
   )
 
-  const openWikiLink = useCallback(
-    (link: LinkRef, how: OpenHow) => {
+  /** Opens a link written on this page, or on `from`, the page a preview shows. */
+  const open = useCallback(
+    (link: LinkRef, how: OpenHow, wikiLinks: WikiLinks, space: string, from?: LinkItem) => {
       closePreview()
       const { heading } = link
       if (link.target === '') {
-        if (heading) go(headingUrl(heading), how)
+        if (heading) go(from ? linkUrl(from, heading) : headingUrl(heading), how)
         return
       }
       // A double click is one click: two would each make the doc.
@@ -264,7 +265,21 @@ export function useWikiLinks({
         }
       })()
     },
-    [wikiLinks, go, space, closePreview],
+    [go, closePreview],
+  )
+  const openWikiLink = useCallback(
+    (link: LinkRef, how: OpenHow) => open(link, how, wikiLinks, space),
+    [open, wikiLinks, space],
+  )
+  const linksOn = useCallback(
+    (page: LinkItem) => {
+      const theirs = new WikiLinks(page.space)
+      return {
+        wikiLinks: theirs,
+        openWikiLink: (link: LinkRef, how: OpenHow) => open(link, how, theirs, page.space, page),
+      }
+    },
+    [open],
   )
 
   const pick = (item: LinkItem) => {
@@ -274,7 +289,6 @@ export function useWikiLinks({
     if (!isPersonalInTeam(item)) choice.how.pin?.(targetOf(item, anySpace ? null : space))
     go(linkUrl(item, choice.heading), choice.how)
   }
-  const openers = useMemo(() => ({ wikiLinks, openWikiLink }), [wikiLinks, openWikiLink])
   const dialogs = (
     <>
       {dialog}
@@ -283,7 +297,7 @@ export function useWikiLinks({
           key={JSON.stringify(preview.link)}
           {...preview}
           space={space}
-          links={openers}
+          linksOn={linksOn}
           onKeep={keepPreview}
           onLeave={leavePreview}
           onClose={closePreview}

@@ -138,6 +138,33 @@ describe('resting on a link', () => {
     el.remove()
   })
 
+  it('opens links in the preview as the page they are written on would', async () => {
+    vi.spyOn(mentionsApi, 'page').mockResolvedValue({
+      item: item('ada', 'docs/diary.md'),
+      headings: [],
+      excerpt: 'See [[docs/plan|the plan]] and [[#Risks|risks]].',
+    })
+    const asked = vi
+      .spyOn(mentionsApi, 'resolve')
+      .mockImplementation(async (space, links) =>
+        links.map(() => ({ status: 'found', item: item(space, 'docs/plan.md') })),
+      )
+    const el = document.body.appendChild(document.createElement('a'))
+    for (const [words, path] of [
+      ['the plan', '/docs/ada/docs/plan.md'],
+      ['risks', '/docs/ada/docs/diary.md'],
+    ] as const) {
+      const { unmount } = show('team')
+      act(() => links.previewLink({ target: 'Diary' }, el))
+      await userEvent.click(await screen.findByText(words))
+      await waitFor(() => expect(where).toBe(path))
+      unmount()
+    }
+    expect(headingFromHash(hash)).toBe('Risks')
+    expect(asked.mock.calls.every(([space]) => space === 'ada')).toBe(true)
+    el.remove()
+  })
+
   it('shows nothing when the pointer only passes over, or the member can’t open it', async () => {
     const asked = page('Text')
     show()
