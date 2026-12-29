@@ -16,6 +16,12 @@ describe('copying a note', () => {
     expect(html).not.toContain('ai_ranges')
   })
 
+  it('keeps only the words of double-bracket links', async () => {
+    const note = 'Ask [[Ben Cogan]] about [[ada/docs/pay|the plan]], not `[[code]]`.\n'
+    expect(markdownForCopy(note)).toBe('Ask Ben Cogan about the plan, not `[[code]]`.\n')
+    expect(await htmlForCopy(note)).toContain('Ask Ben Cogan about the plan')
+  })
+
   it('pastes callouts as quotes with a bold title, and tables with borders', async () => {
     const html = await htmlForCopy(
       '> [!WARNING] Careful\n> Hot.\n\n| A | B |\n|---|--:|\n| 1 | 2 |\n\n![x](https://e.test/x.png)\n',

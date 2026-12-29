@@ -116,7 +116,9 @@ const HIT_START = '\u0002'
 const HIT_END = '\u0003'
 
 /** The server marks snippet hits with \u0002 … \u0003; fall back to marking the query. */
-function snippet(text: string, query: string): ReactNode {
+function snippet(raw: string, query: string): ReactNode {
+  // A double-bracket link reads as its words.
+  const text = raw.replace(/\[\[(?:[^[\]|]*\|)?([^[\]|]*)\]\]/g, '$1')
   if (!text.includes(HIT_START)) return highlight(text, query)
   return marked(text.replaceAll(HIT_END, HIT_START).split(HIT_START))
 }

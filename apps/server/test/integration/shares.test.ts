@@ -112,6 +112,13 @@ describe('read-only links', () => {
       'Ship Pages.',
     )
 
+    // A double-bracket link reads as its words: what it points at isn't shared.
+    const now = await api('GET', '/api/spaces/team/file?path=docs/plan.md')
+    await writeDoc('team', 'docs/plan.md', `${now.content}\nAsk [[alice/docs/pay|Ben]].\n`)
+    const linked = (await api('GET', `/api/shared/${on.token}`, { as: BOB })).markdown
+    expect(linked).toContain('Ask Ben.')
+    expect(linked).not.toContain('docs/pay')
+
     const off = await share('team', 'docs/plan.md', false)
     expect(off).toEqual({ token: null, url: null, link: null })
     expect(await lastCommit('team')).toBe('Alice|docs: unshare "Q4 plan"')

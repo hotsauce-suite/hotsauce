@@ -88,6 +88,12 @@ describe('the doc model', () => {
     expect(JSON.stringify(model)).not.toContain('frontmatter-only')
   })
 
+  it('has only the words of double-bracket links', () => {
+    const text = JSON.stringify(docModel('See [[ada/docs/pay|the plan]].', 'T', link))
+    expect(text).toContain('the plan')
+    expect(text).not.toContain('ada/docs')
+  })
+
   it('reads every block kind', () => {
     expect(model.blocks.map((b) => b.t)).toEqual([
       'heading',

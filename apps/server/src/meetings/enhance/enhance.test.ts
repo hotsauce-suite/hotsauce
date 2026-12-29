@@ -100,6 +100,12 @@ const INPUT: EnhanceInput = {
 describe('buildEnhancePrompt', () => {
   const { system, user } = buildEnhancePrompt(INPUT)
 
+  it('has the links in typed notes kept as they are', () => {
+    const line = 'ask [[Ben Cogan]] about [[docs/q4-plan|Q4 plan]]'
+    expect(buildEnhancePrompt({ ...INPUT, rawNotes: line }).user).toContain(line)
+    expect(system).toContain('are links to other pages: copy them exactly')
+  })
+
   it('tells the model to keep raw-notes lines verbatim and in order, following the template', () => {
     expect(system).toContain('Keep every line of the raw notes exactly as written')
     expect(system).toContain('in their original order')

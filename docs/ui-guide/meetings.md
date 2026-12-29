@@ -28,6 +28,10 @@ Meetings records calls, writes up the notes and keeps them with your calendar.
 3. Hotsauce extracts the audio, transcribes it with separate speaker labels, opens the new meeting note and writes up the summary automatically.
 4. For recordings already kept in Files, open the file’s ⋯ menu (or the open file) and press **Transcribe as meeting note**; the original file stays untouched in Files.
 
+## Link to people, docs and other meetings in your notes
+
+Type {key:docs.wikilink} in your notes, during the call or after, and pick a person, meeting, doc, task or file. The links stay when Hotsauce writes up the notes. At the bottom of a meeting note, **Linked mentions** lists what links to it.
+
 ## Rename a meeting while it records
 
 1. Click the meeting's title at the top of the live page (it has a small pencil beside it).

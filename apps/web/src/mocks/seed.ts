@@ -38,7 +38,7 @@ Every doc here is a **plain markdown file** in Git. Edit it here, in *Obsidian*,
 ## What you can do
 
 - Write with live preview: headings, **bold**, *italic*, ~~strike~~ and \`inline code\`.
-- Link docs with \`[[\`, which writes a standard link like [the Q4 plan](plans/q4-plan.md).
+- Type \`[[\` to link to anything, like [[docs/plans/q4-plan|the Q4 plan]]. The foot of each page lists what links to it.
 - Paste an image and it lands in \`assets/\`.
 
 ## This week
