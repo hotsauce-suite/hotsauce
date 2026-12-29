@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "0.148.0",
+      "date": "2026-12-29",
+      "notes": [
+        {
+          "text": "Show one page, or one section, inside another: type `[[` on a line of its own and pick it."
+        },
+        {
+          "text": "Graph, in the Docs sidebar, shows how everything you can open links together. Rest on a dot to see what it links to, and click to open it."
+        },
+        {
+          "text": "Graph around this page, at the top of a doc or meeting note, shows only what is one to three links away."
+        },
+        {
+          "text": "Pages inside pages and the graph work the same way.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
       "version": "0.147.0",
       "date": "2026-12-29",
       "notes": [
