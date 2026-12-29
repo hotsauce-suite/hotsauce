@@ -1,0 +1,16 @@
+# Double-bracket links
+
+- **Keep the brackets in the text.** Turning `[[Name]]` into an ordinary relative link on save looked tidier, but a link to a person or a clip has no path, and a page not written yet has nothing to point at. Resolving when shown, per reader, solves both and keeps permissions right.
+- **The answer depends on who reads.** The same name can mean different things to two members, so nothing resolved is stored in the text or the index. The index keeps only what was written; a catalog built per member says what it opens.
+- **A click now opens a link in the editor.** It opens on mouse up, so a drag can still select. Tests must send both events, on a line that isn't being edited.
+- **The autocomplete popup ignores Enter for its first 75 ms.** Browser tests click the option instead. Enter in a hand-typed `[[name]]` steps out of the link rather than splitting it.
+- **Click the editor before typing in a browser test.** Without focus, letters are app shortcuts: a test that forgot made a new doc.
+- **Moves search the text first.** A move finds candidate files with `git grep`; matching any case everywhere also hit the moved file's own heading, so only the part after `[[` ignores case.
+- **Pure logic goes in `@hotsauce/format`.** The demo answers links with the same code as the server. Build that package before testing the server or the web app, or they see the old one.
+- **A title can hold a link.** `# [[ben/docs/deal|Acme]] notes` put a personal path in the title, the file name and a public shared page. Anything that reads a title goes through `plainWikiLinks`.
+- **A name in a sentence isn't always a word.** Offering "Link" for "acme" inside `ben@acme.com` or `files/acme-deck.pdf` would break the address, so mentions skip anything that looks like part of one.
+- **Never write on a click.** Choosing between two matches saves the choice in the page, except when that would put a personal path in a team page.
+- **Follow every kind of link in a browser, not only docs.** The journeys clicked a doc, a missing
+  name and a mention, so a person's link shipped to review opening a dead page. The Markdown parser
+  also reads `[[people/ben@acme.test|Ben]]` as `[...]` around an email address and drew a second
+  link over ours. A person and a clip have no file, so nothing keyed on `.md` paths works for them.

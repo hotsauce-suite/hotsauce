@@ -1,10 +1,11 @@
 // "Copy as markdown" and "Copy as rich text" for a doc or meeting note. Frontmatter is Hotsauce's
-// bookkeeping, not part of what someone pastes into an email or Slack, so both leave it out.
+// bookkeeping, not part of what someone pastes into an email or Slack, so both leave it out. Double-bracket links
+// mean nothing outside Hotsauce either, so only their words go along.
 
-import { parseFrontmatter } from '@hotsauce/format'
+import { parseFrontmatter, plainWikiLinks } from '@hotsauce/format'
 
 export function markdownForCopy(text: string): string {
-  return parseFrontmatter(text).body.replace(/^(\r?\n)+/, '')
+  return plainWikiLinks(parseFrontmatter(text).body).replace(/^(\r?\n)+/, '')
 }
 
 // Pasted HTML keeps no stylesheet, so the few styles that matter are written inline.

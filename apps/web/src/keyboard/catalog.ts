@@ -160,7 +160,7 @@ export const SHORTCUTS = def({
   },
   'docs.wikilink': {
     keys: ['[ ['],
-    label: 'Link to another doc',
+    label: 'Link to a person, page or file',
     section: 'docs-editor',
     handledBy: 'editor',
   },

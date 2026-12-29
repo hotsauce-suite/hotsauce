@@ -33,6 +33,11 @@ export interface GitStoreOptions {
    * @hotsauce/format. `folder` is given when the file moved with a folder, whose other files moved too.
    */
   rewriteLinks?: RewriteLinks
+  /**
+   * Names the space a markdown file leaves in its double-bracket links, as it moves to another.
+   * Called before the file is written there.
+   */
+  rewriteLinksAcross?: (markdown: string, fromSpace: string, path: string) => string
   /** Test seam: runs right before every push of main, so a test can land a concurrent push. */
   beforePush?: (space: string) => Promise<void>
   /**
@@ -49,7 +54,9 @@ export type RewriteLinks = (
   markdown: string,
   oldPath: string,
   newPath: string,
-  folder?: { from: string; to: string },
+  /** The folder that moved, when it is one. */
+  folder: { from: string; to: string } | undefined,
+  space: string,
 ) => string
 
 const MAIN = 'refs/heads/main'
@@ -116,6 +123,7 @@ export class GitStore {
   private readonly reposDir: string
   private readonly committer: Author
   private readonly rewriteLinks: RewriteLinks
+  private readonly rewriteLinksAcross: GitStoreOptions['rewriteLinksAcross']
   private readonly beforePush: ((space: string) => Promise<void>) | undefined
   private readonly guardMarkdown: MarkdownGuard | undefined
   private readonly locks = new KeyedMutex()
@@ -126,6 +134,7 @@ export class GitStore {
     this.reposDir = join(opts.dataDir, 'repos')
     this.committer = opts.committer
     this.rewriteLinks = opts.rewriteLinks ?? ((markdown) => markdown)
+    this.rewriteLinksAcross = opts.rewriteLinksAcross
     this.beforePush = opts.beforePush
     this.guardMarkdown = opts.guardMarkdown
   }
@@ -775,8 +784,8 @@ export class GitStore {
    * Adds the file to the target space first, then removes it from the source, so a failure in
    * between leaves two copies rather than none. The bytes are copied as they are (images too). If
    * the source changed after it was copied, it is not removed: `conflict`, with both copies kept.
-   * Links are left as written: relative links into the source space cannot resolve in another
-   * repository whatever we rewrite them to.
+   * Relative links are left as written: one into the source space cannot resolve in another
+   * repository whatever we rewrite it to. Double-bracket links can name the space, so they do.
    */
   async moveAcrossSpaces(
     rawFrom: { space: string; path: string },
@@ -797,19 +806,20 @@ export class GitStore {
       return this.readBlob(from.space, from.path)
     })
 
+    const text = isMarkdownPath(from.path) ? source.content.toString('utf8') : null
+    const linked =
+      text === null ? null : (this.rewriteLinksAcross?.(text, from.space, from.path) ?? text)
     const added = await this.write(to.space, async (dir) => {
       await this.catchUp(to.space, dir)
       if ((await this.treeEntry(dir, 'HEAD', to.path)) !== null) {
         throw new HotsauceError('conflict', `${to.path} already exists in ${to.space}`)
       }
       return this.commitUnlocked(to.space, dir, {
-        changes: [{ path: to.path, content: source.content }],
+        changes: [{ path: to.path, content: linked === text ? source.content : linked }],
         author,
         message: withVia(`hotsauce: add "${to.path}" from ${from.space}`, opts.via),
         // A markdown file moves with what it had; anything else arrives as a new file.
-        copiedFrom: new Map([
-          [to.path, isMarkdownPath(from.path) ? source.content.toString('utf8') : null],
-        ]),
+        copiedFrom: new Map([[to.path, text]]),
       })
     })
 
@@ -1231,8 +1241,8 @@ export class GitStore {
           const text = blobs.get(file.oid) ?? (await this.blobContent(dir, file.oid))
           const rewritten =
             source.type === 'tree'
-              ? this.rewriteLinks(text, file.path, newPath, { from, to })
-              : this.rewriteLinks(text, file.path, newPath)
+              ? this.rewriteLinks(text, file.path, newPath, { from, to }, space)
+              : this.rewriteLinks(text, file.path, newPath, undefined, space)
           if (rewritten !== text) rewrites.push({ path: newPath, content: rewritten })
         }
         if (rewrites.length > 0) await this.writeChanges(dir, rewrites)

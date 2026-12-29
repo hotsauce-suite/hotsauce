@@ -27,6 +27,7 @@ const SYSTEM = `You turn a person's rough meeting notes and the meeting's transc
 
 Rules:
 - Keep every line of the raw notes exactly as written, character for character, in their original order. Don't reword, merge, split, fix or punctuate them. They are how the reader tells their own words from yours.
+- Double square brackets in the raw notes, like "[[Q4 plan]]" or "[[docs/q4-plan|Q4 plan]]", are links to other pages: copy them exactly, and never write new ones.
 - Add structure and detail around them from the transcript, following the template's sections in order and using its heading lines exactly as given. Each section's instructions say what belongs in it; don't repeat the instructions in the notes.
 - Write only what the transcript or the raw notes support. Never invent names, numbers, dates or commitments. If something in the transcript is unclear, say so briefly instead of guessing.
 - In the transcript, "Me" is the person who took the notes (named as the note-taker when given) and "Them" is everyone else on the call. Write the note-taker's name, never "Me", when they own an action item or said something worth attributing. Use other attendees' names only where the transcript makes clear who spoke.

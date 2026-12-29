@@ -178,12 +178,20 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: '- **Attach a file** at the top adds a picture or file into the doc.\n- Add to Starred puts it in Starred in the sidebar.',
       },
       {
+        heading: 'Link to a person, page or file',
+        body: "1. In a doc or a meeting note (also while it records), type {key:docs.wikilink} and start typing a name: a person, meeting, doc, task, note, board, table, file, saved link or clip.\n2. Pick one, or keep typing the name and close with `]]`. A name typed by hand is a link too when it matches one thing.\n3. Click a link to open it; Cmd-click (Ctrl-click on Windows) opens it in a new tab. On the line you're editing, a click places the cursor instead.\n4. A faded link has no page yet. Click it to make a doc with that name. If several things share the name, a click asks which one.\n\nLinking to something in your Personal space from a team page asks first: the team sees its name, but only you can open it. Links keep working when things are renamed or moved.",
+      },
+      {
+        heading: 'See what links to a page',
+        body: '1. Scroll to the bottom of any doc, meeting note, person, task, note, board, table, file, saved link or clip.\n2. **Linked mentions** lists the pages that link to it, with the words around each link.\n3. Open **Unlinked mentions** for pages that say its name without a link, and press **Link** to turn one into a link.\n\nNothing shows when nobody mentions it. You only see pages you can open.',
+      },
+      {
         heading: 'Spelling and grammar',
         body: '1. Docs checks spelling and basic grammar in your browser, skipping code, frontmatter and link addresses. Once Hotsauce finishes loading its dictionary online, checking works offline with any personal and team word lists saved on this device.\n2. Click or tap an underlined word to pick a suggestion, ignore it for this session, or **Add to word list**.\n3. Open **Properties** at the top (on a phone, **More** → **Properties**) or press {key:global.commandK} to switch English dialect (US, UK, Canada, Australia) or turn checking off.',
       },
       {
         heading: 'Write faster',
-        body: '- {key:docs.bold} bold, {key:docs.italic} italic, {key:docs.strike} strikethrough, {key:docs.code} inline code.\n- {key:docs.link} makes the selected text a link. Typing {key:docs.wikilink} links to another doc.\n- {key:docs.heading} headings 1 to 3; {key:docs.paragraph} plain text.\n- {key:docs.bullets} bullets, {key:docs.numbered} numbered list, {key:docs.checklist} checklist; {key:docs.tick} ticks the item.\n- {key:docs.find} finds in the doc. {key:docs.undo} undo, {key:docs.redo} redo.',
+        body: '- {key:docs.bold} bold, {key:docs.italic} italic, {key:docs.strike} strikethrough, {key:docs.code} inline code.\n- {key:docs.link} makes the selected text a link. Typing {key:docs.wikilink} links to anything in Hotsauce.\n- {key:docs.heading} headings 1 to 3; {key:docs.paragraph} plain text.\n- {key:docs.bullets} bullets, {key:docs.numbered} numbered list, {key:docs.checklist} checklist; {key:docs.tick} ticks the item.\n- {key:docs.find} finds in the doc. {key:docs.undo} undo, {key:docs.redo} redo.',
       },
     ],
   },
@@ -205,6 +213,10 @@ export const GUIDE_FILES: GuideFileData[] = [
       {
         heading: 'Upload a recording',
         body: '1. Open [Meetings](/meetings) and press **Upload recording** in the top bar.\n2. Pick or drop an audio or video file (M4A, MP3, WAV, OGG, WebM, MP4 or MOV, up to 500 MB), check the title and space, and press **Transcribe**. Select a destination if your personal space is unavailable.\n3. Hotsauce extracts the audio, transcribes it with separate speaker labels, opens the new meeting note and writes up the summary automatically.\n4. For recordings already kept in Files, open the file’s ⋯ menu (or the open file) and press **Transcribe as meeting note**; the original file stays untouched in Files.',
+      },
+      {
+        heading: 'Link to people, docs and other meetings in your notes',
+        body: 'Type {key:docs.wikilink} in your notes, during the call or after, and pick a person, meeting, doc, task or file. The links stay when Hotsauce writes up the notes. At the bottom of a meeting note, **Linked mentions** lists what links to it.',
       },
       {
         heading: 'Rename a meeting while it records',

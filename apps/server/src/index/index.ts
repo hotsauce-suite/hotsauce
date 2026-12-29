@@ -5,10 +5,13 @@ export {
   Index,
   type IndexFile,
   type IndexOptions,
+  type LinkableRow,
+  type LinkRow,
   type ListFilesOptions,
   type MeaningHit,
   type MeaningOptions,
   NEVER_CHANGED,
+  type PageRow,
   type PendingPassage,
   type SearchHit,
   type SearchOptions,
@@ -18,6 +21,7 @@ export {
 } from './db.js'
 export { extractDoc, type FileKind, isIndexable, kindOf } from './extract.js'
 export { type Entry, type GitReader, Indexer } from './indexer.js'
+export { LINKABLE_KINDS, LINKING_KINDS, relativeKey } from './page-links.js'
 export { embeddingInput, MEANING_KINDS, type Passage, passagesOf } from './passages.js'
 export { toFtsAnyQuery, toFtsQuery } from './query.js'
 

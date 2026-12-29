@@ -25,6 +25,7 @@ import type { Index } from '../index/index.js'
 import type { Editions, Links } from '../links/index.js'
 import type { KeptAudioRetention } from '../meetings/audio/retention.js'
 import type { MeetingServices } from '../meetings/index.js'
+import type { Mentions } from '../mentions/index.js'
 import type { NeedsYou } from '../needsyou/index.js'
 import type { Notes } from '../notes/index.js'
 import type { ClientMetadataResolver, OAuthStore } from '../oauth/index.js'
@@ -128,6 +129,8 @@ export interface AppDeps {
   /** What waits on each member to act, at the top of Today (docs/PLAN-needs-you.md). */
   needsYou: NeedsYou
   waiting: Waiting
+  /** Double-bracket links and who mentions what (docs/PLAN-double-bracket-links.md). */
+  mentions: Mentions
   /** Jotted points written out in the member's voice (docs/PLAN-write-it-out.md). */
   writeOut: WriteOut
   /** What changed in a doc since the member last opened it (docs/PLAN-catch-up.md). */

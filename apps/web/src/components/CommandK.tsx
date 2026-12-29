@@ -2,12 +2,10 @@ import { Command } from 'cmdk'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useRouteLoaderData } from 'react-router'
 import { api } from '../api/client'
-import { personUrl } from '../api/people'
 import { memberTimeZone, tasksApi } from '../api/tasks'
 import type { ChatSearchHit, Health, SearchResult } from '../api/types'
-import { checkinFileUrl } from '../apps/checkins/manifest'
 import { usePins } from '../apps/pins'
-import { type AppId, appForFile, railLinks, visibleApps } from '../apps/registry'
+import { railLinks, visibleApps } from '../apps/registry'
 import { isVoiceEdition } from '../brand/product'
 import { GO_KEYS, type GoTarget, SHORTCUTS } from '../keyboard/catalog'
 import {
@@ -21,15 +19,8 @@ import {
 import { Keys } from '../keyboard/KeyCaps'
 import { chatRoomsRead } from '../lib/chatReading'
 import { useOnline } from '../lib/connection'
-import {
-  displayName,
-  fileUrl,
-  linkFileUrl,
-  meetingFileKind,
-  sendFileUrl,
-  signFileUrl,
-  tableFileUrl,
-} from '../lib/paths'
+import { hitUrl, kindLabel } from '../lib/fileLinks'
+import { displayName } from '../lib/paths'
 import { useSession } from '../state/session'
 import { appHref } from './AppRail'
 import { Icon, type IconName } from './Icon'
@@ -44,59 +35,6 @@ interface Hit {
   path: string
   title: string
   snippet?: string
-}
-
-/** What each app calls one of its files, on a search result. */
-const KIND_LABEL: Partial<Record<AppId, string>> = {
-  docs: 'Doc',
-  meetings: 'Meeting',
-  tasks: 'Task',
-  notes: 'Note',
-  boards: 'Board',
-  files: 'File',
-  forms: 'Form',
-  tables: 'Table',
-  links: 'Link',
-  people: 'Person',
-  checkins: 'Check-in',
-}
-
-/** A shared page, `pages/<ULID>.md`, lives at `/pages/<space>/<id>`. */
-const PAGE_FILE = /^pages\/([0-9A-Z]{26})\.md$/i
-
-function kindLabel(path: string): string {
-  if (PAGE_FILE.test(path)) return 'Page'
-  if (meetingFileKind(path) === 'transcript') return 'Transcript'
-  if (/^checkins\/[^/]+\/[^/]+\//.test(path)) return 'Check-in answer'
-  if (/^forms\/[^/]+\/[^/]+\.md$/.test(path)) return 'Form answer'
-  return KIND_LABEL[appForFile(path).id] ?? 'Doc'
-}
-
-/**
- * Where a search result opens: in the app that owns it. Only a file that app can show goes
- * there (`tasks/archive/x.md` is not a task); anything else opens in Docs, as `fileUrl` does.
- */
-export function hitUrl(space: string, path: string): string {
-  const page = PAGE_FILE.exec(path)
-  if (page) return `/pages/${encodeURIComponent(space)}/${page[1]}`
-  switch (appForFile(path).id) {
-    case 'links':
-      return linkFileUrl(space, path) ?? fileUrl(space, path)
-    case 'tables':
-      return tableFileUrl(space, path) ?? fileUrl(space, path)
-    case 'people':
-      return /^people\/[^/]+\.md$/i.test(path)
-        ? personUrl(path.replace(/^people\//, '').replace(/\.md$/i, ''))
-        : fileUrl(space, path)
-    case 'checkins':
-      return checkinFileUrl(path)
-    case 'sign':
-      return signFileUrl(space, path) ?? fileUrl(space, path)
-    case 'send':
-      return sendFileUrl(space, path) ?? fileUrl(space, path)
-    default:
-      return fileUrl(space, path)
-  }
 }
 
 const URL_RE = /^https?:\/\/\S+$/i
@@ -178,7 +116,9 @@ const HIT_START = '\u0002'
 const HIT_END = '\u0003'
 
 /** The server marks snippet hits with \u0002 … \u0003; fall back to marking the query. */
-function snippet(text: string, query: string): ReactNode {
+function snippet(raw: string, query: string): ReactNode {
+  // A double-bracket link reads as its words.
+  const text = raw.replace(/\[\[(?:[^[\]|]*\|)?([^[\]|]*)\]\]/g, '$1')
   if (!text.includes(HIT_START)) return highlight(text, query)
   return marked(text.replaceAll(HIT_END, HIT_START).split(HIT_START))
 }

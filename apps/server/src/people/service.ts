@@ -488,6 +488,17 @@ export class People {
       .slice(0, MAX_PEOPLE)
   }
 
+  /** Everyone the member can see who has a name, for links to them (docs/PLAN-double-bracket-links.md). */
+  async names(
+    principal: Principal,
+  ): Promise<Array<{ email: string; name: string; last: string | null }>> {
+    const g = await this.#gather(principal)
+    return [...g.byEmail.values()].flatMap((a) => {
+      const { name, last } = this.#summary(a, g)
+      return name ? [{ email: a.email, name, last: last?.date ?? null }] : []
+    })
+  }
+
   async get(principal: Principal, email: string): Promise<PersonView> {
     const e = normalizeEmail(email)
     const g = await this.#gather(principal)

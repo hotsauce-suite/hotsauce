@@ -280,6 +280,57 @@ describe.each(hostCases)('move rewrites links into what moved: $name', (host) =>
     expect(oid).toBe(await services.git.headOid(space))
   })
 
+  it('points double-bracket path links at the new place, whatever their case', async () => {
+    await seed({
+      'docs/alpha.md': '# Alpha\n',
+      'docs/linking.md': '# L\n\n[[docs/alpha|Alpha]] [[Docs/ALPHA#Part]]\n',
+      'docs/upper.md': '# U\n\n[[docs/ALPHA]]\n',
+      'docs/other.md': '# Nothing to see\n',
+    })
+    const { expected } = await moveAndCompare('docs/alpha.md', 'docs/old/alpha.md')
+    expect(Object.fromEntries(expected)).toEqual({
+      'docs/linking.md': '# L\n\n[[docs/old/alpha|Alpha]] [[docs/old/alpha#Part]]\n',
+      'docs/upper.md': '# U\n\n[[docs/old/alpha]]\n',
+    })
+  })
+
+  it('a moved folder’s own pages keep linking to each other', async () => {
+    await seed({
+      'docs/projects/plan.md': '# Plan\n\n[[docs/projects/spec|Spec]] [[docs/home|Home]]\n',
+      'docs/projects/spec.md': '# Spec\n',
+      'docs/home.md': '# Home\n',
+    })
+    await api('POST', `/api/spaces/${space}/move`, { from: 'docs/projects', to: 'docs/done' })
+    expect((await services.git.readFile(space, 'docs/done/plan.md')).content).toBe(
+      '# Plan\n\n[[docs/done/spec|Spec]] [[docs/home|Home]]\n',
+    )
+  })
+
+  it('a renamed doc keeps the links that used its old name, and only those', async () => {
+    const dana = '---\ntype: meeting\ntitle: Hi\nattendees:\n  - Dana Lee <dana@acme.test>\n---\n'
+    await seed({
+      'docs/q4-plan.md': '# Q5 plan\n',
+      'docs/dana-lee.md': '# Notes on Dana\n',
+      'meetings/hi.md': dana,
+      'docs/links.md':
+        '# L\n\n[[Q4 plan]] [[q4-plan|it]] [[Q4 plans]] [[Dana Lee]]\n\n| [[Q4 Plan]] |\n',
+    })
+    const text = async () => (await services.git.readFile(space, 'docs/links.md')).content
+    await api('POST', `/api/spaces/${space}/move`, {
+      from: 'docs/q4-plan.md',
+      to: 'docs/q5-plan.md',
+    })
+    const after =
+      '# L\n\n[[docs/q5-plan|Q4 plan]] [[docs/q5-plan|it]] [[Q4 plans]] [[Dana Lee]]\n\n| [[docs/q5-plan\\|Q4 Plan]] |\n'
+    expect(await text()).toBe(after)
+    // The link names a person, not the doc that happens to share their file name.
+    await api('POST', `/api/spaces/${space}/move`, {
+      from: 'docs/dana-lee.md',
+      to: 'docs/dana.md',
+    })
+    expect(await text()).toBe(after)
+  })
+
   it('files a meeting into a folder and rewrites the links to it', async () => {
     const note = [
       '---',

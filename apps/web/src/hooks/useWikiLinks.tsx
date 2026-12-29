@@ -1,0 +1,262 @@
+// Double-bracket links for a page (docs/PLAN-double-bracket-links.md): what to offer while
+// typing, and what a click does. Render `dialogs` anywhere on the page.
+
+import {
+  decodeTarget,
+  encodeTarget,
+  type LinkItem,
+  type LinkSuggestion,
+  newDoc,
+  slugify,
+} from '@hotsauce/format'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { api } from '../api/client'
+import { type LinkRef, mentionsApi } from '../api/mentions'
+import { appForFile } from '../apps/registry'
+import { useConfirm } from '../components/ConfirmDialog'
+import { Dialog } from '../components/Dialog'
+import type { OpenHow } from '../editor/livePreview'
+import type { OfferedLink } from '../editor/wikiLink'
+import { itemKindLabel, itemUrl } from '../lib/fileLinks'
+import { displayName, docUrl } from '../lib/paths'
+import { WikiLinks } from '../lib/wikiLinks'
+import { type Session, useSession } from '../state/session'
+import { freeDocPath } from '../state/treeStore'
+
+export interface PageWikiLinks {
+  wikiLinks: WikiLinks
+  suggestLinks: (query: string) => Promise<OfferedLink[]>
+  /** Asks before a team page links to something only the member can open. */
+  allowLink: (item: Pick<LinkItem, 'space' | 'title'>) => boolean | Promise<boolean>
+  openWikiLink: (link: LinkRef, how: OpenHow) => void
+  dialogs: ReactNode
+}
+
+interface Choice {
+  items: LinkItem[]
+  how: OpenHow
+}
+
+export function useWikiLinks({
+  space,
+  path,
+  anySpace = false,
+}: {
+  space: string
+  /** The page itself, which isn't offered. */
+  path?: string
+  /** The page can still be saved to another space, so its links always name theirs. */
+  anySpace?: boolean
+}): PageWikiLinks {
+  const session = useSession()
+  const navigate = useNavigate()
+  const { notify, tree, spaces } = session
+  // The session changes with every notice and star; a page drawn from these must not.
+  const sessionNow = useRef(session)
+  useEffect(() => {
+    sessionNow.current = session
+  })
+  const opening = useRef(new Set<string>())
+  const [wikiLinks] = useState(() => new WikiLinks(space))
+  useEffect(() => wikiLinks.setSpace(space), [wikiLinks, space])
+  const { confirm, dialog } = useConfirm()
+  const [choice, setChoice] = useState<Choice | null>(null)
+
+  const labelOf = useCallback(
+    (name: string) => {
+      const found = spaces.find((s) => s.name === name)
+      return found ? (found.kind === 'personal' ? 'Personal' : 'Team') : ''
+    },
+    [spaces],
+  )
+  const detailOf = useCallback(
+    (item: LinkItem) => {
+      const where = item.space && item.space !== space ? labelOf(item.space) : ''
+      const when =
+        itemKindLabel(item) === 'Meeting' && item.date
+          ? new Date(item.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+          : ''
+      return [itemKindLabel(item), when, where].filter(Boolean).join(' · ')
+    },
+    [space, labelOf],
+  )
+
+  const suggestLinks = useCallback(
+    async (query: string): Promise<OfferedLink[]> => {
+      const offered = await mentionsApi
+        .suggest(query.slice(0, 200), anySpace ? undefined : space)
+        .catch((): LinkSuggestion[] => {
+          // Offline: the docs this page already knows of.
+          const q = query.trim().toLowerCase()
+          return tree
+            .knownDocs()
+            .map((d) => ({ ...d, title: displayName(d.path), kind: 'docs' }))
+            .filter((d) => d.title.toLowerCase().includes(q))
+            .slice(0, 20)
+            .map((d) => ({ ...d, target: targetOf(d, anySpace ? null : space) }))
+        })
+      return offered
+        .filter((item) => item.space !== space || item.path !== path)
+        .map((item) => ({ ...item, detail: detailOf(item) }))
+    },
+    [anySpace, space, path, tree, detailOf],
+  )
+
+  const isPersonalInTeam = useCallback(
+    (item: Pick<LinkItem, 'space'>) => {
+      const kindOf = (name: string) => spaces.find((s) => s.name === name)?.kind
+      return kindOf(space) === 'team' && kindOf(item.space) === 'personal'
+    },
+    [spaces, space],
+  )
+  const allowLink = useCallback(
+    (item: Pick<LinkItem, 'space' | 'title'>) => {
+      if (!isPersonalInTeam(item)) return true
+      return confirm({
+        title: 'Link to something personal?',
+        message: `“${item.title}” is in your Personal space. The team will see its name here, but only you can open it.`,
+        confirmLabel: 'Link it',
+        testId: 'link-personal',
+      })
+    },
+    [isPersonalInTeam, confirm],
+  )
+
+  const go = useCallback(
+    (url: string, how: OpenHow) => {
+      if (how.newTab) window.open(url, '_blank', 'noopener')
+      else navigate(url)
+    },
+    [navigate],
+  )
+
+  const openWikiLink = useCallback(
+    (link: LinkRef, how: OpenHow) => {
+      // A double click is one click: two would each make the doc.
+      if (opening.current.has(link.target)) return
+      opening.current.add(link.target)
+      const { notify } = sessionNow.current
+      void (async () => {
+        try {
+          const answer = await wikiLinks.ask(link).catch((err: unknown) => {
+            // Offline: what it was a moment ago will do, but never to create a doc.
+            const known = wikiLinks.get(link)
+            if (known && known.status !== 'none') return known
+            throw err
+          })
+          if (answer.status === 'found') return go(itemUrl(answer.item), how)
+          if (answer.status === 'many') return setChoice({ items: answer.items, how })
+          if (answer.status === 'hidden') {
+            return notify('That’s in a space you can’t open.')
+          }
+          const place = placeFor(link, space, sessionNow.current)
+          if (!place) return notify('That’s gone, or it was never here.')
+          const url = await createDoc(place, sessionNow.current)
+          wikiLinks.refresh()
+          go(url, how)
+        } catch (err) {
+          notify(err instanceof Error ? err.message : 'Couldn’t open that link.')
+        } finally {
+          opening.current.delete(link.target)
+        }
+      })()
+    },
+    [wikiLinks, go, space],
+  )
+
+  const pick = (item: LinkItem) => {
+    if (!choice) return
+    setChoice(null)
+    // Opening something personal is no reason to write its path where the team reads it.
+    if (!isPersonalInTeam(item)) choice.how.pin?.(targetOf(item, anySpace ? null : space))
+    go(itemUrl(item), choice.how)
+  }
+  const dialogs = (
+    <>
+      {dialog}
+      {choice ? (
+        <Dialog title="Which one?" testId="link-choice" onClose={() => setChoice(null)}>
+          <ul className="-mx-2">
+            {choice.items.map((item) => (
+              <li key={`${item.space}/${item.path}`}>
+                <button
+                  type="button"
+                  onClick={() => pick(item)}
+                  className="flex min-h-11 w-full items-baseline gap-3 rounded-md px-2 py-2 text-left hover:bg-paper-sunk"
+                >
+                  <span className="min-w-0 flex-1 truncate text-ink">{item.title}</span>
+                  <span className="shrink-0 text-xs text-ink-faint">{detailOf(item)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Dialog>
+      ) : null}
+    </>
+  )
+  return { wikiLinks, suggestLinks, allowLink, openWikiLink, dialogs }
+}
+
+/** A target that can only mean `item`, from a page in `from` (null: any space). */
+function targetOf(item: Pick<LinkItem, 'space' | 'path'>, from: string | null): string {
+  const path = encodeTarget(item.path.replace(/\.md$/i, ''))
+  return item.space === '' || item.space === from ? path : `${item.space}/${path}`
+}
+
+interface Place {
+  space: string
+  dir: string
+  stem: string
+  title: string
+}
+
+/** Where the doc for a link with no page yet goes; null when it could never be a doc. */
+export function placeFor(
+  link: LinkRef,
+  space: string,
+  { spaces }: Pick<Session, 'spaces'>,
+): Place | null {
+  const parts = decodeTarget(link.target)
+    .replace(/\.md$/i, '')
+    .split('/')
+    .map((p) => p.trim())
+    .filter((p) => p !== '' && p !== '.' && p !== '..')
+  const named = parts.length > 1 ? spaces.find((s) => s.name === parts[0]) : undefined
+  if (named) parts.shift()
+  const name = parts.pop()
+  if (!name) return null
+  // `meetings/x` or `people/y` that is gone isn't a doc to write.
+  const [folder] = parts
+  if (
+    folder === 'clips' ||
+    (folder && appForFile(`${folder}/x.md`).folder === folder && folder !== 'docs')
+  ) {
+    return null
+  }
+  // A path's file name is no title when the link has words of its own.
+  const title = link.text && link.target.includes('/') ? link.text : name
+  if (parts[0] === 'docs') parts.shift()
+  return {
+    space: named?.name ?? space,
+    dir: ['docs', ...parts.map(slugify)].join('/'),
+    stem: slugify(name),
+    title,
+  }
+}
+
+async function createDoc(place: Place, session: Session): Promise<string> {
+  const { tree } = session
+  const { text } = newDoc(place.title)
+  for (let attempt = 0; ; attempt++) {
+    const path = await freeDocPath(tree, place.space, place.dir, place.stem, {
+      fresh: true,
+    })
+    const result = await api.putFile(place.space, { path, content: text, createOnly: true })
+    if (result.status !== 'conflict') {
+      tree.refreshPaths(place.space, [path])
+      return docUrl(place.space, path)
+    }
+    if (attempt === 1) throw new Error('Couldn’t create that doc. Try again.')
+  }
+}

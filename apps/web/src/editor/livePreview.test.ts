@@ -32,6 +32,14 @@ function placeCursor(view: EditorView, lineNo: number) {
   view.dispatch({ selection: { anchor: view.state.doc.line(lineNo).from } })
 }
 
+/** A whole click: links open when the button comes up, so that a drag can still select. */
+function press(el: Element | null | undefined, keys: MouseEventInit = {}) {
+  el?.dispatchEvent(
+    new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, ...keys }),
+  )
+  window.dispatchEvent(new MouseEvent('mouseup', { button: 0, ...keys }))
+}
+
 const lineText = (view: EditorView, index: number) =>
   view.contentDOM.querySelectorAll('.cm-line')[index]?.textContent
 
@@ -101,7 +109,7 @@ describe('live preview', () => {
     expect(lineText(view, 0)).toBe('- [ ] item')
   })
 
-  it('renders links as clickable text and opens them on Cmd/Ctrl-click', () => {
+  it('renders links as clickable text and opens them on a click', () => {
     const openLink = vi.fn()
     const view = mount('Intro\n\nSee [the plan](plans/q4-plan.md) now\n', {
       cursorLine: 1,
@@ -111,10 +119,24 @@ describe('live preview', () => {
     const link = view.contentDOM.querySelector('.cm-lp-link')
     expect(link).toHaveAttribute('data-href', 'plans/q4-plan.md')
 
-    link?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+    press(link)
+    expect(openLink).toHaveBeenLastCalledWith('plans/q4-plan.md', { newTab: false })
+    press(link, { metaKey: true })
+    expect(openLink).toHaveBeenLastCalledWith('plans/q4-plan.md', { newTab: true })
+  })
+
+  it('on the line being edited, only Cmd/Ctrl-click opens a link', () => {
+    const openLink = vi.fn()
+    const view = mount('Intro\n\nSee [the plan](plans/q4-plan.md) now\n', {
+      cursorLine: 3,
+      preview: { openLink },
+    })
+    const link = view.contentDOM.querySelector('.cm-lp-link')
+    expect(link).not.toBeNull()
+    press(link)
     expect(openLink).not.toHaveBeenCalled()
-    link?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, metaKey: true }))
-    expect(openLink).toHaveBeenCalledWith('plans/q4-plan.md')
+    press(link, { ctrlKey: true })
+    expect(openLink).toHaveBeenCalledWith('plans/q4-plan.md', { newTab: true })
   })
 
   it('renders images inline through the resolver, keeping the syntax on the active line', async () => {

@@ -1,9 +1,15 @@
 import {
+  encodeTarget,
+  extractWikiLinks,
   isCommentPath,
+  linkName,
+  linkSlug,
   newId,
   parseFrontmatter,
+  rewriteWikiLinks,
   SPACE_LAYOUT,
   transcriptPathFor,
+  type WikiLink,
 } from '@hotsauce/format'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -120,7 +126,9 @@ export function fileRoutes(deps: AppDeps) {
         to,
         authorOf(c.get('principal')),
         async (headOid) => [
-          ...(await linksInto(git, space, from, to, headOid)),
+          ...(await linksInto(git, space, from, to, headOid, (names) =>
+            deps.mentions.opens(c.get('principal'), { space, path: from }, names),
+          )),
           ...(await transcriptFollows(git, space, from, to, headOid)),
         ],
       )
@@ -206,6 +214,9 @@ export async function moveToTrash(
   }
 }
 
+const stemOf = (path: string) =>
+  linkName(path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, ''))
+
 /**
  * The other markdown files in the space with links into `from`, rewritten to point at `to`.
  * Runs inside GitStore.move, under the space lock, so HEAD is `headOid`, the commit the move is
@@ -218,7 +229,17 @@ export async function linksInto(
   from: string,
   to: string,
   headOid: string,
+  /** Which of these names, as double-bracket links, open the moved file (Mentions.opens). */
+  opens?: (names: string[]) => Promise<Set<string>>,
 ): Promise<Change[]> {
+  // A renamed file is no longer found by its old name, so links that relied on it get its path.
+  const oldStem = stemOf(from)
+  const renamed = opens !== undefined && /\.md$/i.test(from) && oldStem !== stemOf(to)
+  const byOldName = (link: WikiLink) =>
+    !link.target.includes('/') &&
+    (linkSlug(link.target) === oldStem || linkName(link.target) === oldStem)
+  const named = new Map<string, { path: string; content: string }>()
+  const names = new Set<string>()
   const pattern = linkCandidatePattern(from)
   const [entries, matching] = await Promise.all([
     git.listAll(space),
@@ -244,11 +265,26 @@ export async function linksInto(
       // Anything the batch missed is read on its own, as before.
       const batched = oid ? blobs.get(oid) : undefined
       const content = batched ?? (await git.readFile(space, path)).content
-      const rewritten = rewriteLinksToMoved(content, path, from, to)
+      const rewritten = rewriteLinksToMoved(content, path, from, to, space)
+      const old = renamed ? extractWikiLinks(rewritten).filter(byOldName) : []
+      if (old.length > 0) {
+        for (const link of old) names.add(link.target)
+        named.set(path, { path, content: rewritten })
+      }
       if (rewritten !== content) changes.push({ path, content: rewritten })
     }
   }
-  return changes
+  if (!opens || names.size === 0) return changes
+  const relied = await opens([...names])
+  const target = encodeTarget(to.replace(/\.md$/i, ''))
+  const out = new Map(changes.map((c) => [c.path, c]))
+  for (const { path, content } of named.values()) {
+    const rewritten = rewriteWikiLinks(content, (link) =>
+      byOldName(link) && relied.has(link.target) ? { target, text: link.target } : null,
+    )
+    if (rewritten !== content) out.set(path, { path, content: rewritten })
+  }
+  return [...out.values()]
 }
 
 /**

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HotsauceApiError } from '../../api/client'
 import { meetingsApi } from '../../api/meetings'
+import { mentionsApi } from '../../api/mentions'
 import type { MeetingSession } from '../../api/types'
 import { mockApi } from '../../test/mockServer'
 import { renderApp } from '../../test/renderApp'
@@ -38,6 +39,33 @@ afterEach(async () => {
 })
 
 describe('Live meeting page', () => {
+  it('asks which one when a name typed in double brackets fits several', async () => {
+    const item = (path: string) => ({
+      space: 'team',
+      path,
+      kind: 'docs',
+      title: 'Launch',
+    })
+    vi.spyOn(mentionsApi, 'resolve').mockImplementation(async (_space, links) =>
+      links.map(() => ({
+        status: 'many',
+        items: [item('docs/a/launch.md'), item('docs/launch.md')],
+      })),
+    )
+    const session = await startLive()
+    renderApp(`/meetings/live/${session.id}`)
+    const notepad = await screen.findByTestId('live-notepad')
+    typeNotes('\nSee [[Launch]] first')
+    const link = await waitFor(() => {
+      const el = notepad.querySelector('.cm-lp-link')
+      if (!el) throw new Error('not a link yet')
+      return el
+    })
+    link.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
+    window.dispatchEvent(new MouseEvent('mouseup', { button: 0 }))
+    expect(await screen.findByTestId('link-choice')).toBeInTheDocument()
+  })
+
   it('streams the transcript by track: the latest line on Notes, every line in Transcript', async () => {
     const session = await startLive()
     renderApp(`/meetings/live/${session.id}`)

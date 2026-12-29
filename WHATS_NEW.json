@@ -1,6 +1,40 @@
 {
   "releases": [
     {
+      "version": "0.145.0",
+      "date": "2026-12-29",
+      "notes": [
+        {
+          "text": "Type `[[` in a doc or a meeting note, even while recording, to link to a person, meeting, doc, task, note, board, table, file, saved link or clip."
+        },
+        {
+          "text": "Click a link to open it. A name with no page yet is faded, and clicking it creates the doc."
+        },
+        {
+          "text": "Every page now ends with Linked mentions and Unlinked mentions: where else it comes up, with a button to turn a plain mention into a link."
+        },
+        {
+          "text": "Links keep working when a page is renamed or moved."
+        },
+        {
+          "text": "Links and mentions work the same in the Mac app.",
+          "area": "Mac app"
+        }
+      ]
+    },
+    {
+      "version": "0.144.4",
+      "date": "2026-12-29",
+      "notes": [
+        {
+          "text": "When your workspace's AI spending limit is reached, Enhance, Ask and the other AI features say so, with the day and time it resets, instead of \"Request failed (502)\"."
+        },
+        {
+          "text": "If the server can't be reached for a moment, the message says it isn't answering instead of showing an error number."
+        }
+      ]
+    },
+    {
       "version": "0.144.3",
       "date": "2026-12-28",
       "notes": [

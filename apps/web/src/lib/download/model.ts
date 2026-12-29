@@ -1,7 +1,7 @@
 // A Doc's Markdown as a small tree both writers read (docs/PLAN-doc-download.md). Parsing once
 // here keeps the Word and PDF files in step: each writer only decides how a block looks.
 
-import { parseFrontmatter } from '@hotsauce/format'
+import { parseFrontmatter, plainWikiLinks } from '@hotsauce/format'
 import type {
   BlockContent,
   DefinitionContent,
@@ -203,7 +203,7 @@ export function taskSources(model: DocModel): string[] {
 
 /** The doc's text without its frontmatter, as a tree. `title` names the file. */
 export function docModel(markdown: string, title: string, link: LinkResolver): DocModel {
-  const body = parseFrontmatter(markdown).body
+  const body = plainWikiLinks(parseFrontmatter(markdown).body)
   const processor = unified().use(remarkParse).use(remarkGfm).use(remarkCallouts, { asQuote: true })
   const tree = processor.runSync(processor.parse(body)) as Root
   return { title, blocks: blocks(tree.children, link) }
