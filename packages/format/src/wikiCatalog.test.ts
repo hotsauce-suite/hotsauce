@@ -7,6 +7,7 @@ import {
   type LinkItem,
   LinkNames,
   linkKeys,
+  nameSpaceInLinks,
   unlinkedMentions,
 } from './wikiCatalog.js'
 import { extractWikiLinks, wikiLinkFor } from './wikiLinks.js'
@@ -90,6 +91,48 @@ describe('resolve', () => {
   })
 })
 
+describe('a path written by hand', () => {
+  const made = new LinkCatalog({
+    spaces: [
+      {
+        name: 'team',
+        names: new LinkNames([
+          item('team', 'docs/projects/new-thing.md', 'New thing'),
+          item('team', 'docs/other/new-thing.md', 'New thing'),
+        ]),
+      },
+    ],
+    closedSpaces: [],
+    people: new LinkNames([]),
+    clips: new LinkNames([]),
+  })
+  it('opens the doc a click on it made', () => {
+    for (const target of [
+      'Projects/New thing',
+      'docs/Projects/New thing',
+      'team/Projects/New thing',
+    ]) {
+      expect(made.resolve(target, 'team'), target).toMatchObject({
+        status: 'found',
+        item: { path: 'docs/projects/new-thing.md' },
+      })
+    }
+  })
+})
+
+describe('moving to another space', () => {
+  it('names the space in links to what stays behind, and only those', () => {
+    const names = new LinkNames([secret])
+    const text =
+      '[[docs/raise|My raise]] [[docs/raise#Terms]] [[My raise]] [[team/docs/q4-plan]] [[docs/gone]] `[[docs/raise]]`'
+    const moved = nameSpaceInLinks(text, 'dana', names)
+    expect(moved).toBe(
+      '[[dana/docs/raise|My raise]] [[dana/docs/raise#Terms]] [[My raise]] [[team/docs/q4-plan]] [[docs/gone]] `[[docs/raise]]`',
+    )
+    expect(catalog.resolve('dana/docs/raise', 'team')).toMatchObject({ item: secret })
+  })
+})
+
 describe('suggest', () => {
   it('puts people first, then the best match, then the newest', () => {
     expect(catalog.suggest('ben', 'team').map((s) => s.path)).toEqual([ben.path, oneToOne.path])
@@ -147,6 +190,7 @@ describe('keys', () => {
       ['docs/q4-plan', null],
       ['team/docs/q4-plan', 'x'],
       ['docs/gone', 'Q4 plan'],
+      ['team/docs/old/q4-plan', 'the plan'],
     ] as const) {
       const k = linkKeys(target, text)
       const hit = [k.target, k.slug, k.text].some((key) => key !== null && keys.has(key))
@@ -161,6 +205,28 @@ describe('mentions', () => {
       'Q4 plan is due. See [[Q4 plan]], [Q4 plan](a.md), `Q4 plan`. The q4  plan. Q4 plans.'
     expect(unlinkedMentions(body, ['Q4 plan']).map((m) => m.from)).toEqual([0, body.indexOf('q4')])
     expect(unlinkedMentions('```\nQ4 plan\n```', ['Q4 plan'])).toEqual([])
+  })
+  it('leaves titles, tags, addresses, emails and file names alone', () => {
+    const body = [
+      '# Acme notes',
+      'Mail ben@acme.com or see acme.com/x, https://acme.com and files/acme-deck.pdf.',
+      '<a href="x" title="Acme">x</a>',
+      '[ref]: https://x.test "Acme"',
+      '---',
+      'Ask Acme. Then (Acme), "Acme" and Acme’s own.',
+    ].join('\n')
+    const at = unlinkedMentions(body, ['Acme']).map((m) => m.from)
+    expect(at).toHaveLength(4)
+    expect(Math.min(...at)).toBe(body.indexOf('Ask Acme') + 4)
+  })
+  it('sees links in a body that starts with a rule', () => {
+    expect(unlinkedMentions('---\n[[docs/acme|Acme]]\n---\n', ['Acme'])).toEqual([])
+  })
+  it('stays quick on a long page', () => {
+    const body = '`x` Acme [[y]] '.repeat(20_000)
+    const start = performance.now()
+    expect(unlinkedMentions(body, ['Acme'])).toHaveLength(20_000)
+    expect(performance.now() - start).toBeLessThan(2_000)
   })
   it('takes any characters in a name literally, and skips very short ones', () => {
     expect(unlinkedMentions('Cost (v2)? yes', ['Cost (v2)?'])).toHaveLength(1)

@@ -284,7 +284,9 @@ function tokenOf(content: string): string | null {
 function titleOf(path: string, content: string): string {
   const doc = extractDoc(path, content)
   if (doc.kind === 'note' && typeof doc.frontmatter?.title !== 'string') {
-    const first = doc.body.split('\n').find((l) => l.trim())
+    const first = plainWikiLinks(doc.body)
+      .split('\n')
+      .find((l) => l.trim())
     return first ? first.replace(/^\s*(- \[[ x]\]\s*)?/i, '').slice(0, 60) : 'Untitled note'
   }
   return doc.title

@@ -3,7 +3,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClerkClient } from '@clerk/backend'
-import { initialSpaceFiles, rewriteLinksForMove, rewriteWikiPaths } from '@hotsauce/format'
+import {
+  initialSpaceFiles,
+  LinkNames,
+  nameSpaceInLinks,
+  rewriteLinksForMove,
+  rewriteWikiPaths,
+} from '@hotsauce/format'
 import dotenv from 'dotenv'
 import { AccountStore, accountPath, type PhotoFetch, SignInPhotos } from './account/index.js'
 import {
@@ -275,8 +281,14 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
   const git = new GitStore({
     dataDir: config.DATA_DIR,
     committer,
-    rewriteLinks: (markdown, from, to, folder) =>
-      rewriteWikiPaths(rewriteLinksForMove(markdown, from, to, folder), folder ?? { from, to }),
+    rewriteLinks: (markdown, from, to, folder, space) =>
+      rewriteWikiPaths(
+        rewriteLinksForMove(markdown, from, to, folder),
+        folder ?? { from, to },
+        space,
+      ),
+    rewriteLinksAcross: (markdown, from) =>
+      nameSpaceInLinks(markdown, from, new LinkNames(index.linkables(from))),
     guardMarkdown: assertOwnShare,
   })
   const host = createHostAdapter(config)

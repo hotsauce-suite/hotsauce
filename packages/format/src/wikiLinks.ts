@@ -77,10 +77,16 @@ export function wikiLinksInLine(line: string, offset = 0): WikiLink[] {
   return out
 }
 
-/** Every double-bracket link in a file, in order, outside frontmatter, fences and code spans. */
-export function extractWikiLinks(markdown: string): WikiLink[] {
+/**
+ * Every double-bracket link in a file, in order, outside frontmatter, fences and code spans. For
+ * text whose frontmatter is already off, pass 0: it can start with a `---` of its own.
+ */
+export function extractWikiLinks(
+  markdown: string,
+  bodyFrom = findFrontmatter(markdown)?.bodyFrom ?? 0,
+): WikiLink[] {
   if (!markdown.includes('[[')) return []
-  return scanLines(markdown, findFrontmatter(markdown)?.bodyFrom ?? 0).flatMap((line) =>
+  return scanLines(markdown, bodyFrom).flatMap((line) =>
     line.code ? [] : wikiLinksInLine(line.text, line.from),
   )
 }
@@ -148,12 +154,16 @@ function lineAt(source: string, pos: number): string {
   return source.slice(source.lastIndexOf('\n', pos - 1) + 1, end === -1 ? source.length : end)
 }
 
-/** The text with each link replaced by its words, for a copy, a download or a shared page. */
+/**
+ * The text with each link replaced by its words, for a title, a copy, a download or a shared page.
+ * A path without words of its own gives only its last part: where a file is kept isn't shared.
+ */
 export function plainWikiLinks(markdown: string): string {
   let out = ''
   let cursor = 0
   for (const link of extractWikiLinks(markdown)) {
-    out += markdown.slice(cursor, link.from) + wikiLinkText(link)
+    const target = link.target.slice(link.target.lastIndexOf('/') + 1)
+    out += markdown.slice(cursor, link.from) + wikiLinkText({ ...link, target })
     cursor = link.to
   }
   return cursor === 0 ? markdown : out + markdown.slice(cursor)

@@ -41,7 +41,7 @@ export interface PageLink {
 
 export function pageLinks(kind: FileKind, path: string, body: string): PageLink[] {
   if (!LINKING_KINDS.includes(kind)) return []
-  const wiki = extractWikiLinks(body)
+  const wiki = extractWikiLinks(body, 0)
     .filter((l) => l.target !== '')
     .map((l): PageLink => {
       const keys = linkKeys(l.target, l.text)

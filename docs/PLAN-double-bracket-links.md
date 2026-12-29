@@ -38,7 +38,7 @@ where the name is written without a link, with a Link button.
 - **R5** Picking in the editor writes the link as above, in docs, finished notes and the live
   notepad (which always names the space, since the note can be saved to either). Selecting text and
   typing `[[` wraps it. Picking a personal item on a team page asks first. Tests:
-  `editor/commands.test.ts`, `editor/wikiLink.test.ts`.
+  `editor/wikiLink.test.ts`, `hooks/useWikiLinks.test.tsx`.
 - **R6** A rendered link opens with a click, and in a new tab with Cmd or Ctrl held. On the line
   being edited the source shows and a click places the cursor. A name with no page is faded; a
   click creates the doc and opens it. Several matches open a choice. Tests:

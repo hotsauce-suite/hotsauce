@@ -181,6 +181,19 @@ describe('mentions', () => {
     expect((await call('POST', '/api/mentions/link', ALICE, link)).status).toBe(409)
   })
 
+  it('links a name with a bar in it', async () => {
+    await write('team', 'docs/k.md', '---\ntitle: Acme | Kickoff\n---\n\nHi\n')
+    await write('team', 'docs/w.md', '# W\n\nAt Acme | Kickoff we met.\n')
+    const [page] = (await mentions('team', 'docs/k.md')).unlinked
+    await ok('POST', '/api/mentions/link', ALICE, {
+      item: { space: 'team', path: 'docs/k.md' },
+      page: { space: 'team', path: 'docs/w.md' },
+      at: page?.mentions[0]?.at,
+      words: page?.mentions[0]?.words,
+    })
+    expect(await read('team', 'docs/w.md')).toContain('At [[docs/k|Acme Kickoff]] we met.')
+  })
+
   it('writes only where the member may', async () => {
     await write('team', 'docs/q4-plan.md', '# Q4 plan\n')
     await write('bob', 'docs/w.md', '# W\n\nQ4 plan\n', BOB)
@@ -193,3 +206,41 @@ describe('mentions', () => {
     expect(res.status).toBe(404)
   })
 })
+
+describe('titles and moves', () => {
+  it('takes the words of a link in a heading for the title', async () => {
+    await write('team', 'docs/t.md', '# [[alice/docs/secret-deal|Acme]] notes\n')
+    expect(await resolve('team', 'Acme notes')).toMatchObject({
+      status: 'found',
+      item: { path: 'docs/t.md', title: 'Acme notes' },
+    })
+  })
+
+  it('keeps a shared doc’s links on the personal files they meant', async () => {
+    await write('alice', 'docs/notes.md', '# My notes\n')
+    await write('team', 'docs/notes.md', '# Team notes\n')
+    await write('alice', 'docs/a.md', '# A\n\nSee [[docs/notes|My notes]].\n')
+    await ok('POST', '/api/spaces/alice/share-to-team', ALICE, {
+      path: 'docs/a.md',
+      toFolder: 'docs',
+    })
+    expect(await read('team', 'docs/a.md')).toContain('See [[alice/docs/notes|My notes]].')
+    expect(await resolve('team', 'alice/docs/notes')).toMatchObject({ item: { title: 'My notes' } })
+    expect(await resolve('team', 'alice/docs/notes', BOB)).toEqual({ status: 'hidden' })
+  })
+
+  it('updates links with accents, and links that name the space inside a moved folder', async () => {
+    await write('team', 'docs/x/resume-plan.md', '# Old name\n')
+    await write('team', 'docs/x/b.md', '# B\n\n[[team/docs/x/resume-plan|r]]\n')
+    await write('team', 'docs/c.md', '# C\n\n[[Résumé plan]]\n')
+    await ok('POST', '/api/spaces/team/move', ALICE, {
+      from: 'docs/x/resume-plan.md',
+      to: 'docs/x/cv.md',
+    })
+    expect((await resolve('team', linkIn(await read('team', 'docs/c.md'))))?.status).toBe('found')
+    await ok('POST', '/api/spaces/team/move', ALICE, { from: 'docs/x', to: 'docs/y' })
+    expect(await read('team', 'docs/y/b.md')).toContain('[[team/docs/y/cv|r]]')
+  })
+})
+
+const linkIn = (text: string) => /\[\[([^\]|]+)/.exec(text)?.[1] ?? ''

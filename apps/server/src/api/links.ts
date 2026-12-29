@@ -63,7 +63,8 @@ export function rewriteLinksToMoved(
  * never rewritten here. A reference definition lives in the same file as its link. So the file
  * holds that name plainly, which contains its longest letter-and-digit run, or percent-encoded in
  * part, which contains a `%XX`. HTML entities are never decoded, so they need no alternative.
- * A double-bracket link holds the same name in any case, so there each letter matches in both.
+ * A double-bracket link holds the same name in any case, so there each letter matches in both, or
+ * with accents (`[[Résumé plan]]` is `resume-plan.md`), so there any other letter matches too.
  */
 export function linkCandidatePattern(from: string): string | null {
   const name = from.slice(from.lastIndexOf('/') + 1)
@@ -73,7 +74,7 @@ export function linkCandidatePattern(from: string): string | null {
   }
   if (run.length < 3) return null
   const anyCase = run.replace(/[A-Za-z]/g, (c) => `[${c.toUpperCase()}${c.toLowerCase()}]`)
-  return `${run}|\\[\\[[^]]*${anyCase}|%[0-9A-Fa-f]{2}`
+  return `${run}|\\[\\[[^]]*(${anyCase}|[^ -~])|%[0-9A-Fa-f]{2}`
 }
 
 function splitHref(href: string): { path: string; suffix: string } {

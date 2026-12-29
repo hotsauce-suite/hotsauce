@@ -25,8 +25,9 @@ import type { SpaceService } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
 
 export interface Mention extends Excerpt {
-  /** Where it is in the page's text, to turn it into a link. */
+  /** Where it is in the page's text and exactly what is there, to turn it into a link. */
   at: number
+  words: string
 }
 
 export interface MentionPage {
@@ -287,5 +288,6 @@ function pageFor(pages: Map<string, MentionPage>, row: PageRow): MentionPage | n
 
 function addMention(page: MentionPage, body: string, place: { from: number; to: number }): void {
   if (page.mentions.length >= MAX_PER_PAGE) return
-  page.mentions.push({ at: place.from, ...excerptAround(body, place.from, place.to) })
+  const { from, to } = place
+  page.mentions.push({ at: from, words: body.slice(from, to), ...excerptAround(body, from, to) })
 }

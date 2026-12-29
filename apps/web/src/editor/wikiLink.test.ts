@@ -129,6 +129,23 @@ describe('typing brackets', () => {
     expect(before.state.doc.toString()).toBe('[[plan')
   })
 
+  it.each([
+    ['[[Q4^ plan]] x', '[[docs/q4-plan|Q4 plan]]^ x'],
+    ['[[docs/old^|the plan]]', '[[docs/q4-plan|the plan]]^'],
+    ['[[Q4^#Goals]]', '[[docs/q4-plan#Goals|Q4 plan]]^'],
+    ['[[Q4^ and [[Ben]]', '[[docs/q4-plan|Q4 plan]]^ and [[Ben]]'],
+  ])('picking inside %s replaces the whole link', async (before, after) => {
+    const at = before.indexOf('^')
+    const view = mount(before.replace('^', ''), at)
+    const result = await wikiLinkSource({ suggestLinks: async () => [PLAN] })(
+      new CompletionContext(view.state, at, true),
+    )
+    const option = result?.options[0]
+    if (!result || typeof option?.apply !== 'function') throw new Error('nothing offered')
+    option.apply(view, option, result.from, at)
+    expect(textAndCursor(view)).toBe(after)
+  })
+
   it('leaves the link on Enter instead of breaking it in two', () => {
     const view = mount('')
     type(view, '[[Q4 plan')

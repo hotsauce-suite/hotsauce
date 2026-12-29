@@ -9,7 +9,7 @@ import {
   newDoc,
   slugify,
 } from '@hotsauce/format'
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { type LinkRef, mentionsApi } from '../api/mentions'
@@ -52,6 +52,12 @@ export function useWikiLinks({
   const session = useSession()
   const navigate = useNavigate()
   const { notify, tree, spaces } = session
+  // The session changes with every notice and star; a page drawn from these must not.
+  const sessionNow = useRef(session)
+  useEffect(() => {
+    sessionNow.current = session
+  })
+  const opening = useRef(new Set<string>())
   const [wikiLinks] = useState(() => new WikiLinks(space))
   useEffect(() => wikiLinks.setSpace(space), [wikiLinks, space])
   const { confirm, dialog } = useConfirm()
@@ -97,10 +103,16 @@ export function useWikiLinks({
     [anySpace, space, path, tree, detailOf],
   )
 
+  const isPersonalInTeam = useCallback(
+    (item: Pick<LinkItem, 'space'>) => {
+      const kindOf = (name: string) => spaces.find((s) => s.name === name)?.kind
+      return kindOf(space) === 'team' && kindOf(item.space) === 'personal'
+    },
+    [spaces, space],
+  )
   const allowLink = useCallback(
     (item: Pick<LinkItem, 'space' | 'title'>) => {
-      const kindOf = (name: string) => spaces.find((s) => s.name === name)?.kind
-      if (kindOf(space) !== 'team' || kindOf(item.space) !== 'personal') return true
+      if (!isPersonalInTeam(item)) return true
       return confirm({
         title: 'Link to something personal?',
         message: `“${item.title}” is in your Personal space. The team will see its name here, but only you can open it.`,
@@ -108,7 +120,7 @@ export function useWikiLinks({
         testId: 'link-personal',
       })
     },
-    [spaces, space, confirm],
+    [isPersonalInTeam, confirm],
   )
 
   const go = useCallback(
@@ -121,31 +133,43 @@ export function useWikiLinks({
 
   const openWikiLink = useCallback(
     (link: LinkRef, how: OpenHow) => {
+      // A double click is one click: two would each make the doc.
+      if (opening.current.has(link.target)) return
+      opening.current.add(link.target)
+      const { notify } = sessionNow.current
       void (async () => {
         try {
-          const answer = await wikiLinks.ask(link)
+          const answer = await wikiLinks.ask(link).catch((err: unknown) => {
+            // Offline: what it was a moment ago will do, but never to create a doc.
+            const known = wikiLinks.get(link)
+            if (known && known.status !== 'none') return known
+            throw err
+          })
           if (answer.status === 'found') return go(itemUrl(answer.item), how)
           if (answer.status === 'many') return setChoice({ items: answer.items, how })
           if (answer.status === 'hidden') {
             return notify('That’s in a space you can’t open.')
           }
-          const place = placeFor(link, space, session)
+          const place = placeFor(link, space, sessionNow.current)
           if (!place) return notify('That’s gone, or it was never here.')
-          const url = await createDoc(place, session)
+          const url = await createDoc(place, sessionNow.current)
           wikiLinks.refresh()
           go(url, how)
         } catch (err) {
           notify(err instanceof Error ? err.message : 'Couldn’t open that link.')
+        } finally {
+          opening.current.delete(link.target)
         }
       })()
     },
-    [wikiLinks, go, notify, space, session],
+    [wikiLinks, go, space],
   )
 
   const pick = (item: LinkItem) => {
     if (!choice) return
     setChoice(null)
-    choice.how.pin?.(targetOf(item, anySpace ? null : space))
+    // Opening something personal is no reason to write its path where the team reads it.
+    if (!isPersonalInTeam(item)) choice.how.pin?.(targetOf(item, anySpace ? null : space))
     go(itemUrl(item), choice.how)
   }
   const dialogs = (
@@ -210,12 +234,14 @@ export function placeFor(
   ) {
     return null
   }
+  // A path's file name is no title when the link has words of its own.
+  const title = link.text && link.target.includes('/') ? link.text : name
   if (parts[0] === 'docs') parts.shift()
   return {
     space: named?.name ?? space,
     dir: ['docs', ...parts.map(slugify)].join('/'),
     stem: slugify(name),
-    title: link.text && parts.length > 0 ? link.text : name,
+    title,
   }
 }
 

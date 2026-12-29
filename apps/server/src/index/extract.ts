@@ -3,6 +3,7 @@ import {
   highlightsOf,
   highlightsSearchText,
   isCommentPath,
+  plainWikiLinks,
 } from '@hotsauce/format'
 import { parse as parseYaml } from 'yaml'
 
@@ -83,7 +84,10 @@ export function kindOf(path: string): FileKind {
   return path.toLowerCase().endsWith('.transcript.md') ? 'transcript' : 'meeting'
 }
 
-/** Title is frontmatter `title`, else the first H1, else the filename without `.md`. */
+/**
+ * Title is frontmatter `title`, else the first H1, else the filename without `.md`. A
+ * double-bracket link in it gives its words, as titles are shown where links can't be.
+ */
 export function extractDoc(path: string, text: string): ExtractedDoc {
   const { frontmatter, body, bodyLine } = splitFrontmatter(text)
   const data = frontmatter ?? {}
@@ -150,7 +154,7 @@ function parseYamlObject(yaml: string): Record<string, unknown> | null {
 function frontmatterTitle(data: Record<string, unknown>): string | null {
   const t = data.title
   if (typeof t !== 'string' && typeof t !== 'number') return null
-  return String(t).trim() || null
+  return plainWikiLinks(String(t).trim()) || null
 }
 
 function firstH1(body: string): string | null {
@@ -164,7 +168,7 @@ function firstH1(body: string): string | null {
     }
     if (fence !== null) continue
     const heading = ATX_H1.exec(line)?.[1]?.trim()
-    if (heading) return heading
+    if (heading) return plainWikiLinks(heading)
   }
   return null
 }

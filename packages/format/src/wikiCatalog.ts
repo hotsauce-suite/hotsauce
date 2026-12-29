@@ -2,7 +2,7 @@
 // reader can open, what a link means to them, what to offer while they type, and where a name is
 // written without a link. Pure, so the server and the demo give the same answers.
 
-import { scanLines } from './blocks.js'
+import { atxHeading, scanLines } from './blocks.js'
 import { extractLinks, skipCodeSpan } from './links.js'
 import { slugify } from './paths.js'
 import {
@@ -158,6 +158,11 @@ export class LinkCatalog {
     } else if (this.#closed.has(first)) {
       return { status: 'hidden' }
     }
+    // Written by hand as `Projects/New thing`: the file a click on it makes (`placeFor`).
+    const inScope = named ? path.slice(slash + 1) : path
+    const made = inScope.split('/').map(slugify).join('/')
+    const doc = scope?.byPath(made) ?? scope?.byPath(`docs/${made}`)
+    if (doc) return { status: 'found', item: doc }
     // Moved or renamed since the link was written, somewhere its links couldn't be updated.
     const [moved, another] = scope?.byStem(stemOf(path)) ?? []
     if (moved && !another) return { status: 'found', item: moved }
@@ -221,6 +226,18 @@ export class LinkCatalog {
       ...(alias ? { alias } : {}),
     }))
   }
+}
+
+/**
+ * A page's text for another space: its links to files of `from`, the space it leaves, now name it.
+ * Without that they would open the other space's file of the same path, or nothing.
+ */
+export function nameSpaceInLinks(markdown: string, from: string, names: LinkNames): string {
+  return rewriteWikiLinks(markdown, (link) =>
+    link.target.includes('/') && names.byPath(linkPathKey(link.target))
+      ? { target: `${from}/${link.target.replace(/^\.?\/+/, '')}` }
+      : null,
+  )
 }
 
 /**
@@ -306,7 +323,8 @@ export function linkKeys(target: string, text: string | null): LinkKeys {
   const named = !target.includes('/')
   return {
     target: named ? linkName(target) : linkPathKey(target),
-    slug: named ? linkSlug(target) : null,
+    // A path's last part, which still finds a file that moved to another folder.
+    slug: linkSlug(named ? target : stemOf(linkPathKey(target))),
     text: text === null ? null : linkName(text),
   }
 }
@@ -315,11 +333,13 @@ export function linkKeys(target: string, text: string | null): LinkKeys {
 export function keysOf(item: LinkItem): string[] {
   const path = linkPathKey(encodeTarget(item.path))
   const stem = stemOf(item.path).toLowerCase()
+  const slug = linkSlug(stem)
   return [
     ...new Set([
       path,
       ...(item.space === '' ? [] : [`${item.space.toLowerCase()}/${path}`]),
       stem,
+      ...(slug ? [slug] : []),
       linkName(item.title),
       ...(item.aliases ?? []).map(linkName),
     ]),
@@ -366,7 +386,10 @@ function plainText(markdown: string): string {
 /** Shorter names turn up in ordinary sentences too often to be worth offering. */
 const MIN_UNLINKED = 3
 
-/** Where `names` are written as whole words outside links, code and headings' own marks. */
+/**
+ * Where `names` are written as whole words a link could take the place of: not in a link, code, a
+ * page's title, an HTML tag, or part of an address, an email or a file name.
+ */
 export function unlinkedMentions(
   body: string,
   names: readonly string[],
@@ -379,23 +402,46 @@ export function unlinkedMentions(
   const pattern = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${words.join('|')})(?![\\p{L}\\p{N}_])`, 'giu')
   let taken: Array<{ from: number; to: number }> | null = null
   const out: Array<{ from: number; to: number }> = []
+  let next = 0
   for (const m of body.matchAll(pattern)) {
     taken ??= takenRanges(body)
     const from = m.index
     const to = from + m[0].length
-    if (!taken.some((r) => from < r.to && to > r.from)) out.push({ from, to })
+    // Both run in order, and ranges don't overlap once merged.
+    while ((taken[next]?.to ?? Infinity) <= from) next++
+    if ((taken[next]?.from ?? Infinity) < to || inAddress(body, from, to)) continue
+    out.push({ from, to })
   }
   return out
 }
 
-/** Links and code, where a name can't be turned into a link. */
+/** Further than this from a name, what it is part of doesn't matter. */
+const MAX_WORD = 300
+
+/** Whether a name is only part of a web address, an email or a path. */
+function inAddress(body: string, from: number, to: number): boolean {
+  const before =
+    /[^\s()<>[\]{}"',;|]*$/.exec(body.slice(Math.max(0, from - MAX_WORD), from))?.[0] ?? ''
+  const after = /^[^\s()<>[\]{}"',;|]*/.exec(body.slice(to, to + MAX_WORD))?.[0] ?? ''
+  return /[@/\\]|\.[\p{L}\p{N}]|:\/\//u.test(`${before.slice(-MAX_WORD)}x${after}`)
+}
+
+const REFERENCE = /^[ \t]*(?:>[ \t]*)*\[[^\]\n]+\]:.*$/gm
+const HTML_TAG = /<[a-zA-Z/!][^<>]*>/g
+
+/** Links, code, tags and titles, where a name can't be turned into a link. In order, merged. */
 function takenRanges(body: string): Array<{ from: number; to: number }> {
   const ranges: Array<{ from: number; to: number }> = [
     ...extractLinks(body),
-    ...extractWikiLinks(body),
+    ...extractWikiLinks(body, 0),
   ]
+  for (const pattern of [REFERENCE, HTML_TAG]) {
+    for (const m of body.matchAll(pattern)) {
+      ranges.push({ from: m.index, to: m.index + m[0].length })
+    }
+  }
   for (const line of scanLines(body)) {
-    if (line.code) {
+    if (line.code || atxHeading(line.text)?.level === 1) {
       ranges.push({ from: line.from, to: line.to })
       continue
     }
@@ -405,5 +451,12 @@ function takenRanges(body: string): Array<{ from: number; to: number }> {
       i = line.text.indexOf('`', end)
     }
   }
-  return ranges
+  ranges.sort((a, b) => a.from - b.from)
+  const merged: Array<{ from: number; to: number }> = []
+  for (const range of ranges) {
+    const last = merged.at(-1)
+    if (last && range.from < last.to) last.to = Math.max(last.to, range.to)
+    else merged.push({ from: range.from, to: range.to })
+  }
+  return merged
 }

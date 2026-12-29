@@ -4,8 +4,9 @@ import type { LinkResolution, LinkSuggestion } from '@hotsauce/format'
 import { request } from './client'
 
 export interface Mention {
-  /** Where it is in the page's text, to turn it into a link. */
+  /** Where it is in the page's text and exactly what is there, to turn it into a link. */
   at: number
+  words: string
   before: string
   match: string
   after: string

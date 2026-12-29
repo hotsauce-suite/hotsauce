@@ -22,7 +22,7 @@ const page = (over: Partial<MentionPage> = {}): MentionPage => ({
   title: 'Launch',
   kind: 'docs',
   date: '2026-12-01',
-  mentions: [{ at: 4, before: 'See ', match: 'Q4 plan', after: ' first.' }],
+  mentions: [{ at: 4, words: 'Q4 plan', before: 'See ', match: 'Q4 plan', after: ' first.' }],
   canLink: true,
   ...over,
 })

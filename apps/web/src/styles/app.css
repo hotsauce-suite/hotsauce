@@ -1233,12 +1233,13 @@ button:hover > .rail-logo {
   overflow: hidden;
 }
 
-.hotsauce-editor .cm-tooltip-autocomplete > ul {
+/* `div`: the editor's own rule is otherwise as specific, and comes later. */
+.hotsauce-editor div.cm-tooltip.cm-tooltip-autocomplete > ul {
   font-family: var(--type-ui);
   max-height: 16rem;
 }
 
-.hotsauce-editor .cm-tooltip-autocomplete > ul > li {
+.hotsauce-editor div.cm-tooltip.cm-tooltip-autocomplete > ul > li {
   padding: 0.35rem 0.7rem;
 }
 

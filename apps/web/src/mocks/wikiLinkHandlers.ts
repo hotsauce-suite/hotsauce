@@ -125,7 +125,11 @@ export function wikiLinkHandlers(deps: {
   const mentionPage = (page: Page, places: Array<{ from: number; to: number }>): MentionPage[] => {
     if (places.length === 0) return []
     const { space, path, title, kind, date, body } = page
-    const mentions = places.map((p) => ({ at: p.from, ...excerptAround(body, p.from, p.to) }))
+    const mentions = places.map((p) => ({
+      at: p.from,
+      words: body.slice(p.from, p.to),
+      ...excerptAround(body, p.from, p.to),
+    }))
     return [{ space, path, title, kind, date, mentions, canLink: true }]
   }
 
@@ -156,7 +160,7 @@ export function wikiLinkHandlers(deps: {
       if (!item) return HttpResponse.json(found)
       for (const page of pages) {
         if (page.space === item.space && page.path === item.path) continue
-        const wiki = extractWikiLinks(page.body).filter((l) => {
+        const wiki = extractWikiLinks(page.body, 0).filter((l) => {
           const answer = catalog.resolve(l.target, page.space, l.text)
           return (
             answer.status === 'found' &&

@@ -38,12 +38,20 @@ export function wikiLinkSource({ suggestLinks, allowLink }: WikiLinkServices): C
         type: 'text',
         apply: (view, _completion, from, to) => {
           const start = from - 2
-          // Swallow the closing brackets already after the cursor.
-          const end = view.state.sliceDoc(to, to + 2) === ']]' ? to + 2 : to
-          const typed = view.state.sliceDoc(start, end)
           const line = view.state.doc.lineAt(start)
+          // Inside a link that is already closed, the whole of it is replaced; its heading and its
+          // own words stay.
+          const rest = /^[^[\]#|\\]*(#[^[\]|\\]*)?(?:\\?\|([^[\]]*))?\]\]/.exec(
+            view.state.sliceDoc(to, line.to),
+          )
+          const end = to + (rest?.[0].length ?? 0)
+          const typed = view.state.sliceDoc(start, end)
           const table = inTableRow(view.state.sliceDoc(line.from, start))
-          const insert = wikiLinkFor(item.target, item.alias ?? item.title, table)
+          const insert = wikiLinkFor(
+            item.target + (rest?.[1]?.trimEnd() ?? ''),
+            rest?.[2]?.trim() || (item.alias ?? item.title),
+            table,
+          )
           const write = () => {
             // The text may have changed while the member was asked.
             if (view.state.sliceDoc(start, end) !== typed) return

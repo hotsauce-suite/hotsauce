@@ -1,5 +1,6 @@
 import type { Text } from '@codemirror/state'
 import { placeholder } from '@codemirror/view'
+import { extractWikiLinks } from '@hotsauce/format'
 import {
   type ReactNode,
   useCallback,
@@ -16,6 +17,7 @@ import { meetingsApi } from '../../api/meetings'
 import type { CalendarEvent, MeetingSession, TranscriptSegment } from '../../api/types'
 import { product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
+import { useConfirm } from '../../components/ConfirmDialog'
 import { Icon } from '../../components/Icon'
 import { type EditorBridge, MarkdownEditor } from '../../components/MarkdownEditor'
 import { IconButton } from '../../components/TopBar'
@@ -214,6 +216,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   const navigate = useNavigate()
   const shell = useShell()
   const session = useSession()
+  const { confirm, dialog } = useConfirm()
   const segments = useTranscript(meeting.socket)
   const myName = session.me?.principal.name ?? null
   const groups = useMemo(() => groupSegments(segments, myName), [segments, myName])
@@ -310,6 +313,21 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   const toggleSpace = async () => {
     if (!teamSpace || isResuming || live.syncingSpace || stopping || ended) return
     const next = spaceKind === 'team' ? 'personal' : 'team'
+    if (next === 'team' && personalSpace) {
+      const personal = extractWikiLinks(meeting.notesText).filter((l) =>
+        l.target.toLowerCase().startsWith(`${personalSpace.toLowerCase()}/`),
+      )
+      if (personal.length > 0) {
+        const yes = await confirm({
+          title: 'Save these notes to Team?',
+          message:
+            'They link to something in your Personal space. The team will see the link, but only you can open it.',
+          confirmLabel: 'Save to Team',
+          testId: 'link-personal',
+        })
+        if (!yes) return
+      }
+    }
     try {
       await meeting.setSpace(next)
     } catch {
@@ -830,6 +848,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
         ) : null}
       </div>
       {links.dialogs}
+      {dialog}
     </>
   )
 }

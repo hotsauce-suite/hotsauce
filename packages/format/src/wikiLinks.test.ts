@@ -84,6 +84,8 @@ describe('plainWikiLinks', () => {
       'Ask Ben Cogan about the plan and Notes > Risks.',
     )
     expect(plainWikiLinks('`[[a]]`')).toBe('`[[a]]`')
+    // Where a file is kept isn't for a shared page.
+    expect(plainWikiLinks('[[ben/docs/secret-deal]]')).toBe('secret-deal')
   })
   it('shows an encoded path as people read it', () => {
     expect(wikiLinkText({ target: 'docs/a%23b', heading: null, text: null })).toBe('docs/a#b')

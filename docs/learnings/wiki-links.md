@@ -7,3 +7,6 @@
 - **Click the editor before typing in a browser test.** Without focus, letters are app shortcuts: a test that forgot made a new doc.
 - **Moves search the text first.** A move finds candidate files with `git grep`; matching any case everywhere also hit the moved file's own heading, so only the part after `[[` ignores case.
 - **Pure logic goes in `@hotsauce/format`.** The demo answers links with the same code as the server. Build that package before testing the server or the web app, or they see the old one.
+- **A title can hold a link.** `# [[ben/docs/deal|Acme]] notes` put a personal path in the title, the file name and a public shared page. Anything that reads a title goes through `plainWikiLinks`.
+- **A name in a sentence isn't always a word.** Offering "Link" for "acme" inside `ben@acme.com` or `files/acme-deck.pdf` would break the address, so mentions skip anything that looks like part of one.
+- **Never write on a click.** Choosing between two matches saves the choice in the page, except when that would put a personal path in a team page.

@@ -1117,7 +1117,13 @@ describe('GitStore: move', () => {
     const { oid } = await store.move('team', 'docs/a.md', 'notes/a.md', ALICE)
 
     expect(rewriteLinks).toHaveBeenCalledTimes(1)
-    expect(rewriteLinks).toHaveBeenCalledWith('[b](b.md)\n', 'docs/a.md', 'notes/a.md')
+    expect(rewriteLinks).toHaveBeenCalledWith(
+      '[b](b.md)\n',
+      'docs/a.md',
+      'notes/a.md',
+      undefined,
+      'team',
+    )
     expect(oid).toBe(await refOid(remote, MAIN))
     expect(await catFile(remote, MAIN, 'notes/a.md')).toBe(
       '[b](b.md)\n<!-- docs/a.md -> notes/a.md -->\n',
@@ -1139,8 +1145,8 @@ describe('GitStore: move', () => {
 
     const folder = { from: 'docs', to: 'archive/docs' }
     expect(rewriteLinks.mock.calls.map((c) => c.slice(1))).toEqual([
-      ['docs/a.md', 'archive/docs/a.md', folder],
-      ['docs/sub/b.md', 'archive/docs/sub/b.md', folder],
+      ['docs/a.md', 'archive/docs/a.md', folder, 'team'],
+      ['docs/sub/b.md', 'archive/docs/sub/b.md', folder, 'team'],
     ])
     expect((await store.listAll('team')).map((e) => e.path)).toEqual([
       'archive/docs/a.md',

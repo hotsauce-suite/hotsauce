@@ -71,7 +71,7 @@ export function Mentions({
         item: { space, path },
         page: { space: page.space, path: page.path },
         at: mention.at,
-        words: mention.match,
+        words: mention.words,
       })
       onLinked?.()
     } catch (err) {
@@ -184,7 +184,7 @@ function Page({
                 type="button"
                 disabled={busy}
                 onClick={() => onLink(mention)}
-                className="shrink-0 rounded-md border border-ash-strong px-2 py-0.5 text-xs text-ink-soft hover:border-ember hover:text-ink disabled:opacity-50"
+                className="min-h-11 shrink-0 rounded-md border border-ash-strong px-3 py-0.5 text-xs text-ink-soft md:min-h-0 md:px-2 hover:border-ember hover:text-ink disabled:opacity-50"
               >
                 Link
               </button>

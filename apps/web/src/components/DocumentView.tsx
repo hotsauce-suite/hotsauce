@@ -329,11 +329,14 @@ export function DocumentView({
     ],
     [extensions, commentsHost, quoteIntoComment],
   )
+  // Its own words can't mention it, so only a new name asks again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the text is read again at each save.
+  const savedTitle = useMemo(() => extractTitle(doc.getText()), [doc, state.lastCommittedAt])
   const mentions = opened ? (
     <Mentions
       space={space}
       path={path}
-      refreshKey={state.lastCommittedAt}
+      refreshKey={savedTitle}
       onLinked={() => wikiLinks.refresh()}
     />
   ) : null

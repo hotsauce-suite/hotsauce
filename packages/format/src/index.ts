@@ -587,6 +587,7 @@ export {
   linkName,
   linkPathKey,
   linkSlug,
+  nameSpaceInLinks,
   rewriteWikiPaths,
   unlinkedMentions,
 } from './wikiCatalog.js'
