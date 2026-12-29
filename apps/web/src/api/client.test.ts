@@ -4,6 +4,7 @@ import { mockApi, server } from '../test/mockServer'
 import {
   api,
   assetBatches,
+  errorText,
   HotsauceApiError,
   setAuthHeaders,
   setUnauthorizedHandler,
@@ -45,6 +46,43 @@ describe('api client', () => {
     server.use(http.get('/api/me', () => new HttpResponse('Bad Gateway', { status: 502 })))
     const err = await rejection(api.me())
     expect(err).toMatchObject({ code: 'server_error', status: 502 })
+    expect(err.message).toMatch(/isn’t answering right now/)
+  })
+
+  // docs/PLAN-ai-limit-message.md L3
+  it('says when a reached AI spending limit resets, in the member’s own time zone', async () => {
+    const resetsAt = '2027-01-01T00:00:00.000Z'
+    server.use(
+      http.get('/api/me', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'llm_error',
+              message: 'AI spending limit reached. It resets Jan 1, 12:00 AM UTC',
+              details: { reason: 'spending_limit', resetsAt },
+            },
+          },
+          { status: 503 },
+        ),
+      ),
+    )
+    const err = await rejection(api.me())
+    const local = new Date(resetsAt).toLocaleString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    })
+    expect(err.message).toContain(`It resets ${local},`)
+    expect(err.message).not.toContain('UTC')
+  })
+
+  it('leaves every other message as the server wrote it', () => {
+    expect(errorText('AI is out of credit.', { reason: 'no_credit' })).toBe('AI is out of credit.')
+    expect(errorText('Limit', { reason: 'spending_limit' })).toBe('Limit')
+    expect(errorText('Limit', { reason: 'spending_limit', resetsAt: 'soon' })).toBe('Limit')
+    expect(errorText('No', undefined)).toBe('No')
   })
 
   it('reports network failures as code "network" with status 0', async () => {

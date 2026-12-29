@@ -5,6 +5,7 @@ import { createApp } from '../../src/app.js'
 import { type Config, loadConfig } from '../../src/config.js'
 import { FakeLLM, type Respond, scriptedResponse } from '../../src/meetings/llm/fake.js'
 import { createServices, type Services } from '../../src/services.js'
+import { spendingLimit } from '../helpers/claude.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
 
 /** Themes from a prompt (docs/PLAN-ai-themes.md). */
@@ -162,6 +163,15 @@ describe('themes', () => {
     await start()
     const theme = { ...DEFAULT_LIGHT_THEME, fonts: { display: 'x"}body{', ui: 'Inter' } }
     expect((await call('POST', '/api/themes', { name: 'X', prompt: '', theme })).status).toBe(400)
+  })
+
+  it('says when the AI spending limit is reached (PLAN-ai-limit-message L5)', async () => {
+    await start({}, () => {
+      throw spendingLimit()
+    })
+    const res = await call('POST', '/api/themes/generate', { prompt: 'blue' })
+    expect(res.status).toBe(503)
+    expect(res.body.error.message).toMatch(/AI spending limit reached/)
   })
 
   it('says it cannot make themes on an instance with no AI, and still keeps them (R10)', async () => {

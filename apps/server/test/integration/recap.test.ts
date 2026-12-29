@@ -7,6 +7,7 @@ import { runGit } from '../../src/git/index.js'
 import { FakeLLM, type LLMRequest, scriptedResponse } from '../../src/meetings/index.js'
 import { recapPath, teamRecapPath } from '../../src/recap/index.js'
 import { createServices, type Services } from '../../src/services.js'
+import { spendingLimit } from '../helpers/claude.js'
 import { catFile, makeTempDir, removeDir } from '../helpers/git.js'
 
 // Year in review (docs/PLAN-year-in-review.md).
@@ -222,7 +223,16 @@ describe('personal year in review', () => {
       as: ALICE,
       json: { year: YEAR, tz: 'UTC', action: 'shuffle' },
     })
-    expect(res.status).toBe(502)
+    expect(res.status).toBe(503)
+    respond = (req) => {
+      if (req.messages[0]?.content.includes('<recap_lines>')) throw spendingLimit()
+      return scriptedResponse(req)
+    }
+    const limited = await call('POST', '/api/recap/quote', {
+      as: ALICE,
+      json: { year: YEAR, tz: 'UTC', action: 'shuffle' },
+    })
+    expect((await limited.json()).error.message).toMatch(/AI spending limit reached/)
     const after = await api('GET', '/api/recap?tz=UTC')
     expect(after.quote.text).toBe(first.quote.text)
     expect(after.title).toBe(first.title)

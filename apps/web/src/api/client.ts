@@ -119,10 +119,41 @@ export async function toApiError(res: Response): Promise<HotsauceApiError> {
     // Not JSON (proxy error page, empty body): fall back to the status.
   }
   if (isErrorBody(body)) {
-    return new HotsauceApiError(body.error.code, body.error.message, res.status, body.error.details)
+    const { code, message, details } = body.error
+    return new HotsauceApiError(code, errorText(message, details), res.status, details)
   }
   const code = CODE_BY_STATUS[res.status] ?? (res.status >= 500 ? 'server_error' : 'http_error')
-  return new HotsauceApiError(code, res.statusText || `Request failed (${res.status})`, res.status)
+  // The answer came from something in front of the server, not from the server itself.
+  const message = GATEWAY_STATUSES.has(res.status)
+    ? `${product()} isn’t answering right now. Try again in a minute.`
+    : res.statusText || `Request failed (${res.status})`
+  return new HotsauceApiError(code, message, res.status)
+}
+
+/**
+ * The server's message, with the time a reached AI spending limit resets in this member's own
+ * time zone: the server can only say it in UTC.
+ */
+export function errorText(message: string, details: unknown): string {
+  const { reason, resetsAt } = (details ?? {}) as { reason?: unknown; resetsAt?: unknown }
+  if (reason !== 'spending_limit' || typeof resetsAt !== 'string') return message
+  const at = new Date(resetsAt)
+  if (Number.isNaN(at.getTime())) return message
+  const when = at.toLocaleString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+  return `AI spending limit reached. It resets ${when}, or an admin can raise it in the Claude Console.`
+}
+
+/** What to say when a call failed because the account's AI limit is used up; null for any other error. */
+export function aiLimitText(err: unknown): string | null {
+  if (!(err instanceof HotsauceApiError)) return null
+  const reason = (err.details as { reason?: unknown } | undefined)?.reason
+  return reason === 'spending_limit' || reason === 'no_credit' ? err.message : null
 }
 
 interface RequestOptions {

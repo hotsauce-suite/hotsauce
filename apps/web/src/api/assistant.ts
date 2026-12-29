@@ -1,7 +1,7 @@
 import type { Screen } from '../components/assistant/screen'
 // Client for `/api/assistant` (docs/PLAN-assistant.md). Answers stream as Server-Sent Events.
 
-import { apiUrl, getAuthHeaders, HotsauceApiError, request, toApiError } from './client'
+import { apiUrl, errorText, getAuthHeaders, HotsauceApiError, request, toApiError } from './client'
 
 export interface AssistantInfo {
   name: string
@@ -50,7 +50,7 @@ export type AssistantEvent =
   | { type: 'tool_result'; id: string; isError: boolean; undo?: string }
   | { type: 'confirm'; id: string; name: string; input: unknown }
   | { type: 'done' }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; details?: unknown }
 
 export interface MemberUsage {
   email: string
@@ -137,7 +137,11 @@ export async function askAssistant(
         buffer = buffer.slice(end + 2)
         if (event) {
           if (event.type === 'done' || event.type === 'error') finished = true
-          onEvent(event)
+          onEvent(
+            event.type === 'error'
+              ? { ...event, message: errorText(event.message, event.details) }
+              : event,
+          )
         }
         end = buffer.indexOf('\n\n')
       }

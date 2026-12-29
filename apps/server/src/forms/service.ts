@@ -29,6 +29,7 @@ import {
 import { ulid } from 'ulid'
 import { stringify as toYaml } from 'yaml'
 import type { Principal } from '../auth/index.js'
+import { isClaudeLimit } from '../claude-errors.js'
 import { hash, randomToken } from '../crypto/index.js'
 import { RateLimiter } from '../dictation/rate-limit.js'
 import { HotsauceError } from '../errors.js'
@@ -466,6 +467,7 @@ export class Forms {
       })
       .catch((err) => {
         this.#log(`forms: summary failed: ${err}`)
+        if (isClaudeLimit(err)) throw err
         throw new HotsauceError('llm_error', 'Claude couldn’t summarize the answers; try again')
       })
     return { summary: text.trim(), tallies, read: blocks.length, total: all.length }

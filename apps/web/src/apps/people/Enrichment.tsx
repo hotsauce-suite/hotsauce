@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { request } from '../../api/client'
+import { aiLimitText, request } from '../../api/client'
 import type { PersonSummary } from '../../api/people'
 
 type State = {
@@ -66,9 +66,12 @@ export function Enrichment({ reload }: { reload: () => void }) {
         }
         show('Batch complete.')
       }
-    } catch {
+    } catch (err) {
       if (id === seq.current)
-        show('Couldn’t check research settings or update profiles. Reload to retry.')
+        show(
+          aiLimitText(err) ??
+            'Couldn’t check research settings or update profiles. Reload to retry.',
+        )
     } finally {
       if (id === seq.current) lock(false)
     }

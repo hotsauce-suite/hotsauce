@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { calendarApi } from '../../../api/calendar'
+import { aiLimitText } from '../../../api/client'
 import { personUrl } from '../../../api/people'
 import type { CalendarEvent, GuestBrief, MeetingPrep } from '../../../api/types'
 import { isVoiceEdition } from '../../../brand/product'
@@ -392,8 +393,11 @@ function Research({
         setBrief(brief)
         if (!brief?.strategy && !brief?.facts.length) throw new Error()
       })
-      .catch(() => {
-        if (live) setError('Research unavailable. Your meeting notes are still below.')
+      .catch((err) => {
+        if (live)
+          setError(
+            `${aiLimitText(err) ?? 'Research unavailable.'} Your meeting notes are still below.`,
+          )
       })
       .finally(() => {
         if (live) setBusy(false)
