@@ -33,6 +33,7 @@ import { themeHandlers } from './themeHandlers'
 import { FakeTidy, tidyHandlers } from './tidyHandlers'
 import { todayHandlers } from './todayHandlers'
 import { type FakeTour, type TourMode, tourHandlers } from './tourHandlers'
+import { wikiLinkHandlers } from './wikiLinkHandlers'
 import { writeOutHandlers } from './writeOutHandlers'
 
 const ALLOWED_DOMAIN = 'example.test'
@@ -800,6 +801,18 @@ function createHandlers(
   )
   handlers.push(...assistantHandlers({ repo, principal, latencyMs }))
   handlers.push(...peopleHandlers())
+  handlers.push(
+    ...wikiLinkHandlers({
+      repo,
+      principal,
+      authorOf,
+      put: (space, body, author) => {
+        const result = repo.put(space, body, author)
+        afterCommit(space, [body.path])
+        return result
+      },
+    }),
+  )
   handlers.push(...bookingHandlers())
   handlers.push(
     ...briefHandlers({

@@ -167,6 +167,32 @@ export const MIGRATIONS: readonly string[] = [
     value TEXT NOT NULL
   ) WITHOUT ROWID;
   `,
+  `
+  -- What each page links to (docs/PLAN-double-bracket-links.md): one row per link in the text, by
+  -- the ways it can be looked up from the item it points at. files.linked is 0 until a file's links
+  -- are read; forgetting the sync points reads them all.
+  CREATE TABLE file_links (
+    file_rowid INTEGER NOT NULL,
+    seq        INTEGER NOT NULL,
+    relative   INTEGER NOT NULL,
+    target     TEXT NOT NULL,
+    label      TEXT,
+    pos_from   INTEGER NOT NULL,
+    pos_to     INTEGER NOT NULL,
+    key_target TEXT NOT NULL,
+    key_slug   TEXT,
+    key_label  TEXT,
+    PRIMARY KEY (file_rowid, seq)
+  ) WITHOUT ROWID;
+  CREATE INDEX file_links_target ON file_links (key_target);
+  CREATE INDEX file_links_slug ON file_links (key_slug) WHERE key_slug IS NOT NULL;
+  CREATE INDEX file_links_label ON file_links (key_label) WHERE key_label IS NOT NULL;
+  CREATE TRIGGER files_ad_links AFTER DELETE ON files BEGIN
+    DELETE FROM file_links WHERE file_rowid = old.rowid;
+  END;
+  ALTER TABLE files ADD COLUMN linked INTEGER NOT NULL DEFAULT 0;
+  DELETE FROM sync_state;
+  `,
 ]
 
 /** Applies pending migrations in one IMMEDIATE transaction, so a second process waits instead of racing. */

@@ -3,7 +3,8 @@ import path from 'node:path'
 import Database from 'better-sqlite3'
 import * as sqliteVec from 'sqlite-vec'
 import type { LegacyMemberLists } from '../account/store.js'
-import { extractDoc, type FileKind } from './extract.js'
+import { type ExtractedDoc, extractDoc, type FileKind } from './extract.js'
+import { LINKABLE_KINDS, LINKING_KINDS, type PageLink, pageLinks } from './page-links.js'
 import { type Passage, passagesOf } from './passages.js'
 import { toFtsAnyQuery, toFtsQuery } from './query.js'
 import { migrate } from './schema.js'
@@ -29,6 +30,36 @@ export interface FileRow {
   mtime: string
   /** The parsed frontmatter, or null when the file has none (or it isn't a YAML mapping). */
   frontmatter: Record<string, unknown> | null
+}
+
+/** A file as double-bracket links know it. */
+export interface LinkableRow {
+  space: string
+  path: string
+  kind: FileKind
+  title: string
+  aliases: string[]
+  /** The meeting's own date, else when the file last changed. */
+  date: string
+}
+
+/** A page people wrote, as mentions show it. */
+export interface PageRow {
+  space: string
+  path: string
+  kind: FileKind
+  title: string
+  date: string
+  body: string
+}
+
+/** A link and the page it is in. */
+export interface LinkRow extends PageRow {
+  relative: boolean
+  target: string
+  label: string | null
+  from: number
+  to: number
 }
 
 export interface SearchOptions {
@@ -262,6 +293,7 @@ export class Index {
   #writeFile(space: string, file: IndexFile, mtime: string): void {
     const doc = extractDoc(file.path, file.content)
     const changed = this.#q.upsertFile.run(toRow(space, file, doc, mtime)).changes > 0
+    this.#writeLinks(space, file.path, doc, changed)
     if (!this.#passages && !changed) return
     const rowid = this.#q.rowidOf.get(space, file.path)?.rowid
     if (rowid === undefined) return
@@ -272,6 +304,51 @@ export class Index {
       this.#q.insertPassage.run({ fileRowid: rowid, seq, ...p })
       if (this.#fresh.size < MAX_FRESH) this.#fresh.set(p.hash, p)
       else if (!this.#fresh.has(p.hash)) this.#scanned.clear()
+    })
+  }
+
+  /** A page's links, read when it changed or never was (an index from before links were kept). */
+  #writeLinks(space: string, path: string, doc: ExtractedDoc, changed: boolean): void {
+    const row = this.#q.linkedOf.get(space, path)
+    if (!row || (row.linked === 1 && !changed)) return
+    this.#q.deleteLinks.run(row.rowid)
+    pageLinks(doc.kind, path, doc.body).forEach((link, seq) => {
+      this.#q.insertLink.run({
+        ...link,
+        fileRowid: row.rowid,
+        seq,
+        relative: link.relative ? 1 : 0,
+      })
+    })
+    this.#q.markLinked.run(row.rowid)
+  }
+
+  /** Every file in `space` a link can open, with only what naming it needs. */
+  linkables(space: string): LinkableRow[] {
+    return this.#q.linkables
+      .all({ space, kinds: JSON.stringify(LINKABLE_KINDS) })
+      .map(({ aliases, ...row }) => ({ ...row, aliases: aliasList(aliases) }))
+  }
+
+  /**
+   * Links in pages of `spaces` that could point at an item with these keys (`keysOf`), newest page
+   * first. What each really points at is for the reader's catalog to say.
+   */
+  linksTo(keys: string[], spaces: string[], limit: number): LinkRow[] {
+    return this.#q.linksTo
+      .all({ keys: JSON.stringify(keys), spaces: JSON.stringify(spaces), limit })
+      .map((row) => ({ ...row, relative: row.relative === 1 }))
+  }
+
+  /** Pages of `spaces` holding any of `phrases`, newest first, with their bodies. */
+  pagesWith(phrases: string[], spaces: string[], limit: number): PageRow[] {
+    const terms = phrases.filter((p) => /[\p{L}\p{N}]/u.test(p))
+    if (terms.length === 0) return []
+    return this.#q.pagesWith.all({
+      match: `body : (${terms.map((t) => `"${t.replaceAll('"', '""')}"`).join(' OR ')})`,
+      spaces: JSON.stringify(spaces),
+      kinds: JSON.stringify(LINKING_KINDS),
+      limit,
     })
   }
 
@@ -610,6 +687,13 @@ function toFileRow(row: RawFileRow): FileRow {
   return { ...row, frontmatter: row.frontmatter === null ? null : JSON.parse(row.frontmatter) }
 }
 
+/** Frontmatter `aliases` as names: a list, or one name. `json` is SQLite's text of it. */
+function aliasList(json: string | null): string[] {
+  if (json === null) return []
+  const value: unknown = JSON.parse(json)
+  return (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string')
+}
+
 function toBlob(vector: Float32Array): Buffer {
   return Buffer.from(vector.buffer, vector.byteOffset, vector.byteLength)
 }
@@ -649,6 +733,10 @@ function toRow(
   }
 }
 
+// A date in the frontmatter is only trusted as text; anything else falls back to the change time.
+const PAGE_DATE = `CASE WHEN f.kind = 'meeting' AND json_type(f.frontmatter, '$.date') = 'text'
+  THEN json_extract(f.frontmatter, '$.date') ELSE f.mtime END AS date`
+
 const FILE_COLUMNS = 'space, path, id, kind, title, blob_oid AS blobOid, size, mtime, frontmatter'
 
 function prepareStatements(db: Database.Database) {
@@ -675,6 +763,53 @@ function prepareStatements(db: Database.Database) {
     rowidOf: db.prepare<[string, string], { rowid: number }>(
       'SELECT rowid FROM files WHERE space = ? AND path = ?',
     ),
+    linkedOf: db.prepare<[string, string], { rowid: number; linked: number }>(
+      'SELECT rowid, linked FROM files WHERE space = ? AND path = ?',
+    ),
+    markLinked: db.prepare<[number]>('UPDATE files SET linked = 1 WHERE rowid = ?'),
+    deleteLinks: db.prepare<[number]>('DELETE FROM file_links WHERE file_rowid = ?'),
+    insertLink: db.prepare<
+      Omit<PageLink, 'relative'> & { fileRowid: number; seq: number; relative: number }
+    >(`
+      INSERT INTO file_links
+        (file_rowid, seq, relative, target, label, pos_from, pos_to, key_target, key_slug, key_label)
+      VALUES
+        (@fileRowid, @seq, @relative, @target, @label, @from, @to, @keyTarget, @keySlug, @keyLabel)`),
+    linkables: db.prepare<
+      { space: string; kinds: string },
+      Omit<LinkableRow, 'aliases'> & { aliases: string | null }
+    >(`
+      SELECT f.space, f.path, f.kind, f.title, ${PAGE_DATE},
+        f.frontmatter -> '$.aliases' AS aliases
+      FROM files f
+      WHERE f.space = @space AND f.kind IN (SELECT value FROM json_each(@kinds))`),
+    linksTo: db.prepare<
+      { keys: string; spaces: string; limit: number },
+      Omit<LinkRow, 'relative'> & { relative: number }
+    >(`
+      WITH k AS (SELECT value FROM json_each(@keys)),
+      hit AS (
+        SELECT file_rowid, seq FROM file_links WHERE key_target IN (SELECT value FROM k)
+        UNION SELECT file_rowid, seq FROM file_links WHERE key_slug IN (SELECT value FROM k)
+        UNION SELECT file_rowid, seq FROM file_links WHERE key_label IN (SELECT value FROM k)
+      )
+      SELECT f.space, f.path, f.kind, f.title, ${PAGE_DATE}, f.body,
+        l.relative, l.target, l.label, l.pos_from AS "from", l.pos_to AS "to"
+      FROM hit JOIN file_links l USING (file_rowid, seq) JOIN files f ON f.rowid = l.file_rowid
+      WHERE f.space IN (SELECT value FROM json_each(@spaces))
+      ORDER BY date DESC, f.space, f.path, l.seq
+      LIMIT @limit`),
+    pagesWith: db.prepare<
+      { match: string; spaces: string; kinds: string; limit: number },
+      PageRow
+    >(`
+      SELECT f.space, f.path, f.kind, f.title, ${PAGE_DATE}, f.body
+      FROM files_fts JOIN files f ON f.rowid = files_fts.rowid
+      WHERE files_fts MATCH @match
+        AND f.space IN (SELECT value FROM json_each(@spaces))
+        AND f.kind IN (SELECT value FROM json_each(@kinds))
+      ORDER BY date DESC, f.space, f.path
+      LIMIT @limit`),
     hasPassages: db.prepare<[number], { one: number }>(
       'SELECT 1 AS one FROM file_passages WHERE file_rowid = ? LIMIT 1',
     ),

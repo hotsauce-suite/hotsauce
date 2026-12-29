@@ -1,11 +1,23 @@
 import { parseFrontmatter, resolveRelative } from '@hotsauce/format'
-import { type MouseEvent, useEffect, useMemo, useState } from 'react'
+import {
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import { useNavigate } from 'react-router'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
+import type { LinkRef } from '../api/mentions'
+import { type PageWikiLinks, useWikiLinks } from '../hooks/useWikiLinks'
+import { itemUrl } from '../lib/fileLinks'
 import { docUrl, isExternalHref, isMarkdown } from '../lib/paths'
 import { remarkCallouts } from '../lib/remarkCallouts'
+import { wikiRefOf, wikiToMarkdownLinks } from '../lib/wikiMarkdown'
 import { TaskQueryList } from './TaskQueryList'
 
 /** Turns an image src from the document into a loadable URL (see `ImageUrls`). */
@@ -36,16 +48,43 @@ function RepoImage({
   return url ? <img src={url} alt={alt} /> : <span className="block h-40" aria-hidden="true" />
 }
 
-/** The whole document rendered, read-only. Relative links to docs open in the app. */
-export default function ReadingView({
-  markdown,
-  space,
-  path,
-  resolveImage,
-  embedded = false,
-  personalSpace = null,
-  className = '',
-}: {
+type LinkOpener = Pick<PageWikiLinks, 'wikiLinks' | 'openWikiLink'>
+
+/** A double-bracket link: opens what it names, faded while that has no page. */
+function WikiAnchor({
+  link,
+  wikiLinks,
+  openWikiLink,
+  children,
+}: LinkOpener & { link: LinkRef; children: ReactNode }) {
+  const answer = useSyncExternalStore(
+    useCallback((listener) => wikiLinks.subscribe(listener), [wikiLinks]),
+    () => wikiLinks.get(link),
+  )
+  const open = (event: MouseEvent) => {
+    event.preventDefault()
+    openWikiLink(link, { newTab: event.metaKey || event.ctrlKey })
+  }
+  if (answer?.status === 'found') {
+    return (
+      <a href={itemUrl(answer.item)} onClick={open}>
+        {children}
+      </a>
+    )
+  }
+  const missing = answer?.status === 'none' || answer?.status === 'hidden'
+  return (
+    <button
+      type="button"
+      className={missing ? 'cm-lp-link cm-lp-link-missing' : 'cm-lp-link'}
+      onClick={open}
+    >
+      {children}
+    </button>
+  )
+}
+
+interface ReadingViewProps {
   markdown: string
   space: string
   path: string
@@ -56,13 +95,54 @@ export default function ReadingView({
   personalSpace?: string | null
   /** More classes on the article (a slide's own type sizes). */
   className?: string
-}) {
+  /** The page's double-bracket links, when it keeps them for its editor too. */
+  links?: LinkOpener
+}
+
+/** The whole document rendered, read-only. Relative links to docs open in the app. */
+export default function ReadingView(props: ReadingViewProps) {
+  return props.links || !props.markdown.includes('[[') ? (
+    <Reading {...props} />
+  ) : (
+    <ReadingWithLinks {...props} />
+  )
+}
+
+function ReadingWithLinks(props: ReadingViewProps) {
+  const links = useWikiLinks({ space: props.space, path: props.path })
+  return (
+    <>
+      <Reading {...props} links={links} />
+      {links.dialogs}
+    </>
+  )
+}
+
+function Reading({
+  markdown,
+  space,
+  path,
+  resolveImage,
+  embedded = false,
+  personalSpace = null,
+  className = '',
+  links: { wikiLinks, openWikiLink } = {},
+}: Omit<ReadingViewProps, 'links'> & { links?: Partial<LinkOpener> }) {
   const navigate = useNavigate()
-  const body = useMemo(() => parseFrontmatter(markdown).body, [markdown])
+  const body = useMemo(() => wikiToMarkdownLinks(parseFrontmatter(markdown).body), [markdown])
 
   const components = useMemo<Components>(
     () => ({
       a: ({ href = '', children }) => {
+        const ref = wikiRefOf(href)
+        if (ref) {
+          if (!wikiLinks || !openWikiLink) return <>{children}</>
+          return (
+            <WikiAnchor link={ref} wikiLinks={wikiLinks} openWikiLink={openWikiLink}>
+              {children}
+            </WikiAnchor>
+          )
+        }
         if (isExternalHref(href) || href.startsWith('#')) {
           const external = isExternalHref(href)
           return (
@@ -106,7 +186,7 @@ export default function ReadingView({
           <RepoImage src={src} alt={alt ?? ''} resolveImage={resolveImage} />
         ) : null,
     }),
-    [navigate, space, path, resolveImage, personalSpace],
+    [navigate, space, path, resolveImage, personalSpace, wikiLinks, openWikiLink],
   )
 
   return (

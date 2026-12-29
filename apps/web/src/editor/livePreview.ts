@@ -21,14 +21,34 @@ import {
   type ViewUpdate,
   WidgetType,
 } from '@codemirror/view'
-import { parseFrontmatter } from '@hotsauce/format'
+import {
+  type LinkResolution,
+  parseFrontmatter,
+  rewriteWikiLinks,
+  type WikiLink,
+  wikiLinksInLine,
+  wikiLinkText,
+} from '@hotsauce/format'
+import type { SyntaxNode } from '@lezer/common'
+import type { LinkRef } from '../api/mentions'
 import { isExternalHref } from '../lib/paths'
+import type { WikiLinks } from '../lib/wikiLinks'
+
+export interface OpenHow {
+  /** Cmd or Ctrl was held. */
+  newTab: boolean
+  /** Writes the item chosen among several into the link, so it asks once. */
+  pin?: ((target: string) => void) | undefined
+}
 
 export interface LivePreviewOptions {
   /** Turns an image src from the document into a loadable URL (relative paths, auth). */
   resolveImage?: (src: string) => Promise<string>
-  /** Called when the user Cmd/Ctrl-clicks a link. */
-  openLink?: (href: string) => void
+  /** Called when the user clicks a link, or Cmd/Ctrl-clicks it on the line being edited. */
+  openLink?: (href: string, how: OpenHow) => void
+  /** What double-bracket links point at, to fade those with no page yet. */
+  wikiLinks?: WikiLinks | undefined
+  openWikiLink?: ((link: LinkRef, how: OpenHow) => void) | undefined
   /**
    * Draws a `tasks` block's live task list into `host` (its text without the fences); returns
    * the cleanup. Without it, the block stays as source.
@@ -193,25 +213,80 @@ function escapeHtml(text: string): string {
 }
 
 /** A cell's inline markdown as HTML: code, bold, italic, strike, links (as text). Escaped first. */
-export function inlineHtml(text: string): string {
+export function inlineHtml(
+  text: string,
+  stateOf: (link: LinkRef) => LinkState = () => 'open',
+): string {
   // Odd pieces are inside backticks: code, taken literally. An unpaired backtick stays as text.
   const pieces = text.split('`')
   if (pieces.length % 2 === 0) {
     const last = pieces.pop() ?? ''
     pieces.push(`${pieces.pop() ?? ''}\`${last}`)
   }
-  return pieces
+  const links: WikiLink[] = []
+  const html = pieces
     .map((piece, i) =>
       i % 2 === 1
         ? `<code>${escapeHtml(piece)}</code>`
-        : escapeHtml(piece)
-            .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '<span class="cm-lp-link">$1</span>')
+        : escapeHtml(wikiCells(piece, links))
+            .replace(/!?\[([^\]]*)\]\(([^)]*)\)/g, '<span class="cm-lp-link">$1</span>')
             .replace(/(\*\*|__)(.+?)\1/g, '<strong>$2</strong>')
             .replace(/(\*|_)(.+?)\1/g, '<em>$2</em>')
             .replace(/~~(.+?)~~/g, '<s>$1</s>'),
     )
     .join('')
+  // Put back last, so nothing in a link's target or words is taken for Markdown.
+  return html.replace(/\uE000(\d+)\uE000/g, (_, n: string) => {
+    const link = links[Number(n)]
+    if (!link) return ''
+    const { target, text } = link
+    const state = stateOf({ target, ...(text ? { text } : {}) })
+    return `<span class="${wikiClass(state)}" title="${escapeHtml(wikiTitle(state, target))}" data-wiki="${escapeHtml(target)}" data-wiki-text="${escapeHtml(text ?? '')}">${escapeHtml(wikiLinkText(link))}</span>`
+  })
 }
+
+/** Holds each double-bracket link's place in a cell with a private-use mark. */
+function wikiCells(text: string, links: WikiLink[]): string {
+  let out = ''
+  let cursor = 0
+  for (const link of wikiLinksInLine(text)) {
+    out += `${text.slice(cursor, link.from)}\uE000${links.push(link) - 1}\uE000`
+    cursor = link.to
+  }
+  return out + text.slice(cursor)
+}
+
+/** How a double-bracket link looks: one with no page yet is faded. */
+type LinkState = 'open' | 'missing' | 'hidden'
+
+function linkState(answer: LinkResolution | null | undefined): LinkState {
+  if (answer?.status === 'none') return 'missing'
+  return answer?.status === 'hidden' ? 'hidden' : 'open'
+}
+
+const wikiClass = (state: LinkState) =>
+  state === 'open' ? 'cm-lp-link' : 'cm-lp-link cm-lp-link-missing'
+
+function wikiTitle(state: LinkState, target: string): string {
+  if (state === 'hidden') return 'In a space you can’t open'
+  return state === 'missing' ? `No page called “${target}” yet. Click to create it.` : target
+}
+
+/** Redraws the links in drawn tables, which CodeMirror keeps while their source is the same. */
+function paintTableLinks(view: EditorView): void {
+  const { wikiLinks } = view.state.facet(previewOptions)
+  for (const el of view.contentDOM.querySelectorAll('.cm-lp-table-widget [data-wiki]')) {
+    const { target, text } = refOf(el)
+    const state = linkState(wikiLinks?.get({ target, ...(text ? { text } : {}) }))
+    el.className = wikiClass(state)
+    el.setAttribute('title', wikiTitle(state, target))
+  }
+}
+
+const refOf = (el: Element): { target: string; text: string } => ({
+  target: el.getAttribute('data-wiki') ?? '',
+  text: el.getAttribute('data-wiki-text') ?? '',
+})
 
 class TableWidget extends WidgetType {
   constructor(readonly source: string) {
@@ -221,6 +296,7 @@ class TableWidget extends WidgetType {
     return other.source === this.source
   }
   toDOM(view: EditorView) {
+    const { wikiLinks } = view.state.facet(previewOptions)
     const lines = this.source.split('\n')
     const aligns: Align[] = tableCells(lines[1] ?? '').map((d) =>
       /^:-+:$/.test(d) ? 'center' : /^-+:$/.test(d) ? 'right' : /^:-+$/.test(d) ? 'left' : null,
@@ -234,7 +310,7 @@ class TableWidget extends WidgetType {
       const width = Math.max(aligns.length, 1)
       for (let i = 0; i < width; i++) {
         const cell = document.createElement(tag)
-        cell.innerHTML = inlineHtml(cells[i] ?? '')
+        cell.innerHTML = inlineHtml(cells[i] ?? '', (link) => linkState(wikiLinks?.get(link)))
         const align = aligns[i]
         if (align) cell.style.textAlign = align
         tr.append(cell)
@@ -249,6 +325,8 @@ class TableWidget extends WidgetType {
     wrap.append(table)
     // A click puts the cursor in the table, which shows its source for editing.
     wrap.addEventListener('mousedown', (event) => {
+      // A link in it opens (linkClicks).
+      if (event.button === 0 && linkElement(event)) return
       event.preventDefault()
       // Read the position now: the widget is kept while text above it changes.
       view.dispatch({ selection: { anchor: view.posAtDOM(wrap) } })
@@ -467,8 +545,28 @@ const FENCE_END = Decoration.line({ class: 'cm-lp-fence cm-lp-fence-end' })
 const linkMark = (href: string) =>
   Decoration.mark({
     class: 'cm-lp-link',
-    attributes: { 'data-href': href, title: `${href} (Cmd-click or Ctrl-click to open)` },
+    attributes: { 'data-href': href, title: href },
   })
+
+const wikiMark = (link: WikiLink, state: LinkState) =>
+  Decoration.mark({
+    class: wikiClass(state),
+    attributes: {
+      'data-wiki': link.target,
+      'data-wiki-text': link.text ?? '',
+      title: wikiTitle(state, link.target),
+    },
+  })
+const HEADING_ARROW = Decoration.replace({ widget: new TextWidget('cm-lp-link', ' > ') })
+
+/** Whether the tree says this is code, where brackets are only brackets. */
+function inCode(state: EditorState, pos: number): boolean {
+  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); node; ) {
+    if (/Code|Comment|HTML/.test(node.name)) return true
+    node = node.parent
+  }
+  return false
+}
 
 /** Lines holding a selection, but only while the editor has focus; unfocused, all lines preview. */
 function activeLines(view: EditorView): Set<number> {
@@ -558,6 +656,10 @@ function buildDecorations(view: EditorView): DecorationSet {
             const open = marks[0]
             const close = marks[1]
             if (!url || !open || !close) return
+            // `[[people/ben@acme.test|Ben]]`: the inner brackets with an address aren't a link of their own.
+            const line = doc.lineAt(node.from)
+            const inWiki = (l: WikiLink) => l.from <= node.from && node.to <= l.to
+            if (wikiLinksInLine(line.text, line.from).some(inWiki)) return
             const href = doc.sliceString(url.from, url.to)
             if (close.from > open.to) ranges.push(linkMark(href).range(open.to, close.from))
             if (!isActive(node.from)) {
@@ -638,17 +740,60 @@ function buildDecorations(view: EditorView): DecorationSet {
       },
     })
   }
+  const { wikiLinks } = state.facet(previewOptions)
+  for (const visible of view.visibleRanges) {
+    for (let pos = visible.from; pos <= visible.to; ) {
+      const line = doc.lineAt(pos)
+      pos = line.to + 1
+      if (line.from <= frontmatterTo || !line.text.includes('[[')) continue
+      for (const link of wikiLinksInLine(line.text, line.from)) {
+        if (link.target === '' || inCode(state, link.from + 1)) continue
+        // Still being typed: asking about every letter would be noise.
+        const typing =
+          view.hasFocus &&
+          state.selection.ranges.some((r) => r.from <= link.to && r.to >= link.from)
+        const ref = { target: link.target, ...(link.text ? { text: link.text } : {}) }
+        const mark = wikiMark(link, typing ? 'open' : linkState(wikiLinks?.get(ref)))
+        const end = link.to - 2
+        ranges.push(mark.range(link.text === null ? link.targetFrom : link.textFrom, end))
+        if (active.has(line.number)) continue
+        replace(HIDE, end, link.to)
+        if (link.text !== null) {
+          replace(HIDE, link.from, link.textFrom)
+        } else {
+          replace(HIDE, link.from, link.targetFrom)
+          if (link.heading !== null) {
+            const hash = doc.sliceString(link.targetTo, end).indexOf('#')
+            replace(HEADING_ARROW, link.targetTo, link.targetTo + hash + 1)
+          }
+        }
+      }
+    }
+  }
   return Decoration.set(ranges, true)
 }
+
+/** The answers about double-bracket links changed. */
+const wikiAnswers = StateEffect.define<null>()
 
 const livePreviewPlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet
+    readonly #stop: (() => void) | undefined
     constructor(view: EditorView) {
       this.decorations = buildDecorations(view)
+      this.#stop = view.state
+        .facet(previewOptions)
+        .wikiLinks?.subscribe(() => view.dispatch({ effects: wikiAnswers.of(null) }))
+    }
+    destroy() {
+      this.#stop?.()
     }
     update(update: ViewUpdate) {
+      const answered = update.transactions.some((tr) => tr.effects.some((e) => e.is(wikiAnswers)))
+      if (answered) paintTableLinks(update.view)
       if (
+        answered ||
         update.docChanged ||
         update.viewportChanged ||
         update.selectionSet ||
@@ -663,17 +808,78 @@ const livePreviewPlugin = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 )
 
+const linkElement = (event: Event) =>
+  (event.target as HTMLElement | null)?.closest?.('[data-href], [data-wiki]') ?? null
+
+/** Whether the cursor is on the line that shows `pos`, so its source is showing for editing. */
+function isEditing(view: EditorView, pos: number): boolean {
+  if (!view.hasFocus) return false
+  const line = view.state.doc.lineAt(pos)
+  return view.state.selection.ranges.some((r) => r.from <= line.to && r.to >= line.from)
+}
+
+/** How far the pointer moves before a press on a link is a selection, not a click. */
+const DRAG_PX = 5
+
+/**
+ * A click opens a link, as in Obsidian; Cmd or Ctrl opens it in a new tab. On the line being
+ * edited a plain click only places the cursor. Dragging from a link still selects.
+ */
 const linkClicks = EditorView.domEventHandlers({
   mousedown(event, view) {
-    if (event.button !== 0 || !(event.metaKey || event.ctrlKey)) return false
-    const target = (event.target as HTMLElement | null)?.closest('[data-href]')
-    const href = target?.getAttribute('data-href')
-    if (!href) return false
+    if (event.button !== 0 || event.shiftKey || event.altKey) return false
+    const el = linkElement(event)
+    if (!el || !view.contentDOM.contains(el)) return false
+    const newTab = event.metaKey || event.ctrlKey
+    const pos = view.posAtDOM(el)
+    if (!newTab && isEditing(view, pos)) return false
     event.preventDefault()
-    view.state.facet(previewOptions).openLink?.(href)
+    let dragged = false
+    const move = (e: MouseEvent) => {
+      if (!dragged && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < DRAG_PX) {
+        return
+      }
+      dragged = true
+      const head = view.posAtCoords({ x: e.clientX, y: e.clientY })
+      if (head === null) return
+      view.focus()
+      view.dispatch({ selection: { anchor: pos, head }, userEvent: 'select.pointer' })
+    }
+    const up = () => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      if (!dragged) openAt(view, el, pos, newTab)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
     return true
   },
 })
+
+function openAt(view: EditorView, el: Element, pos: number, newTab: boolean): void {
+  const { openLink, openWikiLink } = view.state.facet(previewOptions)
+  const href = el.getAttribute('data-href')
+  if (href !== null) {
+    openLink?.(href, { newTab })
+    return
+  }
+  const { target, text } = refOf(el)
+  // Where it is written; a table's cells are drawn, so there it stays as it is.
+  const line = view.state.doc.lineAt(pos)
+  const link = el.closest('.cm-lp-table-widget')
+    ? undefined
+    : wikiLinksInLine(line.text, line.from).find((l) => l.from <= pos && pos <= l.to)
+  const pin =
+    link &&
+    ((next: string) => {
+      if (view.state.readOnly || view.state.sliceDoc(line.from, line.to) !== line.text) return
+      const insert = rewriteWikiLinks(line.text, (l) =>
+        line.from + l.from === link.from ? { target: next, text: link.target } : null,
+      )
+      view.dispatch({ changes: { from: line.from, to: line.to, insert } })
+    })
+  openWikiLink?.({ target, ...(text ? { text } : {}) }, { newTab, pin })
+}
 
 export function livePreview(options: LivePreviewOptions = {}): Extension {
   return [

@@ -572,4 +572,34 @@ export {
   workdaysSince,
 } from './waiting.js'
 export { daysSinceMonday, endOfWeek, monthGrid, startOfWeek, WEEK_DAY_NAMES } from './weeks.js'
+export {
+  type CatalogParts,
+  type Excerpt,
+  excerptAround,
+  keysOf,
+  LinkCatalog,
+  type LinkItem,
+  type LinkKeys,
+  LinkNames,
+  type LinkResolution,
+  type LinkSuggestion,
+  linkKeys,
+  linkName,
+  linkPathKey,
+  linkSlug,
+  nameSpaceInLinks,
+  rewriteWikiPaths,
+  unlinkedMentions,
+} from './wikiCatalog.js'
+export {
+  decodeTarget,
+  encodeTarget,
+  extractWikiLinks,
+  plainWikiLinks,
+  rewriteWikiLinks,
+  type WikiLink,
+  wikiLinkFor,
+  wikiLinksInLine,
+  wikiLinkText,
+} from './wikiLinks.js'
 export { type ZoneFormatKind, zoneFormatter } from './zone-format.js'

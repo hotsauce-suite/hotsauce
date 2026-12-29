@@ -1,5 +1,6 @@
 import type { Text } from '@codemirror/state'
 import { placeholder } from '@codemirror/view'
+import { extractWikiLinks } from '@hotsauce/format'
 import {
   type ReactNode,
   useCallback,
@@ -16,9 +17,11 @@ import { meetingsApi } from '../../api/meetings'
 import type { CalendarEvent, MeetingSession, TranscriptSegment } from '../../api/types'
 import { product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
+import { useConfirm } from '../../components/ConfirmDialog'
 import { Icon } from '../../components/Icon'
 import { type EditorBridge, MarkdownEditor } from '../../components/MarkdownEditor'
 import { IconButton } from '../../components/TopBar'
+import { useWikiLinks } from '../../hooks/useWikiLinks'
 import { shortcut } from '../../keyboard/catalog'
 import { formatSpec } from '../../keyboard/keys'
 import { useShortcut } from '../../keyboard/shortcuts'
@@ -213,6 +216,7 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   const navigate = useNavigate()
   const shell = useShell()
   const session = useSession()
+  const { confirm, dialog } = useConfirm()
   const segments = useTranscript(meeting.socket)
   const myName = session.me?.principal.name ?? null
   const groups = useMemo(() => groupSegments(segments, myName), [segments, myName])
@@ -300,9 +304,30 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
   useEffect(() => {
     meeting.rememberSpace(spaceKind)
   }, [meeting, spaceKind])
+  // A live note can still be saved to either space, so its links always name theirs.
+  const personalSpace = session.spaces.find((s) => s.kind === 'personal')?.name
+  const links = useWikiLinks({
+    space: (spaceKind === 'team' ? teamSpace?.name : personalSpace) ?? 'team',
+    anySpace: true,
+  })
   const toggleSpace = async () => {
     if (!teamSpace || isResuming || live.syncingSpace || stopping || ended) return
     const next = spaceKind === 'team' ? 'personal' : 'team'
+    if (next === 'team' && personalSpace) {
+      const personal = extractWikiLinks(meeting.notesText).filter((l) =>
+        l.target.toLowerCase().startsWith(`${personalSpace.toLowerCase()}/`),
+      )
+      if (personal.length > 0) {
+        const yes = await confirm({
+          title: 'Save these notes to Team?',
+          message:
+            'They link to something in your Personal space. The team will see the link, but only you can open it.',
+          confirmLabel: 'Save to Team',
+          testId: 'link-personal',
+        })
+        if (!yes) return
+      }
+    }
     try {
       await meeting.setSpace(next)
     } catch {
@@ -751,7 +776,6 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
                 compact
                 autoFocus
                 initialText={initialNotes}
-                path="notes.md"
                 readOnly={stopping || ended}
                 extensions={notepadExtensions}
                 onChange={onChange}
@@ -761,7 +785,10 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
                 upload={() =>
                   Promise.reject(new Error('Add images to the note after the meeting.'))
                 }
-                findTargets={async () => []}
+                wikiLinks={links.wikiLinks}
+                suggestLinks={links.suggestLinks}
+                allowLink={links.allowLink}
+                openWikiLink={links.openWikiLink}
                 onError={notify}
                 openLink={(href) => {
                   if (isExternalHref(href) && !openExternal(href)) {
@@ -820,6 +847,8 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
           />
         ) : null}
       </div>
+      {links.dialogs}
+      {dialog}
     </>
   )
 }

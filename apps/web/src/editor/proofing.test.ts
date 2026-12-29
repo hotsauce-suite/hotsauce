@@ -84,8 +84,7 @@ describe('proofingExtension', () => {
       extensions: editorExtensions({
         onChange() {},
         upload: async () => '',
-        findTargets: async () => [],
-        currentPath: () => 'docs/test.md',
+        suggestLinks: async () => [],
         onError() {},
       }),
     })

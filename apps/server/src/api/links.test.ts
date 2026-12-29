@@ -55,12 +55,48 @@ describe('rewriteLinksToMoved', () => {
   })
 })
 
+describe('rewriteLinksToMoved: double brackets', () => {
+  const move = (md: string, from = FROM, to = TO) =>
+    rewriteLinksToMoved(md, 'docs/a.md', from, to, 'team')
+
+  it('points path links at the new place, keeping their words, headings and space', () => {
+    expect(move('[[docs/b|B]] [[Docs/B.md#Plan]] [[team/docs/b]] ![[docs/b]] | [b](b.md)\n')).toBe(
+      '[[docs/archive/b|B]] [[docs/archive/b#Plan]] [[team/docs/archive/b]] ![[docs/archive/b]] | [b](archive/b.md)\n',
+    )
+  })
+
+  it('leaves names, other paths, other spaces and code alone', () => {
+    const md = '[[b]] [[docs/b/c]] [[docs/bb]] [[alice/docs/b]] `[[docs/b]]`\n'
+    expect(move(md)).toBe(md)
+  })
+
+  it('follows a folder, but not a doc of the same name', () => {
+    expect(move('[[docs/sub/X y|x]] [[docs/sub]]\n', 'docs/sub', 'docs/old #1')).toBe(
+      '[[docs/old %231/X y|x]] [[docs/sub]]\n',
+    )
+  })
+})
+
 describe('linkCandidatePattern', () => {
   it('searches for the longest letter-and-digit run of the moved name, or any percent-escape', () => {
-    expect(linkCandidatePattern('docs/alpha.md')).toBe('alpha|%[0-9A-Fa-f]{2}')
-    expect(linkCandidatePattern('docs/café.md')).toBe('caf|%[0-9A-Fa-f]{2}')
-    expect(linkCandidatePattern('docs/2026-q4 plan')).toBe('2026|%[0-9A-Fa-f]{2}')
-    expect(linkCandidatePattern('meetings')).toBe('meetings|%[0-9A-Fa-f]{2}')
+    expect(linkCandidatePattern('docs/alpha.md')).toBe(
+      'alpha|\\[\\[[^]]*([Aa][Ll][Pp][Hh][Aa]|[^ -~])|%[0-9A-Fa-f]{2}',
+    )
+    expect(linkCandidatePattern('docs/café.md')).toBe(
+      'caf|\\[\\[[^]]*([Cc][Aa][Ff]|[^ -~])|%[0-9A-Fa-f]{2}',
+    )
+    expect(linkCandidatePattern('docs/2026-q4 plan')).toBe(
+      '2026|\\[\\[[^]]*(2026|[^ -~])|%[0-9A-Fa-f]{2}',
+    )
+    expect(linkCandidatePattern('meetings')).toBe(
+      'meetings|\\[\\[[^]]*([Mm][Ee][Ee][Tt][Ii][Nn][Gg][Ss]|[^ -~])|%[0-9A-Fa-f]{2}',
+    )
+  })
+
+  it('finds a double-bracket name written with accents', () => {
+    const pattern = new RegExp(linkCandidatePattern('docs/resume-plan.md') ?? '')
+    expect(pattern.test('See [[Résumé plan]].')).toBe(true)
+    expect(pattern.test('See [[Other plan]].')).toBe(false)
   })
 
   it('gives up on a name with no run of 3, so every file is read', () => {

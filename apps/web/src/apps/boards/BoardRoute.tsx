@@ -6,6 +6,7 @@ import { product } from '../../brand/product'
 import { useShell } from '../../components/AppShell'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { ItemStatus } from '../../components/ItemStatus'
+import { Mentions } from '../../components/Mentions'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
 import { ShareButton } from '../../components/ShareButton'
@@ -303,6 +304,7 @@ export default function BoardRoute() {
         </div>
       )}
       {confirmDialog}
+      {board ? <Mentions space={board.space} path={board.path} strip /> : null}
     </>
   )
 }

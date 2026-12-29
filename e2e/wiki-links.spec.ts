@@ -1,0 +1,112 @@
+import { docText, docUrl, expect, isDocUrl, test, typeAtEnd, uid, waitForSave } from './fixtures'
+import { startMicOnly, typeNotes } from './meetings-fixtures'
+
+// docs/PLAN-double-bracket-links.md: the journeys, against the built server.
+
+test('pick a link in a doc, follow it, and find it under Linked mentions', async ({
+  page,
+  api,
+  user,
+}) => {
+  const id = uid()
+  const plan = `docs/plan-${id}.md`
+  const notes = `docs/notes-${id}.md`
+  await api.writeFile(user.team, plan, `# Launch plan ${id}\n\nThe plan.\n`)
+  await api.writeFile(user.team, notes, `# Notes ${id}\n\nFirst line.\n`)
+
+  await page.goto(docUrl(user.team, notes))
+  await docText(page).getByText('First line.').click()
+  await typeAtEnd(page, `See [[launch plan ${id}`)
+  const option = page
+    .locator('.cm-tooltip-autocomplete li')
+    .filter({ hasText: `Launch plan ${id}` })
+  await expect(option).toBeVisible()
+  const saved = waitForSave(page, `[[docs/plan-${id}|Launch plan ${id}]]`, 10_000)
+  await option.click()
+  await saved
+
+  // Off the line being edited, the brackets go and a click opens it.
+  await docText(page).getByText('First line.').click()
+  const link = docText(page).locator('.cm-lp-link', { hasText: `Launch plan ${id}` })
+  await link.click()
+  await expect(page).toHaveURL(isDocUrl(user.team, plan))
+
+  const mentions = page.getByTestId('mentions')
+  await expect(mentions).toContainText('Linked mentions')
+  await mentions.getByRole('link', { name: `Notes ${id}` }).click()
+  await expect(page).toHaveURL(isDocUrl(user.team, notes))
+
+  // It still opens after the plan moves.
+  await api.move(user.team, plan, `docs/archive/plan-${id}.md`)
+  await expect
+    .poll(async () => (await api.readFile(user.team, notes))?.content)
+    .toContain(`[[docs/archive/plan-${id}|Launch plan ${id}]]`)
+})
+
+test('a person’s link opens their People page', async ({ page, api, user }) => {
+  const id = uid()
+  const notes = `docs/notes-${id}.md`
+  await api.writeFile(
+    user.team,
+    notes,
+    `# Notes ${id}\n\nTop.\n\nAsk [[people/${user.email}|Me]].\n`,
+  )
+  await page.goto(docUrl(user.team, notes))
+  await docText(page).locator('.cm-lp-link', { hasText: 'Me' }).click()
+  await expect(page).toHaveURL(
+    (url) => decodeURIComponent(url.pathname) === `/people/${user.email.toLowerCase()}`,
+  )
+})
+
+test('a name with no page is faded, and a click makes the doc', async ({ page, api, user }) => {
+  const id = uid()
+  const notes = `docs/notes-${id}.md`
+  await api.writeFile(user.team, notes, `# Notes ${id}\n\nTop.\n\nWrite up [[Fresh idea ${id}]].\n`)
+  await page.goto(docUrl(user.team, notes))
+  const link = docText(page).locator('.cm-lp-link-missing', { hasText: `Fresh idea ${id}` })
+  await expect(link).toBeVisible()
+  await link.click()
+  await expect(page).toHaveURL((url) => url.pathname.includes(`fresh-idea-${id.toLowerCase()}`))
+  await expect(docText(page)).toContainText(`Fresh idea ${id}`)
+  await expect(page.getByTestId('mentions')).toContainText(`Notes ${id}`)
+})
+
+test('an unlinked mention becomes a link', async ({ page, api, user }) => {
+  const id = uid()
+  const plan = `docs/plan-${id}.md`
+  const notes = `docs/notes-${id}.md`
+  await api.writeFile(user.team, plan, `# Harbor plan ${id}\n`)
+  await api.writeFile(user.team, notes, `# Notes ${id}\n\nBring the Harbor plan ${id} along.\n`)
+  await page.goto(docUrl(user.team, plan))
+  const mentions = page.getByTestId('mentions')
+  await mentions.getByText('Unlinked mentions').click()
+  await mentions.getByRole('button', { name: 'Link' }).click()
+  await expect(mentions).toContainText('Linked mentions')
+  expect((await api.readFile(user.team, notes))?.content).toContain(
+    `Bring the [[docs/plan-${id}|Harbor plan ${id}]] along.`,
+  )
+})
+
+test('link to a doc from the notes of a live call, and recording goes on', async ({
+  page,
+  api,
+  user,
+}) => {
+  const id = uid()
+  await api.writeFile(user.team, `docs/plan-${id}.md`, `# Pricing plan ${id}\n`)
+  await page.goto('/meetings/start')
+  await startMicOnly(page)
+  await typeNotes(page, `Discuss [[pricing plan ${id}`)
+  const option = page
+    .locator('.cm-tooltip-autocomplete li')
+    .filter({ hasText: `Pricing plan ${id}` })
+  await expect(option).toBeVisible()
+  await option.click()
+  await page.keyboard.press('Enter')
+  const link = page.getByTestId('live-notepad').locator('.cm-lp-link', { hasText: 'Pricing plan' })
+  await expect(link).toBeVisible()
+  await link.click()
+  await expect(page).toHaveURL(isDocUrl(user.team, `docs/plan-${id}.md`))
+  // The call goes on while reading it.
+  await expect(page.getByTestId('rail-live-meeting')).toHaveAttribute('data-state', 'recording')
+})

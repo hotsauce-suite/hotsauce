@@ -11,7 +11,7 @@ import { insertLink, setHeading, toggleCheckbox, toggleList, toggleMarker } from
 import { imageUpload } from './imagePaste'
 import { type LivePreviewOptions, livePreview } from './livePreview'
 import { proofingExtension } from './proofing'
-import { type LinkTarget, wikiLinkSource } from './wikiLink'
+import { type WikiLinkServices, wikiLinkBrackets, wikiLinkSource } from './wikiLink'
 
 /** Marks transactions that adopt text from the server, so they don't count as user edits. */
 export const remoteChange = Annotation.define<boolean>()
@@ -37,12 +37,10 @@ const hotsauceHighlight = HighlightStyle.define([
   { tag: t.url, color: 'var(--ink-faint)' },
 ])
 
-export interface EditorServices extends LivePreviewOptions {
+export interface EditorServices extends LivePreviewOptions, WikiLinkServices {
   onChange: (text: Text) => void
   upload: (file: File) => Promise<string>
   uploadMany?: ((files: File[]) => Promise<string[]>) | undefined
-  findTargets: (query: string) => Promise<LinkTarget[]>
-  currentPath: () => string
   onError: (message: string) => void
   onNotify?: ((message: string) => void) | undefined
 }
@@ -79,9 +77,10 @@ export function editorExtensions(services: EditorServices): Extension[] {
       indentWithTab,
     ]),
     autocompletion({
-      override: [wikiLinkSource(services.findTargets, services.currentPath)],
+      override: [wikiLinkSource(services)],
       icons: false,
     }),
+    wikiLinkBrackets(),
     livePreview(services),
     proofingExtension({ onNotify: services.onNotify, onError: services.onError }),
     imageUpload({

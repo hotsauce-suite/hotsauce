@@ -2,6 +2,7 @@ import {
   FrontmatterError,
   parseFrontmatter,
   patchFrontmatter,
+  plainWikiLinks,
   resolveRelative,
 } from '@hotsauce/format'
 import type { Principal } from '../auth/index.js'
@@ -187,7 +188,7 @@ export class Shares {
       item: {
         kind: file.kind,
         title: titleOf(file.path, file.content),
-        markdown: html === undefined ? parseFrontmatter(file.content).body : '',
+        markdown: html === undefined ? plainWikiLinks(parseFrontmatter(file.content).body) : '', // Its double-bracket links as plain words: what they point at isn't shared.
         ...(html === undefined ? {} : { html }),
         updated: last?.date ?? null,
         updatedBy: last?.author.name ?? null,
@@ -283,7 +284,9 @@ function tokenOf(content: string): string | null {
 function titleOf(path: string, content: string): string {
   const doc = extractDoc(path, content)
   if (doc.kind === 'note' && typeof doc.frontmatter?.title !== 'string') {
-    const first = doc.body.split('\n').find((l) => l.trim())
+    const first = plainWikiLinks(doc.body)
+      .split('\n')
+      .find((l) => l.trim())
     return first ? first.replace(/^\s*(- \[[ x]\]\s*)?/i, '').slice(0, 60) : 'Untitled note'
   }
   return doc.title

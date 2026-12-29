@@ -10,7 +10,7 @@ import { HotsauceError } from '../../errors.js'
 import { TEAM_SPACE } from '../../spaces/index.js'
 import { mcpVia, READ_ONLY, runTool } from '../result.js'
 
-export type FileToolDeps = Pick<AppDeps, 'git' | 'spaces' | 'syncer' | 'index'>
+export type FileToolDeps = Pick<AppDeps, 'git' | 'spaces' | 'syncer' | 'index' | 'mentions'>
 
 const Space = z.string().min(1).describe('A space name from list_spaces, e.g. "team"')
 const Path = z.string().min(1).describe('A file path inside the space, e.g. "docs/plan.md"')
@@ -68,7 +68,9 @@ export function registerFileTools(
             to,
             author,
             async (headOid) => [
-              ...(await linksInto(git, space, from, to, headOid)),
+              ...(await linksInto(git, space, from, to, headOid, (names) =>
+                deps.mentions.opens(principal, { space, path: from }, names),
+              )),
               ...(await transcriptFollows(git, space, from, to, headOid)),
             ],
             { via },

@@ -62,6 +62,7 @@ import {
   todayRoutes,
   tokenRoutes,
   usageRoutes,
+  wikiLinkRoutes,
   writeOutRoutes,
 } from './api/index.js'
 import { HotsauceError } from './errors.js'
@@ -137,6 +138,7 @@ export function createApp(deps: AppDeps) {
     .route('/api', needsYouRoutes(deps))
     .route('/api', tidyRoutes(deps))
     .route('/api', catchUpRoutes(deps))
+    .route('/api', wikiLinkRoutes(deps))
     .route('/api', writeOutRoutes(deps))
     .route('/api', assistantRoutes(deps))
     .route('/api', oauthApiRoutes(deps))

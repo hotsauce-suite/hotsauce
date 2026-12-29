@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom'
 import { HotsauceApiError } from '../../api/client'
 import { type NoteInput, type NoteView, notesApi } from '../../api/notes'
 import { AttachmentChips, FilePicker } from '../../components/FilePicker'
+import { Mentions } from '../../components/Mentions'
 import { below, Menu, type MenuAnchor, MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
 import { ReadOnlyLinkItems, useReadOnlyLink } from '../../components/ReadOnlyLink'
@@ -329,6 +330,7 @@ export function NoteEditor({
               {error}
             </p>
           ) : null}
+          <Mentions space={note.space} path={note.path} className="mt-3" />
         </div>
         <div className="flex flex-wrap items-center gap-0.5 border-t border-ink/10 px-2 py-1.5">
           <ColorPicker

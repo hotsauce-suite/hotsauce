@@ -88,6 +88,23 @@ There is no Trash screen for docs yet. Press {key:global.assistant} and ask “b
 - **Attach a file** at the top adds a picture or file into the doc.
 - Add to Starred puts it in Starred in the sidebar.
 
+## Link to a person, page or file
+
+1. In a doc or a meeting note (also while it records), type {key:docs.wikilink} and start typing a name: a person, meeting, doc, task, note, board, table, file, saved link or clip.
+2. Pick one, or keep typing the name and close with `]]`. A name typed by hand is a link too when it matches one thing.
+3. Click a link to open it; Cmd-click (Ctrl-click on Windows) opens it in a new tab. On the line you're editing, a click places the cursor instead.
+4. A faded link has no page yet. Click it to make a doc with that name. If several things share the name, a click asks which one.
+
+Linking to something in your Personal space from a team page asks first: the team sees its name, but only you can open it. Links keep working when things are renamed or moved.
+
+## See what links to a page
+
+1. Scroll to the bottom of any doc, meeting note, person, task, note, board, table, file, saved link or clip.
+2. **Linked mentions** lists the pages that link to it, with the words around each link.
+3. Open **Unlinked mentions** for pages that say its name without a link, and press **Link** to turn one into a link.
+
+Nothing shows when nobody mentions it. You only see pages you can open.
+
 ## Spelling and grammar
 
 1. Docs checks spelling and basic grammar in your browser, skipping code, frontmatter and link addresses. Once Hotsauce finishes loading its dictionary online, checking works offline with any personal and team word lists saved on this device.
@@ -97,7 +114,7 @@ There is no Trash screen for docs yet. Press {key:global.assistant} and ask “b
 ## Write faster
 
 - {key:docs.bold} bold, {key:docs.italic} italic, {key:docs.strike} strikethrough, {key:docs.code} inline code.
-- {key:docs.link} makes the selected text a link. Typing {key:docs.wikilink} links to another doc.
+- {key:docs.link} makes the selected text a link. Typing {key:docs.wikilink} links to anything in Hotsauce.
 - {key:docs.heading} headings 1 to 3; {key:docs.paragraph} plain text.
 - {key:docs.bullets} bullets, {key:docs.numbered} numbered list, {key:docs.checklist} checklist; {key:docs.tick} ticks the item.
 - {key:docs.find} finds in the doc. {key:docs.undo} undo, {key:docs.redo} redo.

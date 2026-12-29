@@ -1,4 +1,10 @@
-import { extractLinks, type Link, relativeLink, resolveRelative } from '@hotsauce/format'
+import {
+  extractLinks,
+  type Link,
+  relativeLink,
+  resolveRelative,
+  rewriteWikiPaths,
+} from '@hotsauce/format'
 
 interface Edit {
   from: number
@@ -10,7 +16,7 @@ interface Edit {
  * Rewrites the links in the markdown file at `filePath` that point at `from` (a file, or a folder
  * and anything under it) so they point at the same file after it moved to `to`. Only relative
  * links change, inline (`[t](href)`, `![a](src)`) or in a reference definition, and only their
- * href text; everything else keeps its exact bytes. The moved file's own links are
+ * href text, and double-bracket links that hold its path (`space` catches those that name it); everything else keeps its exact bytes. The moved file's own links are
  * `rewriteLinksForMove`'s job.
  */
 export function rewriteLinksToMoved(
@@ -18,6 +24,7 @@ export function rewriteLinksToMoved(
   filePath: string,
   from: string,
   to: string,
+  space?: string,
 ): string {
   const edits = new Map<number, Edit>()
   for (const link of extractLinks(markdown)) {
@@ -35,14 +42,14 @@ export function rewriteLinksToMoved(
     // Reference links that share a definition share one edit.
     edits.set(site.from, { ...site, text: href })
   }
-  if (edits.size === 0) return markdown
+  if (edits.size === 0) return rewriteWikiPaths(markdown, { from, to }, space)
   let out = ''
   let cursor = 0
   for (const edit of [...edits.values()].sort((a, b) => a.from - b.from)) {
     out += markdown.slice(cursor, edit.from) + edit.text
     cursor = edit.to
   }
-  return out + markdown.slice(cursor)
+  return rewriteWikiPaths(out + markdown.slice(cursor), { from, to }, space)
 }
 
 /**
@@ -56,6 +63,8 @@ export function rewriteLinksToMoved(
  * never rewritten here. A reference definition lives in the same file as its link. So the file
  * holds that name plainly, which contains its longest letter-and-digit run, or percent-encoded in
  * part, which contains a `%XX`. HTML entities are never decoded, so they need no alternative.
+ * A double-bracket link holds the same name in any case, so there each letter matches in both, or
+ * with accents (`[[Résumé plan]]` is `resume-plan.md`), so there any other letter matches too.
  */
 export function linkCandidatePattern(from: string): string | null {
   const name = from.slice(from.lastIndexOf('/') + 1)
@@ -63,7 +72,9 @@ export function linkCandidatePattern(from: string): string | null {
   for (const match of name.matchAll(/[A-Za-z0-9]+/g)) {
     if (match[0].length > run.length) run = match[0]
   }
-  return run.length < 3 ? null : `${run}|%[0-9A-Fa-f]{2}`
+  if (run.length < 3) return null
+  const anyCase = run.replace(/[A-Za-z]/g, (c) => `[${c.toUpperCase()}${c.toLowerCase()}]`)
+  return `${run}|\\[\\[[^]]*(${anyCase}|[^ -~])|%[0-9A-Fa-f]{2}`
 }
 
 function splitHref(href: string): { path: string; suffix: string } {

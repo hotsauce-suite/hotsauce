@@ -1,6 +1,6 @@
 // Turns a Hotsauce slides Doc into a branded PowerPoint (.pptx) deck via crates/office.
 
-import { splitSlides } from '@hotsauce/format'
+import { plainWikiLinks, splitSlides } from '@hotsauce/format'
 import type { DownloadInputs, ReadyImage } from './inputs'
 import { type Block, docModel, type Inline, type LinkResolver } from './model'
 
@@ -297,7 +297,7 @@ export function buildPptxRequest(
 
     for (const block of parsed.blocks) addBlock(block)
 
-    const notes = entry.notes
+    const notes = plainWikiLinks(entry.notes)
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter(Boolean)

@@ -2,6 +2,7 @@ import { atxHeading, scanLines } from './blocks.js'
 import { findFrontmatter, parseFrontmatter, patchFrontmatter } from './frontmatter.js'
 import { newId } from './ids.js'
 import { SPACE_LAYOUT } from './space.js'
+import { plainWikiLinks } from './wikiLinks.js'
 
 const SLUG_MAX = 80
 
@@ -32,14 +33,19 @@ export function slugify(title: string): string {
   return slug || 'untitled'
 }
 
-/** Frontmatter `title` if it's a non-empty string, else the first `# H1` outside code, else null. */
+/**
+ * Frontmatter `title` if it's a non-empty string, else the first `# H1` outside code, else null.
+ * A double-bracket link in it gives its words, as a title is shown where links can't be.
+ */
 export function extractTitle(text: string): string | null {
   const { data } = parseFrontmatter(text)
-  if (typeof data.title === 'string' && data.title.trim() !== '') return data.title.trim()
+  if (typeof data.title === 'string' && data.title.trim() !== '') {
+    return plainWikiLinks(data.title.trim())
+  }
   for (const line of scanLines(text, findFrontmatter(text)?.bodyFrom ?? 0)) {
     if (line.code) continue
     const heading = atxHeading(line.text)
-    if (heading?.level === 1 && heading.title !== '') return heading.title
+    if (heading?.level === 1 && heading.title !== '') return plainWikiLinks(heading.title)
   }
   return null
 }
