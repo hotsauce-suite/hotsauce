@@ -940,6 +940,8 @@ button:hover > .rail-logo {
 
 .cm-lp-embed .embed {
   margin: 0;
+  /* The editor keeps line breaks as they are; the page inside is laid out as reading is. */
+  white-space: normal;
 }
 
 .prose-hotsauce .embed-title,

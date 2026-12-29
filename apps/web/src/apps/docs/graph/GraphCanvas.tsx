@@ -121,7 +121,7 @@ export function GraphCanvas({
       .force(
         'link',
         forceLink<Dot, Line>(lines).distance(
-          (line) => 34 + (line.source as Dot).size + (line.target as Dot).size,
+          (line) => 48 + (line.source as Dot).size + (line.target as Dot).size,
         ),
       )
       .force('push', forceManyBody<Dot>().strength(-130).distanceMax(700))
@@ -330,7 +330,7 @@ export function GraphCanvas({
       {shown ? (
         <p
           data-testid="graph-over"
-          className="pointer-events-none absolute bottom-4 left-4 max-w-[calc(100%-6rem)] truncate rounded-lg border border-ash bg-paper-raised px-3 py-1.5 text-sm text-ink shadow-[var(--shadow-float)]"
+          className="pointer-events-none absolute bottom-4 left-4 max-w-[calc(100%-7rem)] truncate rounded-lg border border-ash bg-paper-raised px-3 py-1.5 text-sm text-ink shadow-[var(--shadow-float)]"
         >
           {shown.title}{' '}
           <span className="text-ink-faint">
@@ -338,7 +338,7 @@ export function GraphCanvas({
           </span>
         </p>
       ) : null}
-      <div className="absolute right-4 bottom-4 flex flex-col overflow-hidden rounded-lg border border-ash bg-paper-raised">
+      <div className="absolute top-3 right-3 flex flex-col overflow-hidden rounded-lg border border-ash bg-paper-raised">
         <ZoomButton label="Zoom in" onClick={() => zoomBy(1.4)}>
           <Icon name="plus" className="size-4" />
         </ZoomButton>
@@ -515,7 +515,8 @@ function paint(
     .sort((a, b) => first(b) - first(a) || (dots[b]?.node.links ?? 0) - (dots[a]?.node.links ?? 0))
   const taken: Array<[number, number, number, number]> = []
   for (const i of order) {
-    if (taken.length >= 150) break
+    // Fewer from far off, where they would cover the dots.
+    if (taken.length >= 15 + 110 * Math.min(1, zoom)) break
     const dot = dots[i]
     if (!dot) continue
     const x = toX(dot.x ?? 0)

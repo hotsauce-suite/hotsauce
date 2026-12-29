@@ -22,3 +22,7 @@
 - **Text that changes space needs its paths to name the old one.** Docs did; tasks, notes and a meeting's to-dos had their own copy code and silently opened the other space's file of the same name.
 - **A hook that returns a new object each draw mustn't be an effect's dependency.** The picker asked again and jumped to its first choice on every autosave.
 - **A preview is the page it shows.** Its links are read from that page's space, and `[[#heading]]` in it is a heading over there; reusing the openers of the page underneath opened the wrong file.
+- **A React page inside the editor needs its own white space.** The editor keeps every line break, so a reading view put in it grew gaps between its paragraphs until the embed set `white-space: normal`. Component tests can't see that; a screenshot did.
+- **Settle a graph before drawing it.** Running the layout for a quarter of a second first means it opens nearly still instead of exploding outward, and keeping the whole of it in view until someone moves it saves a "where did it go".
+- **Names are what clutter a graph.** Draw them best-joined first and skip any that would overlap one already there.
+- **A canvas says nothing to the keyboard or a screen reader.** The graph's search box lists what it finds as plain links, which is also what the tests open.
