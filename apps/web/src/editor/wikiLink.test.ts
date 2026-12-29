@@ -1,6 +1,6 @@
 import { CompletionContext } from '@codemirror/autocomplete'
 import { EditorState } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   type OfferedLink,
@@ -127,6 +127,16 @@ describe('typing brackets', () => {
     const before = mount('plan', 0)
     type(before, '[[')
     expect(before.state.doc.toString()).toBe('[[plan')
+  })
+
+  it('leaves the link on Enter instead of breaking it in two', () => {
+    const view = mount('')
+    type(view, '[[Q4 plan')
+    const enter = () =>
+      runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'Enter' }), 'editor')
+    expect(enter()).toBe(true)
+    expect(textAndCursor(view)).toBe('[[Q4 plan]]^')
+    expect(enter()).toBe(false)
   })
 
   it('goes around selected words', () => {

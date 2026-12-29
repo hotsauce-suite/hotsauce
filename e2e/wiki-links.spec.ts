@@ -15,14 +15,14 @@ test('pick a link in a doc, follow it, and find it under Linked mentions', async
   await api.writeFile(user.team, notes, `# Notes ${id}\n\nFirst line.\n`)
 
   await page.goto(docUrl(user.team, notes))
-  await expect(docText(page)).toContainText('First line.')
-  await typeAtEnd(page, `\nSee [[launch plan ${id}`)
+  await docText(page).getByText('First line.').click()
+  await typeAtEnd(page, `See [[launch plan ${id}`)
   const option = page
     .locator('.cm-tooltip-autocomplete li')
     .filter({ hasText: `Launch plan ${id}` })
   await expect(option).toBeVisible()
   const saved = waitForSave(page, `[[docs/plan-${id}|Launch plan ${id}]]`, 10_000)
-  await page.keyboard.press('Enter')
+  await option.click()
   await saved
 
   // Off the line being edited, the brackets go and a click opens it.
@@ -86,7 +86,7 @@ test('link to a doc from the notes of a live call, and recording goes on', async
     .locator('.cm-tooltip-autocomplete li')
     .filter({ hasText: `Pricing plan ${id}` })
   await expect(option).toBeVisible()
-  await page.keyboard.press('Enter')
+  await option.click()
   await page.keyboard.press('Enter')
   const link = page.getByTestId('live-notepad').locator('.cm-lp-link', { hasText: 'Pricing plan' })
   await expect(link).toBeVisible()

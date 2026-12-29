@@ -7,8 +7,8 @@ import {
   type CompletionSource,
   startCompletion,
 } from '@codemirror/autocomplete'
-import type { Extension } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { type Extension, Prec } from '@codemirror/state'
+import { EditorView, keymap } from '@codemirror/view'
 import { type LinkSuggestion, wikiLinkFor } from '@hotsauce/format'
 
 /** Something to offer, with the line that tells it from others of the same name. */
@@ -71,7 +71,7 @@ export function wikiLinkSource({ suggestLinks, allowLink }: WikiLinkServices): C
 
 /** Typing the second `[` closes the brackets; with words selected, `[[` goes around them. */
 export function wikiLinkBrackets(): Extension {
-  return EditorView.inputHandler.of((view, from, to, text) => {
+  const typing = EditorView.inputHandler.of((view, from, to, text) => {
     if (view.state.readOnly || view.composing || view.state.selection.ranges.length > 1) {
       return false
     }
@@ -115,4 +115,16 @@ export function wikiLinkBrackets(): Extension {
     }
     return false
   })
+  return [typing, Prec.high(keymap.of([{ key: 'Enter', run: leaveLink }]))]
+}
+
+/** Enter at the end of a hand-typed name keeps it as the link, rather than breaking it in two. */
+function leaveLink(view: EditorView): boolean {
+  const { main } = view.state.selection
+  const line = view.state.doc.lineAt(main.head)
+  const at = main.head - line.from
+  if (!main.empty || line.text.slice(at, at + 2) !== ']]') return false
+  if (!/\[\[[^[\]]*[^[\]\s][^[\]]*$/.test(line.text.slice(0, at))) return false
+  view.dispatch({ selection: { anchor: main.head + 2 }, userEvent: 'select' })
+  return true
 }
