@@ -1,6 +1,9 @@
-import type { ChecklistItem } from '@hotsauce/format'
+import { type ChecklistItem, plainWikiLinks } from '@hotsauce/format'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { LinkField } from '../../components/LinkField'
+import type { TextBox } from '../../hooks/useLinkPicker'
+import type { PageWikiLinks } from '../../hooks/useWikiLinks'
 
 interface Row extends ChecklistItem {
   key: number
@@ -19,15 +22,18 @@ export function ChecklistEditor({
   onChange,
   onMakeTask,
   autoFocus = false,
+  links,
 }: {
   items: readonly ChecklistItem[]
   onChange: (items: ChecklistItem[]) => void
   onMakeTask?: ((text: string) => void) | undefined
   autoFocus?: boolean
+  /** `[[` links to things in an item. */
+  links?: PageWikiLinks
 }) {
   const [rows, setRows] = useState<Row[]>(() => withKeys(items))
   const [showTicked, setShowTicked] = useState(true)
-  const inputs = useRef(new Map<number, HTMLInputElement>())
+  const inputs = useRef(new Map<number, TextBox>())
   const focusKey = useRef<number | null>(null)
   const newItem = useRef<HTMLInputElement>(null)
 
@@ -87,18 +93,21 @@ export function ChecklistEditor({
       <input
         type="checkbox"
         checked={r.checked}
-        aria-label={r.checked ? `Untick ${r.text}` : `Tick ${r.text}`}
+        aria-label={
+          r.checked ? `Untick ${plainWikiLinks(r.text)}` : `Tick ${plainWikiLinks(r.text)}`
+        }
         onChange={(e) => update(r.key, { checked: e.target.checked })}
         className="size-4 shrink-0 accent-[var(--ember)]"
       />
-      <input
-        ref={(el) => {
+      <LinkField
+        links={links}
+        fieldRef={(el) => {
           if (el) inputs.current.set(r.key, el)
           else inputs.current.delete(r.key)
         }}
         value={r.text}
         aria-label="List item"
-        onChange={(e) => update(r.key, { text: e.target.value })}
+        onChange={(text) => update(r.key, { text })}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
             e.preventDefault()
@@ -108,13 +117,14 @@ export function ChecklistEditor({
             remove(r.key, true)
           }
         }}
-        className={`min-w-0 flex-1 bg-transparent py-1 text-[0.95rem] outline-none ${r.checked ? 'text-ink-faint line-through' : 'text-ink'}`}
+        wrapperClassName="min-w-0 flex-1"
+        className={`bg-transparent py-1 text-[0.95rem] outline-none ${r.checked ? 'text-ink-faint line-through' : 'text-ink'}`}
       />
       {onMakeTask && !r.checked && r.text.trim() ? (
         <button
           type="button"
           title="Make a task"
-          aria-label={`Make a task: ${r.text}`}
+          aria-label={`Make a task: ${plainWikiLinks(r.text)}`}
           data-testid="checklist-make-task"
           onClick={() => onMakeTask(r.text.trim())}
           className="rounded p-1 text-ink-faint opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ember [@media(hover:none)]:opacity-100"
@@ -124,7 +134,7 @@ export function ChecklistEditor({
       ) : null}
       <button
         type="button"
-        aria-label={`Remove ${r.text || 'item'}`}
+        aria-label={`Remove ${plainWikiLinks(r.text) || 'item'}`}
         onClick={() => remove(r.key, false)}
         className="rounded p-1 text-ink-faint opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink [@media(hover:none)]:opacity-100"
       >

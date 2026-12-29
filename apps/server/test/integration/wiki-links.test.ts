@@ -3,7 +3,7 @@ import type { LinkResolution, LinkSuggestion } from '@hotsauce/format'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { loadConfig } from '../../src/config.js'
-import type { MentionList } from '../../src/mentions/index.js'
+import type { LinkedPage, MentionList } from '../../src/mentions/index.js'
 import { createServices, type Services } from '../../src/services.js'
 import { makeTempDir, removeDir } from '../helpers/git.js'
 
@@ -207,6 +207,93 @@ describe('mentions', () => {
   })
 })
 
+describe('tasks and comments', () => {
+  const create = async <T>(url: string, json: unknown): Promise<T> => {
+    const res = await call('POST', url, ALICE, json)
+    expect(res.status, await res.clone().text()).toBeLessThan(300)
+    return (await res.json()) as T
+  }
+  const task = (title: string, notes = '') =>
+    create<{ path: string }>('/api/tasks', { title, notes, space: 'team', tz: 'UTC' })
+
+  it('counts links in a task’s title and notes, and shows the title’s words', async () => {
+    await write('team', 'docs/q4-plan.md', '# Q4 plan\n')
+    await task('Read [[docs/q4-plan|the plan]] twice [[Q4 plan]]')
+    await task('Other', 'After [[Q4 plan]] is done.')
+    const { linked } = await mentions('team', 'docs/q4-plan.md')
+    expect(linked.map((p) => [p.title, p.mentions.map((m) => m.match)]).sort()).toEqual([
+      ['Other', ['Q4 plan']],
+      ['Read the plan twice Q4 plan', ['Read the plan twice Q4 plan']],
+    ])
+  })
+
+  it('links an unlinked mention in a task’s notes', async () => {
+    await write('team', 'docs/q4-plan.md', '# Q4 plan\n')
+    const { path } = await task('Other', 'After Q4 plan is done.')
+    const [page] = (await mentions('team', 'docs/q4-plan.md')).unlinked
+    expect(page).toMatchObject({ path, canLink: true })
+    await ok('POST', '/api/mentions/link', ALICE, {
+      item: { space: 'team', path: 'docs/q4-plan.md' },
+      page: { space: 'team', path },
+      at: page?.mentions[0]?.at,
+      words: 'Q4 plan',
+    })
+    expect(await read('team', path)).toContain('After [[docs/q4-plan|Q4 plan]] is done.')
+  })
+
+  it('shows a comment’s link under the item it is on, never as a page of its own', async () => {
+    await write('team', 'docs/q4-plan.md', '# Q4 plan\n')
+    await write('team', 'docs/budget.md', '# Budget\n')
+    const say = (path: string, text: string) =>
+      create('/api/comments', { space: 'team', path, text })
+    await say('docs/budget.md', 'See [[Q4 plan]] first. Q4 plan!')
+    await say('docs/q4-plan.md', 'This is [[Q4 plan]].')
+    const list = await mentions('team', 'docs/q4-plan.md')
+    expect(list.linked.map((p) => [p.path, p.title])).toEqual([['docs/budget.md', 'Budget']])
+    expect(list.linked[0]?.mentions).toMatchObject([
+      { match: 'Q4 plan', before: 'See ', comment: expect.any(String) },
+    ])
+    expect(list.unlinked).toEqual([])
+  })
+})
+
+describe('the page a link opens', () => {
+  const page = (space: string, link: Record<string, string>, as = ALICE) =>
+    ok<{ page: LinkedPage | null }>(
+      'GET',
+      `/api/wiki-links/page?${new URLSearchParams({ space, ...link })}`,
+      as,
+    ).then((r) => r.page)
+
+  it('gives its headings, and its start or the section named', async () => {
+    await write(
+      'team',
+      'docs/plan.md',
+      '# Plan\n\nIntro.\n\n## Costs\n\nLots.\n\n## Next\n\nMore.\n',
+    )
+    const whole = await page('team', { target: 'Plan' })
+    expect(whole?.headings).toEqual(['Plan', 'Costs', 'Next'])
+    expect(whole?.excerpt).toContain('Intro.')
+    const costs = await page('team', { target: 'Plan', heading: 'costs' })
+    expect(costs?.excerpt).toBe('## Costs\n\nLots.')
+    expect((await page('team', { target: 'Plan', heading: 'Gone' }))?.excerpt).toContain('Intro.')
+  })
+
+  it('keeps a long page short', async () => {
+    await write('team', 'docs/long.md', `# Long\n\n${'words here\n'.repeat(5000)}`)
+    expect((await page('team', { target: 'Long' }))?.excerpt.length).toBeLessThan(1300)
+  })
+
+  it('says nothing about what the member can’t open', async () => {
+    await write('bob', 'docs/raise.md', '# My raise\n\nA lot.\n', BOB)
+    expect(await page('team', { target: 'bob/docs/raise' })).toBeNull()
+    expect(await page('bob', { target: 'docs/raise' })).toBeNull()
+    expect(await page('team', { target: 'bob/docs/raise' }, BOB)).toMatchObject({
+      excerpt: '# My raise\n\nA lot.',
+    })
+  })
+})
+
 describe('titles and moves', () => {
   it('takes the words of a link in a heading for the title', async () => {
     await write('team', 'docs/t.md', '# [[alice/docs/secret-deal|Acme]] notes\n')
@@ -240,6 +327,61 @@ describe('titles and moves', () => {
     expect((await resolve('team', linkIn(await read('team', 'docs/c.md'))))?.status).toBe('found')
     await ok('POST', '/api/spaces/team/move', ALICE, { from: 'docs/x', to: 'docs/y' })
     expect(await read('team', 'docs/y/b.md')).toContain('[[team/docs/y/cv|r]]')
+  })
+
+  const add = async (url: string, json: unknown) => {
+    const res = await call('POST', url, ALICE, json)
+    expect(res.status, await res.clone().text()).toBeLessThan(300)
+    return (await res.json()) as { space: string; id: string; path: string; title: string }
+  }
+
+  it('updates links in a task’s title when what they open moves', async () => {
+    await write('team', 'docs/old-plan.md', '# Q4 plan\n')
+    const byPath = await add('/api/tasks', {
+      title: 'Read [[docs/old-plan|the plan]]',
+      notes: 'Or [[docs/old-plan|this]].',
+      space: 'team',
+      tz: 'UTC',
+    })
+    const byName = await add('/api/tasks', { title: 'Do [[old-plan]]', space: 'team', tz: 'UTC' })
+    await ok('POST', '/api/spaces/team/move', ALICE, {
+      from: 'docs/old-plan.md',
+      to: 'docs/new-plan.md',
+    })
+    const text = await read('team', byPath.path)
+    expect(text).toContain('Read [[docs/new-plan|the plan]]')
+    expect(text).toContain('Or [[docs/new-plan|this]].')
+    expect(await read('team', byName.path)).toContain('Do [[docs/new-plan|old-plan]]')
+  })
+
+  it('keeps the links of a task or a sticky note that moves to Team', async () => {
+    await write('alice', 'docs/diary.md', '# Diary\n')
+    await write('team', 'docs/diary.md', '# The team diary\n')
+    const task = await add('/api/tasks', {
+      title: 'Read [[docs/diary|mine]]',
+      notes: 'In [[docs/diary|here]].',
+      space: 'alice',
+      tz: 'UTC',
+    })
+    const note = await add('/api/notes', { body: 'See [[docs/diary|mine]].', space: 'alice' })
+    const moved = await add(`/api/tasks/alice/${task.id}/move`, { toSpace: 'team' })
+    expect(moved.title).toBe('Read [[alice/docs/diary|mine]]')
+    expect(await read('team', task.path)).toContain('In [[alice/docs/diary|here]].')
+    await add(`/api/notes/alice/${note.id}/move`, { toSpace: 'team' })
+    expect(await read('team', note.path)).toContain('See [[alice/docs/diary|mine]].')
+  })
+
+  it('keeps the links of a team meeting’s to-do that becomes a personal task', async () => {
+    await write('team', 'docs/q4-plan.md', '# Q4 plan\n')
+    const text = 'Send [[docs/q4-plan|the plan]]'
+    await write(
+      'team',
+      'meetings/m.md',
+      `---\ntype: meeting\ntitle: M\n---\n\n## Action items\n\n- [ ] ${text}\n`,
+    )
+    const source = { kind: 'meeting', space: 'team', path: 'meetings/m.md', line: 8, text }
+    const task = await add('/api/tasks', { title: text, tz: 'UTC', source })
+    expect(task).toMatchObject({ space: 'alice', title: 'Send [[team/docs/q4-plan|the plan]]' })
   })
 })
 

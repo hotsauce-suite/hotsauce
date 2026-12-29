@@ -1,4 +1,4 @@
-import { toggleChecklistItem } from '@hotsauce/format'
+import { plainWikiLinks, toggleChecklistItem } from '@hotsauce/format'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useMatches, useNavigate, useParams } from 'react-router'
 import { type NoteColor, type NoteInput, type NoteView, noteKey, notesApi } from '../../api/notes'
@@ -80,6 +80,7 @@ export default function NotesPage() {
   const labels = useNoteLabels()
   const labelNames = useMemo(() => labels.map((l) => l.name), [labels])
   const teamSpace = session.spaces.find((s) => s.kind === 'team')?.name ?? null
+  const personalSpace = session.spaces.find((s) => s.kind === 'personal')?.name ?? null
   const [scope, setScope] = useScope(['all', 'mine', 'team'])
 
   const [composerOpen, setComposerOpen] = useState(
@@ -258,7 +259,7 @@ export default function NotesPage() {
         tz: memberTimeZone(),
       })
       setToast({
-        message: `Added “${text}” to Tasks`,
+        message: `Added “${plainWikiLinks(text)}” to Tasks`,
         link: { to: `/tasks/item/${encodeURIComponent(task.space)}/${task.id}`, label: 'Open' },
       })
     } catch (err) {
@@ -329,6 +330,7 @@ export default function NotesPage() {
                   defaultLabels={label ? [label] : []}
                   labelSuggestions={labelNames}
                   onCreate={(n) => void create(n)}
+                  space={personalSpace ?? ''}
                 />
               </div>
             ) : null}

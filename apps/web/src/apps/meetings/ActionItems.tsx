@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { HotsauceApiError } from '../../api/client'
@@ -115,17 +116,17 @@ export function ActionItems() {
           <li key={row.key} data-testid="action-item" className="flex items-start gap-3 px-4 py-3">
             <input
               type="checkbox"
-              aria-label={`Mark done: ${row.text}`}
+              aria-label={`Mark done: ${plainWikiLinks(row.text)}`}
               onChange={() => void complete(row)}
               className="mt-1 size-4 shrink-0 accent-ember"
             />
             <span className="min-w-0 flex-1">
-              <span className="block text-ink">{row.text}</span>
+              <span className="block text-ink">{plainWikiLinks(row.text)}</span>
               <Link
                 to={`${meetingUrl(row.space, row.path)}#L${row.line}`}
                 className="block truncate text-sm text-ink-soft hover:text-ink"
               >
-                {row.title}
+                {plainWikiLinks(row.title)}
               </Link>
             </span>
           </li>

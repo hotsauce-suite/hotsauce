@@ -1,7 +1,7 @@
 // Tiles a member can add to Today (ARCHITECTURE §16.4, plan T1–T5). Each loads its own data, so
 // one that fails leaves the rest of Today alone.
 
-import type { TodayTile } from '@hotsauce/format'
+import { plainWikiLinks, type TodayTile } from '@hotsauce/format'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { type BoardSummary, type BoardView, boardsApi } from '../../../api/boards'
@@ -523,7 +523,7 @@ export function WeekTile({ now, refresh }: { now: Date; refresh: number }) {
                   <li key={`${t.space}/${t.id}`} className="flex items-center gap-3 text-sm">
                     <span className="w-16 shrink-0 text-xs text-ink-faint">Task</span>
                     <Link to={fileUrl(t.space, t.path)} className={rowLink}>
-                      {t.title}
+                      {plainWikiLinks(t.title)}
                     </Link>
                   </li>
                 ))}

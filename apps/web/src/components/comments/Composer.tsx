@@ -1,6 +1,7 @@
 import { findMentions, MAX_COMMENT } from '@hotsauce/format'
 import { type KeyboardEvent, type Ref, useId, useMemo, useRef, useState } from 'react'
 import type { CommentMember } from '../../api/comments'
+import { type LinkOffers, useLinkPicker } from '../../hooks/useLinkPicker'
 
 /** The `@` being typed at the caret: where it starts and what follows it, or null. */
 export function mentionQuery(text: string, caret: number): { from: number; query: string } | null {
@@ -69,6 +70,8 @@ export interface ComposerProps {
   rows?: number
   autoFocus?: boolean
   inputRef?: Ref<HTMLTextAreaElement>
+  /** `[[` links to things here. */
+  links?: LinkOffers
 }
 
 /**
@@ -83,10 +86,11 @@ export function Composer(props: ComposerProps) {
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState<number | null>(null)
 
+  const picker = useLinkPicker(props.links, props.onChange)
   const open = useMemo(() => mentionQuery(value, caret), [value, caret])
   const options = useMemo(
-    () => (open && open.from !== dismissed ? matching(members, open.query) : []),
-    [open, dismissed, members],
+    () => (!picker.open && open && open.from !== dismissed ? matching(members, open.query) : []),
+    [picker.open, open, dismissed, members],
   )
   const index = Math.min(active, Math.max(0, options.length - 1))
 
@@ -113,6 +117,7 @@ export function Composer(props: ComposerProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter while composing (Japanese, Chinese, Korean input) chooses a character, nothing else.
     if (event.nativeEvent.isComposing) return
+    if (picker.onKeyDown(event)) return
     if (options.length > 0) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
@@ -157,8 +162,9 @@ export function Composer(props: ComposerProps) {
         aria-label={props.label}
         aria-autocomplete="list"
         aria-controls={options.length > 0 ? listId : undefined}
-        aria-expanded={options.length > 0}
+        aria-expanded={options.length > 0 || picker.open}
         aria-activedescendant={options.length > 0 ? `${listId}-${index}` : undefined}
+        {...picker.aria}
         role="combobox"
         data-testid={props.testId}
         // biome-ignore lint/a11y/noAutofocus: the member just pressed Edit
@@ -167,8 +173,13 @@ export function Composer(props: ComposerProps) {
           props.onChange(e.target.value)
           setCaret(e.target.selectionStart)
           setActive(0)
+          picker.typed(e.target)
         }}
-        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+        onSelect={(e) => {
+          setCaret(e.currentTarget.selectionStart)
+          picker.moved(e.currentTarget)
+        }}
+        onBlur={() => void picker.left()}
         onKeyDown={onKeyDown}
         className="block w-full resize-y rounded-lg border border-ash-strong bg-paper-raised px-3 py-2 text-sm leading-snug text-ink placeholder:text-ink-faint focus:border-ember focus:outline-none read-only:opacity-70 md:leading-relaxed"
       />
@@ -207,6 +218,7 @@ export function Composer(props: ComposerProps) {
           ))}
         </ul>
       ) : null}
+      {picker.list}
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import type { ReactNode, PointerEvent as ReactPointerEvent } from 'react'
 import type { TaskPerson, TaskView } from '../../api/tasks'
 import { Icon } from '../../components/Icon'
@@ -51,7 +52,7 @@ export function TaskRow({
 }: TaskRowProps) {
   const done = task.status === 'done'
   const overdue = isOverdue(task, today, now)
-  const firstLine = task.notes
+  const firstLine = plainWikiLinks(task.notes)
     .split('\n')
     .find((l) => l.trim())
     ?.trim()
@@ -82,7 +83,7 @@ export function TaskRow({
       {onDragStart ? (
         <button
           type="button"
-          aria-label={`Drag to reorder: ${task.title}`}
+          aria-label={`Drag to reorder: ${plainWikiLinks(task.title)}`}
           data-testid="task-handle"
           onPointerDown={(event) => {
             event.stopPropagation()
@@ -101,7 +102,7 @@ export function TaskRow({
         type="button"
         role="checkbox"
         aria-checked={done || leaving}
-        aria-label={`${done ? 'Reopen' : 'Complete'}: ${task.title}`}
+        aria-label={`${done ? 'Reopen' : 'Complete'}: ${plainWikiLinks(task.title)}`}
         data-testid="task-check"
         disabled={pending}
         data-priority={task.priority}
@@ -123,7 +124,7 @@ export function TaskRow({
           data-testid="task-title"
           className={`block text-[0.95rem] leading-snug ${done ? 'text-ink-faint line-through decoration-ash-strong' : 'text-ink'}`}
         >
-          {task.title}
+          {plainWikiLinks(task.title)}
         </span>
         {firstLine ? (
           <span className="mt-0.5 block truncate text-[0.82rem] text-ink-faint">{firstLine}</span>

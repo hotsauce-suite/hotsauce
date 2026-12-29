@@ -3,6 +3,7 @@
 // only from what the member can open.
 
 import {
+  commentRefOf,
   type Excerpt,
   excerptAround,
   keysOf,
@@ -11,6 +12,9 @@ import {
   LinkNames,
   type LinkResolution,
   type LinkSuggestion,
+  pageHeadings,
+  sectionOf,
+  taskPath,
   unlinkedMentions,
   wikiLinkFor,
 } from '@hotsauce/format'
@@ -19,15 +23,32 @@ import { isTeamOnly, type Principal } from '../auth/index.js'
 import type { Clips } from '../clips/index.js'
 import { HotsauceError } from '../errors.js'
 import type { Author, GitStore } from '../git/index.js'
-import { extractDoc, type FileKind, type Index, type PageRow, relativeKey } from '../index/index.js'
+import {
+  extractDoc,
+  type FileKind,
+  IN_TITLE,
+  type Index,
+  type PageRow,
+  relativeKey,
+} from '../index/index.js'
 import type { People } from '../people/index.js'
-import type { SpaceService } from '../spaces/index.js'
+import { type SpaceService, TEAM_SPACE } from '../spaces/index.js'
 import type { Syncer } from '../sync/index.js'
 
 export interface Mention extends Excerpt {
   /** Where it is in the page's text and exactly what is there, to turn it into a link. */
   at: number
   words: string
+  /** The comment it is in, when it is under the page rather than in it. */
+  comment?: string
+}
+
+/** What a link opens, for the picker's headings and the preview on hover. */
+export interface LinkedPage {
+  item: LinkItem
+  headings: string[]
+  /** The start of it, or of the section asked for, as Markdown. Empty when it has no text to show. */
+  excerpt: string
 }
 
 export interface MentionPage {
@@ -65,7 +86,11 @@ const MAX_PAGES = 100
 const MAX_SCANNED = 200
 const MAX_PER_PAGE = 20
 /** Pages whose editor shows double-bracket links, so linking a mention there helps. */
-const CAN_LINK: readonly FileKind[] = ['docs', 'meeting']
+const CAN_LINK: readonly FileKind[] = ['docs', 'meeting', 'task', 'note']
+/** Items whose text is worth a preview; the others show their name and kind. */
+const HAS_PREVIEW: readonly string[] = ['docs', 'meeting', 'task', 'note']
+const MAX_PREVIEW = 1200
+const MAX_HEADINGS = 200
 
 export class Mentions {
   readonly #deps: MentionsDeps
@@ -115,6 +140,27 @@ export class Mentions {
     return (await this.#catalog(principal)).suggest(query, space)
   }
 
+  /** The page one link opens, or null when it opens nothing this member can see. */
+  async page(
+    principal: Principal,
+    space: string,
+    link: { target: string; text?: string | undefined; heading?: string | undefined },
+  ): Promise<LinkedPage | null> {
+    const found = (await this.#catalog(principal)).resolve(link.target, space, link.text)
+    if (found.status !== 'found') return null
+    const { item } = found
+    const body = HAS_PREVIEW.includes(item.kind)
+      ? (this.#deps.index.bodyAt(item.space, item.path)?.body ?? '')
+      : ''
+    return {
+      item,
+      headings: pageHeadings(body, 0)
+        .slice(0, MAX_HEADINGS)
+        .map((h) => h.text),
+      excerpt: startOf(sectionOf(body, link.heading, 0)),
+    }
+  }
+
   /** The pages that link to an item, and those that only say its name. */
   async list(principal: Principal, at: { space: string; path: string }): Promise<MentionList> {
     const { index } = this.#deps
@@ -129,9 +175,12 @@ export class Mentions {
 
     const linked = new Map<string, MentionPage>()
     for (const row of index.linksTo(keysOf(item), spaces, MAX_LINKS)) {
-      if (isItself(row) || !pointsAt(catalog, row, item)) continue
-      const page = pageFor(linked, row)
-      if (page) addMention(page, row.body, row)
+      if (!pointsAt(catalog, row, item)) continue
+      const comment = row.kind === 'comment' ? commentRefOf(row.path) : null
+      const on = comment ? this.#commentedItem(comment.item) : row
+      if (!on || isItself(on)) continue
+      const page = pageFor(linked, on)
+      if (page) addMention(page, row.body, row, comment?.id)
     }
 
     const names = [item.title, ...(item.aliases ?? [])]
@@ -171,7 +220,7 @@ export class Mentions {
     if (!item || !file) throw new HotsauceError('not_found', 'That page is gone')
     const doc = extractDoc(path, file.content)
     if (!CAN_LINK.includes(doc.kind)) {
-      throw new HotsauceError('bad_request', 'Links can be added to docs and meeting notes')
+      throw new HotsauceError('bad_request', 'Links can’t be added to that page')
     }
     const place = unlinkedMentions(doc.body, [item.title, ...(item.aliases ?? [])]).find(
       (m) => m.from === args.at && doc.body.slice(m.from, m.to) === args.words,
@@ -196,6 +245,15 @@ export class Mentions {
     if (result.status === 'conflict') {
       throw new HotsauceError('conflict', 'That page has changed. Try again.')
     }
+  }
+
+  /** The item a comment is under; null when it has gone. */
+  #commentedItem(id: string): Omit<PageRow, 'body'> | null {
+    const { index } = this.#deps
+    const file = index.getFile(TEAM_SPACE, taskPath(id)) ?? index.fileById(TEAM_SPACE, id)
+    if (!file) return null
+    const { space, path, title, kind, mtime } = file
+    return { space, path, title, kind, date: mtime }
   }
 
   async #catalog(principal: Principal): Promise<LinkCatalog> {
@@ -275,7 +333,7 @@ function pointsAt(
   )
 }
 
-function pageFor(pages: Map<string, MentionPage>, row: PageRow): MentionPage | null {
+function pageFor(pages: Map<string, MentionPage>, row: Omit<PageRow, 'body'>): MentionPage | null {
   const key = `${row.space}\n${row.path}`
   const had = pages.get(key)
   if (had) return had
@@ -286,8 +344,31 @@ function pageFor(pages: Map<string, MentionPage>, row: PageRow): MentionPage | n
   return page
 }
 
-function addMention(page: MentionPage, body: string, place: { from: number; to: number }): void {
+function addMention(
+  page: MentionPage,
+  body: string,
+  { from, to }: { from: number; to: number },
+  comment?: string,
+): void {
   if (page.mentions.length >= MAX_PER_PAGE) return
-  const { from, to } = place
-  page.mentions.push({ at: from, words: body.slice(from, to), ...excerptAround(body, from, to) })
+  if (from === IN_TITLE) {
+    if (page.mentions.some((m) => m.at === IN_TITLE)) return
+    page.mentions.push({ at: from, words: '', before: '', match: page.title, after: '' })
+    return
+  }
+  page.mentions.push({
+    at: from,
+    words: body.slice(from, to),
+    ...(comment ? { comment } : {}),
+    ...excerptAround(body, from, to),
+  })
+}
+
+/** The first lines of a text, whole lines when it can. */
+function startOf(text: string): string {
+  const all = text.trim()
+  if (all.length <= MAX_PREVIEW) return all
+  const cut = all.slice(0, MAX_PREVIEW)
+  const line = cut.lastIndexOf('\n')
+  return `${cut.slice(0, line > MAX_PREVIEW / 2 ? line : MAX_PREVIEW).trimEnd()}…`
 }

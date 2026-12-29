@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { calendarApi } from '../../../api/calendar'
@@ -227,9 +228,9 @@ export function PrepCard({
                   →
                 </span>
                 <span className="min-w-0">
-                  {a.text}{' '}
+                  {plainWikiLinks(a.text)}{' '}
                   <Link to={meetingUrl(a.space, a.path)} className="text-ink-faint hover:text-ink">
-                    · {a.title}{' '}
+                    · {plainWikiLinks(a.title)}{' '}
                     {shortDate(
                       prep.meetings.find((m) => m.path === a.path && m.space === a.space)?.date ??
                         '',
@@ -283,7 +284,7 @@ export function PrepCard({
                 </span>
                 <span className="min-w-0">
                   <Link to={taskUrl(t.space, `tasks/${t.id}.md`)} className={link}>
-                    {t.title}
+                    {plainWikiLinks(t.title)}
                   </Link>
                   {t.assignee && !t.mine ? (
                     <span className="text-ink-faint"> · {attendeeName(t.assignee)}</span>

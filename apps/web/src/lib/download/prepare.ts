@@ -1,7 +1,7 @@
 // Gathers what a download needs in the browser (docs/PLAN-doc-download.md): the brand, its fonts
 // as TTF from the server, every image as PNG or JPEG bytes, and each task list's tasks now.
 
-import { resolveRelative } from '@hotsauce/format'
+import { plainWikiLinks, resolveRelative } from '@hotsauce/format'
 import { api } from '../../api/client'
 import { memberTimeZone, tasksApi } from '../../api/tasks'
 import type { PublicBrand } from '../../api/types'
@@ -165,7 +165,7 @@ async function taskLines(source: string, personalSpace: string | null): Promise<
       query.filter.space = personalSpace
     }
     const tasks = applyTaskQuery(query, await tasksApi.list(query.filter))
-    return tasks.map((t) => ({ title: t.title, done: t.status === 'done' }))
+    return tasks.map((t) => ({ title: plainWikiLinks(t.title), done: t.status === 'done' }))
   } catch {
     return []
   }

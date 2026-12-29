@@ -9,71 +9,88 @@ import {
 } from '@codemirror/autocomplete'
 import { type Extension, Prec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
-import { type LinkSuggestion, wikiLinkFor } from '@hotsauce/format'
-
-/** Something to offer, with the line that tells it from others of the same name. */
-export interface OfferedLink extends LinkSuggestion {
-  detail: string
-}
+import { type LinkSuggestion, pageHeadings } from '@hotsauce/format'
+import {
+  type Edit,
+  matchingHeadings,
+  type OfferedLink,
+  pickHeading,
+  pickItem,
+  typedLink,
+} from '../lib/linkPicking'
 
 export interface WikiLinkServices {
   suggestLinks: (query: string) => Promise<OfferedLink[]>
+  /** The headings of the page a link names, for what is typed after its `#`. */
+  suggestHeadings?: ((target: string) => Promise<Array<{ text: string }>>) | undefined
   /** Asked before a picked link is written; false leaves the text as typed. */
   allowLink?: ((item: LinkSuggestion) => boolean | Promise<boolean>) | undefined
 }
 
-const inTableRow = (before: string) => /^\s*(?:>\s*)*\|/.test(before)
-
-export function wikiLinkSource({ suggestLinks, allowLink }: WikiLinkServices): CompletionSource {
+export function wikiLinkSource(services: WikiLinkServices): CompletionSource {
+  const { suggestLinks, suggestHeadings, allowLink } = services
   return async (context: CompletionContext) => {
-    // After a `|` the member is writing the link's own words, and after a `#` a heading.
-    const match = context.matchBefore(/\[\[[^[\]\n|#]*$/)
-    if (!match) return null
-    const offered = await suggestLinks(match.text.slice(2))
+    const line = context.state.doc.lineAt(context.pos)
+    // After a `|` the member is writing the link's own words.
+    const typed = typedLink(line.text, context.pos - line.from)
+    if (!typed) return null
+    const from = line.from + typed.at
+
+    /** Writes a change worked out on the line as it is when the member picks. */
+    const write = (view: EditorView, to: number, editOf: (line: string, caret: number) => Edit) => {
+      const now = view.state.doc.lineAt(from)
+      const edit = editOf(now.text, to - now.from)
+      const start = now.from + edit.from
+      view.dispatch({
+        changes: { from: start, to: now.from + edit.to, insert: edit.insert },
+        selection: { anchor: start + edit.insert.length },
+        userEvent: 'input.complete',
+      })
+    }
+
+    if (typed.headingOf !== null) {
+      const headings =
+        typed.headingOf === ''
+          ? pageHeadings(context.state.doc.toString())
+          : ((await suggestHeadings?.(typed.headingOf)) ?? [])
+      if (context.aborted) return null
+      const options = matchingHeadings(headings, typed.query).map(
+        ({ text }): Completion => ({
+          label: text,
+          detail: 'Heading',
+          type: 'text',
+          apply: (view, _completion, _from, to) =>
+            write(view, to, (line, caret) => pickHeading(line, typed, caret, text)),
+        }),
+      )
+      return options.length > 0 ? { from, options, filter: false } : null
+    }
+
+    const offered = await suggestLinks(typed.query)
     if (context.aborted) return null
     const options = offered.map(
       (item): Completion => ({
         label: item.alias ?? item.title,
         detail: item.detail,
         type: 'text',
-        apply: (view, _completion, from, to) => {
-          const start = from - 2
-          const line = view.state.doc.lineAt(start)
-          // Inside a link that is already closed, the whole of it is replaced; its heading and its
-          // own words stay.
-          const rest = /^[^[\]#|\\]*(#[^[\]|\\]*)?(?:\\?\|([^[\]]*))?\]\]/.exec(
-            view.state.sliceDoc(to, line.to),
-          )
-          const end = to + (rest?.[0].length ?? 0)
-          const typed = view.state.sliceDoc(start, end)
-          const table = inTableRow(view.state.sliceDoc(line.from, start))
-          const insert = wikiLinkFor(
-            item.target + (rest?.[1]?.trimEnd() ?? ''),
-            rest?.[2]?.trim() || (item.alias ?? item.title),
-            table,
-          )
-          const write = () => {
-            // The text may have changed while the member was asked.
-            if (view.state.sliceDoc(start, end) !== typed) return
-            view.dispatch({
-              changes: { from: start, to: end, insert },
-              selection: { anchor: start + insert.length },
-              userEvent: 'input.complete',
-            })
-          }
+        apply: (view, _completion, _from, to) => {
+          const pick = () => write(view, to, (line, caret) => pickItem(line, typed, caret, item))
+          const before = view.state.doc.lineAt(from).text
           const allowed = allowLink?.(item) ?? true
           if (typeof allowed === 'boolean') {
-            if (allowed) write()
-          } else {
-            void allowed.then((yes) => {
-              if (yes) write()
-              view.focus()
-            })
+            if (allowed) pick()
+            return
           }
+          void allowed.then((yes) => {
+            // The text may have changed while the member was asked.
+            const same = to <= view.state.doc.length && view.state.doc.lineAt(from).text === before
+            if (yes && same) pick()
+            view.focus()
+          })
         },
       }),
     )
-    return { from: match.from + 2, options, filter: false }
+    return { from, options, filter: false }
   }
 }
 

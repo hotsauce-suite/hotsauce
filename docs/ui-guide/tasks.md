@@ -17,6 +17,12 @@ Tasks is your to-do list, with due dates, projects and the team’s shared tasks
 2. Press Enter.
 3. To say tasks out loud instead, choose **Ramble** (the mic beside Add task, or in the New task form). Talk, choose **Stop**, untick any you don’t want and add the rest. Name a section, such as “put that under House”, to file a task there; only sections the list already has are used (Inbox and projects have sections; Today, Upcoming and All don't). Ramble inside a project adds tasks to that project unless you name another.
 
+## Link a task to a page or person
+
+1. In quick add, or in an open task's title or notes, type `[[` and start typing a name.
+2. Pick a person, meeting, doc, task, note, board, table, file, saved link or clip.
+3. Click away from the box. The name is now a link; click it to open it. To change it, click the text beside it.
+
 ## Use sections in List or Board
 
 1. Open [Inbox](/tasks) or a project. Choose **Add section**, type a name and press Enter.

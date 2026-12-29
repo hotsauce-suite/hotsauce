@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react'
 import { type TaskPerson, type TaskView, taskKey } from '../../api/tasks'
 import { listCardClass } from '../../components/ListCard'
@@ -126,7 +127,7 @@ export function TaskList(props: TaskListProps) {
               all.length ? (
                 <button
                   type="button"
-                  aria-label={`${open ? 'Collapse' : 'Expand'} subtasks: ${task.title}`}
+                  aria-label={`${open ? 'Collapse' : 'Expand'} subtasks: ${plainWikiLinks(task.title)}`}
                   aria-expanded={open}
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={(event) => {
@@ -146,7 +147,10 @@ export function TaskList(props: TaskListProps) {
             }
           >
             {open && children.length ? (
-              <ul aria-label={`Subtasks of ${task.title}`} className="border-l border-ash/70 pl-1">
+              <ul
+                aria-label={`Subtasks of ${plainWikiLinks(task.title)}`}
+                className="border-l border-ash/70 pl-1"
+              >
                 {children.map((child) => (
                   <TaskRow
                     key={taskKey(child)}

@@ -8,6 +8,7 @@ import {
   forYouStanding,
   NEEDS_YOU_UPDATES_KEY,
   needsYouKey,
+  plainWikiLinks,
 } from '@hotsauce/format'
 import { isMemberEmail, type Principal } from '../auth/index.js'
 import type { Checkins } from '../checkins/index.js'
@@ -182,7 +183,7 @@ export class NeedsYou {
         {
           key,
           kind: 'due',
-          title: t.title,
+          title: plainWikiLinks(t.title),
           why: dueDay >= day.date ? 'Due today' : `Overdue, was due ${shortDate(dueDay)}`,
           url: `/tasks/item/${enc(t.space)}/${enc(t.id)}`,
           // A due date is a day: it "moved" at its start, so Later and Done hold until it changes.

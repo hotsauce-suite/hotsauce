@@ -2,6 +2,8 @@ import { type ParsedTask, parseQuickAdd } from '@hotsauce/format'
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { type TaskPerson, type TaskView, tasksApi } from '../../api/tasks'
 import { Icon, type IconName } from '../../components/Icon'
+import { useLinkPicker } from '../../hooks/useLinkPicker'
+import { type PageWikiLinks, useWikiLinks } from '../../hooks/useWikiLinks'
 import { type Chip, chipsFor, resolvePerson } from './logic'
 import { Ramble } from './Ramble'
 import { errorMessage } from './useTaskList'
@@ -46,6 +48,7 @@ export function QuickField({
   label,
   autoFocus = false,
   testId,
+  links,
 }: {
   value: string
   onChange: (value: string) => void
@@ -55,7 +58,10 @@ export function QuickField({
   label: string
   autoFocus?: boolean
   testId?: string
+  /** `[[` links to things here. */
+  links?: PageWikiLinks
 }) {
+  const picker = useLinkPicker(links, onChange)
   const backdrop = useRef<HTMLDivElement>(null)
   const pieces: ReactNode[] = []
   let at = 0
@@ -84,15 +90,24 @@ export function QuickField({
         placeholder={placeholder}
         autoComplete="off"
         spellCheck={false}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={onKeyDown}
+        {...picker.aria}
+        onChange={(e) => {
+          onChange(e.target.value)
+          picker.typed(e.target)
+        }}
+        onKeyDown={(e) => {
+          if (!picker.onKeyDown(e)) onKeyDown?.(e)
+        }}
+        onBlur={() => void picker.left()}
         onScroll={(e) => {
           if (backdrop.current) backdrop.current.scrollLeft = e.currentTarget.scrollLeft
         }}
         onSelect={(e) => {
+          picker.moved(e.currentTarget)
           if (backdrop.current) backdrop.current.scrollLeft = e.currentTarget.scrollLeft
         }}
       />
+      {picker.list}
     </div>
   )
 }
@@ -228,6 +243,7 @@ export function QuickAdd(props: QuickAddProps) {
   const parsed = useParsed(text, props.today)
   const forcedTeam = assignsSomeoneElse(parsed, props.people, props.me)
   const space = forcedTeam || choice === 'team' ? props.spaces.team : props.spaces.personal
+  const links = useWikiLinks({ space: space ?? '', anySpace: true })
   const chips = chipsFor(parsed, props.today)
   if (props.defaultProject && !parsed.project) {
     chips.push({ kind: 'project', label: `#${props.defaultProject}` })
@@ -240,6 +256,7 @@ export function QuickAdd(props: QuickAddProps) {
     if (!parsed.title.trim() || busy) return
     setBusy(true)
     try {
+      if (space && !(await links.allowText(text, space))) return
       const body: Parameters<typeof tasksApi.quick>[0] = {
         text: quickText(text, parsed, props.dueTodayByDefault ?? false),
         tz: props.tz,
@@ -334,6 +351,7 @@ export function QuickAdd(props: QuickAddProps) {
         value={text}
         onChange={setText}
         parsed={parsed}
+        links={links}
         autoFocus
         label="Task"
         testId="quick-add-input"
@@ -401,8 +419,9 @@ export function QuickAdd(props: QuickAddProps) {
         </span>
       </div>
       <p className="mt-2 hidden text-[0.72rem] text-ink-faint sm:block">
-        Enter adds · Shift+Enter adds another · Esc closes
+        Enter adds · Shift+Enter adds another · [[ links to something · Esc closes
       </p>
+      {links.dialogs}
     </form>
   )
 }

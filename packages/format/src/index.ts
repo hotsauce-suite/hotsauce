@@ -201,7 +201,15 @@ export {
   type Parsed,
   parseFrontmatter,
   patchFrontmatter,
+  rewriteTitle,
 } from './frontmatter.js'
+export {
+  findHeading,
+  headingTarget,
+  type PageHeading,
+  pageHeadings,
+  sectionOf,
+} from './headings.js'
 export { idTime, isId, newId } from './ids.js'
 export {
   addHighlight,

@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { displayName, type PersonView, type Profile, peopleApi, personUrl } from '../../api/people'
@@ -259,7 +260,9 @@ export function FollowUps({
     (t) => t.space === space && (!person || contact(t)?.trim().toLowerCase() === person.email),
   )
   const suggestions =
-    person?.suggestions?.filter((item) => !all.some((task) => task.title === item.text)) ?? []
+    person?.suggestions?.filter(
+      (item) => !all.some((task) => plainWikiLinks(task.title) === plainWikiLinks(item.text)),
+    ) ?? []
   const dueNow = all.filter((t) => !t.due || t.due.slice(0, 10) <= day())
   const visible = person || future ? all : dueNow
   async function run(work: () => Promise<unknown>) {
@@ -314,7 +317,7 @@ export function FollowUps({
         >
           <div className="min-w-0 flex-1 basis-48 break-words">
             <Link className="block font-medium hover:underline" to={taskUrl(t.space, t.path)}>
-              {t.title}
+              {plainWikiLinks(t.title)}
             </Link>
             {!person && (
               <Link
@@ -414,18 +417,18 @@ export function FollowUps({
           </summary>
           {suggestions.map((item) => (
             <div className="mt-3 break-words" key={item.space + item.path + item.text}>
-              <p>{item.text}</p>
+              <p>{plainWikiLinks(item.text)}</p>
               <Link
                 className="text-xs text-ink-soft hover:underline"
                 to={meetingUrl(item.space, item.path)}
               >
-                {item.title}
+                {plainWikiLinks(item.title)}
               </Link>
               <button
                 type="button"
                 className={link}
                 disabled={busy || title !== null}
-                onClick={() => setTitle(item.text.slice(0, 200))}
+                onClick={() => setTitle(plainWikiLinks(item.text).slice(0, 200))}
               >
                 Use as follow-up
               </button>

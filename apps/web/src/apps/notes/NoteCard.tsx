@@ -1,4 +1,4 @@
-import { notePreview, parseChecklist } from '@hotsauce/format'
+import { notePreview, parseChecklist, plainWikiLinks } from '@hotsauce/format'
 import { type NoteColor, type NoteView, noteKey } from '../../api/notes'
 import { AttachmentChips, withoutAttachmentLinks } from '../../components/FilePicker'
 import { daysLeftInTrash } from './logic'
@@ -46,7 +46,7 @@ export function NoteCard({
     >
       <button
         type="button"
-        aria-label={`Open note ${note.title || notePreview(note.body, 40) || 'Empty note'}`}
+        aria-label={`Open note ${note.title || notePreview(plainWikiLinks(note.body), 40) || 'Empty note'}`}
         data-testid="note-card-open"
         data-list-item
         data-list-order={order}
@@ -72,12 +72,12 @@ export function NoteCard({
                     type="checkbox"
                     checked={false}
                     disabled={inTrash}
-                    aria-label={`Tick ${item.text}`}
+                    aria-label={`Tick ${plainWikiLinks(item.text)}`}
                     data-testid="note-card-tick"
                     onChange={() => actions.tick(note, i, true)}
                     className="pointer-events-auto mt-1 size-3.5 shrink-0 accent-[var(--ember)]"
                   />
-                  <span className="min-w-0 break-words">{item.text}</span>
+                  <span className="min-w-0 break-words">{plainWikiLinks(item.text)}</span>
                 </li>
               ),
             )}
@@ -90,7 +90,7 @@ export function NoteCard({
             data-testid="note-card-body"
             className="max-h-[22rem] overflow-hidden text-[0.9rem] break-words whitespace-pre-wrap text-ink"
           >
-            {withoutAttachmentLinks(notePreview(note.body, 1200))}
+            {withoutAttachmentLinks(notePreview(plainWikiLinks(note.body), 1200))}
           </div>
         ) : empty ? (
           <p className="text-[0.95rem] text-ink-faint">Empty note</p>

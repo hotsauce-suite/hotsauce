@@ -6,8 +6,11 @@ import {
   linkSlug,
   newId,
   parseFrontmatter,
+  rewriteTitle,
   rewriteWikiLinks,
+  rewriteWikiPaths,
   SPACE_LAYOUT,
+  taskIdOf,
   transcriptPathFor,
   type WikiLink,
 } from '@hotsauce/format'
@@ -217,6 +220,19 @@ export async function moveToTrash(
 const stemOf = (path: string) =>
   linkName(path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, ''))
 
+/** A task's title is in its frontmatter and can hold links; no other file's title is read for them. */
+const titleWithLinks = (content: string, path: string): string => {
+  if (!taskIdOf(path)) return ''
+  try {
+    const { title } = parseFrontmatter(content).data
+    return typeof title === 'string' && title.includes('[[') ? title : ''
+  } catch {
+    return ''
+  }
+}
+const inTitleToo = (content: string, path: string, rewrite: (title: string) => string): string =>
+  titleWithLinks(content, path) === '' ? content : rewriteTitle(content, rewrite)
+
 /**
  * The other markdown files in the space with links into `from`, rewritten to point at `to`.
  * Runs inside GitStore.move, under the space lock, so HEAD is `headOid`, the commit the move is
@@ -265,8 +281,17 @@ export async function linksInto(
       // Anything the batch missed is read on its own, as before.
       const batched = oid ? blobs.get(oid) : undefined
       const content = batched ?? (await git.readFile(space, path)).content
-      const rewritten = rewriteLinksToMoved(content, path, from, to, space)
-      const old = renamed ? extractWikiLinks(rewritten).filter(byOldName) : []
+      const rewritten = inTitleToo(
+        rewriteLinksToMoved(content, path, from, to, space),
+        path,
+        (title) => rewriteWikiPaths(title, { from, to }, space),
+      )
+      const old = renamed
+        ? [
+            ...extractWikiLinks(rewritten),
+            ...extractWikiLinks(titleWithLinks(rewritten, path), 0),
+          ].filter(byOldName)
+        : []
       if (old.length > 0) {
         for (const link of old) names.add(link.target)
         named.set(path, { path, content: rewritten })
@@ -279,9 +304,11 @@ export async function linksInto(
   const target = encodeTarget(to.replace(/\.md$/i, ''))
   const out = new Map(changes.map((c) => [c.path, c]))
   for (const { path, content } of named.values()) {
-    const rewritten = rewriteWikiLinks(content, (link) =>
-      byOldName(link) && relied.has(link.target) ? { target, text: link.target } : null,
-    )
+    const byPath = (text: string) =>
+      rewriteWikiLinks(text, (link) =>
+        byOldName(link) && relied.has(link.target) ? { target, text: link.target } : null,
+      )
+    const rewritten = inTitleToo(byPath(content), path, byPath)
     if (rewritten !== content) out.set(path, { path, content: rewritten })
   }
   return [...out.values()]

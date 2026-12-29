@@ -1,6 +1,7 @@
 import { findMentions } from '@hotsauce/format'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import type { Comment, CommentMember } from '../../api/comments'
+import { type LinkOpener, wikiPieces } from '../WikiText'
 
 const URL_RE = /https?:\/\/[^\s<>"']+/g
 /** Punctuation that ends a sentence, not a link. */
@@ -38,37 +39,49 @@ function linkify(text: string, key: string): ReactNode[] {
 export function CommentText({
   comment,
   members,
+  links,
 }: {
   comment: Pick<Comment, 'text' | 'mentions'>
   members: readonly CommentMember[]
+  links: LinkOpener
 }) {
+  // A comment is never rewritten, so a page that moved on leaves its old path here.
+  const opens: LinkOpener = {
+    ...links,
+    openWikiLink: (link, how) => links.openWikiLink(link, { ...how, onlyIfThere: true }),
+  }
   const named = new Set(comment.mentions.map((m) => m.email.toLowerCase()))
   const matches =
     named.size > 0
       ? findMentions(comment.text, members).filter((m) => named.has(m.email.toLowerCase()))
       : []
-  const out: ReactNode[] = []
-  let last = 0
-  for (const match of matches) {
-    if (match.from > last) out.push(...linkify(comment.text.slice(last, match.from), `t${last}`))
-    out.push(
-      <span
-        key={`m${match.from}`}
-        data-testid="comment-mention"
-        className="rounded bg-ember-wash px-1 font-medium text-ember-strong"
-      >
-        {comment.text.slice(match.from, match.to)}
-      </span>,
-    )
-    last = match.to
+  const plain = (piece: string, start: number): ReactNode => {
+    const out: ReactNode[] = []
+    const end = start + piece.length
+    let last = start
+    for (const match of matches) {
+      if (match.from < last || match.to > end) continue
+      if (match.from > last) out.push(...linkify(comment.text.slice(last, match.from), `t${last}`))
+      out.push(
+        <span
+          key={`m${match.from}`}
+          data-testid="comment-mention"
+          className="rounded bg-ember-wash px-1 font-medium text-ember-strong"
+        >
+          {comment.text.slice(match.from, match.to)}
+        </span>,
+      )
+      last = match.to
+    }
+    if (last < end) out.push(...linkify(comment.text.slice(last, end), `t${last}`))
+    return <Fragment key={`p${start}`}>{out}</Fragment>
   }
-  if (last < comment.text.length) out.push(...linkify(comment.text.slice(last), `t${last}`))
   return (
     <p
       data-testid="comment-text"
       className="text-sm leading-relaxed break-words whitespace-pre-wrap text-ink"
     >
-      {out}
+      {wikiPieces(comment.text, opens, plain)}
     </p>
   )
 }

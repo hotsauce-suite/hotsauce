@@ -38,6 +38,22 @@ export function wikiLinkRoutes(deps: Pick<AppDeps, 'mentions'>) {
         return c.json(await mentions.resolve(c.get('principal'), space, links))
       },
     )
+    .get(
+      '/wiki-links/page',
+      valid(
+        'query',
+        z.object({
+          space: SpaceName,
+          target: z.string().min(1).max(1000),
+          text: z.string().max(1000).optional(),
+          heading: z.string().max(1000).optional(),
+        }),
+      ),
+      async (c) => {
+        const { space, ...link } = c.req.valid('query')
+        return c.json({ page: await mentions.page(c.get('principal'), space, link) })
+      },
+    )
     .get('/mentions', valid('query', Item), async (c) =>
       c.json(await mentions.list(c.get('principal'), c.req.valid('query'))),
     )

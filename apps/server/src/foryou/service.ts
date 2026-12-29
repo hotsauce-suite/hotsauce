@@ -12,6 +12,7 @@ import {
   laterUntil,
   markForYou,
   parseForYouState,
+  plainWikiLinks,
   serializeForYouState,
 } from '@hotsauce/format'
 import { isMemberEmail, memberEmails, type Principal } from '../auth/index.js'
@@ -125,7 +126,7 @@ export class ForYou {
           id: latest.fm.id,
           author: latest.fm.author,
           name: names[latest.fm.author.toLowerCase()]?.name || latest.fm.name || latest.fm.author,
-          text: oneLine(latest.body, 200),
+          text: oneLine(plainWikiLinks(latest.body), 200),
           created: latest.fm.created,
         },
         mentions: comments.length,

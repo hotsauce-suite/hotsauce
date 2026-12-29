@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { catchUpApi } from '../../api/catchUp'
 import type { Comment } from '../../api/comments'
+import type { PageWikiLinks } from '../../hooks/useWikiLinks'
 import type { LiveDictationState } from '../../lib/dictationStream'
 import { insertDictation, useKeepWords } from '../../lib/smartSpacing'
 import { PersonFace } from '../../profile/MemberFace'
@@ -23,6 +24,8 @@ export function commentIdFromHash(hash: string): string | null {
 
 export interface ConversationProps {
   conversation: ConversationState
+  /** The double-bracket links of the page it is on, which shows their dialogs. */
+  links: PageWikiLinks
   /** The comment to land on (from a push or a link), scrolled to and marked. */
   focusId?: string | null
   /** Bumped to put the cursor in the comment box ("Comment" on a selection, the top bar). */
@@ -96,6 +99,7 @@ export function Conversation({
   dense = false,
   visitedAt = null,
   summaryOf,
+  links,
 }: ConversationProps) {
   const [showAll, setShowAll] = useState(false)
   const [live, setLive] = useState<LiveDictationState | null>(null)
@@ -230,7 +234,12 @@ export function Conversation({
                   <span className="h-px flex-1 bg-ember/40" />
                 </li>
               ) : null}
-              <CommentItem comment={comment} conversation={c} marked={comment.id === focusId} />
+              <CommentItem
+                comment={comment}
+                conversation={c}
+                links={links}
+                marked={comment.id === focusId}
+              />
             </Fragment>
           ))}
         </ol>
@@ -273,8 +282,9 @@ export function Conversation({
             onChange={(text) => c.setDraft({ text, quote: c.draft.quote })}
             onSubmit={() => void c.send()}
             members={c.members}
+            links={links}
             readOnly={c.busy}
-            placeholder="Add a comment. Type @ to mention someone."
+            placeholder="Add a comment. Type @ to mention someone, [[ to link something."
             label="Add a comment"
             testId="comment-input"
             inputRef={box}
@@ -355,9 +365,11 @@ export function replyContext(comments: readonly Comment[], quote: string | null)
 function CommentItem({
   comment,
   conversation: c,
+  links,
   marked,
 }: {
   comment: Comment
+  links: PageWikiLinks
   conversation: ConversationState
   marked: boolean
 }) {
@@ -434,6 +446,7 @@ function CommentItem({
             onSubmit={() => void save()}
             onCancel={() => setMode('view')}
             members={c.members}
+            links={links}
             readOnly={busy}
             label="Edit your comment"
             testId="comment-edit-input"
@@ -456,7 +469,7 @@ function CommentItem({
         </div>
       ) : (
         <div className="mt-0.5">
-          <CommentText comment={comment} members={c.members} />
+          <CommentText comment={comment} members={c.members} links={links} />
         </div>
       )}
 

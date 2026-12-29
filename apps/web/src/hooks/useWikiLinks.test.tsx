@@ -6,6 +6,7 @@ import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
 import { mentionsApi } from '../api/mentions'
+import { headingFromHash } from '../lib/fileLinks'
 import { type PageWikiLinks, placeFor, useWikiLinks } from './useWikiLinks'
 
 const notify = vi.fn()
@@ -28,9 +29,10 @@ const item = (space: string, path: string): LinkItem => ({
 })
 
 let where = ''
+let hash = ''
 let links: PageWikiLinks
 function Page({ children }: { children?: ReactNode }) {
-  where = useLocation().pathname
+  ;({ pathname: where, hash } = useLocation())
   return children
 }
 
@@ -102,6 +104,85 @@ describe('opening a link', () => {
   })
 })
 
+describe('a link to a heading', () => {
+  it('opens the page there, or jumps within the same page', async () => {
+    answers({ status: 'found', item: item('team', 'docs/q4-plan.md') })
+    show()
+    act(() => links.openWikiLink({ target: 'Q4 plan', heading: 'Next steps' }, { newTab: false }))
+    await waitFor(() => expect(where).toBe('/docs/team/docs/q4-plan.md'))
+    expect(headingFromHash(hash)).toBe('Next steps')
+    act(() => links.openWikiLink({ target: '', heading: 'Risks & 100%' }, { newTab: false }))
+    expect(where).toBe('/docs/team/docs/q4-plan.md')
+    expect(headingFromHash(hash)).toBe('Risks & 100%')
+  })
+})
+
+describe('resting on a link', () => {
+  const page = (excerpt: string) =>
+    vi
+      .spyOn(mentionsApi, 'page')
+      .mockResolvedValue({ item: item('team', 'docs/q4-plan.md'), headings: [], excerpt })
+
+  it('shows the start of what it opens, and goes with the pointer', async () => {
+    const asked = page('# Q4 plan\n\nShip the pilot.')
+    show()
+    const el = document.body.appendChild(document.createElement('a'))
+    act(() => links.previewLink({ target: 'Q4 plan' }, el))
+    expect(asked).not.toHaveBeenCalled()
+    const card = await screen.findByTestId('link-preview')
+    expect(await screen.findByText('Ship the pilot.')).toBeVisible()
+    // Its title once, at the top.
+    expect(card.textContent?.match(/Q4 plan/g)).toHaveLength(1)
+    act(() => links.previewLink(null))
+    await waitFor(() => expect(screen.queryByTestId('link-preview')).toBeNull())
+    el.remove()
+  })
+
+  it('opens links in the preview as the page they are written on would', async () => {
+    vi.spyOn(mentionsApi, 'page').mockResolvedValue({
+      item: item('ada', 'docs/diary.md'),
+      headings: [],
+      excerpt: 'See [[docs/plan|the plan]] and [[#Risks|risks]].',
+    })
+    const asked = vi
+      .spyOn(mentionsApi, 'resolve')
+      .mockImplementation(async (space, links) =>
+        links.map(() => ({ status: 'found', item: item(space, 'docs/plan.md') })),
+      )
+    const el = document.body.appendChild(document.createElement('a'))
+    for (const [words, path] of [
+      ['the plan', '/docs/ada/docs/plan.md'],
+      ['risks', '/docs/ada/docs/diary.md'],
+    ] as const) {
+      const { unmount } = show('team')
+      act(() => links.previewLink({ target: 'Diary' }, el))
+      await userEvent.click(await screen.findByText(words))
+      await waitFor(() => expect(where).toBe(path))
+      unmount()
+    }
+    expect(headingFromHash(hash)).toBe('Risks')
+    expect(asked.mock.calls.every(([space]) => space === 'ada')).toBe(true)
+    el.remove()
+  })
+
+  it('shows nothing when the pointer only passes over, or the member can’t open it', async () => {
+    const asked = page('Text')
+    show()
+    const el = document.body.appendChild(document.createElement('a'))
+    act(() => {
+      links.previewLink({ target: 'Q4 plan' }, el)
+      links.previewLink(null)
+    })
+    await new Promise((r) => setTimeout(r, 600))
+    expect(asked).not.toHaveBeenCalled()
+    asked.mockResolvedValue(null)
+    act(() => links.previewLink({ target: 'Q4 plan' }, el))
+    await waitFor(() => expect(asked).toHaveBeenCalled())
+    expect(screen.queryByTestId('link-preview')).toBeNull()
+    el.remove()
+  })
+})
+
 describe('placeFor', () => {
   const place = (target: string, text?: string) =>
     placeFor({ target, ...(text ? { text } : {}) }, 'team', { spaces })
@@ -123,5 +204,49 @@ describe('placeFor', () => {
     for (const target of ['meetings/x', 'people/a@b.test', 'clips/c1', '../..']) {
       expect(place(target), target).toBeNull()
     }
+  })
+})
+
+describe('text on its way to a team page', () => {
+  const diary: LinkResolution = {
+    status: 'found',
+    item: { ...item('ada', 'docs/diary.md'), title: 'Diary' },
+  }
+
+  it('asks once about paths to something personal', async () => {
+    const resolve = answers(diary)
+    show('ada')
+    const text = 'Read [[ada/docs/diary|Diary]]'
+    const first = links.allowText(text, 'team')
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(await first).toBe(false)
+    const second = links.allowText(text, 'team')
+    await userEvent.click(await screen.findByRole('button', { name: 'Link it' }))
+    expect(await second).toBe(true)
+    expect(await links.allowText(text, 'team')).toBe(true)
+    expect(resolve).toHaveBeenCalledWith('ada', [{ target: 'ada/docs/diary', text: 'Diary' }])
+  })
+
+  it('has nothing to ask about names, team pages or a personal task', async () => {
+    const resolve = answers({ status: 'found', item: item('team', 'docs/q4-plan.md') })
+    show('ada')
+    expect(await links.allowText('[[ada/docs/diary]]', 'ada')).toBe(true)
+    expect(await links.allowText('Read [[Diary]]', 'team')).toBe(true)
+    expect(resolve).not.toHaveBeenCalled()
+    expect(await links.allowText('Read [[team/docs/q4-plan]]', 'team')).toBe(true)
+  })
+
+  it('makes no doc for a path that is gone when the text can’t follow a move', async () => {
+    answers({ status: 'none' })
+    const put = vi.spyOn(api, 'putFile')
+    show()
+    act(() =>
+      links.openWikiLink(
+        { target: 'docs/old', text: 'Plan' },
+        { newTab: false, onlyIfThere: true },
+      ),
+    )
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('That’s gone, or it was never here.'))
+    expect(put).not.toHaveBeenCalled()
   })
 })

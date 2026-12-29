@@ -278,6 +278,10 @@ export interface ServiceOverrides {
 /** The real services, wired from config. Shared by the server and the CLI. */
 export function createServices(config: Config, overrides: ServiceOverrides = {}) {
   const committer = { name: config.HOTSAUCE_COMMITTER_NAME, email: config.HOTSAUCE_COMMITTER_EMAIL }
+  const linksAcross = (markdown: string, from: string): string =>
+    markdown.includes('[[')
+      ? nameSpaceInLinks(markdown, from, new LinkNames(index.linkables(from)))
+      : markdown
   const git = new GitStore({
     dataDir: config.DATA_DIR,
     committer,
@@ -287,8 +291,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
         folder ?? { from, to },
         space,
       ),
-    rewriteLinksAcross: (markdown, from) =>
-      nameSpaceInLinks(markdown, from, new LinkNames(index.linkables(from))),
+    rewriteLinksAcross: linksAcross,
     guardMarkdown: assertOwnShare,
   })
   const host = createHostAdapter(config)
@@ -451,7 +454,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     ...(overrides.diskFreeBytes ? { freeBytes: overrides.diskFreeBytes } : {}),
     ffmpeg: { ffmpeg: config.FFMPEG_PATH, ffprobe: config.FFPROBE_PATH },
   })
-  const taskService = new Tasks({ git, index, spaces, syncer })
+  const taskService = new Tasks({ git, index, spaces, syncer, linksAcross })
   const tasks: TaskServices = {
     service: taskService,
     ramble: new Ramble({ dictation, llm, model: config.TASKS_MODEL, tasks: taskService }),
@@ -756,7 +759,7 @@ export function createServices(config: Config, overrides: ServiceOverrides = {})
     boardRooms,
     clips,
     tasks,
-    notes: new Notes({ git, index, spaces, syncer }),
+    notes: new Notes({ git, index, spaces, syncer, linksAcross }),
     // Hotsauce Files keep their bytes beside Clips and kept audio, under files/ (ARCHITECTURE §18).
     files,
     googleDrive: (() => {

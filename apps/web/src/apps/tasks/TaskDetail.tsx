@@ -1,4 +1,4 @@
-import { normalizeRecurrence } from '@hotsauce/format'
+import { normalizeRecurrence, plainWikiLinks } from '@hotsauce/format'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router'
@@ -9,9 +9,12 @@ import { DatePicker } from '../../components/DatePicker'
 import { AttachmentChips, FilePicker } from '../../components/FilePicker'
 import { useFocusTrap } from '../../components/focusTrap'
 import { Icon } from '../../components/Icon'
+import { LinkField } from '../../components/LinkField'
 import { Mentions } from '../../components/Mentions'
 import { MenuItem } from '../../components/Menu'
 import { MoreMenu } from '../../components/PageHeader'
+import type { TextBox } from '../../hooks/useLinkPicker'
+import { useWikiLinks } from '../../hooks/useWikiLinks'
 import { meetingUrl } from '../../lib/paths'
 import { dueWords, orderForMove } from './logic'
 import { TaskList } from './TaskList'
@@ -87,7 +90,8 @@ export function TaskDetail(props: TaskDetailProps) {
   const location = useLocation()
   // Team tasks have a conversation (docs/PLAN-comments.md); a personal task has none.
   const conversation = useComments(task.space, task.path, task.space === props.spaces.team)
-  const titleRef = useRef<HTMLInputElement>(null)
+  const links = useWikiLinks({ space: task.space, path: task.path })
+  const titleRef = useRef<TextBox>(null)
   // Escape blurs the title to leave it; that blur must not save what was typed.
   const discardTitle = useRef(false)
   const [title, setTitle] = useState(task.title)
@@ -199,13 +203,14 @@ export function TaskDetail(props: TaskDetailProps) {
         >
           <Icon name="check" className="size-3" />
         </button>
-        <input
-          ref={titleRef}
+        <LinkField
+          fieldRef={titleRef}
+          links={links}
           aria-label="Title"
           data-field="title"
           data-testid="detail-title"
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={setTitle}
           onBlur={saveTitle}
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.currentTarget.blur()
@@ -215,7 +220,8 @@ export function TaskDetail(props: TaskDetailProps) {
               e.currentTarget.blur()
             }
           }}
-          className={`min-w-0 flex-1 rounded-md bg-transparent py-1.5 font-display text-[1.25rem] leading-snug font-semibold tracking-tight text-ink focus:outline-none ${done ? 'line-through decoration-ash-strong' : ''}`}
+          wrapperClassName="min-w-0 flex-1"
+          className={`rounded-md bg-transparent py-1.5 font-display text-[1.25rem] leading-snug font-semibold tracking-tight text-ink focus:outline-none ${done ? 'line-through decoration-ash-strong' : ''}`}
         />
         {/* Delete is in More, the same on every page of one thing (requirement 26). */}
         <MoreMenu testId="task-more">
@@ -245,16 +251,18 @@ export function TaskDetail(props: TaskDetailProps) {
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pt-4 pb-6">
-        <textarea
+        <LinkField
+          multiline
+          links={links}
           aria-label="Notes"
           data-field="notes"
           data-testid="detail-notes"
           value={notes}
           placeholder="Notes"
           rows={4}
-          onChange={(e) => setNotes(e.target.value)}
+          onChange={setNotes}
           onBlur={saveNotes}
-          className="block w-full resize-y rounded-lg border border-ash bg-paper-raised px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint focus:border-ember focus:outline-none"
+          className="resize-y rounded-lg border border-ash bg-paper-raised px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint focus:border-ember focus:outline-none"
         />
         <div className="-mt-2 flex flex-wrap items-center gap-2">
           <AttachmentChips text={notes} />
@@ -431,7 +439,7 @@ export function TaskDetail(props: TaskDetailProps) {
               )
               .map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.title}
+                  {plainWikiLinks(t.title)}
                 </option>
               ))}
           </select>
@@ -458,7 +466,7 @@ export function TaskDetail(props: TaskDetailProps) {
           >
             {children.length ? (
               <TaskList
-                label={`Subtasks of ${task.title}`}
+                label={`Subtasks of ${plainWikiLinks(task.title)}`}
                 tasks={children}
                 today={props.today}
                 now={new Date()}
@@ -586,7 +594,12 @@ export function TaskDetail(props: TaskDetailProps) {
                       !!task.assignee &&
                       task.assignee !== props.me)
                   }
-                  onClick={() => task.space !== s.name && props.onMove(s.name as string)}
+                  onClick={async () => {
+                    const to = s.name as string
+                    if (task.space === to) return
+                    if (await links.allowText(`${task.title}\n${task.notes}`, to).catch(() => true))
+                      props.onMove(to)
+                  }}
                   className="disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {s.label}
@@ -610,7 +623,7 @@ export function TaskDetail(props: TaskDetailProps) {
                 className="flex items-center gap-2 text-sm text-ink underline decoration-ash-strong underline-offset-2 hover:decoration-ember"
               >
                 <Icon name="calendar" className="size-3.5 text-ink-faint" />
-                {source.text ? `A meeting: “${source.text}”` : 'A meeting note'}
+                {source.text ? `A meeting: “${plainWikiLinks(source.text)}”` : 'A meeting note'}
               </Link>
             ) : (
               <p data-testid="detail-source" className="text-sm text-ink-soft">
@@ -628,12 +641,14 @@ export function TaskDetail(props: TaskDetailProps) {
           <div className="border-t border-ash/70 pt-4">
             <Conversation
               conversation={conversation}
+              links={links}
               focusId={commentIdFromHash(location.hash)}
               dense
             />
           </div>
         ) : null}
 
+        {links.dialogs}
         <Mentions space={task.space} path={task.path} className="mt-0" />
 
         <p className="text-xs text-ink-faint">

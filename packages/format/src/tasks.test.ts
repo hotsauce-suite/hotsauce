@@ -152,6 +152,32 @@ describe('parseQuickAdd', () => {
   })
 })
 
+describe('links in quick add', () => {
+  const parse = (text: string) => parseQuickAdd(text, { today: '2026-12-29' })
+
+  it('keeps a link whole, whatever its name says', () => {
+    for (const link of [
+      '[[Friday review]]',
+      '[[docs/2026-12-31 #ops p1|tonight @calls]]',
+      '[[every monday]]',
+      '[[people/sam@acme.com|Sam +ada /later 3pm]]',
+    ]) {
+      const parsed = parse(`Read ${link}`)
+      expect(parsed).toEqual({ title: `Read ${link}`, labels: [], tokens: [] })
+    }
+  })
+
+  it('still reads what is around it', () => {
+    const parsed = parse('Read [[Friday review]] tomorrow p1 #Ops')
+    expect(parsed).toMatchObject({
+      title: 'Read [[Friday review]]',
+      due: '2026-12-30',
+      priority: 1,
+      project: 'Ops',
+    })
+  })
+})
+
 describe('recurrence', () => {
   it('normalizes rules', () => {
     expect(normalizeRecurrence('Every  Week')).toBe('every week')

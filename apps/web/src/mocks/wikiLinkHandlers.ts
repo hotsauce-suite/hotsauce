@@ -9,14 +9,18 @@ import {
   LinkCatalog,
   type LinkItem,
   LinkNames,
+  pageHeadings,
   parseFrontmatter,
+  plainWikiLinks,
   resolveRelative,
+  sectionOf,
   unlinkedMentions,
   wikiLinkFor,
 } from '@hotsauce/format'
 import { type AnyHandler, HttpResponse, http } from 'msw'
-import type { LinkRef, MentionList, MentionPage } from '../api/mentions'
+import type { LinkedPage, LinkRef, MentionList, MentionPage } from '../api/mentions'
 import type { Author, CommitResult } from '../api/types'
+import { refOfLink } from '../lib/wikiLinks'
 import type { FakeRepo, FakeUser } from './fakeRepo'
 
 interface Page {
@@ -27,6 +31,8 @@ interface Page {
   date: string
   content: string
   body: string
+  /** A task's title as written, links and all. */
+  rawTitle?: string
 }
 
 interface Listed {
@@ -36,6 +42,9 @@ interface Listed {
   path?: string
   title?: string | null
   name?: string | null
+  body?: string
+  notes?: string
+  created?: string
 }
 
 const missing = (message: string) =>
@@ -76,10 +85,31 @@ export function wikiLinkHandlers(deps: {
 
   async function catalogFor(request: Request, user: FakeUser) {
     const spaces = ['team', user.handle]
-    const pages = spaces.flatMap(pagesOf)
-    const [people, clips, boards, tables, files, links] = await Promise.all(
-      ['people', 'clips', 'boards', 'tables', 'files', 'links'].map((r) => listed(request, r)),
+    const [people, clips, boards, tables, files, links, tasks, notes] = await Promise.all(
+      ['people', 'clips', 'boards', 'tables', 'files', 'links', 'tasks', 'notes'].map((r) =>
+        listed(request, r),
+      ),
     )
+    const written = (rows: Listed[] | undefined, kind: string): Page[] =>
+      (rows ?? []).flatMap(({ space, path, title, body, notes, created }) => {
+        const text = body ?? notes ?? ''
+        const name = plainWikiLinks(title || (text.split('\n').find(Boolean) ?? ''))
+        return space && path && name
+          ? [
+              {
+                space,
+                path,
+                title: name,
+                kind,
+                date: created ?? '',
+                content: '',
+                body: text,
+                rawTitle: title ?? '',
+              },
+            ]
+          : []
+      })
+    const pages = [...spaces.flatMap(pagesOf), ...written(tasks, 'task'), ...written(notes, 'note')]
     const items: LinkItem[] = pages.map(({ space, path, title, kind, date }) => ({
       space,
       path,
@@ -130,7 +160,7 @@ export function wikiLinkHandlers(deps: {
       words: body.slice(p.from, p.to),
       ...excerptAround(body, p.from, p.to),
     }))
-    return [{ space, path, title, kind, date, mentions, canLink: true }]
+    return [{ space, path, title, kind, date, mentions, canLink: page.content !== '' }]
   }
 
   return [
@@ -150,6 +180,27 @@ export function wikiLinkHandlers(deps: {
       return HttpResponse.json(links.map((l) => catalog.resolve(l.target, space, l.text)))
     }),
 
+    http.get('/api/wiki-links/page', async ({ request }) => {
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const query = new URL(request.url).searchParams
+      const { catalog, pages } = await catalogFor(request, user)
+      const found = catalog.resolve(
+        query.get('target') ?? '',
+        query.get('space') ?? '',
+        query.get('text') ?? undefined,
+      )
+      if (found.status !== 'found') return HttpResponse.json({ page: null })
+      const { item } = found
+      const body = pages.find((p) => p.space === item.space && p.path === item.path)?.body ?? ''
+      const page: LinkedPage = {
+        item,
+        headings: pageHeadings(body, 0).map((h) => h.text),
+        excerpt: sectionOf(body, query.get('heading'), 0).slice(0, 1200),
+      }
+      return HttpResponse.json({ page })
+    }),
+
     http.get('/api/mentions', async ({ request }) => {
       const user = principal(request)
       if (user instanceof Response) return user
@@ -160,21 +211,31 @@ export function wikiLinkHandlers(deps: {
       if (!item) return HttpResponse.json(found)
       for (const page of pages) {
         if (page.space === item.space && page.path === item.path) continue
-        const wiki = extractWikiLinks(page.body, 0).filter((l) => {
+        const isItem = (l: LinkRef) => {
           const answer = catalog.resolve(l.target, page.space, l.text)
           return (
             answer.status === 'found' &&
             answer.item.space === item.space &&
             answer.item.path === item.path
           )
-        })
+        }
+        const wiki = extractWikiLinks(page.body, 0).filter((l) => isItem(refOfLink(l)))
+        const inTitle = extractWikiLinks(page.rawTitle ?? '', 0).some((l) => isItem(refOfLink(l)))
         const plain =
           page.space === item.space
             ? extractLinks(page.body).filter(
                 (l) => resolveRelative(page.path, l.href) === item.path,
               )
             : []
-        found.linked.push(...mentionPage(page, [...wiki, ...plain]))
+        const [linked] = mentionPage(page, [...wiki, ...plain])
+        if (inTitle) {
+          const { space, path, title, kind, date } = page
+          const mentions = [
+            { at: -1, words: '', before: '', match: title, after: '' },
+            ...(linked?.mentions ?? []),
+          ]
+          found.linked.push({ space, path, title, kind, date, mentions, canLink: false })
+        } else if (linked) found.linked.push(linked)
         found.unlinked.push(
           ...mentionPage(page, unlinkedMentions(page.body, [item.title, ...(item.aliases ?? [])])),
         )

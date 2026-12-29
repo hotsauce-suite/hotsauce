@@ -1,8 +1,10 @@
 import type { Extension, Text } from '@codemirror/state'
 import {
   extractTitle,
+  findHeading,
   MAX_COMMENT_QUOTE,
   newDoc,
+  pageHeadings,
   parseFrontmatter,
   relativeLink,
   resolveRelative,
@@ -31,6 +33,7 @@ import { useWikiLinks } from '../hooks/useWikiLinks'
 import { useCommands } from '../keyboard/commands'
 import { ImageUrls } from '../lib/assets'
 import { offerToMacExport } from '../lib/download/download'
+import { headingFromHash } from '../lib/fileLinks'
 import { firstHeading, isUntitledPath, NEW_DOC_TITLE, renameTarget } from '../lib/format'
 import { registerOpenDoc } from '../lib/openDoc'
 import {
@@ -240,13 +243,15 @@ export function DocumentView({
     }
   }
   const links = useWikiLinks({ space, path })
-  const { wikiLinks, suggestLinks, allowLink, openWikiLink } = links
+  const { wikiLinks, suggestLinks, suggestHeadings, allowLink, openWikiLink, previewLink } = links
   const services = useMemo(
     () => ({
       wikiLinks,
       suggestLinks,
+      suggestHeadings,
       allowLink,
       openWikiLink,
+      previewLink,
       // A `tasks` block's live list is its own React root inside the editor's widget.
       mountTaskList: (source: string, host: HTMLElement) => {
         const root = createRoot(host)
@@ -293,8 +298,10 @@ export function DocumentView({
       personalSpace,
       wikiLinks,
       suggestLinks,
+      suggestHeadings,
       allowLink,
       openWikiLink,
+      previewLink,
     ],
   )
 
@@ -354,6 +361,16 @@ export function DocumentView({
   useEffect(() => {
     if (ready && revealLine !== null) editor.current?.revealLine(revealLine)
   }, [ready, revealLine, state.loadKey])
+
+  // `[[page#Heading]]` opens the page at that heading; the reading view finds its own.
+  const wantedHeading = headingFromHash(location.hash)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for each click, and when a load mounts a new editor.
+  useEffect(() => {
+    if (!ready || reading || !wantedHeading) return
+    const text = doc.getText()
+    const found = findHeading(pageHeadings(text), wantedHeading)
+    if (found) editor.current?.revealLine(text.slice(0, found.from).split('\n').length, 'start')
+  }, [ready, reading, wantedHeading, location.key, state.loadKey])
 
   const saveVersion = async (label: string) => {
     const outcome = await doc.commit(label ? { label } : {})
@@ -838,12 +855,15 @@ export function DocumentView({
                     path={path}
                     resolveImage={services.resolveImage}
                     links={links}
+                    heading={wantedHeading}
+                    visit={location.key}
                   />
                 </Suspense>
                 <div className="reading-comments">
                   {conversation.canComment ? (
                     <Conversation
                       conversation={conversation}
+                      links={links}
                       focusId={focusComment}
                       focusBox={focusBox}
                       visitedAt={catchUp.visitedAt}
@@ -874,6 +894,7 @@ export function DocumentView({
                       >
                         <Conversation
                           conversation={conversation}
+                          links={links}
                           focusId={focusComment}
                           focusBox={focusBox}
                           visitedAt={catchUp.visitedAt}

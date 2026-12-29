@@ -14,3 +14,11 @@
   name and a mention, so a person's link shipped to review opening a dead page. The Markdown parser
   also reads `[[people/ben@acme.test|Ben]]` as `[...]` around an email address and drew a second
   link over ours. A person and a clip have no file, so nothing keyed on `.md` paths works for them.
+- **Two layers beat a rich editor for small boxes.** A task's title and a sticky note keep a plain input, with the same words drawn over it as links while it isn't focused. The two must share every class that affects wrapping, or the text jumps on focus.
+- **Set the cursor in a layout effect.** After a pick, setting it on the next frame let a fast typist's letters land in the wrong place.
+- **Anything rebuilt from its title needs the raw title.** Ramble compares a line with the task it became; showing plain words there broke the match. Strip links where a title is drawn, not where it is stored or compared.
+- **A click in the middle of a box can hit a link.** Playwright then waits until the test times out, which looks like a hang. Pass a `position`, and read the log with `DEBUG=pw:api`.
+- **Ask at the end as well as at the pick.** "Is this personal link all right here?" was asked when a link was picked, but `+sam` typed afterwards sends the task to Team. Check the text again when it is sent or moved.
+- **Text that changes space needs its paths to name the old one.** Docs did; tasks, notes and a meeting's to-dos had their own copy code and silently opened the other space's file of the same name.
+- **A hook that returns a new object each draw mustn't be an effect's dependency.** The picker asked again and jumped to its first choice on every autosave.
+- **A preview is the page it shows.** Its links are read from that page's space, and `[[#heading]]` in it is a heading over there; reusing the openers of the page underneath opened the wrong file.

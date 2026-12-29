@@ -9,8 +9,8 @@ export interface EditorBridge {
   getText: () => string
   setText: (text: string) => void
   revealFrontmatter: () => void
-  /** Puts the cursor at the start of a 1-based line and scrolls it to the middle. */
-  revealLine: (line: number) => void
+  /** Puts the cursor at the start of a 1-based line and scrolls it to the middle, or to the top. */
+  revealLine: (line: number, where?: 'start') => void
   /** Where the cursor is, to carry across a remount (auto-naming moves the file). */
   selection: () => EditorSelectionJSON
   /** True while the cursor is on a `# ` heading line, i.e. the title may still be mid-typing. */
@@ -92,10 +92,12 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
           }
         : {}),
       suggestLinks: (query) => latest.current.suggestLinks(query),
+      suggestHeadings: (target) => latest.current.suggestHeadings?.(target) ?? Promise.resolve([]),
       allowLink: (item) => latest.current.allowLink?.(item) ?? true,
       // One instance for the life of the page, so it needn't be read through `latest`.
       wikiLinks: props.wikiLinks,
       openWikiLink: (link, how) => latest.current.openWikiLink?.(link, how),
+      previewLink: (link, el) => latest.current.previewLink?.(link, el),
       onError: (message) => latest.current.onError(message),
       onNotify: (message) => latest.current.onNotify?.(message),
       resolveImage: (src) =>
@@ -154,12 +156,15 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
         })
         editor.focus()
       },
-      revealLine: (line) => {
+      revealLine: (line, where) => {
         const doc = editor.state.doc
         const target = doc.line(Math.min(Math.max(1, Math.floor(line)), doc.lines))
         editor.dispatch({
           selection: { anchor: target.from },
-          effects: EditorView.scrollIntoView(target.from, { y: 'center' }),
+          effects: EditorView.scrollIntoView(target.from, {
+            y: where ?? 'center',
+            yMargin: where ? 24 : 5,
+          }),
         })
       },
       focusEnd: () => {

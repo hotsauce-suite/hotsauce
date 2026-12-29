@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { HotsauceError } from '../errors.js'
@@ -181,7 +182,7 @@ export function todayRoutes(
           tasks: view.tasks.slice(0, WIDGET_TASKS).map((t) => ({
             space: t.space,
             id: t.id,
-            title: t.title,
+            title: plainWikiLinks(t.title),
             due: t.due,
             dueAt: t.dueAt,
           })),

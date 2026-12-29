@@ -17,6 +17,7 @@ import {
   type MentionMember,
   mentionedEmails,
   parseFrontmatter,
+  plainWikiLinks,
   taskIdOf,
 } from '@hotsauce/format'
 import { ulid } from 'ulid'
@@ -398,7 +399,7 @@ export class Comments {
     if (!push || to.length === 0) return
     const payload = {
       title: `${author.name || author.email} mentioned you`,
-      body: `${oneLine(item.title, 80)}: ${oneLine(comment.body, 140)}`,
+      body: `${oneLine(item.title, 80)}: ${oneLine(plainWikiLinks(comment.body), 140)}`,
       url: `${itemUrl(item.path)}#comment-${comment.fm.id}`,
       tag: `comment-${comment.fm.id}`,
     }
@@ -504,7 +505,7 @@ export function itemUrl(path: string): string {
 
 function titleOf(path: string, content: string): string {
   const fm = parseFrontmatter(content).data
-  if (typeof fm.title === 'string' && fm.title.trim()) return fm.title.trim()
+  if (typeof fm.title === 'string' && fm.title.trim()) return plainWikiLinks(fm.title.trim())
   const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '')
   return extractTitle(content) ?? name
 }

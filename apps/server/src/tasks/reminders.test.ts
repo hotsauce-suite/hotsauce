@@ -89,6 +89,13 @@ describe('TaskReminders', () => {
       log: () => {},
     })
 
+  it('shows the words of a link in the title, never its path', async () => {
+    await store.subscribe(ALICE, sub)
+    open = [task('A', NOW.toISOString(), { title: 'Send [[docs/q4/plan|the plan]]' })]
+    await reminders().tick()
+    expect(sender.sent.map((s) => s.payload.title)).toEqual(['Due now: Send the plan'])
+  })
+
   it('pushes each due task once, to every browser of the member', async () => {
     await store.subscribe(ALICE, sub)
     await store.subscribe(ALICE, { ...sub, endpoint: 'https://fcm.googleapis.com/fcm/send/def' })

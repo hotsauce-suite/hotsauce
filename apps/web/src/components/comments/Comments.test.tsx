@@ -86,6 +86,25 @@ describe('Comments', () => {
     expect(screen.queryByTestId('comment-input')).not.toBeInTheDocument()
   })
 
+  it('links to things with [[, beside mentions, and shows them as links', async () => {
+    const { section } = await openDoc()
+    const box = screen.getByTestId('comment-input')
+    await userEvent.type(box, 'See [[[[hiring')
+    const option = (await screen.findAllByTestId('link-option'))[0] as HTMLElement
+    const name = option.firstElementChild?.textContent ?? ''
+    // Only one list at a time.
+    expect(screen.queryByTestId('mention-picker')).toBeNull()
+    await userEvent.keyboard('{Enter}')
+    expect((box as HTMLTextAreaElement).value).toContain(`${name}]]`)
+    await userEvent.type(box, ' @pri{Enter}')
+    await userEvent.click(screen.getByTestId('comment-send'))
+    await waitFor(() => expect(within(section).getAllByTestId('comment')).toHaveLength(3))
+    const mine = within(section).getAllByTestId('comment')[2] as HTMLElement
+    expect(await within(mine).findByRole('link', { name })).toBeVisible()
+    expect(within(mine).getByTestId('comment-mention')).toHaveTextContent('@Priya Natarajan')
+    expect(within(mine).getByTestId('comment-text')).not.toHaveTextContent('[[')
+  })
+
   it('R4: typing @ offers the people to mention, and the name is marked once sent', async () => {
     const { section } = await openDoc()
     const box = screen.getByTestId('comment-input')

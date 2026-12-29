@@ -1,7 +1,7 @@
 # Double-bracket links between everything
 
 ## Status
-Release 1 built (2026-12-29), in PR #535; Releases 2 and 3 not started. The owner said yes to all four choices on 2026-12-29
+Release 1 shipped in 0.145.0 (2026-12-29, PR #535). Release 2 built in PR #538 (2026-12-29); Release 3 not started. The owner said yes to all four choices on 2026-12-29
 (link to everything, a hand-typed name becomes a link by itself, links cross Personal and Team,
 a list of what links here), then asked for it to work the way Obsidian does. Where the two differ,
 Obsidian's way wins, except where Hotsauce's permissions need more.
@@ -57,8 +57,34 @@ where the name is written without a link, with a Link button.
 - **R12** Enhance keeps the links in a member's typed notes. Tests: prompt test.
 - **R13** The demo answers all four calls from its sample data. Tests: through the web tests.
 
+## Requirements (Release 2)
+The same links in the short text people write elsewhere: a task's title and notes, a sticky note, a
+checklist line and a comment. These fields stay plain text boxes. While one is being edited its
+source shows, with the same picker; once it is left, its links show as words that open.
+- **R14** One picker for text boxes, with the editor's rules: `[[` offers, arrows and Enter or Tab
+  or a click pick, Escape closes, a personal item on a team page asks first, and picking inside a
+  closed link replaces the whole of it. The question also comes when text with a path to something
+  personal is added or moved to Team. Undo takes a pick back. Tests: `lib/linkPicking.test.ts`,
+  `components/LinkField.test.tsx`.
+- **R15** Tasks: links work in the title and notes, in quick add too. Quick add never reads a date,
+  project, label or priority out of a link. Lists, Today, notices, reminders and the calendar show
+  a title's words, never brackets or a path. A task or note that
+  changes space, and a meeting's to-do that becomes a task elsewhere, keep opening the same things;
+  a move rewrites paths in titles too. Tests: `quickAdd.test.ts`, tasks page and API tests.
+- **R16** Sticky notes: links work in the text and in checklist lines; the board's cards, the Today
+  tile and a note made into a task keep them right. Tests: notes page test.
+- **R17** Comments: links work beside `@` mentions, and a comment that links somewhere counts as a
+  mention there, shown under the item the comment is on. A push shows words. A comment is never
+  rewritten, so a path in one that has moved says it is gone rather than making a new doc. Tests:
+  comments test
+  and API test.
+- **R18** `[[page#Heading]]` opens at that heading in the editor and the reading view; after `#` the
+  picker offers the page's headings. A heading that is gone opens the page at the top. Tests:
+  `lib/headings.test.ts`, editor test, e2e.
+- **R19** Resting the pointer on a link shows the start of what it opens (or of the section it
+  names), only when the member can open it. Nothing on touch. Tests: API test, component test.
+
 ## Later
-- **Release 2**: `[[` in tasks, sticky notes and comments; opening at a heading; a preview on hover.
 - **Release 3**: `![[embed]]` and the graph.
 
 ## Pieces and shared files

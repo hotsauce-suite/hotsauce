@@ -334,6 +334,17 @@ describe('@mentions and the push (R4, R5, R7)', () => {
     expect(push.sent[0]?.payload.body).toBe('Order tips: @Bob yours?')
   })
 
+  it('a push shows a link’s words, in the title and in the comment', async () => {
+    await subscribe(BOB)
+    const task = await api('POST', '/api/tasks', {
+      json: { title: 'Order [[docs/tips|tips]]', space: 'team' },
+      status: 201,
+    })
+    await comment(task.path, '@Bob see [[docs/pilot-plan|the plan]]')
+    await services.comments.idle()
+    expect(push.sent[0]?.payload.body).toBe('Order tips: @Bob see the plan')
+  })
+
   it('a browser that dropped its subscription is forgotten, and a failing one doesn’t stop the comment', async () => {
     const bob = await subscribe(BOB)
     push.gone.add(bob)

@@ -4,11 +4,18 @@ import {
   linkKeys,
   linkPathKey,
   resolveRelative,
+  wikiLinksInLine,
 } from '@hotsauce/format'
 import type { FileKind } from './extract.js'
 
-/** Pages people write in: their links count, and their words can mention other pages. */
-export const LINKING_KINDS: readonly FileKind[] = ['docs', 'meeting', 'task', 'note', 'person']
+/** Pages people write in, whose words can mention other pages. */
+export const MENTIONING_KINDS: readonly FileKind[] = ['docs', 'meeting', 'task', 'note', 'person']
+
+/** What can hold links: those, and comments, which count for the item they are on. */
+export const LINKING_KINDS: readonly FileKind[] = [...MENTIONING_KINDS, 'comment']
+
+/** Where a link in a task's title is: before its text. */
+export const IN_TITLE = -1
 
 /** What a double-bracket link can open. Signing envelopes and tracked decks are left out. */
 export const LINKABLE_KINDS: readonly FileKind[] = [
@@ -39,9 +46,14 @@ export interface PageLink {
   keyLabel: string | null
 }
 
-export function pageLinks(kind: FileKind, path: string, body: string): PageLink[] {
+/** `title` is a task's, as written: the one title that can hold links outside the text. */
+export function pageLinks(kind: FileKind, path: string, body: string, title?: unknown): PageLink[] {
   if (!LINKING_KINDS.includes(kind)) return []
-  const wiki = extractWikiLinks(body, 0)
+  const inTitle =
+    kind === 'task' && typeof title === 'string'
+      ? wikiLinksInLine(title).map((l) => ({ ...l, from: IN_TITLE, to: IN_TITLE }))
+      : []
+  const wiki = [...inTitle, ...extractWikiLinks(body, 0)]
     .filter((l) => l.target !== '')
     .map((l): PageLink => {
       const keys = linkKeys(l.target, l.text)

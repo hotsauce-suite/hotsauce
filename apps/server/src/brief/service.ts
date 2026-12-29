@@ -1,4 +1,9 @@
-import { parseFrontmatter, parseTranscript, transcriptPathFor } from '@hotsauce/format'
+import {
+  parseFrontmatter,
+  parseTranscript,
+  plainWikiLinks,
+  transcriptPathFor,
+} from '@hotsauce/format'
 import { stringify as toYaml } from 'yaml'
 import { type Authenticator, memberEmails, type Principal } from '../auth/index.js'
 import type { Checkins } from '../checkins/index.js'
@@ -494,7 +499,7 @@ function briefDay(instant: Date, tz: string, hour: number): string {
 
 function toBriefTask(t: TaskView): BriefTask {
   return {
-    title: t.title,
+    title: plainWikiLinks(t.title),
     status: t.status,
     due: t.due,
     project: t.project,

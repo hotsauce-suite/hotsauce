@@ -1,3 +1,4 @@
+import { plainWikiLinks } from '@hotsauce/format'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { meetingsApi } from '../../api/meetings'
@@ -133,18 +134,18 @@ export function FromMeetings({
           >
             <input
               type="checkbox"
-              aria-label={`Mark done in the note: ${item.text}`}
+              aria-label={`Mark done in the note: ${plainWikiLinks(item.text)}`}
               onChange={() => void tick(item)}
               className="mt-1 size-4 shrink-0 accent-ember"
             />
             <span className="min-w-0 flex-1">
-              <span className="block text-[0.95rem] text-ink">{item.text}</span>
+              <span className="block text-[0.95rem] text-ink">{plainWikiLinks(item.text)}</span>
               <Link
                 to={`${meetingUrl(item.space, item.path)}#L${item.line}`}
                 className="inline-flex max-w-full items-center gap-1 truncate text-[0.8rem] text-ink-faint hover:text-ink"
               >
                 <Icon name="calendar" className="size-3 shrink-0" />
-                <span className="truncate">{item.title}</span>
+                <span className="truncate">{plainWikiLinks(item.title)}</span>
               </Link>
             </span>
             <button

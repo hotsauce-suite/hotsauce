@@ -787,8 +787,10 @@ function LiveView({ meeting, live }: { meeting: Meeting; live: LiveSnapshot }) {
                 }
                 wikiLinks={links.wikiLinks}
                 suggestLinks={links.suggestLinks}
+                suggestHeadings={links.suggestHeadings}
                 allowLink={links.allowLink}
                 openWikiLink={links.openWikiLink}
+                previewLink={links.previewLink}
                 onError={notify}
                 openLink={(href) => {
                   if (isExternalHref(href) && !openExternal(href)) {
