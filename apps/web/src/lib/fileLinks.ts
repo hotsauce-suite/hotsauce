@@ -99,3 +99,7 @@ export function headingFromHash(hash: string): string | null {
 export function itemKindLabel(item: Pick<LinkItem, 'path' | 'kind'>): string {
   return item.kind === 'clip' ? 'Clip' : kindLabel(item.path)
 }
+
+/** The graph around one item (docs/PLAN-double-bracket-links.md, R24). */
+export const graphUrl = (item: Pick<LinkItem, 'space' | 'path'>): string =>
+  `/docs/graph?around=${encodeURIComponent(`${item.space}:${item.path}`)}`

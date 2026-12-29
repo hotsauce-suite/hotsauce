@@ -33,7 +33,7 @@ import { useWikiLinks } from '../hooks/useWikiLinks'
 import { useCommands } from '../keyboard/commands'
 import { ImageUrls } from '../lib/assets'
 import { offerToMacExport } from '../lib/download/download'
-import { headingFromHash } from '../lib/fileLinks'
+import { graphUrl, headingFromHash } from '../lib/fileLinks'
 import { firstHeading, isUntitledPath, NEW_DOC_TITLE, renameTarget } from '../lib/format'
 import { registerOpenDoc } from '../lib/openDoc'
 import {
@@ -58,6 +58,7 @@ import { ConflictResolver } from './ConflictResolver'
 import { Conversation, commentIdFromHash } from './comments/Conversation'
 import { QuoteButton } from './comments/QuoteButton'
 import { useComments } from './comments/useComments'
+import { embedKey } from './Embed'
 import { FilePicker } from './FilePicker'
 import { type EditorBridge, type EditorSelectionJSON, MarkdownEditor } from './MarkdownEditor'
 import { Mentions } from './Mentions'
@@ -244,6 +245,7 @@ export function DocumentView({
   }
   const links = useWikiLinks({ space, path })
   const { wikiLinks, suggestLinks, suggestHeadings, allowLink, openWikiLink, previewLink } = links
+  const { mountEmbed } = links
   const services = useMemo(
     () => ({
       wikiLinks,
@@ -252,6 +254,7 @@ export function DocumentView({
       allowLink,
       openWikiLink,
       previewLink,
+      mountEmbed,
       // A `tasks` block's live list is its own React root inside the editor's widget.
       mountTaskList: (source: string, host: HTMLElement) => {
         const root = createRoot(host)
@@ -302,6 +305,7 @@ export function DocumentView({
       allowLink,
       openWikiLink,
       previewLink,
+      mountEmbed,
     ],
   )
 
@@ -562,6 +566,14 @@ export function DocumentView({
         icon: reading ? 'pencil' : 'book',
         keywords: ['read', 'preview', 'edit', 'toggle'],
         run: () => setReading((r) => !r),
+      },
+      {
+        id: 'doc-graph',
+        title: 'Graph around this page',
+        group: 'page',
+        icon: 'graph',
+        keywords: ['links', 'backlinks', 'map', 'network', 'connections'],
+        run: () => navigate(graphUrl({ space, path })),
       },
       {
         id: 'doc-history',
@@ -855,6 +867,7 @@ export function DocumentView({
                     path={path}
                     resolveImage={services.resolveImage}
                     links={links}
+                    within={[embedKey({ space, path })]}
                     heading={wantedHeading}
                     visit={location.key}
                   />

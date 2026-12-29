@@ -33,6 +33,7 @@ import type { SyntaxNode } from '@lezer/common'
 import type { LinkRef } from '../api/mentions'
 import { isExternalHref } from '../lib/paths'
 import { refOfLink, type WikiLinks } from '../lib/wikiLinks'
+import { EMBED_LINE } from '../lib/wikiMarkdown'
 
 export interface OpenHow {
   /** Cmd or Ctrl was held. */
@@ -58,6 +59,8 @@ export interface LivePreviewOptions {
    * the cleanup. Without it, the block stays as source.
    */
   mountTaskList?: (source: string, host: HTMLElement) => () => void
+  /** Draws the page an `![[page]]` alone on a line names into `host`; without it, it is a link. */
+  mountEmbed?: ((link: LinkRef, host: HTMLElement) => () => void) | undefined
 }
 
 const previewOptions = Facet.define<LivePreviewOptions, LivePreviewOptions>({
@@ -359,8 +362,8 @@ class TableWidget extends WidgetType {
   }
 }
 
-/** Each drawn list's cleanup, by its DOM: a kept widget can be destroyed through a newer twin. */
-const taskListCleanups = new WeakMap<HTMLElement, () => void>()
+/** Each drawn block's cleanup, by its DOM: a kept widget can be destroyed through a newer twin. */
+const blockCleanups = new WeakMap<HTMLElement, () => void>()
 
 class TaskListWidget extends WidgetType {
   constructor(
@@ -391,17 +394,95 @@ class TaskListWidget extends WidgetType {
       view.focus()
     })
     wrap.append(edit, host)
-    taskListCleanups.set(wrap, this.mount(this.source, host))
+    blockCleanups.set(wrap, this.mount(this.source, host))
     return wrap
   }
   destroy(dom: HTMLElement) {
-    taskListCleanups.get(dom)?.()
-    taskListCleanups.delete(dom)
+    blockCleanups.get(dom)?.()
+    blockCleanups.delete(dom)
   }
   ignoreEvent() {
     // Checkboxes and links in the list handle their own clicks.
     return true
   }
+}
+
+/** A page shown in place of the line that names it. */
+class EmbedWidget extends WidgetType {
+  constructor(
+    readonly source: string,
+    readonly link: LinkRef,
+    readonly mount: (link: LinkRef, host: HTMLElement) => () => void,
+  ) {
+    super()
+  }
+  eq(other: EmbedWidget) {
+    return other.source === this.source
+  }
+  get estimatedHeight() {
+    return 160
+  }
+  toDOM(view: EditorView) {
+    const wrap = document.createElement('div')
+    wrap.className = 'cm-lp-task-list cm-lp-embed'
+    const host = document.createElement('div')
+    const edit = document.createElement('button')
+    edit.type = 'button'
+    edit.className = 'cm-lp-task-list-edit'
+    edit.textContent = 'Edit'
+    edit.setAttribute('aria-label', 'Edit this embed')
+    edit.addEventListener('mousedown', (event) => event.preventDefault())
+    edit.addEventListener('click', () => {
+      view.dispatch({ selection: { anchor: view.state.doc.lineAt(view.posAtDOM(wrap)).to } })
+      view.focus()
+    })
+    wrap.append(edit, host)
+    const unmount = this.mount(this.link, host)
+    // The page arrives later and pushes the lines below it down.
+    const sized =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => view.requestMeasure())
+    sized?.observe(host)
+    blockCleanups.set(wrap, () => {
+      sized?.disconnect()
+      unmount()
+    })
+    return wrap
+  }
+  destroy(dom: HTMLElement) {
+    blockCleanups.get(dom)?.()
+    blockCleanups.delete(dom)
+  }
+  ignoreEvent() {
+    // Links in the page handle their own clicks.
+    return true
+  }
+}
+
+/** Where each line that is only an `![[page]]` starts; only edited lines are read again. */
+const embedLines = StateField.define<readonly number[]>({
+  create: (state) => embedLinesIn(state, 0, state.doc.length),
+  update(value, tr) {
+    if (!tr.docChanged) return value
+    let kept = value.map((pos) => tr.changes.mapPos(pos, 1))
+    const found: number[] = []
+    tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+      const from = tr.newDoc.lineAt(fromB).from
+      const to = tr.newDoc.lineAt(toB).to
+      kept = kept.filter((pos) => pos < from || pos > to)
+      found.push(...embedLinesIn(tr.state, from, to))
+    })
+    return [...new Set([...kept, ...found])].sort((a, b) => a - b)
+  },
+})
+
+function embedLinesIn(state: EditorState, from: number, to: number): number[] {
+  const out: number[] = []
+  for (let pos = from; pos <= to; ) {
+    const line = state.doc.lineAt(pos)
+    if (line.text.includes('![[') && EMBED_LINE.test(line.text)) out.push(line.from)
+    pos = line.to + 1
+  }
+  return out
 }
 
 /** The text of a `tasks` fence, without the fence lines; null for any other block. */
@@ -414,11 +495,11 @@ function taskQuerySource(state: EditorState, from: number, to: number): string |
   return end > first.to ? state.doc.sliceString(first.to + 1, end) : ''
 }
 
-/** Tables and `tasks` blocks drawn whole while the cursor is elsewhere. */
+/** Tables, `tasks` blocks and embeds drawn whole while the cursor is elsewhere. */
 function blockDecorations(state: EditorState): DecorationSet {
   const ranges: Range<Decoration>[] = []
   const frontmatterTo = state.field(frontmatterInfo)?.to ?? -1
-  const { mountTaskList } = state.facet(previewOptions)
+  const { mountTaskList, mountEmbed } = state.facet(previewOptions)
   const { selection } = state
   for (let node = syntaxTree(state).topNode.firstChild; node; node = node.nextSibling) {
     if ((node.name !== 'Table' && node.name !== 'FencedCode') || node.from <= frontmatterTo) {
@@ -437,7 +518,16 @@ function blockDecorations(state: EditorState): DecorationSet {
     const widget = new TaskListWidget(source, mountTaskList)
     ranges.push(Decoration.replace({ widget, block: true }).range(from, to))
   }
-  return Decoration.set(ranges)
+  for (const from of mountEmbed ? state.field(embedLines) : []) {
+    const line = state.doc.lineAt(from)
+    if (from <= frontmatterTo || inCode(state, from)) continue
+    if (selection.ranges.some((r) => r.from <= line.to && r.to >= from)) continue
+    const [link] = wikiLinksInLine(line.text)
+    if (!link || !mountEmbed) continue
+    const widget = new EmbedWidget(line.text.trim(), refOfLink(link), mountEmbed)
+    ranges.push(Decoration.replace({ widget, block: true }).range(from, line.to))
+  }
+  return Decoration.set(ranges, true)
 }
 
 const blockPreview = StateField.define<DecorationSet>({
@@ -919,6 +1009,7 @@ export function livePreview(options: LivePreviewOptions = {}): Extension {
     frontmatterInfo,
     frontmatterFolded,
     frontmatterDecorations,
+    embedLines,
     blockPreview,
     livePreviewPlugin,
     linkClicks,

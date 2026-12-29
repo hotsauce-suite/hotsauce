@@ -79,6 +79,18 @@ export function Sidebar({ activeSpace, activePath, onOpenSearch }: SidebarProps)
         <span className="ml-auto text-[0.7rem] text-ink-faint">from AI tools</span>
       </NavLink>
 
+      <NavLink
+        to="/docs/graph"
+        data-testid="sidebar-graph"
+        className={({ isActive }) =>
+          `mx-3 mb-1 flex h-8 items-center gap-2 rounded-lg px-2 text-sm hover:bg-paper/70 hover:text-ink ${isActive ? 'bg-paper/70 text-ink' : 'text-ink-soft'}`
+        }
+      >
+        <Icon name="graph" className="size-4" />
+        Graph
+        <span className="ml-auto text-[0.7rem] text-ink-faint">how pages link</span>
+      </NavLink>
+
       {kept > 0 ? (
         <NavLink
           to="/docs/kept"

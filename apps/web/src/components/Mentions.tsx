@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { type Mention, type MentionList, type MentionPage, mentionsApi } from '../api/mentions'
-import { itemKindLabel, itemUrl } from '../lib/fileLinks'
+import { graphUrl, itemKindLabel, itemUrl } from '../lib/fileLinks'
 import { useSession } from '../state/session'
 import { useConfirm } from './ConfirmDialog'
 import { Icon } from './Icon'
@@ -111,6 +111,14 @@ export function Mentions({
           ))}
         </Group>
       ) : null}
+      <Link
+        to={graphUrl({ space, path })}
+        data-testid="mentions-graph"
+        className="mb-2 inline-flex min-h-9 items-center gap-2 text-ink-soft hover:text-ink"
+      >
+        <Icon name="graph" className="size-3.5 shrink-0" />
+        See it in the graph
+      </Link>
       {dialog}
     </section>
   )

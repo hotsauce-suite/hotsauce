@@ -1,6 +1,6 @@
 // Client for double-bracket links and mentions (docs/PLAN-double-bracket-links.md).
 
-import type { LinkItem, LinkResolution, LinkSuggestion } from '@hotsauce/format'
+import type { LinkGraph, LinkItem, LinkResolution, LinkSuggestion } from '@hotsauce/format'
 import { request } from './client'
 
 export interface Mention {
@@ -43,6 +43,8 @@ export interface LinkedPage {
   headings: string[]
   /** The start of it, or of the section named, as Markdown. */
   excerpt: string
+  /** There is more of it than `excerpt`. */
+  cut: boolean
 }
 
 export const mentionsApi = {
@@ -54,11 +56,21 @@ export const mentionsApi = {
       method: 'POST',
       json: { space, links },
     }),
-  /** The page a link opens; null when the member can open nothing by it. */
-  page: (space: string, link: LinkRef) =>
+  /**
+   * The page a link opens; null when the member can open nothing by it. `whole` for showing it
+   * inside another page.
+   */
+  page: (space: string, link: LinkRef, whole = false) =>
     request<{ page: LinkedPage | null }>('/api/wiki-links/page', {
-      query: { space, target: link.target, text: link.text, heading: link.heading },
+      query: {
+        space,
+        target: link.target,
+        text: link.text,
+        heading: link.heading,
+        whole: whole ? '1' : undefined,
+      },
     }).then((r) => r.page),
+  graph: () => request<LinkGraph>('/api/graph'),
   list: (space: string, path: string) =>
     request<MentionList>('/api/mentions', { query: { space, path } }),
   link: (body: {

@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import type { CommitOutcome, SaveState as SaveStateValue } from '../hooks/useDocument'
 import { PANES_QUERY, useMediaQuery } from '../hooks/useMediaQuery'
+import { graphUrl } from '../lib/fileLinks'
 import { basename, displayName } from '../lib/paths'
 import { useSession } from '../state/session'
 import { Icon, type IconName } from './Icon'
@@ -55,6 +57,7 @@ interface TopBarProps {
 export function TopBar(props: TopBarProps) {
   const { space, path, compact } = props
   const session = useSession()
+  const navigate = useNavigate()
   // Narrower than PANES_QUERY (an upright iPad), labels would push Share off the screen.
   const iconOnly = !useMediaQuery(PANES_QUERY) || compact
   const starred = session.isStarred(space, path)
@@ -194,6 +197,13 @@ export function TopBar(props: TopBarProps) {
                     {props.reading ? 'Back to editing' : 'Reading view'}
                   </MenuItem>
                   <MenuItem
+                    icon="graph"
+                    testId="page-graph"
+                    onSelect={pick(() => navigate(graphUrl({ space, path })))}
+                  >
+                    Graph around this page
+                  </MenuItem>
+                  <MenuItem
                     icon="history"
                     testId="history-toggle"
                     onSelect={pick(() => props.onTogglePanel('history'))}
@@ -273,6 +283,14 @@ export function TopBar(props: TopBarProps) {
             pressed={props.reading}
             onClick={props.onToggleReading}
           />
+          {iconOnly ? null : (
+            <IconButton
+              icon="graph"
+              label="Graph around this page"
+              testId="page-graph"
+              onClick={() => navigate(graphUrl({ space, path }))}
+            />
+          )}
           <IconButton
             icon="history"
             label="History"

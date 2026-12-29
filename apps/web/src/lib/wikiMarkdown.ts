@@ -6,8 +6,14 @@ import type { LinkRef } from '../api/mentions'
 
 const PREFIX = '#wiki='
 
-/** `[[docs/q4|the plan]]` as `[the plan](#wiki=…)`, every other byte as it was. */
-export function wikiToMarkdownLinks(markdown: string): string {
+/** `![[page]]` with nothing else on its line, which shows the page there. */
+export const EMBED_LINE = /^ {0,3}!\[\[[^[\]\n]+\]\][ \t]*$/
+
+/**
+ * `[[docs/q4|the plan]]` as `[the plan](#wiki=…)`, every other byte as it was. With
+ * `embeds`, an `![[page]]` alone on a line becomes a picture of that address, in a paragraph alone.
+ */
+export function wikiToMarkdownLinks(markdown: string, embeds = false): string {
   let out = ''
   let cursor = 0
   for (const link of extractWikiLinks(markdown)) {
@@ -18,10 +24,22 @@ export function wikiToMarkdownLinks(markdown: string): string {
       (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
     )
     const words = wikiLinkText(link).replace(/[!-/:-@[-`{-~]/g, '\\$&')
-    out += `${markdown.slice(cursor, link.from)}[${words}](${PREFIX}${href})`
-    cursor = link.to
+    const shown = `[${words}](${PREFIX}${href})`
+    const line = embeds && link.embed ? lineOf(markdown, link.from) : null
+    if (line && EMBED_LINE.test(markdown.slice(line.from, line.to))) {
+      out += `${markdown.slice(cursor, line.from)}\n!${shown}\n`
+      cursor = line.to
+    } else {
+      out += `${markdown.slice(cursor, link.from)}${shown}`
+      cursor = link.to
+    }
   }
   return cursor === 0 ? markdown : out + markdown.slice(cursor)
+}
+
+function lineOf(text: string, pos: number): { from: number; to: number } {
+  const end = text.indexOf('\n', pos)
+  return { from: text.lastIndexOf('\n', pos - 1) + 1, to: end === -1 ? text.length : end }
 }
 
 /** The link an address from `wikiToMarkdownLinks` stands for, or null for any other address. */

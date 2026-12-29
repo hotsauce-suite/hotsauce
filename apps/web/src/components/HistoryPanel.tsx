@@ -3,6 +3,7 @@ import { api, HotsauceApiError } from '../api/client'
 import type { Commit } from '../api/types'
 import { relativeTime } from '../lib/time'
 import { DiffView } from './DiffView'
+import { embedKey } from './Embed'
 import { Icon } from './Icon'
 import type { ResolveImage } from './ReadingView'
 import { SidePanel } from './SidePanel'
@@ -234,6 +235,7 @@ function CommitDetail({
               space={space}
               path={path}
               resolveImage={resolveImage}
+              within={[embedKey({ space, path })]}
               embedded
             />
           </Suspense>

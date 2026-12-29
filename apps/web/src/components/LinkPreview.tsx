@@ -116,7 +116,8 @@ export function LinkPreview({
             space={page.item.space}
             path={page.item.path}
             resolveImage={noImages}
-            links={links}
+            // Not `previewLink`: a preview has none of its own.
+            links={{ wikiLinks: links.wikiLinks, openWikiLink: links.openWikiLink }}
             embedded
             className="link-preview"
           />

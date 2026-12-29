@@ -6,12 +6,15 @@ import {
   commentRefOf,
   type Excerpt,
   excerptAround,
+  type GraphLink,
   keysOf,
   LinkCatalog,
+  type LinkGraph,
   type LinkItem,
   LinkNames,
   type LinkResolution,
   type LinkSuggestion,
+  linkGraph,
   pageHeadings,
   sectionOf,
   taskPath,
@@ -49,6 +52,8 @@ export interface LinkedPage {
   headings: string[]
   /** The start of it, or of the section asked for, as Markdown. Empty when it has no text to show. */
   excerpt: string
+  /** There is more of it than `excerpt`. */
+  cut: boolean
 }
 
 export interface MentionPage {
@@ -90,6 +95,9 @@ const CAN_LINK: readonly FileKind[] = ['docs', 'meeting', 'task', 'note']
 /** Items whose text is worth a preview; the others show their name and kind. */
 const HAS_PREVIEW: readonly string[] = ['docs', 'meeting', 'task', 'note']
 const MAX_PREVIEW = 1200
+/** A page shown inside another (`![[page]]`). */
+const MAX_WHOLE = 40_000
+const MAX_GRAPH_LINKS = 50_000
 const MAX_HEADINGS = 200
 
 export class Mentions {
@@ -145,6 +153,7 @@ export class Mentions {
     principal: Principal,
     space: string,
     link: { target: string; text?: string | undefined; heading?: string | undefined },
+    whole = false,
   ): Promise<LinkedPage | null> {
     const found = (await this.#catalog(principal)).resolve(link.target, space, link.text)
     if (found.status !== 'found') return null
@@ -152,13 +161,29 @@ export class Mentions {
     const body = HAS_PREVIEW.includes(item.kind)
       ? (this.#deps.index.bodyAt(item.space, item.path)?.body ?? '')
       : ''
+    const start = startOf(sectionOf(body, link.heading, 0), whole ? MAX_WHOLE : MAX_PREVIEW)
     return {
       item,
       headings: pageHeadings(body, 0)
         .slice(0, MAX_HEADINGS)
         .map((h) => h.text),
-      excerpt: startOf(sectionOf(body, link.heading, 0)),
+      ...start,
     }
+  }
+
+  /** Everything this member can open and the links between it. */
+  async graph(principal: Principal): Promise<LinkGraph> {
+    const spaces = (await this.#deps.spaces.visibleSpaces(principal)).map((s) => s.name)
+    const links: GraphLink[] = []
+    for (const { kind, relative, target, label, ...page } of this.#deps.index.allLinks(
+      spaces,
+      MAX_GRAPH_LINKS,
+    )) {
+      const comment = kind === 'comment' ? commentRefOf(page.path) : null
+      const on = comment ? this.#commentedItem(comment.item) : page
+      if (on) links.push({ space: on.space, path: on.path, relative, target, label })
+    }
+    return linkGraph(await this.#catalog(principal), links)
   }
 
   /** The pages that link to an item, and those that only say its name. */
@@ -365,10 +390,10 @@ function addMention(
 }
 
 /** The first lines of a text, whole lines when it can. */
-function startOf(text: string): string {
+function startOf(text: string, max: number): Pick<LinkedPage, 'excerpt' | 'cut'> {
   const all = text.trim()
-  if (all.length <= MAX_PREVIEW) return all
-  const cut = all.slice(0, MAX_PREVIEW)
+  if (all.length <= max) return { excerpt: all, cut: false }
+  const cut = all.slice(0, max)
   const line = cut.lastIndexOf('\n')
-  return `${cut.slice(0, line > MAX_PREVIEW / 2 ? line : MAX_PREVIEW).trimEnd()}…`
+  return { excerpt: `${cut.slice(0, line > max / 2 ? line : max).trimEnd()}…`, cut: true }
 }

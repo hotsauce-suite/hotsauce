@@ -9,6 +9,7 @@ import {
   LinkCatalog,
   type LinkItem,
   LinkNames,
+  linkGraph,
   pageHeadings,
   parseFrontmatter,
   plainWikiLinks,
@@ -193,12 +194,38 @@ export function wikiLinkHandlers(deps: {
       if (found.status !== 'found') return HttpResponse.json({ page: null })
       const { item } = found
       const body = pages.find((p) => p.space === item.space && p.path === item.path)?.body ?? ''
+      const section = sectionOf(body, query.get('heading'), 0)
+      const max = query.has('whole') ? 40_000 : 1200
       const page: LinkedPage = {
         item,
         headings: pageHeadings(body, 0).map((h) => h.text),
-        excerpt: sectionOf(body, query.get('heading'), 0).slice(0, 1200),
+        excerpt: section.slice(0, max),
+        cut: section.length > max,
       }
       return HttpResponse.json({ page })
+    }),
+
+    http.get('/api/graph', async ({ request }) => {
+      const user = principal(request)
+      if (user instanceof Response) return user
+      const { catalog, pages } = await catalogFor(request, user)
+      const links = pages.flatMap(({ space, path, body, rawTitle }) => [
+        ...[...extractWikiLinks(rawTitle ?? '', 0), ...extractWikiLinks(body, 0)].map((l) => ({
+          space,
+          path,
+          relative: false,
+          target: l.target,
+          label: l.text,
+        })),
+        ...extractLinks(body).map((l) => ({
+          space,
+          path,
+          relative: true,
+          target: resolveRelative(path, l.href),
+          label: null,
+        })),
+      ])
+      return HttpResponse.json(linkGraph(catalog, links))
     }),
 
     http.get('/api/mentions', async ({ request }) => {
