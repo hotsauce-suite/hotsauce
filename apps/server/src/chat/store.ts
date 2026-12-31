@@ -232,6 +232,11 @@ export class ChatStore {
       .run(room, at, error)
   }
 
+  /** Clears a recorded error (e.g. after the room's bot link is replaced) without dropping history. */
+  clearError(room: string): void {
+    this.#db.prepare('UPDATE rooms SET error = NULL WHERE room = ?').run(room)
+  }
+
   /** Whether this message is already in the copy. */
   has(room: string, id: string): boolean {
     return (

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type ChatRoom, formsApi } from '../../api/forms'
-import { primaryButton } from '../../apps/meetings/components/common'
+import { primaryButton, secondaryButton } from '../../apps/meetings/components/common'
 import { chat, product } from '../../brand/product'
 import { Icon } from '../../components/Icon'
 import { SettingsBlock, SettingsCard } from '../../components/SettingsCard'
@@ -23,15 +23,36 @@ export function ChatRoomsSection() {
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editUrl, setEditUrl] = useState('')
+  const [editBusy, setEditBusy] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
+  const [updatedId, setUpdatedId] = useState<string | null>(null)
   // The rooms whose switch is being saved, and a count so an older list never overwrites a newer.
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set())
   const seq = useRef(0)
+  const editBusyRef = useRef(false)
+  const updatedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const editInputRef = useRef<HTMLInputElement | null>(null)
+  const editTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>())
+  useEffect(
+    () => () => {
+      if (updatedTimer.current) clearTimeout(updatedTimer.current)
+    },
+    [],
+  )
+  useEffect(() => {
+    if (editingId) editInputRef.current?.focus()
+  }, [editingId])
+  // Keep ⌘K's chat search flag in sync with the latest loaded/mutated rooms list.
+  useEffect(() => {
+    if (rooms !== null) noteChatRoomsRead(rooms.some((x) => x.read))
+  }, [rooms])
   const load = useCallback(() => {
     const mine = ++seq.current
     return formsApi.rooms().then(
       (r) => {
         if (mine === seq.current) setRooms(r.rooms)
-        noteChatRoomsRead(r.rooms.some((x) => x.read))
       },
       () => setRooms((old) => old ?? []),
     )
@@ -72,6 +93,60 @@ export function ChatRoomsSection() {
       })
     }
   }
+  const openEdit = (id: string) => {
+    if (editBusyRef.current) return
+    if (editingId === id) {
+      setEditingId(null)
+      setEditUrl('')
+      setEditError(null)
+      return
+    }
+    setEditingId(id)
+    setEditUrl('')
+    setEditError(null)
+  }
+  const closeEdit = (returnFocusToId?: string) => {
+    if (editBusyRef.current) return
+    setEditingId(null)
+    setEditUrl('')
+    setEditError(null)
+    if (returnFocusToId) {
+      requestAnimationFrame(() => editTriggerRefs.current.get(returnFocusToId)?.focus())
+    }
+  }
+  const saveLink = async (id: string) => {
+    if (editBusyRef.current || !editUrl.trim()) return
+    editBusyRef.current = true
+    setEditBusy(true)
+    setEditError(null)
+    seq.current += 1
+    try {
+      const room = await formsApi.updateRoomUrl(id, editUrl)
+      setRooms((r) =>
+        (r ?? []).map((x) => {
+          if (x.id !== id) return x
+          const { copy: _old, ...rest } = { ...x, ...room }
+          return rest
+        }),
+      )
+      setEditingId(null)
+      setEditUrl('')
+      setUpdatedId(id)
+      if (updatedTimer.current) clearTimeout(updatedTimer.current)
+      updatedTimer.current = setTimeout(
+        () => setUpdatedId((cur) => (cur === id ? null : cur)),
+        4000,
+      )
+      void load()
+      requestAnimationFrame(() => editTriggerRefs.current.get(id)?.focus())
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : 'Couldn’t update the link')
+      requestAnimationFrame(() => editInputRef.current?.focus())
+    } finally {
+      editBusyRef.current = false
+      setEditBusy(false)
+    }
+  }
   const add = async () => {
     setBusy(true)
     setError(null)
@@ -87,10 +162,20 @@ export function ChatRoomsSection() {
     }
   }
   const remove = async (id: string) => {
+    if (editBusyRef.current && editingId === id) return
     setError(null)
+    seq.current += 1
     try {
       await formsApi.removeRoom(id)
+      setEditingId((cur) => {
+        if (cur !== id) return cur
+        setEditUrl('')
+        setEditError(null)
+        return null
+      })
+      setUpdatedId((cur) => (cur === id ? null : cur))
       setRooms((r) => (r ?? []).filter((x) => x.id !== id))
+      void load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t remove the room')
     }
@@ -122,7 +207,8 @@ export function ChatRoomsSection() {
           , and under the room you want, copy its <b>Slack-compatible webhook URL</b> (it ends in
           /slack) and paste it here. The link decides the room; the name is only how forms list it.{' '}
           {product()} posts a test message to check the link before saving it. Slack webhook links
-          work too, for posting only.
+          work too, for posting only. If a bot’s key changes later, use <b>Update link</b> to swap
+          it without disconnecting forms or check-ins.
         </p>
         <p className="mt-2 text-ink-soft">
           To read a room, add the bot to it and switch on <b>Read for context</b>. {product()}{' '}
@@ -138,44 +224,145 @@ export function ChatRoomsSection() {
         <SettingsBlock className="flex flex-col gap-4">
           {rooms && rooms.length > 0 ? (
             <ul className="divide-y divide-ash/70 rounded-lg border border-ash">
-              {rooms.map((r) => (
-                <li
-                  key={r.id}
-                  className="flex flex-col gap-1 px-3 py-2 text-sm"
-                  data-testid="chat-room"
-                >
-                  <div className="flex items-center gap-3">
-                    <Icon name="chat" className="size-4 text-ink-faint" />
-                    <span className="min-w-0 flex-1 truncate text-ink">{r.name}</span>
-                    <span className="text-ink-faint">…{r.last4}</span>
-                    {r.readable ? (
-                      <label className="flex items-center gap-2 text-ink-soft">
-                        Read for context
+              {rooms.map((r) => {
+                const isEditing = editingId === r.id
+                const editFormId = `chat-room-edit-${r.id}`
+                const editInputId = `chat-room-edit-input-${r.id}`
+                const editErrorId = `chat-room-edit-error-${r.id}`
+                return (
+                  <li
+                    key={r.id}
+                    className="flex flex-col gap-1.5 px-3 py-2.5 text-sm"
+                    data-testid="chat-room"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <div className="flex min-w-[min(100%,11rem)] flex-1 items-center gap-2.5">
+                        <Icon name="chat" className="size-4 shrink-0 text-ink-faint" />
+                        <span className="min-w-0 truncate text-ink">{r.name}</span>
+                        <span className="shrink-0 text-ink-faint">…{r.last4}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        {r.readable ? (
+                          <label className="flex items-center gap-2 text-ink-soft">
+                            Read for context
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              aria-checked={r.read === true}
+                              aria-label={`Read ${r.name} for context`}
+                              data-testid="chat-room-read"
+                              checked={r.read === true}
+                              disabled={saving.has(r.id) || (editBusy && isEditing)}
+                              onChange={(e) => void setRead(r.id, e.target.checked)}
+                              className="size-4 accent-ember"
+                            />
+                          </label>
+                        ) : null}
+                        <button
+                          ref={(el) => {
+                            editTriggerRefs.current.set(r.id, el)
+                          }}
+                          type="button"
+                          disabled={editBusy}
+                          className="rounded px-2 py-1.5 text-xs font-medium text-ink-soft hover:bg-paper-sunk hover:text-ink disabled:opacity-50"
+                          aria-expanded={isEditing}
+                          aria-controls={isEditing ? editFormId : undefined}
+                          data-testid="chat-room-edit"
+                          onClick={() => openEdit(r.id)}
+                        >
+                          Update link<span className="sr-only"> for {r.name}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={editBusy && isEditing}
+                          className="rounded p-1.5 text-ink-faint hover:text-ink disabled:opacity-50"
+                          aria-label={`Remove ${r.name}`}
+                          onClick={() => void remove(r.id)}
+                        >
+                          <Icon name="trash" className="size-4" />
+                        </button>
+                      </div>
+                    </div>
+                    {isEditing ? (
+                      <form
+                        id={editFormId}
+                        className="mt-1 flex flex-col gap-2 sm:flex-row sm:pl-6.5"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape' && !editBusy) {
+                            e.preventDefault()
+                            closeEdit(r.id)
+                          }
+                        }}
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          void saveLink(r.id)
+                        }}
+                      >
+                        <label htmlFor={editInputId} className="sr-only">
+                          New webhook link for {r.name}
+                        </label>
                         <input
-                          type="checkbox"
-                          role="switch"
-                          aria-checked={r.read === true}
-                          aria-label={`Read ${r.name} for context`}
-                          data-testid="chat-room-read"
-                          checked={r.read === true}
-                          disabled={saving.has(r.id)}
-                          onChange={(e) => void setRead(r.id, e.target.checked)}
-                          className="size-4 accent-ember"
+                          ref={editInputRef}
+                          id={editInputId}
+                          name="url"
+                          type="text"
+                          inputMode="url"
+                          placeholder="Paste the new https://… webhook link"
+                          className={inputClass}
+                          value={editUrl}
+                          disabled={editBusy}
+                          autoComplete="off"
+                          autoCorrect="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          enterKeyHint="done"
+                          aria-invalid={editError ? true : undefined}
+                          aria-describedby={editError ? editErrorId : undefined}
+                          data-testid="chat-room-edit-url"
+                          onChange={(e) => {
+                            setEditUrl(e.target.value)
+                            if (editError) setEditError(null)
+                          }}
                         />
-                      </label>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="submit"
+                            className={`${primaryButton} shrink-0`}
+                            disabled={editBusy || !editUrl.trim()}
+                            data-testid="chat-room-edit-save"
+                          >
+                            {editBusy ? 'Checking…' : 'Save link'}
+                          </button>
+                          <button
+                            type="button"
+                            className={`${secondaryButton} shrink-0`}
+                            disabled={editBusy}
+                            data-testid="chat-room-edit-cancel"
+                            onClick={() => closeEdit(r.id)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
                     ) : null}
-                    <button
-                      type="button"
-                      className="text-ink-faint hover:text-ink"
-                      aria-label={`Remove ${r.name}`}
-                      onClick={() => void remove(r.id)}
-                    >
-                      <Icon name="trash" className="size-4" />
-                    </button>
-                  </div>
-                  {r.read ? <CopyStatus room={r} /> : null}
-                </li>
-              ))}
+                    {isEditing && editError ? (
+                      <p
+                        id={editErrorId}
+                        role="alert"
+                        className="text-sm text-ember-strong sm:pl-6.5"
+                      >
+                        {editError}
+                      </p>
+                    ) : null}
+                    {updatedId === r.id ? (
+                      <p role="status" className="text-xs text-moss sm:pl-6.5">
+                        Link updated.
+                      </p>
+                    ) : null}
+                    {r.read ? <CopyStatus room={r} /> : null}
+                  </li>
+                )
+              })}
             </ul>
           ) : null}
           <form
@@ -196,10 +383,15 @@ export function ChatRoomsSection() {
             />
             <input
               aria-label="Webhook link"
+              type="text"
+              inputMode="url"
               placeholder="https://…"
               className={inputClass}
               value={url}
               autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               data-testid="chat-room-url"
               onChange={(e) => setUrl(e.target.value)}
             />
@@ -240,7 +432,7 @@ function CopyStatus({ room }: { room: ChatRoom }) {
   return (
     <p
       data-testid="chat-room-copy"
-      className={`pl-7 ${failed ? 'text-ember-strong' : 'text-ink-faint'}`}
+      className={`sm:pl-6.5 ${failed ? 'text-ember-strong' : 'text-ink-faint'}`}
     >
       {text}
     </p>

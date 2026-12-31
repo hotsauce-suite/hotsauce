@@ -623,6 +623,81 @@ describe('chat rooms (R13)', () => {
     }
     expect((await api('GET', `/api/forms/team/${form.id}/answers`)).answers).toHaveLength(1)
   })
+
+  it('updates a room’s webhook link in place while keeping forms connected', async () => {
+    const room = await api('POST', '/api/chat-rooms', {
+      as: ADMIN,
+      json: { name: 'Ops', url: 'https://chat.example.test/hook/old1111' },
+    })
+    const form = await makeForm({ room: room.id })
+    posts.length = 0
+
+    // Non-admins, admin personal tokens, empty payloads, and bad links are refused without replacing the saved link.
+    await api('PATCH', `/api/chat-rooms/${room.id}`, {
+      json: { url: 'https://chat.example.test/hook/new2222' },
+      status: 403,
+    })
+    const made = await app.request('/api/tokens', {
+      method: 'POST',
+      headers: { 'x-hearth-dev-user': ADMIN, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'agent' }),
+    })
+    const { token } = (await made.json()) as { token: string }
+    const viaToken = await app.request(`/api/chat-rooms/${room.id}`, {
+      method: 'PATCH',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'https://chat.example.test/hook/new2222' }),
+    })
+    expect(viaToken.status).toBe(403)
+    await api('PATCH', `/api/chat-rooms/${room.id}`, {
+      as: ADMIN,
+      json: {},
+      status: 400,
+    })
+    await api('PATCH', `/api/chat-rooms/${room.id}`, {
+      as: ADMIN,
+      json: { url: 'https://localhost/hook/new2222' },
+      status: 400,
+    })
+    await api('PATCH', `/api/chat-rooms/${room.id}`, {
+      as: ADMIN,
+      json: { url: 'https://chat.example.test/rooms/ops/key/messages' },
+      status: 400,
+    })
+    await api('PATCH', `/api/chat-rooms/${room.id}`, {
+      as: ADMIN,
+      json: { url: 'https://chat.example.test/hook/new2222', read: true },
+      status: 400,
+    })
+    await api('PATCH', '/api/chat-rooms/missing', {
+      as: ADMIN,
+      json: { url: 'https://chat.example.test/hook/new2222' },
+      status: 404,
+    })
+    expect(posts).toHaveLength(0)
+
+    const updated = await api('PATCH', `/api/chat-rooms/${room.id}`, {
+      as: ADMIN,
+      json: { url: 'https://chat.example.test/hook/new2222' },
+    })
+    expect(updated).toEqual({
+      id: room.id,
+      name: 'Ops',
+      last4: '2222',
+      readable: false,
+      read: false,
+    })
+    expect(JSON.stringify(updated)).not.toContain('chat.example.test')
+    expect(posts).toHaveLength(1)
+    expect(posts[0]?.url).toBe('https://chat.example.test/hook/new2222')
+
+    // The existing form still points at the same room ID and now posts to the new link.
+    await api('POST', `/api/form/${form.link}`, {
+      json: { answers: { name: 'Ada', role: 'Office' } },
+    })
+    expect(posts).toHaveLength(2)
+    expect(posts[1]?.url).toBe('https://chat.example.test/hook/new2222')
+  })
 })
 
 it('keeps a public invitation and its private replies through edits', async () => {

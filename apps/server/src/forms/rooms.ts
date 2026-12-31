@@ -59,6 +59,22 @@ export function messagesUrlOf(url: string): string | null {
   return `${parsed.origin}/rooms/${m[1]}/${m[2]}/messages`
 }
 
+/**
+ * The chat server and room a Campfire-style bot address points to, without the bot key. Used when
+ * replacing a room's link to tell a rotated bot key on the same room apart from a different room.
+ */
+export function roomIdentityOf(url: string): string | null {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return null
+  }
+  const m = /^\/rooms\/([^/.]+)\/([^/.]+)\/slack\/?$/.exec(parsed.pathname)
+  if (!m || parsed.protocol !== 'https:') return null
+  return `${parsed.origin}/rooms/${m[1]}`
+}
+
 const view = (r: z.infer<typeof Room>): ChatRoom => ({
   id: r.id,
   name: r.name,
@@ -134,6 +150,54 @@ export class ChatRooms {
   async add(name: string, url: string): Promise<ChatRoom> {
     const clean = name.replace(/\s+/g, ' ').trim().slice(0, 80)
     if (!clean) throw new HotsauceError('bad_request', 'Give the room a name')
+    if (this.#read().length >= MAX_ROOMS) {
+      throw new HotsauceError('bad_request', `At most ${MAX_ROOMS} rooms`)
+    }
+    const checked = await this.#validateAndTestUrl(
+      url,
+      'Forms is connected. New form answers will be posted here.',
+    )
+    const rooms = this.#read()
+    if (rooms.length >= MAX_ROOMS) {
+      throw new HotsauceError('bad_request', `At most ${MAX_ROOMS} rooms`)
+    }
+    const room = {
+      id: randomToken(6),
+      name: clean,
+      url: checked,
+      read: false,
+    }
+    this.#write([...rooms, room])
+    return view(room)
+  }
+
+  /**
+   * Replaces a room's webhook link in place, keeping its ID so Forms and Check-ins stay connected.
+   * Reports whether the new link points at the same readable chat room (e.g. a rotated bot key) so
+   * the caller knows whether to keep or drop the room's copied history.
+   */
+  async updateUrl(id: string, url: string): Promise<{ room: ChatRoom; sameSource: boolean }> {
+    if (!this.#read().some((r) => r.id === id)) {
+      throw new HotsauceError('not_found', 'No such room')
+    }
+    const checked = await this.#validateAndTestUrl(url, 'This chat room’s link was updated.')
+    const rooms = this.#read()
+    const existing = rooms.find((r) => r.id === id)
+    if (!existing) throw new HotsauceError('not_found', 'No such room')
+    const readable = messagesUrlOf(checked) !== null
+    const oldIdentity = roomIdentityOf(existing.url)
+    const newIdentity = roomIdentityOf(checked)
+    const sameSource = readable && oldIdentity !== null && oldIdentity === newIdentity
+    const next = {
+      ...existing,
+      url: checked,
+      read: existing.read && readable,
+    }
+    this.#write(rooms.map((r) => (r.id === id ? next : r)))
+    return { room: view(next), sameSource }
+  }
+
+  async #validateAndTestUrl(url: string, testMessage: string): Promise<string> {
     let parsed: URL
     try {
       parsed = new URL(url.trim())
@@ -159,19 +223,13 @@ export class ChatRooms {
         'That’s the bot’s message address. Use “Copy Slack-compatible webhook URL” instead (it ends in /slack).',
       )
     }
-    const rooms = this.#read()
-    if (rooms.length >= MAX_ROOMS) {
-      throw new HotsauceError('bad_request', `At most ${MAX_ROOMS} rooms`)
-    }
     let answer = ''
     let status = 0
     try {
       const res = await this.#fetch(parsed.toString(), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          text: `Forms is connected. New form answers will be posted here.`,
-        }),
+        body: JSON.stringify({ text: testMessage }),
         signal: AbortSignal.timeout(10_000),
         redirect: 'manual',
       })
@@ -186,14 +244,7 @@ export class ChatRooms {
         `That link didn’t take a test message (it answered ${status}). Copy the bot’s Slack-compatible webhook URL and try again.`,
       )
     }
-    const room = {
-      id: randomToken(6),
-      name: clean,
-      url: parsed.toString(),
-      read: false,
-    }
-    this.#write([...rooms, room])
-    return view(room)
+    return parsed.toString()
   }
 
   remove(id: string): void {

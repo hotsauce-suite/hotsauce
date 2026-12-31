@@ -5,7 +5,7 @@ import { createMiddleware } from 'hono/factory'
 import { z } from 'zod'
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
-import type { UploadedFile } from '../forms/index.js'
+import { messagesUrlOf, type UploadedFile } from '../forms/index.js'
 import { clientIp } from './booking.js'
 import type { AppDeps, AppEnv } from './env.js'
 import { viaFor } from './tokens.js'
@@ -116,21 +116,48 @@ export function formRoutes(deps: Pick<AppDeps, 'forms' | 'chatRooms' | 'chatRead
         })
         return c.json({ rooms, canManage })
       })
-      // Read a room for context, or stop (PLAN-chat-context R1); the copy follows on the next pass.
+      // Read a room for context, stop, or replace its webhook link in place (PLAN-chat-context R1).
       .patch(
         '/chat-rooms/:id',
         valid('param', z.object({ id: z.string().min(1).max(40) })),
-        valid('json', z.object({ read: z.boolean() })),
-        (c) => {
+        valid(
+          'json',
+          z
+            .object({
+              read: z.boolean().optional(),
+              url: z.string().max(2000).optional(),
+            })
+            .refine((v) => v.read !== undefined || v.url !== undefined, {
+              message: 'Give a link or reading setting to change',
+            }),
+        ),
+        async (c) => {
           adminOnly(c.get('principal'))
           const { id } = c.req.valid('param')
-          const { read } = c.req.valid('json')
-          const room = chatRooms.setRead(id, read)
-          // Switched off: the copy goes now, not on the next pass (R5).
-          if (!read) chatReader.store.drop(id)
+          const { read, url } = c.req.valid('json')
+          if (!chatRooms.has(id)) throw new HotsauceError('not_found', 'No such room')
+          if (url !== undefined && read === true && messagesUrlOf(url.trim()) === null) {
+            throw new HotsauceError(
+              'bad_request',
+              'Hotsauce can only read rooms whose link is a chat bot’s room address (it has /rooms/ in it). Slack webhook links can only post.',
+            )
+          }
+          let room: ReturnType<typeof chatRooms.setRead> | undefined
+          if (url !== undefined) {
+            const { room: updated, sameSource } = await chatRooms.updateUrl(id, url)
+            room = updated
+            // Different room or non-readable link: drop the old copy so rooms never mix.
+            if (!room.read || !sameSource) chatReader.resetRoom(id)
+            else chatReader.store.clearError(id)
+          }
+          if (read !== undefined) {
+            room = chatRooms.setRead(id, read)
+            // Switched off: the copy goes now, not on the next pass (R5).
+            if (!read) chatReader.resetRoom(id)
+          }
           // Read it now rather than in five minutes; its status shows on the next list.
-          chatReader.pass().catch(() => {})
-          return c.json(room)
+          if (room?.read) chatReader.pass().catch(() => {})
+          return c.json(room!)
         },
       )
       .post(
@@ -149,7 +176,7 @@ export function formRoutes(deps: Pick<AppDeps, 'forms' | 'chatRooms' | 'chatRead
           adminOnly(c.get('principal'))
           const { id } = c.req.valid('param')
           chatRooms.remove(id)
-          chatReader.store.drop(id)
+          chatReader.resetRoom(id)
           return c.body(null, 204)
         },
       )
