@@ -585,6 +585,59 @@ describe('the reader on its own', () => {
     await reader.pass()
     expect(texts()).toEqual(['parent', 'reply'])
   })
+
+  it('ignores an in-flight old-key failure after clearRoomError and catches up with the new key', async () => {
+    chat.say('general', 'before rotation')
+    let activeTarget = target
+    let releaseOld!: () => void
+    let oldStarted!: () => void
+    const oldGate = new Promise<void>((r) => {
+      releaseOld = r
+    })
+    const oldWaiting = new Promise<void>((r) => {
+      oldStarted = r
+    })
+    let blockOld = false
+    const baseFetch = chat.fetch
+    reader = new ChatReader({
+      rooms: { readTargets: () => [activeTarget] },
+      store,
+      fetch: async (input, init) => {
+        if (blockOld && String(input).includes(`/${KEY}/`)) {
+          oldStarted()
+          await oldGate
+        }
+        return baseFetch(input, init)
+      },
+      resolve: async () => addresses,
+      intervalMs: 0,
+      threadDays: 7,
+      log: () => {},
+    })
+    await reader.pass()
+    expect(store.state('r1')).toMatchObject({ messages: 1, backfilled: true, error: null })
+
+    // Rotate the key and start a pass with the old link paused mid-flight.
+    const nextKey = '8-rotatedkey'
+    chat.key = nextKey
+    chat.say('general', 'after rotation')
+    blockOld = true
+    const passPromise = reader.pass()
+    await oldWaiting
+
+    // Update the target link mid-pass: clearRoomError bumps generation and queues a fresh pass.
+    activeTarget = {
+      ...target,
+      messagesUrl: `${CHAT}/rooms/general/${nextKey}/messages`,
+    }
+    reader.clearRoomError('r1')
+    const followUp = reader.pass()
+    releaseOld()
+    await Promise.all([passPromise, followUp])
+
+    expect(store.state('r1')).toMatchObject({ messages: 2, backfilled: true, error: null })
+    expect(texts()).toEqual(['before rotation', 'after rotation'])
+  })
 })
 
 describe('using the copy', () => {

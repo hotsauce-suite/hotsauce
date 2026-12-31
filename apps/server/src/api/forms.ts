@@ -148,16 +148,18 @@ export function formRoutes(deps: Pick<AppDeps, 'forms' | 'chatRooms' | 'chatRead
             room = updated
             // Different room or non-readable link: drop the old copy so rooms never mix.
             if (!room.read || !sameSource) chatReader.resetRoom(id)
-            else chatReader.store.clearError(id)
+            else chatReader.clearRoomError(id)
           }
           if (read !== undefined) {
             room = chatRooms.setRead(id, read)
             // Switched off: the copy goes now, not on the next pass (R5).
             if (!read) chatReader.resetRoom(id)
           }
+          if (!room)
+            throw new HotsauceError('bad_request', 'Give a link or reading setting to change')
           // Read it now rather than in five minutes; its status shows on the next list.
-          if (room?.read) chatReader.pass().catch(() => {})
-          return c.json(room!)
+          if (room.read) chatReader.pass().catch(() => {})
+          return c.json(room)
         },
       )
       .post(

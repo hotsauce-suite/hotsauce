@@ -246,4 +246,47 @@ describe('ChatRoomsSection', () => {
     release()
     await waitFor(() => expect(within(rows[0]!).queryByTestId('chat-room-edit-url')).toBeNull())
   })
+
+  it('closes the inline edit form when removing that room and locks controls while saving Read for context', async () => {
+    let releaseRead!: () => void
+    const pendingRead = new Promise<void>((r) => {
+      releaseRead = r
+    })
+    let rooms: ChatRoom[] = [
+      { id: 'a', name: 'General', last4: 'lack', readable: true, read: false },
+    ]
+    server.use(
+      http.get('*/api/chat-rooms', () => HttpResponse.json({ rooms, canManage: true })),
+      http.patch('*/api/chat-rooms/:id', async ({ request }) => {
+        const body = (await request.json()) as { read?: boolean }
+        await pendingRead
+        rooms = rooms.map((r) => ({ ...r, read: body.read ?? r.read ?? false }))
+        return HttpResponse.json(rooms[0])
+      }),
+      http.delete('*/api/chat-rooms/:id', ({ params }) => {
+        rooms = rooms.filter((r) => r.id !== String(params.id))
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    render(<ChatRoomsSection />)
+    const row = await screen.findByTestId('chat-room')
+
+    // Open the edit form, then toggle Read for context: all controls on the room lock until saved.
+    await userEvent.click(within(row).getByRole('button', { name: /Update link/i }))
+    expect(within(row).getByTestId('chat-room-edit-url')).toBeInTheDocument()
+    await userEvent.click(within(row).getByRole('switch', { name: 'Read General for context' }))
+
+    expect(within(row).getByRole('button', { name: /Update link/i })).toBeDisabled()
+    expect(within(row).getByRole('button', { name: 'Remove General' })).toBeDisabled()
+    expect(within(row).getByTestId('chat-room-edit-url')).toBeDisabled()
+
+    releaseRead()
+    await waitFor(() =>
+      expect(within(row).getByRole('button', { name: 'Remove General' })).toBeEnabled(),
+    )
+
+    // Removing the room while its edit form is open removes the row cleanly without leaving stale state.
+    await userEvent.click(within(row).getByRole('button', { name: 'Remove General' }))
+    await waitFor(() => expect(screen.queryByTestId('chat-room')).toBeNull())
+  })
 })

@@ -23,18 +23,22 @@ export function ChatRoomsSection() {
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [editUrl, setEditUrl] = useState('')
+  const [editing, setEditing] = useState<{ id: string; url: string; error: string | null } | null>(
+    null,
+  )
   const [editBusy, setEditBusy] = useState(false)
-  const [editError, setEditError] = useState<string | null>(null)
   const [updatedId, setUpdatedId] = useState<string | null>(null)
-  // The rooms whose switch is being saved, and a count so an older list never overwrites a newer.
+  // The rooms whose switch or removal is being saved, and a count so an older list never overwrites a newer.
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set())
+  const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set())
   const seq = useRef(0)
   const editBusyRef = useRef(false)
+  const savingRef = useRef(new Set<string>())
+  const removingRef = useRef(new Set<string>())
   const updatedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const editInputRef = useRef<HTMLInputElement | null>(null)
-  const editTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>())
+  const editTriggerRefs = useRef(new Map<string, HTMLButtonElement>())
+  const editingId = editing?.id ?? null
   useEffect(
     () => () => {
       if (updatedTimer.current) clearTimeout(updatedTimer.current)
@@ -68,7 +72,15 @@ export function ChatRoomsSection() {
     return () => clearInterval(timer)
   }, [copying, load])
   const setRead = async (id: string, read: boolean) => {
+    if (
+      savingRef.current.has(id) ||
+      removingRef.current.has(id) ||
+      (editBusyRef.current && editingId === id)
+    ) {
+      return
+    }
     setError(null)
+    savingRef.current.add(id)
     setSaving((s) => new Set(s).add(id))
     // A list already on its way predates this change.
     seq.current += 1
@@ -86,6 +98,7 @@ export function ChatRoomsSection() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t change the room')
     } finally {
+      savingRef.current.delete(id)
       setSaving((s) => {
         const next = new Set(s)
         next.delete(id)
@@ -94,34 +107,32 @@ export function ChatRoomsSection() {
     }
   }
   const openEdit = (id: string) => {
-    if (editBusyRef.current) return
-    if (editingId === id) {
-      setEditingId(null)
-      setEditUrl('')
-      setEditError(null)
-      return
-    }
-    setEditingId(id)
-    setEditUrl('')
-    setEditError(null)
+    if (editBusyRef.current || savingRef.current.has(id) || removingRef.current.has(id)) return
+    setEditing((cur) => (cur?.id === id ? null : { id, url: '', error: null }))
   }
   const closeEdit = (returnFocusToId?: string) => {
     if (editBusyRef.current) return
-    setEditingId(null)
-    setEditUrl('')
-    setEditError(null)
+    setEditing(null)
     if (returnFocusToId) {
       requestAnimationFrame(() => editTriggerRefs.current.get(returnFocusToId)?.focus())
     }
   }
   const saveLink = async (id: string) => {
-    if (editBusyRef.current || !editUrl.trim()) return
+    const nextUrl = editing?.id === id ? editing.url : ''
+    if (
+      editBusyRef.current ||
+      savingRef.current.has(id) ||
+      removingRef.current.has(id) ||
+      !nextUrl.trim()
+    ) {
+      return
+    }
     editBusyRef.current = true
     setEditBusy(true)
-    setEditError(null)
+    setEditing((cur) => (cur?.id === id ? { ...cur, error: null } : cur))
     seq.current += 1
     try {
-      const room = await formsApi.updateRoomUrl(id, editUrl)
+      const room = await formsApi.updateRoomUrl(id, nextUrl)
       setRooms((r) =>
         (r ?? []).map((x) => {
           if (x.id !== id) return x
@@ -129,8 +140,7 @@ export function ChatRoomsSection() {
           return rest
         }),
       )
-      setEditingId(null)
-      setEditUrl('')
+      setEditing((cur) => (cur?.id === id ? null : cur))
       setUpdatedId(id)
       if (updatedTimer.current) clearTimeout(updatedTimer.current)
       updatedTimer.current = setTimeout(
@@ -140,7 +150,8 @@ export function ChatRoomsSection() {
       void load()
       requestAnimationFrame(() => editTriggerRefs.current.get(id)?.focus())
     } catch (e) {
-      setEditError(e instanceof Error ? e.message : 'Couldn’t update the link')
+      const message = e instanceof Error ? e.message : 'Couldn’t update the link'
+      setEditing((cur) => (cur?.id === id ? { ...cur, error: message } : cur))
       requestAnimationFrame(() => editInputRef.current?.focus())
     } finally {
       editBusyRef.current = false
@@ -162,22 +173,32 @@ export function ChatRoomsSection() {
     }
   }
   const remove = async (id: string) => {
-    if (editBusyRef.current && editingId === id) return
+    if (
+      removingRef.current.has(id) ||
+      savingRef.current.has(id) ||
+      (editBusyRef.current && editingId === id)
+    ) {
+      return
+    }
     setError(null)
+    removingRef.current.add(id)
+    setRemoving((s) => new Set(s).add(id))
     seq.current += 1
     try {
       await formsApi.removeRoom(id)
-      setEditingId((cur) => {
-        if (cur !== id) return cur
-        setEditUrl('')
-        setEditError(null)
-        return null
-      })
+      setEditing((cur) => (cur?.id === id ? null : cur))
       setUpdatedId((cur) => (cur === id ? null : cur))
       setRooms((r) => (r ?? []).filter((x) => x.id !== id))
       void load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t remove the room')
+    } finally {
+      removingRef.current.delete(id)
+      setRemoving((s) => {
+        const next = new Set(s)
+        next.delete(id)
+        return next
+      })
     }
   }
   const chatHome = chat()
@@ -225,7 +246,10 @@ export function ChatRoomsSection() {
           {rooms && rooms.length > 0 ? (
             <ul className="divide-y divide-ash/70 rounded-lg border border-ash">
               {rooms.map((r) => {
-                const isEditing = editingId === r.id
+                const isEditing = editing?.id === r.id
+                const editUrl = isEditing ? editing.url : ''
+                const editError = isEditing ? editing.error : null
+                const roomBusy = saving.has(r.id) || removing.has(r.id) || (editBusy && isEditing)
                 const editFormId = `chat-room-edit-${r.id}`
                 const editInputId = `chat-room-edit-input-${r.id}`
                 const editErrorId = `chat-room-edit-error-${r.id}`
@@ -252,7 +276,7 @@ export function ChatRoomsSection() {
                               aria-label={`Read ${r.name} for context`}
                               data-testid="chat-room-read"
                               checked={r.read === true}
-                              disabled={saving.has(r.id) || (editBusy && isEditing)}
+                              disabled={roomBusy}
                               onChange={(e) => void setRead(r.id, e.target.checked)}
                               className="size-4 accent-ember"
                             />
@@ -260,10 +284,11 @@ export function ChatRoomsSection() {
                         ) : null}
                         <button
                           ref={(el) => {
-                            editTriggerRefs.current.set(r.id, el)
+                            if (el) editTriggerRefs.current.set(r.id, el)
+                            else editTriggerRefs.current.delete(r.id)
                           }}
                           type="button"
-                          disabled={editBusy}
+                          disabled={editBusy || saving.has(r.id) || removing.has(r.id)}
                           className="rounded px-2 py-1.5 text-xs font-medium text-ink-soft hover:bg-paper-sunk hover:text-ink disabled:opacity-50"
                           aria-expanded={isEditing}
                           aria-controls={isEditing ? editFormId : undefined}
@@ -274,7 +299,7 @@ export function ChatRoomsSection() {
                         </button>
                         <button
                           type="button"
-                          disabled={editBusy && isEditing}
+                          disabled={roomBusy}
                           className="rounded p-1.5 text-ink-faint hover:text-ink disabled:opacity-50"
                           aria-label={`Remove ${r.name}`}
                           onClick={() => void remove(r.id)}
@@ -308,9 +333,9 @@ export function ChatRoomsSection() {
                           type="text"
                           inputMode="url"
                           placeholder="Paste the new https://… webhook link"
-                          className={inputClass}
+                          className={`${inputClass} min-w-0 flex-1`}
                           value={editUrl}
-                          disabled={editBusy}
+                          disabled={roomBusy}
                           autoComplete="off"
                           autoCorrect="off"
                           autoCapitalize="none"
@@ -320,15 +345,17 @@ export function ChatRoomsSection() {
                           aria-describedby={editError ? editErrorId : undefined}
                           data-testid="chat-room-edit-url"
                           onChange={(e) => {
-                            setEditUrl(e.target.value)
-                            if (editError) setEditError(null)
+                            const value = e.target.value
+                            setEditing((cur) =>
+                              cur?.id === r.id ? { ...cur, url: value, error: null } : cur,
+                            )
                           }}
                         />
                         <div className="flex shrink-0 items-center gap-2">
                           <button
                             type="submit"
                             className={`${primaryButton} shrink-0`}
-                            disabled={editBusy || !editUrl.trim()}
+                            disabled={roomBusy || !editUrl.trim()}
                             data-testid="chat-room-edit-save"
                           >
                             {editBusy ? 'Checking…' : 'Save link'}
@@ -336,7 +363,7 @@ export function ChatRoomsSection() {
                           <button
                             type="button"
                             className={`${secondaryButton} shrink-0`}
-                            disabled={editBusy}
+                            disabled={roomBusy}
                             data-testid="chat-room-edit-cancel"
                             onClick={() => closeEdit(r.id)}
                           >

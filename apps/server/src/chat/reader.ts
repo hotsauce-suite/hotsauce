@@ -103,6 +103,12 @@ export class ChatReader {
     this.#store.drop(room)
   }
 
+  /** Clears a room's read error and invalidates any in-flight read of its previous link. */
+  clearRoomError(room: string): void {
+    this.#gen.set(room, (this.#gen.get(room) ?? 0) + 1)
+    this.#store.clearError(room)
+  }
+
   start(): void {
     if (this.#timer || this.#intervalMs <= 0) return
     this.#first = setTimeout(() => this.#background(), FIRST_PASS_DELAY_MS)
@@ -323,7 +329,11 @@ export class ChatReader {
       if (this.#closed || this.#isStale(target.id, gen)) return
       try {
         const res = await this.#get(target, `thread=${encodeURIComponent(id)}`, true)
-        if (!res || this.#isStale(target.id, gen)) continue
+        if (!res) continue
+        if (this.#isStale(target.id, gen)) {
+          await res.body?.cancel().catch(() => {})
+          return
+        }
         const all = parseMessages(target.id, await res.json(), null, keyOf(target.messagesUrl))
         if (this.#isStale(target.id, gen)) return
         // The thread's own message comes first; the rest are its replies.
