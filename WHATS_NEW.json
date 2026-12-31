@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.148.1",
+      "date": "2026-12-31",
+      "notes": [
+        {
+          "text": "Settings → Organization → Chat rooms has an Update link button beside each room to swap a changed webhook or bot key in place, without disconnecting forms, check-ins or copied chat history."
+        }
+      ]
+    },
+    {
       "version": "0.148.0",
       "date": "2026-12-29",
       "notes": [
