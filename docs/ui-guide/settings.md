@@ -54,6 +54,12 @@ Click the version block at the bottom left of Settings to open [Updates](/settin
 4. Open the new address and sign in again. Old addresses keep forwarding; Stop forwarding under Address ends that.
 5. Add AI tools that connect by signing in (Claude or ChatGPT connectors, team chat apps) again with the new address followed by /mcp. They won't sign in at the old one.
 
+## Update a chat room’s link (admins)
+
+1. Open [Settings → Organization → Workspace](/settings/organization#chat-rooms) and find **Chat rooms**.
+2. Press **Update link** beside the room whose webhook or bot key changed.
+3. Paste the new Slack-compatible webhook URL and press **Save link**. Connected forms, check-ins and previously copied chat history stay intact.
+
 ## Sign out
 
 Open [Settings](/settings) → Account → Sign out.

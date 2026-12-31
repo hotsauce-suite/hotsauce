@@ -1045,6 +1045,10 @@ export const GUIDE_FILES: GuideFileData[] = [
         body: "1. Open [Settings → Organization → Workspace](/settings/organization) and find Address.\n2. Type the new address and press Check. Each step shows a tick when it’s done, or what to do, with a copy button for values to paste elsewhere (DNS, Google, Turnstile).\n3. Press Check again after each step. When the new address reaches the server, press Switch to the new address, or, with a Clerk production instance, Switch when Clerk moves and then change the domain in Clerk.\n4. Open the new address and sign in again. Old addresses keep forwarding; Stop forwarding under Address ends that.\n5. Add AI tools that connect by signing in (Claude or ChatGPT connectors, team chat apps) again with the new address followed by /mcp. They won't sign in at the old one.",
       },
       {
+        heading: 'Update a chat room’s link (admins)',
+        body: '1. Open [Settings → Organization → Workspace](/settings/organization#chat-rooms) and find **Chat rooms**.\n2. Press **Update link** beside the room whose webhook or bot key changed.\n3. Paste the new Slack-compatible webhook URL and press **Save link**. Connected forms, check-ins and previously copied chat history stay intact.',
+      },
+      {
         heading: 'Sign out',
         body: 'Open [Settings](/settings) → Account → Sign out.',
       },

@@ -70,6 +70,8 @@ export class ChatReader {
   readonly #wideThreadsAt = new Map<string, number>()
   /** When each room last re-read the last day's threads (in memory, like `#wideThreadsAt`). */
   readonly #dayThreadsAt = new Map<string, number>()
+  /** Bumped on drop/replace so an in-flight read of an old link can't write stale messages back. */
+  readonly #gen = new Map<string, number>()
   #timer: NodeJS.Timeout | null = null
   #first: NodeJS.Timeout | null = null
   #running: Promise<void> | null = null
@@ -91,6 +93,20 @@ export class ChatReader {
 
   get store(): ChatStore {
     return this.#store
+  }
+
+  /** Drops a room's copy and invalidates any in-flight read of its previous link. */
+  resetRoom(room: string): void {
+    this.#gen.set(room, (this.#gen.get(room) ?? 0) + 1)
+    this.#wideThreadsAt.delete(room)
+    this.#dayThreadsAt.delete(room)
+    this.#store.drop(room)
+  }
+
+  /** Clears a room's read error and invalidates any in-flight read of its previous link. */
+  clearRoomError(room: string): void {
+    this.#gen.set(room, (this.#gen.get(room) ?? 0) + 1)
+    this.#store.clearError(room)
   }
 
   start(): void {
@@ -138,17 +154,24 @@ export class ChatReader {
     })
   }
 
+  #isStale(room: string, gen: number): boolean {
+    return (this.#gen.get(room) ?? 0) !== gen
+  }
+
   async #pass(): Promise<void> {
     const targets = this.#rooms.readTargets()
     const wanted = new Set(targets.map((t) => t.id))
     // Reading turned off, or the room removed: its copy goes (R5).
-    for (const room of this.#store.rooms()) if (!wanted.has(room)) this.#store.drop(room)
+    for (const room of this.#store.rooms()) if (!wanted.has(room)) this.resetRoom(room)
     for (const target of targets) {
       if (this.#closed) return
+      const gen = this.#gen.get(target.id) ?? 0
       try {
         await this.#checkHost(target)
-        await this.#readRoom(target)
+        if (this.#isStale(target.id, gen)) continue
+        await this.#readRoom(target, gen)
       } catch (err) {
+        if (this.#isStale(target.id, gen)) continue
         const why = err instanceof ReadError ? err.message : 'Couldn’t reach the chat.'
         this.#store.markFailed(target.id, why, this.#now().toISOString())
         this.#log(`chat: couldn't read room "${target.name}": ${why}`)
@@ -166,7 +189,7 @@ export class ChatReader {
     }
   }
 
-  async #readRoom(target: ReadTarget): Promise<void> {
+  async #readRoom(target: ReadTarget, gen: number): Promise<void> {
     const state = this.#store.state(target.id)
     let newest = state.newest
     let backfilled = state.backfilled
@@ -181,6 +204,7 @@ export class ChatReader {
         before = backfillBefore
       } else {
         const first = await this.#page(target, {})
+        if (this.#isStale(target.id, gen)) return
         this.#store.upsert(first.messages)
         newest = first.messages.at(-1)?.id ?? newest
         before = first.before
@@ -192,6 +216,7 @@ export class ChatReader {
           if (err instanceof NotFound) return null
           throw err
         })
+        if (this.#isStale(target.id, gen)) return
         if (!page) {
           before = null
           backfillBefore = null
@@ -220,10 +245,12 @@ export class ChatReader {
           if (err instanceof NotFound) return null
           throw err
         })
+        if (this.#isStale(target.id, gen)) return
         pages += 1
         if (!page) {
           // That message is gone from the chat: read back from the newest until we meet the copy.
-          newest = await this.#catchUp(target, newest)
+          newest = await this.#catchUp(target, newest, gen)
+          if (this.#isStale(target.id, gen)) return
           break
         }
         this.#store.upsert(page.messages)
@@ -232,8 +259,12 @@ export class ChatReader {
         if (!page.after || !last || page.after === after) break
         after = page.after
       }
-      if (!after) newest = await this.#catchUp(target, newest)
+      if (!after) {
+        newest = await this.#catchUp(target, newest, gen)
+        if (this.#isStale(target.id, gen)) return
+      }
     }
+    if (this.#isStale(target.id, gen)) return
     // Saved before threads, so a thread that fails can't lose the messages read.
     this.#store.markRead(target.id, {
       newest,
@@ -242,7 +273,8 @@ export class ChatReader {
       at: this.#now().toISOString(),
     })
     if (wholeHistory) {
-      await this.#threads(target, this.#store.timeline(target.id))
+      await this.#threads(target, this.#store.timeline(target.id), gen)
+      if (this.#isStale(target.id, gen)) return
       this.#wideThreadsAt.set(target.id, this.#now().getTime())
       this.#dayThreadsAt.set(target.id, this.#now().getTime())
     } else if (backfilled) {
@@ -255,7 +287,8 @@ export class ChatReader {
       if (day) windowMs = Math.max(windowMs, DAY_MS)
       if (wide) windowMs = Math.max(windowMs, this.#threadDays * DAY_MS)
       const since = new Date(now - windowMs).toISOString()
-      await this.#threads(target, this.#store.recentTimeline(target.id, since))
+      await this.#threads(target, this.#store.recentTimeline(target.id, since), gen)
+      if (this.#isStale(target.id, gen)) return
       if (wide) this.#wideThreadsAt.set(target.id, now)
       if (day) this.#dayThreadsAt.set(target.id, now)
     }
@@ -265,10 +298,11 @@ export class ChatReader {
    * Reads back from the newest page until a page holds a message already copied, so nothing
    * written since `newest` is skipped. Returns the newest message now copied.
    */
-  async #catchUp(target: ReadTarget, newest: string | null): Promise<string | null> {
+  async #catchUp(target: ReadTarget, newest: string | null, gen: number): Promise<string | null> {
     const known = (page: { messages: ChatMessage[] }) =>
       page.messages.some((m) => this.#store.has(target.id, m.id))
     let page = await this.#page(target, {})
+    if (this.#isStale(target.id, gen)) return newest
     const top = page.messages.at(-1)?.id ?? newest
     let met = known(page)
     this.#store.upsert(page.messages)
@@ -279,6 +313,7 @@ export class ChatReader {
         if (err instanceof NotFound) return null
         throw err
       })
+      if (this.#isStale(target.id, gen)) return top
       if (!next || next.messages.length === 0 || next.before === before) break
       met = known(next)
       this.#store.upsert(next.messages)
@@ -289,13 +324,18 @@ export class ChatReader {
   }
 
   /** Reads the threads of these timeline messages and copies their replies (R4). */
-  async #threads(target: ReadTarget, ids: string[]): Promise<void> {
+  async #threads(target: ReadTarget, ids: string[], gen: number): Promise<void> {
     for (const id of ids.slice(-MAX_THREADS_PER_PASS)) {
-      if (this.#closed) return
+      if (this.#closed || this.#isStale(target.id, gen)) return
       try {
         const res = await this.#get(target, `thread=${encodeURIComponent(id)}`, true)
         if (!res) continue
+        if (this.#isStale(target.id, gen)) {
+          await res.body?.cancel().catch(() => {})
+          return
+        }
         const all = parseMessages(target.id, await res.json(), null, keyOf(target.messagesUrl))
+        if (this.#isStale(target.id, gen)) return
         // The thread's own message comes first; the rest are its replies.
         const replies = all.filter((m) => m.id !== id).map((m) => ({ ...m, thread: id }))
         if (replies.length > 0) this.#store.upsert(replies)

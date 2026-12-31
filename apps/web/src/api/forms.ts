@@ -125,6 +125,8 @@ export const formsApi = {
   removeRoom: (id: string) => request<void>(`/api/chat-rooms/${enc(id)}`, { method: 'DELETE' }),
   setRoomRead: (id: string, read: boolean) =>
     request<ChatRoom>(`/api/chat-rooms/${enc(id)}`, { method: 'PATCH', json: { read } }),
+  updateRoomUrl: (id: string, url: string) =>
+    request<ChatRoom>(`/api/chat-rooms/${enc(id)}`, { method: 'PATCH', json: { url } }),
   fill: (link: string) => request<FillPage>(`/api/form/${enc(link)}`),
   submit: (
     link: string,

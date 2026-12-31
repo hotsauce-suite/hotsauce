@@ -32,6 +32,7 @@ class FakeChat {
   rooms = new Map<string, FakeMessage[]>()
   threads = new Map<string, FakeMessage[]>()
   requests: string[] = []
+  key = KEY
   refuse = false
   down = false
   #n = 0
@@ -68,13 +69,15 @@ class FakeChat {
 
   fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(String(input))
-    if (init?.method === 'POST') return new Response('ok')
+    if (init?.method === 'POST') {
+      return this.refuse ? new Response('denied', { status: 403 }) : new Response('ok')
+    }
     this.requests.push(url.pathname + url.search)
     if (this.down) throw new TypeError('fetch failed')
     const m = /^\/rooms\/([^/]+)\/([^/]+)\/messages$/.exec(url.pathname)
     if (!m) return new Response('no', { status: 404 })
     const [, room, key] = m as unknown as [string, string, string]
-    if (key !== KEY || this.refuse || !this.rooms.has(room))
+    if (key !== this.key || this.refuse || !this.rooms.has(room))
       return new Response('Unknown bot key', { status: 404 })
     const all = this.rooms.get(room) ?? []
     const thread = url.searchParams.get('thread')
@@ -314,6 +317,96 @@ describe('reading a room', () => {
     })
     expect(viaToken.status).toBe(403)
   })
+
+  it('keeps copied history and catches up when a read room’s bot key is replaced', async () => {
+    chat.say('general', 'before upgrade 1')
+    chat.say('general', 'before upgrade 2')
+    const room = await addRoom('General', 'general')
+    await readRoom(room.id)
+    expect(services.chatReader.store.count(room.id)).toBe(2)
+
+    // Ember rotates the bot's key: reading fails, keeping what was already copied.
+    const nextKey = '7-r0tatedbotkey'
+    chat.key = nextKey
+    chat.say('general', 'sent during upgrade')
+    await services.chatReader.pass()
+    expect((await roomOf(room.id)).copy.error).toMatch(/refused the bot/)
+    expect(services.chatReader.store.count(room.id)).toBe(2)
+
+    // Updating the link in place clears the error, keeps history, and reads only what's new.
+    chat.requests = []
+    const updated = await api('PATCH', `/api/chat-rooms/${room.id}`, {
+      as: ADMIN,
+      json: { url: `${CHAT}/rooms/general/${nextKey}/slack` },
+    })
+    expect(updated).toMatchObject({ id: room.id, readable: true, read: true })
+    await services.chatReader.pass()
+
+    expect(services.chatReader.store.count(room.id)).toBe(3)
+    expect(await roomOf(room.id)).toMatchObject({
+      read: true,
+      copy: { messages: 3, complete: true, error: null },
+    })
+    expect(chat.requests.filter((r) => !r.includes('thread='))).toContain(
+      `/rooms/general/${nextKey}/messages?after=2`,
+    )
+    expect(JSON.stringify(await roomOf(room.id))).not.toContain(nextKey)
+  })
+
+  it('replaces the copy when a read room’s link points to a different room', async () => {
+    chat.say('general', 'from general')
+    chat.say('ops', 'from ops')
+    const room = await addRoom('General', 'general')
+    await readRoom(room.id)
+    expect(services.chatReader.store.messages(room.id).map((m) => m.text)).toEqual(['from general'])
+
+    await api('PATCH', `/api/chat-rooms/${room.id}`, {
+      as: ADMIN,
+      json: { url: `${CHAT}/rooms/ops/${KEY}/slack` },
+    })
+    await services.chatReader.pass()
+    expect(services.chatReader.store.messages(room.id).map((m) => m.text)).toEqual(['from ops'])
+  })
+
+  it('turns reading off and drops the copy when a read room is given a Slack webhook', async () => {
+    chat.say('general', 'hello')
+    const room = await addRoom('General', 'general')
+    await readRoom(room.id)
+    expect(services.chatReader.store.count(room.id)).toBe(1)
+
+    const updated = await api('PATCH', `/api/chat-rooms/${room.id}`, {
+      as: ADMIN,
+      json: { url: 'https://hooks.slack.example.test/services/T/B/new1' },
+    })
+    expect(updated).toMatchObject({
+      id: room.id,
+      last4: 'new1',
+      readable: false,
+      read: false,
+    })
+    expect(services.chatReader.store.count(room.id)).toBe(0)
+  })
+
+  it('keeps the previous link and copied history when a replacement link fails its test post', async () => {
+    chat.say('general', 'keep me')
+    const room = await addRoom('General', 'general')
+    await readRoom(room.id)
+    expect(services.chatReader.store.count(room.id)).toBe(1)
+
+    chat.refuse = true
+    try {
+      await api('PATCH', `/api/chat-rooms/${room.id}`, {
+        as: ADMIN,
+        json: { url: `${CHAT}/rooms/ops/badkey/slack` },
+        status: 400,
+      })
+    } finally {
+      chat.refuse = false
+    }
+
+    expect(services.chatReader.store.count(room.id)).toBe(1)
+    expect(await roomOf(room.id)).toMatchObject({ id: room.id, readable: true, read: true })
+  })
 })
 
 describe('the reader on its own', () => {
@@ -491,6 +584,59 @@ describe('the reader on its own', () => {
     failThreads = false
     await reader.pass()
     expect(texts()).toEqual(['parent', 'reply'])
+  })
+
+  it('ignores an in-flight old-key failure after clearRoomError and catches up with the new key', async () => {
+    chat.say('general', 'before rotation')
+    let activeTarget = target
+    let releaseOld!: () => void
+    let oldStarted!: () => void
+    const oldGate = new Promise<void>((r) => {
+      releaseOld = r
+    })
+    const oldWaiting = new Promise<void>((r) => {
+      oldStarted = r
+    })
+    let blockOld = false
+    const baseFetch = chat.fetch
+    reader = new ChatReader({
+      rooms: { readTargets: () => [activeTarget] },
+      store,
+      fetch: async (input, init) => {
+        if (blockOld && String(input).includes(`/${KEY}/`)) {
+          oldStarted()
+          await oldGate
+        }
+        return baseFetch(input, init)
+      },
+      resolve: async () => addresses,
+      intervalMs: 0,
+      threadDays: 7,
+      log: () => {},
+    })
+    await reader.pass()
+    expect(store.state('r1')).toMatchObject({ messages: 1, backfilled: true, error: null })
+
+    // Rotate the key and start a pass with the old link paused mid-flight.
+    const nextKey = '8-rotatedkey'
+    chat.key = nextKey
+    chat.say('general', 'after rotation')
+    blockOld = true
+    const passPromise = reader.pass()
+    await oldWaiting
+
+    // Update the target link mid-pass: clearRoomError bumps generation and queues a fresh pass.
+    activeTarget = {
+      ...target,
+      messagesUrl: `${CHAT}/rooms/general/${nextKey}/messages`,
+    }
+    reader.clearRoomError('r1')
+    const followUp = reader.pass()
+    releaseOld()
+    await Promise.all([passPromise, followUp])
+
+    expect(store.state('r1')).toMatchObject({ messages: 2, backfilled: true, error: null })
+    expect(texts()).toEqual(['before rotation', 'after rotation'])
   })
 })
 
