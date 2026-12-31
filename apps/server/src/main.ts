@@ -1,4 +1,6 @@
+import { randomBytes } from 'node:crypto'
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
@@ -17,7 +19,7 @@ import { assetType, MAC_APP_INFO, MacAppDownloads, releaseAsset } from './macApp
 import { OrgStore } from './org/store.js'
 import { createServices, loadEnvFile } from './services.js'
 import { rebuildRegistryFromClones, TEAM_SPACE } from './spaces/index.js'
-import { ensurePushKeys, openStateMirror } from './state/index.js'
+import { ensurePushKeys, openStateMirrorDetailed } from './state/index.js'
 import { masterKeyOptions } from './state/key-sealing.js'
 import { resealAtStartup } from './state/reseal.js'
 import { attachWebSocket, Poller } from './sync/index.js'
@@ -31,6 +33,8 @@ const WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url))
 const EXTENSION_DIST = fileURLToPath(new URL('../../extension/dist', import.meta.url))
 
 async function main(): Promise<void> {
+  const bootStartMs = Date.now()
+  const instanceId = randomBytes(4).toString('hex')
   loadEnvFile()
   const dataDir = path.resolve(process.env.DATA_DIR ?? './.data')
   const setupPassword = process.env.HOTSAUCE_SETUP_TOKEN?.trim()
@@ -40,9 +44,10 @@ async function main(): Promise<void> {
     )
     process.exit(1)
   }
-  // On a host whose disk doesn't survive a restart (Cloudflare), put back the files that can't be
-  // rebuilt before anything opens them (docs/PLAN-cloudflare-deploy.md). Off without STATE_URL.
-  const mirror = await openStateMirror(process.env, dataDir)
+  // On a host whose disk doesn't survive a restart (Cloudflare/Vercel), put back the files that
+  // can't be rebuilt before anything opens them.
+  const openedMirror = await openStateMirrorDetailed(process.env, dataDir)
+  const mirror = openedMirror?.mirror ?? null
   // The organization's saved settings sit under the real environment, which always wins.
   const keyOpts = masterKeyOptions(process.env)
   const org = new OrgStore({ dataDir, ...keyOpts })
@@ -111,11 +116,18 @@ async function main(): Promise<void> {
       )
     }
   }
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
+  const vercelDefaults: Record<string, string> = {}
+  if (process.env.VERCEL === '1') {
+    if (!process.env.HOTSAUCE_PLATFORM) vercelDefaults.HOTSAUCE_PLATFORM = 'vercel'
+    if (!process.env.PUBLIC_URL && vercelHost) vercelDefaults.PUBLIC_URL = `https://${vercelHost}`
+  }
   const config = loadConfig({
     ...saved,
     ...(pushKeys
       ? { VAPID_PUBLIC_KEY: pushKeys.publicKey, VAPID_PRIVATE_KEY: pushKeys.privateKey }
       : {}),
+    ...vercelDefaults,
     HOTSAUCE_SETUP_PENDING: org.settings().setupComplete ? 'false' : 'true',
     ...process.env,
     // A move to a new address made in Settings wins over the environment's address, old
@@ -231,6 +243,56 @@ async function main(): Promise<void> {
   const restart = () => {
     console.log('Organization settings changed: restarting to apply them')
     void shutdown(75)
+  }
+  const bootMs = Date.now() - bootStartMs
+  if (process.env.HOTSAUCE_SPIKE_DIAG === '1') {
+    const markerPath = path.join(dataDir, 'org', 'spike-marker.json')
+    app.get('/api/spike/info', async (c) => {
+      const delayMs = Math.min(Math.max(Number(c.req.query('delayMs') ?? 0) || 0, 0), 5000)
+      if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs))
+      return c.json({
+        instanceId,
+        bootMs,
+        uptimeSec: Math.round(process.uptime()),
+        platform: config.HOTSAUCE_PLATFORM,
+        stateKind: openedMirror?.kind ?? 'none',
+        stateRestoredCount: openedMirror?.restoredCount ?? 0,
+        uid: typeof process.getuid === 'function' ? process.getuid() : null,
+        dataDir: config.DATA_DIR,
+        port: config.PORT,
+        region: process.env.VERCEL_REGION ?? null,
+        rssMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
+        publicUrl: config.PUBLIC_URL,
+        vercelUrl: process.env.VERCEL_URL ?? null,
+      })
+    })
+    app.get('/api/spike/state', async (c) => {
+      let local: unknown = null
+      try {
+        local = JSON.parse(await readFile(markerPath, 'utf8'))
+      } catch {
+        local = null
+      }
+      const remoteKeys = openedMirror ? await openedMirror.remote.list() : []
+      return c.json({ instanceId, local, remoteKeys })
+    })
+    app.post('/api/spike/state', async (c) => {
+      const body = (await c.req.json().catch(() => ({}))) as { value?: string }
+      const payload = {
+        value: body.value ?? `spike-${Date.now()}`,
+        writtenAt: new Date().toISOString(),
+        instanceId,
+      }
+      await mkdir(path.dirname(markerPath), { recursive: true })
+      await writeFile(markerPath, JSON.stringify(payload, null, 2))
+      const synced = mirror ? await mirror.sync() : false
+      const remoteKeys = openedMirror ? await openedMirror.remote.list() : []
+      return c.json({ ok: true, payload, synced, remoteKeys })
+    })
+    app.post('/api/spike/upload', async (c) => {
+      const buf = await c.req.arrayBuffer()
+      return c.json({ ok: true, bytes: buf.byteLength, instanceId })
+    })
   }
   app.route('/', createApp({ ...services, restart }))
   // A move waiting for Clerk to answer at the new address carries on across restarts.
