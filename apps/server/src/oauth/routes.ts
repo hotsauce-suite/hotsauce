@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { createMiddleware } from 'hono/factory'
-import { clientIp } from '../api/booking.js'
+import { requestClientIp } from '../api/booking.js'
 import type { AppEnv } from '../api/env.js'
 import { sessionOnly } from '../api/tokens.js'
 import type { Config } from '../config.js'
@@ -115,7 +115,7 @@ export function oauthServerRoutes(deps: OAuthDeps) {
   return new Hono<AppEnv>()
     .use('*', anyOrigin)
     .post('/register', async (c) => {
-      if (tooMany(clientIp((n) => c.req.header(n)) ?? 'unknown')) {
+      if (tooMany(requestClientIp(c) ?? 'unknown')) {
         c.header('Retry-After', '3600')
         return c.json(
           { error: 'too_many_requests', error_description: 'Too many registrations; try later' },

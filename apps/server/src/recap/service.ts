@@ -59,7 +59,9 @@ const MONTHS = [
 ]
 
 /** Git history reads a team recap runs at once. */
-const ACTIVITY_READS = 8
+const ACTIVITY_READS = 2
+/** Cap cached space-year activity lists so old recaps do not stay pinned in RAM forever. */
+const MAX_ACTIVITY_CACHE = 64
 
 export const recapPath = (year: number) => `.hearth/recap/${year}.yaml`
 export const teamRecapPath = (year: number) => `.hearth/recap/team-${year}.yaml`
@@ -403,6 +405,16 @@ export class Recaps {
     const now = this.#now().getTime()
     const hit = this.#activity.get(key)
     if (hit && now - hit.at < RECAP_CACHE_MS) return hit.commits
+    if (this.#activity.size >= MAX_ACTIVITY_CACHE) {
+      for (const [k, v] of this.#activity) {
+        if (now - v.at >= RECAP_CACHE_MS) this.#activity.delete(k)
+      }
+      while (this.#activity.size >= MAX_ACTIVITY_CACHE) {
+        const oldest = this.#activity.keys().next().value
+        if (oldest === undefined) break
+        this.#activity.delete(oldest)
+      }
+    }
     const commits = this.#d.git.activity(space, yearStartUtc(year)).catch((err: unknown) => {
       this.#log(`recap: couldn't read a space's history: ${message(err)}`)
       return [] as ActivityCommit[]

@@ -121,10 +121,11 @@ export interface LinkUpdateInput {
 
 export interface SendDeps {
   git: Pick<GitStore, 'readFile' | 'commit'>
-  index: Pick<Index, 'getFile' | 'listFiles' | 'listSpaces'>
+  index: Pick<Index, 'getFile' | 'listFiles' | 'listSpaces'> &
+    Partial<Pick<Index, 'findDecksByToken'>>
   spaces: Pick<SpaceService, 'canAccess' | 'visibleSpaces'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
-  files: Pick<Files, 'get' | 'bytes' | 'storeFormFile'>
+  files: Pick<Files, 'get' | 'bytes' | 'storeFormFile'> & Partial<Pick<Files, 'stream'>>
   store: SendStore
   orgName: string
   now?: () => Date
@@ -535,6 +536,40 @@ export class Send {
     return null
   }
 
+  async #sourceStream(
+    version: DeckVersion,
+  ): Promise<{ body: ReadableStream<Uint8Array>; size: number } | null> {
+    const { file, space, sha256, size } = version
+    if (typeof this.#deps.files.stream === 'function') {
+      const original = await this.#deps.files.stream(space, file, MAX_SEND_PDF_BYTES)
+      if (original) return { body: original.body, size: original.size }
+      const path = filePointerPath(file)
+      for (const { name } of this.#deps.index.listSpaces()) {
+        if (name === space) continue
+        const row = this.#deps.index.getFile(name, path)
+        if (row?.kind !== 'file' || row.frontmatter?.sha256 !== sha256) continue
+        const moved = await this.#deps.files.stream(name, file, MAX_SEND_PDF_BYTES)
+        if (!moved) continue
+        if (moved.size === size && moved.sha256 === sha256) {
+          return { body: moved.body, size: moved.size }
+        }
+        await moved.body.cancel().catch(() => {})
+      }
+      return null
+    }
+    const bytes = await this.#sourceBytes(version)
+    if (!bytes) return null
+    return {
+      size: bytes.byteLength,
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes)
+          controller.close()
+        },
+      }),
+    }
+  }
+
   /** Streams the latest version's PDF bytes for an authenticated member previewing the deck. */
   async source(principal: Principal, space: string, id: string): Promise<Uint8Array> {
     this.#assertAccess(principal, space)
@@ -543,6 +578,20 @@ export class Send {
     const bytes = await this.#sourceBytes(latest)
     if (!bytes) throw new HotsauceError('not_found', 'The source PDF is missing from storage')
     return bytes
+  }
+
+  /** Streams the latest version's PDF directly from storage for an authenticated member preview. */
+  async sourceStream(
+    principal: Principal,
+    space: string,
+    id: string,
+  ): Promise<{ body: ReadableStream<Uint8Array>; size: number }> {
+    this.#assertAccess(principal, space)
+    const { fm } = await this.#read(space, id)
+    const latest = latestDeckVersion(fm)
+    const stream = await this.#sourceStream(latest)
+    if (!stream) throw new HotsauceError('not_found', 'The source PDF is missing from storage')
+    return stream
   }
 
   // ── Public viewer (no Hotsauce sign-in) ──────────────────────────────
@@ -597,10 +646,13 @@ export class Send {
 
     if (link.passcode_hash) {
       const rateKey = `${meta.ip ?? 'unknown'}:${token}`
-      this.#checkPasscodeRate(rateKey)
+      const tokenKey = `token:${token}`
+      this.#checkPasscodeRate(rateKey, MAX_PASSCODE_FAILS)
+      this.#checkPasscodeRate(tokenKey, MAX_PASSCODE_FAILS * 3)
       const provided = input.passcode ?? ''
       if (!provided || !verifyPasscode(provided, link.passcode_hash)) {
         this.#recordPasscodeFail(rateKey)
+        this.#recordPasscodeFail(tokenKey)
         throw new HotsauceError('forbidden', 'That passcode isn’t right')
       }
       this.#passcodeFails.delete(rateKey)
@@ -658,6 +710,29 @@ export class Send {
     }
     if (download) this.#deps.store.markDownloaded(session.visitId)
     return { bytes, filename: latest.name }
+  }
+
+  /** Streams PDF directly from storage for an unlocked viewer session; re-checks live link state in Git. */
+  async publicPdfStream(
+    token: string,
+    sessionId: string | null,
+    download: boolean,
+  ): Promise<{ body: ReadableStream<Uint8Array>; size: number; filename: string }> {
+    const found = await this.#requireLiveLink(token)
+    const session = this.#validSessionFor(sessionId, token, found.space, found.fm.id, found.link.id)
+    if (!session) {
+      throw new HotsauceError('unauthorized', 'Open this link again to view the document')
+    }
+    if (download && !found.link.allow_download) {
+      throw new HotsauceError('forbidden', 'Downloading is turned off for this link')
+    }
+    const latest = latestDeckVersion(found.fm)
+    const stream = await this.#sourceStream(latest)
+    if (!stream) {
+      throw new HotsauceError('not_found', 'This document is no longer available')
+    }
+    if (download) this.#deps.store.markDownloaded(session.visitId)
+    return { body: stream.body, size: stream.size, filename: latest.name }
   }
 
   /** Records active dwell time on a single 1-based page for an unlocked viewer session. */
@@ -769,29 +844,34 @@ export class Send {
     if (!SEND_TOKEN.test(token)) {
       throw new HotsauceError('not_found', 'This link doesn’t exist')
     }
-    for (const { name: space } of this.#deps.index.listSpaces()) {
-      for (const row of this.#deps.index.listFiles({ space, kind: 'deck' })) {
-        const idxFm = DeckFrontmatter.safeParse(row.frontmatter ?? {})
-        if (!idxFm.success) continue
-        if (!idxFm.data.links.some((l) => l.token === token)) continue
-        // Re-read live from Git so turning off a link or changing its passcode counts immediately.
-        // Without that, trust the indexed copy only at the deck's own path, as #read does.
-        const live = opts.live
-          ? await this.#read(space, idxFm.data.id).catch(() => null)
-          : row.path === deckPath(idxFm.data.id)
-            ? { fm: idxFm.data }
-            : null
-        if (!live) continue
-        const link = live.fm.links.find((l) => l.token === token)
-        if (!link) continue
-        if (!link.active) {
-          throw new HotsauceError('not_found', 'This link has been turned off', { status: 410 })
-        }
-        if (isDeckLinkExpired(link, this.#now())) {
-          throw new HotsauceError('not_found', 'This link has expired', { status: 410 })
-        }
-        return { space, fm: live.fm, link }
+    const rows =
+      typeof this.#deps.index.findDecksByToken === 'function'
+        ? this.#deps.index.findDecksByToken(token)
+        : this.#deps.index
+            .listSpaces()
+            .flatMap(({ name: space }) => this.#deps.index.listFiles({ space, kind: 'deck' }))
+    for (const row of rows) {
+      const space = row.space
+      const idxFm = DeckFrontmatter.safeParse(row.frontmatter ?? {})
+      if (!idxFm.success) continue
+      if (!idxFm.data.links.some((l) => l.token === token)) continue
+      // Re-read live from Git so turning off a link or changing its passcode counts immediately.
+      // Without that, trust the indexed copy only at the deck's own path, as #read does.
+      const live = opts.live
+        ? await this.#read(space, idxFm.data.id).catch(() => null)
+        : row.path === deckPath(idxFm.data.id)
+          ? { fm: idxFm.data }
+          : null
+      if (!live) continue
+      const link = live.fm.links.find((l) => l.token === token)
+      if (!link) continue
+      if (!link.active) {
+        throw new HotsauceError('not_found', 'This link has been turned off', { status: 410 })
       }
+      if (isDeckLinkExpired(link, this.#now())) {
+        throw new HotsauceError('not_found', 'This link has expired', { status: 410 })
+      }
+      return { space, fm: live.fm, link }
     }
     throw new HotsauceError('not_found', 'This link doesn’t exist')
   }
@@ -812,12 +892,12 @@ export class Send {
     return s
   }
 
-  #checkPasscodeRate(key: string): void {
+  #checkPasscodeRate(key: string, limit = MAX_PASSCODE_FAILS): void {
     const cutoff = this.#now().getTime() - PASSCODE_WINDOW_MS
     const recent = (this.#passcodeFails.get(key) ?? []).filter((t) => t > cutoff)
     if (recent.length > 0) this.#passcodeFails.set(key, recent)
     else this.#passcodeFails.delete(key)
-    if (recent.length >= MAX_PASSCODE_FAILS) {
+    if (recent.length >= limit) {
       throw new HotsauceError(
         'rate_limited',
         'Too many wrong passcodes. Try again in a few minutes.',

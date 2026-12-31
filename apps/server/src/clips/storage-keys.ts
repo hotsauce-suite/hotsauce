@@ -105,7 +105,9 @@ export function stillNeeded(clip: ClipRecord, kind: string): boolean {
       clip.status === 'recording' ||
       clip.status === 'processing' ||
       (clip.status === 'ready' &&
-        (clip.compositeStatus === 'pending' || clip.compositeStatus === 'processing'))
+        (clip.compositeStatus === 'pending' ||
+          clip.compositeStatus === 'processing' ||
+          clip.compositeStatus === 'failed'))
     )
   }
   if (kind === 'work') {

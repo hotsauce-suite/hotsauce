@@ -1,5 +1,16 @@
 import { execFile } from 'node:child_process'
-import { link, mkdir, open, readdir, rm, stat, statfs, writeFile } from 'node:fs/promises'
+import {
+  copyFile,
+  link,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  statfs,
+  writeFile,
+} from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import Database from 'better-sqlite3'
@@ -34,6 +45,7 @@ const SKIP_DIRS = new Set([
   'clips/edit',
   'downloads',
   'file-uploads',
+  'meeting-uploads',
 ])
 const ASIDE = '.before-restore-'
 
@@ -62,6 +74,20 @@ export function inBackup(rel: string): boolean {
 export function repoOf(rel: string): { space: string; dir: string } | null {
   const m = rel.match(/^(repos\/([^/]+))\//) ?? rel.match(/^(remotes\/([^/]+)\.git)\//)
   return m ? { space: m[2] as string, dir: m[1] as string } : null
+}
+
+/** Immutable content-addressed git objects can be hard-linked; mutable refs/worktrees must be copied. */
+function isImmutableGitObject(rel: string): boolean {
+  return /(?:^|\/)(?:\.git\/)?objects\//.test(rel)
+}
+
+function isGitConfig(rel: string): boolean {
+  return /^repos\/[^/]+\/\.git\/config$/.test(rel) || /^remotes\/[^/]+\.git\/config$/.test(rel)
+}
+
+/** Strips embedded `user:token@` credentials from HTTP(S) remote URLs in a git config file. */
+export function redactGitConfigUrls(content: string): string {
+  return content.replace(/(^\s*(?:push)?url\s*=\s*"?https?:\/\/)[^\s/"']+@/gim, '$1')
 }
 
 const SQLITE_HEADER = 'SQLite format 3\0'
@@ -131,7 +157,7 @@ export async function createSnapshot(
     )
   }
 
-  const repos = new Map<string, { space: string; files: string[] }>()
+  const repos = new Map<string, { space: string }>()
   const loose: string[] = []
   for (const rel of all) {
     const repo = repoOf(rel)
@@ -139,14 +165,12 @@ export async function createSnapshot(
       loose.push(rel)
       continue
     }
-    const entry = repos.get(repo.dir) ?? { space: repo.space, files: [] }
-    entry.files.push(rel)
-    repos.set(repo.dir, entry)
+    if (!repos.has(repo.dir)) repos.set(repo.dir, { space: repo.space })
   }
 
   let files = 0
   let bytes = 0
-  const stageOne = async (rel: string): Promise<void> => {
+  const stageOne = async (rel: string, inRepo = false): Promise<void> => {
     opts.signal?.throwIfAborted()
     const from = path.join(dataDir, ...rel.split('/'))
     const to = path.join(stage, ...rel.split('/'))
@@ -160,6 +184,15 @@ export async function createSnapshot(
         } finally {
           db.close()
         }
+      } else if (inRepo && isGitConfig(rel)) {
+        // Strip embedded HTTP credentials (e.g. GitHub/Forgejo PATs) from staged git configs so
+        // backup archives never export plaintext tokens; startup re-applies active credentials.
+        const raw = await readFile(from, 'utf8')
+        await writeFile(to, redactGitConfigUrls(raw), { mode: 0o600 })
+      } else if (inRepo && !isImmutableGitObject(rel)) {
+        // Working-tree files and mutable git refs/config can be overwritten in place after
+        // lockSpace releases, so copy them while the lock is held rather than hard-linking.
+        await copyFile(from, to)
       } else {
         await link(from, to)
       }
@@ -177,9 +210,10 @@ export async function createSnapshot(
     for (let attempt = 1; ; attempt++) {
       const before = { files, bytes }
       await lockSpace(repo.space, async () => {
-        // Listed again under the lock on a retry: the repository may have changed since.
-        for (const rel of attempt === 1 ? repo.files : await walk(dataDir, dir)) {
-          await stageOne(rel)
+        // Always walk inside the space lock so new refs/objects/worktree files created since the
+        // initial disk-space walk are never omitted on Attempt 1.
+        for (const rel of await walk(dataDir, dir)) {
+          await stageOne(rel, true)
         }
       })
       await restoreGitSkeleton(path.join(stage, ...dir.split('/')))

@@ -111,17 +111,19 @@ async function main(): Promise<void> {
       )
     }
   }
-  const config = loadConfig({
-    ...saved,
-    ...(pushKeys
-      ? { VAPID_PUBLIC_KEY: pushKeys.publicKey, VAPID_PRIVATE_KEY: pushKeys.privateKey }
-      : {}),
-    HOTSAUCE_SETUP_PENDING: org.settings().setupComplete ? 'false' : 'true',
-    ...process.env,
-    // A move to a new address made in Settings wins over the environment's address, old
-    // addresses and Clerk key, and nothing else (docs/PLAN-change-address.md R5).
-    ...org.addressEnv(process.env),
-  })
+  const config = loadConfig(
+    org.runtimeEnv({
+      env: process.env,
+      ...(pushKeys
+        ? {
+            extra: {
+              VAPID_PUBLIC_KEY: pushKeys.publicKey,
+              VAPID_PRIVATE_KEY: pushKeys.privateKey,
+            },
+          }
+        : {}),
+    }),
+  )
   const services = createServices(config, { org })
   const { git, index, spaces, syncer, broadcaster, meetings } = services
 
@@ -130,6 +132,9 @@ async function main(): Promise<void> {
   await spaces.ensureTeamSpace()
   // The spaces table is a cache of each repo's .hearth/space.yaml; rebuild it before serving.
   await rebuildRegistryFromClones(git, index)
+  // Refresh remote URLs on dormant personal clones (token rotation or restored redacted backups)
+  // before the poller starts; uses local URL construction only and never creates remote repos.
+  await spaces.refreshExistingClones(await git.listClones())
   // Meetings that were recording when the server last stopped carry on where they were.
   const recovered = await meetings.sessions.recover()
   if (recovered > 0) console.log(`Recovered ${recovered} unsaved meeting session(s)`)
@@ -234,7 +239,7 @@ async function main(): Promise<void> {
   }
   app.route('/', createApp({ ...services, restart }))
   // A move waiting for Clerk to answer at the new address carries on across restarts.
-  startPendingMoveWatch({ ...services, restart })
+  const pendingMoveWatch = startPendingMoveWatch({ ...services, restart })
   const zipFile = extensionZip(EXTENSION_DIST, {
     url: config.PUBLIC_URL,
     name: config.PRODUCT_NAME,
@@ -294,43 +299,72 @@ async function main(): Promise<void> {
   poller.start()
 
   // Fly sends SIGTERM and kills after kill_timeout (30 s). Stop taking new connections first,
-  // then let meetings and every queued git write finish, so no git process is killed mid-write.
+  // then let meetings and every queued git write finish within a bounded budget so SQLite stores
+  // close and the state mirror always gets time to flush before SIGKILL.
+  const SHUTDOWN_DRAIN_BUDGET_MS = 18_000
   const shutdown = async (exitCode = 0) => {
     if (stopping) return
     stopping = true
     server.close()
-    await poller.stop()
-    // Catch me up keeps new visits in memory for up to a minute: write them first, well inside
-    // Fly's 30 s kill. A visit recorded by a request still in flight is written at once;
-    // `catchUp.settled()` below waits for it before the last drain.
-    await services.catchUp.close()
+    pendingMoveWatch.stop()
     stopMacAppWatch?.()
     broadcaster.stop()
     meetings.sockets.stop()
+    services.dictationSockets.stop()
     services.boardRooms.stop()
     meetings.uploads.close()
-    await meetings.sessions.close()
-    await meetings.reminders?.close()
-    await services.tasks.reminders?.close()
-    await services.briefs.close()
-    await services.briefcasts.close()
-    await services.editions.close()
-    await services.checkinScheduler.close()
-    await services.chatReader.close()
-    services.chatReader.store.close()
-    await services.files.close()
-    await services.keptAudioRetention.close()
-    await services.embedWorker?.stop()
     services.updates.stopTimer()
-    await services.sign.settled()
-    await services.backups?.close()
-    await meetings.calendarSync?.close()
-    // Requests that were mid-flight when shutdown began may queue a write after the first
-    // drain; a second pass, a moment later, waits for those too.
-    await git.drain()
-    await new Promise((resolve) => setTimeout(resolve, 500))
-    await services.catchUp.settled()
-    await git.drain()
+
+    const drain = (async () => {
+      try {
+        await poller.stop()
+        // Catch me up keeps new visits in memory for up to a minute: write them first, well inside
+        // Fly's 30 s kill. A visit recorded by a request still in flight is written at once;
+        // `catchUp.settled()` below waits for it before the last drain.
+        await services.catchUp.close()
+        await Promise.allSettled([
+          meetings.sessions.close(),
+          meetings.reminders?.close(),
+          services.tasks.reminders?.close(),
+          services.briefs.close(),
+          services.briefcasts.close(),
+          services.editions.close(),
+          services.checkinScheduler.close(),
+          services.chatReader.close(),
+          services.files.close(),
+          services.keptAudioRetention.close(),
+          services.embedWorker?.stop(),
+          services.sign.settled(),
+          services.backups?.close(),
+          meetings.calendarSync?.close(),
+        ])
+        // Requests that were mid-flight when shutdown began may queue a write after the first
+        // drain; a second pass, a moment later, waits for those too.
+        await git.drain()
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        await services.catchUp.settled()
+        await git.drain()
+      } catch (err) {
+        console.error('shutdown: drain failed:', err)
+      }
+    })()
+
+    let budgetTimer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      drain,
+      new Promise<void>((resolve) => {
+        budgetTimer = setTimeout(() => {
+          console.error(
+            `shutdown: drain exceeded ${SHUTDOWN_DRAIN_BUDGET_MS}ms budget; closing stores and flushing mirror`,
+          )
+          resolve()
+        }, SHUTDOWN_DRAIN_BUDGET_MS)
+        budgetTimer.unref?.()
+      }),
+    ])
+    if (budgetTimer) clearTimeout(budgetTimer)
+
+    services.chatReader.store.close()
     index.close()
     services.account.close()
     services.dictation.store.close()

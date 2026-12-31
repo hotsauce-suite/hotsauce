@@ -137,8 +137,10 @@ async function saveToHotsauce(
   // Not connected yet: the popup asks which server first.
   if (!server || !savable(page.url, originsFor(server.url))) return false
   const html = copy && from?.id !== undefined ? await copyOf(from.id) : null
+  // Open at about:blank first so saveTabId + captured HTML are written to session storage before
+  // /links/save loads and sends `may-save`.
   const tab = await chrome.tabs.create({
-    url: savePageUrl(server.url, page),
+    url: 'about:blank',
     active: false,
     ...(from?.windowId !== undefined ? { windowId: from.windowId } : {}),
     ...(from?.index !== undefined ? { index: from.index + 1 } : {}),
@@ -152,6 +154,7 @@ async function saveToHotsauce(
     }),
     html ? { saveTabId, html } : undefined,
   )
+  await chrome.tabs.update(saveTabId, { url: savePageUrl(server.url, page) })
   // Signed out, or slow: show the tab so the person can sign in or see what went wrong.
   // chrome.alarms survives MV3 service-worker suspension between opening the tab and the timeout.
   void chrome.alarms.create(saveWaitAlarm(saveTabId), { when: Date.now() + SAVE_WAIT_MS })
@@ -297,20 +300,21 @@ chrome.runtime.onMessage.addListener((message: WorkerMessage, sender, sendRespon
     (message.type === 'may-save' ||
       message.type === 'link-saved' ||
       message.type === 'capture-meet') &&
-    sender.tab?.id !== undefined
+    sender.tab?.id !== undefined &&
+    (sender.frameId === undefined || sender.frameId === 0)
   ) {
     const tabId = sender.tab.id
     void getServer().then(async (server) => {
       if (!isServerPage(server, sender.url)) return sendResponse(undefined)
+      let pathname = ''
+      try {
+        pathname = sender.url ? new URL(sender.url).pathname : ''
+      } catch {
+        return sendResponse({ ok: false })
+      }
       // The save page asks before saving on its own: only a tab this worker opened may skip the
       // page's Save button, so another site can't make a signed-in member save something.
       if (message.type === 'may-save') {
-        let pathname = ''
-        try {
-          pathname = sender.url ? new URL(sender.url).pathname : ''
-        } catch {
-          return sendResponse({ ok: false })
-        }
         if (pathname !== '/links/save') return sendResponse({ ok: false })
         const list = await saveTabs()
         const entry = list.find((s) => s.saveTabId === tabId)
@@ -324,6 +328,9 @@ chrome.runtime.onMessage.addListener((message: WorkerMessage, sender, sendRespon
       if (message.type === 'link-saved') {
         await linkSaved(tabId, message.ok === true)
         return sendResponse({ ok: true })
+      }
+      if (pathname !== '/meetings' && !pathname.startsWith('/meetings/')) {
+        return sendResponse({ ok: false, error: 'Not on a Meetings page' })
       }
       const code = typeof message.code === 'string' ? message.code : null
       sendResponse(await captureMeet(tabId, code))

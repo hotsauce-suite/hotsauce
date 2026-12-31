@@ -97,6 +97,7 @@ export function attachWebSocket(
           if (!socket) return
           connection = broadcaster.connect({
             send: (data) => socket.send(data),
+            bufferedAmount: () => socket.bufferedAmount,
             close: (code, reason) => socket.close(code, reason),
             ping: () => socket.ping(),
             terminate: () => socket.terminate(),

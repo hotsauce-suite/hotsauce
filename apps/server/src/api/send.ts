@@ -13,7 +13,7 @@ import { z } from 'zod'
 import { HotsauceError } from '../errors.js'
 import { contentDisposition } from '../meetings/audio/index.js'
 import { VIEWER_SESSION_MS } from '../send/index.js'
-import { clientIp } from './booking.js'
+import { requestClientIp } from './booking.js'
 import type { AppDeps, AppEnv } from './env.js'
 import { viaFor } from './tokens.js'
 import { valid } from './validate.js'
@@ -159,12 +159,14 @@ export function sendRoutes(deps: Pick<AppDeps, 'send'>) {
     })
     .get('/send/:space/:id/source.pdf', valid('param', DeckParams), async (c) => {
       const { space, id } = c.req.valid('param')
-      const bytes = await send.source(c.get('principal'), space, id)
-      return c.body(new Uint8Array(bytes), 200, {
+      const { body, size } = await send.sourceStream(c.get('principal'), space, id)
+      const headers: Record<string, string> = {
         'Content-Type': 'application/pdf',
         'Cache-Control': 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
-      })
+      }
+      if (size > 0) headers['Content-Length'] = String(size)
+      return c.body(body, 200, headers)
     })
     .post(
       '/send/:space/:id/links',
@@ -195,12 +197,42 @@ export function sendRoutes(deps: Pick<AppDeps, 'send'>) {
     })
 }
 
+/** Requests to Send viewer links from one address, per window. */
+const SEND_LINK_REQUESTS = 300
+const SEND_LINK_WINDOW_MS = 10 * 60_000
+
 /** Public viewer API for `/d/<token>` (no Hotsauce sign-in). */
 export function sendViewRoutes(deps: Pick<AppDeps, 'send' | 'config'>) {
   const { send, config } = deps
   const secureCookie = config.PUBLIC_URL.startsWith('https://')
+  const seen = new Map<string, { count: number; until: number }>()
 
   return new Hono<AppEnv>()
+    .use('/send-view/*', async (c, next) => {
+      const ip = requestClientIp(c) ?? 'unknown'
+      const now = Date.now()
+      const hit = seen.get(ip)
+      if (!hit || hit.until < now) {
+        if (seen.size >= 10_000) {
+          for (const [k, v] of seen) {
+            if (v.until < now) seen.delete(k)
+          }
+          while (seen.size >= 10_000) {
+            const oldest = seen.keys().next().value
+            if (oldest === undefined) break
+            seen.delete(oldest)
+          }
+        }
+        seen.set(ip, { count: 1, until: now + SEND_LINK_WINDOW_MS })
+      } else if (++hit.count > SEND_LINK_REQUESTS) {
+        throw new HotsauceError(
+          'rate_limited',
+          'Too many tries. Wait a few minutes and open the link again.',
+          { status: 429 },
+        )
+      }
+      await next()
+    })
     .get('/send-view/:token', valid('param', TokenParam), async (c) => {
       const { token } = c.req.valid('param')
       const sessionId = getCookie(c, SESSION_COOKIE) ?? null
@@ -215,7 +247,7 @@ export function sendViewRoutes(deps: Pick<AppDeps, 'send' | 'config'>) {
         const { token } = c.req.valid('param')
         const body = c.req.valid('json')
         const { session, view } = await send.publicUnlock(token, body, {
-          ip: clientIp((name) => c.req.header(name)),
+          ip: requestClientIp(c),
           userAgent: c.req.header('user-agent') ?? null,
         })
         setCookie(c, SESSION_COOKIE, session.id, {
@@ -232,17 +264,18 @@ export function sendViewRoutes(deps: Pick<AppDeps, 'send' | 'config'>) {
       const { token } = c.req.valid('param')
       const sessionId = getCookie(c, SESSION_COOKIE) ?? null
       const download = c.req.query('download') === '1'
-      const { bytes, filename } = await send.publicPdf(token, sessionId, download)
+      const { body, size, filename } = await send.publicPdfStream(token, sessionId, download)
       const headers: Record<string, string> = {
         'Content-Type': 'application/pdf',
         'Cache-Control': 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer',
       }
+      if (size > 0) headers['Content-Length'] = String(size)
       if (download) {
         headers['Content-Disposition'] = contentDisposition(pdfFilename(filename))
       }
-      return c.body(new Uint8Array(bytes), 200, headers)
+      return c.body(body, 200, headers)
     })
     .post('/send-view/:token/track', smallPublicBody(), valid('param', TokenParam), async (c) => {
       const { token } = c.req.valid('param')

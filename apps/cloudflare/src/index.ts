@@ -18,12 +18,13 @@ const PORT = 3000
 // Restoring state, cloning repositories from GitHub and rebuilding the index before it listens.
 const START_TIMEOUT_MS = 5 * 60_000
 const ORIGIN_KEY = 'publicOrigin'
+const STATE_TOKEN_KEY = 'stateToken'
 
 /**
- * Returns the request's origin if it is safe to persist as the workspace's public origin:
- * HTTPS (or localhost for local dev), never the internal state gateway, and only on a setup
- * route or a request carrying session/auth credentials so random probes to `*.workers.dev`
- * before setup cannot hijack `PUBLIC_URL`.
+ * Returns the request's origin if it is a candidate to persist as the workspace's public origin:
+ * HTTPS (or localhost for local dev), never the internal state gateway, and only on a setup API
+ * route or an authenticated API route. Persistence happens only after the container returns 2xx,
+ * so unauthenticated probes with bogus cookies or GET /setup cannot hijack `PUBLIC_URL`.
  */
 export function latchableOrigin(request: Request): string | null {
   let url: URL
@@ -36,9 +37,22 @@ export function latchableOrigin(request: Request): string | null {
   if (host === STATE_HOST || host.endsWith(`.${STATE_HOST}`)) return null
   const local = host === 'localhost' || host === '127.0.0.1'
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) return null
-  const isSetup = url.pathname === '/setup' || url.pathname.startsWith('/api/setup/')
+  const isSetupApi = url.pathname.startsWith('/api/setup/')
   const hasAuth = Boolean(request.headers.get('cookie') || request.headers.get('authorization'))
-  return isSetup || hasAuth ? url.origin : null
+  const isAuthedApi =
+    hasAuth &&
+    (url.pathname === '/api/me' ||
+      url.pathname.startsWith('/api/me/') ||
+      url.pathname === '/api/spaces' ||
+      url.pathname.startsWith('/api/spaces/') ||
+      url.pathname.startsWith('/api/admin/'))
+  return isSetupApi || isAuthedApi ? url.origin : null
+}
+
+function randomHex(bytes = 32): string {
+  const buf = new Uint8Array(bytes)
+  crypto.getRandomValues(buf)
+  return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
 export class HotsauceServer extends Container<Env> {
@@ -49,23 +63,35 @@ export class HotsauceServer extends Container<Env> {
   // library's ContainerProxy (exported below) would never find the handler.
   static {
     HotsauceServer.outboundByHost = {
-      [STATE_HOST]: async (request: Request, env: Env) =>
-        handleState(request, env.STATE, await stateTokenOf(env)),
+      [STATE_HOST]: async (request: Request, env: Env) => {
+        const token = (await stateTokenOf(env)) ?? (await server(env).stateToken())
+        return handleState(request, env.STATE, token)
+      },
     }
   }
 
   /**
-   * The address people reach the site at: PUBLIC_URL when set, otherwise the latched origin from
-   * setup or an authenticated visit so an unauthenticated probe on another hostname cannot latch it.
+   * Guaranteed non-empty bearer token for the internal R2 state gateway: from env when set,
+   * otherwise generated once and stored in Durable Object storage so the gateway never fails open.
    */
-  async #origin(seen: string | null, latch: string | null): Promise<string | null> {
+  async stateToken(): Promise<string> {
+    const fromEnv = await stateTokenOf(this.env)
+    if (fromEnv) return fromEnv
+    const stored = await this.ctx.storage.get<string>(STATE_TOKEN_KEY)
+    if (stored) return stored
+    const generated = randomHex(32)
+    await this.ctx.storage.put(STATE_TOKEN_KEY, generated)
+    return generated
+  }
+
+  /**
+   * The address people reach the site at: PUBLIC_URL when set, otherwise the latched origin once
+   * verified by a 2xx setup or authenticated API call, falling back to `seen` transiently.
+   */
+  async #origin(seen: string | null): Promise<string | null> {
     if (this.env.PUBLIC_URL) return String(this.env.PUBLIC_URL)
     const saved = await this.ctx.storage.get<string>(ORIGIN_KEY)
     if (saved) return saved
-    if (latch) {
-      await this.ctx.storage.put(ORIGIN_KEY, latch)
-      return latch
-    }
     return seen
   }
 
@@ -74,9 +100,9 @@ export class HotsauceServer extends Container<Env> {
    * library starts a stopped container from `envVars` on its own too, and a fresh instance of this
    * object would otherwise start it with none (no state store, no master key).
    */
-  async ensureStarted(seen: string | null, latch: string | null = null): Promise<void> {
-    const token = await stateTokenOf(this.env)
-    this.envVars = containerEnv(this.env, await this.#origin(seen, latch), token)
+  async ensureStarted(seen: string | null): Promise<void> {
+    const token = await this.stateToken()
+    this.envVars = containerEnv(this.env, await this.#origin(seen), token)
     if (this.ctx.container?.running) return
     await this.startAndWaitForPorts({
       ports: PORT,
@@ -86,15 +112,21 @@ export class HotsauceServer extends Container<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     const seen = new URL(request.url).origin
-    await this.ensureStarted(seen, latchableOrigin(request))
-    return super.fetch(request)
+    const candidate = latchableOrigin(request)
+    await this.ensureStarted(seen)
+    const res = await super.fetch(request)
+    if (candidate && !this.env.PUBLIC_URL && res.status >= 200 && res.status < 300) {
+      const saved = await this.ctx.storage.get<string>(ORIGIN_KEY)
+      if (!saved) await this.ctx.storage.put(ORIGIN_KEY, candidate)
+    }
+    return res
   }
 
   /** The cron's call: start the container if it stopped, and count as activity. */
   async keepAlive(): Promise<void> {
     // Before anyone has opened the site there's no address to give it; the first visit starts it.
-    if (!(await this.#origin(null, null))) return
-    await this.ensureStarted(null, null)
+    if (!(await this.#origin(null))) return
+    await this.ensureStarted(null)
     this.renewActivityTimeout()
   }
 

@@ -493,8 +493,10 @@ export function isDue(checkedAt: string | null, now: Date, tz: string, hour: num
 }
 
 function briefDay(instant: Date, tz: string, hour: number): string {
-  const p = zonedParts(new Date(instant.getTime() - hour * 3_600_000), safeZone(tz))
-  return `${p.year}-${pad(p.month)}-${pad(p.day)}`
+  const p = zonedParts(instant, safeZone(tz))
+  if (p.hour >= hour) return `${p.year}-${pad(p.month)}-${pad(p.day)}`
+  const prev = new Date(Date.UTC(p.year, p.month - 1, p.day - 1))
+  return `${prev.getUTCFullYear()}-${pad(prev.getUTCMonth() + 1)}-${pad(prev.getUTCDate())}`
 }
 
 function toBriefTask(t: TaskView): BriefTask {

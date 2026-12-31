@@ -315,6 +315,8 @@ export function isPrivateHost(host: string): boolean {
   if (
     h === 'localhost' ||
     h.endsWith('.localhost') ||
+    h === 'state.hotsauce' ||
+    h.endsWith('.state.hotsauce') ||
     h.endsWith('.internal') ||
     h.endsWith('.local')
   ) {

@@ -1203,12 +1203,14 @@ export class Clips {
     await rm(dir, { recursive: true, force: true })
     await mkdir(dir, { recursive: true })
     const camExt = clip.cameraContainer
+    let cameraKept = false
     try {
       const media = this.#media()
       const camRaw = path.join(dir, `camera-raw.${camExt}`)
       const camera = path.join(dir, `camera.${camExt}`)
       const kept = await media.get(cameraKey(id, camExt))
       if (kept) {
+        cameraKept = true
         // A restart after the camera was kept: its chunks may be gone, the file isn't.
         await pipeline(Readable.fromWeb(kept.body as never), createWriteStream(camera))
       } else {
@@ -1222,6 +1224,7 @@ export class Clips {
           camSize,
           CONTENT_TYPE[camExt],
         )
+        cameraKept = true
         // Only now that the camera is kept are its chunks no longer needed.
         await rm(this.#uploadDir(id), { recursive: true, force: true })
       }
@@ -1288,7 +1291,8 @@ export class Clips {
       this.#log(`clip ${id} camera bubble failed: ${(err as Error).message}`)
       if (this.store.get(id)) {
         this.store.update(id, { compositeStatus: 'failed' }, this.#nowIso())
-        await rm(this.#uploadDir(id), { recursive: true, force: true })
+        // Only remove chunks if cameraKey is already persisted; otherwise keep them for retryComposite.
+        if (cameraKept) await rm(this.#uploadDir(id), { recursive: true, force: true })
       } else {
         // Deleted part way: whatever this job stored goes too.
         await this.#removeFiles(id, clip.container)

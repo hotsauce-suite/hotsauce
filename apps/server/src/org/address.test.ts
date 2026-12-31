@@ -85,6 +85,31 @@ describe('addressEnv (R5)', () => {
     )
     expect(env).not.toHaveProperty('CLERK_PUBLISHABLE_KEY')
   })
+  it('merges addedEmailDomains with env ALLOWED_EMAIL_DOMAINS without clobbering saved domains when env is unset', () => {
+    const withEnv = addressEnv(
+      {
+        url: 'https://b.acme.org',
+        oldHosts: ['a.acme.com'],
+        clerkPublishableKey: '',
+        addedEmailDomains: ['acme.org'],
+        movedAt: 'x',
+      },
+      { ALLOWED_EMAIL_DOMAINS: 'acme.com' },
+    )
+    expect(withEnv.ALLOWED_EMAIL_DOMAINS).toBe('acme.com,acme.org')
+
+    const withoutEnv = addressEnv(
+      {
+        url: 'https://b.acme.org',
+        oldHosts: ['a.acme.com'],
+        clerkPublishableKey: '',
+        addedEmailDomains: ['acme.org'],
+        movedAt: 'x',
+      },
+      {},
+    )
+    expect(withoutEnv).not.toHaveProperty('ALLOWED_EMAIL_DOMAINS')
+  })
 })
 
 describe('emailDomainOf', () => {

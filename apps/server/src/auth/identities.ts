@@ -78,6 +78,11 @@ export class IdentityLedger {
     this.#backfillHomes()
   }
 
+  /** Whether this provider id already belongs to a recorded member. */
+  isKnownAuthId(authId: string): boolean {
+    return Object.hasOwn(this.#state.ids, authId)
+  }
+
   /**
    * The member behind a provider id, linking the id when it is new.
    *

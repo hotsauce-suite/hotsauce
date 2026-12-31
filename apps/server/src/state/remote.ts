@@ -57,9 +57,10 @@ export class HttpStateRemote implements StateRemote {
   }
 
   async put(key: string, body: Uint8Array): Promise<void> {
+    const view = new Uint8Array(body.buffer as ArrayBuffer, body.byteOffset, body.byteLength)
     const res = await this.#fetch(this.#url(key), {
       method: 'PUT',
-      body: new Blob([new Uint8Array(body)]),
+      body: view,
       headers: { 'content-type': 'application/octet-stream' },
     })
     if (!res.ok) throw new Error(`state store put ${key} failed: HTTP ${res.status}`)

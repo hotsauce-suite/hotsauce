@@ -510,6 +510,11 @@ export class MeetingSessions {
   async attachAudio(id: string, socket: AudioSocket): Promise<AudioConnection> {
     const live = this.#require(id)
     this.#assertOpen(live)
+    if (live.idleTimer) clearTimeout(live.idleTimer)
+    live.idleTimer = null
+    // Wait for any in-flight idle-timer flush so we never run two transcribers concurrently.
+    await live.transcriberFinishing?.catch(() => {})
+    this.#assertOpen(live)
     await this.#ensureTranscriber(live)
     this.#assertOpen(live) // stopped while the transcriber started
     if (live.idleTimer) clearTimeout(live.idleTimer)
@@ -915,8 +920,10 @@ export class MeetingSessions {
     if (live.meta.state !== 'recording' && live.meta.state !== 'paused') return
     live.idleTimer = setTimeout(() => {
       live.idleTimer = null
-      // The audio files reopen on the next frame.
-      void this.#finishTranscriber(live).then(() => this.#closeAudio(live))
+      // The audio files reopen on the next frame; skip closing if a new socket attached during flush.
+      void this.#finishTranscriber(live).then(() => {
+        if (live.socket === null) return this.#closeAudio(live)
+      })
     }, this.#opts.detachGraceMs ?? DETACH_GRACE_MS)
     live.idleTimer.unref()
   }

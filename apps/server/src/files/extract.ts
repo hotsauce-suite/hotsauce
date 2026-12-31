@@ -302,41 +302,75 @@ export function officeText(bytes: Uint8Array, kind: 'docx' | 'pptx' | 'xlsx'): s
       return true
     },
   })
+  // Zip headers can underreport originalSize (e.g. 0 on streaming ZIPs); verify actual bytes.
+  let actualTotal = 0
+  for (const u8 of Object.values(parts)) {
+    actualTotal += u8.byteLength
+    if (actualTotal > MAX_UNZIPPED_BYTES) throw new Error('Too large unzipped')
+  }
   const names = Object.keys(parts).sort(byNumber)
   const xml = (n: string) => strFromU8(parts[n] as Uint8Array)
+  let remaining = MAX_FILE_TEXT_CHARS + 1
   if (kind === 'docx') {
-    return names.map((n) => paragraphs(xml(n), 'w:p', 'w:t')).join('\n\n')
+    const out: string[] = []
+    for (const n of names) {
+      if (remaining <= 0) break
+      const text = paragraphs(xml(n), 'w:p', 'w:t', remaining)
+      out.push(text)
+      remaining -= text.length + 2
+    }
+    return out.join('\n\n')
   }
   if (kind === 'pptx') {
-    return names
-      .filter((n) => n.startsWith('ppt/slides/'))
-      .map((n, i) => `Slide ${i + 1}\n${paragraphs(xml(n), 'a:p', 'a:t')}`)
-      .join('\n\n')
+    const out: string[] = []
+    const slides = names.filter((n) => n.startsWith('ppt/slides/'))
+    for (let i = 0; i < slides.length && remaining > 0; i++) {
+      const n = slides[i] as string
+      const block = `Slide ${i + 1}\n${paragraphs(xml(n), 'a:p', 'a:t', remaining)}`
+      out.push(block)
+      remaining -= block.length + 2
+    }
+    return out.join('\n\n')
   }
   // Excel: shared strings hold most text; inline strings and numbers live in the sheets.
   const out: string[] = []
-  if (parts['xl/sharedStrings.xml']) out.push(paragraphs(xml('xl/sharedStrings.xml'), 'si', 't'))
+  if (parts['xl/sharedStrings.xml']) {
+    const shared = paragraphs(xml('xl/sharedStrings.xml'), 'si', 't', remaining)
+    out.push(shared)
+    remaining -= shared.length + 1
+  }
   for (const n of names.filter((n) => n.startsWith('xl/worksheets/'))) {
-    const inline = paragraphs(xml(n), 'is', 't')
-    if (inline) out.push(inline)
+    if (remaining <= 0) break
+    const inline = paragraphs(xml(n), 'is', 't', remaining)
+    if (inline) {
+      out.push(inline)
+      remaining -= inline.length + 1
+    }
   }
   return out.join('\n')
 }
 
 /** Each `<para>` as one line: the text of its `<run>` elements joined. */
-function paragraphs(xml: string, para: string, run: string): string {
+function paragraphs(
+  xml: string,
+  para: string,
+  run: string,
+  maxChars = MAX_FILE_TEXT_CHARS,
+): string {
   const lines: string[] = []
   let length = 0
   const paraRe = new RegExp(`<${para}[\\s>][\\s\\S]*?</${para}>`, 'g')
   const runRe = new RegExp(`<${run}(?:\\s[^>]*)?>([\\s\\S]*?)</${run}>`, 'g')
-  for (const p of xml.match(paraRe) ?? []) {
+  for (;;) {
+    const match = paraRe.exec(xml)
+    if (!match) break
     let line = ''
-    for (const m of p.matchAll(runRe)) line += decodeXml(m[1] ?? '')
+    for (const m of match[0].matchAll(runRe)) line += decodeXml(m[1] ?? '')
     if (line.trim()) {
       lines.push(line)
       length += line.length + 1
     }
-    if (length > MAX_FILE_TEXT_CHARS) break
+    if (length > maxChars) break
   }
   return lines.join('\n')
 }

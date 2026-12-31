@@ -625,10 +625,10 @@ export class Briefcasts {
       const hour = zonedParts(now, validZone(member.tz) ?? 'UTC').hour
       if (hour < start || hour >= 12) continue
       if (!isDue(member.checkedAt, now, member.tz, start)) continue
-      // Weekdays only (in the member's zone, on the day the morning belongs to).
-      const weekday = localDay(new Date(now.getTime() - start * 3_600_000), member.tz).weekday
+      // Weekdays only (in the member's zone; hour >= start is already verified above).
+      const { date: todayDate, weekday } = localDay(now, member.tz)
       // Retries count per member per morning, so yesterday's failures don't shorten today's.
-      const failureKey = `${member.userId} ${localDay(now, member.tz).date}`
+      const failureKey = `${member.userId} ${todayDate}`
       if (weekday === 'Sat' || weekday === 'Sun') {
         await this.#d.members.markChecked(member.userId, now)
         continue

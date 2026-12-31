@@ -49,6 +49,7 @@ export interface SpaceGit {
 
 export interface SpaceHost {
   ensureRepo(name: string): Promise<{ cloneUrl: string }>
+  remoteUrlFor?(name: string): Promise<string>
   ensureWebhook(name: string, url: string, secret: string): Promise<void>
   addCollaborator(name: string, username: string): Promise<void>
 }
@@ -138,6 +139,8 @@ export class SpaceService {
     return TEAM
   }
 
+  readonly #claiming = new Map<string, string>()
+
   /**
    * Repo name is the member's handle; ownership is bound to their email. Called on their first
    * authenticated request. Throws `forbidden` if another member already holds the handle.
@@ -148,14 +151,23 @@ export class SpaceService {
     if (name === '' || name === TEAM_SPACE) {
       throw new HotsauceError('forbidden', `${owner} can't have a personal space named "${name}"`)
     }
-    // Check and claim with no await in between, so two members racing for one handle can't both win.
+    // Check and claim synchronously in memory so two colliding members racing on cold start can't
+    // both proceed, without persisting an unverified row to SQLite before Git confirms ownership.
     const existing = this.#registry.getSpace(name)
     if (existing && existing.ownerEmail !== owner) {
       throw new HotsauceError('forbidden', 'handle already claimed by another member')
     }
-    if (!existing) this.#registry.upsertSpace({ name, kind: 'personal', ownerEmail: owner })
+    const pendingOwner = this.#claiming.get(name)
+    if (pendingOwner !== undefined && pendingOwner !== owner) {
+      throw new HotsauceError('forbidden', 'handle already claimed by another member')
+    }
+    if (!existing) this.#claiming.set(name, owner)
 
-    await this.#provision(name, { name: p.name, email: p.email }, { kind: 'personal', owner })
+    try {
+      await this.#provision(name, { name: p.name, email: p.email }, { kind: 'personal', owner })
+    } finally {
+      if (this.#claiming.get(name) === owner) this.#claiming.delete(name)
+    }
     return personalSpace(name)
   }
 
@@ -181,6 +193,30 @@ export class SpaceService {
     if (own) await this.#host.addCollaborator(own.name, hostUsername)
   }
 
+  /**
+   * Re-applies the active host's credentials to existing clones (e.g. after rotating a PAT or
+   * restoring a backup whose `.git/config` URLs were redacted). Never calls remote creation APIs.
+   */
+  async refreshExistingClones(names: readonly string[]): Promise<void> {
+    if (!this.#host.remoteUrlFor) return
+    for (const name of names) {
+      if (name === TEAM_SPACE) continue
+      const current = await this.#git.remoteUrl(name)
+      if (!current) continue
+      try {
+        const expected = await this.#host.remoteUrlFor(name)
+        if (current === expected) continue
+        const curUrl = new URL(current)
+        const expUrl = new URL(expected)
+        if (curUrl.origin === expUrl.origin && curUrl.pathname === expUrl.pathname) {
+          await this.#git.ensureClone(name, expected)
+        }
+      } catch (err) {
+        console.error(`spaces: could not refresh remote for "${name}": ${err}`)
+      }
+    }
+  }
+
   #ownedSpace(p: Principal): SpaceRecord | undefined {
     const owner = ownerKey(p)
     return this.#registry.listSpaces().find((s) => s.kind === 'personal' && s.ownerEmail === owner)
@@ -203,12 +239,16 @@ export class SpaceService {
     await this.#git.ensureClone(name, await this.#cloneUrl(name))
     if (opts.owner !== undefined) await this.#assertOwnerInGit(name, opts.owner)
     const existing = await this.#git.listAll(name)
-    if (existing.length > 0) return
-    await this.#git.commit(name, {
-      changes: this.#initialFiles(name, opts),
-      author,
-      message: `hotsauce: create space "${name}"`,
-    })
+    if (existing.length === 0) {
+      await this.#git.commit(name, {
+        changes: this.#initialFiles(name, opts),
+        author,
+        message: `hotsauce: create space "${name}"`,
+      })
+    }
+    if (opts.owner !== undefined) {
+      this.#registry.upsertSpace({ name, kind: 'personal', ownerEmail: opts.owner })
+    }
   }
 
   /**

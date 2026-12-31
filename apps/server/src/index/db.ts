@@ -229,8 +229,12 @@ export class Index {
     this.#changed()
   }
 
-  upsertFiles(space: string, files: IndexFile[]): void {
-    const mtime = new Date().toISOString()
+  listSpacePaths(space: string): string[] {
+    return this.#q.spacePaths.all(space).map((r) => r.path)
+  }
+
+  upsertFiles(space: string, files: IndexFile[], opts?: { mtime?: string }): void {
+    const mtime = opts?.mtime ?? new Date().toISOString()
     this.#db.transaction(() => {
       for (const file of files) this.#writeFile(space, file, mtime)
     })()
@@ -509,6 +513,16 @@ export class Index {
    */
   filesByShareToken(token: string): FileRow[] {
     return this.#q.byShareToken.all(token).map(toFileRow)
+  }
+
+  /** Sent envelopes across all spaces, served directly from the `files_envelopes_sent` index. */
+  listSentEnvelopes(): FileRow[] {
+    return this.#q.sentEnvelopes.all().map(toFileRow)
+  }
+
+  /** Send decks across all spaces containing a link with `token`. */
+  findDecksByToken(token: string): FileRow[] {
+    return this.#q.decksByToken.all(token).map(toFileRow)
   }
 
   /** Indexed files of one space; no limit unless given. */
@@ -903,6 +917,20 @@ function prepareStatements(db: Database.Database) {
     byShareToken: db.prepare<[string], RawFileRow>(
       `SELECT ${FILE_COLUMNS} FROM files
        WHERE json_extract(frontmatter, '$.share') = ? AND kind != 'file' LIMIT 5`,
+    ),
+    sentEnvelopes: db.prepare<[], RawFileRow>(
+      `SELECT ${FILE_COLUMNS} FROM files
+       WHERE kind = 'envelope' AND json_extract(frontmatter, '$.status') = 'sent'`,
+    ),
+    decksByToken: db.prepare<[string], RawFileRow>(
+      `SELECT ${FILE_COLUMNS} FROM files
+       WHERE kind = 'deck'
+         AND json_type(files.frontmatter, '$.links') = 'array'
+         AND EXISTS (
+           SELECT 1 FROM json_each(files.frontmatter, '$.links') l
+           WHERE l.type = 'object' AND json_extract(l.value, '$.token') = ?
+         )
+       LIMIT 5`,
     ),
     listFiles: db.prepare<
       { space: string; prefix: string | null; order: string; limit: number },

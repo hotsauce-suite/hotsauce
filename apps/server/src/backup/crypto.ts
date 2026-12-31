@@ -137,8 +137,9 @@ export async function encryptBackupFile(
   headerLenBuf.writeUInt32BE(headerBytes.byteLength, 0)
 
   const srcFh = await open(srcPath, 'r')
-  const destFh = await open(destPath, 'w', 0o600)
+  let destFh: Awaited<ReturnType<typeof open>> | null = null
   try {
+    destFh = await open(destPath, 'w', 0o600)
     const totalSize = (await srcFh.stat()).size
     await writeAll(destFh, BACKUP_MAGIC)
     await writeAll(destFh, headerLenBuf)
@@ -156,7 +157,7 @@ export async function encryptBackupFile(
       const prefix = Buffer.allocUnsafe(5)
       prefix.writeUInt32BE(bodyLen, 0)
       prefix[4] = isFinal ? FLAG_FINAL : FLAG_PART
-      await writeAll(destFh, Buffer.concat([prefix, iv, tag, ct]))
+      await writeAll(destFh!, Buffer.concat([prefix, iv, tag, ct]))
       chunkIndex++
     }
 
@@ -176,7 +177,7 @@ export async function encryptBackupFile(
     throw err
   } finally {
     await srcFh.close()
-    await destFh.close()
+    await destFh?.close()
   }
 }
 
@@ -236,8 +237,9 @@ export async function decryptBackupFile(
   opts: { signal?: AbortSignal } = {},
 ): Promise<BackupEncryptionHeader> {
   const srcFh = await open(srcPath, 'r')
-  const destFh = await open(destPath, 'w', 0o600)
+  let destFh: Awaited<ReturnType<typeof open>> | null = null
   try {
+    destFh = await open(destPath, 'w', 0o600)
     const totalSize = (await srcFh.stat()).size
     if (totalSize < BACKUP_MAGIC.byteLength + 4) {
       throw new CryptoError('INVALID_ENVELOPE', 'Encrypted backup file is truncated')
@@ -319,6 +321,6 @@ export async function decryptBackupFile(
     throw err
   } finally {
     await srcFh.close()
-    await destFh.close()
+    await destFh?.close()
   }
 }

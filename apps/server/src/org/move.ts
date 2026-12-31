@@ -1,5 +1,6 @@
 import type { PendingMove } from './address.js'
 import type { OrgStore } from './store.js'
+import { blockedInternalHost } from './test-keys.js'
 
 /**
  * Applying a move to a new address (docs/PLAN-change-address.md R4), now or once Clerk answers at
@@ -30,11 +31,16 @@ export function saveMove(org: OrgStore, currentUrl: string, req: MoveRequest): (
     req.allowEmailDomain && req.emailDomain && !s.allowedDomains.includes(req.emailDomain)
       ? [...s.allowedDomains, req.emailDomain]
       : s.allowedDomains
+  const addedEmailDomains = [
+    ...(s.addressMove?.addedEmailDomains ?? []),
+    ...(req.allowEmailDomain && req.emailDomain ? [req.emailDomain.toLowerCase()] : []),
+  ].filter((d, i, all) => all.indexOf(d) === i)
   org.saveSettings({
     addressMove: {
       url: req.url,
       oldHosts: old,
       clerkPublishableKey: req.clerkPublishableKey,
+      addedEmailDomains,
       movedAt: new Date().toISOString(),
     },
     addressPending: null,
@@ -59,9 +65,12 @@ export interface PendingWatchDeps {
 
 /** Whether Clerk answers at `clerkHost` and calls `url`'s host its home. */
 export async function clerkHasMoved(f: typeof fetch, clerkHost: string, url: string) {
+  const endpoint = `https://${clerkHost}/v1/environment`
+  if (await blockedInternalHost(endpoint, f === fetch)) return false
   try {
-    const res = await f(`https://${clerkHost}/v1/environment`, {
+    const res = await f(endpoint, {
       headers: { accept: 'application/json' },
+      redirect: 'manual',
       signal: AbortSignal.timeout(8000),
     })
     if (res.status !== 200) return false

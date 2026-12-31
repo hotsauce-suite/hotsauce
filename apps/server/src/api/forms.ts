@@ -6,7 +6,7 @@ import { z } from 'zod'
 import type { Principal } from '../auth/index.js'
 import { HotsauceError } from '../errors.js'
 import { messagesUrlOf, type UploadedFile } from '../forms/index.js'
-import { clientIp } from './booking.js'
+import { requestClientIp } from './booking.js'
 import type { AppDeps, AppEnv } from './env.js'
 import { viaFor } from './tokens.js'
 import { valid } from './validate.js'
@@ -220,24 +220,14 @@ export function formFillRoutes(deps: Pick<AppDeps, 'forms'>) {
   // form without file questions takes no uploads (so no big body).
   const precheck = createMiddleware<AppEnv>(async (c, next) => {
     const principal = (c.get('principal') as Principal | undefined) ?? null
-    const { files } = await forms.precheck(
-      c.req.param('link') ?? '',
-      principal,
-      clientIp((n) => c.req.header(n)),
-    )
+    const { files } = await forms.precheck(c.req.param('link') ?? '', principal, requestClientIp(c))
     return (files ? limitAnswerBody : limitTextAnswerBody)(c, next)
   })
   return new Hono<AppEnv>()
     .get('/form/:link', link, async (c) => {
       const principal = (c.get('principal') as Principal | undefined) ?? null
       c.header('Cache-Control', 'private, no-store')
-      return c.json(
-        await forms.fillPage(
-          c.req.valid('param').link,
-          principal,
-          clientIp((n) => c.req.header(n)),
-        ),
-      )
+      return c.json(await forms.fillPage(c.req.valid('param').link, principal, requestClientIp(c)))
     })
     .post('/form/:link', link, precheck, async (c) => {
       const principal = (c.get('principal') as Principal | undefined) ?? null
@@ -276,7 +266,7 @@ export function formFillRoutes(deps: Pick<AppDeps, 'forms'>) {
           answers: payload.data.answers,
           token: payload.data.token,
           files,
-          ip: clientIp((n) => c.req.header(n)),
+          ip: requestClientIp(c),
         }),
       )
     })
