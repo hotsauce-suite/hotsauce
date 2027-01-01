@@ -320,3 +320,61 @@ describe('ClerkAuth.createSignInTicket', () => {
     ])
   })
 })
+
+describe('ClerkAuth safety and concurrency guards', () => {
+  it('deduplicates concurrent getUser calls for the same user id', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => {
+      release = r
+    })
+    const { clerk, getUser } = fakeClerk({ userId: 'user_sf', user: user('jo@example.test') })
+    const slowGetUser = vi.fn(async (id: string) => {
+      await gate
+      return getUser(id)
+    })
+    const auth = authWith({
+      ...clerk,
+      users: { ...clerk.users, getUser: slowGetUser },
+    })
+
+    const pending = Promise.all([auth.authenticate(request()), auth.authenticate(request())])
+    release()
+    const [a, b] = await pending
+    expect(a?.email).toBe('jo@example.test')
+    expect(b?.email).toBe('jo@example.test')
+    expect(slowGetUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('never deletes an already-recorded member on domain mismatch while still deleting unknown outsiders', async () => {
+    const ledger = {
+      resolve: () => ({ canonical: 'jo@old.test', aliases: [] }),
+      record: () => {},
+      isKnownAuthId: (id: string) => id === 'user_known',
+    }
+    const known = fakeClerk({ userId: 'user_known', user: user('jo@old.test') })
+    const authKnown = new ClerkAuth({
+      clerk: known.clerk,
+      allowedDomains: ['new.test'],
+      adminEmails: [],
+      authorizedParties: [],
+      identities: ledger as never,
+    })
+    await expect(authKnown.authenticate(request())).rejects.toMatchObject({
+      code: 'domain_not_allowed',
+    })
+    expect(known.deleted).toEqual([])
+
+    const unknown = fakeClerk({ userId: 'user_outsider', user: user('eve@evil.test') })
+    const authUnknown = new ClerkAuth({
+      clerk: unknown.clerk,
+      allowedDomains: ['new.test'],
+      adminEmails: [],
+      authorizedParties: [],
+      identities: ledger as never,
+    })
+    await expect(authUnknown.authenticate(request())).rejects.toMatchObject({
+      code: 'domain_not_allowed',
+    })
+    expect(unknown.deleted).toEqual(['user_outsider'])
+  })
+})

@@ -247,11 +247,12 @@ export interface PeopleDeps {
   memberNames?: () => { email: string; name: string }[]
   googleGrant?: GoogleGrantSource | null
   networkAI?: { llm: LLM; model: string } | null
-  index: Pick<Index, 'listFiles' | 'listPaths' | 'bodyAt' | 'search' | 'changeCount'>
+  index: Pick<Index, 'listFiles' | 'listPaths' | 'bodyAt' | 'search' | 'changeCount'> &
+    Partial<Pick<Index, 'bodies'>>
   spaces: Pick<SpaceService, 'visibleSpaces' | 'canAccess'>
   tasks: Pick<Tasks, 'list' | 'people'>
   calendar: CalendarSource
-  git: Pick<GitStore, 'commit' | 'readFile'>
+  git: Pick<GitStore, 'commit' | 'readFile'> & Partial<Pick<GitStore, 'readTextFiles'>>
   /** Keeps the member's research file between changes, so lists and pages read no git for it. */
   cache?: HeadFileCache
   syncer: Pick<Syncer, 'afterHeadChanged'>
@@ -906,6 +907,8 @@ export class People {
       .replace(/\.\d{3}Z$/, 'Z')
     const updatedBy = principal.email.toLowerCase()
 
+    const candidates: Array<{ email: string; path: string; incoming: (typeof contacts)[number] }> =
+      []
     for (const incoming of contacts) {
       let e: string
       try {
@@ -919,13 +922,27 @@ export class People {
         continue
       }
       seen.add(e)
+      candidates.push({ email: e, path: aboutPath(e), incoming })
+    }
 
-      const path = aboutPath(e)
+    const existingMap =
+      typeof this.#deps.git.readTextFiles === 'function' && candidates.length > 0
+        ? await this.#deps.git.readTextFiles(
+            TEAM_SPACE,
+            candidates.map((c) => c.path),
+          )
+        : null
+
+    for (const { email: e, path, incoming } of candidates) {
       let existingRaw: string | null = null
-      try {
-        existingRaw = (await this.#deps.git.readFile(TEAM_SPACE, path)).content
-      } catch (err) {
-        if (!(err instanceof HotsauceError && err.code === 'not_found')) throw err
+      if (existingMap) {
+        existingRaw = existingMap.get(path)?.content ?? null
+      } else {
+        try {
+          existingRaw = (await this.#deps.git.readFile(TEAM_SPACE, path)).content
+        } catch (err) {
+          if (!(err instanceof HotsauceError && err.code === 'not_found')) throw err
+        }
       }
 
       const incomingLabels = [
@@ -1222,9 +1239,18 @@ export class People {
         a.teamVisible = true
       }
     }
+    const aboutBodies =
+      typeof index.bodies === 'function' && aboutFiles.size > 0
+        ? index.bodies(TEAM_SPACE, [...aboutFiles.values()])
+        : null
     for (const [email, path] of aboutFiles) {
       const person = byEmail.get(email)
-      if (person) person.inferred = factsFromAbout(index.bodyAt(TEAM_SPACE, path)?.body ?? '')
+      if (person) {
+        const body = aboutBodies
+          ? (aboutBodies.get(path) ?? '')
+          : (index.bodyAt(TEAM_SPACE, path)?.body ?? '')
+        person.inferred = factsFromAbout(body)
+      }
     }
     const domainCompanies = new Map<string, string | null>()
     for (const a of byEmail.values()) {

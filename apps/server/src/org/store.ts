@@ -5,6 +5,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import path from 'node:path'
@@ -232,19 +233,39 @@ export class OrgStore {
     return addressEnv(this.settings().addressMove, env)
   }
 
+  #settingsCache: { stamp: string; value: OrgSettings } | null = null
+
   settings(): OrgSettings {
     const file = path.join(this.dir, 'settings.json')
-    if (!existsSync(file)) return OrgSettingsSchema.parse({})
+    let stamp: string
     try {
-      return OrgSettingsSchema.parse(JSON.parse(readFileSync(file, 'utf8')))
+      const s = statSync(file)
+      stamp = `${s.mtimeMs}:${s.size}`
+    } catch {
+      this.#settingsCache = null
+      return OrgSettingsSchema.parse({})
+    }
+    if (this.#settingsCache?.stamp === stamp) return this.#settingsCache.value
+    try {
+      const value = OrgSettingsSchema.parse(JSON.parse(readFileSync(file, 'utf8')))
+      this.#settingsCache = { stamp, value }
+      return value
     } catch (err) {
+      this.#settingsCache = null
       throw new Error(`${file} is not valid: ${(err as Error).message}`)
     }
   }
 
   saveSettings(patch: { [K in keyof OrgSettings]?: OrgSettings[K] | undefined }): OrgSettings {
     const next = OrgSettingsSchema.parse({ ...this.settings(), ...defined(patch) })
-    writeAtomic(path.join(this.dir, 'settings.json'), `${JSON.stringify(next, null, 2)}\n`)
+    const file = path.join(this.dir, 'settings.json')
+    writeAtomic(file, `${JSON.stringify(next, null, 2)}\n`)
+    try {
+      const s = statSync(file)
+      this.#settingsCache = { stamp: `${s.mtimeMs}:${s.size}`, value: next }
+    } catch {
+      this.#settingsCache = null
+    }
     return next
   }
 
@@ -373,6 +394,31 @@ export class OrgStore {
     return out
   }
 
+  /**
+   * Builds the environment map fed to `loadConfig` at startup and in `nextConfigProblems`,
+   * keeping precedence identical in both places: saved settings < extra (e.g. generated VAPID) <
+   * `HOTSAUCE_SETUP_PENDING` < real env < `addressMove` overrides.
+   */
+  runtimeEnv(
+    opts: {
+      env?: Record<string, string | undefined>
+      asIfComplete?: boolean
+      extra?: Record<string, string>
+    } = {},
+  ): Record<string, string | undefined> {
+    const env = opts.env ?? this.#env
+    const complete = opts.asIfComplete ? true : this.settings().setupComplete
+    return {
+      ...this.toEnv(opts.asIfComplete ? { asIfComplete: true } : {}),
+      ...opts.extra,
+      HOTSAUCE_SETUP_PENDING: complete ? 'false' : 'true',
+      ...env,
+      // A move to a new address made in Settings wins over the environment's address, old
+      // addresses and Clerk key, and nothing else (docs/PLAN-change-address.md R5).
+      ...this.addressEnv(env),
+    }
+  }
+
   // --- The setup token -------------------------------------------------------------------------
 
   /**
@@ -407,6 +453,7 @@ export class OrgStore {
   }
 
   restore(snap: Record<'settings.json' | 'secrets.json', string | null>): void {
+    this.#settingsCache = null
     for (const [f, content] of Object.entries(snap)) {
       const file = path.join(this.dir, f)
       if (content === null) rmSync(file, { force: true })

@@ -63,30 +63,54 @@ export class Indexer {
     const entries = (await this.#git.listAll(space)).filter(
       (e) => e.type === 'file' && isIndexable(e.path),
     )
-    let found: IndexFile[]
-    if (this.#git.readBlobsBatch && entries.every((e) => typeof e.oid === 'string')) {
-      const oids = entries.map((e) => e.oid as string)
-      const blobs = await this.#git.readBlobsBatch(space, oids)
-      found = []
-      const fallback: string[] = []
-      for (const e of entries) {
-        const oid = e.oid as string
-        const content = blobs.get(oid)
-        if (content !== undefined) found.push({ path: e.path, content, blobOid: oid })
-        else fallback.push(e.path)
-      }
-      if (fallback.length > 0) {
-        found.push(...(await this.#readMany(space, fallback)).found)
-      }
-    } else {
-      found = (
-        await this.#readMany(
-          space,
-          entries.map((e) => e.path),
-        )
-      ).found
+    if (entries.length === 0) {
+      this.#index.reindexSpace(space, [])
+      this.#index.setSyncState(space, head)
+      return
     }
-    this.#index.reindexSpace(space, found)
+    const existing = this.#index.listSpacePaths(space)
+    const mtime = existing.length === 0 ? '1970-01-01T00:00:00.000Z' : new Date().toISOString()
+    const keep = new Set<string>()
+    const readBlobsBatch = this.#git.readBlobsBatch?.bind(this.#git)
+    for (let i = 0; i < entries.length; i += BATCH_READ_SIZE) {
+      const chunk = entries.slice(i, i + BATCH_READ_SIZE)
+      let chunkFound: IndexFile[]
+      if (readBlobsBatch && chunk.every((e) => typeof e.oid === 'string')) {
+        const blobs = await readBlobsBatch(
+          space,
+          chunk.map((e) => e.oid as string),
+        ).catch(() => new Map<string, string>())
+        chunkFound = []
+        const fallback: string[] = []
+        for (const e of chunk) {
+          const oid = e.oid as string
+          const content = blobs.get(oid)
+          if (content !== undefined) chunkFound.push({ path: e.path, content, blobOid: oid })
+          else fallback.push(e.path)
+        }
+        if (fallback.length > 0) {
+          chunkFound.push(...(await this.#readMany(space, fallback)).found)
+        }
+      } else {
+        chunkFound = (
+          await this.#readMany(
+            space,
+            chunk.map((e) => e.path),
+          )
+        ).found
+      }
+      for (const file of chunkFound) keep.add(file.path)
+      if (chunkFound.length > 0) {
+        this.#index.upsertFiles(space, chunkFound, { mtime })
+      }
+      if (i + BATCH_READ_SIZE < entries.length) {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+    }
+    const stale = existing.filter((p) => !keep.has(p))
+    if (stale.length > 0) {
+      this.#index.removeFiles(space, stale)
+    }
     this.#index.setSyncState(space, head)
   }
 

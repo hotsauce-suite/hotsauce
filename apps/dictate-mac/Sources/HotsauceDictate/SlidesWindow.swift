@@ -6,7 +6,7 @@ import WebKit
 /// `window.open('about:blank#hotsauce-slides')`, which the page fills and drives itself. The app
 /// only puts it full screen on the external display, so the main window keeps the presenter view.
 @MainActor
-final class SlidesWindow: NSObject, NSWindowDelegate, WKUIDelegate {
+final class SlidesWindow: NSObject, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate {
     let webView: WKWebView
     private let window: NSWindow
     private let onClose: () -> Void
@@ -25,6 +25,7 @@ final class SlidesWindow: NSObject, NSWindowDelegate, WKUIDelegate {
         )
         super.init()
         webView.uiDelegate = self
+        webView.navigationDelegate = self
         window.title = "Slides"
         window.isReleasedWhenClosed = false
         window.contentView = webView
@@ -47,6 +48,14 @@ final class SlidesWindow: NSObject, NSWindowDelegate, WKUIDelegate {
     func webViewDidClose(_ webView: WKWebView) {
         closing = true
         window.close()
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        if let url = navigationAction.request.url, url.scheme?.lowercased() == "about" {
+            decisionHandler(.allow)
+        } else {
+            decisionHandler(.cancel)
+        }
     }
 
     /// Closed by its own button or ⌘W: the page sees `closed` and ends the show.

@@ -22,6 +22,8 @@ const SKIP_DIRS = new Set([
   'clips/edit',
   'downloads',
   'file-uploads',
+  'meeting-uploads',
+  'models',
   '.state-tmp',
   // Backups' staging folder (backup/snapshot.ts): large, temporary, and already off-site.
   '.backup-tmp',
@@ -41,7 +43,7 @@ export function isDurable(rel: string): boolean {
   // The search index rebuilds from git; SQLite's side files are folded in by the backup copy.
   if (rel === 'index.sqlite' || rel.startsWith('index.sqlite')) return false
   if (base.endsWith('-wal') || base.endsWith('-shm') || base.endsWith('-journal')) return false
-  if (base.endsWith('.tmp') || base.includes('.tmp-')) return false
+  if (base.endsWith('.tmp') || base.includes('.tmp-') || base.endsWith('.restore-tmp')) return false
   // A live meeting's audio is large and grows by the second; its transcript and meta are kept.
   if (parts[0] === 'sessions' && base.endsWith('.pcm')) return false
   return true

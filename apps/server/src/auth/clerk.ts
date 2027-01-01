@@ -92,6 +92,8 @@ export class ClerkAuth implements Authenticator {
   readonly #onPhoto: ((email: string, url: string | null) => void) | undefined
   /** Clerk user id → the user as last loaded. */
   readonly #users = new Map<string, CachedUser>()
+  /** In-flight Clerk user lookups deduplicated by userId. */
+  readonly #inflight = new Map<string, Promise<CachedUser | null>>()
   /** Member id → until when not to ask Clerk again for an account that wasn't there. */
   readonly #absent = new Map<string, number>()
 
@@ -231,6 +233,17 @@ export class ClerkAuth implements Authenticator {
     const cached = this.#users.get(userId)
     if (cached && cached.expiresAt > Date.now()) return cached
 
+    const pending = this.#inflight.get(userId)
+    if (pending) return pending
+
+    const work = this.#fetchUser(userId).finally(() => {
+      if (this.#inflight.get(userId) === work) this.#inflight.delete(userId)
+    })
+    this.#inflight.set(userId, work)
+    return work
+  }
+
+  async #fetchUser(userId: string): Promise<CachedUser | null> {
     let user: ClerkUserLike
     try {
       user = await this.#clerk.users.getUser(userId)
@@ -247,7 +260,11 @@ export class ClerkAuth implements Authenticator {
     // An invited address only counts once Clerk has verified it: the domain lock leans on
     // Google Workspace vouching for the account, an invite has only the emailed code.
     if (allowance === null || (allowance === 'invited' && !verified)) {
-      await this.#clerk.users.deleteUser(userId)
+      // Never delete a previously recorded member's Clerk account: a misconfigured domain list or
+      // address move must lock them out temporarily, not irreversibly destroy their account.
+      if (!this.#identities.isKnownAuthId(userId)) {
+        await this.#clerk.users.deleteUser(userId)
+      }
       throw domainNotAllowed(email || userId, this.#allowedDomains)
     }
 

@@ -49,11 +49,16 @@ export class GitHubHost implements HostAdapter {
     } else if (!existing.ok) {
       throw await hostError('GitHub', `get repo ${name}`, existing)
     }
+    return { cloneUrl: await this.remoteUrlFor(name) }
+  }
+
+  async remoteUrlFor(name: string): Promise<string> {
+    assertRepoName(name)
     // The token is embedded for git; ensureClone re-sets the URL when a fresh token is needed.
     const url = new URL(`https://github.com/${this.org}/${name}.git`)
     url.username = 'x-access-token'
     url.password = await this.credential()
-    return { cloneUrl: url.href }
+    return url.href
   }
 
   async deleteRepo(name: string): Promise<void> {

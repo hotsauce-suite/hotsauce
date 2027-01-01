@@ -98,6 +98,7 @@ export class DictationSocketServer {
   readonly #pauseMs: number
   readonly #speculateAfterMs: number
   readonly #cleanupBudgetMs: number | undefined
+  readonly #active = new Set<() => void>()
 
   constructor(opts: {
     dictation: Dictation
@@ -120,6 +121,11 @@ export class DictationSocketServer {
     this.#pauseMs = opts.pauseMs ?? MAX_PAUSE_MS
     this.#speculateAfterMs = opts.speculateAfterMs ?? SPECULATE_AFTER_MS
     this.#cleanupBudgetMs = opts.cleanupBudgetMs
+  }
+
+  /** Closes every open dictation socket and stops its timers (server shutdown). */
+  stop(): void {
+    for (const close of [...this.#active]) close()
   }
 
   connect(socket: DictationSocket): {
@@ -186,7 +192,16 @@ export class DictationSocketServer {
 
     let idleTimer: ReturnType<typeof setTimeout> | undefined
     let pauseTimer: ReturnType<typeof setTimeout> | undefined
+    const teardown = () => {
+      if (phase === 'done') return
+      phase = 'done'
+      stopTimers()
+      void session?.finish().catch(() => {})
+      socket.close(1001, 'server shutting down')
+    }
+    this.#active.add(teardown)
     const stopTimers = () => {
+      this.#active.delete(teardown)
       clearTimeout(speculateTimer)
       clearTimeout(timer)
       clearTimeout(idleTimer)

@@ -70,10 +70,25 @@ describe('guardOrigin CSRF middleware', () => {
       ).status,
     ).toBe(200)
   })
+
+  it('blocks http scheme downgrade when PUBLIC_URL is https, including behind TLS termination', async () => {
+    const app = makeApp('https://hotsauce.acme.test')
+    const downgraded = await app.request('https://hotsauce.acme.test/api/mutate', {
+      method: 'POST',
+      headers: { host: 'hotsauce.acme.test', origin: 'http://hotsauce.acme.test' },
+    })
+    expect(downgraded.status).toBe(403)
+
+    const behindProxy = await app.request('http://hotsauce.acme.test/api/mutate', {
+      method: 'POST',
+      headers: { host: 'hotsauce.acme.test', origin: 'http://hotsauce.acme.test' },
+    })
+    expect(behindProxy.status).toBe(403)
+  })
 })
 
 describe('admin key-test internal host SSRF guard', () => {
-  it('refuses state.hotsauce and cloud metadata endpoints before fetching', async () => {
+  it('refuses state.hotsauce, trailing-dot localhost, IPv4-mapped IPv6, and metadata endpoints before fetching', async () => {
     let called = false
     const fakeFetch: typeof fetch = async () => {
       called = true
@@ -93,9 +108,19 @@ describe('admin key-test internal host SSRF guard', () => {
     expect(r1.ok).toBe(false)
     expect(r1.message).toMatch(/reserved/)
 
-    const r2 = await testForgejo('http://169.254.169.254', 'org', 'tok', fakeFetch)
-    expect(r2.ok).toBe(false)
-    expect(r2.message).toMatch(/reserved/)
+    for (const target of [
+      'http://169.254.169.254',
+      'http://localhost.:3000',
+      'http://[::ffff:169.254.169.254]',
+      'http://[::ffff:0:169.254.169.254]',
+      'http://[64:ff9b::169.254.169.254]',
+      'http://[64:ff9b:1::169.254.169.254]',
+      'http://[fd00:ec2::254]',
+    ]) {
+      const r = await testForgejo(target, 'org', 'tok', fakeFetch)
+      expect(r.ok, target).toBe(false)
+      expect(r.message, target).toMatch(/reserved/)
+    }
     expect(called).toBe(false)
   })
 })

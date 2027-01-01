@@ -19,18 +19,40 @@ describe('the Worker module (R10)', () => {
 })
 
 describe('latchableOrigin', () => {
-  it('refuses unauthenticated non-setup probes and insecure or internal origins', () => {
+  it('refuses unauthenticated probes, GET /setup HTML, non-API pages, and insecure/internal origins', () => {
     expect(worker.latchableOrigin(new Request('https://probe.workers.dev/'))).toBeNull()
-    expect(worker.latchableOrigin(new Request('http://team.example.com/setup'))).toBeNull()
+    expect(worker.latchableOrigin(new Request('https://probe.workers.dev/setup'))).toBeNull()
     expect(
       worker.latchableOrigin(
-        new Request(`https://${STATE_HOST}/setup`, { headers: { authorization: 'Bearer x' } }),
+        new Request('https://probe.workers.dev/', { headers: { cookie: 'fake=1' } }),
+      ),
+    ).toBeNull()
+    expect(
+      worker.latchableOrigin(new Request('http://team.example.com/api/setup/state')),
+    ).toBeNull()
+    expect(
+      worker.latchableOrigin(
+        new Request('https://probe.workers.dev/api/health', { headers: { cookie: 'fake=1' } }),
+      ),
+    ).toBeNull()
+    expect(
+      worker.latchableOrigin(
+        new Request('https://probe.workers.dev/api/org/brand', {
+          headers: { authorization: 'Bearer bogus' },
+        }),
+      ),
+    ).toBeNull()
+    expect(
+      worker.latchableOrigin(
+        new Request(`https://${STATE_HOST}/api/setup/state`, {
+          headers: { authorization: 'Bearer x' },
+        }),
       ),
     ).toBeNull()
   })
 
-  it('latches HTTPS setup or authenticated requests and localhost dev setup', () => {
-    expect(worker.latchableOrigin(new Request('https://team.example.com/setup'))).toBe(
+  it('considers HTTPS setup API or authenticated API requests and localhost dev setup API', () => {
+    expect(worker.latchableOrigin(new Request('https://team.example.com/api/setup/state'))).toBe(
       'https://team.example.com',
     )
     expect(
@@ -38,7 +60,7 @@ describe('latchableOrigin', () => {
         new Request('https://team.example.com/api/me', { headers: { cookie: '__session=abc' } }),
       ),
     ).toBe('https://team.example.com')
-    expect(worker.latchableOrigin(new Request('http://localhost:8787/setup'))).toBe(
+    expect(worker.latchableOrigin(new Request('http://localhost:8787/api/setup/state'))).toBe(
       'http://localhost:8787',
     )
   })

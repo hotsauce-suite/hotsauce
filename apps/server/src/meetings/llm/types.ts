@@ -16,6 +16,8 @@ export interface LLMRequest {
    * that accept it; leave it out for the model's default.
    */
   effort?: Effort
+  /** Optional cancellation signal for bounding or aborting in-flight model calls. */
+  signal?: AbortSignal
 }
 
 export interface LLMUsage {

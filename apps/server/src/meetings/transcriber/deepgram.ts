@@ -227,15 +227,21 @@ class DeepgramSession implements TranscriberSession {
     }
   }
 
+  #finishPromise: Promise<void> | null = null
+
   sendAudio(track: Track, pcm16: Uint8Array): void {
-    if (!this.#finished) this.#tracks[track].send(pcm16)
+    if (!this.#finished && !this.#finishPromise) this.#tracks[track].send(pcm16)
   }
 
   async finish(): Promise<void> {
-    if (this.#finished) return
-    await Promise.all(TRACKS.map((track) => this.#tracks[track].finish()))
-    this.#finished = true
-    this.#events.clear()
+    if (this.#finishPromise) return this.#finishPromise
+    this.#finishPromise = Promise.all(TRACKS.map((track) => this.#tracks[track].finish())).then(
+      () => {
+        this.#finished = true
+        this.#events.clear()
+      },
+    )
+    return this.#finishPromise
   }
 }
 
@@ -259,6 +265,7 @@ class TrackStream {
   #lastSentAt = 0
   #keepAlive: ReturnType<typeof setInterval> | null = null
   #finishing = false
+  #finishPromise: Promise<void> | null = null
 
   constructor(
     track: Track,
@@ -275,6 +282,7 @@ class TrackStream {
   }
 
   send(pcm16: Uint8Array): void {
+    if (this.#finishing) return
     if (this.#ws === null && Date.now() >= this.#retryAt) this.#connect()
     if (this.#ws?.readyState === WebSocket.OPEN) {
       this.#write(pcm16)
@@ -293,12 +301,16 @@ class TrackStream {
 
   /** Asks Deepgram to flush (CloseStream) and waits for it to close the connection. */
   finish(): Promise<void> {
+    if (this.#finishPromise) return this.#finishPromise
     this.#finishing = true
     // Audio queued while waiting to reconnect would otherwise never be heard; the open handler
     // sends it before CloseStream goes.
     if (this.#ws === null && this.#queue.length > 0) this.#connect()
     const ws = this.#ws
-    if (ws === null) return Promise.resolve()
+    if (ws === null) {
+      this.#finishPromise = Promise.resolve()
+      return this.#finishPromise
+    }
     // Only a normal close after CloseStream means Deepgram flushed every word; a flush that
     // times out, ends abnormally or never starts (the socket was already closing) left a hole.
     let gapped = false
@@ -307,25 +319,43 @@ class TrackStream {
       gapped = true
       this.#gap(this.#track)
     }
-    return new Promise((resolve) => {
+    this.#finishPromise = new Promise((resolve) => {
+      let done = false
+      const settle = () => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        resolve()
+      }
       const timer = setTimeout(() => {
         this.#config.log(`deepgram ${this.#config.sessionId}/${this.#track}: no close after flush`)
         flushFailed()
         ws.terminate()
+        settle()
       }, this.#config.finishTimeoutMs)
+      timer.unref?.()
       ws.once('close', (code: number) => {
-        clearTimeout(timer)
         if (code !== 1000) flushFailed()
-        resolve()
+        settle()
       })
-      const closeStream = () => ws.send(JSON.stringify({ type: 'CloseStream' }))
+      const closeStream = () => {
+        try {
+          ws.send(JSON.stringify({ type: 'CloseStream' }))
+        } catch {
+          flushFailed()
+          ws.terminate()
+          settle()
+        }
+      }
       if (ws.readyState === WebSocket.OPEN) closeStream()
       else if (ws.readyState === WebSocket.CONNECTING) ws.once('open', closeStream)
       else {
         flushFailed()
         ws.terminate()
+        settle()
       }
     })
+    return this.#finishPromise
   }
 
   #connect(): void {
@@ -341,6 +371,7 @@ class TrackStream {
       this.#queuedBytes = 0
       for (const pcm of queued) this.#write(pcm)
       this.#keepAlive = setInterval(() => this.#keepAliveTick(ws), this.#config.keepAliveMs)
+      this.#keepAlive.unref?.()
     })
     ws.on('message', (data, isBinary) => {
       if (isBinary) return

@@ -1,20 +1,25 @@
 // A published page's HTML (ARCHITECTURE §20.2), walled off from Hotsauce: a sandboxed frame without
 // `allow-same-origin` runs its scripts in an opaque origin, so it can't read Hotsauce's cookies,
 // storage or API, and it can't navigate the app.
-export const PAGE_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms'
+export const PAGE_SANDBOX = 'allow-scripts allow-popups allow-forms'
 
 const DEFAULT_PAGE_CSP =
   '<meta http-equiv="Content-Security-Policy" content="object-src \'none\'; base-uri \'none\'">'
 
 /**
- * Adds a baseline Content-Security-Policy meta tag to a published HTML page unless it already
- * declares one, blocking plugins (`object-src 'none'`) and base-URL hijacking (`base-uri 'none'`)
- * while keeping inline and CDN scripts/styles working inside the opaque sandbox.
+ * Always injects a baseline Content-Security-Policy meta tag into a published HTML page, blocking
+ * plugins (`object-src 'none'`) and base-URL hijacking (`base-uri 'none'`) while keeping inline
+ * and CDN scripts/styles working inside the opaque sandbox. Browsers intersect multiple CSP meta
+ * tags, so a page's own stricter policy stays effective while a weaker or misplaced tag cannot
+ * opt out of the baseline.
  */
 export function hardenPageHtml(html: string): string {
-  if (/http-equiv\s*=\s*["']?content-security-policy/i.test(html)) return html
-  if (/<head(?:\s[^>]*)?>/i.test(html)) {
-    return html.replace(/<head(?:\s[^>]*)?>/i, (m) => `${m}${DEFAULT_PAGE_CSP}`)
+  // Match either an HTML comment (left untouched) or the first real <head...> tag outside comments.
+  const tagOrComment = /<!--[\s\S]*?-->|<head(?:\s[^>]*)?>/gi
+  for (let match = tagOrComment.exec(html); match !== null; match = tagOrComment.exec(html)) {
+    if (match[0].startsWith('<!--')) continue
+    const insertAt = match.index + match[0].length
+    return `${html.slice(0, insertAt)}${DEFAULT_PAGE_CSP}${html.slice(insertAt)}`
   }
   return `${DEFAULT_PAGE_CSP}${html}`
 }

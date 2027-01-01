@@ -137,25 +137,29 @@ export class Sign {
     canOpen: boolean
   }> {
     const out: ReturnType<Sign['waitingOn']> = []
-    for (const { name } of this.#deps.index.listSpaces()) {
-      for (const row of this.#deps.index.listFiles({ space: name, kind: 'envelope' })) {
-        const parsed = EnvelopeFrontmatter.safeParse(row.frontmatter ?? {})
-        if (!parsed.success || row.path !== envelopePath(parsed.data.id)) continue
-        const fm = parsed.data
-        if (fm.status !== 'sent') continue
-        const mine = signersUpNext(fm.signers, fm.signing_order).find((s) =>
-          isMemberEmail(principal, s.email),
-        )
-        if (!mine) continue
-        out.push({
-          space: name,
-          id: fm.id,
-          title: fm.title,
-          from: fm.created_by,
-          sentAt: mine.sent_at ?? fm.updated ?? fm.created,
-          canOpen: this.#deps.spaces.canAccess(principal, name),
-        })
-      }
+    const rows =
+      typeof this.#deps.index.listSentEnvelopes === 'function'
+        ? this.#deps.index.listSentEnvelopes()
+        : this.#deps.index
+            .listSpaces()
+            .flatMap(({ name }) => this.#deps.index.listFiles({ space: name, kind: 'envelope' }))
+    for (const row of rows) {
+      const parsed = EnvelopeFrontmatter.safeParse(row.frontmatter ?? {})
+      if (!parsed.success || row.path !== envelopePath(parsed.data.id)) continue
+      const fm = parsed.data
+      if (fm.status !== 'sent') continue
+      const mine = signersUpNext(fm.signers, fm.signing_order).find((s) =>
+        isMemberEmail(principal, s.email),
+      )
+      if (!mine) continue
+      out.push({
+        space: row.space,
+        id: fm.id,
+        title: fm.title,
+        from: fm.created_by,
+        sentAt: mine.sent_at ?? fm.updated ?? fm.created,
+        canOpen: this.#deps.spaces.canAccess(principal, row.space),
+      })
     }
     return out.sort((a, b) => a.sentAt.localeCompare(b.sentAt))
   }
@@ -268,6 +272,18 @@ export class Sign {
     // The PDF can sit in another space than the envelope: whoever reads it needs both.
     this.#assertAccess(principal, fm.source.space)
     return this.#sourceBytes(fm.source.space, fm.source.file, fm.source.sha256)
+  }
+
+  /** Streams the envelope's source PDF directly from storage for placing fields. */
+  async sourceStream(
+    principal: Principal,
+    space: string,
+    id: string,
+  ): Promise<{ body: ReadableStream<Uint8Array>; size: number }> {
+    this.#assertAccess(principal, space)
+    const { fm } = await this.#read(space, id)
+    this.#assertAccess(principal, fm.source.space)
+    return this.#sourceStream(fm.source.space, fm.source.file, fm.source.sha256)
   }
 
   /** Saves a draft's title and fields; `blobOid` is the version edited, and another is a 409. */
@@ -714,6 +730,23 @@ export class Sign {
     return this.#sourceBytes(fm.source.space, fm.source.file, fm.source.sha256)
   }
 
+  /** Streams the PDF for the link's signer to read while it's theirs to sign. */
+  async publicSourceStream(
+    token: string,
+  ): Promise<{ body: ReadableStream<Uint8Array>; size: number }> {
+    const { space, fm, signer } = await this.#byToken(token)
+    if (fm.status !== 'sent' || signer.status !== 'pending') {
+      throw new HotsauceError('conflict', 'This document isn’t waiting for your signature')
+    }
+    if (fm.source.space !== space && fm.source.space !== TEAM_SPACE) {
+      throw new HotsauceError(
+        'forbidden',
+        'This envelope cannot read a PDF from another personal space',
+      )
+    }
+    return this.#sourceStream(fm.source.space, fm.source.file, fm.source.sha256)
+  }
+
   /** The link's signer signs (R14). */
   async publicSign(
     token: string,
@@ -1001,9 +1034,19 @@ export class Sign {
       }
       await this.#save(space, how.author, next, blobOid, 'sign', how.via)
     } catch (err) {
-      // Nothing points at copies sealed for a sign that didn't land: take them back out.
-      for (const fileId of stored) {
-        await this.#deps.files.removeStored(author, fm.source.space, fileId).catch(() => undefined)
+      // Only remove sealed copies if the completed envelope commit did NOT land at local HEAD
+      // (a non-lease push_failed keeps the commit locally for the next sync to push).
+      const landed =
+        stored.length > 0 &&
+        (await this.#read(space, fm.id)
+          .then((cur) => cur.fm.result?.signed_file === stored[0])
+          .catch(() => false))
+      if (!landed) {
+        for (const fileId of stored) {
+          await this.#deps.files
+            .removeStored(author, fm.source.space, fileId)
+            .catch(() => undefined)
+        }
       }
       throw err
     }
@@ -1337,6 +1380,35 @@ export class Sign {
     return bytes
   }
 
+  async #sourceStream(
+    space: string,
+    fileId: string,
+    sha256: string,
+  ): Promise<{ body: ReadableStream<Uint8Array>; size: number }> {
+    if (!this.#deps.files.available) {
+      throw new HotsauceError('not_configured', 'Files isn’t set up on this server')
+    }
+    if (typeof this.#deps.files.stream === 'function') {
+      const got = await this.#deps.files.stream(space, fileId, MAX_SIGN_PDF_BYTES)
+      if (!got) throw new HotsauceError('not_found', 'The PDF is gone from Files')
+      if (got.sha256 !== sha256) {
+        await got.body.cancel().catch(() => {})
+        throw changed()
+      }
+      return { body: got.body, size: got.size }
+    }
+    const bytes = await this.#sourceBytes(space, fileId, sha256)
+    return {
+      size: bytes.byteLength,
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes)
+          controller.close()
+        },
+      }),
+    }
+  }
+
   async #personalSpace(principal: Principal): Promise<string> {
     const visible = await this.#deps.spaces.visibleSpaces(principal)
     const personal = visible.find((s) => s.kind === 'personal')?.name
@@ -1431,7 +1503,9 @@ export class Sign {
         throw err instanceof HotsauceError && err.code === 'conflict' ? stale() : err
       })
     if (result.status === 'conflict') throw stale()
-    await this.#deps.syncer.afterHeadChanged(space)
+    await this.#deps.syncer.afterHeadChanged(space).catch((err) => {
+      this.#deps.log?.(`sign: index refresh failed after commit: ${err}`)
+    })
   }
 
   #assertAccess(principal: Principal, space: string) {

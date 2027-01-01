@@ -198,6 +198,20 @@ export const MIGRATIONS: readonly string[] = [
   UPDATE files SET linked = 0 WHERE kind IN ('comment', 'task');
   DELETE FROM sync_state;
   `,
+  `
+  -- Secondary and partial indexes for Sign waitingOn, Send link lookups, embeddings by model,
+  -- and comment thread joins. Index-only migration: no reindex needed.
+  CREATE INDEX IF NOT EXISTS files_envelopes_sent
+    ON files (space)
+    WHERE kind = 'envelope' AND json_extract(frontmatter, '$.status') = 'sent';
+  CREATE INDEX IF NOT EXISTS files_decks
+    ON files (space, path)
+    WHERE kind = 'deck';
+  CREATE INDEX IF NOT EXISTS embeddings_model ON embeddings (model);
+  CREATE INDEX IF NOT EXISTS files_comments_item
+    ON files (space, json_extract(frontmatter, '$.item'))
+    WHERE kind = 'comment';
+  `,
 ]
 
 /** Applies pending migrations in one IMMEDIATE transaction, so a second process waits instead of racing. */

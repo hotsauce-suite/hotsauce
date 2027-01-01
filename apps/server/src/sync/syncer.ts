@@ -122,26 +122,31 @@ export class Syncer {
   }
 
   /** Conflicts can also appear during a sync (a rebase of unpushed commits); announce new ones. */
-  async #reconcileConflicts(space: string): Promise<void> {
-    // Read before the refs: a ref added or deleted while they're listed leaves the list untrusted.
-    const version = this.#git.conflictRefsVersion(space)
-    const live = await this.#git.listConflicts(space)
-    const known = new Map(this.#index.listConflicts(space).map((c) => [c.ref, c]))
-    for (const conflict of live) {
-      const indexed = known.get(conflict.ref)
-      if (!indexed) {
-        this.conflictCreated(space, conflict.ref, conflict.path, conflict.createdAt)
-      } else if (indexed.path !== conflict.path || indexed.createdAt !== conflict.createdAt) {
-        // Saved with the time it was heard of (a save, or an earlier release): git's date instead.
-        this.#index.removeConflict(space, conflict.ref)
-        this.#index.addConflict(space, conflict.ref, conflict.path, conflict.createdAt)
+  #reconcileConflicts(space: string): Promise<void> {
+    return this.#locks.run(space, async () => {
+      // Read before the refs: a ref added or deleted while they're listed leaves the list untrusted.
+      const version = this.#git.conflictRefsVersion(space)
+      const live = await this.#git.listConflicts(space)
+      // If a concurrent save or resolution mutated conflict refs while git listed them, skip this
+      // stale snapshot rather than resurrecting a resolved conflict or dropping a newly created one.
+      if (this.#git.conflictRefsVersion(space) !== version) return
+      const known = new Map(this.#index.listConflicts(space).map((c) => [c.ref, c]))
+      for (const conflict of live) {
+        const indexed = known.get(conflict.ref)
+        if (!indexed) {
+          this.conflictCreated(space, conflict.ref, conflict.path, conflict.createdAt)
+        } else if (indexed.path !== conflict.path || indexed.createdAt !== conflict.createdAt) {
+          // Saved with the time it was heard of (a save, or an earlier release): git's date instead.
+          this.#index.removeConflict(space, conflict.ref)
+          this.#index.addConflict(space, conflict.ref, conflict.path, conflict.createdAt)
+        }
       }
-    }
-    const liveRefs = new Set(live.map((c) => c.ref))
-    for (const ref of known.keys()) {
-      if (!liveRefs.has(ref)) this.conflictResolved(space, ref)
-    }
-    this.#conflictsMatch.set(space, version)
+      const liveRefs = new Set(live.map((c) => c.ref))
+      for (const ref of known.keys()) {
+        if (!liveRefs.has(ref)) this.conflictResolved(space, ref)
+      }
+      this.#conflictsMatch.set(space, version)
+    })
   }
 
   async #headOrNull(space: string): Promise<string | null> {

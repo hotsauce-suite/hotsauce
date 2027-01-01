@@ -49,6 +49,11 @@ export class ForgejoHost implements HostAdapter {
     return { cloneUrl: this.cloneUrl(name) }
   }
 
+  async remoteUrlFor(name: string): Promise<string> {
+    assertRepoName(name)
+    return this.cloneUrl(name)
+  }
+
   async deleteRepo(name: string): Promise<void> {
     assertNotProduction('deleteRepo')
     assertRepoName(name)

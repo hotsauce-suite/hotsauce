@@ -466,9 +466,11 @@ export class Files {
           via,
         })
       } catch (err) {
-        await this.#store()
-          .delete(key)
-          .catch(() => {})
+        if (!(await this.#committedInHead(meta.space, pointer.path))) {
+          await this.#store()
+            .delete(key)
+            .catch(() => {})
+        }
         throw err
       }
       this.#remember(id, { owner: meta.owner, space: meta.space, fileId: pointer.id })
@@ -532,9 +534,11 @@ export class Files {
           via,
         })
       } catch (err) {
-        await this.#store()
-          .delete(key)
-          .catch(() => {})
+        if (!(await this.#committedInHead(input.space, pointer.path))) {
+          await this.#store()
+            .delete(key)
+            .catch(() => {})
+        }
         throw err
       }
       return (await this.#read(input.space, pointer.id)).view
@@ -614,12 +618,12 @@ export class Files {
       }
       const ready = results.flatMap((r) => ('pointer' in r ? [r] : []))
       if (ready.length > 0) {
-        const put: string[] = []
+        const put: Array<{ key: string; path: string }> = []
         try {
           for (const { pointer, whole, mime, size } of ready) {
             const key = fileStoreKey(pointer.id)
             await store.put(key, createReadStream(whole), size, mime)
-            put.push(key)
+            put.push({ key, path: pointer.path })
           }
           const only = ready.length === 1 ? ready[0] : undefined
           await this.#commit(principal, input.space, {
@@ -629,7 +633,11 @@ export class Files {
             via,
           })
         } catch (err) {
-          for (const key of put) await store.delete(key).catch(() => {})
+          for (const item of put) {
+            if (!(await this.#committedInHead(input.space, item.path))) {
+              await store.delete(item.key).catch(() => {})
+            }
+          }
           throw err
         }
       }
@@ -889,7 +897,11 @@ export class Files {
     const file = await this.#read(space, id).catch(() => null)
     if (!file || file.view.size > max) return null
     const got = await this.#store().get(fileStoreKey(id))
-    if (!got || got.size > max) return null
+    if (!got) return null
+    if (got.size > max) {
+      await got.body.cancel().catch(() => {})
+      return null
+    }
     const chunks: Uint8Array[] = []
     let total = 0
     const reader = got.body.getReader()
@@ -904,6 +916,43 @@ export class Files {
       chunks.push(value)
     }
     return new Uint8Array(Buffer.concat(chunks))
+  }
+
+  /**
+   * Streams a stored file's bytes directly without buffering the whole payload in RAM. No access
+   * check: the caller (Send, Sign) has already verified access to the link or space.
+   */
+  async stream(
+    space: string,
+    id: string,
+    max: number,
+  ): Promise<{ body: ReadableStream<Uint8Array>; size: number; sha256: string } | null> {
+    const file = await this.#read(space, id).catch(() => null)
+    if (!file || file.view.size > max) return null
+    const got = await this.#store().get(fileStoreKey(id))
+    if (!got) return null
+    if (got.size > max) {
+      await got.body.cancel().catch(() => {})
+      return null
+    }
+    let seen = 0
+    const bounded = got.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          seen += chunk.byteLength
+          if (seen > max) {
+            controller.error(new Error('Stored file exceeds maximum size'))
+            return
+          }
+          controller.enqueue(chunk)
+        },
+      }),
+    )
+    return {
+      body: bounded,
+      size: got.size > 0 ? got.size : file.view.size,
+      sha256: file.view.sha256,
+    }
   }
 
   /**
@@ -1256,7 +1305,19 @@ export class Files {
     if (result.status === 'conflict') {
       throw new HotsauceError('conflict', 'Someone changed this file at the same time; try again')
     }
-    await this.#deps.syncer.afterHeadChanged(space)
+    await this.#deps.syncer.afterHeadChanged(space).catch((err) => {
+      console.warn(`files: index refresh failed after commit: ${(err as Error).message}`)
+    })
+  }
+
+  /** True if `repoPath` is already present at local HEAD (e.g. commit landed before non-lease push_failed). */
+  async #committedInHead(space: string, repoPath: string): Promise<boolean> {
+    try {
+      await this.#deps.git.readFile(space, repoPath)
+      return true
+    } catch {
+      return false
+    }
   }
 
   /**

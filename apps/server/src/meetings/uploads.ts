@@ -1,10 +1,20 @@
 import { execFile } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
-import { appendFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  appendFile,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  statfs,
+  writeFile,
+} from 'node:fs/promises'
+import { setPriority } from 'node:os'
 import path from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { promisify } from 'node:util'
 import { newId, parseFrontmatter } from '@hotsauce/format'
 import { z } from 'zod'
 import { isMemberEmail, type Principal } from '../auth/index.js'
@@ -29,8 +39,6 @@ import { DEFAULT_TEMPLATE, type MeetingTemplates } from './templates.js'
 import { PCM_BYTES_PER_MS } from './transcriber/types.js'
 import { assertTimeZone } from './zoned-time.js'
 
-const runExec = promisify(execFile)
-
 export const SUPPORTED_MEDIA_EXTENSIONS = [
   '.m4a',
   '.mp3',
@@ -48,6 +56,8 @@ export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 export const MAX_RECORDING_SECONDS = 4 * 60 * 60
 export const MAX_PCM_BYTES = MAX_RECORDING_SECONDS * 32_000
 export const MAX_OPEN_UPLOADS = 4
+const MAX_CONCURRENT_EXTRACTS = 2
+const MIN_FREE_DISK_BYTES = 128 * 1024 * 1024
 const SWEEP_INTERVAL_MS = 60_000
 const ABANDONED_UPLOAD_MS = 2 * 60 * 60_000
 const FFMPEG_EXTRACT_TIMEOUT_MS = 10 * 60_000
@@ -116,6 +126,8 @@ export class MeetingUploads {
   readonly #activeTemps = new Set<string>()
   // Successful completion can race a dropped HTTP response. Keep only the result, never audio.
   readonly #completed = new Map<string, { owner: string; saved: SavedMeeting; expires: number }>()
+  #extracting = 0
+  readonly #extractQueue: Array<() => void> = []
 
   constructor(opts: MeetingUploadsOptions) {
     this.#opts = opts
@@ -188,6 +200,7 @@ export class MeetingUploads {
       input.template ?? DEFAULT_TEMPLATE,
     )
     await this.#sweepAbandoned()
+    await this.#ensureDiskSpace(input.size * 2)
     const owner = principal.email.toLowerCase()
     return this.#ownerLocks.run(owner, async () => {
       const open = await this.#countOpen(owner)
@@ -380,6 +393,7 @@ export class MeetingUploads {
       }
       ext = parsed
     }
+    await this.#ensureDiskSpace(Math.max(opened.size, opened.file.size) * 2)
     const tempId = newId()
     const dir = this.#dir(tempId)
     const sourcePath = this.#sourcePath(tempId, ext)
@@ -535,9 +549,11 @@ export class MeetingUploads {
     if (!retranscriber) {
       throw new HotsauceError('not_configured', 'Speech transcription isn’t set up on this server.')
     }
-    const { bytes: pcmBytes } = this.#opts.extractPcm
-      ? await this.#opts.extractPcm(args.sourcePath, args.pcmPath)
-      : await extractPcm16kMono(this.#opts.ffmpeg, args.sourcePath, args.pcmPath, this.#log)
+    const { bytes: pcmBytes } = await this.#withExtractSlot(() =>
+      this.#opts.extractPcm
+        ? this.#opts.extractPcm(args.sourcePath, args.pcmPath)
+        : extractPcm16kMono(this.#opts.ffmpeg, args.sourcePath, args.pcmPath, this.#log),
+    )
     if (pcmBytes <= 0) {
       throw new HotsauceError('bad_request', 'That file has no audio track to transcribe.')
     }
@@ -599,6 +615,37 @@ export class MeetingUploads {
   #assertAvailable(): void {
     if (!this.#opts.retranscriber) {
       throw new HotsauceError('not_configured', 'Speech transcription isn’t set up on this server.')
+    }
+  }
+
+  async #ensureDiskSpace(bytesNeeded: number): Promise<void> {
+    try {
+      const info = await statfs(this.#opts.dataDir)
+      const available = Number(info.bavail) * Number(info.bsize)
+      if (Number.isFinite(available) && available < bytesNeeded + MIN_FREE_DISK_BYTES) {
+        throw new HotsauceError(
+          'internal',
+          'Not enough free disk space on this server to process this recording.',
+          { status: 507 },
+        )
+      }
+    } catch (err) {
+      if (err instanceof HotsauceError) throw err
+      // Ignore filesystems that do not support statfs.
+    }
+  }
+
+  async #withExtractSlot<T>(fn: () => Promise<T>): Promise<T> {
+    while (this.#extracting >= MAX_CONCURRENT_EXTRACTS) {
+      await new Promise<void>((resolve) => this.#extractQueue.push(resolve))
+    }
+    this.#extracting++
+    try {
+      return await fn()
+    } finally {
+      this.#extracting--
+      const next = this.#extractQueue.shift()
+      if (next) next()
     }
   }
 
@@ -761,31 +808,49 @@ export async function extractPcm16kMono(
     throw new HotsauceError('bad_request', 'Recordings can be at most 4 hours long.')
   }
   try {
-    await runExec(
-      ffmpeg.ffmpeg,
-      [
-        '-hide_banner',
-        '-loglevel',
-        'error',
-        '-nostdin',
-        '-y',
-        '-i',
-        inputPath,
-        '-t',
-        String(MAX_RECORDING_SECONDS + 1),
-        '-vn',
-        '-ac',
-        '1',
-        '-ar',
-        '16000',
-        '-f',
-        's16le',
-        '-acodec',
-        'pcm_s16le',
-        pcmPath,
-      ],
-      { timeout: FFMPEG_EXTRACT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
-    )
+    await new Promise<void>((resolve, reject) => {
+      const child = execFile(
+        ffmpeg.ffmpeg,
+        [
+          '-hide_banner',
+          '-loglevel',
+          'error',
+          '-nostdin',
+          '-threads',
+          '1',
+          '-y',
+          '-i',
+          inputPath,
+          '-t',
+          String(MAX_RECORDING_SECONDS + 1),
+          '-vn',
+          '-ac',
+          '1',
+          '-ar',
+          '16000',
+          '-f',
+          's16le',
+          '-acodec',
+          'pcm_s16le',
+          pcmPath,
+        ],
+        { timeout: FFMPEG_EXTRACT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
+        (err, _stdout, stderr) => {
+          if (err) {
+            reject(Object.assign(err, { stderr }))
+            return
+          }
+          resolve()
+        },
+      )
+      if (child.pid !== undefined) {
+        try {
+          setPriority(child.pid, 19)
+        } catch {
+          // Ignore if OS or sandbox disallows renicing child processes.
+        }
+      }
+    })
   } catch (err) {
     if (isBinaryMissing(err)) {
       if (inputPath.toLowerCase().endsWith('.wav')) {

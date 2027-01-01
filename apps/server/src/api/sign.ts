@@ -10,7 +10,7 @@ import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import { HotsauceError } from '../errors.js'
-import { clientIp } from './booking.js'
+import { requestClientIp } from './booking.js'
 import type { AppDeps, AppEnv } from './env.js'
 import { viaFor } from './tokens.js'
 import { valid } from './validate.js'
@@ -109,11 +109,14 @@ export function signRoutes(deps: Pick<AppDeps, 'sign'>) {
       })
       .get('/sign/:space/:id/source.pdf', valid('param', Params), async (c) => {
         const { space, id } = c.req.valid('param')
-        const bytes = await sign.source(c.get('principal'), space, id)
-        return c.body(new Uint8Array(bytes), 200, {
+        const { body, size } = await sign.sourceStream(c.get('principal'), space, id)
+        const headers: Record<string, string> = {
           'Content-Type': 'application/pdf',
           'Cache-Control': 'private, no-store',
-        })
+          'X-Content-Type-Options': 'nosniff',
+        }
+        if (size > 0) headers['Content-Length'] = String(size)
+        return c.body(body, 200, headers)
       })
       .put('/sign/:space/:id', valid('param', Params), valid('json', Draft), async (c) => {
         const { space, id } = c.req.valid('param')
@@ -195,7 +198,7 @@ export function signLinkRoutes(deps: Pick<AppDeps, 'sign'>) {
   const seen = new Map<string, { count: number; until: number }>()
   return new Hono<AppEnv>()
     .use('/sign-link/*', async (c, next) => {
-      const ip = clientIp((n) => c.req.header(n)) ?? 'unknown'
+      const ip = requestClientIp(c) ?? 'unknown'
       const now = Date.now()
       const hit = seen.get(ip)
       if (!hit || hit.until < now) {
@@ -225,8 +228,14 @@ export function signLinkRoutes(deps: Pick<AppDeps, 'sign'>) {
       c.json(await sign.publicView(c.req.valid('param').token, metaOf(c)), 200, noStore),
     )
     .get('/sign-link/:token/source.pdf', valid('param', Token), async (c) => {
-      const bytes = await sign.publicSource(c.req.valid('param').token)
-      return c.body(new Uint8Array(bytes), 200, { 'Content-Type': 'application/pdf', ...noStore })
+      const { body, size } = await sign.publicSourceStream(c.req.valid('param').token)
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/pdf',
+        'X-Content-Type-Options': 'nosniff',
+        ...noStore,
+      }
+      if (size > 0) headers['Content-Length'] = String(size)
+      return c.body(body, 200, headers)
     })
     .post(
       '/sign-link/:token/sign',

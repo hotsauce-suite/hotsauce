@@ -3,6 +3,9 @@
  * the key works, without spending money. Never logs or returns the key.
  */
 
+import dns from 'node:dns/promises'
+import net from 'node:net'
+import { isPublicAddress } from '../links/fetch.js'
 import { r2Endpoint, S3Client, S3Error } from '../storage/s3.js'
 
 export interface KeyTestResult {
@@ -12,6 +15,82 @@ export interface KeyTestResult {
 }
 
 type Fetch = typeof fetch
+
+const ALWAYS_BLOCKED = new net.BlockList()
+for (const [net4, bits] of [
+  ['0.0.0.0', 8],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+] as const) {
+  ALWAYS_BLOCKED.addSubnet(net4, bits, 'ipv4')
+}
+for (const [net6, bits] of [
+  ['::', 128],
+  ['::1', 128],
+  ['fe80::', 10],
+  ['fd00:ec2::254', 128],
+] as const) {
+  ALWAYS_BLOCKED.addSubnet(net6, bits, 'ipv6')
+}
+
+function isBlockedInternalIp(ip: string, strictPublic: boolean): boolean {
+  if (strictPublic) return !isPublicAddress(ip)
+  const v = net.isIP(ip)
+  if (v === 4) return ALWAYS_BLOCKED.check(ip, 'ipv4')
+  if (v !== 6) return false
+  const mapped = /^(?:::ffff:(?:0:)?|64:ff9b:(?:1:)?:)(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)?.[1]
+  if (mapped) return ALWAYS_BLOCKED.check(mapped, 'ipv4')
+  const hex = /^(?:::ffff:(?:0:)?|64:ff9b:(?:1:)?:)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip)
+  if (hex?.[1] && hex[2]) {
+    const a = Number.parseInt(hex[1], 16)
+    const b = Number.parseInt(hex[2], 16)
+    return ALWAYS_BLOCKED.check(`${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`, 'ipv4')
+  }
+  return ALWAYS_BLOCKED.check(ip, 'ipv6')
+}
+
+export async function blockedInternalHost(
+  rawUrl: string,
+  checkDns = false,
+): Promise<string | null> {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    return 'That isn’t a valid web address'
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return 'The address must start with https:// or http://'
+  }
+  const host = parsed.hostname
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '')
+    .toLowerCase()
+  const strictPublic = process.env.HOTSAUCE_PLATFORM === 'cloudflare'
+  if (
+    host === 'state.hotsauce' ||
+    host.endsWith('.state.hotsauce') ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '169.254.169.254' ||
+    host === 'metadata.google.internal' ||
+    host === 'metadata.goog' ||
+    (net.isIP(host) !== 0 && isBlockedInternalIp(host, strictPublic))
+  ) {
+    return 'That address is reserved for the server itself'
+  }
+  if (checkDns && net.isIP(host) === 0) {
+    try {
+      const addrs = await dns.lookup(host, { all: true, verbatim: true })
+      if (addrs.some((a) => isBlockedInternalIp(a.address, strictPublic))) {
+        return 'That address is reserved for the server itself'
+      }
+    } catch {
+      // Let fetch report the normal unreachable error if DNS fails.
+    }
+  }
+  return null
+}
 
 export async function testProvider(
   provider: 'anthropic' | 'deepgram' | 'clerk' | 'github',
@@ -93,28 +172,6 @@ function rejected(name: string, status: number): string {
   return `${name} answered ${status}; try again`
 }
 
-function blockedInternalHost(rawUrl: string): string | null {
-  let parsed: URL
-  try {
-    parsed = new URL(rawUrl)
-  } catch {
-    return 'That isn’t a valid web address'
-  }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    return 'The address must start with https:// or http://'
-  }
-  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase()
-  if (
-    host === 'state.hotsauce' ||
-    host.endsWith('.state.hotsauce') ||
-    host === '169.254.169.254' ||
-    host === 'metadata.google.internal'
-  ) {
-    return 'That address is reserved for the server itself'
-  }
-  return null
-}
-
 /** Forgejo: the token can see the organization (GET /api/v1/orgs/:org). */
 export async function testForgejo(
   url: string,
@@ -126,7 +183,7 @@ export async function testForgejo(
   if (!org.trim()) return { ok: false, message: 'Enter the Forgejo organization first' }
   if (!token) return { ok: false, message: 'Paste a token first' }
   const base = url.trim().replace(/\/+$/, '')
-  const blocked = blockedInternalHost(base)
+  const blocked = await blockedInternalHost(base, fetchImpl === fetch)
   if (blocked) return { ok: false, message: blocked }
   try {
     const res = await fetchImpl(`${base}/api/v1/orgs/${encodeURIComponent(org.trim())}`, {
@@ -163,7 +220,7 @@ export async function testStorage(
   const endpoint =
     opts.endpoint.trim() || (opts.accountId.trim() ? r2Endpoint(opts.accountId.trim()) : '')
   if (!endpoint) return { ok: false, message: 'Enter the account ID (R2) or endpoint first' }
-  const blocked = blockedInternalHost(endpoint)
+  const blocked = await blockedInternalHost(endpoint, fetchImpl === fetch)
   if (blocked) return { ok: false, message: blocked }
   if (!opts.accessKeyId.trim() || !opts.bucket.trim()) {
     return { ok: false, message: 'Enter the access key ID and bucket first' }

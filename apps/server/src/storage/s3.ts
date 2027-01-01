@@ -23,6 +23,14 @@ export interface S3Options {
 
 /** Files bigger than this go up in parts of this size (a part may be 5 MB to 5 GB). */
 export const PART_BYTES = 256 * 1024 * 1024
+const DEFAULT_S3_TIMEOUT_MS = 30_000
+const PUT_S3_TIMEOUT_MS = 5 * 60_000
+const MAX_S3_LIST_PAGES = 500
+
+function combineTimeout(ms: number, signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(ms)
+  return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
 
 /** The R2 endpoint for a Cloudflare account. */
 export function r2Endpoint(accountId: string): string {
@@ -185,7 +193,7 @@ export class S3Client {
       method,
       headers: signed.headers,
       ...(body !== undefined ? { body } : {}),
-      ...(signal ? { signal } : {}),
+      signal: combineTimeout(DEFAULT_S3_TIMEOUT_MS, signal),
     })
     if (!res.ok)
       throw new S3Error(`${method} ${url}: ${res.status} ${await res.text()}`, res.status)
@@ -206,7 +214,7 @@ export class S3Client {
     const res = await this.#fetch(signed.url, {
       method: 'PUT',
       headers: signed.headers,
-      ...(signal ? { signal } : {}),
+      signal: combineTimeout(PUT_S3_TIMEOUT_MS, signal),
       body:
         body instanceof Uint8Array
           ? new Blob([new Uint8Array(body)])
@@ -225,7 +233,19 @@ export class S3Client {
   /** The object's bytes, or null when there's nothing at `key`. */
   async get(key: string): Promise<{ body: ReadableStream<Uint8Array>; size: number } | null> {
     const signed = await this.#sign(this.url(key), 'GET', {})
-    const res = await this.#fetch(signed.url, { headers: signed.headers })
+    // Time out connecting/waiting for response headers, then clear so large downloads can stream.
+    const ac = new AbortController()
+    const timer = setTimeout(
+      () => ac.abort(new Error(`S3 get ${key} timed out`)),
+      DEFAULT_S3_TIMEOUT_MS,
+    )
+    timer.unref?.()
+    let res: Response
+    try {
+      res = await this.#fetch(signed.url, { headers: signed.headers, signal: ac.signal })
+    } finally {
+      clearTimeout(timer)
+    }
     if (res.status === 404) return null
     if (!res.ok || !res.body) throw new S3Error(`get ${key}: ${res.status}`, res.status)
     return { body: res.body, size: Number(res.headers.get('content-length') ?? 0) }
@@ -234,7 +254,11 @@ export class S3Client {
   /** Removes the object at `key`; nothing there is not an error. */
   async delete(key: string): Promise<void> {
     const signed = await this.#sign(this.url(key), 'DELETE', {})
-    const res = await this.#fetch(signed.url, { method: 'DELETE', headers: signed.headers })
+    const res = await this.#fetch(signed.url, {
+      method: 'DELETE',
+      headers: signed.headers,
+      signal: AbortSignal.timeout(DEFAULT_S3_TIMEOUT_MS),
+    })
     if (!res.ok && res.status !== 404) throw new S3Error(`delete ${key}: ${res.status}`, res.status)
   }
 
@@ -242,13 +266,20 @@ export class S3Client {
   async list(prefix: string): Promise<S3Object[]> {
     const out: S3Object[] = []
     let token: string | undefined
+    let pages = 0
     do {
+      if (++pages > MAX_S3_LIST_PAGES) {
+        throw new S3Error(`list ${prefix}: exceeded ${MAX_S3_LIST_PAGES} pages`, 502)
+      }
       const url = new URL(this.#base)
       url.searchParams.set('list-type', '2')
       url.searchParams.set('prefix', prefix)
       if (token) url.searchParams.set('continuation-token', token)
       const signed = await this.#sign(url.href, 'GET', {})
-      const res = await this.#fetch(signed.url, { headers: signed.headers })
+      const res = await this.#fetch(signed.url, {
+        headers: signed.headers,
+        signal: AbortSignal.timeout(DEFAULT_S3_TIMEOUT_MS),
+      })
       if (!res.ok)
         throw new S3Error(`list ${prefix}: ${res.status} ${await res.text()}`, res.status)
       const page = parseListXml(await res.text())

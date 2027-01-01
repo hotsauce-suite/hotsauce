@@ -141,7 +141,7 @@ export async function enhanceNote(
       verb: 'enhance',
       title: newTitle ?? fm.title,
     }),
-    base: { path, blobOid: note.blobOid },
+    unchanged: { path, blobOid: note.blobOid },
   })
   await deps.afterCommit(space, path, result)
   if (result.status === 'conflict') {

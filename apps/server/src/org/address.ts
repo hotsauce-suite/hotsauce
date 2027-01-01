@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { blockedInternalHost } from './test-keys.js'
 
 /**
  * Moving an instance to a new address from Settings (docs/PLAN-change-address.md). The pure parts:
@@ -13,6 +14,8 @@ export const AddressMoveSchema = z.object({
   oldHosts: z.array(z.string()).default([]),
   /** The Clerk publishable key for the new address ('' = keep the current one). */
   clerkPublishableKey: z.string().trim().default(''),
+  /** Email domains explicitly added during address moves (wins alongside env ALLOWED_EMAIL_DOMAINS). */
+  addedEmailDomains: z.array(z.string()).optional(),
   movedAt: z.string(),
 })
 export type AddressMove = z.infer<typeof AddressMoveSchema>
@@ -59,8 +62,8 @@ export function normalizeAddress(input: string): string | null {
 
 /**
  * The environment values a saved move overrides (R5). A move made here wins over the host's
- * PUBLIC_URL, LEGACY_HOSTS and CLERK_PUBLISHABLE_KEY, and only those: everything else keeps "the
- * environment always wins". The old addresses are both lists together, minus the new host.
+ * PUBLIC_URL, LEGACY_HOSTS, CLERK_PUBLISHABLE_KEY, and any email domain explicitly added by the
+ * move; everything else keeps "the environment always wins".
  */
 export function addressEnv(
   move: AddressMove | null,
@@ -74,6 +77,13 @@ export function addressEnv(
     LEGACY_HOSTS: old.filter((h) => h !== host).join(','),
   }
   if (move.clerkPublishableKey) out.CLERK_PUBLISHABLE_KEY = move.clerkPublishableKey
+  const envDomains = csv(env.ALLOWED_EMAIL_DOMAINS)
+  const addedDomains = (move.addedEmailDomains ?? [])
+    .map((d) => d.trim().toLowerCase())
+    .filter(Boolean)
+  if (envDomains.length > 0 && addedDomains.length > 0) {
+    out.ALLOWED_EMAIL_DOMAINS = [...new Set([...envDomains, ...addedDomains])].join(',')
+  }
   return out
 }
 
@@ -183,6 +193,8 @@ async function getJson(
   url: string,
   timeoutMs: number,
 ): Promise<{ ok: true; status: number; body: unknown } | { ok: false; error: string }> {
+  const blocked = await blockedInternalHost(url, f === fetch)
+  if (blocked) return { ok: false, error: blocked }
   try {
     const res = await f(url, {
       headers: { accept: 'application/json' },

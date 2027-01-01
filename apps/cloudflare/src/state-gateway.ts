@@ -67,11 +67,10 @@ export async function handleState(
   bucket: StateBucket,
   token?: string | null,
 ): Promise<Response> {
-  if (token) {
-    const auth = request.headers.get('authorization') ?? ''
-    if (!auth.startsWith('Bearer ') || !safeEqual(auth.slice(7), token)) {
-      return new Response('Unauthorized', { status: 401 })
-    }
+  if (!token) return new Response('Unauthorized', { status: 401 })
+  const auth = request.headers.get('authorization') ?? ''
+  if (!auth.startsWith('Bearer ') || !safeEqual(auth.slice(7), token)) {
+    return new Response('Unauthorized', { status: 401 })
   }
   const url = new URL(request.url)
   if (url.pathname === '/list' && request.method === 'GET') {

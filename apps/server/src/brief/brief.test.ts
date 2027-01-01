@@ -26,6 +26,24 @@ describe('isDue', () => {
       true,
     )
   })
+
+  it('handles DST spring-forward and fall-back without skipping or repeating a brief day', () => {
+    // 2026-03-08 is US spring-forward (2:00 AM EST -> 3:00 AM EDT).
+    // Checked on 2026-03-07 at 4:30 AM EST (09:30Z).
+    const beforeSpring = '2026-03-07T09:30:00Z'
+    // 2026-03-08 3:30 AM EDT (07:30Z): still before 4 AM local, not due yet.
+    expect(isDue(beforeSpring, new Date('2026-03-08T07:30:00Z'), ny, 4)).toBe(false)
+    // 2026-03-08 4:05 AM EDT (08:05Z): after 4 AM local, due on Sunday!
+    expect(isDue(beforeSpring, new Date('2026-03-08T08:05:00Z'), ny, 4)).toBe(true)
+
+    // 2026-11-01 is US fall-back (2:00 AM EDT -> 1:00 AM EST).
+    // Checked on 2026-10-31 at 4:30 AM EDT (08:30Z).
+    const beforeFall = '2026-10-31T08:30:00Z'
+    // 2026-11-01 3:30 AM EST (08:30Z): before 4 AM local, not due yet.
+    expect(isDue(beforeFall, new Date('2026-11-01T08:30:00Z'), ny, 4)).toBe(false)
+    // 2026-11-01 4:05 AM EST (09:05Z): after 4 AM local, due!
+    expect(isDue(beforeFall, new Date('2026-11-01T09:05:00Z'), ny, 4)).toBe(true)
+  })
 })
 
 describe('cleanBrief', () => {

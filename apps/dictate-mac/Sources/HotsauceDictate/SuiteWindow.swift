@@ -1013,11 +1013,19 @@ final class SuiteWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNaviga
     // MARK: Windows, panels and permissions the page asks for
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        // A presentation's slides window (docs/PLAN-slides.md R11): only from a suite page.
-        if SlidesBridge.isSlidesWindow(action.request.url), let page = webView.url, isSuite(page) {
+        let fromSuiteMainFrame = action.sourceFrame.isMainFrame && isSuiteFrame(action.sourceFrame)
+        // A presentation's slides window (docs/PLAN-slides.md R11): only from the suite's main frame.
+        if fromSuiteMainFrame, SlidesBridge.isSlidesWindow(action.request.url) {
             return openSlidesWindow(configuration)
         }
         guard let router, let url = action.request.url, url.absoluteString != "about:blank" else { return nil }
+        // Sandboxed subframes (such as published HTML pages) may only open safe external http(s)
+        // links in the user's browser — never hijack the main window or invoke app deep links.
+        if !fromSuiteMainFrame {
+            let scheme = url.scheme?.lowercased() ?? ""
+            if scheme == "https" || scheme == "http" { NSWorkspace.shared.open(url) }
+            return nil
+        }
         // WebKit only asks here on a click (scripts can't open windows on their own).
         switch router.decide(url, isMainFrame: true, userClicked: true, newWindow: true) {
         case let .loadInWindow(target): webView.load(URLRequest(url: target))

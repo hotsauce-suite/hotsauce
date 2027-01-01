@@ -98,10 +98,11 @@ export interface RequestMeta {
 
 export interface SignDeps {
   git: Pick<GitStore, 'readFile' | 'commit'>
-  index: Pick<Index, 'listFiles' | 'listSpaces'>
+  index: Pick<Index, 'listFiles' | 'listSpaces'> & Partial<Pick<Index, 'listSentEnvelopes'>>
   spaces: Pick<SpaceService, 'canAccess' | 'visibleSpaces'>
   syncer: Pick<Syncer, 'afterHeadChanged'>
-  files: Pick<Files, 'get' | 'peek' | 'bytes' | 'storeFormFile' | 'available' | 'removeStored'>
+  files: Pick<Files, 'get' | 'peek' | 'bytes' | 'storeFormFile' | 'available' | 'removeStored'> &
+    Partial<Pick<Files, 'stream'>>
   /** The install's seal key, made on first use (state/seal-key.ts). */
   sealKey: () => SealIdentity
   /** Shown in a PDF reader's signature panel: the organization, else the product. */

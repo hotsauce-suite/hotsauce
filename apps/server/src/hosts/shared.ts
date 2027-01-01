@@ -48,10 +48,14 @@ export function parsePushPayload(rawBody: string): { repo: string; ref: string }
   return parsed.success ? { repo: parsed.data.repository.name, ref: parsed.data.ref } : null
 }
 
+const HOST_FETCH_TIMEOUT_MS = 30_000
+
 /** `fetch` that reports a request that got no response at all (DNS, refused, reset) as host_error. */
 export async function hostFetch(host: string, url: string, init: RequestInit): Promise<Response> {
+  const timeout = AbortSignal.timeout(HOST_FETCH_TIMEOUT_MS)
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout
   try {
-    return await fetch(url, init)
+    return await fetch(url, { ...init, signal })
   } catch (err) {
     console.error(`${host}: ${init.method ?? 'GET'} ${new URL(url).pathname} failed:`, err)
     throw new HotsauceError('host_error', `${host} could not be reached`)

@@ -461,11 +461,14 @@ export class GitStore {
       throw new HotsauceError('bad_request', `Invalid date: ${since}`)
     const dir = this.requireClone(space)
     if ((await this.revParse(dir, 'HEAD')) === null) return []
-    // No --since: it stops walking at the first run of commits with older committer dates, and
-    // commits pushed from outside (or imported) can carry any date. The author date decides below.
+    const from = Date.parse(since)
+    // Bound the rev-walk with a 48h buffer before `since` so git log --find-renames does not scan
+    // years of old history on every Usage/Recap request; author dates are filtered accurately below.
+    const logSince = new Date(Math.max(0, from - 48 * 3_600_000)).toISOString()
     // Merge commits list no files here; their side's commits are walked and counted on their own.
     const out = await this.git(dir, [
       'log',
+      `--since=${logSince}`,
       '--find-renames',
       '--name-status',
       '-z',
@@ -474,7 +477,6 @@ export class GitStore {
       ...(opts.limit ? [`--max-count=${Math.max(1, Math.floor(opts.limit))}`] : []),
       'HEAD',
     ])
-    const from = Date.parse(since)
     const commits: ActivityCommit[] = []
     for (const record of out.split('\x1e')) {
       if (record === '') continue
@@ -1075,13 +1077,13 @@ export class GitStore {
       // Pushing before fetching: an unreachable host fails this save outright, exactly as a failed
       // fetch would. Undo the commit so a caller that retries (autosave, create) doesn't apply the
       // change twice, the second time as a conflict with itself.
-      if (before !== null) await this.git(dir, ['reset', '--quiet', '--hard', before])
+      await this.rollbackLocalCommit(dir, before)
       // pushMain has already logged git's output.
       if (err instanceof HotsauceError) throw new HotsauceError('host_error', err.message)
       throw err
     }
     if (pushed === 'rejected') {
-      if (before !== null) await this.git(dir, ['reset', '--quiet', '--hard', before])
+      await this.rollbackLocalCommit(dir, before)
       return { status: 'rejected' }
     }
 
@@ -1098,6 +1100,17 @@ export class GitStore {
           ? { status: 'committed', oid, blobOid, paths: changes.map((c) => c.path) }
           : { status: 'committed', oid, blobOid },
     }
+  }
+
+  /** Reverts a local commit before retrying, including an initial root commit on an unborn HEAD. */
+  private async rollbackLocalCommit(dir: string, before: string | null): Promise<void> {
+    if (before !== null) {
+      await this.git(dir, ['reset', '--quiet', '--hard', before])
+      return
+    }
+    await this.git(dir, ['update-ref', '-d', MAIN]).catch(() => {})
+    await this.git(dir, ['read-tree', '--empty']).catch(() => {})
+    await this.git(dir, ['clean', '-fd', '--quiet']).catch(() => {})
   }
 
   /** Every path a commit attempt reads at HEAD, and those whose text it reads. */

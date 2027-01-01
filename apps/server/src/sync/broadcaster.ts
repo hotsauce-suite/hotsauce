@@ -17,9 +17,10 @@ export type AppEvent =
   /** A new Mac app build is out: open Mac apps check for it now (docs/PLAN-mac-update-push.md). */
   { type: 'mac-app'; version: string; build: string }
 
-/** What the broadcaster needs from a WebSocket. The `ws` library's socket provides all four. */
+/** What the broadcaster needs from a WebSocket. The `ws` library's socket provides all of these. */
 export interface ClientSocket {
   send(data: string): void
+  bufferedAmount?: () => number
   close(code: number, reason: string): void
   ping(): void
   terminate(): void
@@ -35,6 +36,8 @@ export interface Connection {
 export { WS_UNAUTHORIZED } from './handshake.js'
 
 const WS_GOING_AWAY = 1001
+/** Skip pushing live sync events to a client whose send buffer has backed up beyond 4 MiB. */
+const MAX_BUFFERED_BYTES = 4 * 1024 * 1024
 
 interface Client {
   socket: ClientSocket
@@ -100,6 +103,9 @@ export class Broadcaster {
     const data = JSON.stringify(event)
     for (const client of this.#clients) {
       if (client.state !== 'ready' || client.principal === null) continue
+      if (client.socket.bufferedAmount && client.socket.bufferedAmount() > MAX_BUFFERED_BYTES) {
+        continue
+      }
       if (this.#canAccess(client.principal, event.space)) client.socket.send(data)
     }
   }
@@ -108,7 +114,11 @@ export class Broadcaster {
   announce(event: AppEvent): void {
     const data = JSON.stringify(event)
     for (const client of this.#clients) {
-      if (client.state === 'ready' && client.principal !== null) client.socket.send(data)
+      if (client.state !== 'ready' || client.principal === null) continue
+      if (client.socket.bufferedAmount && client.socket.bufferedAmount() > MAX_BUFFERED_BYTES) {
+        continue
+      }
+      client.socket.send(data)
     }
   }
 

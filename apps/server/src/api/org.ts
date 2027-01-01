@@ -18,6 +18,7 @@ import { type FontWeight, isBrandFamily } from '../org/brandFonts.js'
 import { clerkHasMoved, type PendingWatch, saveMove, watchPendingMove } from '../org/move.js'
 import { type OrgSettings, SECRET_NAMES, type SecretName } from '../org/store.js'
 import { testForgejo, testProvider, testStorage } from '../org/test-keys.js'
+import { requestClientIp } from './booking.js'
 import type { AppDeps, AppEnv } from './env.js'
 import { valid } from './validate.js'
 
@@ -388,13 +389,7 @@ export function nextConfigProblems(deps: AppDeps): string[] {
   const r2 = partialR2(deps)
   if (r2) return [r2]
   try {
-    loadConfig({
-      ...deps.org.toEnv({ asIfComplete: true }),
-      HOTSAUCE_SETUP_PENDING: 'false',
-      ...deps.org.env,
-      // A move made in Settings wins over the environment for the address (PLAN-change-address R5).
-      ...deps.org.addressEnv(),
-    })
+    loadConfig(deps.org.runtimeEnv({ asIfComplete: true }))
     return []
   } catch (err) {
     return (err as Error).message
@@ -526,12 +521,39 @@ function editorRoutes(deps: AppDeps, opts: { onSaved: () => void; validate: bool
 }
 
 /** The setup wizard's guard: setup mode, plus the one-time token. */
+const SETUP_FAIL_WINDOW_MS = 15 * 60_000
+const SETUP_MAX_FAILS_PER_IP = 20
+const SETUP_MAX_FAILS_GLOBAL = 60
+
 function requireSetup(deps: AppDeps) {
+  const ipFails = new Map<string, number[]>()
+  let globalFails: number[] = []
   return createMiddleware<AppEnv>(async (c, next) => {
     if (deps.config.AUTH_MODE !== 'setup') {
       throw new HotsauceError('forbidden', 'This instance is already set up. Sign in instead.')
     }
+    const now = Date.now()
+    const cutoff = now - SETUP_FAIL_WINDOW_MS
+    const ip = requestClientIp(c) ?? 'unknown'
+    globalFails = globalFails.filter((t) => t > cutoff)
+    const recentIp = (ipFails.get(ip) ?? []).filter((t) => t > cutoff)
+    if (recentIp.length > 0) ipFails.set(ip, recentIp)
+    else ipFails.delete(ip)
+    if (recentIp.length >= SETUP_MAX_FAILS_PER_IP || globalFails.length >= SETUP_MAX_FAILS_GLOBAL) {
+      throw new HotsauceError(
+        'rate_limited',
+        'Too many invalid setup attempts. Wait a few minutes and try again.',
+        { status: 429 },
+      )
+    }
     if (!deps.org.checkSetupToken(c.req.header(SETUP_TOKEN_HEADER))) {
+      recentIp.push(now)
+      ipFails.set(ip, recentIp)
+      if (ipFails.size > 1000) {
+        const oldest = ipFails.keys().next().value
+        if (oldest !== undefined) ipFails.delete(oldest)
+      }
+      globalFails.push(now)
       throw new HotsauceError(
         'unauthorized',
         'That setup link isn’t valid. Use the link printed in the server log when it started.',

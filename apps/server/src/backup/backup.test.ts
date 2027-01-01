@@ -18,7 +18,7 @@ import {
 import { restoreBackup } from './restore.js'
 import { backupsToDelete, dateOfKey, stampOf } from './retention.js'
 import { BackupService, backupHealth } from './service.js'
-import { createSnapshot, inBackup } from './snapshot.js'
+import { createSnapshot, inBackup, redactGitConfigUrls } from './snapshot.js'
 
 let root: string
 let dataDir: string
@@ -102,6 +102,7 @@ describe('what goes in a backup (R3)', () => {
       'sessions/a/me.pcm',
       'clips/uploads/x',
       'file-uploads/y',
+      'meeting-uploads/z',
       '.backup-tmp/s',
       '.state-tmp/x',
       'a.tmp',
@@ -110,6 +111,23 @@ describe('what goes in a backup (R3)', () => {
       'lost+found/x',
     ])
       expect(inBackup(rel), rel).toBe(false)
+  })
+
+  it('redacts embedded HTTP credentials from staged .git/config files', () => {
+    const raw = [
+      '[remote "origin"]',
+      '\turl = https://x-access-token:ghp_secret123@github.com/acme/team.git',
+      '\tpushurl = "https://alice@acme.com:pat_999@forge.acme.com/acme/team.git"',
+      '\tfetch = +refs/heads/*:refs/remotes/origin/*',
+      '[remote "local"]',
+      '\turl = /data/remotes/team.git',
+    ].join('\n')
+    const redacted = redactGitConfigUrls(raw)
+    expect(redacted).not.toContain('ghp_secret123')
+    expect(redacted).not.toContain('pat_999')
+    expect(redacted).toContain('\turl = https://github.com/acme/team.git')
+    expect(redacted).toContain('\tpushurl = "https://forge.acme.com/acme/team.git"')
+    expect(redacted).toContain('\turl = /data/remotes/team.git')
   })
 
   it('archives a consistent copy of a live database, and the git history', async () => {

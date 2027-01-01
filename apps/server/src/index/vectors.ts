@@ -1,18 +1,20 @@
+const SLAB_SLOTS = 2048
+
 /**
- * One model's passage vectors in memory, as one block of floats, so a search compares a query with
- * every vector in a few milliseconds instead of reading each one out of SQLite
- * (docs/PLAN-search-by-meaning.md R3). Vectors are unit length, so the dot product is the cosine
- * similarity. The SQLite table stays the truth: this is filled from it and kept in step.
+ * One model's passage vectors in memory, stored in fixed-size Float32Array slabs so growth never
+ * triggers a 3x-memory monolithic reallocation spike (docs/PLAN-search-by-meaning.md R3). Vectors
+ * are unit length, so the dot product is the cosine similarity.
  */
 export class VectorStore {
   readonly dims: number
-  #data: Float32Array
+  readonly #slabSlots: number
+  readonly #slabs: Float32Array[] = []
   #hashes: string[] = []
   readonly #slots = new Map<string, number>()
 
   constructor(dims: number, capacity = 1024) {
     this.dims = dims
-    this.#data = new Float32Array(dims * Math.max(capacity, 16))
+    this.#slabSlots = Math.min(SLAB_SLOTS, Math.max(capacity, 16))
   }
 
   get size(): number {
@@ -29,10 +31,9 @@ export class VectorStore {
     let slot = this.#slots.get(hash)
     if (slot === undefined) {
       slot = this.#hashes.length
-      if ((slot + 1) * this.dims > this.#data.length) {
-        const grown = new Float32Array(this.#data.length * 2)
-        grown.set(this.#data)
-        this.#data = grown
+      const slabIdx = Math.floor(slot / this.#slabSlots)
+      if (slabIdx >= this.#slabs.length) {
+        this.#slabs.push(new Float32Array(this.#slabSlots * this.dims))
       }
       this.#hashes.push(hash)
       this.#slots.set(hash, slot)
@@ -40,11 +41,12 @@ export class VectorStore {
     let norm = 0
     for (let i = 0; i < vector.length; i++) norm += (vector[i] ?? 0) * (vector[i] ?? 0)
     const scale = norm > 0 ? 1 / Math.sqrt(norm) : 0
-    const at = slot * this.dims
-    for (let i = 0; i < this.dims; i++) this.#data[at + i] = (vector[i] ?? 0) * scale
+    const slab = this.#slabs[Math.floor(slot / this.#slabSlots)] as Float32Array
+    const at = (slot % this.#slabSlots) * this.dims
+    for (let i = 0; i < this.dims; i++) slab[at + i] = (vector[i] ?? 0) * scale
   }
 
-  /** Removes `hash` in O(1) by swapping the last slot into its place. */
+  /** Removes `hash` in O(1) by swapping the last slot into its place and dropping empty tail slabs. */
   delete(hash: string): boolean {
     const slot = this.#slots.get(hash)
     if (slot === undefined) return false
@@ -54,11 +56,15 @@ export class VectorStore {
       const movedHash = this.#hashes[last] as string
       this.#hashes[slot] = movedHash
       this.#slots.set(movedHash, slot)
-      const dst = slot * this.dims
-      const src = last * this.dims
-      this.#data.copyWithin(dst, src, src + this.dims)
+      const dstSlab = this.#slabs[Math.floor(slot / this.#slabSlots)] as Float32Array
+      const srcSlab = this.#slabs[Math.floor(last / this.#slabSlots)] as Float32Array
+      const dstAt = (slot % this.#slabSlots) * this.dims
+      const srcAt = (last % this.#slabSlots) * this.dims
+      dstSlab.set(srcSlab.subarray(srcAt, srcAt + this.dims), dstAt)
     }
     this.#hashes.pop()
+    const neededSlabs = Math.ceil(this.#hashes.length / this.#slabSlots)
+    while (this.#slabs.length > neededSlabs) this.#slabs.pop()
     return true
   }
 
@@ -72,13 +78,21 @@ export class VectorStore {
     max: number,
   ): Array<{ hash: string; similarity: number }> {
     const dims = this.dims
-    const data = this.#data
+    const slabSlots = this.#slabSlots
+    const total = this.#hashes.length
     const found: Array<{ hash: string; similarity: number }> = []
-    for (let slot = 0; slot < this.#hashes.length; slot++) {
-      const at = slot * dims
-      let dot = 0
-      for (let i = 0; i < dims; i++) dot += (data[at + i] as number) * (query[i] as number)
-      if (dot >= minSimilarity) found.push({ hash: this.#hashes[slot] as string, similarity: dot })
+    for (let s = 0; s < this.#slabs.length; s++) {
+      const slab = this.#slabs[s] as Float32Array
+      const baseSlot = s * slabSlots
+      const count = Math.min(slabSlots, total - baseSlot)
+      for (let local = 0; local < count; local++) {
+        const at = local * dims
+        let dot = 0
+        for (let i = 0; i < dims; i++) dot += (slab[at + i] as number) * (query[i] as number)
+        if (dot >= minSimilarity) {
+          found.push({ hash: this.#hashes[baseSlot + local] as string, similarity: dot })
+        }
+      }
     }
     found.sort((a, b) => b.similarity - a.similarity)
     return found.length > max ? found.slice(0, max) : found

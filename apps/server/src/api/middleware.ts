@@ -137,10 +137,12 @@ export function guardOrigin(deps: Pick<AppDeps, 'config'>) {
         reqOrigin = null
       }
       const host = c.req.header('host')?.trim()
+      const httpsOnly = publicOrigin?.startsWith('https://') ?? false
       const allowed =
         origin === publicOrigin ||
-        origin === reqOrigin ||
-        (host !== undefined && (origin === `https://${host}` || origin === `http://${host}`))
+        (origin === reqOrigin && (!httpsOnly || reqOrigin.startsWith('https://'))) ||
+        (host !== undefined &&
+          (origin === `https://${host}` || (!httpsOnly && origin === `http://${host}`)))
       if (!allowed) {
         throw new HotsauceError('forbidden', 'Cross-site requests are not allowed')
       }

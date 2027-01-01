@@ -9,7 +9,10 @@ const DEFAULT_MAX_TOKENS = 16_000
 /** The slice of the SDK client used here; tests pass a stand-in. */
 export interface MessagesClient {
   messages: {
-    stream(params: Anthropic.MessageStreamParams): { finalMessage(): Promise<Anthropic.Message> }
+    stream(
+      params: Anthropic.MessageStreamParams,
+      options?: { signal?: AbortSignal },
+    ): { finalMessage(): Promise<Anthropic.Message> }
   }
 }
 
@@ -33,14 +36,18 @@ export class AnthropicLLM implements LLM {
     const maxTokens = Math.max(req.maxTokens ?? DEFAULT_MAX_TOKENS, MIN_MAX_TOKENS)
     let message: Anthropic.Message
     try {
+      const streamOpts = req.signal ? { signal: req.signal } : undefined
       message = await this.#client.messages
-        .stream({
-          model,
-          max_tokens: maxTokens,
-          system,
-          messages,
-          ...effortParams(model, req.effort),
-        })
+        .stream(
+          {
+            model,
+            max_tokens: maxTokens,
+            system,
+            messages,
+            ...effortParams(model, req.effort),
+          },
+          streamOpts,
+        )
         .finalMessage()
     } catch (err) {
       if (!(err instanceof Anthropic.APIError)) throw err

@@ -91,6 +91,10 @@ export class MeetingSocketServer {
   stop(): void {
     if (this.#heartbeat) clearInterval(this.#heartbeat)
     this.#heartbeat = null
+    for (const [socket, client] of [...this.#clients]) {
+      client.dropped()
+      socket.close(1001, 'server restarting')
+    }
   }
 
   connect(sessionId: string, socket: RawSocket): MeetingSocketHandlers {
